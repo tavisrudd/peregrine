@@ -123,8 +123,11 @@ pub(crate) fn parse(path: &Path, source: &[u8]) -> Vec<Symbol> {
     };
     let mut result = Vec::new();
     let mut ancestors = Vec::<String>::new();
-    let mut stack = vec![(tree.root_node(), 0usize)];
-    while let Some((node, depth)) = stack.pop() {
+    let mut cursor = tree.walk();
+    let mut parent_depths = Vec::new();
+    let mut depth = 0usize;
+    loop {
+        let node = cursor.node();
         let label = declaration(node.kind())
             .then(|| label(node, source))
             .flatten();
@@ -144,13 +147,20 @@ pub(crate) fn parse(path: &Path, source: &[u8]) -> Vec<Symbol> {
             });
             ancestors.push(label);
         }
-        let mut cursor = node.walk();
-        let children: Vec<_> = node.named_children(&mut cursor).collect();
-        for child in children.into_iter().rev() {
-            stack.push((child, child_depth));
+        if cursor.goto_first_child() {
+            parent_depths.push(depth);
+            depth = child_depth;
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return result;
+            }
+            depth = parent_depths
+                .pop()
+                .expect("cursor depth matches parent stack");
         }
     }
-    result
 }
 
 #[cfg(test)]
