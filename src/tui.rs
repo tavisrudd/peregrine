@@ -33,11 +33,12 @@ const HELP: &[&str] = &[
     "Space / PageDown    scroll a page",
     "PageUp              scroll back a page",
     "Ctrl-L              center / top / bottom current line",
-    "g / G               start / end",
+    "g / G               start / end (push mark)",
+    "b                   pop mark ring",
     "Tab / Shift-Tab     next / previous heading",
-    "j / k, ] / [        next / previous list item, then heading",
+    "k / j, ] / [        next / previous list item, then heading",
     "l / h, n / p        next / previous sibling heading",
-    "Tree: j / k rows; l / h sibling headings",
+    "Tree: k / j next / previous; l / h siblings",
     "u                   current heading, then parent",
     "Enter               fold or expand current entry",
     "t                   full heading tree / return to contents",
@@ -165,6 +166,7 @@ struct Search {
     input_cursor: usize,
     origin: usize,
     origin_top: usize,
+    origin_mark: Option<Mark>,
     origin_candidate: usize,
     origin_folded: Option<HashSet<usize>>,
     direction: i8,
@@ -172,9 +174,17 @@ struct Search {
     selected: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Mark {
+    source_line: usize,
+    visual_row: usize,
+    screen_offset: usize,
+}
+
 struct OutlineItem {
     offset: usize,
     level: usize,
+    parent: Option<usize>,
     path: String,
     segments: Vec<(usize, String)>,
     keyword: Option<String>,
@@ -258,6 +268,13 @@ struct LinkHit {
     start: usize,
     end: usize,
     target: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct HeaderHit {
+    start: usize,
+    end: usize,
+    offset: usize,
 }
 
 struct ViewportPreview {
@@ -441,8 +458,10 @@ struct App {
     plain_lines: Vec<String>,
     links: Vec<LinkHit>,
     link_status: Option<String>,
+    header_hover: Option<usize>,
     cursor: usize,
     top: usize,
+    marks: Vec<Mark>,
     source_line_base: usize,
     total_source_lines: usize,
     search: Option<Search>,
@@ -545,6 +564,7 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
     }
     let mut result = Vec::new();
     let mut parents: Vec<(usize, String)> = Vec::new();
+    let mut parent_indices: Vec<(usize, usize)> = Vec::new();
     let mut excluded_cursor = 0;
     for heading in &headings.items {
         let offset = heading.offset;
@@ -559,6 +579,12 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
             .is_some_and(|(parent_level, _)| *parent_level >= level)
         {
             parents.pop();
+        }
+        while parent_indices
+            .last()
+            .is_some_and(|(parent_level, _)| *parent_level >= level)
+        {
+            parent_indices.pop();
         }
         let segments: Vec<(usize, String)> = parents
             .iter()
@@ -576,12 +602,14 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
         result.push(OutlineItem {
             offset,
             level,
+            parent: parent_indices.last().map(|(_, index)| *index),
             path,
             segments,
             keyword,
             id: ids.remove(&offset),
         });
         parents.push((level, title));
+        parent_indices.push((level, result.len() - 1));
     }
     result
 }
@@ -713,8 +741,10 @@ impl App {
             plain_lines: Vec::new(),
             links: Vec::new(),
             link_status: None,
+            header_hover: None,
             cursor: 0,
             top: 0,
+            marks: Vec::new(),
             source_line_base: 0,
             total_source_lines: source.lines().count(),
             search: None,
@@ -741,6 +771,148 @@ impl App {
 
     fn header_rows(&self) -> usize {
         2 + usize::from(self.title.is_some())
+    }
+
+    fn breadcrumb_segments(&self) -> Vec<(usize, usize, String)> {
+        let selected_offset = if self.tree_only {
+            self.tree_cache
+                .as_ref()
+                .and_then(|tree| tree.offsets.get(tree.cursor))
+                .copied()
+        } else if let Some(preview) = &self.viewport_preview {
+            preview
+                .source_line()
+                .and_then(|line| self.source_line_offsets.get(line - 1))
+                .and_then(|offset| {
+                    self.outline.get(
+                        self.outline
+                            .partition_point(|item| item.offset <= *offset)
+                            .checked_sub(1)?,
+                    )
+                })
+                .map(|item| item.offset)
+        } else {
+            self.heading_at_cursor().map(|heading| heading.offset)
+        };
+        let Some(offset) = selected_offset else {
+            return Vec::new();
+        };
+        let Some(index) = self
+            .outline
+            .partition_point(|item| item.offset <= offset)
+            .checked_sub(1)
+            .filter(|index| self.outline[*index].offset == offset)
+        else {
+            return Vec::new();
+        };
+        let mut indices = Vec::new();
+        let mut next = Some(index);
+        while let Some(index) = next {
+            indices.push(index);
+            next = self.outline[index].parent;
+        }
+        indices.reverse();
+        indices
+            .into_iter()
+            .map(|index| {
+                let item = &self.outline[index];
+                let title = self
+                    .view
+                    .headings
+                    .get(
+                        self.view
+                            .headings
+                            .partition_point(|heading| heading.offset <= item.offset)
+                            .saturating_sub(1),
+                    )
+                    .filter(|heading| heading.offset == item.offset)
+                    .map_or_else(
+                        || item.segments.last().map_or("", |(_, title)| title.as_str()),
+                        |heading| heading.title.as_str(),
+                    );
+                let label = item
+                    .keyword
+                    .as_ref()
+                    .map_or_else(|| title.to_owned(), |keyword| format!("{keyword} {title}"));
+                (item.offset, item.level, label)
+            })
+            .collect()
+    }
+
+    fn breadcrumb(&self, columns: usize) -> (String, Vec<HeaderHit>) {
+        breadcrumb_layout(&self.breadcrumb_segments(), columns, self.header_hover)
+    }
+
+    fn header_mouse(&mut self, mouse: MouseEvent) -> (bool, bool) {
+        let row = usize::from(self.title.is_some());
+        let hit = if mouse.row as usize == row {
+            self.breadcrumb(self.width)
+                .1
+                .into_iter()
+                .find(|hit| (hit.start..hit.end).contains(&(mouse.column as usize)))
+                .map(|hit| hit.offset)
+        } else {
+            None
+        };
+        match mouse.kind {
+            MouseEventKind::Moved => {
+                let changed = self.header_hover != hit;
+                self.header_hover = hit;
+                if let Some(offset) = hit {
+                    self.link_status = self
+                        .outline
+                        .iter()
+                        .find(|item| item.offset == offset)
+                        .map(|item| format!("{} · click to jump", item.path));
+                    (true, changed)
+                } else {
+                    (false, changed)
+                }
+            }
+            MouseEventKind::Down(MouseButton::Left) => {
+                let Some(offset) = hit else {
+                    return (false, false);
+                };
+                self.header_hover = Some(offset);
+                self.link_status = None;
+                if self.tree_only {
+                    let height = self.viewport_height();
+                    if let Some(tree) = self.tree_cache.as_mut() {
+                        if let Some(index) = tree
+                            .offsets
+                            .iter()
+                            .position(|candidate| *candidate == offset)
+                        {
+                            if index < tree.range_start || index >= tree.range_end {
+                                tree.range_start = 0;
+                                tree.range_end = tree.lines.len();
+                                tree.zoom_root = None;
+                            }
+                            tree.move_by(index as isize - tree.cursor as isize, height);
+                        }
+                    }
+                } else if let Some(index) =
+                    self.outline.iter().position(|item| item.offset == offset)
+                {
+                    let before = self.current_mark();
+                    self.viewport_preview = None;
+                    if self.narrowed_to.is_some_and(|root| root != offset) {
+                        self.widen_content();
+                    }
+                    self.preview_outline_candidate(index);
+                    if let Some(mark) = before {
+                        if self
+                            .current_mark()
+                            .is_some_and(|now| now.source_line != mark.source_line)
+                        {
+                            self.push_mark(mark);
+                        }
+                    }
+                }
+                (true, true)
+            }
+            _ => (false, false),
+        }
     }
 
     fn build_tree(&self) -> TreeOutline {
@@ -870,6 +1042,9 @@ impl App {
         } else if let Some(index) =
             selected.and_then(|offset| self.outline.iter().position(|item| item.offset == offset))
         {
+            if let Some(mark) = self.mark_at(origin_cursor, origin_top) {
+                self.push_mark(mark);
+            }
             self.widen_content();
             self.preview_outline_candidate(index);
         }
@@ -959,6 +1134,10 @@ impl App {
         if self.tree_search.is_some() {
             return self.tree_search_key(key);
         }
+        if key.modifiers.is_empty() && key.code == KeyCode::Char('b') {
+            self.pop_mark();
+            return false;
+        }
         if matches!(
             key.code,
             KeyCode::Char('/') | KeyCode::Char('s') | KeyCode::Char('r')
@@ -1027,10 +1206,10 @@ impl App {
         self.recenter_step = 0;
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => return true,
-            KeyCode::Char('j') | KeyCode::Down | KeyCode::Tab | KeyCode::Char(']') => {
+            KeyCode::Char('k') | KeyCode::Down | KeyCode::Tab | KeyCode::Char(']') => {
                 tree.move_by(1, height)
             }
-            KeyCode::Char('k') | KeyCode::Up | KeyCode::BackTab | KeyCode::Char('[') => {
+            KeyCode::Char('j') | KeyCode::Up | KeyCode::BackTab | KeyCode::Char('[') => {
                 tree.move_by(-1, height)
             }
             KeyCode::Char('l') | KeyCode::Char('n') => tree.move_sibling(true, height),
@@ -1447,8 +1626,8 @@ impl App {
         }
         self.recenter_step = 0;
         match key.code {
-            KeyCode::Char('j') | KeyCode::Down => preview.move_by(1, height),
-            KeyCode::Char('k') | KeyCode::Up => preview.move_by(-1, height),
+            KeyCode::Char('k') | KeyCode::Down => preview.move_by(1, height),
+            KeyCode::Char('j') | KeyCode::Up => preview.move_by(-1, height),
             KeyCode::PageDown | KeyCode::Char(' ') => preview.move_by(height as isize, height),
             KeyCode::PageUp => preview.move_by(-(height as isize), height),
             KeyCode::Tab | KeyCode::Char(']') => {
@@ -1503,6 +1682,7 @@ impl App {
     }
 
     fn adopt_stage(&mut self, mut next: App) {
+        next.marks = self.marks.clone();
         let source_line = |row: usize| {
             self.view
                 .source_lines
@@ -1566,6 +1746,7 @@ impl App {
         next.show_drawers = self.show_drawers;
         next.help = self.help;
         next.link_status = self.link_status.clone();
+        next.header_hover = self.header_hover;
         next.recenter_step = self.recenter_step;
         if needs_reflow {
             next.outline = outline_items(&next.source, next.show_drawers);
@@ -1900,6 +2081,111 @@ impl App {
         )
     }
 
+    fn mark_at(&self, row: usize, top: usize) -> Option<Mark> {
+        let source_line = self.view.source_lines.get(row).copied().flatten()?;
+        let visual_row = (0..row)
+            .rev()
+            .take_while(|index| self.view.source_lines[*index] == Some(source_line))
+            .count();
+        Some(Mark {
+            source_line: source_line + self.source_line_base,
+            visual_row,
+            screen_offset: row.saturating_sub(top),
+        })
+    }
+
+    fn current_mark(&self) -> Option<Mark> {
+        if let Some(preview) = &self.viewport_preview {
+            let source_line = preview.source_line()?;
+            let visual_row = (0..preview.cursor)
+                .rev()
+                .take_while(|index| preview.source_lines[*index] == Some(source_line))
+                .count();
+            return Some(Mark {
+                source_line: source_line + self.source_line_base,
+                visual_row,
+                screen_offset: preview.screen_offset(),
+            });
+        }
+        self.mark_at(self.cursor, self.top)
+    }
+
+    fn push_mark(&mut self, mark: Mark) {
+        if self.marks.last() == Some(&mark) {
+            return;
+        }
+        if self.marks.len() == 64 {
+            self.marks.remove(0);
+        }
+        self.marks.push(mark);
+    }
+
+    fn pop_mark(&mut self) -> bool {
+        let Some(mark) = self.marks.pop() else {
+            return false;
+        };
+        let Some(local_line) = mark.source_line.checked_sub(self.source_line_base) else {
+            self.marks.push(mark);
+            return false;
+        };
+        if local_line == 0 || local_line > self.source_line_offsets.len() {
+            self.marks.push(mark);
+            return false;
+        }
+        self.tree_only = false;
+        self.tree_search = None;
+        self.search = None;
+        self.viewport_preview = None;
+        let target_offset = self.source_line_offsets[local_line - 1];
+        let mut unfold = false;
+        let outline_end = self
+            .outline
+            .partition_point(|heading| heading.offset <= target_offset);
+        let mut next = outline_end.checked_sub(1);
+        while let Some(index) = next {
+            unfold |= self.folded.remove(&self.outline[index].offset);
+            next = self.outline[index].parent;
+        }
+        if unfold {
+            self.reflow(self.width, self.height);
+        }
+        let heading_index = self
+            .view
+            .headings
+            .partition_point(|heading| heading.offset <= target_offset);
+        let first_possible_row = heading_index
+            .checked_sub(1)
+            .map_or(0, |index| self.view.headings[index].row);
+        if let Some(first_row) = self.view.source_lines[first_possible_row..]
+            .iter()
+            .position(|line| *line == Some(local_line))
+            .map(|delta| first_possible_row + delta)
+        {
+            let mut row = first_row;
+            for _ in 0..mark.visual_row {
+                if self.view.source_lines.get(row + 1) == Some(&Some(local_line)) {
+                    row += 1;
+                } else {
+                    break;
+                }
+            }
+            let (start, end) = self.content_range();
+            if row < start || row >= end {
+                self.widen_content();
+            }
+            self.cursor = row;
+            self.top = row
+                .saturating_sub(
+                    mark.screen_offset
+                        .min(self.viewport_height().saturating_sub(1)),
+                )
+                .min(self.lines.len().saturating_sub(self.viewport_height()));
+            return true;
+        }
+        self.marks.push(mark);
+        false
+    }
+
     fn select_heading(&mut self, offset: usize) {
         if let Some(heading) = self
             .view
@@ -2133,12 +2419,14 @@ impl App {
 
     fn start_search(&mut self, direction: i8) {
         let origin = self.cursor;
+        let origin_mark = self.current_mark();
         self.search = Some(Search {
             mode: SearchMode::Lines,
             query: String::new(),
             input_cursor: 0,
             origin,
             origin_top: self.top,
+            origin_mark,
             origin_candidate: origin,
             origin_folded: Some(self.folded.clone()),
             direction,
@@ -2150,6 +2438,7 @@ impl App {
 
     fn start_outline_search(&mut self) {
         let origin = self.cursor;
+        let origin_mark = self.current_mark();
         let current = self.heading_at_cursor().map(|heading| heading.offset);
         let selected = current
             .and_then(|offset| self.outline.iter().position(|item| item.offset == offset))
@@ -2160,6 +2449,7 @@ impl App {
             input_cursor: 0,
             origin,
             origin_top: self.top,
+            origin_mark,
             origin_candidate: selected,
             origin_folded: Some(self.folded.clone()),
             direction: 1,
@@ -2255,7 +2545,15 @@ impl App {
                     self.cancel_search();
                 }
                 KeyCode::Enter => {
-                    if self.search.take().is_some() {
+                    if let Some(search) = self.search.take() {
+                        if let Some(mark) = search.origin_mark {
+                            if self
+                                .current_mark()
+                                .is_some_and(|now| now.source_line != mark.source_line)
+                            {
+                                self.push_mark(mark);
+                            }
+                        }
                         self.ensure_visible();
                     }
                 }
@@ -2365,20 +2663,11 @@ impl App {
 
     fn preview_outline_candidate(&mut self, candidate: usize) {
         let item_offset = self.outline[candidate].offset;
-        let item_level = self.outline[candidate].level;
-        let mut ancestors = Vec::new();
-        for previous in self.outline[..candidate].iter().rev() {
-            if previous.level < item_level
-                && ancestors
-                    .last()
-                    .is_none_or(|(level, _): &(usize, usize)| previous.level < *level)
-            {
-                ancestors.push((previous.level, previous.offset));
-            }
-        }
         let mut changed = false;
-        for (_, offset) in ancestors {
-            changed |= self.folded.remove(&offset);
+        let mut ancestor = self.outline[candidate].parent;
+        while let Some(index) = ancestor {
+            changed |= self.folded.remove(&self.outline[index].offset);
+            ancestor = self.outline[index].parent;
         }
         if changed {
             self.reflow(self.width, self.height);
@@ -2450,7 +2739,7 @@ impl App {
             );
         }
         if self.viewport_preview.is_some() {
-            return "Updating the rest of the file · j/k/Space navigate · q exit".to_owned();
+            return "Updating the rest of the file · j up, k down, Space page · q exit".to_owned();
         }
         if let Some((ready, total)) = self.loading {
             return format!(
@@ -2479,7 +2768,7 @@ impl App {
             return "? close help · q/Ctrl-G exit".to_owned();
         }
         format!(
-            "{}/{}  {}  · t tree · z narrow · w widen · M-t headings · / search · ? help",
+            "{}/{} · t tree · z narrow · w widen · M-t headings · / search · b back · ? help",
             self.view
                 .source_lines
                 .get(self.cursor)
@@ -2490,9 +2779,7 @@ impl App {
                 "?".to_owned()
             } else {
                 self.total_source_lines.to_string()
-            },
-            self.heading_at_cursor()
-                .map_or("", |heading| heading.title.as_str())
+            }
         )
     }
 
@@ -2575,21 +2862,36 @@ impl App {
             KeyCode::PageDown | KeyCode::Char(' ') => self.move_by(self.viewport_height() as isize),
             KeyCode::PageUp => self.move_by(-(self.viewport_height() as isize)),
             KeyCode::Char('g') | KeyCode::Home => {
-                self.cursor = self.content_range().0;
+                let target = self.content_range().0;
+                if self.cursor != target {
+                    if let Some(mark) = self.current_mark() {
+                        self.push_mark(mark);
+                    }
+                }
+                self.cursor = target;
                 self.ensure_visible();
             }
             KeyCode::Char('G') | KeyCode::End => {
-                self.cursor = self.content_range().1.saturating_sub(1);
+                let target = self.content_range().1.saturating_sub(1);
+                if self.cursor != target {
+                    if let Some(mark) = self.current_mark() {
+                        self.push_mark(mark);
+                    }
+                }
+                self.cursor = target;
                 self.ensure_visible();
+            }
+            KeyCode::Char('b') if key.modifiers.is_empty() => {
+                self.pop_mark();
             }
             KeyCode::Tab => self.next_heading(),
             KeyCode::BackTab => self.previous_heading(),
-            KeyCode::Char('j') | KeyCode::Char(']') if key.modifiers.is_empty() => {
+            KeyCode::Char('k') | KeyCode::Char(']') if key.modifiers.is_empty() => {
                 if !self.list_item(true) {
                     self.next_heading();
                 }
             }
-            KeyCode::Char('k') | KeyCode::Char('[') if key.modifiers.is_empty() => {
+            KeyCode::Char('j') | KeyCode::Char('[') if key.modifiers.is_empty() => {
                 if !self.list_item(false) {
                     self.previous_heading();
                 }
@@ -2765,33 +3067,31 @@ impl App {
             )?;
             return output.flush();
         }
-        let modified = self
-            .modified_label
-            .as_deref()
-            .filter(|label| label.len() + 1 < cols as usize)
-            .unwrap_or("");
-        let path_width =
-            (cols as usize).saturating_sub(modified.len() + usize::from(!modified.is_empty()));
-        let path = clip_ansi(&format!("\x1b[2m{}\x1b[0m", self.path_label), path_width);
-        let gap = (cols as usize).saturating_sub(visible_width(&path) + modified.len());
-        let path = format!(
-            "{path}{}\x1b[38;2;128;128;128m{modified}\x1b[0m",
-            " ".repeat(gap)
-        );
         if let Some(title) = &self.title {
-            let title = format!("\x1b[1;38;2;197;123;219m{title}\x1b[0m");
+            let title = clip_ansi(
+                &format!("\x1b[1;38;2;197;123;219m{title}\x1b[0m"),
+                cols as usize,
+            );
+            let padding = (cols as usize).saturating_sub(visible_width(&title));
             queue!(
                 output,
                 MoveTo(0, 0),
-                Print(clip_ansi(&title, cols as usize))
+                Print(format!(
+                    "\x1b[48;2;24;26;30m{title}\x1b[48;2;24;26;30m{}\x1b[0m",
+                    " ".repeat(padding)
+                ))
             )?;
         }
-        let path_row = u16::from(self.title.is_some());
-        queue!(output, MoveTo(0, path_row), Print(path))?;
+        let breadcrumb_row = u16::from(self.title.is_some());
         queue!(
             output,
-            MoveTo(0, path_row + 1),
-            Print("\x1b[38;2;185;188;190m"),
+            MoveTo(0, breadcrumb_row),
+            Print(self.breadcrumb(cols as usize).0)
+        )?;
+        queue!(
+            output,
+            MoveTo(0, breadcrumb_row + 1),
+            Print("\x1b[48;2;24;26;30m\x1b[38;2;185;188;190m"),
             Print("─".repeat(cols as usize)),
             Print("\x1b[0m")
         )?;
@@ -2982,7 +3282,12 @@ impl App {
                 )?;
             }
         }
-        let status = modeline(&self.status(), cols as usize);
+        let status = modeline(
+            &self.status(),
+            &self.path_label,
+            self.modified_label.as_deref(),
+            cols as usize,
+        );
         queue!(output, MoveTo(0, rows - 1), Print(status))?;
         output.flush()
     }
@@ -3006,26 +3311,178 @@ fn strip_ansi(text: &str) -> String {
     out
 }
 
-fn modeline(status: &str, columns: usize) -> String {
+fn label_width(text: &str) -> usize {
+    text.chars().map(|ch| ch.width().unwrap_or(0)).sum()
+}
+
+fn shorten_label(text: &str, max_width: usize) -> String {
+    if label_width(text) <= max_width {
+        return text.to_owned();
+    }
+    if max_width == 0 {
+        return String::new();
+    }
+    if max_width == 1 {
+        return "…".to_owned();
+    }
+    let mut out = String::new();
+    let mut used = 0;
+    for ch in text.chars() {
+        let width = ch.width().unwrap_or(0);
+        if used + width + 1 > max_width {
+            break;
+        }
+        out.push(ch);
+        used += width;
+    }
+    out.push('…');
+    out
+}
+
+fn breadcrumb_layout(
+    segments: &[(usize, usize, String)],
+    max_width: usize,
+    hover: Option<usize>,
+) -> (String, Vec<HeaderHit>) {
+    const BACKGROUND: &str = "\x1b[48;2;24;26;30m";
+    const SEPARATOR: &str = "\x1b[38;2;105;108;113m › \x1b[0m";
+    let mut shown = segments.to_vec();
+    let width = |entries: &[(usize, usize, String)]| {
+        entries
+            .iter()
+            .map(|entry| label_width(&entry.2))
+            .sum::<usize>()
+            + entries.len().saturating_sub(1) * 3
+    };
+    if width(&shown) > max_width {
+        for entry in shown
+            .iter_mut()
+            .skip(1)
+            .take(segments.len().saturating_sub(2))
+        {
+            entry.2 = shorten_label(&entry.2, 8);
+        }
+    }
+    if width(&shown) > max_width {
+        for entry in shown
+            .iter_mut()
+            .skip(1)
+            .take(segments.len().saturating_sub(2))
+        {
+            entry.2 = shorten_label(&entry.2, 1);
+        }
+    }
+    if width(&shown) > max_width && shown.len() > 1 {
+        shown[0].2 = shorten_label(&shown[0].2, (max_width / 3).max(4));
+        let last = shown.len() - 1;
+        shown[last].2 = shorten_label(&shown[last].2, (max_width / 2).max(4));
+    }
+    while width(&shown) > max_width {
+        let candidate = (0..shown.len())
+            .filter(|index| label_width(&shown[*index].2) > 1)
+            .max_by_key(|index| label_width(&shown[*index].2));
+        if let Some(index) = candidate {
+            let current = label_width(&shown[index].2);
+            let excess = width(&shown) - max_width;
+            shown[index].2 = shorten_label(&shown[index].2, current.saturating_sub(excess).max(1));
+        } else if shown.len() > 1 {
+            shown.remove(1);
+        } else {
+            break;
+        }
+    }
+    let mut out = String::from(BACKGROUND);
+    let mut hits = Vec::with_capacity(shown.len());
+    let mut column = 0;
+    for (index, (offset, level, label)) in shown.iter().enumerate() {
+        if index > 0 {
+            out.push_str(SEPARATOR);
+            out.push_str(BACKGROUND);
+            column += 3;
+        }
+        let start = column;
+        out.push_str(heading_style(*level, false));
+        if hover == Some(*offset) {
+            out.push_str("\x1b[4m");
+        }
+        out.push_str(label);
+        out.push_str("\x1b[0m");
+        out.push_str(BACKGROUND);
+        column += label_width(label);
+        hits.push(HeaderHit {
+            start,
+            end: column,
+            offset: *offset,
+        });
+    }
+    out.push_str(&" ".repeat(max_width.saturating_sub(column)));
+    out.push_str("\x1b[0m");
+    (out, hits)
+}
+
+fn modeline_file_label(path: &str, max_width: usize) -> String {
+    if label_width(path) <= max_width {
+        return path.to_owned();
+    }
+    if max_width == 0 {
+        return String::new();
+    }
+    let file = Path::new(path);
+    let basename = file
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(path);
+    let parent = file
+        .parent()
+        .and_then(Path::file_name)
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
+    if parent.is_empty() {
+        if let Some(without_suffix) = basename.strip_suffix(".org") {
+            if label_width(without_suffix) <= max_width {
+                return without_suffix.to_owned();
+            }
+        }
+        return shorten_label(basename, max_width);
+    }
+    let compact = format!("{parent}/{basename}");
+    if label_width(&compact) <= max_width {
+        return compact;
+    }
+    let basename = basename.strip_suffix(".org").unwrap_or(basename);
+    let compact = format!("{parent}/{basename}");
+    if label_width(&compact) <= max_width {
+        return compact;
+    }
+    if max_width < 5 {
+        return shorten_label(basename, max_width);
+    }
+    let parent_width = label_width(parent).min((max_width / 3).max(3));
+    let parent = shorten_label(parent, parent_width);
+    let basename = shorten_label(basename, max_width.saturating_sub(label_width(&parent) + 1));
+    format!("{parent}/{basename}")
+}
+
+fn modeline(status: &str, path: &str, modified: Option<&str>, columns: usize) -> String {
     const BACKGROUND: &str = "\x1b[48;2;24;26;30m";
     const NORMAL: &str = "\x1b[38;2;137;140;145m";
-    const GREEN: &str = "\x1b[38;2;100;143;108m";
     const BLUE: &str = "\x1b[38;2;109;145;169m";
     let (lead, rest) = status.split_once(' ').unwrap_or((status, ""));
-    let left = format!("{GREEN}◆ {BLUE}{lead}{NORMAL} {rest}");
-    let tail = " Org ";
+    let left = format!("{BLUE}{lead}{NORMAL} {rest}");
     let width = columns.saturating_sub(1);
-    let tail_width = if width >= 16 { tail.len() } else { 0 };
-    let left = clip_ansi(&left, width.saturating_sub(tail_width + 1));
-    let padding = width.saturating_sub(visible_width(&left) + tail_width);
-    let tail = if tail_width > 0 {
-        format!("{BLUE}{tail}")
-    } else {
-        String::new()
-    };
+    let date = modified
+        .filter(|date| width >= date.len() + 18)
+        .unwrap_or("");
+    let right_budget = width.saturating_sub(12).min(width / 2 + 8);
+    let path_budget = right_budget.saturating_sub(date.len() + usize::from(!date.is_empty()));
+    let path = modeline_file_label(path, path_budget);
+    let right_width = visible_width(&path) + date.len() + usize::from(!date.is_empty());
+    let left = clip_ansi(&left, width.saturating_sub(right_width + 1));
+    let padding = width.saturating_sub(visible_width(&left) + right_width);
     format!(
-        "{BACKGROUND}{left}{BACKGROUND}{}{tail}\x1b[0m",
-        " ".repeat(padding)
+        "{BACKGROUND}{left}{BACKGROUND}{}\x1b[38;2;153;155;159m{path}\x1b[0m{BACKGROUND}{}\x1b[38;2;112;115;120m{date}\x1b[0m",
+        " ".repeat(padding),
+        if date.is_empty() { "" } else { " " }
     )
 }
 
@@ -4183,6 +4640,7 @@ pub(super) fn run(
                         .is_some_and(|root| root.row == app.cursor && root.level > 1)
                 {
                     let mut full = App::new(source, path, app.width, app.height);
+                    full.marks = app.marks.clone();
                     if let Some(target) = &target {
                         full.apply_initial_target(target)?;
                     }
@@ -4201,6 +4659,7 @@ pub(super) fn run(
                     && matches!(key.code, KeyCode::Char('w') | KeyCode::Char('t'))
                 {
                     let mut full = App::new(source, path, app.width, app.height);
+                    full.marks = app.marks.clone();
                     if let Some(target) = &target {
                         full.apply_initial_target(target)?;
                     }
@@ -4226,7 +4685,9 @@ pub(super) fn run(
                     {
                         return Ok(());
                     }
-                    if key.code == KeyCode::Char('t') && key.modifiers.is_empty() {
+                    if key.code == KeyCode::Char('b') && key.modifiers.is_empty() {
+                        redraw = app.pop_mark();
+                    } else if key.code == KeyCode::Char('t') && key.modifiers.is_empty() {
                         app.enter_tree();
                         redraw = true;
                     } else if let Some((show_drawers, folded, anchor)) =
@@ -4264,12 +4725,15 @@ pub(super) fn run(
                 }
             }
             Event::Mouse(mouse) => {
-                redraw = if app.tree_only {
-                    app.tree_mouse(mouse)
+                let (handled, header_redraw) = app.header_mouse(mouse);
+                redraw = if handled {
+                    header_redraw
+                } else if app.tree_only {
+                    app.tree_mouse(mouse) || header_redraw
                 } else if app.viewport_preview.is_some() {
-                    app.preview_mouse(mouse)
+                    app.preview_mouse(mouse) || header_redraw
                 } else {
-                    app.mouse(mouse)
+                    app.mouse(mouse) || header_redraw
                 };
             }
             Event::Resize(width, height) => {
@@ -4395,6 +4859,18 @@ mod tests {
         let first = tree.range_start;
         app.tree_key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE));
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, first);
+    }
+
+    #[test]
+    fn preview_uses_j_up_and_k_down() {
+        let mut app = app();
+        app.viewport_preview =
+            Some(app.prepare_viewport_preview(false, &Default::default(), Some(2)));
+        let start = app.viewport_preview.as_ref().unwrap().cursor;
+        assert!(app.preview_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE)));
+        assert_eq!(app.viewport_preview.as_ref().unwrap().cursor, start + 1);
+        assert!(app.preview_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE)));
+        assert_eq!(app.viewport_preview.as_ref().unwrap().cursor, start);
     }
 
     #[test]
@@ -4983,16 +5459,16 @@ mod tests {
         app.move_by(1);
         let line = |app: &App| app.view.source_lines[app.cursor];
         assert_eq!(line(&app), Some(2));
-        app.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
         assert_eq!(line(&app), Some(4));
-        app.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
-        assert_eq!(line(&app), Some(5));
-        app.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
-        assert_eq!(line(&app), Some(6));
         app.key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
         assert_eq!(line(&app), Some(5));
+        app.key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
+        assert_eq!(line(&app), Some(6));
         app.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
-        app.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+        assert_eq!(line(&app), Some(5));
+        app.key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
         assert_eq!(app.heading_at_cursor().unwrap().title, "Second");
     }
 
@@ -5002,7 +5478,7 @@ mod tests {
             "* Parent\n** First\n*** Grandchild\n** Second\n*** Other grandchild\n* Elsewhere\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
         app.enter_tree();
-        app.tree_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+        app.tree_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
         app.tree_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 3);
@@ -5010,10 +5486,121 @@ mod tests {
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
         app.tree_key(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE));
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
-        app.tree_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
+        app.tree_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
         app.tree_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 5);
+    }
+
+    #[test]
+    fn mark_ring_pops_jumps_in_order_without_recording_scrolls() {
+        let source = (0..40)
+            .map(|index| format!("* Heading {index}\nBody {index}.\n"))
+            .collect::<String>();
+        let mut app = App::new(&source, Path::new("x.org"), 80, 12);
+        app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE));
+        assert!(app.marks.is_empty());
+        let first = app.current_mark().unwrap();
+        app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
+        assert_eq!(app.marks, vec![first]);
+        let second = app.current_mark().unwrap();
+        app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE));
+        assert_eq!(app.marks, vec![first, second]);
+        app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+        assert_eq!(app.current_mark(), Some(second));
+        app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+        assert_eq!(app.current_mark(), Some(first));
+        assert!(app.marks.is_empty());
+    }
+
+    #[test]
+    fn accepted_search_and_tree_jump_push_marks_but_cancel_does_not() {
+        let mut app = app();
+        let origin = app.current_mark().unwrap();
+        app.start_search(1);
+        for ch in "berry".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.marks, vec![origin]);
+        app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+        assert_eq!(app.current_mark(), Some(origin));
+
+        app.start_search(1);
+        app.key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(app.marks.is_empty());
+
+        app.enter_tree();
+        app.tree_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
+        app.tree_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.marks, vec![origin]);
+        app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+        assert_eq!(app.current_mark(), Some(origin));
+
+        app.start_outline_search();
+        for ch in "Second".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.marks, vec![origin]);
+        app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+        assert_eq!(app.current_mark(), Some(origin));
+    }
+
+    #[test]
+    fn mark_pop_restores_wrapped_row_screen_offset_and_reveals_fold() {
+        let source = format!(
+            "* Parent\n** Child\n{}\n* Later\n{}",
+            "word ".repeat(45),
+            (0..30)
+                .map(|index| format!("line {index}\n"))
+                .collect::<String>()
+        );
+        let mut app = App::new(&source, Path::new("x.org"), 35, 12);
+        let wrapped = app
+            .view
+            .source_lines
+            .iter()
+            .enumerate()
+            .filter_map(|(row, line)| (*line == Some(3)).then_some(row))
+            .collect::<Vec<_>>();
+        assert!(wrapped.len() > 2);
+        app.cursor = wrapped[2];
+        app.top = app.cursor.saturating_sub(2);
+        let mark = app.current_mark().unwrap();
+        app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
+        app.folded.insert(app.outline[0].offset);
+        app.reflow(app.width, app.height);
+        app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+        assert_eq!(app.current_mark(), Some(mark));
+        assert!(!app.folded.contains(&app.outline[0].offset));
+    }
+
+    #[test]
+    fn mark_pop_from_tree_returns_to_saved_contents() {
+        let mut app = app();
+        app.move_by(1);
+        let origin = app.current_mark().unwrap();
+        app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
+        app.enter_tree();
+        app.tree_key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+        assert!(!app.tree_only);
+        assert_eq!(app.current_mark(), Some(origin));
+    }
+
+    #[test]
+    fn background_view_replacement_keeps_mark_ring() {
+        let source = "* First\nBody.\n** Child\nMore body.\n* Second\nFinal body.\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        app.move_by(1);
+        let origin = app.current_mark().unwrap();
+        app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
+        app.adopt_stage(App::new(source, Path::new("x.org"), 80, 24));
+        assert_eq!(app.marks, vec![origin]);
+        app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+        assert_eq!(app.current_mark(), Some(origin));
     }
 
     #[test]
@@ -5566,11 +6153,62 @@ mod tests {
 
     #[test]
     fn modeline_is_full_width_and_uses_muted_faces() {
-        let footer = modeline("28/50  Heading · ? help", 80);
+        let footer = modeline(
+            "28/50 · ? help",
+            "notes/example.org",
+            Some("2026-09-26 10:30"),
+            80,
+        );
         assert_eq!(super::visible_width(&footer), 79);
         assert!(footer.contains("\x1b[48;2;24;26;30m"));
-        assert!(footer.contains("\x1b[38;2;100;143;108m"));
         assert!(footer.contains("\x1b[38;2;109;145;169m"));
         assert!(!footer.contains("\x1b[7m"));
+        let plain = strip_ansi(&footer);
+        assert!(plain.contains("notes/example.org"));
+        assert!(plain.ends_with("2026-09-26 10:30"));
+        assert!(!plain.contains('◆'));
+        assert!(!plain.contains(" Org "));
+        assert_eq!(
+            super::modeline_file_label("notes/cards/C1222/index.org", 18),
+            "C1222/index.org"
+        );
+        assert_eq!(
+            super::modeline_file_label("notes/cards/C1222/index.org", 12),
+            "C1222/index"
+        );
+    }
+
+    #[test]
+    fn header_breadcrumb_preserves_title_fits_and_clicks_ancestors() {
+        let source = "#+TITLE: Project review\n* Root decision\n** Very long intermediate phase\n*** Current detailed heading\nBody.\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        app.next_heading();
+        app.next_heading();
+        assert_eq!(app.title.as_deref(), Some("Project review"));
+        assert_eq!(app.header_rows(), 3);
+        let (wide, hits) = app.breadcrumb(80);
+        assert_eq!(hits.len(), 3);
+        assert!(strip_ansi(&wide)
+            .contains("Root decision › Very long intermediate phase › Current detailed heading"));
+        assert_eq!(super::visible_width(&wide), 80);
+        let (narrow, narrow_hits) = app.breadcrumb(24);
+        let narrow_text = strip_ansi(&narrow);
+        assert_eq!(super::visible_width(&narrow), 24);
+        assert!(narrow_text.starts_with("Root"));
+        assert!(narrow_text.contains('…'));
+        assert!(narrow_text.contains("Curr"));
+        assert_eq!(narrow_hits.len(), 3);
+        assert!(!narrow_text.contains('\n'));
+
+        let origin = app.current_mark().unwrap();
+        let (handled, redraw) = app.header_mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: hits[0].start as u16,
+            row: 1,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(handled && redraw);
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Root decision");
+        assert_eq!(app.marks, vec![origin]);
     }
 }
