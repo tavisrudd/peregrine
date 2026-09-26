@@ -35,8 +35,9 @@ const HELP: &[&str] = &[
     "Ctrl-L              center / top / bottom current line",
     "g / G               start / end",
     "Tab / Shift-Tab     next / previous heading",
-    "] / [               next / previous heading",
-    "u                   parent heading",
+    "] / [               next / previous list item, then heading",
+    "n / p               next / previous sibling heading",
+    "u                   current heading, then parent",
     "Enter               fold or expand current entry",
     "t                   full heading tree / return to contents",
     "z / w               narrow contents to subtree / widen",
@@ -451,6 +452,32 @@ fn source_line_offsets(source: &str) -> Vec<usize> {
         }
     }
     offsets
+}
+
+fn list_item_indent(line: &str) -> Option<usize> {
+    let indent = line
+        .bytes()
+        .take_while(|byte| *byte == b' ' || *byte == b'\t')
+        .count();
+    let body = &line[indent..];
+    if indent > 0
+        && ["- ", "+ ", "* "]
+            .iter()
+            .any(|marker| body.starts_with(marker))
+    {
+        return Some(indent);
+    }
+    if ["- ", "+ "].iter().any(|marker| body.starts_with(marker)) {
+        return Some(indent);
+    }
+    let digits = body
+        .bytes()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
+    (digits > 0
+        && matches!(body.as_bytes().get(digits), Some(b'.' | b')'))
+        && body.as_bytes().get(digits + 1) == Some(&b' '))
+    .then_some(indent)
 }
 
 fn source_block_ranges(source: &str) -> Vec<(usize, usize)> {
@@ -1843,11 +1870,12 @@ impl App {
     }
 
     fn heading_at_cursor(&self) -> Option<&HeadingRow> {
-        self.view
-            .headings
-            .iter()
-            .rev()
-            .find(|heading| heading.row <= self.cursor)
+        self.view.headings.get(
+            self.view
+                .headings
+                .partition_point(|heading| heading.row <= self.cursor)
+                .checked_sub(1)?,
+        )
     }
 
     fn select_heading(&mut self, offset: usize) {
@@ -1863,25 +1891,148 @@ impl App {
     }
 
     fn next_heading(&mut self) {
-        if let Some(heading) = self
+        let index = self
             .view
             .headings
-            .iter()
-            .find(|heading| heading.row > self.cursor)
-        {
+            .partition_point(|heading| heading.row <= self.cursor);
+        if let Some(heading) = self.view.headings.get(index) {
             self.cursor = heading.row;
             self.ensure_visible();
         }
     }
 
     fn previous_heading(&mut self) {
-        if let Some(heading) = self
+        let index = self
             .view
             .headings
-            .iter()
-            .rev()
-            .find(|heading| heading.row < self.cursor)
+            .partition_point(|heading| heading.row < self.cursor);
+        if let Some(heading) = index
+            .checked_sub(1)
+            .and_then(|index| self.view.headings.get(index))
         {
+            self.cursor = heading.row;
+            self.ensure_visible();
+        }
+    }
+
+    fn list_item(&mut self, forward: bool) -> bool {
+        let Some(source_line) = self.view.source_lines.get(self.cursor).copied().flatten() else {
+            return false;
+        };
+        let source_offset = self.source_line_offsets[source_line - 1];
+        if self
+            .source_blocks
+            .partition_point(|(start, _)| *start <= source_offset)
+            .checked_sub(1)
+            .and_then(|index| self.source_blocks.get(index))
+            .is_some_and(|(_, end)| source_offset < *end)
+        {
+            return false;
+        }
+        let raw_line = |index: usize| {
+            let start = self.source_line_offsets[index];
+            let end = self
+                .source_line_offsets
+                .get(index + 1)
+                .copied()
+                .unwrap_or(self.source.len());
+            self.source[start..end].trim_end_matches(['\r', '\n'])
+        };
+        let mut anchor = source_line - 1;
+        loop {
+            let line = raw_line(anchor);
+            if list_item_indent(line).is_some() {
+                break;
+            }
+            if line.trim().is_empty()
+                || line
+                    .bytes()
+                    .next()
+                    .is_some_and(|byte| !byte.is_ascii_whitespace())
+                || anchor == 0
+            {
+                return false;
+            }
+            anchor -= 1;
+        }
+        let mut index = anchor;
+        loop {
+            let next = if forward {
+                index
+                    .checked_add(1)
+                    .filter(|next| *next < self.source_line_offsets.len())
+            } else {
+                index.checked_sub(1)
+            };
+            let Some(next) = next else { break };
+            index = next;
+            let line = raw_line(index);
+            if line.trim().is_empty() {
+                continue;
+            }
+            if list_item_indent(line).is_some() {
+                let target = Some(index + 1);
+                let row = if forward {
+                    self.view.source_lines[self.cursor + 1..]
+                        .iter()
+                        .position(|line| *line == target)
+                        .map(|delta| self.cursor + 1 + delta)
+                } else {
+                    self.view.source_lines[..self.cursor]
+                        .iter()
+                        .rposition(|line| *line == target)
+                        .map(|mut row| {
+                            while row > 0 && self.view.source_lines[row - 1] == target {
+                                row -= 1;
+                            }
+                            row
+                        })
+                };
+                if let Some(row) = row {
+                    self.cursor = row;
+                    self.ensure_visible();
+                    return true;
+                }
+                break;
+            }
+            if line
+                .bytes()
+                .next()
+                .is_some_and(|byte| !byte.is_ascii_whitespace())
+            {
+                break;
+            }
+        }
+        false
+    }
+
+    fn sibling_heading(&mut self, forward: bool) {
+        let Some(current) = self.heading_at_cursor() else {
+            return;
+        };
+        let level = current.level;
+        let row = current.row;
+        let candidate = if forward {
+            let start = self
+                .view
+                .headings
+                .partition_point(|heading| heading.row <= row);
+            self.view.headings[start..]
+                .iter()
+                .take_while(|heading| heading.level >= level)
+                .find(|heading| heading.level == level)
+        } else {
+            let end = self
+                .view
+                .headings
+                .partition_point(|heading| heading.row < row);
+            self.view.headings[..end]
+                .iter()
+                .rev()
+                .take_while(|heading| heading.level >= level)
+                .find(|heading| heading.level == level)
+        };
+        if let Some(heading) = candidate {
             self.cursor = heading.row;
             self.ensure_visible();
         }
@@ -1891,14 +2042,29 @@ impl App {
         let Some(current) = self.heading_at_cursor() else {
             return;
         };
-        if let Some(parent) = self
+        let current_row = current.row;
+        let current_offset = current.offset;
+        let current_level = current.level;
+        if current_row < self.cursor {
+            self.cursor = current_row;
+            self.ensure_visible();
+            return;
+        }
+        let end = self
             .view
             .headings
+            .partition_point(|heading| heading.row < current_row);
+        if let Some(parent) = self.view.headings[..end]
             .iter()
             .rev()
-            .find(|heading| heading.row < current.row && heading.level < current.level)
+            .find(|heading| heading.level < current_level)
+            .map(|heading| (heading.row, heading.offset))
         {
-            self.cursor = parent.row;
+            if self.narrowed_to == Some(current_offset) {
+                self.narrowed_to = Some(parent.1);
+                self.update_narrow_range();
+            }
+            self.cursor = parent.0;
             self.ensure_visible();
         }
     }
@@ -2394,8 +2560,20 @@ impl App {
                 self.cursor = self.content_range().1.saturating_sub(1);
                 self.ensure_visible();
             }
-            KeyCode::Tab | KeyCode::Char(']') => self.next_heading(),
-            KeyCode::BackTab | KeyCode::Char('[') => self.previous_heading(),
+            KeyCode::Tab => self.next_heading(),
+            KeyCode::BackTab => self.previous_heading(),
+            KeyCode::Char(']') => {
+                if !self.list_item(true) {
+                    self.next_heading();
+                }
+            }
+            KeyCode::Char('[') => {
+                if !self.list_item(false) {
+                    self.previous_heading();
+                }
+            }
+            KeyCode::Char('n') if key.modifiers.is_empty() => self.sibling_heading(true),
+            KeyCode::Char('p') if key.modifiers.is_empty() => self.sibling_heading(false),
             KeyCode::Char('u') => self.parent_heading(),
             KeyCode::Enter => self.set_fold(None),
             KeyCode::Left => self.set_fold(Some(true)),
@@ -3971,6 +4149,29 @@ pub(super) fn run(
             Event::Key(key) => {
                 if partial_zoom
                     && key.modifiers.is_empty()
+                    && key.code == KeyCode::Char('u')
+                    && app
+                        .view
+                        .headings
+                        .first()
+                        .is_some_and(|root| root.row == app.cursor && root.level > 1)
+                {
+                    let mut full = App::new(source, path, app.width, app.height);
+                    if let Some(target) = &target {
+                        full.apply_initial_target(target)?;
+                    }
+                    full.zoom_content()?;
+                    if let Some(root) = full.narrowed_to {
+                        full.select_heading(root);
+                    }
+                    full.parent_heading();
+                    app = full;
+                    partial_zoom = false;
+                    redraw = true;
+                    continue;
+                }
+                if partial_zoom
+                    && key.modifiers.is_empty()
                     && matches!(key.code, KeyCode::Char('w') | KeyCode::Char('t'))
                 {
                     let mut full = App::new(source, path, app.width, app.height);
@@ -4698,6 +4899,78 @@ mod tests {
     }
 
     #[test]
+    fn up_from_content_visits_its_heading_before_the_parent() {
+        let mut app = app();
+        app.next_heading();
+        app.move_by(1);
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
+
+        app.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
+        assert_eq!(app.cursor, app.heading_at_cursor().unwrap().row);
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
+
+        app.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
+        assert_eq!(app.cursor, app.heading_at_cursor().unwrap().row);
+        assert_eq!(app.heading_at_cursor().unwrap().title, "First");
+    }
+
+    #[test]
+    fn up_from_zoom_root_reveals_and_zooms_to_parent() {
+        let mut app = app();
+        app.next_heading();
+        app.zoom_content().unwrap();
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
+        assert_eq!(app.content_range().0, app.cursor);
+
+        app.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
+        assert_eq!(app.heading_at_cursor().unwrap().title, "First");
+        assert_eq!(
+            app.narrowed_to,
+            Some(app.heading_at_cursor().unwrap().offset)
+        );
+        assert_eq!(app.content_range().0, app.cursor);
+        assert!(app.content_range().1 > app.cursor + 1);
+    }
+
+    #[test]
+    fn sibling_navigation_skips_children_and_stays_within_parent() {
+        let source = "* Parent\n** First\n*** Grandchild\n** Second\nSecond body.\n*** Other grandchild\n* Elsewhere\n** Unrelated\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        app.next_heading();
+        assert_eq!(app.heading_at_cursor().unwrap().title, "First");
+        app.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Second");
+        app.move_by(1);
+        app.key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE));
+        assert_eq!(app.heading_at_cursor().unwrap().title, "First");
+        app.key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE));
+        assert_eq!(app.heading_at_cursor().unwrap().title, "First");
+        app.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Second");
+    }
+
+    #[test]
+    fn bracket_navigation_prefers_list_items_then_headings() {
+        let source = "* First\n- one\n  wrapped text\n- two\n  - nested\n- three\n\n* Second\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        app.move_by(1);
+        let line = |app: &App| app.view.source_lines[app.cursor];
+        assert_eq!(line(&app), Some(2));
+        app.key(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE));
+        assert_eq!(line(&app), Some(4));
+        app.key(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE));
+        assert_eq!(line(&app), Some(5));
+        app.key(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE));
+        assert_eq!(line(&app), Some(6));
+        app.key(KeyEvent::new(KeyCode::Char('['), KeyModifiers::NONE));
+        assert_eq!(line(&app), Some(5));
+        app.key(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE));
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Second");
+    }
+
+    #[test]
     fn drawer_toggle_preserves_cursor_and_fold_state() {
         let mut app = App::new(
             "* First\n:PROPERTIES:\n:ID: abc\n:END:\nBody.\n** Child\nChild body.\n",
@@ -4930,7 +5203,7 @@ mod tests {
     }
 
     #[test]
-    fn incremental_search_accepts_and_cancels_without_hidden_navigation() {
+    fn incremental_search_accepts_then_uses_normal_navigation() {
         let mut app = app();
         app.start_search(1);
         for ch in "banana".chars() {
@@ -4940,7 +5213,7 @@ mod tests {
         assert!(app.plain_lines[first].contains("banana"));
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         app.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
-        assert_eq!(app.cursor, first);
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Second");
         app.start_search(1);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
