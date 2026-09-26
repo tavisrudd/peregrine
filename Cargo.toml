@@ -6,6 +6,7 @@ publish = false
 description = "Fast read-only Org preview and interactive explorer"
 
 [dependencies]
+bat = { version = "=0.26.1", default-features = false, features = ["regex-fancy"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "=4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 crossterm = "0.29"

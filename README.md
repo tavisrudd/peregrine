@@ -40,6 +40,9 @@ In the interactive view, `?` lists all keys. Common keys are `j`/`k` and
 Space for movement, `t` for the full heading tree, `z` to narrow the contents
 to a subtree, `w` to widen, `M-t` for heading search, and `/`, `C-s`, or `C-r`
 for text search. From the tree, `z` opens the selected subtree in contents.
+Clicking a source file link opens a syntax-highlighted source view inside `ov`;
+arrows, PageUp/PageDown, and the mouse wheel scroll it, and Esc, `q`, or `b`
+returns to the Org file. Alt-click or Alt-Enter still opens a link externally.
 
 ## Develop
 

@@ -30,6 +30,9 @@ use std::{
 };
 use unicode_width::UnicodeWidthChar;
 
+mod source_view;
+use source_view::SourceView;
+
 const HELP: &[&str] = &[
     "arrows              scroll one line",
     "Space / PageDown    scroll a page",
@@ -5055,72 +5058,6 @@ fn open_org_file_link(
     Ok((app, source, revision))
 }
 
-fn run_bat_link(link: &FileLink) -> io::Result<()> {
-    let historical = if link.path.is_file() {
-        None
-    } else {
-        Some(file_link_bytes(link)?)
-    };
-    let line = if let Some(line) = link.line {
-        Some(line)
-    } else if let Some(search) = &link.search {
-        let line = if let Some(content) = &historical {
-            search_line_in_bytes(content, search)?
-        } else {
-            search_line_in_bytes(&fs::read(&link.path)?, search)?
-        };
-        Some(line)
-    } else {
-        None
-    };
-    let mut command = Command::new("bat");
-    command.args(["--color=always", "--style=numbers", "--paging=always"]);
-    if let Some(line) = line {
-        command
-            .arg("--highlight-line")
-            .arg(line.to_string())
-            .arg("--pager")
-            .arg(format!("less -Rc~ -j.5 +{line}g"));
-    }
-    if let Some(content) = historical {
-        let mut child = command
-            .arg("--file-name")
-            .arg(&link.path)
-            .arg("-")
-            .stdin(Stdio::piped())
-            .spawn()?;
-        child.stdin.take().unwrap().write_all(&content)?;
-        if !child.wait()?.success() {
-            return Err(io::Error::other("bat failed to display historical file"));
-        }
-    } else if !command.arg("--").arg(&link.path).status()?.success() {
-        return Err(io::Error::other("bat failed to display file"));
-    }
-    Ok(())
-}
-
-fn show_bat_link(
-    output: &mut io::Stdout,
-    presenter: &mut ScreenPresenter,
-    link: &FileLink,
-) -> io::Result<()> {
-    execute!(output, DisableMouseCapture, LeaveAlternateScreen, Show)?;
-    terminal::disable_raw_mode()?;
-    let result = run_bat_link(link);
-    let restore = terminal::enable_raw_mode().and_then(|_| {
-        execute!(
-            output,
-            EnterAlternateScreen,
-            EnableMouseCapture,
-            Print("\x1b[?1003h"),
-            Hide
-        )
-    });
-    *presenter = ScreenPresenter::default();
-    restore?;
-    result
-}
-
 fn mark_label(
     saved: &FileMark,
     current_path: &Path,
@@ -5480,6 +5417,7 @@ pub(super) fn run(
     let mut current_revision: Option<String> = None;
     let mut switched_source: Option<String> = None;
     let mut mark_picker: Option<MarkPicker> = None;
+    let mut source_view: Option<SourceView> = None;
     let mut pending_url: Option<String> = None;
     loop {
         let mut early_event = None;
@@ -5496,16 +5434,24 @@ pub(super) fn run(
                 // Build a complete frame before touching the terminal, then
                 // paint only changed body rows. Fixed rows remain intact.
                 frame.clear();
-                app.draw(&mut frame)?;
-                if let Some(picker) = &mark_picker {
-                    picker.draw(&mut frame, &app)?;
+                if let Some(view) = &mut source_view {
+                    view.draw(&mut frame)?;
+                } else {
+                    app.draw(&mut frame)?;
+                    if let Some(picker) = &mark_picker {
+                        picker.draw(&mut frame, &app)?;
+                    }
                 }
                 presenter.present(
                     &mut output,
                     &frame,
                     app.width,
                     app.height,
-                    app.header_rows(),
+                    if source_view.is_some() {
+                        1
+                    } else {
+                        app.header_rows()
+                    },
                 )?;
                 last_present = Instant::now();
                 redraw = false;
@@ -5513,6 +5459,15 @@ pub(super) fn run(
             }
         }
         if early_event.is_none() && deferred_event.is_none() {
+            if let Some(view) = &mut source_view {
+                if view.poll() {
+                    redraw = true;
+                    continue;
+                }
+                if view.waiting() && !event::poll(Duration::from_millis(16))? {
+                    continue;
+                }
+            }
             // Input takes priority over a completed background render.
             let input_ready = stage_rx.is_some() && event::poll(Duration::ZERO)?;
             if stage_rx.is_some() && (!input_ready || input_burst >= 32) {
@@ -5549,7 +5504,11 @@ pub(super) fn run(
                 redraw = false;
                 continue;
             }
-            if stage_rx.is_none() && !event::poll(Duration::ZERO)? && app.prefetch_code_row() {
+            if source_view.is_none()
+                && stage_rx.is_none()
+                && !event::poll(Duration::ZERO)?
+                && app.prefetch_code_row()
+            {
                 continue;
             }
         }
@@ -5558,6 +5517,41 @@ pub(super) fn run(
         } else {
             event::read()?
         };
+        if let Some(view) = &mut source_view {
+            match input {
+                Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    if matches!(
+                        key.code,
+                        KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('b')
+                    ) || key.modifiers.contains(KeyModifiers::CONTROL)
+                        && key.code == KeyCode::Char('g')
+                    {
+                        source_view = None;
+                        redraw = true;
+                        continue;
+                    }
+                    let page = view.height.saturating_sub(3).max(1) as isize;
+                    match key.code {
+                        KeyCode::Up | KeyCode::Char('j') => view.scroll(-1),
+                        KeyCode::Down | KeyCode::Char('k') => view.scroll(1),
+                        KeyCode::PageUp => view.scroll(-page),
+                        KeyCode::PageDown | KeyCode::Char(' ') => view.scroll(page),
+                        KeyCode::Char('g') => view.go_to(1),
+                        KeyCode::Char('G') => view.go_to(view.total),
+                        _ => {}
+                    }
+                }
+                Event::Mouse(mouse) => match mouse.kind {
+                    MouseEventKind::ScrollUp => view.scroll(-3),
+                    MouseEventKind::ScrollDown => view.scroll(3),
+                    _ => {}
+                },
+                Event::Resize(width, height) => view.resize(width as usize, height as usize),
+                _ => {}
+            }
+            redraw = true;
+            continue;
+        }
         if mark_picker.is_none() {
             if let Event::Key(key) = input {
                 if unfold_on_mark_key(&app, fold_return, key) {
@@ -6140,10 +6134,13 @@ pub(super) fn run(
                                             }
                                         }
                                     } else {
-                                        app.link_status =
-                                            show_bat_link(&mut output, &mut presenter, &file)
-                                                .err()
-                                                .map(|error| format!("Link failed: {error}"));
+                                        match SourceView::open(&file, app.width, app.height) {
+                                            Ok(view) => source_view = Some(view),
+                                            Err(error) => {
+                                                app.link_status =
+                                                    Some(format!("Link failed: {error}"))
+                                            }
+                                        }
                                     }
                                 } else if link.starts_with("https://")
                                     || link.starts_with("http://")
