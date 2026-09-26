@@ -1,0 +1,8 @@
+[package]
+name = "c-org-preview-spike"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+orgize = { version = "=0.10.0-alpha.10", default-features = false }
