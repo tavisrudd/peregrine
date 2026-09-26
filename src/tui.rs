@@ -18,7 +18,7 @@ use crossterm::{
 use orgize::SyntaxKind;
 use regex::{Regex, RegexBuilder};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
     process::Command,
@@ -38,6 +38,7 @@ const HELP: &[&str] = &[
     "] / [               next / previous heading",
     "u                   parent heading",
     "Enter               fold or expand current entry",
+    "t                   full heading tree / return to contents",
     "Left / Right        fold / expand current entry",
     "M-t                 search headings; press again to clear and restore origin",
     "/, Ctrl-S, Ctrl-R  incremental search with matching lines below",
@@ -101,6 +102,51 @@ pub(super) fn parse_jump(input: &str) -> Result<JumpTarget, String> {
             .ok_or_else(|| "--jump needs an Org ID after org:".to_owned());
     }
     Ok(JumpTarget::Heading(input.to_owned()))
+}
+
+#[derive(Clone, Copy)]
+enum HeadingDepth {
+    Exact(usize),
+    Greater(usize),
+    Less(usize),
+}
+
+impl HeadingDepth {
+    fn accepts(self, level: usize) -> bool {
+        match self {
+            Self::Exact(depth) => level == depth,
+            Self::Greater(depth) => level > depth,
+            Self::Less(depth) => level < depth,
+        }
+    }
+}
+
+fn heading_target(query: &str) -> Result<(Option<HeadingDepth>, &str), String> {
+    let query = query.trim();
+    let (comparison, rest) = if let Some(rest) = query.strip_prefix('>') {
+        ('>', rest)
+    } else if let Some(rest) = query.strip_prefix('<') {
+        ('<', rest)
+    } else {
+        ('=', query)
+    };
+    let stars = rest.bytes().take_while(|byte| *byte == b'*').count();
+    if stars > 0 && rest[stars..].starts_with(char::is_whitespace) {
+        let text = rest[stars..].trim();
+        if text.is_empty() {
+            return Err("heading depth selector needs text after the stars".to_owned());
+        }
+        let depth = match comparison {
+            '>' => HeadingDepth::Greater(stars),
+            '<' => HeadingDepth::Less(stars),
+            _ => HeadingDepth::Exact(stars),
+        };
+        Ok((Some(depth), text))
+    } else if query.is_empty() {
+        Err("heading target needs text".to_owned())
+    } else {
+        Ok((None, query))
+    }
 }
 
 #[derive(Clone)]
@@ -204,6 +250,54 @@ struct ViewportPreview {
     wheel_scrolled: bool,
 }
 
+struct TreeOutline {
+    lines: Vec<String>,
+    offsets: Vec<usize>,
+    levels: Vec<usize>,
+    source_lines: Vec<usize>,
+    cursor: usize,
+    top: usize,
+    range_start: usize,
+    range_end: usize,
+    zoom_root: Option<usize>,
+    origin_cursor: usize,
+    origin_top: usize,
+    origin_heading: Option<usize>,
+}
+
+impl TreeOutline {
+    fn move_by(&mut self, amount: isize, height: usize) {
+        self.cursor = (self.cursor as isize + amount).clamp(
+            self.range_start as isize,
+            self.range_end.saturating_sub(1) as isize,
+        ) as usize;
+        if self.cursor < self.top {
+            self.top = self.cursor;
+        } else if self.cursor >= self.top + height {
+            self.top = self.cursor + 1 - height;
+        }
+    }
+
+    fn narrow(&mut self) {
+        let Some(&level) = self.levels.get(self.cursor) else {
+            return;
+        };
+        self.range_start = self.cursor;
+        self.range_end = (self.cursor + 1..self.levels.len())
+            .find(|index| self.levels[*index] <= level)
+            .unwrap_or(self.levels.len());
+        self.zoom_root = self.offsets.get(self.cursor).copied();
+        self.top = self.cursor;
+    }
+
+    fn widen(&mut self, height: usize) {
+        self.range_start = 0;
+        self.range_end = self.lines.len();
+        self.zoom_root = None;
+        self.top = self.cursor.saturating_sub(height / 2);
+    }
+}
+
 impl ViewportPreview {
     fn source_line(&self) -> Option<usize> {
         self.source_lines
@@ -286,6 +380,8 @@ struct App {
     loading: Option<(usize, usize)>,
     viewport_preview: Option<ViewportPreview>,
     pending_view: Option<(bool, HashSet<usize>)>,
+    tree_only: bool,
+    tree_cache: Option<TreeOutline>,
 }
 
 fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
@@ -328,6 +424,28 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
         parents.push((level, title));
     }
     result
+}
+
+fn heading_id_pairs(source: &str) -> Vec<(usize, String)> {
+    let (_, headings, _, drawers) = visible_source(source, &HashSet::new(), true);
+    let mut ids = Vec::new();
+    for drawer in drawers.into_iter().filter(|drawer| drawer.properties) {
+        for line in source[drawer.start..drawer.end].lines() {
+            let trimmed = line.trim_start();
+            if trimmed
+                .get(..4)
+                .is_some_and(|key| key.eq_ignore_ascii_case(":ID:"))
+            {
+                let id = trimmed[4..].trim();
+                if !id.is_empty() {
+                    if let Some((offset, _)) = headings.range(..drawer.start).next_back() {
+                        ids.push((*offset, id.to_owned()));
+                    }
+                }
+            }
+        }
+    }
+    ids
 }
 
 impl App {
@@ -384,6 +502,8 @@ impl App {
             loading: None,
             viewport_preview: None,
             pending_view: None,
+            tree_only: false,
+            tree_cache: None,
         };
         app.reflow(width, height);
         app
@@ -391,6 +511,259 @@ impl App {
 
     fn header_rows(&self) -> usize {
         2 + usize::from(self.title.is_some())
+    }
+
+    fn build_tree(&self) -> TreeOutline {
+        let ids: HashMap<usize, String> = heading_id_pairs(&self.source).into_iter().collect();
+        let mut headings_only = String::new();
+        let mut source_lines = Vec::with_capacity(self.outline.len());
+        let mut scanned = 0;
+        let mut line_number = 1;
+        for item in &self.outline {
+            line_number += self.source[scanned..item.offset]
+                .bytes()
+                .filter(|byte| *byte == b'\n')
+                .count();
+            scanned = item.offset;
+            source_lines.push(line_number);
+            let end = self.source[item.offset..]
+                .find('\n')
+                .map_or(self.source.len(), |length| item.offset + length);
+            headings_only.push_str(&self.source[item.offset..end]);
+            headings_only.push('\n');
+        }
+        let rendered = render_view(
+            &headings_only,
+            self.width.saturating_sub(1).max(20),
+            true,
+            &HashSet::new(),
+            true,
+            true,
+        );
+        let rendered_lines: Vec<_> = rendered.text.lines().collect();
+        let mut lines = Vec::with_capacity(self.outline.len());
+        let mut offsets = Vec::with_capacity(self.outline.len());
+        let mut levels = Vec::with_capacity(self.outline.len());
+        let mut kept_source_lines = Vec::with_capacity(self.outline.len());
+        for ((item, line_number), heading) in self
+            .outline
+            .iter()
+            .zip(source_lines)
+            .zip(rendered.headings.iter())
+        {
+            if let Some(line) = rendered_lines.get(heading.row) {
+                let mut line = (*line).to_owned();
+                if let Some(id) = ids.get(&item.offset) {
+                    line.push_str("  \x1b[38;2;96;101;111m[");
+                    line.push_str(id);
+                    line.push_str("]\x1b[0m");
+                }
+                lines.push(line);
+                offsets.push(item.offset);
+                levels.push(item.level);
+                kept_source_lines.push(line_number);
+            }
+        }
+        let range_end = lines.len();
+        TreeOutline {
+            lines,
+            offsets,
+            levels,
+            source_lines: kept_source_lines,
+            cursor: 0,
+            top: 0,
+            range_start: 0,
+            range_end,
+            zoom_root: None,
+            origin_cursor: self.cursor,
+            origin_top: self.top,
+            origin_heading: None,
+        }
+    }
+
+    fn enter_tree(&mut self) {
+        let heading = self.heading_at_cursor().map(|heading| heading.offset);
+        if self.tree_cache.is_none() {
+            self.tree_cache = Some(self.build_tree());
+        }
+        let height = self.viewport_height();
+        let tree = self.tree_cache.as_mut().unwrap();
+        tree.origin_cursor = self.cursor;
+        tree.origin_top = self.top;
+        tree.origin_heading = heading;
+        tree.cursor = heading
+            .and_then(|offset| {
+                tree.offsets
+                    .iter()
+                    .position(|candidate| *candidate == offset)
+            })
+            .unwrap_or(0);
+        tree.top = tree.cursor.saturating_sub(height / 2);
+        self.tree_only = true;
+    }
+
+    fn start_zoom(&mut self) -> io::Result<()> {
+        if self.heading_at_cursor().is_none() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "jump target is outside every heading",
+            ));
+        }
+        self.enter_tree();
+        self.tree_cache.as_mut().unwrap().narrow();
+        Ok(())
+    }
+
+    fn refresh_tree_cache(&mut self) {
+        let previous = self.tree_cache.take();
+        if !self.tree_only {
+            return;
+        }
+        let mut tree = self.build_tree();
+        if let Some(previous) = previous {
+            tree.origin_cursor = previous.origin_cursor;
+            tree.origin_top = previous.origin_top;
+            tree.origin_heading = previous.origin_heading;
+            let selected = previous.offsets.get(previous.cursor).copied();
+            tree.cursor = selected
+                .and_then(|offset| {
+                    tree.offsets
+                        .iter()
+                        .position(|candidate| *candidate == offset)
+                })
+                .unwrap_or(0);
+            if let Some(root) = previous.zoom_root {
+                if let Some(index) = tree.offsets.iter().position(|offset| *offset == root) {
+                    let selected = tree.cursor;
+                    tree.cursor = index;
+                    tree.narrow();
+                    tree.cursor =
+                        selected.clamp(tree.range_start, tree.range_end.saturating_sub(1));
+                }
+            }
+            tree.top = tree
+                .cursor
+                .saturating_sub(previous.cursor.saturating_sub(previous.top))
+                .max(tree.range_start);
+        }
+        self.tree_cache = Some(tree);
+    }
+
+    fn exit_tree(&mut self) {
+        let Some(tree) = self.tree_cache.as_ref() else {
+            self.tree_only = false;
+            return;
+        };
+        let selected = tree.offsets.get(tree.cursor).copied();
+        let origin = tree.origin_heading;
+        let origin_cursor = tree.origin_cursor;
+        let origin_top = tree.origin_top;
+        self.tree_only = false;
+        if selected == origin {
+            self.cursor = origin_cursor;
+            self.top = origin_top;
+        } else if let Some(index) =
+            selected.and_then(|offset| self.outline.iter().position(|item| item.offset == offset))
+        {
+            self.preview_outline_candidate(index);
+        }
+    }
+
+    fn tree_key(&mut self, key: KeyEvent) -> bool {
+        if key.kind == KeyEventKind::Release {
+            return false;
+        }
+        if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('/') {
+            return true;
+        }
+        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('g') {
+            return true;
+        }
+        if key.modifiers.is_empty() && matches!(key.code, KeyCode::Char('t') | KeyCode::Enter) {
+            self.exit_tree();
+            return false;
+        }
+        let height = self.viewport_height();
+        let Some(tree) = self.tree_cache.as_mut() else {
+            return false;
+        };
+        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('l') {
+            let target = match self.recenter_step {
+                0 => height / 2,
+                1 => 0,
+                _ => height.saturating_sub(1),
+            };
+            tree.top = tree
+                .cursor
+                .saturating_sub(target)
+                .min(tree.range_end.saturating_sub(height).max(tree.range_start))
+                .max(tree.range_start);
+            self.recenter_step = (self.recenter_step + 1) % 3;
+            return false;
+        }
+        if !(key.modifiers.is_empty()
+            || key.code == KeyCode::BackTab && key.modifiers == KeyModifiers::SHIFT)
+        {
+            return false;
+        }
+        self.recenter_step = 0;
+        match key.code {
+            KeyCode::Char('q') | KeyCode::Esc => return true,
+            KeyCode::Char('z') => tree.narrow(),
+            KeyCode::Char('w') => tree.widen(height),
+            KeyCode::Char('j') | KeyCode::Down | KeyCode::Tab | KeyCode::Char(']') => {
+                tree.move_by(1, height)
+            }
+            KeyCode::Char('k') | KeyCode::Up | KeyCode::BackTab | KeyCode::Char('[') => {
+                tree.move_by(-1, height)
+            }
+            KeyCode::PageDown | KeyCode::Char(' ') => tree.move_by(height as isize, height),
+            KeyCode::PageUp => tree.move_by(-(height as isize), height),
+            KeyCode::Char('g') | KeyCode::Home => {
+                tree.cursor = tree.range_start;
+                tree.top = tree.range_start;
+            }
+            KeyCode::Char('G') | KeyCode::End => {
+                tree.cursor = tree.range_end.saturating_sub(1);
+                tree.top = tree
+                    .cursor
+                    .saturating_sub(height.saturating_sub(1))
+                    .max(tree.range_start);
+            }
+            _ => {}
+        }
+        false
+    }
+
+    fn tree_mouse(&mut self, mouse: MouseEvent) -> bool {
+        let height = self.viewport_height();
+        let body_start = self.header_rows();
+        let Some(tree) = self.tree_cache.as_mut() else {
+            return false;
+        };
+        match mouse.kind {
+            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+                let amount = if mouse.kind == MouseEventKind::ScrollDown {
+                    3
+                } else {
+                    -3
+                };
+                let max_top = tree.range_end.saturating_sub(height).max(tree.range_start);
+                tree.top = (tree.top as isize + amount)
+                    .clamp(tree.range_start as isize, max_top as isize)
+                    as usize;
+            }
+            MouseEventKind::Down(MouseButton::Left)
+                if (body_start..body_start + height).contains(&(mouse.row as usize)) =>
+            {
+                let row = tree.top + mouse.row as usize - body_start;
+                if row < tree.range_end {
+                    tree.cursor = row;
+                }
+            }
+            _ => return false,
+        }
+        true
     }
 
     fn apply_initial_target(&mut self, target: &InitialTarget) -> io::Result<()> {
@@ -436,11 +809,29 @@ impl App {
                 self.center_cursor();
             }
             InitialTarget::Jump(JumpTarget::Heading(query)) => {
-                let matcher = HeadingMatcher::new(query);
+                let (depth, text) = heading_target(query).map_err(&invalid)?;
+                let matcher = HeadingMatcher::new(text);
                 let offset = self
                     .outline
                     .iter()
-                    .find(|item| matcher.ranges(&item.path).is_some())
+                    .find(|item| {
+                        if !depth.is_none_or(|depth| depth.accepts(item.level)) {
+                            return false;
+                        }
+                        let own_heading =
+                            item.segments.last().map_or("", |(_, title)| title.as_str());
+                        let own_heading = item.keyword.as_ref().map_or_else(
+                            || own_heading.to_owned(),
+                            |keyword| format!("{own_heading} {keyword}"),
+                        );
+                        matcher
+                            .ranges(if depth.is_some() {
+                                &own_heading
+                            } else {
+                                &item.path
+                            })
+                            .is_some()
+                    })
                     .map(|item| item.offset)
                     .ok_or_else(|| invalid(format!("no heading matches {query:?}")))?;
                 self.jump_to_heading(offset)?;
@@ -494,26 +885,13 @@ impl App {
     }
 
     fn org_id_heading_offset(&self, wanted: &str) -> io::Result<usize> {
-        let (_, headings, _, drawers) = visible_source(&self.source, &HashSet::new(), true);
         let mut found = None;
-        for drawer in drawers.into_iter().filter(|drawer| drawer.properties) {
-            for line in self.source[drawer.start..drawer.end].lines() {
-                let trimmed = line.trim_start();
-                if trimmed
-                    .get(..4)
-                    .is_some_and(|key| key.eq_ignore_ascii_case(":ID:"))
-                    && trimmed[4..].trim() == wanted
-                {
-                    let Some((offset, _)) = headings.range(..drawer.start).next_back() else {
-                        continue;
-                    };
-                    if found.replace(*offset).is_some() {
-                        return Err(io::Error::new(
-                            io::ErrorKind::InvalidInput,
-                            format!("Org ID {wanted:?} occurs more than once"),
-                        ));
-                    }
-                }
+        for (offset, id) in heading_id_pairs(&self.source) {
+            if id == wanted && found.replace(offset).is_some() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("Org ID {wanted:?} occurs more than once"),
+                ));
             }
         }
         found.ok_or_else(|| {
@@ -824,6 +1202,36 @@ impl App {
         } else {
             next.ensure_visible();
         }
+        if self.tree_only {
+            let selected = self
+                .tree_cache
+                .as_ref()
+                .and_then(|tree| tree.offsets.get(tree.cursor).copied());
+            let zoom_root = self.tree_cache.as_ref().and_then(|tree| tree.zoom_root);
+            let screen_offset = self
+                .tree_cache
+                .as_ref()
+                .map_or(0, |tree| tree.cursor.saturating_sub(tree.top));
+            next.enter_tree();
+            let tree = next.tree_cache.as_mut().unwrap();
+            if let Some(root) = zoom_root {
+                if let Some(index) = tree.offsets.iter().position(|offset| *offset == root) {
+                    tree.cursor = index;
+                    tree.narrow();
+                }
+            }
+            if let Some(index) = selected.and_then(|offset| {
+                tree.offsets
+                    .iter()
+                    .position(|candidate| *candidate == offset)
+            }) {
+                tree.cursor = index.clamp(tree.range_start, tree.range_end.saturating_sub(1));
+            }
+            tree.top = tree
+                .cursor
+                .saturating_sub(screen_offset)
+                .max(tree.range_start);
+        }
         *self = next;
     }
 
@@ -895,6 +1303,7 @@ impl App {
             }
         }
         self.ensure_visible();
+        self.refresh_tree_cache();
     }
 
     fn reveal_line_matches(&mut self, query: &str) {
@@ -1349,6 +1758,19 @@ impl App {
         if let Some(link_status) = &self.link_status {
             return link_status.clone();
         }
+        if self.tree_only {
+            let tree = self.tree_cache.as_ref().unwrap();
+            return format!(
+                "Tree {}/{} · source line {} · z narrow · w widen · t/Enter contents",
+                if tree.range_start == tree.range_end {
+                    0
+                } else {
+                    tree.cursor - tree.range_start + 1
+                },
+                tree.range_end - tree.range_start,
+                tree.source_lines.get(tree.cursor).copied().unwrap_or(0),
+            );
+        }
         if self.viewport_preview.is_some() {
             return "Updating the rest of the file · j/k/Space navigate · q exit".to_owned();
         }
@@ -1379,7 +1801,7 @@ impl App {
             return "? close help · q/Ctrl-G exit".to_owned();
         }
         format!(
-            "{}/{}  {}  · Tab headings · M-t tree · / search · ? help · q/Ctrl-G exit",
+            "{}/{}  {}  · t full tree · M-t search · / search · ? help · q/Ctrl-G exit",
             self.view
                 .source_lines
                 .get(self.cursor)
@@ -1395,6 +1817,9 @@ impl App {
     fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
             return false;
+        }
+        if self.tree_only {
+            return self.tree_key(key);
         }
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('l') {
             self.recenter();
@@ -1436,6 +1861,7 @@ impl App {
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => return true,
             KeyCode::Char('?') => self.help = true,
+            KeyCode::Char('t') if key.modifiers.is_empty() => self.enter_tree(),
             KeyCode::Char('d') => {
                 let source_line = self.view.source_lines.get(self.cursor).copied().flatten();
                 let screen_offset = self.cursor.saturating_sub(self.top);
@@ -1492,6 +1918,9 @@ impl App {
     }
 
     fn mouse(&mut self, mouse: MouseEvent) -> bool {
+        if self.tree_only {
+            return self.tree_mouse(mouse);
+        }
         if mouse.kind != MouseEventKind::Moved {
             self.recenter_step = 0;
         }
@@ -1675,6 +2104,28 @@ impl App {
                     output,
                     MoveTo(0, (screen_row + body_start) as u16),
                     Print(clip_ansi(entry, cols as usize))
+                )?;
+            }
+        } else if self.tree_only {
+            let tree = self.tree_cache.as_ref().unwrap();
+            for screen_row in 0..viewport {
+                let row = tree.top + screen_row;
+                if row >= tree.range_end {
+                    break;
+                }
+                let Some(content) = tree.lines.get(row) else {
+                    break;
+                };
+                let line = clip_ansi(content, cols.saturating_sub(1) as usize);
+                let line = if row == tree.cursor {
+                    paint_hl_line(&line, cols.saturating_sub(1) as usize)
+                } else {
+                    line
+                };
+                queue!(
+                    output,
+                    MoveTo(0, (screen_row + body_start) as u16),
+                    Print(line)
                 )?;
             }
         } else {
@@ -2251,7 +2702,42 @@ fn stage_ends(source: &str) -> Vec<usize> {
     ends
 }
 
-pub(super) fn run(source: &str, path: &Path, target: Option<InitialTarget>) -> io::Result<()> {
+pub(super) fn print_tree(
+    source: &str,
+    path: &Path,
+    width: usize,
+    target: Option<InitialTarget>,
+    zoom: bool,
+    color: bool,
+) -> io::Result<String> {
+    let mut app = App::new(source, path, width, 40);
+    if let Some(target) = &target {
+        app.apply_initial_target(target)?;
+    }
+    if zoom {
+        app.start_zoom()?;
+    } else {
+        app.enter_tree();
+    }
+    let tree = app.tree_cache.as_ref().unwrap();
+    let mut output = String::new();
+    for line in &tree.lines[tree.range_start..tree.range_end] {
+        if color {
+            output.push_str(line);
+        } else {
+            output.push_str(&strip_ansi(line));
+        }
+        output.push('\n');
+    }
+    Ok(output)
+}
+
+pub(super) fn run(
+    source: &str,
+    path: &Path,
+    target: Option<InitialTarget>,
+    zoom: bool,
+) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -2268,6 +2754,9 @@ pub(super) fn run(source: &str, path: &Path, target: Option<InitialTarget>) -> i
     let mut app = App::new(&source[..first], path, width as usize, height as usize);
     if let Some(target) = &target {
         app.apply_initial_target(target)?;
+    }
+    if zoom {
+        app.start_zoom()?;
     }
     terminal::enable_raw_mode()?;
     let _guard = TerminalGuard;
@@ -2347,7 +2836,12 @@ pub(super) fn run(source: &str, path: &Path, target: Option<InitialTarget>) -> i
         }
         match event::read()? {
             Event::Key(key) => {
-                if app.viewport_preview.is_some() {
+                if app.tree_only {
+                    if app.key(key) {
+                        return Ok(());
+                    }
+                    redraw = true;
+                } else if app.viewport_preview.is_some() {
                     if matches!(key.code, KeyCode::Char('q') | KeyCode::Esc)
                         || (key.modifiers.contains(KeyModifiers::CONTROL)
                             && key.code == KeyCode::Char('g'))
@@ -2356,7 +2850,12 @@ pub(super) fn run(source: &str, path: &Path, target: Option<InitialTarget>) -> i
                     {
                         return Ok(());
                     }
-                    redraw = app.preview_key(key);
+                    if key.code == KeyCode::Char('t') && key.modifiers.is_empty() {
+                        app.enter_tree();
+                        redraw = true;
+                    } else {
+                        redraw = app.preview_key(key);
+                    }
                 } else if stage_rx.is_none() {
                     if let Some((show_drawers, folded, anchor)) = app.viewport_change(key) {
                         let preview = app.prepare_viewport_preview(show_drawers, &folded, anchor);
@@ -2395,7 +2894,9 @@ pub(super) fn run(source: &str, path: &Path, target: Option<InitialTarget>) -> i
                 }
             }
             Event::Mouse(mouse) => {
-                redraw = if app.viewport_preview.is_some() {
+                redraw = if app.tree_only {
+                    app.tree_mouse(mouse)
+                } else if app.viewport_preview.is_some() {
                     app.preview_mouse(mouse)
                 } else {
                     app.mouse(mouse)
@@ -2414,8 +2915,8 @@ pub(super) fn run(source: &str, path: &Path, target: Option<InitialTarget>) -> i
 mod tests {
     use super::{
         clip_outline_path, colored_outline_path, elisp_string, highlight_matches, match_ranges,
-        modeline, paint_hl_line, parse_jump, stage_ends, strip_ansi, App, HeadingMatcher,
-        InitialTarget, JumpTarget, SearchMode,
+        modeline, paint_hl_line, parse_jump, print_tree, stage_ends, strip_ansi, App,
+        HeadingMatcher, InitialTarget, JumpTarget, SearchMode,
     };
     use crossterm::event::{
         KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -2480,6 +2981,73 @@ mod tests {
         assert!(matches!(parse_jump("heading:42"), Ok(JumpTarget::Heading(text)) if text == "42"));
         assert!(parse_jump("0").is_err());
         assert!(parse_jump("id:").is_err());
+    }
+
+    #[test]
+    fn full_tree_hides_bodies_and_zoom_keeps_only_the_selected_subtree() {
+        let source = "* Root\n:PROPERTIES:\n:ID: org:root\n:END:\nRoot body.\n** Child\n:PROPERTIES:\n:ID: org:child\n:END:\nChild body.\n*** Leaf\nLeaf body.\n** Sibling\nSibling body.\n* Other\nOther body.\n";
+        let path = Path::new("x.org");
+        let mut app = App::new(source, path, 80, 24);
+        let root_offset = app.outline[0].offset;
+        app.folded.insert(root_offset);
+        app.reflow(80, 24);
+        app.enter_tree();
+        let tree = app.tree_cache.as_ref().unwrap();
+        assert_eq!(tree.lines.len(), 5);
+        assert!(tree.lines.iter().any(|line| line.contains("[org:child]")));
+        assert!(tree.lines.iter().all(|line| !line.contains("body.")));
+
+        app.tree_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        app.tree_key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
+        let tree = app.tree_cache.as_ref().unwrap();
+        assert_eq!((tree.range_start, tree.range_end), (1, 3));
+        app.tree_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        app.tree_key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE));
+        assert_eq!(app.tree_cache.as_ref().unwrap().range_end, 5);
+        app.tree_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(!app.tree_only);
+        assert!(!app.folded.contains(&root_offset));
+        assert_eq!(app.view.source_lines[app.cursor], Some(11));
+
+        let full = print_tree(source, path, 80, None, false, false).unwrap();
+        assert!(full.contains("[org:root]"));
+        assert!(full.contains("[org:child]"));
+        assert!(!full.contains("body."));
+        assert!(!full.contains('\x1b'));
+        let child = print_tree(
+            source,
+            path,
+            80,
+            Some(InitialTarget::Jump(JumpTarget::Id("org:child".into()))),
+            true,
+            false,
+        )
+        .unwrap();
+        assert!(child.contains("Child"));
+        assert!(child.contains("Leaf"));
+        assert!(!child.contains("Sibling"));
+        assert!(!child.contains("Root"));
+    }
+
+    #[test]
+    fn heading_jump_depth_selectors_filter_by_own_heading_level() {
+        let source = "* Alpha\n** Bravo\n*** Charlie\n* Delta\n** Echo\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        for (query, line) in [
+            ("* Alpha", 1),
+            ("** Bravo", 2),
+            (">** Charlie", 3),
+            ("<*** Bravo", 2),
+        ] {
+            app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading(query.into())))
+                .unwrap();
+            assert_eq!(app.view.source_lines[app.cursor], Some(line));
+        }
+        assert!(app
+            .apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading(
+                "** Charlie".into()
+            )))
+            .is_err());
     }
 
     #[test]

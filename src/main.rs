@@ -8,7 +8,7 @@ use orgize::{
     rowan::ast::AstNode,
     ParseConfig, SyntaxKind,
 };
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::sync::OnceLock;
 use std::{
     collections::{BTreeMap, HashSet},
@@ -1255,11 +1255,17 @@ struct Cli {
     #[arg(long, conflicts_with_all = ["print", "plain", "bench"])]
     tui: bool,
     /// Start at a raw line, Org ID, or matching heading (use line:, id:, heading: to disambiguate)
-    #[arg(long, value_name = "TARGET", conflicts_with_all = ["search", "print", "plain", "bench"])]
+    #[arg(long, value_name = "TARGET", conflicts_with_all = ["search", "bench"])]
     jump: Option<String>,
     /// Open with incremental search active and this query entered
     #[arg(long, value_name = "QUERY", conflicts_with_all = ["jump", "print", "plain", "bench"])]
     search: Option<String>,
+    /// Print the full heading tree with Org IDs and exit
+    #[arg(long, conflicts_with_all = ["tui", "search", "bench"])]
+    tree: bool,
+    /// Narrow to the jump target's heading; interactive or printable
+    #[arg(long, requires = "jump", conflicts_with = "bench")]
+    zoom: bool,
     /// Static preview width in terminal columns
     #[arg(long, value_name = "COLUMNS")]
     width: Option<usize>,
@@ -1292,15 +1298,37 @@ fn main() {
         })
         .map(tui::InitialTarget::Jump)
         .or_else(|| args.search.clone().map(tui::InitialTarget::Search));
-    let interactive = args.tui
-        || initial_target.is_some()
-        || (is_view_alias(&program) && !args.print && !args.plain && args.bench.is_none());
+    if args.jump.is_some() && (args.print || args.plain) && !args.zoom && !args.tree {
+        eprintln!("org-view: --jump with --print/--plain needs --zoom or --tree");
+        process::exit(2);
+    }
+    let print_tree = args.tree || args.zoom && (args.print || args.plain);
+    let interactive = !print_tree
+        && (args.tui
+            || initial_target.is_some()
+            || (is_view_alias(&program) && !args.print && !args.plain && args.bench.is_none()));
     let source = fs::read_to_string(&args.file).unwrap_or_else(|error| {
         eprintln!("{}: {error}", args.file.display());
         process::exit(1);
     });
-    if interactive {
-        if let Err(error) = tui::run(&source, &args.file, initial_target) {
+    if print_tree {
+        let color = args.print && !args.plain && io::stdout().is_terminal();
+        match tui::print_tree(&source, &args.file, width, initial_target, args.zoom, color) {
+            Ok(tree) => {
+                if let Err(error) = io::stdout().write_all(tree.as_bytes()) {
+                    if error.kind() != io::ErrorKind::BrokenPipe {
+                        eprintln!("failed to write tree: {error}");
+                        process::exit(1);
+                    }
+                }
+            }
+            Err(error) => {
+                eprintln!("org-view: {error}");
+                process::exit(2);
+            }
+        }
+    } else if interactive {
+        if let Err(error) = tui::run(&source, &args.file, initial_target, args.zoom) {
             eprintln!("c-org-preview: {error}");
             process::exit(1);
         }
@@ -1366,6 +1394,25 @@ mod tests {
             Cli::try_parse_from(["ov", "example.org", "--jump", "42", "--search", "needle"])
                 .is_err()
         );
+        assert!(
+            Cli::try_parse_from(["ov", "example.org", "--tree"])
+                .unwrap()
+                .tree
+        );
+        assert!(
+            Cli::try_parse_from([
+                "ov",
+                "example.org",
+                "--jump",
+                "id:org:abc",
+                "--zoom",
+                "--print"
+            ])
+            .unwrap()
+            .zoom
+        );
+        assert!(Cli::try_parse_from(["ov", "example.org", "--zoom"]).is_err());
+        assert!(Cli::try_parse_from(["ov", "example.org", "--tree", "--tui"]).is_err());
     }
 
     #[test]
