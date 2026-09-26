@@ -4363,7 +4363,25 @@ fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
         } else {
             std::env::current_dir().ok()?.join(parent)
         };
-        parent.join(filename)
+        let beside_org = normalize_path(&parent.join(filename));
+        if beside_org.is_file() {
+            beside_org
+        } else {
+            let project = normalize_path(&link_search_root(current).join(filename));
+            if project.is_file() {
+                project
+            } else if let Some(revision) = revision.as_deref() {
+                if historical_file_exists(&beside_org, revision) {
+                    beside_org
+                } else if historical_file_exists(&project, revision) {
+                    project
+                } else {
+                    beside_org
+                }
+            } else {
+                beside_org
+            }
+        }
     };
     let line = search
         .strip_prefix("line:")
@@ -5015,6 +5033,22 @@ fn historical_file_bytes(path: &Path, revision: &str) -> io::Result<Vec<u8>> {
     Ok(output.stdout)
 }
 
+fn historical_file_exists(path: &Path, revision: &str) -> bool {
+    let root = link_search_root(path);
+    let Ok(relative) = path.strip_prefix(root) else {
+        return false;
+    };
+    let object = format!("{revision}:{}", relative.display());
+    Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["cat-file", "-e", &object])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
     if link.path.is_file() {
         fs::read(&link.path)
@@ -5096,6 +5130,42 @@ fn mark_label(
         saved.mark.source_line,
         heading
     )
+}
+
+fn mark_picker_row_label(
+    saved: &FileMark,
+    label: &str,
+    width: usize,
+    single_file: bool,
+    single_revision: bool,
+) -> (String, String) {
+    let (location, heading) = label.split_once("  ").unwrap_or((label, ""));
+    if single_file {
+        let revision = if single_revision {
+            String::new()
+        } else {
+            saved
+                .revision
+                .as_deref()
+                .map_or(String::new(), |revision| format!("@{revision}:"))
+        };
+        return (
+            format!("{revision}{}", saved.mark.source_line),
+            heading.to_owned(),
+        );
+    }
+    if visible_width(label) <= width {
+        return (location.to_owned(), heading.to_owned());
+    }
+    let revision = saved
+        .revision
+        .as_deref()
+        .map_or(String::new(), |revision| format!("@{revision}"));
+    let suffix = format!("{revision}:{}", saved.mark.source_line);
+    let heading_budget = visible_width(heading).min(width / 2);
+    let path_budget = width.saturating_sub(heading_budget + 2 + visible_width(&suffix));
+    let path = modeline_file_label(&display_path(&saved.path), path_budget);
+    (format!("{path}{suffix}"), heading.to_owned())
 }
 
 fn preview_mark(saved: &FileMark, source: &str, width: usize, height: usize, rows: usize) -> App {
@@ -5248,13 +5318,31 @@ impl MarkPicker {
             .saturating_sub(rows / 2)
             .min(self.matches.len().saturating_sub(rows));
         let matcher = HeadingMatcher::new(&self.query);
+        let single_file = self.matches.first().is_some_and(|first| {
+            self.matches
+                .iter()
+                .all(|index| self.candidates[*index].path == self.candidates[*first].path)
+        });
+        let single_revision = self.matches.first().is_some_and(|first| {
+            self.matches
+                .iter()
+                .all(|index| self.candidates[*index].revision == self.candidates[*first].revision)
+        });
         for (screen_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             let label = &self.labels[index];
-            let (location, heading) = label.split_once("  ").unwrap_or((label, ""));
+            let (location, heading) = mark_picker_row_label(
+                &self.candidates[index],
+                label,
+                app.width.saturating_sub(1),
+                single_file,
+                single_revision,
+            );
             let colored = format!(
                 "\x1b[38;2;137;140;145m{location}\x1b[0m  \x1b[38;2;197;123;219m{heading}\x1b[0m"
             );
-            let ranges = matcher.ranges(label).unwrap_or_default();
+            let ranges = matcher
+                .ranges(&format!("{location}  {heading}"))
+                .unwrap_or_default();
             let colored = highlight_ranges(&colored, ranges, first + screen_row == self.selected);
             let colored = clip_ansi(&colored, app.width.saturating_sub(1));
             let colored = if first + screen_row == self.selected {
@@ -7988,7 +8076,36 @@ mod tests {
         assert!(plain.revision.is_none());
         let revision = super::file_link_target(current, "file-rev:abc1234:../src/main.rs").unwrap();
         assert_eq!(revision.revision.as_deref(), Some("abc1234"));
+        if let Some(home) = std::env::var_os("HOME") {
+            let home_path = Path::new(&home).join("src/example.rs");
+            let tilde = super::file_link_target(current, "file:~/src/example.rs::line:7").unwrap();
+            assert_eq!(tilde.path, home_path);
+            assert_eq!(tilde.line, Some(7));
+            let tilde_revision =
+                super::file_link_target(current, "file-rev:abc1234:~/src/example.rs").unwrap();
+            assert_eq!(tilde_revision.path, home_path);
+        }
         assert!(super::file_link_target(current, "file-rev:--help:src/main.rs").is_none());
+    }
+
+    #[test]
+    fn missing_org_relative_link_tries_project_root_before_revision() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("ov-root-links-{}-{nonce}", std::process::id()));
+        std::fs::create_dir_all(root.join("notes")).unwrap();
+        std::fs::create_dir(root.join(".git")).unwrap();
+        std::fs::write(root.join("target.rs"), "fn target() {}\n").unwrap();
+        let current = root.join("notes/card.org");
+        let link = super::file_link_target(&current, "file:target.rs::line:1").unwrap();
+        assert_eq!(link.path, root.join("target.rs"));
+        assert_eq!(link.line, Some(1));
+        let revision = super::file_link_target(&current, "file-rev:abc1234:target.rs").unwrap();
+        assert_eq!(revision.path, root.join("target.rs"));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -8062,6 +8179,14 @@ mod tests {
         assert_eq!(revision.as_deref(), Some(sha.trim()));
         assert!(source.contains("Historical"));
         assert_eq!(app.view.source_lines[app.cursor], Some(2));
+        std::fs::create_dir(directory.join("notes")).unwrap();
+        let root_relative = super::file_link_target(
+            &directory.join("notes/index.org"),
+            &format!("file-rev:{}:old.org::target", sha.trim()),
+        )
+        .unwrap();
+        assert_eq!(root_relative.path, old);
+        assert!(super::open_org_file_link(&root_relative, 80, 24).is_ok());
         std::fs::remove_dir_all(directory).unwrap();
     }
 
@@ -8126,5 +8251,39 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![first, third, second]
         );
+    }
+
+    #[test]
+    fn mark_picker_omits_shared_filename_and_shortens_mixed_filenames() {
+        let source = "* Target\n";
+        let app = App::new(source, Path::new("same.org"), 80, 24);
+        let saved = super::FileMark {
+            path: Path::new("/tmp/very/long/project/notes/2026-09-26-long-name.org").to_owned(),
+            revision: None,
+            mark: app.current_mark().unwrap(),
+        };
+        let label = format!("{}:1  Target", saved.path.display());
+        let (location, heading) = super::mark_picker_row_label(&saved, &label, 28, true, true);
+        assert_eq!(location, "1");
+        assert_eq!(heading, "Target");
+        let (location, heading) = super::mark_picker_row_label(&saved, &label, 28, false, false);
+        assert!(location.ends_with(":1"));
+        assert!(!location.contains("/tmp/very/long/"));
+        assert_eq!(heading, "Target");
+    }
+
+    #[test]
+    fn link_fixture_exposes_tilde_project_relative_and_revision_links() {
+        let source = include_str!("../examples/link-test/links.org");
+        let links = super::visible_link_targets(source, &std::collections::HashSet::new(), false);
+        for target in [
+            "id:ov-link-local",
+            "file:examples/link-test/other.org::*Remote target",
+            "file:~/src/org-view/examples/link-test/other.org::*Remote target",
+            "file-rev:c18f65698:historical.org::archived-anchor",
+            "file:source.rs::line:7",
+        ] {
+            assert!(links.iter().any(|link| link == target), "missing {target}");
+        }
     }
 }

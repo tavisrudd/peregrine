@@ -1,9 +1,0 @@
-#+TITLE: Historical Org link target
-
-* Archived heading
-:PROPERTIES:
-:ID: ov-link-historical
-:END:
-
-<<archived-anchor>>
-This text exists only in the retained Git revision.

@@ -1,0 +1,17 @@
+#+TITLE: Other Org link target
+
+* Introduction
+:PROPERTIES:
+:ID: ov-link-other-intro
+:END:
+
+This is a second Org file.
+
+* Remote target
+:PROPERTIES:
+:ID: ov-link-remote
+:CUSTOM_ID: remote-custom
+:END:
+
+<<remote-anchor>>
+This is the unique remote phrase used by a text-search link.
