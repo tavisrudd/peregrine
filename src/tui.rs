@@ -295,7 +295,6 @@ struct TreeOutline {
     lines: Vec<String>,
     offsets: Vec<usize>,
     levels: Vec<usize>,
-    source_lines: Vec<usize>,
     cursor: usize,
     top: usize,
     range_start: usize,
@@ -653,16 +652,7 @@ fn build_tree_outline(
     origin_top: usize,
 ) -> TreeOutline {
     let mut headings_only = String::new();
-    let mut source_lines = Vec::with_capacity(outline.len());
-    let mut scanned = 0;
-    let mut line_number = 1;
     for item in outline {
-        line_number += source[scanned..item.offset]
-            .bytes()
-            .filter(|byte| *byte == b'\n')
-            .count();
-        scanned = item.offset;
-        source_lines.push(line_number);
         let end = source[item.offset..]
             .find('\n')
             .map_or(source.len(), |length| item.offset + length);
@@ -681,12 +671,7 @@ fn build_tree_outline(
     let mut lines = Vec::with_capacity(outline.len());
     let mut offsets = Vec::with_capacity(outline.len());
     let mut levels = Vec::with_capacity(outline.len());
-    let mut kept_source_lines = Vec::with_capacity(outline.len());
-    for ((item, line_number), heading) in outline
-        .iter()
-        .zip(source_lines)
-        .zip(rendered.headings.iter())
-    {
+    for (item, heading) in outline.iter().zip(rendered.headings.iter()) {
         if let Some(line) = rendered_lines.get(heading.row) {
             let mut line = (*line).to_owned();
             if let Some(id) = &item.id {
@@ -697,7 +682,6 @@ fn build_tree_outline(
             lines.push(line);
             offsets.push(item.offset);
             levels.push(item.level);
-            kept_source_lines.push(line_number);
         }
     }
     let range_end = lines.len();
@@ -705,7 +689,6 @@ fn build_tree_outline(
         lines,
         offsets,
         levels,
-        source_lines: kept_source_lines,
         cursor: 0,
         top: 0,
         range_start: 0,
@@ -797,7 +780,7 @@ impl App {
     }
 
     fn header_rows(&self) -> usize {
-        1 + usize::from(self.title.is_some())
+        usize::from(self.title.is_some()) + usize::from(!self.tree_only)
     }
 
     fn breadcrumb_segments(&self) -> Vec<(usize, usize, String)> {
@@ -871,6 +854,9 @@ impl App {
     }
 
     fn header_mouse(&mut self, mouse: MouseEvent) -> (bool, bool) {
+        if self.tree_only {
+            return (false, false);
+        }
         let row = usize::from(self.title.is_some());
         let hit = if mouse.row as usize == row {
             self.breadcrumb(self.width)
@@ -954,6 +940,7 @@ impl App {
 
     fn enter_tree(&mut self) {
         self.tree_search = None;
+        self.header_hover = None;
         let heading = self.heading_at_cursor().map(|heading| heading.offset);
         if self.tree_cache.is_none() {
             self.tree_cache = Some(self.build_tree());
@@ -2756,14 +2743,13 @@ impl App {
                 );
             }
             return format!(
-                "Tree {}/{} · line {}",
+                "Tree {}/{}",
                 if tree.range_start == tree.range_end {
                     0
                 } else {
                     tree.cursor - tree.range_start + 1
                 },
                 tree.range_end - tree.range_start,
-                tree.source_lines.get(tree.cursor).copied().unwrap_or(0),
             );
         }
         if self.viewport_preview.is_some() {
@@ -2808,6 +2794,15 @@ impl App {
             } else {
                 self.total_source_lines.to_string()
             }
+        )
+    }
+
+    fn modeline(&self, columns: usize) -> String {
+        modeline(
+            &self.status(),
+            &self.path_label,
+            self.modified_label.as_deref().filter(|_| !self.tree_only),
+            columns,
         )
     }
 
@@ -3110,12 +3105,14 @@ impl App {
                 ))
             )?;
         }
-        let breadcrumb_row = u16::from(self.title.is_some());
-        queue!(
-            output,
-            MoveTo(0, breadcrumb_row),
-            Print(self.breadcrumb(cols as usize).0)
-        )?;
+        if !self.tree_only {
+            let breadcrumb_row = u16::from(self.title.is_some());
+            queue!(
+                output,
+                MoveTo(0, breadcrumb_row),
+                Print(self.breadcrumb(cols as usize).0)
+            )?;
+        }
         let body_start = self.header_rows();
         let viewport = self.viewport_height();
         let query = self.active_query().to_owned();
@@ -3303,12 +3300,7 @@ impl App {
                 )?;
             }
         }
-        let status = modeline(
-            &self.status(),
-            &self.path_label,
-            self.modified_label.as_deref(),
-            cols as usize,
-        );
+        let status = self.modeline(cols as usize);
         queue!(output, MoveTo(0, rows - 1), Print(status))?;
         output.flush()
     }
@@ -3459,6 +3451,13 @@ fn modeline_file_label(path: &str, max_width: usize) -> String {
         .and_then(|name| name.to_str())
         .unwrap_or("");
     if parent.is_empty() {
+        let dated = compact_current_year_prefix(basename);
+        if let Some(dated) = &dated {
+            if label_width(dated) <= max_width {
+                return dated.clone();
+            }
+        }
+        let basename = dated.as_deref().unwrap_or(basename);
         if let Some(without_suffix) = basename.strip_suffix(".org") {
             if label_width(without_suffix) <= max_width {
                 return without_suffix.to_owned();
@@ -3470,6 +3469,14 @@ fn modeline_file_label(path: &str, max_width: usize) -> String {
     if label_width(&compact) <= max_width {
         return compact;
     }
+    let dated = compact_current_year_prefix(basename);
+    if let Some(dated) = &dated {
+        let compact = format!("{parent}/{dated}");
+        if label_width(&compact) <= max_width {
+            return compact;
+        }
+    }
+    let basename = dated.as_deref().unwrap_or(basename);
     let basename = basename.strip_suffix(".org").unwrap_or(basename);
     let compact = format!("{parent}/{basename}");
     if label_width(&compact) <= max_width {
@@ -3482,6 +3489,21 @@ fn modeline_file_label(path: &str, max_width: usize) -> String {
     let parent = shorten_label(parent, parent_width);
     let basename = shorten_label(basename, max_width.saturating_sub(label_width(&parent) + 1));
     format!("{parent}/{basename}")
+}
+
+fn compact_current_year_prefix(basename: &str) -> Option<String> {
+    let prefix = basename.as_bytes().get(..11)?;
+    if prefix[4] != b'-'
+        || prefix[7] != b'-'
+        || prefix[10] != b'-'
+        || !prefix[..4].iter().all(u8::is_ascii_digit)
+        || !prefix[5..7].iter().all(u8::is_ascii_digit)
+        || !prefix[8..10].iter().all(u8::is_ascii_digit)
+        || basename[..4].parse::<i32>().ok()? != Local::now().year()
+    {
+        return None;
+    }
+    Some(format!("..{}", &basename[5..]))
 }
 
 fn modeline(status: &str, path: &str, modified: Option<&str>, columns: usize) -> String {
@@ -4839,7 +4861,7 @@ mod tests {
         stage_ends, strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget, ScreenPresenter,
         SearchMode,
     };
-    use chrono::{Local, TimeZone};
+    use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
         KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
     };
@@ -5127,6 +5149,28 @@ mod tests {
         app.tree_key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
         assert!(!app.tree_only);
         assert_eq!(app.view.source_lines[app.content_range().0], Some(4));
+    }
+
+    #[test]
+    fn tree_view_uses_compact_header_and_modeline() {
+        let source = "#+TITLE: Project review\n* Root\n** Child\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        app.modified_label = Some("09-26 12:00".to_owned());
+        assert_eq!(app.header_rows(), 2);
+        app.enter_tree();
+        assert_eq!(app.header_rows(), 1);
+        assert_eq!(app.status(), "Tree 1/2");
+        let line = strip_ansi(&app.modeline(80));
+        assert!(line.starts_with("Tree 1/2  x.org"));
+        assert!(!line.contains("line "));
+        assert!(!line.contains("09-26 12:00"));
+        app.exit_tree();
+        assert_eq!(app.header_rows(), 2);
+        assert!(strip_ansi(&app.modeline(80)).contains("09-26 12:00"));
+
+        let mut untitled = App::new("* Root\n", Path::new("x.org"), 80, 24);
+        untitled.enter_tree();
+        assert_eq!(untitled.header_rows(), 0);
     }
 
     #[test]
@@ -6219,6 +6263,17 @@ mod tests {
             super::modeline_file_label("notes/cards/C1222/index.org", 12),
             "C1222/index"
         );
+    }
+
+    #[test]
+    fn modeline_compacts_current_year_filename_only_when_needed() {
+        let year = Local::now().year();
+        let path = format!("notes/{year}-09-25-architecture.org");
+        let compact = "notes/..09-25-architecture.org";
+        assert_eq!(super::modeline_file_label(&path, path.len()), path);
+        assert_eq!(super::modeline_file_label(&path, compact.len()), compact);
+        let older = format!("{}-09-25-architecture.org", year - 1);
+        assert!(super::compact_current_year_prefix(&older).is_none());
     }
 
     #[test]
