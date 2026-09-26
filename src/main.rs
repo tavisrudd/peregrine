@@ -1254,7 +1254,7 @@ struct Cli {
     /// Open the interactive explorer, including through c-org-preview
     #[arg(long, conflicts_with_all = ["print", "plain", "bench"])]
     tui: bool,
-    /// Start at a raw line, Org ID, or matching heading (use line:, id:, heading: to disambiguate)
+    /// Start at a raw line, Org ID, <<anchor>>, or matching heading (use line:, id:, heading: to disambiguate)
     #[arg(long, value_name = "TARGET", conflicts_with_all = ["search", "bench"])]
     jump: Option<String>,
     /// Open with incremental search active and this query entered

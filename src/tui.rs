@@ -67,12 +67,18 @@ pub(super) enum JumpTarget {
     Line(usize),
     Id(String),
     Heading(String),
+    Anchor(String),
 }
 
 pub(super) fn parse_jump(input: &str) -> Result<JumpTarget, String> {
     let input = input.trim();
     if input.is_empty() {
         return Err("--jump needs a line, Org ID, or heading".to_owned());
+    }
+    if input.starts_with("<<") && input.ends_with(">>") {
+        return (input.len() > 4)
+            .then(|| JumpTarget::Anchor(input[2..input.len() - 2].to_owned()))
+            .ok_or_else(|| "--jump <<anchor>> needs a name".to_owned());
     }
     if let Some(line) = input.strip_prefix("line:") {
         return line
@@ -374,6 +380,8 @@ struct App {
     link_status: Option<String>,
     cursor: usize,
     top: usize,
+    source_line_base: usize,
+    total_source_lines: usize,
     search: Option<Search>,
     help: bool,
     show_drawers: bool,
@@ -499,6 +507,8 @@ impl App {
             link_status: None,
             cursor: 0,
             top: 0,
+            source_line_base: 0,
+            total_source_lines: source.lines().count(),
             search: None,
             help: false,
             show_drawers,
@@ -921,6 +931,10 @@ impl App {
     fn apply_initial_target(&mut self, target: &InitialTarget) -> io::Result<()> {
         let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
         match target {
+            InitialTarget::Jump(JumpTarget::Anchor(anchor)) => {
+                let line = anchor_source_line(&self.source, anchor)?;
+                self.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(line)))?;
+            }
             InitialTarget::Jump(JumpTarget::Line(line)) => {
                 let mut offset = 0;
                 let mut found = None;
@@ -2000,8 +2014,8 @@ impl App {
                 .get(self.cursor)
                 .copied()
                 .flatten()
-                .unwrap_or(0),
-            self.source.lines().count(),
+                .map_or(0, |line| line + self.source_line_base),
+            self.total_source_lines,
             self.heading_at_cursor()
                 .map_or("", |heading| heading.title.as_str())
         )
@@ -2957,27 +2971,177 @@ pub(super) fn print_tree(
 
 pub(super) fn print_zoomed_contents(
     source: &str,
-    path: &Path,
+    _path: &Path,
     width: usize,
     target: Option<InitialTarget>,
     color: bool,
 ) -> io::Result<String> {
-    let mut app = App::new(source, path, width, 40);
-    if let Some(target) = &target {
-        app.apply_initial_target(target)?;
-    }
-    app.zoom_content()?;
-    let (start, end) = app.content_range();
-    let mut output = String::new();
-    for line in &app.lines[start..end] {
-        if color {
-            output.push_str(line);
-        } else {
-            output.push_str(&strip_ansi(line));
-        }
-        output.push('\n');
+    let target =
+        target.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "--zoom needs --jump"))?;
+    let section = zoom_source_section(source, &target)?;
+    let render_width = width.saturating_sub(1).max(20);
+    let mut output = render_view(section, render_width, color, &HashSet::new(), true, false).text;
+    if output.trim().is_empty() {
+        output = render_view(section, render_width, color, &HashSet::new(), true, true).text;
     }
     Ok(output)
+}
+
+struct RawHeading {
+    offset: usize,
+    line: usize,
+    level: usize,
+    title: String,
+    keyword: Option<String>,
+    id: Option<String>,
+}
+
+fn anchor_source_line(source: &str, anchor: &str) -> io::Result<usize> {
+    let marker = format!("<<{anchor}>>");
+    source
+        .find(&marker)
+        .map(|offset| {
+            source.as_bytes()[..offset]
+                .iter()
+                .filter(|byte| **byte == b'\n')
+                .count()
+                + 1
+        })
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("anchor {marker:?} not found"),
+            )
+        })
+}
+
+fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Result<&'a str> {
+    let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
+    let mut headings: Vec<RawHeading> = Vec::new();
+    let mut offset = 0;
+    let mut block: Option<String> = None;
+    let mut drawer = false;
+    for (index, raw) in source.split_inclusive('\n').enumerate() {
+        let line = raw.trim_end_matches(['\r', '\n']);
+        let trimmed = line.trim_start();
+        if let Some(end_marker) = &block {
+            if trimmed
+                .get(..end_marker.len())
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(end_marker))
+            {
+                block = None;
+            }
+        } else if trimmed
+            .get(..8)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("#+begin_"))
+        {
+            let kind = trimmed[8..].split_whitespace().next().unwrap_or("");
+            block = Some(format!("#+end_{}", kind.to_ascii_lowercase()));
+        } else if drawer {
+            if trimmed.eq_ignore_ascii_case(":end:") {
+                drawer = false;
+            } else if trimmed
+                .get(..4)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(":id:"))
+            {
+                if let Some(heading) = headings.last_mut() {
+                    heading.id = Some(trimmed[4..].trim().to_owned());
+                }
+            }
+        } else if trimmed.eq_ignore_ascii_case(":properties:") {
+            drawer = true;
+        } else {
+            let stars = line.bytes().take_while(|byte| *byte == b'*').count();
+            if stars > 0 && line.as_bytes().get(stars) == Some(&b' ') {
+                let text = line[stars + 1..].trim();
+                let (keyword, title) = text
+                    .split_once(' ')
+                    .and_then(|(first, rest)| {
+                        matches!(first, "TODO" | "STARTED" | "WAITING" | "DONE" | "CANCELLED")
+                            .then(|| (Some(first.to_owned()), rest.trim()))
+                    })
+                    .unwrap_or((None, text));
+                headings.push(RawHeading {
+                    offset,
+                    line: index + 1,
+                    level: stars,
+                    title: title.to_owned(),
+                    keyword,
+                    id: None,
+                });
+            }
+        }
+        offset += raw.len();
+    }
+    let selected = match target {
+        InitialTarget::Jump(JumpTarget::Anchor(anchor)) => {
+            let line = anchor_source_line(source, anchor)?;
+            headings.iter().rposition(|heading| heading.line <= line)
+        }
+        InitialTarget::Jump(JumpTarget::Line(line)) => {
+            if *line == 0 || *line > source.lines().count() {
+                return Err(invalid(format!("raw line {line} is outside the file")));
+            }
+            headings.iter().rposition(|heading| heading.line <= *line)
+        }
+        InitialTarget::Jump(JumpTarget::Id(id)) => {
+            let mut matches = headings
+                .iter()
+                .enumerate()
+                .filter(|(_, heading)| heading.id.as_deref() == Some(id));
+            let first = matches.next().map(|(index, _)| index);
+            if matches.next().is_some() {
+                return Err(invalid(format!("Org ID {id:?} occurs more than once")));
+            }
+            first
+        }
+        InitialTarget::Jump(JumpTarget::Heading(query)) => {
+            let (depth, text) = heading_target(query).map_err(&invalid)?;
+            let matcher = HeadingMatcher::new(text);
+            let mut parents: Vec<(usize, &str)> = Vec::new();
+            let mut found = None;
+            for (index, heading) in headings.iter().enumerate() {
+                while parents
+                    .last()
+                    .is_some_and(|(level, _)| *level >= heading.level)
+                {
+                    parents.pop();
+                }
+                let own = heading.keyword.as_ref().map_or_else(
+                    || heading.title.clone(),
+                    |word| format!("{} {word}", heading.title),
+                );
+                let path = parents
+                    .iter()
+                    .map(|(_, title)| *title)
+                    .chain(std::iter::once(heading.title.as_str()))
+                    .collect::<Vec<_>>()
+                    .join(" / ");
+                let path = heading
+                    .keyword
+                    .as_ref()
+                    .map_or(path.clone(), |word| format!("{path} {word}"));
+                if found.is_none()
+                    && depth.is_none_or(|depth| depth.accepts(heading.level))
+                    && matcher
+                        .ranges(if depth.is_some() { &own } else { &path })
+                        .is_some()
+                {
+                    found = Some(index);
+                }
+                parents.push((heading.level, &heading.title));
+            }
+            found
+        }
+        InitialTarget::Search(_) => None,
+    }
+    .ok_or_else(|| invalid("jump target is outside every heading or was not found".to_owned()))?;
+    let root = &headings[selected];
+    let end = headings[selected + 1..]
+        .iter()
+        .find(|heading| heading.level <= root.level)
+        .map_or(source.len(), |heading| heading.offset);
+    Ok(&source[root.offset..end])
 }
 
 pub(super) fn run(
@@ -2999,13 +3163,39 @@ pub(super) fn run(
         stage_ends(source)
     };
     let first = stages[0];
-    let mut app = App::new(&source[..first], path, width as usize, height as usize);
-    if let Some(target) = &target {
-        app.apply_initial_target(target)?;
-    }
-    if zoom {
-        app.zoom_content()?;
-    }
+    let mut partial_zoom = zoom;
+    let mut app = if zoom {
+        let target = target
+            .as_ref()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "--zoom needs --jump"))?;
+        let section = zoom_source_section(source, target)?;
+        let start = section.as_ptr() as usize - source.as_ptr() as usize;
+        let mut app = App::new(section, path, width as usize, height as usize);
+        app.source_line_base = source.as_bytes()[..start]
+            .iter()
+            .filter(|byte| **byte == b'\n')
+            .count();
+        app.total_source_lines = source.lines().count();
+        app.title = document_title(source);
+        match target {
+            InitialTarget::Jump(JumpTarget::Line(line)) => {
+                app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(
+                    line - app.source_line_base,
+                )))?;
+            }
+            InitialTarget::Jump(JumpTarget::Anchor(anchor)) => {
+                app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Anchor(anchor.clone())))?;
+            }
+            _ => {}
+        }
+        app
+    } else {
+        let mut app = App::new(&source[..first], path, width as usize, height as usize);
+        if let Some(target) = &target {
+            app.apply_initial_target(target)?;
+        }
+        app
+    };
     terminal::enable_raw_mode()?;
     let _guard = TerminalGuard;
     let mut output = io::stdout();
@@ -3084,6 +3274,22 @@ pub(super) fn run(
         }
         match event::read()? {
             Event::Key(key) => {
+                if partial_zoom
+                    && key.modifiers.is_empty()
+                    && matches!(key.code, KeyCode::Char('w') | KeyCode::Char('t'))
+                {
+                    let mut full = App::new(source, path, app.width, app.height);
+                    if let Some(target) = &target {
+                        full.apply_initial_target(target)?;
+                    }
+                    app = full;
+                    partial_zoom = false;
+                    if key.code == KeyCode::Char('t') {
+                        app.enter_tree();
+                    }
+                    redraw = true;
+                    continue;
+                }
                 if app.tree_only {
                     if app.key(key) {
                         return Ok(());
@@ -3227,6 +3433,10 @@ mod tests {
             matches!(parse_jump("viewer TODO"), Ok(JumpTarget::Heading(text)) if text == "viewer TODO")
         );
         assert!(matches!(parse_jump("heading:42"), Ok(JumpTarget::Heading(text)) if text == "42"));
+        assert!(
+            matches!(parse_jump("<<needle>>"), Ok(JumpTarget::Anchor(anchor)) if anchor == "needle")
+        );
+        assert!(parse_jump("<<>>").is_err());
         assert!(parse_jump("0").is_err());
         assert!(parse_jump("id:").is_err());
     }
@@ -3298,6 +3508,25 @@ mod tests {
         app.tree_key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
         assert!(!app.tree_only);
         assert_eq!(app.view.source_lines[app.content_range().0], Some(4));
+    }
+
+    #[test]
+    fn zoom_section_finds_anchor_and_ignores_heading_text_inside_blocks() {
+        let source = "* Root\n#+begin_src sh\n* Fake\n#+end_src\n** Child\n:PROPERTIES:\n:ID: org:child\n:END:\nThis <<anchor>> is in Child.\n* Sibling\nSibling body.\n";
+        let anchor = InitialTarget::Jump(JumpTarget::Anchor("anchor".into()));
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        app.apply_initial_target(&anchor).unwrap();
+        assert_eq!(app.view.source_lines[app.cursor], Some(9));
+        let section = super::zoom_source_section(source, &anchor).unwrap();
+        assert!(section.starts_with("** Child\n"));
+        assert!(section.contains("This <<anchor>>"));
+        assert!(!section.contains("Sibling body"));
+        let id = InitialTarget::Jump(JumpTarget::Id("org:child".into()));
+        assert_eq!(super::zoom_source_section(source, &id).unwrap(), section);
+        let printed =
+            print_zoomed_contents(source, Path::new("x.org"), 80, Some(anchor), false).unwrap();
+        assert!(printed.contains("This <<anchor>>"));
+        assert!(!printed.contains("Fake"));
     }
 
     #[test]
