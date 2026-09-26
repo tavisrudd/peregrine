@@ -1,15 +1,42 @@
 //! Read-only terminal preview for Org cards and linked documents.
 
+mod tui;
+
 use orgize::{
     ast::{Clock, Drawer, Headline, Keyword, PropertyDrawer},
     rowan::ast::AstNode,
     ParseConfig, SyntaxKind,
 };
 use std::io::{self, Write};
-use std::{collections::BTreeMap, env, fs, path::Path, process, time::Instant};
+use std::{
+    collections::{BTreeMap, HashSet},
+    env, fs,
+    path::Path,
+    process,
+    time::Instant,
+};
+use unicode_width::UnicodeWidthChar;
 
 type Range = (usize, usize);
 type InlineSpan = (usize, usize, SyntaxKind);
+type SourceView = (
+    Vec<Range>,
+    BTreeMap<usize, (usize, String, Option<String>, usize, bool)>,
+    Vec<InlineSpan>,
+);
+
+#[derive(Clone, Debug)]
+struct HeadingRow {
+    row: usize,
+    offset: usize,
+    level: usize,
+    title: String,
+}
+
+struct RenderOutput {
+    text: String,
+    headings: Vec<HeadingRow>,
+}
 
 // Match doom-vibrant's outline palette, including the local outline-2 override.
 fn heading_style(level: usize, done: bool) -> &'static str {
@@ -50,13 +77,7 @@ fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
     }
 }
 
-fn visible_source(
-    source: &str,
-) -> (
-    Vec<Range>,
-    BTreeMap<usize, (usize, String, Option<String>, usize)>,
-    Vec<InlineSpan>,
-) {
+fn visible_source(source: &str, folded: &HashSet<usize>) -> SourceView {
     let config = ParseConfig {
         todo_keywords: (
             vec!["TODO".into(), "STARTED".into(), "WAITING".into()],
@@ -85,7 +106,15 @@ fn visible_source(
                 let title_start = source[start..line_end]
                     .find(&title)
                     .map_or(start, |n| start + n);
-                headings.insert(start, (headline.level(), title, keyword, title_start));
+                let is_folded = folded.contains(&start);
+                if is_folded {
+                    let body_start = source[start..end].find('\n').map_or(end, |n| start + n + 1);
+                    excluded.push((body_start, end));
+                }
+                headings.insert(
+                    start,
+                    (headline.level(), title, keyword, title_start, is_folded),
+                );
             }
         }
         if PropertyDrawer::can_cast(node.kind())
@@ -297,7 +326,7 @@ fn visible_width(text: &str) -> usize {
                 }
             }
         } else {
-            count += 1;
+            count += ch.width().unwrap_or(0);
         }
     }
     count
@@ -310,8 +339,10 @@ fn push_formatted(
     preserve: bool,
     color: bool,
     style: &str,
-) {
-    for piece in wrap_line(text, width, preserve) {
+) -> usize {
+    let pieces = wrap_line(text, width, preserve);
+    let count = pieces.len();
+    for piece in pieces {
         if color && !style.is_empty() {
             out.push_str(style);
             out.push_str(&piece);
@@ -321,18 +352,23 @@ fn push_formatted(
         }
         out.push('\n');
     }
+    count
 }
 
-fn flush_paragraph(out: &mut String, paragraph: &mut String, width: usize) {
+fn flush_paragraph(out: &mut String, paragraph: &mut String, width: usize) -> usize {
     if !paragraph.is_empty() {
-        push_formatted(out, paragraph, width, false, false, "");
+        let count = push_formatted(out, paragraph, width, false, false, "");
         paragraph.clear();
+        return count;
     }
+    0
 }
 
-fn render(source: &str, width: usize, color: bool) -> String {
-    let (excluded, headings, inline) = visible_source(source);
+fn render_view(source: &str, width: usize, color: bool, folded: &HashSet<usize>) -> RenderOutput {
+    let (excluded, headings, inline) = visible_source(source, folded);
     let mut out = String::new();
+    let mut rendered_headings = Vec::new();
+    let mut row = 0;
     let mut offset = 0;
     let mut blank_count = 0;
     let mut code = false;
@@ -345,14 +381,14 @@ fn render(source: &str, width: usize, color: bool) -> String {
             .iter()
             .any(|(start, end)| *start < line_end && *end > offset);
         if hidden {
-            flush_paragraph(&mut out, &mut paragraph, width);
+            row += flush_paragraph(&mut out, &mut paragraph, width);
             offset = line_end;
             continue;
         }
         let mut style = "";
         let is_heading = headings.contains_key(&offset);
         let (text, preserve) =
-            if let Some((level, title, keyword, title_start)) = headings.get(&offset) {
+            if let Some((level, title, keyword, title_start, is_folded)) = headings.get(&offset) {
                 current_level = *level;
                 style = heading_style(*level, keyword.as_deref() == Some("DONE"));
                 let mut headline = format!(
@@ -372,6 +408,9 @@ fn render(source: &str, width: usize, color: bool) -> String {
                     headline.push(' ');
                 }
                 headline.push_str(&inline_text(title, *title_start, &inline, color));
+                if *is_folded {
+                    headline.push_str(" ⤷");
+                }
                 (headline, true)
             } else if line.to_ascii_lowercase().starts_with("#+end_src") {
                 code = false;
@@ -397,10 +436,11 @@ fn render(source: &str, width: usize, color: bool) -> String {
                 )
             };
         if text.trim().is_empty() {
-            flush_paragraph(&mut out, &mut paragraph, width);
+            row += flush_paragraph(&mut out, &mut paragraph, width);
             blank_count += 1;
             if blank_count <= 1 && !out.is_empty() {
                 out.push('\n');
+                row += 1;
             }
         } else {
             blank_count = 0;
@@ -419,19 +459,34 @@ fn render(source: &str, width: usize, color: bool) -> String {
                 }
                 paragraph.push_str(text.trim());
             } else {
-                flush_paragraph(&mut out, &mut paragraph, width);
+                row += flush_paragraph(&mut out, &mut paragraph, width);
+                if let Some((level, title, _, _, _)) = headings.get(&offset) {
+                    rendered_headings.push(HeadingRow {
+                        row,
+                        offset,
+                        level: *level,
+                        title: title.clone(),
+                    });
+                }
                 let indented = if is_heading {
                     text
                 } else {
                     " ".repeat(current_level + 1) + &text
                 };
-                push_formatted(&mut out, &indented, width, preserve, color, style);
+                row += push_formatted(&mut out, &indented, width, preserve, color, style);
             }
         }
         offset = line_end;
     }
     flush_paragraph(&mut out, &mut paragraph, width);
-    out.trim_end_matches('\n').to_owned() + "\n"
+    RenderOutput {
+        text: out.trim_end_matches('\n').to_owned() + "\n",
+        headings: rendered_headings,
+    }
+}
+
+fn render(source: &str, width: usize, color: bool) -> String {
+    render_view(source, width, color, &HashSet::new()).text
 }
 
 fn document_title(source: &str, path: &Path) -> String {
@@ -450,8 +505,8 @@ fn document_title(source: &str, path: &Path) -> String {
             }
         }
     }
-    let (_, headings, inline) = visible_source(source);
-    if let Some((_, title, _, title_start)) = headings.values().next() {
+    let (_, headings, inline) = visible_source(source, &HashSet::new());
+    if let Some((_, title, _, title_start, _)) = headings.values().next() {
         return inline_text(title, *title_start, &inline, false);
     }
     path.file_name()
@@ -475,10 +530,7 @@ fn render_document(source: &str, path: &Path, width: usize, color: bool) -> Stri
 
 fn main() {
     let mut args = env::args().skip(1);
-    let Some(path) = args.next() else {
-        eprintln!("usage: c-org-preview FILE [--width N] [--plain] [--bench N]");
-        process::exit(2);
-    };
+    let mut path = None;
     let mut width = env::var("FZF_PREVIEW_COLUMNS")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
@@ -486,23 +538,35 @@ fn main() {
         .unwrap_or(76);
     let mut color = true;
     let mut bench = 0;
+    let mut interactive = false;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--width" => width = args.next().and_then(|n| n.parse().ok()).unwrap_or(76),
             "--plain" => color = false,
             "--bench" => bench = args.next().and_then(|n| n.parse().ok()).unwrap_or(1000),
+            "--tui" => interactive = true,
+            _ if path.is_none() && !arg.starts_with('-') => path = Some(arg),
             _ => {
                 eprintln!("unknown argument: {arg}");
                 process::exit(2);
             }
         }
     }
+    let Some(path) = path else {
+        eprintln!("usage: c-org-preview [--tui] FILE [--width N] [--plain] [--bench N]");
+        process::exit(2);
+    };
     width = width.clamp(40, 120);
     let source = fs::read_to_string(&path).unwrap_or_else(|error| {
         eprintln!("{path}: {error}");
         process::exit(1);
     });
-    if bench > 0 {
+    if interactive {
+        if let Err(error) = tui::run(&source, Path::new(&path)) {
+            eprintln!("c-org-preview: {error}");
+            process::exit(1);
+        }
+    } else if bench > 0 {
         let start = Instant::now();
         for _ in 0..bench {
             let _ = render(&source, width, false);
@@ -512,22 +576,27 @@ fn main() {
             bench,
             start.elapsed().as_secs_f64() * 1000.0
         );
-    } else {
-        if let Err(error) = io::stdout()
-            .write_all(render_document(&source, Path::new(&path), width, color).as_bytes())
-        {
-            if error.kind() != io::ErrorKind::BrokenPipe {
-                eprintln!("failed to write preview: {error}");
-                process::exit(1);
-            }
+    } else if let Err(error) =
+        io::stdout().write_all(render_document(&source, Path::new(&path), width, color).as_bytes())
+    {
+        if error.kind() != io::ErrorKind::BrokenPipe {
+            eprintln!("failed to write preview: {error}");
+            process::exit(1);
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{render, render_document};
+    use super::{render, render_document, render_view, visible_width};
+    use std::collections::HashSet;
     use std::path::Path;
+
+    #[test]
+    fn terminal_width_counts_wide_and_combining_characters() {
+        assert_eq!(visible_width("A界e\u{301}"), 4);
+        assert_eq!(visible_width("\x1b[1m界\x1b[0m"), 2);
+    }
 
     #[test]
     fn hides_org_metadata_without_eating_source_block_text() {
@@ -597,5 +666,19 @@ mod tests {
         let preview = render_document(source, Path::new("/tmp/example.org"), 76, false);
         assert!(preview.starts_with("Visible document title\n/tmp/example.org\n\n"));
         assert!(!preview.contains("COMMENT meta"));
+    }
+
+    #[test]
+    fn folding_hides_only_the_selected_outline_subtree() {
+        let source = "* First\nFirst body.\n** Child\nChild body.\n* Second\nSecond body.\n";
+        let folded = HashSet::from([0]);
+        let view = render_view(source, 76, false, &folded);
+        assert!(view.text.contains("◉ First ⤷"));
+        assert!(!view.text.contains("First body."));
+        assert!(!view.text.contains("Child body."));
+        assert!(view.text.contains("◉ Second"));
+        assert_eq!(view.headings.len(), 2);
+        assert_eq!(view.headings[0].offset, 0);
+        assert_eq!(view.headings[1].title, "Second");
     }
 }
