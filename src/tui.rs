@@ -39,6 +39,7 @@ const HELP: &[&str] = &[
     "u                   parent heading",
     "Enter               fold or expand current entry",
     "t                   full heading tree / return to contents",
+    "z / w               narrow contents to subtree / widen",
     "Left / Right        fold / expand current entry",
     "M-t                 search headings; press again to clear and restore origin",
     "/, Ctrl-S, Ctrl-R  incremental search with matching lines below",
@@ -265,6 +266,15 @@ struct TreeOutline {
     origin_heading: Option<usize>,
 }
 
+struct TreeSearch {
+    query: String,
+    matches: Vec<usize>,
+    selected: usize,
+    origin_cursor: usize,
+    origin_top: usize,
+    direction: isize,
+}
+
 impl TreeOutline {
     fn move_by(&mut self, amount: isize, height: usize) {
         self.cursor = (self.cursor as isize + amount).clamp(
@@ -288,13 +298,6 @@ impl TreeOutline {
             .unwrap_or(self.levels.len());
         self.zoom_root = self.offsets.get(self.cursor).copied();
         self.top = self.cursor;
-    }
-
-    fn widen(&mut self, height: usize) {
-        self.range_start = 0;
-        self.range_end = self.lines.len();
-        self.zoom_root = None;
-        self.top = self.cursor.saturating_sub(height / 2);
     }
 }
 
@@ -382,6 +385,9 @@ struct App {
     pending_view: Option<(bool, HashSet<usize>)>,
     tree_only: bool,
     tree_cache: Option<TreeOutline>,
+    tree_search: Option<TreeSearch>,
+    narrowed_to: Option<usize>,
+    narrow_range: Option<(usize, usize)>,
 }
 
 fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
@@ -504,6 +510,9 @@ impl App {
             pending_view: None,
             tree_only: false,
             tree_cache: None,
+            tree_search: None,
+            narrowed_to: None,
+            narrow_range: None,
         };
         app.reflow(width, height);
         app
@@ -582,6 +591,7 @@ impl App {
     }
 
     fn enter_tree(&mut self) {
+        self.tree_search = None;
         let heading = self.heading_at_cursor().map(|heading| heading.offset);
         if self.tree_cache.is_none() {
             self.tree_cache = Some(self.build_tree());
@@ -602,16 +612,47 @@ impl App {
         self.tree_only = true;
     }
 
-    fn start_zoom(&mut self) -> io::Result<()> {
-        if self.heading_at_cursor().is_none() {
+    fn zoom_content(&mut self) -> io::Result<()> {
+        let Some(offset) = self.heading_at_cursor().map(|heading| heading.offset) else {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "jump target is outside every heading",
             ));
+        };
+        self.narrowed_to = Some(offset);
+        if self.folded.remove(&offset) {
+            self.reflow(self.width, self.height);
+        } else {
+            self.update_narrow_range();
+            self.ensure_visible();
         }
-        self.enter_tree();
-        self.tree_cache.as_mut().unwrap().narrow();
         Ok(())
+    }
+
+    fn widen_content(&mut self) {
+        self.narrowed_to = None;
+        self.narrow_range = None;
+        self.ensure_visible();
+    }
+
+    fn update_narrow_range(&mut self) {
+        self.narrow_range = self.narrowed_to.and_then(|offset| {
+            let position = self
+                .view
+                .headings
+                .iter()
+                .position(|heading| heading.offset == offset)?;
+            let root = &self.view.headings[position];
+            let end = self.view.headings[position + 1..]
+                .iter()
+                .find(|heading| heading.level <= root.level)
+                .map_or(self.lines.len(), |heading| heading.row);
+            Some((root.row, end))
+        });
+    }
+
+    fn content_range(&self) -> (usize, usize) {
+        self.narrow_range.unwrap_or((0, self.lines.len()))
     }
 
     fn refresh_tree_cache(&mut self) {
@@ -650,6 +691,7 @@ impl App {
     }
 
     fn exit_tree(&mut self) {
+        self.tree_search = None;
         let Some(tree) = self.tree_cache.as_ref() else {
             self.tree_only = false;
             return;
@@ -665,12 +707,114 @@ impl App {
         } else if let Some(index) =
             selected.and_then(|offset| self.outline.iter().position(|item| item.offset == offset))
         {
+            self.widen_content();
             self.preview_outline_candidate(index);
         }
     }
 
+    fn refresh_tree_search(&mut self) {
+        let height = self.viewport_height();
+        let Some(search) = self.tree_search.as_mut() else {
+            return;
+        };
+        let Some(tree) = self.tree_cache.as_mut() else {
+            return;
+        };
+        let matcher = HeadingMatcher::new(&search.query);
+        search.matches = (tree.range_start..tree.range_end)
+            .filter(|index| matcher.ranges(&strip_ansi(&tree.lines[*index])).is_some())
+            .collect();
+        search.selected = search
+            .matches
+            .iter()
+            .position(|index| *index >= tree.cursor)
+            .unwrap_or(0);
+        if let Some(&row) = search.matches.get(search.selected) {
+            tree.cursor = row;
+            tree.top = row.saturating_sub(height / 2);
+        }
+    }
+
+    fn tree_search_step(&mut self, amount: isize) {
+        let height = self.viewport_height();
+        let Some(search) = self.tree_search.as_mut() else {
+            return;
+        };
+        if search.matches.is_empty() {
+            return;
+        }
+        search.selected =
+            (search.selected as isize + amount).rem_euclid(search.matches.len() as isize) as usize;
+        let tree = self.tree_cache.as_mut().unwrap();
+        tree.cursor = search.matches[search.selected];
+        tree.top = tree.cursor.saturating_sub(height / 2);
+    }
+
+    fn tree_search_key(&mut self, key: KeyEvent) -> bool {
+        match (key.modifiers, key.code) {
+            (_, KeyCode::Esc) | (KeyModifiers::CONTROL, KeyCode::Char('g')) => {
+                if let Some(search) = self.tree_search.take() {
+                    let tree = self.tree_cache.as_mut().unwrap();
+                    tree.cursor = search.origin_cursor;
+                    tree.top = search.origin_top;
+                }
+            }
+            (_, KeyCode::Enter) => {
+                self.tree_search = None;
+            }
+            (KeyModifiers::CONTROL, KeyCode::Char('s')) => {
+                self.tree_search.as_mut().unwrap().direction = 1;
+                self.tree_search_step(1);
+            }
+            (KeyModifiers::CONTROL, KeyCode::Char('r')) => {
+                self.tree_search.as_mut().unwrap().direction = -1;
+                self.tree_search_step(-1);
+            }
+            (_, KeyCode::Down) | (KeyModifiers::CONTROL, KeyCode::Char('n')) => {
+                self.tree_search_step(1)
+            }
+            (_, KeyCode::Up) | (KeyModifiers::CONTROL, KeyCode::Char('p')) => {
+                self.tree_search_step(-1)
+            }
+            (_, KeyCode::Backspace) => {
+                self.tree_search.as_mut().unwrap().query.pop();
+                self.refresh_tree_search();
+            }
+            (KeyModifiers::NONE, KeyCode::Char(c)) => {
+                self.tree_search.as_mut().unwrap().query.push(c);
+                self.refresh_tree_search();
+            }
+            _ => {}
+        }
+        false
+    }
+
     fn tree_key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
+            return false;
+        }
+        if self.tree_search.is_some() {
+            return self.tree_search_key(key);
+        }
+        if matches!(
+            key.code,
+            KeyCode::Char('/') | KeyCode::Char('s') | KeyCode::Char('r')
+        ) && (key.modifiers.is_empty() && key.code == KeyCode::Char('/')
+            || key.modifiers == KeyModifiers::CONTROL)
+        {
+            let tree = self.tree_cache.as_ref().unwrap();
+            self.tree_search = Some(TreeSearch {
+                query: String::new(),
+                matches: Vec::new(),
+                selected: 0,
+                origin_cursor: tree.cursor,
+                origin_top: tree.top,
+                direction: if key.code == KeyCode::Char('r') {
+                    -1
+                } else {
+                    1
+                },
+            });
             return false;
         }
         if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('/') {
@@ -681,6 +825,16 @@ impl App {
         }
         if key.modifiers.is_empty() && matches!(key.code, KeyCode::Char('t') | KeyCode::Enter) {
             self.exit_tree();
+            return false;
+        }
+        if key.modifiers.is_empty() && key.code == KeyCode::Char('z') {
+            self.exit_tree();
+            let _ = self.zoom_content();
+            return false;
+        }
+        if key.modifiers.is_empty() && key.code == KeyCode::Char('w') {
+            self.exit_tree();
+            self.widen_content();
             return false;
         }
         let height = self.viewport_height();
@@ -709,8 +863,6 @@ impl App {
         self.recenter_step = 0;
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => return true,
-            KeyCode::Char('z') => tree.narrow(),
-            KeyCode::Char('w') => tree.widen(height),
             KeyCode::Char('j') | KeyCode::Down | KeyCode::Tab | KeyCode::Char(']') => {
                 tree.move_by(1, height)
             }
@@ -1146,6 +1298,15 @@ impl App {
             || next.width != self.width
             || next.height != self.height;
         next.folded = self.folded.clone();
+        next.narrowed_to = self.narrowed_to;
+        next.tree_search = self.tree_search.as_ref().map(|search| TreeSearch {
+            query: search.query.clone(),
+            matches: Vec::new(),
+            selected: 0,
+            origin_cursor: search.origin_cursor,
+            origin_top: search.origin_top,
+            direction: search.direction,
+        });
         next.show_drawers = self.show_drawers;
         next.help = self.help;
         next.link_status = self.link_status.clone();
@@ -1195,6 +1356,7 @@ impl App {
             };
             next.search = Some(search);
         }
+        next.update_narrow_range();
         if wheel_top_line.is_some() {
             next.top = next
                 .top
@@ -1213,6 +1375,17 @@ impl App {
                 .as_ref()
                 .map_or(0, |tree| tree.cursor.saturating_sub(tree.top));
             next.enter_tree();
+            if let Some(search) = self.tree_search.as_ref() {
+                next.tree_search = Some(TreeSearch {
+                    query: search.query.clone(),
+                    matches: Vec::new(),
+                    selected: 0,
+                    origin_cursor: search.origin_cursor,
+                    origin_top: search.origin_top,
+                    direction: search.direction,
+                });
+                next.refresh_tree_search();
+            }
             let tree = next.tree_cache.as_mut().unwrap();
             if let Some(root) = zoom_root {
                 if let Some(index) = tree.offsets.iter().position(|offset| *offset == root) {
@@ -1238,7 +1411,9 @@ impl App {
     fn viewport_height(&self) -> usize {
         self.height
             .saturating_sub(
-                1 + self.header_rows() + self.search_rows() + usize::from(self.search.is_some()),
+                1 + self.header_rows()
+                    + self.search_rows()
+                    + usize::from(self.search.is_some() || self.tree_search.is_some()),
             )
             .max(1)
     }
@@ -1302,6 +1477,7 @@ impl App {
                 }
             }
         }
+        self.update_narrow_range();
         self.ensure_visible();
         self.refresh_tree_cache();
     }
@@ -1335,16 +1511,20 @@ impl App {
 
     fn ensure_visible(&mut self) {
         let viewport = self.viewport_height();
+        let (start, end) = self.content_range();
+        self.cursor = self.cursor.clamp(start, end.saturating_sub(1).max(start));
+        self.top = self.top.clamp(start, end.saturating_sub(1).max(start));
         if self.cursor < self.top {
             self.top = self.cursor;
         } else if self.cursor >= self.top + viewport {
             self.top = self.cursor + 1 - viewport;
         }
-        self.top = self.top.min(self.lines.len().saturating_sub(1));
+        self.top = self.top.min(end.saturating_sub(1).max(start));
     }
 
     fn recenter(&mut self) {
         let viewport = self.viewport_height();
+        let (start, end) = self.content_range();
         let target = match self.recenter_step {
             0 => viewport / 2,
             1 => 0,
@@ -1353,13 +1533,15 @@ impl App {
         self.top = self
             .cursor
             .saturating_sub(target)
-            .min(self.lines.len().saturating_sub(viewport));
+            .min(end.saturating_sub(viewport).max(start))
+            .max(start);
         self.recenter_step = (self.recenter_step + 1) % 3;
     }
 
     fn move_by(&mut self, amount: isize) {
-        let last = self.lines.len().saturating_sub(1) as isize;
-        self.cursor = (self.cursor as isize + amount).clamp(0, last) as usize;
+        let (start, end) = self.content_range();
+        let last = end.saturating_sub(1).max(start) as isize;
+        self.cursor = (self.cursor as isize + amount).clamp(start as isize, last) as usize;
         self.ensure_visible();
     }
 
@@ -1760,8 +1942,19 @@ impl App {
         }
         if self.tree_only {
             let tree = self.tree_cache.as_ref().unwrap();
+            if let Some(search) = &self.tree_search {
+                return format!(
+                    "Tree search {}/{} · Enter accept · Esc/C-g cancel",
+                    if search.matches.is_empty() {
+                        0
+                    } else {
+                        search.selected + 1
+                    },
+                    search.matches.len()
+                );
+            }
             return format!(
-                "Tree {}/{} · source line {} · z narrow · w widen · t/Enter contents",
+                "Tree {}/{} · source line {} · / search · z contents subtree · t/Enter contents",
                 if tree.range_start == tree.range_end {
                     0
                 } else {
@@ -1801,7 +1994,7 @@ impl App {
             return "? close help · q/Ctrl-G exit".to_owned();
         }
         format!(
-            "{}/{}  {}  · t full tree · M-t search · / search · ? help · q/Ctrl-G exit",
+            "{}/{}  {}  · t tree · z narrow · w widen · M-t headings · / search · ? help",
             self.view
                 .source_lines
                 .get(self.cursor)
@@ -1862,6 +2055,10 @@ impl App {
             KeyCode::Char('q') | KeyCode::Esc => return true,
             KeyCode::Char('?') => self.help = true,
             KeyCode::Char('t') if key.modifiers.is_empty() => self.enter_tree(),
+            KeyCode::Char('z') if key.modifiers.is_empty() => {
+                let _ = self.zoom_content();
+            }
+            KeyCode::Char('w') if key.modifiers.is_empty() => self.widen_content(),
             KeyCode::Char('d') => {
                 let source_line = self.view.source_lines.get(self.cursor).copied().flatten();
                 let screen_offset = self.cursor.saturating_sub(self.top);
@@ -1889,11 +2086,11 @@ impl App {
             KeyCode::PageDown | KeyCode::Char(' ') => self.move_by(self.viewport_height() as isize),
             KeyCode::PageUp => self.move_by(-(self.viewport_height() as isize)),
             KeyCode::Char('g') | KeyCode::Home => {
-                self.cursor = 0;
+                self.cursor = self.content_range().0;
                 self.ensure_visible();
             }
             KeyCode::Char('G') | KeyCode::End => {
-                self.cursor = self.lines.len().saturating_sub(1);
+                self.cursor = self.content_range().1.saturating_sub(1);
                 self.ensure_visible();
             }
             KeyCode::Tab | KeyCode::Char(']') => self.next_heading(),
@@ -1955,8 +2152,10 @@ impl App {
                 if y > body_end && self.search.is_some() {
                     self.move_search_match(amount);
                 } else {
-                    let max_top = self.lines.len().saturating_sub(viewport);
-                    self.top = (self.top as isize + amount).clamp(0, max_top as isize) as usize;
+                    let (start, end) = self.content_range();
+                    let max_top = end.saturating_sub(viewport).max(start);
+                    self.top = (self.top as isize + amount).clamp(start as isize, max_top as isize)
+                        as usize;
                 }
             }
             MouseEventKind::Down(MouseButton::Left) => {
@@ -1970,7 +2169,7 @@ impl App {
                 self.link_status = None;
                 if (body_start..body_end).contains(&y) {
                     let row = self.top + y - body_start;
-                    if row < self.lines.len() {
+                    if row < self.content_range().1 {
                         if let Some(search) = self.search.as_ref() {
                             let selected = if search.mode == SearchMode::Lines {
                                 search
@@ -2116,7 +2315,18 @@ impl App {
                 let Some(content) = tree.lines.get(row) else {
                     break;
                 };
-                let line = clip_ansi(content, cols.saturating_sub(1) as usize);
+                let content = if let Some(search) = &self.tree_search {
+                    if search.query.is_empty() {
+                        content.clone()
+                    } else {
+                        let matcher = HeadingMatcher::new(&search.query);
+                        let ranges = matcher.ranges(&strip_ansi(content)).unwrap_or_default();
+                        highlight_ranges(content, ranges, row == tree.cursor)
+                    }
+                } else {
+                    content.clone()
+                };
+                let line = clip_ansi(&content, cols.saturating_sub(1) as usize);
                 let line = if row == tree.cursor {
                     paint_hl_line(&line, cols.saturating_sub(1) as usize)
                 } else {
@@ -2131,7 +2341,7 @@ impl App {
         } else {
             for screen_row in 0..viewport {
                 let row = self.top + screen_row;
-                if self.viewport_preview.is_none() && row >= self.lines.len() {
+                if self.viewport_preview.is_none() && row >= self.content_range().1 {
                     break;
                 }
                 let content = if let Some(preview) = &self.viewport_preview {
@@ -2169,6 +2379,18 @@ impl App {
                     Print(line)
                 )?;
             }
+        }
+        if let Some(search) = &self.tree_search {
+            let prompt = format!(
+                "\x1b[1;38;2;81;175;239mTree search {}:\x1b[0m {}",
+                if search.direction >= 0 { "→" } else { "←" },
+                search_prompt(&search.query, search.query.chars().count())
+            );
+            queue!(
+                output,
+                MoveTo(0, (body_start + viewport) as u16),
+                Print(clip_ansi(&prompt, cols as usize))
+            )?;
         }
         if let Some(search) = &self.search {
             let name = if search.mode == SearchMode::Headings {
@@ -2715,13 +2937,39 @@ pub(super) fn print_tree(
         app.apply_initial_target(target)?;
     }
     if zoom {
-        app.start_zoom()?;
+        app.enter_tree();
+        app.tree_cache.as_mut().unwrap().narrow();
     } else {
         app.enter_tree();
     }
     let tree = app.tree_cache.as_ref().unwrap();
     let mut output = String::new();
     for line in &tree.lines[tree.range_start..tree.range_end] {
+        if color {
+            output.push_str(line);
+        } else {
+            output.push_str(&strip_ansi(line));
+        }
+        output.push('\n');
+    }
+    Ok(output)
+}
+
+pub(super) fn print_zoomed_contents(
+    source: &str,
+    path: &Path,
+    width: usize,
+    target: Option<InitialTarget>,
+    color: bool,
+) -> io::Result<String> {
+    let mut app = App::new(source, path, width, 40);
+    if let Some(target) = &target {
+        app.apply_initial_target(target)?;
+    }
+    app.zoom_content()?;
+    let (start, end) = app.content_range();
+    let mut output = String::new();
+    for line in &app.lines[start..end] {
         if color {
             output.push_str(line);
         } else {
@@ -2756,7 +3004,7 @@ pub(super) fn run(
         app.apply_initial_target(target)?;
     }
     if zoom {
-        app.start_zoom()?;
+        app.zoom_content()?;
     }
     terminal::enable_raw_mode()?;
     let _guard = TerminalGuard;
@@ -2915,8 +3163,8 @@ pub(super) fn run(
 mod tests {
     use super::{
         clip_outline_path, colored_outline_path, elisp_string, highlight_matches, match_ranges,
-        modeline, paint_hl_line, parse_jump, print_tree, stage_ends, strip_ansi, App,
-        HeadingMatcher, InitialTarget, JumpTarget, SearchMode,
+        modeline, paint_hl_line, parse_jump, print_tree, print_zoomed_contents, stage_ends,
+        strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget, SearchMode,
     };
     use crossterm::event::{
         KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -2984,7 +3232,7 @@ mod tests {
     }
 
     #[test]
-    fn full_tree_hides_bodies_and_zoom_keeps_only_the_selected_subtree() {
+    fn full_tree_hides_bodies_and_zoom_opens_selected_contents_subtree() {
         let source = "* Root\n:PROPERTIES:\n:ID: org:root\n:END:\nRoot body.\n** Child\n:PROPERTIES:\n:ID: org:child\n:END:\nChild body.\n*** Leaf\nLeaf body.\n** Sibling\nSibling body.\n* Other\nOther body.\n";
         let path = Path::new("x.org");
         let mut app = App::new(source, path, 80, 24);
@@ -2999,34 +3247,57 @@ mod tests {
 
         app.tree_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         app.tree_key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
-        let tree = app.tree_cache.as_ref().unwrap();
-        assert_eq!((tree.range_start, tree.range_end), (1, 3));
-        app.tree_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
-        app.tree_key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE));
-        assert_eq!(app.tree_cache.as_ref().unwrap().range_end, 5);
-        app.tree_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert!(!app.tree_only);
         assert!(!app.folded.contains(&root_offset));
-        assert_eq!(app.view.source_lines[app.cursor], Some(11));
+        let (start, end) = app.content_range();
+        let zoomed = app.plain_lines[start..end].join("\n");
+        assert!(zoomed.contains("Child body."));
+        assert!(zoomed.contains("Leaf body."));
+        assert!(!zoomed.contains("Sibling body."));
+        assert!(!zoomed.contains("Root body."));
+        app.key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE));
+        assert_eq!(app.content_range(), (0, app.lines.len()));
 
         let full = print_tree(source, path, 80, None, false, false).unwrap();
         assert!(full.contains("[org:root]"));
         assert!(full.contains("[org:child]"));
         assert!(!full.contains("body."));
         assert!(!full.contains('\x1b'));
-        let child = print_tree(
+        let child = print_zoomed_contents(
             source,
             path,
             80,
             Some(InitialTarget::Jump(JumpTarget::Id("org:child".into()))),
-            true,
             false,
         )
         .unwrap();
+        assert!(child.contains("Child body."));
         assert!(child.contains("Child"));
         assert!(child.contains("Leaf"));
         assert!(!child.contains("Sibling"));
         assert!(!child.contains("Root"));
+    }
+
+    #[test]
+    fn tree_search_stays_in_tree_and_accepts_selected_heading() {
+        let source = "* Root\n** Alpha\n** Beta target\n** Gamma target\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        app.enter_tree();
+        app.tree_key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+        for c in "target".chars() {
+            app.tree_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        }
+        assert!(app.tree_only);
+        assert_eq!(app.tree_search.as_ref().unwrap().matches.len(), 2);
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 2);
+        app.tree_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 3);
+        app.tree_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(app.tree_search.is_none());
+        assert!(app.tree_only);
+        app.tree_key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
+        assert!(!app.tree_only);
+        assert_eq!(app.view.source_lines[app.content_range().0], Some(4));
     }
 
     #[test]

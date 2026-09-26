@@ -1302,8 +1302,8 @@ fn main() {
         eprintln!("org-view: --jump with --print/--plain needs --zoom or --tree");
         process::exit(2);
     }
-    let print_tree = args.tree || args.zoom && (args.print || args.plain);
-    let interactive = !print_tree
+    let print_view = args.tree || args.zoom && (args.print || args.plain);
+    let interactive = !print_view
         && (args.tui
             || initial_target.is_some()
             || (is_view_alias(&program) && !args.print && !args.plain && args.bench.is_none()));
@@ -1311,9 +1311,14 @@ fn main() {
         eprintln!("{}: {error}", args.file.display());
         process::exit(1);
     });
-    if print_tree {
+    if print_view {
         let color = args.print && !args.plain && io::stdout().is_terminal();
-        match tui::print_tree(&source, &args.file, width, initial_target, args.zoom, color) {
+        let result = if args.tree {
+            tui::print_tree(&source, &args.file, width, initial_target, false, color)
+        } else {
+            tui::print_zoomed_contents(&source, &args.file, width, initial_target, color)
+        };
+        match result {
             Ok(tree) => {
                 if let Err(error) = io::stdout().write_all(tree.as_bytes()) {
                     if error.kind() != io::ErrorKind::BrokenPipe {
