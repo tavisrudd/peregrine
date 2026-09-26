@@ -2,7 +2,8 @@
 
 use super::{
     display_path, document_title, heading_style, render_view, render_view_with_source_highlighting,
-    todo_style, visible_source, visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
+    resolve_input_path, todo_style, visible_source, visible_width, CodeHighlightCache, HeadingRow,
+    RenderOutput,
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
@@ -19,6 +20,7 @@ use orgize::SyntaxKind;
 use regex::{Regex, RegexBuilder};
 use std::{
     collections::{HashMap, HashSet},
+    fs,
     io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
     process::Command,
@@ -176,9 +178,43 @@ struct Search {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Mark {
+    heading_offset: Option<usize>,
+    line_in_heading: usize,
     source_line: usize,
     visual_row: usize,
     screen_offset: usize,
+}
+
+struct FileMark {
+    path: PathBuf,
+    mark: Mark,
+}
+
+#[derive(Default)]
+struct GlobalMarkRing {
+    earlier_files: Vec<FileMark>,
+}
+
+impl GlobalMarkRing {
+    fn leave_file(&mut self, path: &Path, marks: &mut Vec<Mark>, point: Option<Mark>) {
+        self.earlier_files
+            .extend(marks.drain(..).map(|mark| FileMark {
+                path: path.to_owned(),
+                mark,
+            }));
+        if let Some(mark) = point {
+            self.earlier_files.push(FileMark {
+                path: path.to_owned(),
+                mark,
+            });
+        }
+        let excess = self.earlier_files.len().saturating_sub(64);
+        self.earlier_files.drain(..excess);
+    }
+
+    fn take(&mut self) -> Option<FileMark> {
+        self.earlier_files.pop()
+    }
 }
 
 struct OutlineItem {
@@ -1395,6 +1431,12 @@ impl App {
     }
 
     fn jump_to_heading(&mut self, offset: usize) -> io::Result<()> {
+        let local_line = self
+            .source_line_offsets
+            .partition_point(|start| *start <= offset);
+        if local_line > 0 && local_line <= self.source_line_offsets.len() {
+            self.reveal_mark_ancestors(local_line);
+        }
         if !self
             .view
             .headings
@@ -1417,6 +1459,22 @@ impl App {
             })?;
         self.cursor = row;
         Ok(())
+    }
+
+    fn reveal_link_target(&mut self, target: &InitialTarget) {
+        let InitialTarget::Jump(JumpTarget::Line(line)) = target else {
+            return;
+        };
+        if *line == 0 || *line > self.source_line_offsets.len() {
+            return;
+        }
+        self.reveal_mark_ancestors(*line);
+        if !self.view.source_lines.contains(&Some(*line)) && !self.show_drawers {
+            self.show_drawers = true;
+            self.outline = outline_items(&self.source, true);
+            self.reflow(self.width, self.height);
+            self.reveal_mark_ancestors(*line);
+        }
     }
 
     fn org_id_heading_offset(&self, wanted: &str) -> io::Result<usize> {
@@ -1726,6 +1784,7 @@ impl App {
 
     fn adopt_stage(&mut self, mut next: App) {
         next.marks = self.marks.clone();
+        let cursor_mark = self.current_mark();
         let source_line = |row: usize| {
             self.view
                 .source_lines
@@ -1765,19 +1824,26 @@ impl App {
             .filter(|preview| preview.wheel_scrolled)
             .and_then(ViewportPreview::top_source_line)
             .map(|line| line + self.source_line_base);
+        let old_byte_base = self.source_byte_base;
+        let new_byte_base = next.source_byte_base;
+        let new_source_len = next.source.len();
+        let rebase_offset = |offset: usize| {
+            offset
+                .checked_add(old_byte_base)?
+                .checked_sub(new_byte_base)
+                .filter(|offset| *offset < new_source_len)
+        };
         let folded: HashSet<_> = self
             .folded
             .iter()
-            .map(|offset| offset + self.source_byte_base)
+            .filter_map(|offset| rebase_offset(*offset))
             .collect();
         let needs_reflow = next.folded != folded
             || next.show_drawers != self.show_drawers
             || next.width != self.width
             || next.height != self.height;
         next.folded = folded;
-        next.narrowed_to = self
-            .narrowed_to
-            .map(|offset| offset + self.source_byte_base);
+        next.narrowed_to = self.narrowed_to.and_then(rebase_offset);
         next.tree_search = self.tree_search.as_ref().map(|search| TreeSearch {
             query: search.query.clone(),
             matches: Vec::new(),
@@ -1797,30 +1863,42 @@ impl App {
             next.full_plain_lines.clear();
             next.reflow(self.width, self.height);
         }
+        let new_line_base = next.source_line_base;
         let row_for_line = |line: Option<usize>, fallback: usize| {
-            line.and_then(|line| {
-                next.view
-                    .source_lines
-                    .iter()
-                    .position(|candidate| candidate.is_some_and(|candidate| candidate >= line))
-            })
-            .unwrap_or(fallback.min(next.lines.len().saturating_sub(1)))
+            line.and_then(|line| line.checked_sub(new_line_base))
+                .and_then(|line| {
+                    next.view
+                        .source_lines
+                        .iter()
+                        .position(|candidate| candidate.is_some_and(|candidate| candidate >= line))
+                })
+                .unwrap_or(fallback.min(next.lines.len().saturating_sub(1)))
         };
-        next.cursor = row_for_line(cursor_line, self.cursor);
+        next.cursor = cursor_mark
+            .and_then(|mark| next.row_for_mark(mark))
+            .unwrap_or_else(|| row_for_line(cursor_line, self.cursor));
         next.top = wheel_top_line
+            .and_then(|line| line.checked_sub(new_line_base))
             .and_then(|line| {
                 next.view
                     .source_lines
                     .iter()
                     .position(|candidate| candidate.is_some_and(|candidate| candidate >= line))
             })
-            .unwrap_or_else(|| next.cursor.saturating_sub(screen_offset));
+            .unwrap_or_else(|| {
+                next.cursor
+                    .saturating_sub(cursor_mark.map_or(screen_offset, |mark| mark.screen_offset))
+            });
         if let Some(mut search) = self.search.clone() {
             search.origin = row_for_line(origin_line, search.origin);
+            if let Some(mark) = search.origin_mark {
+                search.origin = next.row_for_mark(mark).unwrap_or(search.origin);
+            }
             search.origin_top = row_for_line(origin_top_line, search.origin_top);
             search.matches = next.search_candidates(search.mode, &search.query);
             search.selected = if search.mode == SearchMode::Headings {
                 selected_heading
+                    .and_then(|offset| offset.checked_sub(new_byte_base))
                     .and_then(|offset| {
                         search
                             .matches
@@ -1850,12 +1928,12 @@ impl App {
                 .tree_cache
                 .as_ref()
                 .and_then(|tree| tree.offsets.get(tree.cursor).copied())
-                .map(|offset| offset + self.source_byte_base);
+                .and_then(rebase_offset);
             let zoom_root = self
                 .tree_cache
                 .as_ref()
                 .and_then(|tree| tree.zoom_root)
-                .map(|offset| offset + self.source_byte_base);
+                .and_then(rebase_offset);
             let screen_offset = self
                 .tree_cache
                 .as_ref()
@@ -2125,17 +2203,45 @@ impl App {
         )
     }
 
+    fn mark_for_line(
+        &self,
+        local_line: usize,
+        visual_row: usize,
+        screen_offset: usize,
+    ) -> Option<Mark> {
+        let source_offset = *self.source_line_offsets.get(local_line.checked_sub(1)?)?;
+        let heading = self
+            .outline
+            .partition_point(|item| item.offset <= source_offset)
+            .checked_sub(1)
+            .and_then(|index| self.outline.get(index));
+        let (heading_offset, line_in_heading) = if let Some(heading) = heading {
+            let heading_line = self
+                .source_line_offsets
+                .partition_point(|offset| *offset <= heading.offset);
+            (
+                Some(heading.offset + self.source_byte_base),
+                local_line - heading_line,
+            )
+        } else {
+            (None, 0)
+        };
+        Some(Mark {
+            heading_offset,
+            line_in_heading,
+            source_line: local_line + self.source_line_base,
+            visual_row,
+            screen_offset,
+        })
+    }
+
     fn mark_at(&self, row: usize, top: usize) -> Option<Mark> {
         let source_line = self.view.source_lines.get(row).copied().flatten()?;
         let visual_row = (0..row)
             .rev()
             .take_while(|index| self.view.source_lines[*index] == Some(source_line))
             .count();
-        Some(Mark {
-            source_line: source_line + self.source_line_base,
-            visual_row,
-            screen_offset: row.saturating_sub(top),
-        })
+        self.mark_for_line(source_line, visual_row, row.saturating_sub(top))
     }
 
     fn current_mark(&self) -> Option<Mark> {
@@ -2145,13 +2251,63 @@ impl App {
                 .rev()
                 .take_while(|index| preview.source_lines[*index] == Some(source_line))
                 .count();
-            return Some(Mark {
-                source_line: source_line + self.source_line_base,
-                visual_row,
-                screen_offset: preview.screen_offset(),
-            });
+            return self.mark_for_line(source_line, visual_row, preview.screen_offset());
         }
         self.mark_at(self.cursor, self.top)
+    }
+
+    fn local_line_for_mark(&self, mark: Mark) -> Option<usize> {
+        if let Some(offset) = mark
+            .heading_offset
+            .and_then(|offset| offset.checked_sub(self.source_byte_base))
+        {
+            if let Ok(index) = self
+                .outline
+                .binary_search_by_key(&offset, |item| item.offset)
+            {
+                let heading_line = self
+                    .source_line_offsets
+                    .partition_point(|start| *start <= offset);
+                if let Some(line) = heading_line.checked_add(mark.line_in_heading) {
+                    if let Some(&line_offset) = self.source_line_offsets.get(line.saturating_sub(1))
+                    {
+                        if self
+                            .outline
+                            .get(index + 1)
+                            .is_none_or(|next| line_offset < next.offset)
+                        {
+                            return Some(line);
+                        }
+                    }
+                }
+            }
+        }
+        mark.source_line
+            .checked_sub(self.source_line_base)
+            .filter(|line| *line > 0 && *line <= self.source_line_offsets.len())
+    }
+
+    fn row_for_mark(&self, mark: Mark) -> Option<usize> {
+        let local_line = self.local_line_for_mark(mark)?;
+        let target_offset = self.source_line_offsets[local_line - 1];
+        let heading_index = self
+            .view
+            .headings
+            .partition_point(|heading| heading.offset <= target_offset);
+        let first_possible_row = heading_index
+            .checked_sub(1)
+            .map_or(0, |index| self.view.headings[index].row);
+        let mut row = self.view.source_lines[first_possible_row..]
+            .iter()
+            .position(|line| *line == Some(local_line))?
+            + first_possible_row;
+        for _ in 0..mark.visual_row {
+            if self.view.source_lines.get(row + 1) != Some(&Some(local_line)) {
+                break;
+            }
+            row += 1;
+        }
+        Some(row)
     }
 
     fn push_mark(&mut self, mark: Mark) {
@@ -2180,22 +2336,7 @@ impl App {
         self.push_mark_if_point_changed(before);
     }
 
-    fn pop_mark(&mut self) -> bool {
-        let Some(mark) = self.marks.pop() else {
-            return false;
-        };
-        let Some(local_line) = mark.source_line.checked_sub(self.source_line_base) else {
-            self.marks.push(mark);
-            return false;
-        };
-        if local_line == 0 || local_line > self.source_line_offsets.len() {
-            self.marks.push(mark);
-            return false;
-        }
-        self.tree_only = false;
-        self.tree_search = None;
-        self.search = None;
-        self.viewport_preview = None;
+    fn reveal_mark_ancestors(&mut self, local_line: usize) {
         let target_offset = self.source_line_offsets[local_line - 1];
         let mut unfold = false;
         let outline_end = self
@@ -2209,37 +2350,40 @@ impl App {
         if unfold {
             self.reflow(self.width, self.height);
         }
-        let heading_index = self
-            .view
-            .headings
-            .partition_point(|heading| heading.offset <= target_offset);
-        let first_possible_row = heading_index
-            .checked_sub(1)
-            .map_or(0, |index| self.view.headings[index].row);
-        if let Some(first_row) = self.view.source_lines[first_possible_row..]
-            .iter()
-            .position(|line| *line == Some(local_line))
-            .map(|delta| first_possible_row + delta)
-        {
-            let mut row = first_row;
-            for _ in 0..mark.visual_row {
-                if self.view.source_lines.get(row + 1) == Some(&Some(local_line)) {
-                    row += 1;
-                } else {
-                    break;
-                }
-            }
+    }
+
+    fn pop_mark(&mut self) -> bool {
+        let Some(mark) = self.marks.pop() else {
+            return false;
+        };
+        let Some(local_line) = self.local_line_for_mark(mark) else {
+            self.marks.push(mark);
+            return false;
+        };
+        self.tree_only = false;
+        self.tree_search = None;
+        self.search = None;
+        self.viewport_preview = None;
+        self.reveal_mark_ancestors(local_line);
+        if self.row_for_mark(mark).is_none() && !self.show_drawers {
+            self.show_drawers = true;
+            self.outline = outline_items(&self.source, true);
+            self.reflow(self.width, self.height);
+            self.reveal_mark_ancestors(local_line);
+        }
+        if let Some(row) = self.row_for_mark(mark) {
             let (start, end) = self.content_range();
             if row < start || row >= end {
                 self.widen_content();
             }
             self.cursor = row;
+            let (start, end) = self.content_range();
             self.top = row
                 .saturating_sub(
                     mark.screen_offset
                         .min(self.viewport_height().saturating_sub(1)),
                 )
-                .min(self.lines.len().saturating_sub(self.viewport_height()));
+                .clamp(start, end.saturating_sub(self.viewport_height()).max(start));
             return true;
         }
         self.marks.push(mark);
@@ -2997,16 +3141,7 @@ impl App {
         let viewport = self.viewport_height();
         let body_end = body_start + viewport;
         let y = mouse.row as usize;
-        let link = if (body_start..body_end).contains(&y) {
-            let row = self.top + y - body_start;
-            let col = mouse.column as usize;
-            self.links
-                .iter()
-                .find(|hit| hit.row == row && col >= hit.start && col < hit.end)
-                .map(|hit| hit.target.clone())
-        } else {
-            None
-        };
+        let link = self.link_at(mouse);
         match mouse.kind {
             MouseEventKind::Moved => {
                 let next = link;
@@ -3093,6 +3228,20 @@ impl App {
             _ => {}
         }
         true
+    }
+
+    fn link_at(&self, mouse: MouseEvent) -> Option<String> {
+        let y = mouse.row as usize;
+        let body_start = self.header_rows();
+        if !(body_start..body_start + self.viewport_height()).contains(&y) {
+            return None;
+        }
+        let row = self.top + y - body_start;
+        let col = mouse.column as usize;
+        self.links
+            .iter()
+            .find(|hit| hit.row == row && col >= hit.start && col < hit.end)
+            .map(|hit| hit.target.clone())
     }
 
     fn follow_link(&self, target: &str) -> io::Result<()> {
@@ -4107,7 +4256,108 @@ fn anchor_source_line(source: &str, anchor: &str) -> io::Result<usize> {
         })
 }
 
+enum InternalLink {
+    Here(InitialTarget),
+    IdElsewhere(String),
+}
+
+fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<InternalLink>> {
+    let target = if let Some(file) = target.strip_prefix("file:") {
+        let Some((filename, search)) = file.split_once("::") else {
+            return Ok(None);
+        };
+        let candidate = path.parent().unwrap_or(Path::new(".")).join(filename);
+        let same_file = filename.is_empty()
+            || match (candidate.canonicalize(), path.canonicalize()) {
+                (Ok(candidate), Ok(path)) => candidate == path,
+                _ => candidate == path,
+            };
+        if !same_file {
+            return Ok(None);
+        }
+        search
+    } else {
+        target
+    };
+    if let Some(id) = target.strip_prefix("id:") {
+        if id.is_empty() {
+            return Ok(None);
+        }
+        return Ok(Some(if id_source_section(source, id)?.is_some() {
+            InternalLink::Here(InitialTarget::Jump(JumpTarget::Id(id.to_owned())))
+        } else {
+            InternalLink::IdElsewhere(id.to_owned())
+        }));
+    }
+    if let Some(id) = target.strip_prefix('#') {
+        let section = property_source_section(source, ":custom_id:", id)?.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("custom ID {id:?} not found"),
+            )
+        })?;
+        let line = source[..section.as_ptr() as usize - source.as_ptr() as usize]
+            .bytes()
+            .filter(|byte| *byte == b'\n')
+            .count()
+            + 1;
+        return Ok(Some(InternalLink::Here(InitialTarget::Jump(
+            JumpTarget::Line(line),
+        ))));
+    }
+    if target.starts_with('*') {
+        let title = target.trim_start_matches('*').trim();
+        if title.is_empty() {
+            return Ok(None);
+        }
+        let heading = outline_items(source, true)
+            .into_iter()
+            .find(|item| item.segments.last().is_some_and(|(_, own)| own == title));
+        let item = heading.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("heading {title:?} not found"),
+            )
+        })?;
+        let line = source[..item.offset]
+            .bytes()
+            .filter(|byte| *byte == b'\n')
+            .count()
+            + 1;
+        return Ok(Some(InternalLink::Here(InitialTarget::Jump(
+            JumpTarget::Line(line),
+        ))));
+    }
+    if target.contains(':') || target.contains('/') {
+        return Ok(None);
+    }
+    if let Ok(line) = anchor_source_line(source, target) {
+        return Ok(Some(InternalLink::Here(InitialTarget::Jump(
+            JumpTarget::Line(line),
+        ))));
+    }
+    let heading = outline_items(source, true)
+        .into_iter()
+        .find(|item| item.segments.last().is_some_and(|(_, own)| own == target));
+    Ok(heading.map(|item| {
+        let line = source[..item.offset]
+            .bytes()
+            .filter(|byte| *byte == b'\n')
+            .count()
+            + 1;
+        InternalLink::Here(InitialTarget::Jump(JumpTarget::Line(line)))
+    }))
+}
+
 fn id_source_section<'a>(source: &'a str, wanted: &str) -> io::Result<Option<&'a str>> {
+    property_source_section(source, ":id:", wanted)
+}
+
+fn property_source_section<'a>(
+    source: &'a str,
+    property: &str,
+    wanted: &str,
+) -> io::Result<Option<&'a str>> {
     let mut offset = 0;
     let mut current_heading = None;
     let mut selected: Option<(usize, usize, Option<usize>)> = None;
@@ -4130,9 +4380,9 @@ fn id_source_section<'a>(source: &'a str, wanted: &str) -> io::Result<Option<&'a
             if trimmed.trim_end().eq_ignore_ascii_case(":end:") {
                 properties = false;
             } else if trimmed
-                .get(..4)
-                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(":id:"))
-                && trimmed[4..].trim() == wanted
+                .get(..property.len())
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(property))
+                && trimmed[property.len()..].trim() == wanted
             {
                 if selected.is_some() {
                     return Err(io::Error::new(
@@ -4321,9 +4571,17 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let height = app.height;
     let show_drawers = app.show_drawers;
     let folded = app.folded.clone();
+    let source_byte_base = app.source_byte_base;
+    let source_line_base = app.source_line_base;
+    let total_source_lines = app.total_source_lines;
+    let title = app.title.clone();
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        let prepared = App::new_with_view(&source, &path, width, height, show_drawers, folded);
+        let mut prepared = App::new_with_view(&source, &path, width, height, show_drawers, folded);
+        prepared.source_byte_base = source_byte_base;
+        prepared.source_line_base = source_line_base;
+        prepared.total_source_lines = total_source_lines;
+        prepared.title = title;
         let _ = tx.send(prepared);
     });
     rx
@@ -4544,6 +4802,16 @@ fn scrolling_input(event: &Event) -> bool {
     }
 }
 
+fn link_search_root(path: &Path) -> &Path {
+    path.ancestors()
+        .find(|candidate| {
+            candidate.join(".git").exists()
+                || (candidate.join("notes").is_dir() && candidate.join("AGENTS.md").is_file())
+        })
+        .or_else(|| path.parent())
+        .unwrap_or(path)
+}
+
 fn coalesce_resize(mut width: u16, mut height: u16) -> io::Result<(u16, u16, Option<Event>)> {
     let started = Instant::now();
     let hard_limit = started + Duration::from_millis(80);
@@ -4684,6 +4952,9 @@ pub(super) fn run(
     let mut last_resize_input: Option<Instant> = None;
     let mut deferred_event: Option<Event> = None;
     let mut fold_return: Option<FoldReturn> = None;
+    let mut global_marks = GlobalMarkRing::default();
+    let mut current_path = path.to_owned();
+    let mut switched_source: Option<String> = None;
     loop {
         let mut early_event = None;
         if redraw {
@@ -4781,6 +5052,48 @@ pub(super) fn run(
         );
         match input {
             Event::Key(key) => {
+                if key.kind != KeyEventKind::Release
+                    && key.modifiers.is_empty()
+                    && key.code == KeyCode::Char('b')
+                    && app.marks.is_empty()
+                    && app.search.is_none()
+                    && app.tree_search.is_none()
+                    && !global_marks.earlier_files.is_empty()
+                {
+                    let saved = global_marks.take().unwrap();
+                    if saved.path == current_path {
+                        app.marks.push(saved.mark);
+                        redraw = app.pop_mark();
+                    } else {
+                        match fs::read_to_string(&saved.path) {
+                            Ok(contents) => {
+                                let mut previous =
+                                    App::new(&contents, &saved.path, app.width, app.height);
+                                previous.marks.push(saved.mark);
+                                if previous.pop_mark() {
+                                    current_path = saved.path;
+                                    switched_source = Some(contents);
+                                    app = previous;
+                                    stage_rx = None;
+                                    partial_zoom = false;
+                                    fold_return = None;
+                                    redraw = true;
+                                } else {
+                                    global_marks.earlier_files.push(saved);
+                                    app.link_status =
+                                        Some("Could not restore mark in file".to_owned());
+                                    redraw = true;
+                                }
+                            }
+                            Err(error) => {
+                                app.link_status = Some(format!("Could not reopen mark: {error}"));
+                                global_marks.earlier_files.push(saved);
+                                redraw = true;
+                            }
+                        }
+                    }
+                    continue;
+                }
                 if partial_zoom
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('u')
@@ -4878,6 +5191,87 @@ pub(super) fn run(
                 }
             }
             Event::Mouse(mouse) => {
+                if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                    && !app.tree_only
+                    && app.viewport_preview.is_none()
+                {
+                    if let Some(link) = app.link_at(mouse) {
+                        let full_source = switched_source.as_deref().unwrap_or(source);
+                        match internal_link(full_source, &current_path, &link) {
+                            Ok(Some(InternalLink::Here(target))) => {
+                                let before = app.current_mark();
+                                if app.source_byte_base != 0
+                                    || app.source.len() != full_source.len()
+                                {
+                                    let mut full =
+                                        App::new(full_source, &current_path, app.width, app.height);
+                                    full.marks = std::mem::take(&mut app.marks);
+                                    app = full;
+                                    stage_rx = None;
+                                    partial_zoom = false;
+                                }
+                                app.reveal_link_target(&target);
+                                match app.apply_initial_target(&target) {
+                                    Ok(()) => {
+                                        app.push_mark_if_point_changed(before);
+                                        app.link_status = None;
+                                    }
+                                    Err(error) => {
+                                        app.link_status = Some(format!("Link failed: {error}"))
+                                    }
+                                }
+                                redraw = true;
+                                continue;
+                            }
+                            Ok(Some(InternalLink::IdElsewhere(id))) => {
+                                let target = InitialTarget::Jump(JumpTarget::Id(id));
+                                match resolve_input_path(
+                                    link_search_root(&current_path),
+                                    Some(&target),
+                                )
+                                .and_then(|file| {
+                                    fs::read_to_string(&file).map(|contents| (file, contents))
+                                }) {
+                                    Ok((file, contents)) => {
+                                        let mut next =
+                                            App::new(&contents, &file, app.width, app.height);
+                                        match next.apply_initial_target(&target) {
+                                            Ok(()) => {
+                                                let point = app.current_mark();
+                                                global_marks.leave_file(
+                                                    &current_path,
+                                                    &mut app.marks,
+                                                    point,
+                                                );
+                                                current_path = file;
+                                                switched_source = Some(contents);
+                                                app = next;
+                                                stage_rx = None;
+                                                partial_zoom = false;
+                                                fold_return = None;
+                                            }
+                                            Err(error) => {
+                                                app.link_status =
+                                                    Some(format!("Link failed: {error}"))
+                                            }
+                                        }
+                                    }
+                                    Err(error) => {
+                                        app.link_status = Some(format!("Link failed: {error}"))
+                                    }
+                                }
+                                redraw = true;
+                                continue;
+                            }
+                            Err(error) => {
+                                app.link_status = Some(format!("Link failed: {error}"));
+                                redraw = true;
+                                continue;
+                            }
+                            Ok(None) => {}
+                        }
+                    }
+                }
                 let (handled, header_redraw) = app.header_mouse(mouse);
                 redraw = if handled {
                     header_redraw
@@ -4967,7 +5361,7 @@ mod tests {
     use crossterm::event::{
         KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
     };
-    use std::path::Path;
+    use std::{collections::HashSet, path::Path};
     use unicode_width::UnicodeWidthChar;
 
     fn app() -> App {
@@ -5814,6 +6208,86 @@ mod tests {
     }
 
     #[test]
+    fn mark_and_cursor_keep_wrapped_position_across_staged_render() {
+        let prefix = format!("* Root\n{}\n", "word ".repeat(45));
+        let source = format!("{prefix}* Later\n{}", "Later body.\n".repeat(30));
+        let mut app = App::new(&prefix, Path::new("x.org"), 35, 12);
+        let wrapped: Vec<_> = app
+            .view
+            .source_lines
+            .iter()
+            .enumerate()
+            .filter_map(|(row, line)| (*line == Some(2)).then_some(row))
+            .collect();
+        assert!(wrapped.len() > 2);
+        app.cursor = wrapped[2];
+        app.top = app.cursor.saturating_sub(1);
+        let mark = app.current_mark().unwrap();
+        app.push_mark(mark);
+        app.adopt_stage(App::new(&source, Path::new("x.org"), 35, 12));
+        assert_eq!(app.current_mark(), Some(mark));
+        app.move_by(1);
+        assert!(app.pop_mark());
+        assert_eq!(app.current_mark(), Some(mark));
+    }
+
+    #[test]
+    fn section_update_keeps_absolute_structural_mark() {
+        let earlier = "* Earlier\nEarlier body.\n".repeat(50);
+        let section = format!("* Target\n{}\n* After\nBody.\n", "word ".repeat(40));
+        let source = format!("{earlier}{section}");
+        let mut app = App::new(&section, Path::new("x.org"), 35, 12);
+        app.source_byte_base = earlier.len();
+        app.source_line_base = earlier.lines().count();
+        app.total_source_lines = source.lines().count();
+        let wrapped: Vec<_> = app
+            .view
+            .source_lines
+            .iter()
+            .enumerate()
+            .filter_map(|(row, line)| (*line == Some(2)).then_some(row))
+            .collect();
+        app.cursor = wrapped[2];
+        let mark = app.current_mark().unwrap();
+        assert_eq!(mark.heading_offset, Some(earlier.len()));
+        assert_eq!(mark.line_in_heading, 1);
+        app.push_mark(mark);
+        let prepared = super::spawn_view_update(&app).recv().unwrap();
+        app.adopt_stage(prepared);
+        assert_eq!(app.source_byte_base, earlier.len());
+        assert_eq!(app.source_line_base, earlier.lines().count());
+        assert_eq!(app.current_mark().unwrap().visual_row, mark.visual_row);
+        app.adopt_stage(App::new(&source, Path::new("x.org"), 35, 12));
+        assert_eq!(app.source_byte_base, 0);
+        assert_eq!(app.current_mark().unwrap().source_line, mark.source_line);
+        app.move_by(1);
+        assert!(app.pop_mark());
+        assert_eq!(app.current_mark().unwrap().source_line, mark.source_line);
+        assert_eq!(app.current_mark().unwrap().visual_row, mark.visual_row);
+    }
+
+    #[test]
+    fn mark_pop_reveals_comment_hidden_after_mark_was_saved() {
+        let source = "* First\nBody.\n* COMMENT Hidden\nSecret.\n* Last\n";
+        let mut app = App::new_with_view(source, Path::new("x.org"), 80, 12, true, HashSet::new());
+        app.cursor = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(4))
+            .unwrap();
+        let mark = app.current_mark().unwrap();
+        app.push_mark(mark);
+        app.show_drawers = false;
+        app.outline = super::outline_items(&app.source, false);
+        app.reflow(app.width, app.height);
+        assert!(!app.view.source_lines.contains(&Some(4)));
+        assert!(app.pop_mark());
+        assert!(app.show_drawers);
+        assert_eq!(app.current_mark().unwrap().source_line, 4);
+    }
+
+    #[test]
     fn b_after_fold_uses_fold_return_and_preserves_mark_ring() {
         let mut app = App::new(
             "* Parent\n** Child\nChild body.\n* Later\n",
@@ -6589,5 +7063,55 @@ mod tests {
         assert!(handled && redraw);
         assert_eq!(app.heading_at_cursor().unwrap().title, "Root decision");
         assert_eq!(app.marks, vec![origin]);
+    }
+
+    #[test]
+    fn internal_links_find_ids_custom_ids_anchors_and_headings() {
+        let source = "* Start\n[[id:org:next][next]]\n* Next\n:PROPERTIES:\n:ID: org:next\n:CUSTOM_ID: next-custom\n:END:\n<<target>>\n* Final\n";
+        for (link, line) in [
+            ("id:org:next", 3),
+            ("#next-custom", 3),
+            ("target", 8),
+            ("*Final", 9),
+            ("file:a.org::*Final", 9),
+        ] {
+            let target = match super::internal_link(source, Path::new("a.org"), link)
+                .unwrap()
+                .unwrap()
+            {
+                super::InternalLink::Here(InitialTarget::Jump(target)) => target,
+                _ => panic!("expected local target for {link}"),
+            };
+            let mut app = App::new(source, Path::new("a.org"), 80, 24);
+            app.apply_initial_target(&InitialTarget::Jump(target))
+                .unwrap();
+            assert_eq!(app.view.source_lines[app.cursor], Some(line), "{link}");
+        }
+        assert!(matches!(
+            super::internal_link(source, Path::new("a.org"), "id:org:elsewhere").unwrap(),
+            Some(super::InternalLink::IdElsewhere(_))
+        ));
+        assert!(super::internal_link(source, Path::new("a.org"), "#missing").is_err());
+    }
+
+    #[test]
+    fn global_mark_ring_retains_order_and_file_identity() {
+        let mut first = App::new("* First\nbody\n", Path::new("a.org"), 80, 24);
+        let first_point = first.current_mark();
+        first.marks.push(first_point.unwrap());
+        let mut ring = super::GlobalMarkRing::default();
+        ring.leave_file(Path::new("a.org"), &mut first.marks, first_point);
+        assert!(first.marks.is_empty());
+
+        let mut second = App::new("* Second\nbody\n", Path::new("b.org"), 80, 24);
+        let second_point = second.current_mark();
+        ring.leave_file(Path::new("b.org"), &mut second.marks, second_point);
+        assert_eq!(ring.take().unwrap().path, Path::new("b.org"));
+        let return_to_first = ring.take().unwrap();
+        assert_eq!(return_to_first.path, Path::new("a.org"));
+        first.marks.push(return_to_first.mark);
+        assert!(first.pop_mark());
+        assert_eq!(first.current_mark(), first_point);
+        assert_eq!(ring.take().unwrap().path, Path::new("a.org"));
     }
 }
