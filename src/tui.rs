@@ -38,6 +38,7 @@ const HELP: &[&str] = &[
     "Search: arrows, C-n/p, C-s/r select; Enter accepts",
     "Search: M-b/f move by word; M-d deletes the next word",
     "Mouse: wheel scrolls; click selects; hover/click opens links",
+    "d                   show / hide Org drawers",
     "Search: Esc/C-g cancels and restores the old cursor",
     "?                   toggle help",
     "q, Esc, Ctrl-G      exit",
@@ -94,13 +95,14 @@ struct App {
     top: usize,
     search: Option<Search>,
     help: bool,
+    show_drawers: bool,
     width: usize,
     height: usize,
     recenter_step: u8,
 }
 
 fn outline_items(source: &str) -> Vec<OutlineItem> {
-    let (excluded, headings, _) = visible_source(source, &HashSet::new());
+    let (excluded, headings, _) = visible_source(source, &HashSet::new(), false);
     let mut result = Vec::new();
     let mut parents: Vec<(usize, String)> = Vec::new();
     for (offset, (level, title, keyword, _, _)) in headings {
@@ -170,6 +172,7 @@ impl App {
             top: 0,
             search: None,
             help: false,
+            show_drawers: false,
             width,
             height,
             recenter_step: 0,
@@ -187,6 +190,9 @@ impl App {
     fn search_rows(&self) -> usize {
         match &self.search {
             Some(search) if search.mode == SearchMode::Lines && search.query.is_empty() => 0,
+            Some(search) if search.mode == SearchMode::Headings => {
+                search.matches.len().min(self.height / 2)
+            }
             Some(_) => self.height.saturating_sub(8).min(8),
             None => 0,
         }
@@ -195,15 +201,29 @@ impl App {
     fn reflow(&mut self, width: usize, height: usize) {
         let render_width = width.saturating_sub(3).max(20);
         if self.width != width || self.full_plain_lines.is_empty() {
-            self.full_view = render_view(&self.source, render_width, false, &HashSet::new(), true);
+            self.full_view = render_view(
+                &self.source,
+                render_width,
+                false,
+                &HashSet::new(),
+                true,
+                self.show_drawers,
+            );
             self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
         }
         self.width = width;
         self.height = height;
-        self.view = render_view(&self.source, render_width, true, &self.folded, true);
+        self.view = render_view(
+            &self.source,
+            render_width,
+            true,
+            &self.folded,
+            true,
+            self.show_drawers,
+        );
         self.lines = self.view.text.lines().map(str::to_owned).collect();
         self.plain_lines = self.lines.iter().map(|line| strip_ansi(line)).collect();
-        self.links = link_hits(&self.source, &self.folded, &self.lines);
+        self.links = link_hits(&self.source, &self.folded, self.show_drawers, &self.lines);
         self.cursor = self.cursor.min(self.lines.len().saturating_sub(1));
         if let Some((mode, query)) = self.search.as_ref().map(|s| (s.mode, s.query.clone())) {
             if mode == SearchMode::Lines {
@@ -735,6 +755,23 @@ impl App {
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => return true,
             KeyCode::Char('?') => self.help = true,
+            KeyCode::Char('d') => {
+                let source_line = self.view.source_lines.get(self.cursor).copied().flatten();
+                self.show_drawers = !self.show_drawers;
+                self.full_plain_lines.clear();
+                self.reflow(self.width, self.height);
+                if let Some(source_line) = source_line {
+                    if let Some(row) = self
+                        .view
+                        .source_lines
+                        .iter()
+                        .position(|line| line.is_some_and(|line| line >= source_line))
+                    {
+                        self.cursor = row;
+                        self.ensure_visible();
+                    }
+                }
+            }
             KeyCode::Char('j') | KeyCode::Down => self.move_by(1),
             KeyCode::Char('k') | KeyCode::Up => self.move_by(-1),
             KeyCode::PageDown => self.move_by(self.viewport_height() as isize),
@@ -1085,8 +1122,8 @@ fn modeline(status: &str, columns: usize) -> String {
     )
 }
 
-fn visible_link_targets(source: &str, folded: &HashSet<usize>) -> Vec<String> {
-    let (excluded, _, spans) = visible_source(source, folded);
+fn visible_link_targets(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> Vec<String> {
+    let (excluded, _, spans) = visible_source(source, folded, show_drawers);
     spans
         .into_iter()
         .filter(|(start, end, kind)| {
@@ -1106,9 +1143,14 @@ fn visible_link_targets(source: &str, folded: &HashSet<usize>) -> Vec<String> {
         .collect()
 }
 
-fn link_hits(source: &str, folded: &HashSet<usize>, lines: &[String]) -> Vec<LinkHit> {
+fn link_hits(
+    source: &str,
+    folded: &HashSet<usize>,
+    show_drawers: bool,
+    lines: &[String],
+) -> Vec<LinkHit> {
     const LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
-    let mut targets = visible_link_targets(source, folded).into_iter();
+    let mut targets = visible_link_targets(source, folded, show_drawers).into_iter();
     let mut hits = Vec::new();
     let mut active: Option<String> = None;
     for (row, line) in lines.iter().enumerate() {
@@ -1531,6 +1573,37 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
         app.key(KeyEvent::new(KeyCode::Char('M'), KeyModifiers::SHIFT));
         assert_eq!(app.view.headings.len(), 3);
+    }
+
+    #[test]
+    fn drawer_toggle_preserves_cursor_and_fold_state() {
+        let mut app = App::new(
+            "* First\n:PROPERTIES:\n:ID: abc\n:END:\nBody.\n** Child\nChild body.\n",
+            Path::new("x.org"),
+            80,
+            24,
+        );
+        app.next_heading();
+        app.set_fold(Some(true));
+        let heading = app.heading_at_cursor().unwrap().offset;
+        assert!(!app.view.text.contains(":ID: abc"));
+        app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+        assert!(app.view.text.contains(":ID: abc"));
+        assert_eq!(app.heading_at_cursor().unwrap().offset, heading);
+        assert!(app.folded.contains(&heading));
+        app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+        assert!(!app.view.text.contains(":ID: abc"));
+    }
+
+    #[test]
+    fn heading_picker_uses_available_height_for_all_eighteen_candidates() {
+        let source = (1..=18)
+            .map(|index| format!("* Heading {index}\n"))
+            .collect::<String>();
+        let mut app = App::new(&source, Path::new("x.org"), 100, 40);
+        app.start_outline_search();
+        assert_eq!(app.search_rows(), 18);
+        assert_eq!(app.viewport_height(), 17);
     }
 
     #[test]

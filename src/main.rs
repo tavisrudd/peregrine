@@ -8,12 +8,18 @@ use orgize::{
     ParseConfig, SyntaxKind,
 };
 use std::io::{self, Write};
+use std::sync::OnceLock;
 use std::{
     collections::{BTreeMap, HashSet},
     env, fs,
     path::Path,
     process,
     time::Instant,
+};
+use syntect::{
+    easy::HighlightLines,
+    highlighting::{Color, ThemeSet},
+    parsing::SyntaxSet,
 };
 use unicode_width::UnicodeWidthChar;
 
@@ -78,7 +84,7 @@ fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
     }
 }
 
-fn visible_source(source: &str, folded: &HashSet<usize>) -> SourceView {
+fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> SourceView {
     let config = ParseConfig {
         todo_keywords: (
             vec!["TODO".into(), "STARTED".into(), "WAITING".into()],
@@ -118,9 +124,10 @@ fn visible_source(source: &str, folded: &HashSet<usize>) -> SourceView {
                 );
             }
         }
-        if PropertyDrawer::can_cast(node.kind())
-            || Drawer::can_cast(node.kind())
-            || Clock::can_cast(node.kind())
+        if !show_drawers
+            && (PropertyDrawer::can_cast(node.kind())
+                || Drawer::can_cast(node.kind())
+                || Clock::can_cast(node.kind()))
         {
             let range = node.text_range();
             excluded.push((range.start().into(), range.end().into()));
@@ -370,21 +377,272 @@ fn flush_paragraph(out: &mut String, paragraph: &mut String, width: usize) -> us
     0
 }
 
+const FRAME_COLOR: &str = "\x1b[38;2;98;104;110m";
+const FRAME_BG: &str = "\x1b[48;2;26;29;36m";
+
+fn syntax_set() -> &'static SyntaxSet {
+    static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
+    SYNTAXES.get_or_init(SyntaxSet::load_defaults_nonewlines)
+}
+
+fn theme_set() -> &'static ThemeSet {
+    static THEMES: OnceLock<ThemeSet> = OnceLock::new();
+    THEMES.get_or_init(ThemeSet::load_defaults)
+}
+
+fn syntax_extension(language: &str) -> &str {
+    match language {
+        "sh" | "bash" | "shell" | "zsh" => "sh",
+        "python" | "py" => "py",
+        "rust" | "rs" => "rs",
+        "emacs-lisp" | "elisp" | "lisp" => "lisp",
+        "javascript" | "js" => "js",
+        "typescript" | "ts" => "ts",
+        "nix" => "nix",
+        "yaml" => "yaml",
+        "toml" => "toml",
+        other => other,
+    }
+}
+
+struct CodeBlock {
+    language: String,
+    width: usize,
+    highlighter: Option<HighlightLines<'static>>,
+}
+
+impl CodeBlock {
+    fn new(language: &str, available_width: usize, color: bool) -> Self {
+        let highlighter = color.then(|| {
+            let syntaxes = syntax_set();
+            let syntax = syntaxes
+                .find_syntax_by_extension(syntax_extension(language))
+                .or_else(|| syntaxes.find_syntax_by_token(language))
+                .unwrap_or_else(|| syntaxes.find_syntax_plain_text());
+            let theme = &theme_set().themes["base16-ocean.dark"];
+            HighlightLines::new(syntax, theme)
+        });
+        Self {
+            language: language.to_owned(),
+            width: available_width.clamp(6, 96),
+            highlighter,
+        }
+    }
+
+    fn border(&self, top: bool, color: bool) -> String {
+        let middle = if top {
+            let label = format!(" {} ", self.language);
+            let label: String = label.chars().take(self.width.saturating_sub(4)).collect();
+            let label_width = visible_width(&label);
+            format!(
+                "─{}{}",
+                label,
+                "─".repeat(self.width.saturating_sub(3 + label_width))
+            )
+        } else {
+            "─".repeat(self.width.saturating_sub(2))
+        };
+        let (left, right) = if top { ('╭', '╮') } else { ('╰', '╯') };
+        let line = format!("{left}{middle}{right}");
+        if color {
+            format!("{FRAME_BG}{FRAME_COLOR}{line}\x1b[0m")
+        } else {
+            line
+        }
+    }
+
+    fn content(&mut self, source: &str, color: bool) -> Vec<String> {
+        let segments = self
+            .highlighter
+            .as_mut()
+            .and_then(|highlighter| highlighter.highlight_line(source, syntax_set()).ok());
+        let mut rows = Vec::new();
+        let mut content = String::new();
+        let mut columns = 0;
+        let mut active = None;
+        let capacity = self.width.saturating_sub(4).max(1);
+        let plain = [(syntect::highlighting::Style::default(), source)];
+        for (style, text) in segments.as_deref().unwrap_or(&plain) {
+            for ch in text.chars() {
+                let spaces = if ch == '\t' { 4 - columns % 4 } else { 0 };
+                for _ in 0..spaces.max(1) {
+                    let character = if spaces > 0 { ' ' } else { ch };
+                    let char_width = character.width().unwrap_or(0);
+                    if columns + char_width > capacity && columns > 0 {
+                        rows.push(self.content_row(&content, columns, color));
+                        content.clear();
+                        columns = 0;
+                        active = None;
+                    }
+                    if color && active != Some(style.foreground) {
+                        let Color { r, g, b, .. } = style.foreground;
+                        content.push_str(&format!("\x1b[38;2;{r};{g};{b}m"));
+                        active = Some(style.foreground);
+                    }
+                    content.push(character);
+                    columns += char_width;
+                }
+            }
+        }
+        rows.push(self.content_row(&content, columns, color));
+        rows
+    }
+
+    fn content_row(&self, content: &str, columns: usize, color: bool) -> String {
+        let padding = " ".repeat(self.width.saturating_sub(columns + 3));
+        if color {
+            format!("{FRAME_BG}{FRAME_COLOR}│\x1b[0m{FRAME_BG} {content}\x1b[0m{FRAME_BG}{padding}{FRAME_COLOR}│\x1b[0m")
+        } else {
+            format!("│ {content}{padding}│")
+        }
+    }
+}
+
+fn table_cells(line: &str) -> Option<Vec<&str>> {
+    let trimmed = line.trim();
+    let inner = trimmed.strip_prefix('|')?.strip_suffix('|')?;
+    if inner.contains('-') && inner.chars().all(|ch| matches!(ch, '-' | '+' | ':' | ' ')) {
+        return None;
+    }
+    Some(inner.split('|').collect())
+}
+
+fn table_layouts(
+    source: &str,
+    excluded: &[Range],
+    spans: &[InlineSpan],
+) -> BTreeMap<usize, Vec<usize>> {
+    let mut layouts = BTreeMap::new();
+    let mut group = Vec::new();
+    let mut offset = 0;
+    let mut in_source = false;
+    let mut flush_group = |group: &mut Vec<(usize, &str)>| {
+        if group.is_empty() {
+            return;
+        }
+        let mut widths = Vec::<usize>::new();
+        for (start, line) in group.iter() {
+            if let Some(cells) = table_cells(line) {
+                let mut cell_offset = *start + line.find('|').unwrap_or(0) + 1;
+                for (index, cell) in cells.iter().enumerate() {
+                    if widths.len() <= index {
+                        widths.push(0);
+                    }
+                    widths[index] = widths[index].max(visible_width(&inline_text(
+                        cell.trim(),
+                        cell_offset + cell.len() - cell.trim_start().len(),
+                        spans,
+                        false,
+                    )));
+                    cell_offset += cell.len() + 1;
+                }
+            }
+        }
+        for (start, _) in group.drain(..) {
+            layouts.insert(start, widths.clone());
+        }
+    };
+    for raw in source.split_inclusive('\n') {
+        let line = raw.trim_end_matches(['\r', '\n']);
+        let end = offset + raw.len();
+        let hidden = excluded
+            .iter()
+            .any(|(first, last)| *first < end && *last > offset);
+        let lower = line.trim_start().to_ascii_lowercase();
+        if hidden || in_source || !line.trim_start().starts_with('|') {
+            flush_group(&mut group);
+        }
+        if !hidden && lower.starts_with("#+begin_src") {
+            in_source = true;
+        }
+        if !hidden && lower.starts_with("#+end_src") {
+            in_source = false;
+        }
+        if !hidden
+            && !in_source
+            && line.trim_start().starts_with('|')
+            && line.trim_end().ends_with('|')
+        {
+            group.push((offset, line));
+        }
+        offset = end;
+    }
+    flush_group(&mut group);
+    layouts
+}
+
+fn render_table_row(
+    line: &str,
+    offset: usize,
+    widths: &[usize],
+    spans: &[InlineSpan],
+    color: bool,
+) -> String {
+    let mut out = String::new();
+    let border = if color {
+        "\x1b[38;2;98;104;110m│\x1b[0m"
+    } else {
+        "│"
+    };
+    let trimmed = line.trim();
+    if table_cells(line).is_none() {
+        let separator = if color { "\x1b[38;2;98;104;110m" } else { "" };
+        let reset = if color { "\x1b[0m" } else { "" };
+        return format!(
+            "{separator}├{}┤{reset}",
+            widths
+                .iter()
+                .map(|width| "─".repeat(width + 2))
+                .collect::<Vec<_>>()
+                .join("┼")
+        );
+    }
+    let cells = table_cells(line).unwrap_or_default();
+    let mut cell_offset = offset + line.find('|').unwrap_or(0) + 1;
+    out.push_str(border);
+    for (index, width) in widths.iter().enumerate() {
+        let cell = cells.get(index).copied().unwrap_or("");
+        let leading = cell.len() - cell.trim_start().len();
+        let content = inline_text(cell.trim(), cell_offset + leading, spans, color);
+        let padding = width.saturating_sub(visible_width(&content));
+        let right_align = !cell.trim().is_empty()
+            && cell
+                .trim()
+                .chars()
+                .all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | '-' | '+' | ',' | '%'));
+        out.push(' ');
+        if right_align {
+            out.push_str(&" ".repeat(padding));
+        }
+        out.push_str(&content);
+        if !right_align {
+            out.push_str(&" ".repeat(padding));
+        }
+        out.push(' ');
+        out.push_str(border);
+        cell_offset += cell.len() + 1;
+    }
+    debug_assert!(trimmed.starts_with('|'));
+    out
+}
+
 fn render_view(
     source: &str,
     width: usize,
     color: bool,
     folded: &HashSet<usize>,
     preserve_source_lines: bool,
+    show_drawers: bool,
 ) -> RenderOutput {
-    let (excluded, headings, inline) = visible_source(source, folded);
+    let (excluded, headings, inline) = visible_source(source, folded, show_drawers);
+    let table_widths = table_layouts(source, &excluded, &inline);
     let mut out = String::new();
     let mut rendered_headings = Vec::new();
     let mut source_lines = Vec::new();
     let mut row = 0;
     let mut offset = 0;
     let mut blank_count = 0;
-    let mut code = false;
+    let mut code: Option<CodeBlock> = None;
     let mut paragraph = String::new();
     let mut paragraph_start = None;
     let mut current_level = 0;
@@ -399,6 +657,40 @@ fn render_view(
             let count = flush_paragraph(&mut out, &mut paragraph, width);
             source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
             row += count;
+            offset = line_end;
+            continue;
+        }
+        let lower = line.trim_start().to_ascii_lowercase();
+        if lower.starts_with("#+begin_src") || code.is_some() {
+            let count = flush_paragraph(&mut out, &mut paragraph, width);
+            source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
+            row += count;
+            blank_count = 0;
+            let indent = " ".repeat(current_level + 1);
+            let is_end = lower.starts_with("#+end_src");
+            let lines = if let Some(block) = code.as_mut() {
+                if is_end {
+                    vec![block.border(false, color)]
+                } else {
+                    block.content(line, color)
+                }
+            } else {
+                let language = line.split_whitespace().nth(1).unwrap_or("text");
+                let block = CodeBlock::new(language, width.saturating_sub(indent.len()), color);
+                let header = block.border(true, color);
+                code = Some(block);
+                vec![header]
+            };
+            for visual in lines {
+                out.push_str(&indent);
+                out.push_str(&visual);
+                out.push('\n');
+                source_lines.push(Some(source_line));
+                row += 1;
+            }
+            if is_end {
+                code = None;
+            }
             offset = line_end;
             continue;
         }
@@ -429,20 +721,8 @@ fn render_view(
                     headline.push_str(" ⤷");
                 }
                 (headline, true)
-            } else if line.to_ascii_lowercase().starts_with("#+end_src") {
-                code = false;
-                style = "\x1b[2m";
-                ("  `----".to_owned(), true)
-            } else if code {
-                style = "\x1b[2m";
-                (format!("  | {line}"), true)
-            } else if line.to_ascii_lowercase().starts_with("#+begin_src") {
-                code = true;
-                style = "\x1b[2m";
-                (
-                    format!("  ,---- {}", line.trim_start_matches("#+begin_src").trim()),
-                    true,
-                )
+            } else if let Some(widths) = table_widths.get(&offset) {
+                (render_table_row(line, offset, widths, &inline, color), true)
             } else if line.starts_with("#+") {
                 offset = line_end;
                 continue;
@@ -517,7 +797,7 @@ fn render_view(
 }
 
 fn render(source: &str, width: usize, color: bool) -> String {
-    render_view(source, width, color, &HashSet::new(), false).text
+    render_view(source, width, color, &HashSet::new(), false, false).text
 }
 
 fn document_title(source: &str, path: &Path) -> String {
@@ -536,7 +816,7 @@ fn document_title(source: &str, path: &Path) -> String {
             }
         }
     }
-    let (_, headings, inline) = visible_source(source, &HashSet::new());
+    let (_, headings, inline) = visible_source(source, &HashSet::new(), false);
     if let Some((_, title, _, title_start, _)) = headings.values().next() {
         return inline_text(title, *title_start, &inline, false);
     }
@@ -637,8 +917,8 @@ mod tests {
         assert!(preview.contains("– [ ] Keep checklist"));
         assert!(preview.contains("Bold claim and inline code."));
         assert!(preview.contains("linked note (<file-rev:abc:~/src/x.org>)"));
-        assert!(preview.contains("  | :PROPERTIES:"));
-        assert!(preview.contains("  | #+title: literal code"));
+        assert!(preview.contains("│ :PROPERTIES:"));
+        assert!(preview.contains("│ #+title: literal code"));
         assert!(!preview.contains("hidden-id"));
         assert!(!preview.contains("Secret bookkeeping"));
         assert!(!preview.contains("CLOCK:"));
@@ -663,7 +943,7 @@ mod tests {
         assert!(preview.contains("◉ Parent\n  Parent body"));
         assert!(preview.contains("  – [ ] Parent task"));
         assert!(preview.contains(" ◈ Child\n   Child body"));
-        assert!(preview.contains("     | echo child"));
+        assert!(preview.contains("   │ echo child"));
         assert!(preview.contains("◉ Sibling\n  Sibling body."));
     }
 
@@ -711,7 +991,7 @@ mod tests {
     fn folding_hides_only_the_selected_outline_subtree() {
         let source = "* First\nFirst body.\n** Child\nChild body.\n* Second\nSecond body.\n";
         let folded = HashSet::from([0]);
-        let view = render_view(source, 76, false, &folded, false);
+        let view = render_view(source, 76, false, &folded, false, false);
         assert!(view.text.contains("◉ First ⤷"));
         assert!(!view.text.contains("First body."));
         assert!(!view.text.contains("Child body."));
@@ -724,7 +1004,7 @@ mod tests {
     #[test]
     fn interactive_rows_keep_source_lines_through_wrapping_and_hidden_metadata() {
         let source = "* Parent\n#+title: hidden\nA long line with enough words to wrap across several display rows.\n** Child\nBody.\n\n";
-        let view = render_view(source, 24, false, &HashSet::new(), true);
+        let view = render_view(source, 24, false, &HashSet::new(), true, false);
         let rows: Vec<_> = view.text.lines().collect();
         assert_eq!(view.source_lines.len(), rows.len());
         let child = view
@@ -740,5 +1020,48 @@ mod tests {
             .count();
         assert!(wrapped > 1);
         assert!(!view.source_lines.contains(&Some(2)));
+    }
+
+    #[test]
+    fn babel_blocks_have_a_frame_highlighting_and_correct_source_rows() {
+        let source = "* Example\n#+begin_src sh\necho 'hello' && true\n#+end_src\n";
+        let view = render_view(source, 40, true, &HashSet::new(), true, false);
+        assert!(view.text.contains("╭─ sh "));
+        assert!(view.text.contains("╰────"));
+        assert!(view.text.contains("echo"));
+        assert!(view.text.contains("\x1b[38;2;"));
+        assert!(view.source_lines.contains(&Some(3)));
+        assert_eq!(view.source_lines.len(), view.text.lines().count());
+    }
+
+    #[test]
+    fn org_table_columns_align_across_header_separator_and_numbers() {
+        let source = "* Results\n| Cohort | Ratio | Interval |\n|--------+-------+----------|\n| sparse | 0.953 | [0.9, 1] |\n| mutual | 1.007 | [0.99, 1.02] |\n";
+        let preview = render(source, 100, false);
+        let rows: Vec<_> = preview
+            .lines()
+            .filter(|line| line.contains('│') || line.contains('┼'))
+            .collect();
+        assert_eq!(rows.len(), 4);
+        let separators: Vec<Vec<_>> = rows
+            .iter()
+            .map(|row| {
+                row.chars()
+                    .enumerate()
+                    .filter_map(|(col, ch)| matches!(ch, '│' | '┼' | '├' | '┤').then_some(col))
+                    .collect()
+            })
+            .collect();
+        assert!(separators.windows(2).all(|pair| pair[0] == pair[1]));
+    }
+
+    #[test]
+    fn drawers_can_be_shown_without_revealing_comment_meta() {
+        let source = "* COMMENT meta\n:PROPERTIES:\n:SECRET: hidden\n:END:\n* Card\n:PROPERTIES:\n:ID: visible-on-demand\n:END:\nBody\n";
+        let normal = render_view(source, 80, false, &HashSet::new(), true, false).text;
+        let shown = render_view(source, 80, false, &HashSet::new(), true, true).text;
+        assert!(!normal.contains("visible-on-demand"));
+        assert!(shown.contains("visible-on-demand"));
+        assert!(!shown.contains("hidden"));
     }
 }
