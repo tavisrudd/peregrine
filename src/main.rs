@@ -1276,6 +1276,7 @@ fn is_view_alias(program: &str) -> bool {
 #[derive(Debug, Parser)]
 #[command(
     name = "org-view",
+    version,
     about = "Read-only Org preview and outline explorer"
 )]
 struct Cli {
