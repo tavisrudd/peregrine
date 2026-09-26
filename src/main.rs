@@ -6,10 +6,10 @@ use orgize::{
     ParseConfig, SyntaxKind,
 };
 use std::io::{self, Write};
-use std::{collections::BTreeMap, env, fs, process, time::Instant};
+use std::{collections::BTreeMap, env, fs, path::Path, process, time::Instant};
 
 type Range = (usize, usize);
-type Replacement = (usize, usize, String);
+type InlineSpan = (usize, usize, SyntaxKind);
 
 // Match doom-vibrant's outline palette, including the local outline-2 override.
 fn heading_style(level: usize, done: bool) -> &'static str {
@@ -52,11 +52,10 @@ fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
 
 fn visible_source(
     source: &str,
-    color: bool,
 ) -> (
     Vec<Range>,
-    BTreeMap<usize, (usize, String, Option<String>)>,
-    Vec<Replacement>,
+    BTreeMap<usize, (usize, String, Option<String>, usize)>,
+    Vec<InlineSpan>,
 ) {
     let config = ParseConfig {
         todo_keywords: (
@@ -80,7 +79,13 @@ fn visible_source(
             } else {
                 let title = headline.title_raw().trim().to_owned();
                 let keyword = headline.todo_keyword().map(|word| word.to_string());
-                headings.insert(start, (headline.level(), title, keyword));
+                let line_end = source[start..]
+                    .find('\n')
+                    .map_or(source.len(), |n| start + n);
+                let title_start = source[start..line_end]
+                    .find(&title)
+                    .map_or(start, |n| start + n);
+                headings.insert(start, (headline.level(), title, keyword, title_start));
             }
         }
         if PropertyDrawer::can_cast(node.kind())
@@ -105,16 +110,8 @@ fn visible_source(
                 | SyntaxKind::LINK
         ) {
             let range = node.text_range();
-            let raw = node.to_string();
-            let replacement = if node.kind() == SyntaxKind::LINK {
-                link_labels(&raw, color)
-            } else if raw.len() >= 2 {
-                raw[1..raw.len() - 1].to_owned()
-            } else {
-                raw.clone()
-            };
-            if !raw.contains('\n') {
-                inline.push((range.start().into(), range.end().into(), replacement));
+            if !node.to_string().contains('\n') {
+                inline.push((range.start().into(), range.end().into(), node.kind()));
             }
         }
     }
@@ -163,19 +160,69 @@ fn link_labels(line: &str, color: bool) -> String {
     out
 }
 
-fn inline_text(line: &str, offset: usize, replacements: &[Replacement]) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut cursor = 0;
-    for (start, end, replacement) in replacements {
-        if *start < offset + cursor || *end > offset + line.len() || *start < offset {
-            continue;
-        }
-        out.push_str(&line[cursor..start - offset]);
-        out.push_str(replacement);
-        cursor = end - offset;
+fn inline_style(kind: SyntaxKind) -> &'static str {
+    match kind {
+        SyntaxKind::CODE => "\x1b[38;2;255;211;155m", // org-code: burlywood1
+        SyntaxKind::VERBATIM => "\x1b[38;2;123;194;117m", // org-verbatim: green
+        SyntaxKind::BOLD => "\x1b[1m",
+        SyntaxKind::ITALIC => "\x1b[3m",
+        SyntaxKind::UNDERLINE => "\x1b[4m",
+        SyntaxKind::STRIKE => "\x1b[9m",
+        _ => "",
     }
-    out.push_str(&line[cursor..]);
-    out
+}
+
+fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> String {
+    fn render_range(
+        line: &str,
+        base: usize,
+        start: usize,
+        end: usize,
+        spans: &[InlineSpan],
+        color: bool,
+        parent_style: &str,
+    ) -> String {
+        let mut out = String::new();
+        let mut cursor = start;
+        for (span_start, span_end, kind) in spans {
+            if *span_start < cursor || *span_end > end || *span_start < start {
+                continue;
+            }
+            out.push_str(&line[cursor - base..span_start - base]);
+            if *kind == SyntaxKind::LINK {
+                out.push_str(&link_labels(
+                    &line[span_start - base..span_end - base],
+                    color,
+                ));
+                if color {
+                    out.push_str(parent_style);
+                }
+            } else if span_end - span_start >= 2 {
+                let style = inline_style(*kind);
+                if color {
+                    out.push_str(style);
+                }
+                let nested_style = format!("{parent_style}{style}");
+                out.push_str(&render_range(
+                    line,
+                    base,
+                    span_start + 1,
+                    span_end - 1,
+                    spans,
+                    color,
+                    &nested_style,
+                ));
+                if color {
+                    out.push_str("\x1b[0m");
+                    out.push_str(parent_style);
+                }
+            }
+            cursor = *span_end;
+        }
+        out.push_str(&line[cursor - base..end - base]);
+        out
+    }
+    render_range(line, offset, offset, offset + line.len(), spans, color, "")
 }
 
 fn prettify_list_bullet(line: String, color: bool) -> String {
@@ -284,7 +331,7 @@ fn flush_paragraph(out: &mut String, paragraph: &mut String, width: usize) {
 }
 
 fn render(source: &str, width: usize, color: bool) -> String {
-    let (excluded, headings, inline) = visible_source(source, color);
+    let (excluded, headings, inline) = visible_source(source);
     let mut out = String::new();
     let mut offset = 0;
     let mut blank_count = 0;
@@ -304,50 +351,51 @@ fn render(source: &str, width: usize, color: bool) -> String {
         }
         let mut style = "";
         let is_heading = headings.contains_key(&offset);
-        let (text, preserve) = if let Some((level, title, keyword)) = headings.get(&offset) {
-            current_level = *level;
-            style = heading_style(*level, keyword.as_deref() == Some("DONE"));
-            let mut headline = format!(
-                "{}{} ",
-                " ".repeat(level.saturating_sub(1)),
-                heading_bullet(*level, keyword.as_deref())
-            );
-            if let Some(word) = keyword {
-                if color {
-                    headline.push_str(todo_style(word));
+        let (text, preserve) =
+            if let Some((level, title, keyword, title_start)) = headings.get(&offset) {
+                current_level = *level;
+                style = heading_style(*level, keyword.as_deref() == Some("DONE"));
+                let mut headline = format!(
+                    "{}{} ",
+                    " ".repeat(level.saturating_sub(1)),
+                    heading_bullet(*level, keyword.as_deref())
+                );
+                if let Some(word) = keyword {
+                    if color {
+                        headline.push_str(todo_style(word));
+                    }
+                    headline.push_str(word);
+                    if color {
+                        headline.push_str("\x1b[0m");
+                        headline.push_str(style);
+                    }
+                    headline.push(' ');
                 }
-                headline.push_str(word);
-                if color {
-                    headline.push_str("\x1b[0m");
-                    headline.push_str(style);
-                }
-                headline.push(' ');
-            }
-            headline.push_str(title);
-            (headline, true)
-        } else if line.to_ascii_lowercase().starts_with("#+end_src") {
-            code = false;
-            style = "\x1b[2m";
-            ("  `----".to_owned(), true)
-        } else if code {
-            style = "\x1b[2m";
-            (format!("  | {line}"), true)
-        } else if line.to_ascii_lowercase().starts_with("#+begin_src") {
-            code = true;
-            style = "\x1b[2m";
-            (
-                format!("  ,---- {}", line.trim_start_matches("#+begin_src").trim()),
-                true,
-            )
-        } else if line.starts_with("#+") {
-            offset = line_end;
-            continue;
-        } else {
-            (
-                prettify_list_bullet(inline_text(line, offset, &inline), color),
-                false,
-            )
-        };
+                headline.push_str(&inline_text(title, *title_start, &inline, color));
+                (headline, true)
+            } else if line.to_ascii_lowercase().starts_with("#+end_src") {
+                code = false;
+                style = "\x1b[2m";
+                ("  `----".to_owned(), true)
+            } else if code {
+                style = "\x1b[2m";
+                (format!("  | {line}"), true)
+            } else if line.to_ascii_lowercase().starts_with("#+begin_src") {
+                code = true;
+                style = "\x1b[2m";
+                (
+                    format!("  ,---- {}", line.trim_start_matches("#+begin_src").trim()),
+                    true,
+                )
+            } else if line.starts_with("#+") {
+                offset = line_end;
+                continue;
+            } else {
+                (
+                    prettify_list_bullet(inline_text(line, offset, &inline, color), color),
+                    false,
+                )
+            };
         if text.trim().is_empty() {
             flush_paragraph(&mut out, &mut paragraph, width);
             blank_count += 1;
@@ -384,6 +432,45 @@ fn render(source: &str, width: usize, color: bool) -> String {
     }
     flush_paragraph(&mut out, &mut paragraph, width);
     out.trim_end_matches('\n').to_owned() + "\n"
+}
+
+fn document_title(source: &str, path: &Path) -> String {
+    let mut in_block = false;
+    for line in source.lines() {
+        let trimmed = line.trim();
+        if trimmed.to_ascii_lowercase().starts_with("#+begin_") {
+            in_block = true;
+        } else if trimmed.to_ascii_lowercase().starts_with("#+end_") {
+            in_block = false;
+        } else if !in_block {
+            if let Some((keyword, value)) = trimmed.split_once(':') {
+                if keyword.eq_ignore_ascii_case("#+title") && !value.trim().is_empty() {
+                    return value.trim().to_owned();
+                }
+            }
+        }
+    }
+    let (_, headings, inline) = visible_source(source);
+    if let Some((_, title, _, title_start)) = headings.values().next() {
+        return inline_text(title, *title_start, &inline, false);
+    }
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("Org document")
+        .to_owned()
+}
+
+fn render_document(source: &str, path: &Path, width: usize, color: bool) -> String {
+    let title = document_title(source, path);
+    let filename = path.display();
+    if color {
+        format!(
+            "\x1b[1;38;2;197;123;219m{title}\x1b[0m\n\x1b[2m{filename}\x1b[0m\n\n{}",
+            render(source, width, true)
+        )
+    } else {
+        format!("{title}\n{filename}\n\n{}", render(source, width, false))
+    }
 }
 
 fn main() {
@@ -426,7 +513,9 @@ fn main() {
             start.elapsed().as_secs_f64() * 1000.0
         );
     } else {
-        if let Err(error) = io::stdout().write_all(render(&source, width, color).as_bytes()) {
+        if let Err(error) = io::stdout()
+            .write_all(render_document(&source, Path::new(&path), width, color).as_bytes())
+        {
             if error.kind() != io::ErrorKind::BrokenPipe {
                 eprintln!("failed to write preview: {error}");
                 process::exit(1);
@@ -437,7 +526,8 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::render;
+    use super::{render, render_document};
+    use std::path::Path;
 
     #[test]
     fn hides_org_metadata_without_eating_source_block_text() {
@@ -486,5 +576,26 @@ mod tests {
         assert!(preview.contains("\x1b[1;4;38;2;81;175;239mA link"));
         assert!(preview.contains("\x1b[38;2;153;153;153m ✔ "));
         assert!(preview.contains("\x1b[1;38;2;34;139;34mDONE"));
+    }
+
+    #[test]
+    fn colors_inline_org_emphasis_and_keeps_literal_source() {
+        let source = "* Styled\n=code= ~verbatim~ *bold* /italic/ _under_ +strike+\n#+begin_src sh\nprintf '=literal= *literal*'\n#+end_src\n";
+        let preview = render(source, 100, true);
+        assert!(preview.contains("\x1b[38;2;123;194;117mcode\x1b[0m"));
+        assert!(preview.contains("\x1b[38;2;255;211;155mverbatim\x1b[0m"));
+        assert!(preview.contains("\x1b[1mbold\x1b[0m"));
+        assert!(preview.contains("\x1b[3mitalic\x1b[0m"));
+        assert!(preview.contains("\x1b[4munder\x1b[0m"));
+        assert!(preview.contains("\x1b[9mstrike\x1b[0m"));
+        assert!(preview.contains("=literal= *literal*"));
+    }
+
+    #[test]
+    fn cli_header_uses_title_under_comment_meta_and_path() {
+        let source = "* COMMENT meta\n#+title: Visible document title\n* Body\nDetails.\n";
+        let preview = render_document(source, Path::new("/tmp/example.org"), 76, false);
+        assert!(preview.starts_with("Visible document title\n/tmp/example.org\n\n"));
+        assert!(!preview.contains("COMMENT meta"));
     }
 }
