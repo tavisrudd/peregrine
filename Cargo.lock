@@ -81,19 +81,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "175812e0be2bccb6abe50bb8d566126198344f707e304f45c648fd8f2cc0365e"
 
 [[package]]
-name = "c-org-preview"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "clap",
- "crossterm",
- "orgize",
- "regex",
- "syntect",
- "unicode-width",
-]
-
-[[package]]
 name = "cc"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -467,6 +454,19 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
+name = "org-view"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "crossterm",
+ "orgize",
+ "regex",
+ "syntect",
+ "unicode-width",
+]
 
 [[package]]
 name = "orgize"

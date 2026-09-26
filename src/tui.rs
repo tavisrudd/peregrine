@@ -462,6 +462,10 @@ fn heading_id_pairs(source: &str) -> Vec<(usize, String)> {
     ids
 }
 
+pub(super) fn org_id_in_file(source: &str, wanted: &str) -> io::Result<bool> {
+    Ok(id_source_section(source, wanted)?.is_some())
+}
+
 impl App {
     fn new(source: &str, path: &Path, width: usize, height: usize) -> Self {
         Self::new_with_view(source, path, width, height, false, HashSet::new())
@@ -3015,8 +3019,67 @@ fn anchor_source_line(source: &str, anchor: &str) -> io::Result<usize> {
         })
 }
 
+fn id_source_section<'a>(source: &'a str, wanted: &str) -> io::Result<Option<&'a str>> {
+    let mut offset = 0;
+    let mut current_heading = None;
+    let mut selected: Option<(usize, usize, Option<usize>)> = None;
+    let mut block_end: Option<String> = None;
+    let mut properties = false;
+    for raw in source.split_inclusive('\n') {
+        let line = raw.trim_end_matches(['\r', '\n']);
+        let trimmed = line.trim_start();
+        if let Some(end_marker) = &block_end {
+            if trimmed.eq_ignore_ascii_case(end_marker) {
+                block_end = None;
+            }
+        } else if trimmed
+            .get(..8)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("#+begin_"))
+        {
+            let kind = trimmed[8..].split_whitespace().next().unwrap_or("");
+            block_end = Some(format!("#+end_{kind}"));
+        } else if properties {
+            if trimmed.eq_ignore_ascii_case(":end:") {
+                properties = false;
+            } else if trimmed
+                .get(..4)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(":id:"))
+                && trimmed[4..].trim() == wanted
+            {
+                if selected.is_some() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!("Org ID {wanted:?} occurs more than once"),
+                    ));
+                }
+                if let Some((start, level)) = current_heading {
+                    selected = Some((start, level, None));
+                }
+            }
+        } else if trimmed.eq_ignore_ascii_case(":properties:") {
+            properties = true;
+        } else {
+            let level = line.bytes().take_while(|byte| *byte == b'*').count();
+            if level > 0 && line.as_bytes().get(level) == Some(&b' ') {
+                if let Some((_, selected_level, end)) = &mut selected {
+                    if end.is_none() && level <= *selected_level {
+                        *end = Some(offset);
+                    }
+                }
+                current_heading = Some((offset, level));
+            }
+        }
+        offset += raw.len();
+    }
+    Ok(selected.map(|(start, _, end)| &source[start..end.unwrap_or(source.len())]))
+}
+
 fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Result<&'a str> {
     let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
+    if let InitialTarget::Jump(JumpTarget::Id(id)) = target {
+        return id_source_section(source, id)?
+            .ok_or_else(|| invalid(format!("Org ID {id:?} not found")));
+    }
     let mut headings: Vec<RawHeading> = Vec::new();
     let mut offset = 0;
     let mut block: Option<String> = None;

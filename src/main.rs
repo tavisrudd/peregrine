@@ -1,4 +1,4 @@
-//! Read-only terminal preview for Org cards and linked documents.
+//! Read-only terminal preview and interactive explorer for Org documents.
 
 mod tui;
 
@@ -8,13 +8,15 @@ use orgize::{
     rowan::ast::AstNode,
     ParseConfig, SyntaxKind,
 };
+use std::ffi::OsString;
 use std::io::{self, IsTerminal, Write};
+use std::os::unix::ffi::OsStringExt;
 use std::sync::OnceLock;
 use std::{
     collections::{BTreeMap, HashSet},
     env, fs,
     path::{Path, PathBuf},
-    process,
+    process::{self, Command},
     time::Instant,
 };
 use syntect::{
@@ -183,9 +185,33 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
         }
     }
     excluded.sort_unstable();
+    let mut merged: Vec<Range> = Vec::with_capacity(excluded.len());
+    for (start, end) in excluded {
+        if let Some(last) = merged.last_mut() {
+            if start <= last.1 {
+                last.1 = last.1.max(end);
+                continue;
+            }
+        }
+        merged.push((start, end));
+    }
     inline.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
     drawers.sort_unstable_by_key(|drawer| drawer.start);
-    (excluded, headings, inline, drawers)
+    (merged, headings, inline, drawers)
+}
+
+fn starts_ascii_ci(text: &str, prefix: &str) -> bool {
+    text.get(..prefix.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+}
+
+fn excluded_overlaps(excluded: &[Range], cursor: &mut usize, start: usize, end: usize) -> bool {
+    while excluded.get(*cursor).is_some_and(|range| range.1 <= start) {
+        *cursor += 1;
+    }
+    excluded
+        .get(*cursor)
+        .is_some_and(|range| range.0 < end && range.1 > start)
 }
 
 fn link_labels(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> String {
@@ -308,7 +334,17 @@ fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
         out.push_str(&line[cursor - base..end - base]);
         out
     }
-    render_range(line, offset, offset, offset + line.len(), spans, color, "")
+    let first = spans.partition_point(|(start, _, _)| *start < offset);
+    let last = spans.partition_point(|(start, _, _)| *start < offset + line.len());
+    render_range(
+        line,
+        offset,
+        offset,
+        offset + line.len(),
+        &spans[first..last],
+        color,
+        "",
+    )
 }
 
 fn prettify_list_bullet(line: String, color: bool) -> String {
@@ -525,7 +561,7 @@ fn syntax_extension(language: &str) -> &str {
 
 struct CodeBlock {
     label: String,
-    kind: String,
+    end_marker: String,
     width: usize,
     highlighter: Option<HighlightLines<'static>>,
 }
@@ -549,7 +585,7 @@ impl CodeBlock {
         });
         Self {
             label: label.to_owned(),
-            kind: kind.to_owned(),
+            end_marker: format!("#+end_{kind}"),
             width: available_width.max(8),
             highlighter,
         }
@@ -675,6 +711,7 @@ fn table_layouts(
     let mut layouts = BTreeMap::new();
     let mut group = Vec::new();
     let mut offset = 0;
+    let mut excluded_cursor = 0;
     let mut in_source = false;
     let mut flush_group = |group: &mut Vec<(usize, &str)>| {
         if group.is_empty() {
@@ -711,17 +748,15 @@ fn table_layouts(
     for raw in source.split_inclusive('\n') {
         let line = raw.trim_end_matches(['\r', '\n']);
         let end = offset + raw.len();
-        let hidden = excluded
-            .iter()
-            .any(|(first, last)| *first < end && *last > offset);
-        let lower = line.trim_start().to_ascii_lowercase();
+        let hidden = excluded_overlaps(excluded, &mut excluded_cursor, offset, end);
+        let trimmed = line.trim_start();
         if hidden || in_source || !line.trim_start().starts_with('|') {
             flush_group(&mut group);
         }
-        if !hidden && lower.starts_with("#+begin_") {
+        if !hidden && starts_ascii_ci(trimmed, "#+begin_") {
             in_source = true;
         }
-        if !hidden && lower.starts_with("#+end_") {
+        if !hidden && starts_ascii_ci(trimmed, "#+end_") {
             in_source = false;
         }
         if !hidden
@@ -904,6 +939,8 @@ fn render_view(
     let mut source_lines = Vec::new();
     let mut row = 0;
     let mut offset = 0;
+    let mut excluded_cursor = 0;
+    let mut drawer_cursor = 0;
     let mut blank_count = 0;
     let mut in_table = false;
     let mut last_visible_was_table = false;
@@ -915,9 +952,7 @@ fn render_view(
         let source_line = source_index + 1;
         let line = raw.trim_end_matches(['\r', '\n']);
         let line_end = offset + raw.len();
-        let hidden = excluded
-            .iter()
-            .any(|(start, end)| *start < line_end && *end > offset);
+        let hidden = excluded_overlaps(&excluded, &mut excluded_cursor, offset, line_end);
         if hidden {
             in_table = false;
             let count = flush_paragraph(&mut out, &mut paragraph, width);
@@ -960,8 +995,8 @@ fn render_view(
             continue;
         }
         in_table = false;
-        let lower = line.trim_start().to_ascii_lowercase();
-        if lower.starts_with("#+begin_") || code.is_some() {
+        let trimmed = line.trim_start();
+        if starts_ascii_ci(trimmed, "#+begin_") || code.is_some() {
             last_visible_was_table = false;
             let count = flush_paragraph(&mut out, &mut paragraph, width);
             source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
@@ -970,7 +1005,7 @@ fn render_view(
             let indent = " ".repeat(current_level + 1);
             let is_end = code
                 .as_ref()
-                .is_some_and(|block| lower.trim() == format!("#+end_{}", block.kind));
+                .is_some_and(|block| trimmed.trim().eq_ignore_ascii_case(&block.end_marker));
             let lines = if let Some(block) = code.as_mut() {
                 if is_end {
                     vec![block.border(false, color)]
@@ -978,21 +1013,19 @@ fn render_view(
                     block.content(line, color)
                 }
             } else {
-                let kind = lower
-                    .trim_start()
-                    .strip_prefix("#+begin_")
-                    .unwrap_or("example")
+                let kind = trimmed[8..]
                     .split_whitespace()
                     .next()
-                    .unwrap_or("example");
+                    .unwrap_or("example")
+                    .to_ascii_lowercase();
                 let qualifier = line.split_whitespace().nth(1);
-                let label = if matches!(kind, "src" | "export") {
-                    qualifier.unwrap_or(kind).to_owned()
+                let label = if matches!(kind.as_str(), "src" | "export") {
+                    qualifier.unwrap_or(&kind).to_owned()
                 } else {
-                    kind.to_owned()
+                    kind.clone()
                 };
                 let block = CodeBlock::new(
-                    kind,
+                    &kind,
                     &label,
                     (kind == "src").then_some(qualifier.unwrap_or("text")),
                     width.saturating_sub(indent.len()),
@@ -1017,13 +1050,16 @@ fn render_view(
         }
         let mut style = "";
         let is_heading = headings.contains_key(&offset);
+        while drawers
+            .get(drawer_cursor)
+            .is_some_and(|drawer| drawer.end <= offset)
+        {
+            drawer_cursor += 1;
+        }
         let drawer = show_drawers
-            .then(|| {
-                drawers
-                    .iter()
-                    .find(|drawer| drawer.start <= offset && offset < drawer.end)
-            })
-            .flatten();
+            .then(|| drawers.get(drawer_cursor))
+            .flatten()
+            .filter(|drawer| drawer.start <= offset && offset < drawer.end);
         let (text, preserve) =
             if let Some((level, title, keyword, title_start, is_folded)) = headings.get(&offset) {
                 current_level = *level;
@@ -1082,7 +1118,7 @@ fn render_view(
                 (headline, true)
             } else if let Some(drawer) = drawer {
                 (render_drawer_line(line, offset, *drawer, color), false)
-            } else if lower.starts_with("#+results:") {
+            } else if starts_ascii_ci(trimmed, "#+results:") {
                 (line.to_owned(), false)
             } else if line.starts_with("#+") {
                 offset = line_end;
@@ -1093,7 +1129,7 @@ fn render_view(
                     false,
                 )
             };
-        if lower.starts_with("#+results:") {
+        if starts_ascii_ci(trimmed, "#+results:") {
             style = PROPERTY_VALUE_COLOR;
         } else if line.trim_start().starts_with("# ") || line.trim() == "#" {
             style = ORG_COMMENT_COLOR;
@@ -1274,6 +1310,67 @@ struct Cli {
     bench: Option<usize>,
 }
 
+fn resolve_input_path(path: &Path, target: Option<&tui::InitialTarget>) -> io::Result<PathBuf> {
+    if !path.is_dir() {
+        return Ok(path.to_owned());
+    }
+    let Some(tui::InitialTarget::Jump(tui::JumpTarget::Id(id))) = target else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "a directory needs --jump id:ORG-ID",
+        ));
+    };
+    let output = Command::new("rg")
+        .args([
+            "--files-with-matches",
+            "--null",
+            "--fixed-strings",
+            "--glob",
+            "*.org",
+            "--",
+        ])
+        .arg(id)
+        .arg(path)
+        .output()
+        .map_err(|error| {
+            io::Error::new(error.kind(), format!("directory lookup needs rg: {error}"))
+        })?;
+    if !output.status.success() && output.status.code() != Some(1) {
+        return Err(io::Error::other(format!(
+            "rg failed while searching {}: {}",
+            path.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    let mut found = None;
+    for candidate in output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|bytes| !bytes.is_empty())
+    {
+        let candidate = PathBuf::from(OsString::from_vec(candidate.to_vec()));
+        let source = fs::read_to_string(&candidate)?;
+        if !tui::org_id_in_file(&source, id)? {
+            continue;
+        }
+        if found.replace(candidate).is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "Org ID {id:?} occurs in more than one file below {}",
+                    path.display()
+                ),
+            ));
+        }
+    }
+    found.ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("Org ID {id:?} not found below {}", path.display()),
+        )
+    })
+}
+
 fn main() {
     let program = env::args().next().unwrap_or_default();
     let args = Cli::parse();
@@ -1307,16 +1404,20 @@ fn main() {
         && (args.tui
             || initial_target.is_some()
             || (is_view_alias(&program) && !args.print && !args.plain && args.bench.is_none()));
-    let source = fs::read_to_string(&args.file).unwrap_or_else(|error| {
-        eprintln!("{}: {error}", args.file.display());
+    let file = resolve_input_path(&args.file, initial_target.as_ref()).unwrap_or_else(|error| {
+        eprintln!("org-view: {error}");
+        process::exit(2);
+    });
+    let source = fs::read_to_string(&file).unwrap_or_else(|error| {
+        eprintln!("{}: {error}", file.display());
         process::exit(1);
     });
     if print_view {
         let color = args.print && !args.plain && io::stdout().is_terminal();
         let result = if args.tree {
-            tui::print_tree(&source, &args.file, width, initial_target, false, color)
+            tui::print_tree(&source, &file, width, initial_target, false, color)
         } else {
-            tui::print_zoomed_contents(&source, &args.file, width, initial_target, color)
+            tui::print_zoomed_contents(&source, &file, width, initial_target, color)
         };
         match result {
             Ok(tree) => {
@@ -1333,8 +1434,8 @@ fn main() {
             }
         }
     } else if interactive {
-        if let Err(error) = tui::run(&source, &args.file, initial_target, args.zoom) {
-            eprintln!("c-org-preview: {error}");
+        if let Err(error) = tui::run(&source, &file, initial_target, args.zoom) {
+            eprintln!("org-view: {error}");
             process::exit(1);
         }
     } else if let Some(bench) = args.bench {
@@ -1348,7 +1449,7 @@ fn main() {
             start.elapsed().as_secs_f64() * 1000.0
         );
     } else if let Err(error) =
-        io::stdout().write_all(render_document(&source, &args.file, width, !args.plain).as_bytes())
+        io::stdout().write_all(render_document(&source, &file, width, !args.plain).as_bytes())
     {
         if error.kind() != io::ErrorKind::BrokenPipe {
             eprintln!("failed to write preview: {error}");
@@ -1360,7 +1461,9 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        display_path, is_view_alias, render, render_document, render_view, visible_width, Cli,
+        display_path, is_view_alias, render, render_document, render_view, resolve_input_path,
+        tui::{InitialTarget, JumpTarget},
+        visible_width, Cli,
     };
     use clap::Parser;
     use std::collections::HashSet;
@@ -1418,6 +1521,22 @@ mod tests {
         );
         assert!(Cli::try_parse_from(["ov", "example.org", "--zoom"]).is_err());
         assert!(Cli::try_parse_from(["ov", "example.org", "--tree", "--tui"]).is_err());
+    }
+
+    #[test]
+    fn directory_lookup_verifies_exact_id_and_rejects_duplicates() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let target = InitialTarget::Jump(JumpTarget::Id("org:lookup-target".into()));
+        let found = resolve_input_path(&fixtures.join("lookup"), Some(&target)).unwrap();
+        assert!(found.ends_with("lookup/nested/match.org"));
+        assert!(resolve_input_path(&fixtures.join("lookup"), None).is_err());
+        let duplicate = InitialTarget::Jump(JumpTarget::Id("org:duplicate-target".into()));
+        assert!(
+            resolve_input_path(&fixtures.join("duplicates"), Some(&duplicate))
+                .unwrap_err()
+                .to_string()
+                .contains("more than one file")
+        );
     }
 
     #[test]

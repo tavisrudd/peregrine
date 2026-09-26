@@ -1,0 +1,5 @@
+* Other
+:PROPERTIES:
+:ID: org:another-target
+:END:
+Mentions org:lookup-target only in body text.

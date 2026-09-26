@@ -1,0 +1,30 @@
+{
+  description = "Standalone read-only Org viewer";
+
+  inputs.nixpkgs.url = "nixpkgs";
+
+  outputs = { self, nixpkgs }:
+    let
+      systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
+      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+    in {
+      packages = forAllSystems (pkgs:
+        let
+          orgView = pkgs.rustPlatform.buildRustPackage {
+            pname = "org-view";
+            version = "0.1.0";
+            src = self;
+            cargoLock.lockFile = ./Cargo.lock;
+            nativeBuildInputs = [ pkgs.makeWrapper ];
+            postInstall = ''
+              wrapProgram "$out/bin/org-view" --prefix PATH : "${pkgs.lib.makeBinPath [ pkgs.ripgrep ]}"
+              ln -s org-view "$out/bin/ov"
+              ln -s org-view "$out/bin/c-org-preview"
+            '';
+          };
+        in {
+          default = orgView;
+          org-view = orgView;
+        });
+    };
+}
