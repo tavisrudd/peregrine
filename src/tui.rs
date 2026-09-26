@@ -3476,21 +3476,30 @@ fn modeline(status: &str, path: &str, modified: Option<&str>, columns: usize) ->
     const NORMAL: &str = "\x1b[38;2;137;140;145m";
     const BLUE: &str = "\x1b[38;2;109;145;169m";
     let (lead, rest) = status.split_once(' ').unwrap_or((status, ""));
-    let left = format!("{BLUE}{lead}{NORMAL} {rest}");
+    let left = if rest.is_empty() {
+        format!("{BLUE}{lead}")
+    } else {
+        format!("{BLUE}{lead}{NORMAL} {rest}")
+    };
     let width = columns.saturating_sub(1);
     let date = modified
         .filter(|date| width >= date.len() + 18)
         .unwrap_or("");
-    let right_budget = width.saturating_sub(12).min(width / 2 + 8);
-    let path_budget = right_budget.saturating_sub(date.len() + usize::from(!date.is_empty()));
+    let date_gap = usize::from(!date.is_empty());
+    let left = clip_ansi(&left, width.saturating_sub(date.len() + date_gap + 3));
+    let left_width = visible_width(&left);
+    let file_gap = if path.is_empty() || width <= left_width + date.len() + date_gap + 2 {
+        0
+    } else {
+        2
+    };
+    let path_budget = width.saturating_sub(left_width + file_gap + date.len() + date_gap);
     let path = modeline_file_label(path, path_budget);
-    let right_width = visible_width(&path) + date.len() + usize::from(!date.is_empty());
-    let left = clip_ansi(&left, width.saturating_sub(right_width + 1));
-    let padding = width.saturating_sub(visible_width(&left) + right_width);
+    let padding = width.saturating_sub(left_width + file_gap + visible_width(&path) + date.len());
     format!(
         "{BACKGROUND}{left}{BACKGROUND}{}\x1b[38;2;153;155;159m{path}\x1b[0m{BACKGROUND}{}\x1b[38;2;112;115;120m{date}\x1b[0m",
-        " ".repeat(padding),
-        if date.is_empty() { "" } else { " " }
+        " ".repeat(file_gap),
+        " ".repeat(padding)
     )
 }
 
@@ -6162,18 +6171,13 @@ mod tests {
 
     #[test]
     fn modeline_is_full_width_and_uses_muted_faces() {
-        let footer = modeline(
-            "28/50 · ? help",
-            "notes/example.org",
-            Some("2026-09-26 10:30"),
-            80,
-        );
+        let footer = modeline("28/50", "notes/example.org", Some("2026-09-26 10:30"), 80);
         assert_eq!(super::visible_width(&footer), 79);
         assert!(footer.contains("\x1b[48;2;24;26;30m"));
         assert!(footer.contains("\x1b[38;2;109;145;169m"));
         assert!(!footer.contains("\x1b[7m"));
         let plain = strip_ansi(&footer);
-        assert!(plain.contains("notes/example.org"));
+        assert!(plain.starts_with("28/50  notes/example.org"));
         assert!(plain.ends_with("2026-09-26 10:30"));
         assert!(!plain.contains('◆'));
         assert!(!plain.contains(" Org "));
