@@ -1,5 +1,5 @@
 [package]
-name = "c-org-preview-spike"
+name = "c-org-preview"
 version = "0.1.0"
 edition = "2021"
 publish = false

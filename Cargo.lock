@@ -15,7 +15,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "175812e0be2bccb6abe50bb8d566126198344f707e304f45c648fd8f2cc0365e"
 
 [[package]]
-name = "c-org-preview-spike"
+name = "c-org-preview"
 version = "0.1.0"
 dependencies = [
  "orgize",

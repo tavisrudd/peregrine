@@ -1,4 +1,4 @@
-//! Experimental, read-only terminal preview. Not wired into `c`.
+//! Read-only terminal preview for Org cards and linked documents.
 
 use orgize::{
     ast::{Clock, Drawer, Headline, Keyword, PropertyDrawer},
@@ -11,11 +11,51 @@ use std::{collections::BTreeMap, env, fs, process, time::Instant};
 type Range = (usize, usize);
 type Replacement = (usize, usize, String);
 
+// Match doom-vibrant's outline palette, including the local outline-2 override.
+fn heading_style(level: usize, done: bool) -> &'static str {
+    if done {
+        return "\x1b[38;2;153;153;153m"; // org-headline-done: gray60
+    }
+    match level {
+        1 => "\x1b[1;38;2;81;175;239m",  // blue
+        2 => "\x1b[38;2;197;123;219m",   // local outline-2: #C57BDB, normal
+        3 => "\x1b[1;38;2;169;145;241m", // violet
+        4 => "\x1b[1;38;2;124;195;243m", // blue lightened 25%
+        5 => "\x1b[1;38;2;211;156;228m", // magenta lightened 25%
+        6 => "\x1b[1;38;2;168;215;247m", // blue lightened 50%
+        7 => "\x1b[1;38;2;226;189;237m", // magenta lightened 50%
+        _ => "\x1b[1;38;2;220;239;251m", // blue lightened 80%
+    }
+}
+
+fn todo_style(keyword: &str) -> &'static str {
+    match keyword {
+        "TODO" => "\x1b[1;38;2;0;95;255m",
+        "DONE" => "\x1b[1;38;2;34;139;34m",
+        "STARTED" | "WAITING" => "\x1b[1;38;2;255;165;0m",
+        _ => "",
+    }
+}
+
+fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
+    match keyword {
+        Some("TODO") => "⌖",
+        Some("DONE") => "✔",
+        _ => match level {
+            1 => "◉",
+            2 => "◈", // terminal fallback for the composed ⬖ bullet
+            3 => "○",
+            _ => "▷",
+        },
+    }
+}
+
 fn visible_source(
     source: &str,
+    color: bool,
 ) -> (
     Vec<Range>,
-    BTreeMap<usize, (usize, String)>,
+    BTreeMap<usize, (usize, String, Option<String>)>,
     Vec<Replacement>,
 ) {
     let config = ParseConfig {
@@ -33,13 +73,14 @@ fn visible_source(
         if let Some(headline) = Headline::cast(node.clone()) {
             let start: usize = headline.syntax().text_range().start().into();
             let end: usize = headline.syntax().text_range().end().into();
-            if headline.level() == 1 && headline.title_raw().trim() == "meta" {
+            if headline.level() == 1
+                && matches!(headline.title_raw().trim(), "meta" | "COMMENT meta")
+            {
                 excluded.push((start, end));
             } else {
                 let title = headline.title_raw().trim().to_owned();
                 let keyword = headline.todo_keyword().map(|word| word.to_string());
-                let display = keyword.map_or(title.clone(), |word| format!("{word} {title}"));
-                headings.insert(start, (headline.level(), display));
+                headings.insert(start, (headline.level(), title, keyword));
             }
         }
         if PropertyDrawer::can_cast(node.kind())
@@ -66,7 +107,7 @@ fn visible_source(
             let range = node.text_range();
             let raw = node.to_string();
             let replacement = if node.kind() == SyntaxKind::LINK {
-                link_labels(&raw)
+                link_labels(&raw, color)
             } else if raw.len() >= 2 {
                 raw[1..raw.len() - 1].to_owned()
             } else {
@@ -82,7 +123,7 @@ fn visible_source(
     (excluded, headings, inline)
 }
 
-fn link_labels(line: &str) -> String {
+fn link_labels(line: &str, color: bool) -> String {
     let mut out = String::with_capacity(line.len());
     let mut rest = line;
     while let Some(start) = rest.find("[[") {
@@ -94,12 +135,27 @@ fn link_labels(line: &str) -> String {
         };
         let link = &after[..end];
         if let Some((target, label)) = link.split_once("][") {
+            if color {
+                out.push_str("\x1b[1;4;38;2;81;175;239m");
+            }
             out.push_str(label);
+            if color {
+                out.push_str("\x1b[0m\x1b[2m");
+            }
             out.push_str(" (<");
             out.push_str(target);
             out.push_str(">)");
+            if color {
+                out.push_str("\x1b[0m");
+            }
         } else {
+            if color {
+                out.push_str("\x1b[1;4;38;2;81;175;239m");
+            }
             out.push_str(link);
+            if color {
+                out.push_str("\x1b[0m");
+            }
         }
         rest = &after[end + 2..];
     }
@@ -122,25 +178,57 @@ fn inline_text(line: &str, offset: usize, replacements: &[Replacement]) -> Strin
     out
 }
 
+fn prettify_list_bullet(line: String, color: bool) -> String {
+    let trimmed = line.trim_start_matches(' ');
+    let indent = line.len() - trimmed.len();
+    let (bullet, rest) = if let Some(rest) = trimmed.strip_prefix("- ") {
+        ("–", rest)
+    } else if let Some(rest) = trimmed.strip_prefix("+ ") {
+        ("➤", rest)
+    } else if let Some(rest) = trimmed.strip_prefix("* ") {
+        ("•", rest)
+    } else {
+        return line;
+    };
+    let rest = if color
+        && (rest.starts_with("[ ]") || rest.starts_with("[X]") || rest.starts_with("[-]"))
+    {
+        format!(
+            "\x1b[1;38;2;123;194;117m{}\x1b[0m{}",
+            &rest[..3],
+            &rest[3..]
+        )
+    } else {
+        rest.to_owned()
+    };
+    format!("{}{} {}", " ".repeat(indent), bullet, rest)
+}
+
 fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
-    if preserve || line.chars().count() <= width || line.trim_start().starts_with('|') {
+    if preserve || visible_width(line) <= width || line.trim_start().starts_with('|') {
         return vec![line.to_owned()];
     }
     let indent = line.chars().take_while(|c| *c == ' ').count();
-    let hanging = if line.trim_start().starts_with("- ") {
+    let hanging = if ["– ", "➤ ", "• "]
+        .iter()
+        .any(|marker| line.trim_start().starts_with(marker))
+    {
         2
     } else {
         0
     };
     let prefix = " ".repeat((indent + hanging).min(width / 3));
     let mut out = Vec::new();
-    let mut current = String::new();
+    let mut current = " ".repeat(indent);
     for word in line.split_whitespace() {
-        if current.chars().count() + word.chars().count() + 1 > width && !current.is_empty() {
+        let separator = usize::from(!current.trim().is_empty());
+        if visible_width(&current) + visible_width(word) + separator > width
+            && !current.trim().is_empty()
+        {
             out.push(current);
             current = prefix.clone();
         }
-        if !current.is_empty() && current != prefix {
+        if !current.trim().is_empty() {
             current.push(' ');
         }
         current.push_str(word);
@@ -149,6 +237,23 @@ fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
         out.push(current);
     }
     out
+}
+
+fn visible_width(text: &str) -> usize {
+    let mut count = 0;
+    let mut chars = text.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' && chars.next() == Some('[') {
+            for code in chars.by_ref() {
+                if code == 'm' {
+                    break;
+                }
+            }
+        } else {
+            count += 1;
+        }
+    }
+    count
 }
 
 fn push_formatted(
@@ -179,12 +284,13 @@ fn flush_paragraph(out: &mut String, paragraph: &mut String, width: usize) {
 }
 
 fn render(source: &str, width: usize, color: bool) -> String {
-    let (excluded, headings, inline) = visible_source(source);
+    let (excluded, headings, inline) = visible_source(source, color);
     let mut out = String::new();
     let mut offset = 0;
     let mut blank_count = 0;
     let mut code = false;
     let mut paragraph = String::new();
+    let mut current_level = 0;
     for raw in source.split_inclusive('\n') {
         let line = raw.trim_end_matches(['\r', '\n']);
         let line_end = offset + raw.len();
@@ -197,16 +303,28 @@ fn render(source: &str, width: usize, color: bool) -> String {
             continue;
         }
         let mut style = "";
-        let (text, preserve) = if let Some((level, title)) = headings.get(&offset) {
-            style = if *level == 1 {
-                "\x1b[1;36m"
-            } else {
-                "\x1b[1;34m"
-            };
-            (
-                format!("{}{}", "  ".repeat(level.saturating_sub(1)), title),
-                true,
-            )
+        let is_heading = headings.contains_key(&offset);
+        let (text, preserve) = if let Some((level, title, keyword)) = headings.get(&offset) {
+            current_level = *level;
+            style = heading_style(*level, keyword.as_deref() == Some("DONE"));
+            let mut headline = format!(
+                "{}{} ",
+                " ".repeat(level.saturating_sub(1)),
+                heading_bullet(*level, keyword.as_deref())
+            );
+            if let Some(word) = keyword {
+                if color {
+                    headline.push_str(todo_style(word));
+                }
+                headline.push_str(word);
+                if color {
+                    headline.push_str("\x1b[0m");
+                    headline.push_str(style);
+                }
+                headline.push(' ');
+            }
+            headline.push_str(title);
+            (headline, true)
         } else if line.to_ascii_lowercase().starts_with("#+end_src") {
             code = false;
             style = "\x1b[2m";
@@ -225,15 +343,11 @@ fn render(source: &str, width: usize, color: bool) -> String {
             offset = line_end;
             continue;
         } else {
-            (inline_text(line, offset, &inline), false)
+            (
+                prettify_list_bullet(inline_text(line, offset, &inline), color),
+                false,
+            )
         };
-        if text.trim_start().starts_with("- [") && style.is_empty() {
-            style = if text.contains("[X]") {
-                "\x1b[32m"
-            } else {
-                "\x1b[33m"
-            };
-        }
         if text.trim().is_empty() {
             flush_paragraph(&mut out, &mut paragraph, width);
             blank_count += 1;
@@ -245,17 +359,25 @@ fn render(source: &str, width: usize, color: bool) -> String {
             let normal_paragraph = style.is_empty()
                 && !preserve
                 && !text.starts_with(' ')
-                && !text.starts_with("- ")
-                && !text.starts_with("+ ")
+                && !text.starts_with("– ")
+                && !text.starts_with("➤ ")
+                && !text.starts_with("• ")
                 && !text.starts_with('|');
             if normal_paragraph {
-                if !paragraph.is_empty() {
+                if paragraph.is_empty() {
+                    paragraph.push_str(&" ".repeat(current_level + 1));
+                } else {
                     paragraph.push(' ');
                 }
                 paragraph.push_str(text.trim());
             } else {
                 flush_paragraph(&mut out, &mut paragraph, width);
-                push_formatted(&mut out, &text, width, preserve, color, style);
+                let indented = if is_heading {
+                    text
+                } else {
+                    " ".repeat(current_level + 1) + &text
+                };
+                push_formatted(&mut out, &indented, width, preserve, color, style);
             }
         }
         offset = line_end;
@@ -267,10 +389,14 @@ fn render(source: &str, width: usize, color: bool) -> String {
 fn main() {
     let mut args = env::args().skip(1);
     let Some(path) = args.next() else {
-        eprintln!("usage: c-org-preview-spike FILE [--width N] [--plain] [--bench N]");
+        eprintln!("usage: c-org-preview FILE [--width N] [--plain] [--bench N]");
         process::exit(2);
     };
-    let mut width = 76;
+    let mut width = env::var("FZF_PREVIEW_COLUMNS")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .map(|columns| columns.saturating_sub(4))
+        .unwrap_or(76);
     let mut color = true;
     let mut bench = 0;
     while let Some(arg) = args.next() {
@@ -318,7 +444,7 @@ mod tests {
         let source = "#+title: Hidden title\n* TODO C7 — A card\n:PROPERTIES:\n:ID: hidden-id\n:END:\n:LOGBOOK:\nCLOCK: [2026-09-25 Fri]\n:END:\n*Bold claim* and =inline code=.\n- [ ] Keep checklist\n[[file-rev:abc:~/src/x.org][linked note]]\n#+begin_src sh\n:PROPERTIES:\n#+title: literal code\n#+end_src\n* meta\n:PROPERTIES:\n:CARD_ID: C7\n:END:\nSecret bookkeeping\n";
         let preview = render(source, 76, false);
         assert!(preview.contains("TODO C7 — A card"));
-        assert!(preview.contains("- [ ] Keep checklist"));
+        assert!(preview.contains("– [ ] Keep checklist"));
         assert!(preview.contains("Bold claim and inline code."));
         assert!(preview.contains("linked note (<file-rev:abc:~/src/x.org>)"));
         assert!(preview.contains("  | :PROPERTIES:"));
@@ -327,5 +453,38 @@ mod tests {
         assert!(!preview.contains("Secret bookkeeping"));
         assert!(!preview.contains("CLOCK:"));
         assert!(!preview.contains("Hidden title"));
+    }
+
+    #[test]
+    fn hides_top_comment_meta_with_file_keywords() {
+        let source = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C7\n:END:\n#+title: Hidden title\n#+TODO: TODO STARTED WAITING | DONE\nSecret bookkeeping\n* TODO C7 — A card\nVisible body\n";
+        let preview = render(source, 76, false);
+        assert!(preview.contains("TODO C7 — A card"));
+        assert!(preview.contains("Visible body"));
+        assert!(!preview.contains("COMMENT meta"));
+        assert!(!preview.contains("Secret bookkeeping"));
+        assert!(!preview.contains("Hidden title"));
+    }
+
+    #[test]
+    fn indents_entry_bodies_at_their_outline_depth() {
+        let source = "* Parent\nParent body with enough words to wrap on a narrow preview window.\n- [ ] Parent task with enough words to wrap.\n** Child\nChild body with enough words to wrap on a narrow preview window.\n#+begin_src sh\necho child\n#+end_src\n* Sibling\nSibling body.\n";
+        let preview = render(source, 40, false);
+        assert!(preview.contains("◉ Parent\n  Parent body"));
+        assert!(preview.contains("  – [ ] Parent task"));
+        assert!(preview.contains(" ◈ Child\n   Child body"));
+        assert!(preview.contains("     | echo child"));
+        assert!(preview.contains("◉ Sibling\n  Sibling body."));
+    }
+
+    #[test]
+    fn colors_headings_states_and_link_labels_like_org_faces() {
+        let source = "* TODO Open\n[[file:here.org][A link]]\n** DONE Closed\nBody.\n";
+        let preview = render(source, 60, true);
+        assert!(preview.contains("\x1b[1;38;2;81;175;239m⌖ "));
+        assert!(preview.contains("\x1b[1;38;2;0;95;255mTODO"));
+        assert!(preview.contains("\x1b[1;4;38;2;81;175;239mA link"));
+        assert!(preview.contains("\x1b[38;2;153;153;153m ✔ "));
+        assert!(preview.contains("\x1b[1;38;2;34;139;34mDONE"));
     }
 }
