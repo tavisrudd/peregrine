@@ -56,6 +56,53 @@ enum SearchMode {
     Headings,
 }
 
+pub(super) enum InitialTarget {
+    Jump(JumpTarget),
+    Search(String),
+}
+
+pub(super) enum JumpTarget {
+    Line(usize),
+    Id(String),
+    Heading(String),
+}
+
+pub(super) fn parse_jump(input: &str) -> Result<JumpTarget, String> {
+    let input = input.trim();
+    if input.is_empty() {
+        return Err("--jump needs a line, Org ID, or heading".to_owned());
+    }
+    if let Some(line) = input.strip_prefix("line:") {
+        return line
+            .parse::<usize>()
+            .ok()
+            .filter(|line| *line > 0)
+            .map(JumpTarget::Line)
+            .ok_or_else(|| "--jump line: needs a positive raw line number".to_owned());
+    }
+    if let Some(id) = input.strip_prefix("id:") {
+        return (!id.is_empty())
+            .then(|| JumpTarget::Id(id.to_owned()))
+            .ok_or_else(|| "--jump id: needs an Org ID".to_owned());
+    }
+    if let Some(heading) = input.strip_prefix("heading:") {
+        return (!heading.is_empty())
+            .then(|| JumpTarget::Heading(heading.to_owned()))
+            .ok_or_else(|| "--jump heading: needs text".to_owned());
+    }
+    if let Ok(line) = input.parse::<usize>() {
+        return (line > 0)
+            .then_some(JumpTarget::Line(line))
+            .ok_or_else(|| "--jump needs a positive raw line number".to_owned());
+    }
+    if input.starts_with("org:") {
+        return (input.len() > 4)
+            .then(|| JumpTarget::Id(input.to_owned()))
+            .ok_or_else(|| "--jump needs an Org ID after org:".to_owned());
+    }
+    Ok(JumpTarget::Heading(input.to_owned()))
+}
+
 #[derive(Clone)]
 struct Search {
     mode: SearchMode,
@@ -344,6 +391,137 @@ impl App {
 
     fn header_rows(&self) -> usize {
         2 + usize::from(self.title.is_some())
+    }
+
+    fn apply_initial_target(&mut self, target: &InitialTarget) -> io::Result<()> {
+        let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
+        match target {
+            InitialTarget::Jump(JumpTarget::Line(line)) => {
+                let mut offset = 0;
+                let mut found = None;
+                for (index, raw) in self.source.split_inclusive('\n').enumerate() {
+                    if index + 1 == *line {
+                        found = Some(offset);
+                        break;
+                    }
+                    offset += raw.len();
+                }
+                let offset =
+                    found.ok_or_else(|| invalid(format!("raw line {line} is outside the file")))?;
+                if let Some(row) = self
+                    .view
+                    .source_lines
+                    .iter()
+                    .position(|value| *value == Some(*line))
+                {
+                    self.cursor = row;
+                } else {
+                    let (_, headings, _, _) = visible_source(&self.source, &HashSet::new(), true);
+                    if let Some((heading_offset, _)) = headings.range(..=offset).next_back() {
+                        self.jump_to_heading(*heading_offset)?;
+                    } else {
+                        self.cursor = self
+                            .view
+                            .source_lines
+                            .iter()
+                            .position(|value| value.is_some_and(|value| value >= *line))
+                            .unwrap_or(0);
+                    }
+                }
+                self.center_cursor();
+            }
+            InitialTarget::Jump(JumpTarget::Id(id)) => {
+                let offset = self.org_id_heading_offset(id)?;
+                self.jump_to_heading(offset)?;
+                self.center_cursor();
+            }
+            InitialTarget::Jump(JumpTarget::Heading(query)) => {
+                let matcher = HeadingMatcher::new(query);
+                let offset = self
+                    .outline
+                    .iter()
+                    .find(|item| matcher.ranges(&item.path).is_some())
+                    .map(|item| item.offset)
+                    .ok_or_else(|| invalid(format!("no heading matches {query:?}")))?;
+                self.jump_to_heading(offset)?;
+                self.center_cursor();
+            }
+            InitialTarget::Search(query) => {
+                if query.is_empty() {
+                    return Err(invalid("--search needs a nonempty query".to_owned()));
+                }
+                self.start_search(1);
+                let search = self.search.as_mut().unwrap();
+                search.query = query.clone();
+                search.input_cursor = query.chars().count();
+                self.refresh_search();
+            }
+        }
+        Ok(())
+    }
+
+    fn center_cursor(&mut self) {
+        let height = self.viewport_height();
+        self.top = self
+            .cursor
+            .saturating_sub(height / 2)
+            .min(self.lines.len().saturating_sub(height));
+    }
+
+    fn jump_to_heading(&mut self, offset: usize) -> io::Result<()> {
+        if !self
+            .view
+            .headings
+            .iter()
+            .any(|heading| heading.offset == offset)
+        {
+            self.show_drawers = true;
+            self.outline = outline_items(&self.source, true);
+            self.full_plain_lines.clear();
+            self.reflow(self.width, self.height);
+        }
+        let row = self
+            .view
+            .headings
+            .iter()
+            .find(|heading| heading.offset == offset)
+            .map(|heading| heading.row)
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "target heading is hidden")
+            })?;
+        self.cursor = row;
+        Ok(())
+    }
+
+    fn org_id_heading_offset(&self, wanted: &str) -> io::Result<usize> {
+        let (_, headings, _, drawers) = visible_source(&self.source, &HashSet::new(), true);
+        let mut found = None;
+        for drawer in drawers.into_iter().filter(|drawer| drawer.properties) {
+            for line in self.source[drawer.start..drawer.end].lines() {
+                let trimmed = line.trim_start();
+                if trimmed
+                    .get(..4)
+                    .is_some_and(|key| key.eq_ignore_ascii_case(":ID:"))
+                    && trimmed[4..].trim() == wanted
+                {
+                    let Some((offset, _)) = headings.range(..drawer.start).next_back() else {
+                        continue;
+                    };
+                    if found.replace(*offset).is_some() {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            format!("Org ID {wanted:?} occurs more than once"),
+                        ));
+                    }
+                }
+            }
+        }
+        found.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("Org ID {wanted:?} not found"),
+            )
+        })
     }
 
     fn prepare_viewport_preview(
@@ -2073,7 +2251,7 @@ fn stage_ends(source: &str) -> Vec<usize> {
     ends
 }
 
-pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
+pub(super) fn run(source: &str, path: &Path, target: Option<InitialTarget>) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -2081,6 +2259,16 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
         ));
     }
     let (width, height) = terminal::size()?;
+    let stages = if target.is_some() {
+        vec![source.len()]
+    } else {
+        stage_ends(source)
+    };
+    let first = stages[0];
+    let mut app = App::new(&source[..first], path, width as usize, height as usize);
+    if let Some(target) = &target {
+        app.apply_initial_target(target)?;
+    }
     terminal::enable_raw_mode()?;
     let _guard = TerminalGuard;
     let mut output = io::stdout();
@@ -2091,9 +2279,6 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
         Print("\x1b[?1003h"),
         Hide
     )?;
-    let stages = stage_ends(source);
-    let first = stages[0];
-    let mut app = App::new(&source[..first], path, width as usize, height as usize);
     let mut stage_rx = if stages.len() > 1 {
         app.loading = Some((first, source.len()));
         let (tx, rx) = mpsc::channel();
@@ -2229,7 +2414,8 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
 mod tests {
     use super::{
         clip_outline_path, colored_outline_path, elisp_string, highlight_matches, match_ranges,
-        modeline, paint_hl_line, stage_ends, strip_ansi, App, HeadingMatcher, SearchMode,
+        modeline, paint_hl_line, parse_jump, stage_ends, strip_ansi, App, HeadingMatcher,
+        InitialTarget, JumpTarget, SearchMode,
     };
     use crossterm::event::{
         KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -2244,6 +2430,56 @@ mod tests {
             80,
             24,
         )
+    }
+
+    #[test]
+    fn initial_jump_targets_use_raw_lines_org_ids_and_heading_matches() {
+        let source = "* Root\n:PROPERTIES:\n:ID: org:root\n:END:\n* TODO Build the viewer\n:PROPERTIES:\n:ID: org:viewer\n:END:\nA needle in the body.\n* After\n";
+        let path = Path::new("x.org");
+        let mut app = App::new(source, path, 80, 24);
+        app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(7)))
+            .unwrap();
+        assert_eq!(app.view.source_lines[app.cursor], Some(5));
+
+        app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Id(
+            "org:viewer".to_owned(),
+        )))
+        .unwrap();
+        assert_eq!(app.view.source_lines[app.cursor], Some(5));
+
+        app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading(
+            "viewer TODO".to_owned(),
+        )))
+        .unwrap();
+        assert_eq!(app.view.source_lines[app.cursor], Some(5));
+
+        app.apply_initial_target(&InitialTarget::Search("needle".to_owned()))
+            .unwrap();
+        assert_eq!(app.search.as_ref().unwrap().mode, SearchMode::Lines);
+        assert_eq!(app.search.as_ref().unwrap().query, "needle");
+        assert_eq!(app.view.source_lines[app.cursor], Some(9));
+        assert!(app
+            .apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(99)))
+            .is_err());
+        assert!(app
+            .apply_initial_target(&InitialTarget::Jump(JumpTarget::Id(
+                "org:missing".to_owned()
+            )))
+            .is_err());
+    }
+
+    #[test]
+    fn jump_parser_supports_unambiguous_and_explicit_targets() {
+        assert!(matches!(parse_jump("42"), Ok(JumpTarget::Line(42))));
+        assert!(matches!(parse_jump("line:42"), Ok(JumpTarget::Line(42))));
+        assert!(matches!(parse_jump("org:abc"), Ok(JumpTarget::Id(id)) if id == "org:abc"));
+        assert!(matches!(parse_jump("id:custom"), Ok(JumpTarget::Id(id)) if id == "custom"));
+        assert!(
+            matches!(parse_jump("viewer TODO"), Ok(JumpTarget::Heading(text)) if text == "viewer TODO")
+        );
+        assert!(matches!(parse_jump("heading:42"), Ok(JumpTarget::Heading(text)) if text == "42"));
+        assert!(parse_jump("0").is_err());
+        assert!(parse_jump("id:").is_err());
     }
 
     #[test]

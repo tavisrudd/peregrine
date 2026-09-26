@@ -1254,6 +1254,12 @@ struct Cli {
     /// Open the interactive explorer, including through c-org-preview
     #[arg(long, conflicts_with_all = ["print", "plain", "bench"])]
     tui: bool,
+    /// Start at a raw line, Org ID, or matching heading (use line:, id:, heading: to disambiguate)
+    #[arg(long, value_name = "TARGET", conflicts_with_all = ["search", "print", "plain", "bench"])]
+    jump: Option<String>,
+    /// Open with incremental search active and this query entered
+    #[arg(long, value_name = "QUERY", conflicts_with_all = ["jump", "print", "plain", "bench"])]
+    search: Option<String>,
     /// Static preview width in terminal columns
     #[arg(long, value_name = "COLUMNS")]
     width: Option<usize>,
@@ -1275,14 +1281,26 @@ fn main() {
         })
         .unwrap_or(76)
         .max(12);
-    let interactive =
-        args.tui || (is_view_alias(&program) && !args.print && !args.plain && args.bench.is_none());
+    let initial_target = args
+        .jump
+        .as_deref()
+        .map(tui::parse_jump)
+        .transpose()
+        .unwrap_or_else(|error| {
+            eprintln!("org-view: {error}");
+            process::exit(2);
+        })
+        .map(tui::InitialTarget::Jump)
+        .or_else(|| args.search.clone().map(tui::InitialTarget::Search));
+    let interactive = args.tui
+        || initial_target.is_some()
+        || (is_view_alias(&program) && !args.print && !args.plain && args.bench.is_none());
     let source = fs::read_to_string(&args.file).unwrap_or_else(|error| {
         eprintln!("{}: {error}", args.file.display());
         process::exit(1);
     });
     if interactive {
-        if let Err(error) = tui::run(&source, &args.file) {
+        if let Err(error) = tui::run(&source, &args.file, initial_target) {
             eprintln!("c-org-preview: {error}");
             process::exit(1);
         }
@@ -1330,6 +1348,24 @@ mod tests {
         let args = Cli::try_parse_from(["ov", "example.org", "--bench"]).unwrap();
         assert_eq!(args.bench, Some(1000));
         assert!(Cli::try_parse_from(["ov", "example.org", "--tui", "--plain"]).is_err());
+        assert_eq!(
+            Cli::try_parse_from(["ov", "example.org", "--jump", "line:42"])
+                .unwrap()
+                .jump
+                .as_deref(),
+            Some("line:42")
+        );
+        assert_eq!(
+            Cli::try_parse_from(["ov", "example.org", "--search", "needle"])
+                .unwrap()
+                .search
+                .as_deref(),
+            Some("needle")
+        );
+        assert!(
+            Cli::try_parse_from(["ov", "example.org", "--jump", "42", "--search", "needle"])
+                .is_err()
+        );
     }
 
     #[test]
