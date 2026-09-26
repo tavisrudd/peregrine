@@ -55,3 +55,6 @@ an Org fixture under `target/bench`, checks output parity, and alternates
 control and candidate measurements. CPU and cache counters require a working
 Linux `perf`; omit those flags elsewhere. The benchmark reads no personal Org
 files.
+
+The [performance review](docs/performance-review-2026-09-26.md) records the
+retained-control comparison and the remaining memory tradeoff.
