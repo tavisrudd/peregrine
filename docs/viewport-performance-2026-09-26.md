@@ -56,6 +56,13 @@ reliably attribute libc `memcmp` to a caller, so this is a target for deeper
 profiling rather than proof of a specific parser call site. Rowan traversal and
 allocation also appeared in sampled stacks.
 
+After the main benchmark, a pseudo terminal smoke check at the 90% heading
+measured fold, unfold, and refold frames at 5.892, 5.018, and 4.643 ms in one
+run. This check caught a dropped unfold key while a background stage was active;
+preview mode now handles repeated fold and drawer toggles locally and starts a
+new background stage for the latest state. The values are single-run checks,
+not medians.
+
 Reproduce with:
 
 ```sh
@@ -69,5 +76,4 @@ perf record --call-graph dwarf -F 997 -o target/bench/profile.data -- \
 ```
 
 These synthetic results measure the changed paths, not every real document or
-terminal. Fold response was covered by behavior tests, but its latency was not
-measured in the pseudo terminal benchmark. No personal Org files were read.
+terminal. No personal Org files were read.

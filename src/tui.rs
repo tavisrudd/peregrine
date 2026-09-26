@@ -1123,10 +1123,19 @@ impl App {
                 })
         };
         let anchor_line = anchor_source_line
+            .or_else(|| {
+                self.viewport_preview
+                    .as_ref()
+                    .and_then(ViewportPreview::source_line)
+            })
             .or_else(|| source_line_at(self.cursor))
             .unwrap_or(1)
             .min(offsets.len());
-        let top_line = source_line_at(self.top)
+        let top_line = self
+            .viewport_preview
+            .as_ref()
+            .and_then(ViewportPreview::top_source_line)
+            .or_else(|| source_line_at(self.top))
             .unwrap_or(anchor_line)
             .min(offsets.len());
         let earliest = top_line.saturating_sub(160).max(1);
@@ -1165,7 +1174,10 @@ impl App {
             .iter()
             .position(|line| line.is_some_and(|line| line >= local_line))
             .unwrap_or(rendered.source_lines.len().saturating_sub(1));
-        let screen_offset = self.cursor.saturating_sub(self.top);
+        let screen_offset = self.viewport_preview.as_ref().map_or_else(
+            || self.cursor.saturating_sub(self.top),
+            ViewportPreview::screen_offset,
+        );
         ViewportPreview {
             lines: rendered.text.lines().map(str::to_owned).collect(),
             source_lines: rendered
@@ -1218,6 +1230,45 @@ impl App {
             }
             _ => None,
         }
+    }
+
+    fn preview_viewport_change(
+        &self,
+        key: KeyEvent,
+    ) -> Option<(bool, HashSet<usize>, Option<usize>)> {
+        if key.kind == KeyEventKind::Release || !key.modifiers.is_empty() {
+            return None;
+        }
+        let preview = self.viewport_preview.as_ref()?;
+        let mut folded = self.folded.clone();
+        if key.code == KeyCode::Char('d') {
+            return Some((!self.show_drawers, folded, preview.source_line()));
+        }
+        if !matches!(key.code, KeyCode::Enter | KeyCode::Left | KeyCode::Right) {
+            return None;
+        }
+        let line = preview.source_line()?;
+        let offset = *self.source_line_offsets.get(line - 1)?;
+        let heading_index = self
+            .outline
+            .partition_point(|heading| heading.offset <= offset)
+            .checked_sub(1)?;
+        let heading_offset = self.outline[heading_index].offset;
+        let should_fold = match key.code {
+            KeyCode::Enter => !folded.contains(&heading_offset),
+            KeyCode::Left => true,
+            KeyCode::Right => false,
+            _ => unreachable!(),
+        };
+        if should_fold == folded.contains(&heading_offset) {
+            return None;
+        }
+        if should_fold {
+            folded.insert(heading_offset);
+        } else {
+            folded.remove(&heading_offset);
+        }
+        Some((self.show_drawers, folded, Some(line)))
     }
 
     fn preview_key(&mut self, key: KeyEvent) -> bool {
@@ -3310,6 +3361,21 @@ fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Resul
     Ok(&source[root.offset..end])
 }
 
+fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
+    let source = app.source.clone();
+    let path = app.path.clone();
+    let width = app.width;
+    let height = app.height;
+    let show_drawers = app.show_drawers;
+    let folded = app.folded.clone();
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let prepared = App::new_with_view(&source, &path, width, height, show_drawers, folded);
+        let _ = tx.send(prepared);
+    });
+    rx
+}
+
 pub(super) fn run(
     source: &str,
     path: &Path,
@@ -3497,6 +3563,16 @@ pub(super) fn run(
                     if key.code == KeyCode::Char('t') && key.modifiers.is_empty() {
                         app.enter_tree();
                         redraw = true;
+                    } else if let Some((show_drawers, folded, anchor)) =
+                        app.preview_viewport_change(key)
+                    {
+                        app.viewport_preview =
+                            Some(app.prepare_viewport_preview(show_drawers, &folded, anchor));
+                        app.show_drawers = show_drawers;
+                        app.folded = folded;
+                        stage_rx = Some(spawn_view_update(&app));
+                        input_burst = 0;
+                        redraw = true;
                     } else {
                         redraw = app.preview_key(key);
                     }
@@ -3507,23 +3583,7 @@ pub(super) fn run(
                         app.viewport_preview = Some(preview);
                         app.show_drawers = show_drawers;
                         app.folded = folded.clone();
-                        let owned_source = app.source.clone();
-                        let owned_path = app.path.clone();
-                        let width = app.width;
-                        let height = app.height;
-                        let (tx, rx) = mpsc::channel();
-                        thread::spawn(move || {
-                            let prepared = App::new_with_view(
-                                &owned_source,
-                                &owned_path,
-                                width,
-                                height,
-                                show_drawers,
-                                folded,
-                            );
-                            let _ = tx.send(prepared);
-                        });
-                        stage_rx = Some(rx);
+                        stage_rx = Some(spawn_view_update(&app));
                         input_burst = 0;
                         redraw = true;
                     } else if app.key(key) {
@@ -3902,13 +3962,30 @@ mod tests {
             .any(|line| line.contains("Target body.")));
         app.viewport_preview = Some(preview);
         app.folded = folded.clone();
+        let folded_screen_row = app.viewport_preview.as_ref().unwrap().screen_offset();
+        let (show_drawers, unfolded, anchor) = app
+            .preview_viewport_change(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE))
+            .unwrap();
+        let unfolded_preview = app.prepare_viewport_preview(show_drawers, &unfolded, anchor);
+        assert!(unfolded_preview
+            .lines
+            .iter()
+            .any(|line| line.contains("Target body.")));
+        assert_eq!(unfolded_preview.screen_offset(), folded_screen_row);
+        app.viewport_preview = Some(unfolded_preview);
+        app.folded = unfolded;
+        let (_, refolded, anchor) = app
+            .preview_viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE))
+            .unwrap();
+        app.viewport_preview = Some(app.prepare_viewport_preview(show_drawers, &refolded, anchor));
+        app.folded = refolded.clone();
         app.adopt_stage(App::new_with_view(
             &source,
             path,
             80,
             22,
             show_drawers,
-            folded,
+            refolded,
         ));
         assert_eq!(app.view.source_lines[app.cursor], Some(target_line));
 
