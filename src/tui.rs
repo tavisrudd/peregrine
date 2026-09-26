@@ -172,6 +172,8 @@ struct App {
     height: usize,
     recenter_step: u8,
     loading: Option<(usize, usize)>,
+    viewport_preview: Option<Vec<String>>,
+    pending_view: Option<(bool, HashSet<usize>)>,
 }
 
 fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
@@ -218,8 +220,18 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
 
 impl App {
     fn new(source: &str, path: &Path, width: usize, height: usize) -> Self {
-        let folded = HashSet::new();
-        let outline = outline_items(source, false);
+        Self::new_with_view(source, path, width, height, false, HashSet::new())
+    }
+
+    fn new_with_view(
+        source: &str,
+        path: &Path,
+        width: usize,
+        height: usize,
+        show_drawers: bool,
+        folded: HashSet<usize>,
+    ) -> Self {
+        let outline = outline_items(source, show_drawers);
         let mut app = Self {
             source: source.to_owned(),
             path: path.to_owned(),
@@ -253,11 +265,13 @@ impl App {
             top: 0,
             search: None,
             help: false,
-            show_drawers: false,
+            show_drawers,
             width,
             height,
             recenter_step: 0,
             loading: None,
+            viewport_preview: None,
+            pending_view: None,
         };
         app.reflow(width, height);
         app
@@ -265,6 +279,115 @@ impl App {
 
     fn header_rows(&self) -> usize {
         2 + usize::from(self.title.is_some())
+    }
+
+    fn prepare_viewport_preview(&self, show_drawers: bool, folded: &HashSet<usize>) -> Vec<String> {
+        let mut offsets = vec![0];
+        for (index, byte) in self.source.bytes().enumerate() {
+            if byte == b'\n' && index + 1 < self.source.len() {
+                offsets.push(index + 1);
+            }
+        }
+        let source_line_at = |row: usize| {
+            self.view
+                .source_lines
+                .get(row)
+                .copied()
+                .flatten()
+                .or_else(|| {
+                    self.view
+                        .source_lines
+                        .iter()
+                        .skip(row)
+                        .copied()
+                        .flatten()
+                        .next()
+                })
+        };
+        let anchor_line = source_line_at(self.cursor).unwrap_or(1).min(offsets.len());
+        let top_line = source_line_at(self.top)
+            .unwrap_or(anchor_line)
+            .min(offsets.len());
+        let earliest = top_line.saturating_sub(160).max(1);
+        let heading_line = (earliest..=top_line).rev().find(|line| {
+            let start = offsets[line - 1];
+            let raw = &self.source[start..];
+            let stars = raw.bytes().take_while(|byte| *byte == b'*').count();
+            stars > 0 && raw.as_bytes().get(stars) == Some(&b' ')
+        });
+        let first_line = heading_line.unwrap_or(top_line.saturating_sub(40).max(1));
+        let last_line = anchor_line
+            .max(top_line)
+            .saturating_add(self.viewport_height() * 5 + 100)
+            .min(offsets.len());
+        let first_byte = offsets[first_line - 1];
+        let last_byte = offsets.get(last_line).copied().unwrap_or(self.source.len());
+        let local_folds = folded
+            .iter()
+            .filter_map(|offset| {
+                (first_byte..last_byte)
+                    .contains(offset)
+                    .then_some(offset - first_byte)
+            })
+            .collect();
+        let rendered = render_view(
+            &self.source[first_byte..last_byte],
+            self.width.saturating_sub(1).max(20),
+            true,
+            &local_folds,
+            true,
+            show_drawers,
+        );
+        let local_line = anchor_line - first_line + 1;
+        let selected = rendered
+            .source_lines
+            .iter()
+            .position(|line| line.is_some_and(|line| line >= local_line))
+            .unwrap_or(rendered.source_lines.len().saturating_sub(1));
+        let screen_offset = self.cursor.saturating_sub(self.top);
+        let rows: Vec<_> = rendered.text.lines().collect();
+        (0..self.viewport_height())
+            .map(|screen_row| {
+                let index = selected as isize + screen_row as isize - screen_offset as isize;
+                rows.get(index.max(0) as usize)
+                    .filter(|_| index >= 0)
+                    .map_or_else(String::new, |line| (*line).to_owned())
+            })
+            .collect()
+    }
+
+    fn viewport_change(&self, key: KeyEvent) -> Option<(bool, HashSet<usize>)> {
+        if self.source.len() <= 64 * 1024
+            || self.search.is_some()
+            || self.help
+            || key.kind == KeyEventKind::Release
+            || !key.modifiers.is_empty()
+        {
+            return None;
+        }
+        let mut folded = self.folded.clone();
+        match key.code {
+            KeyCode::Char('d') => Some((!self.show_drawers, folded)),
+            KeyCode::Enter | KeyCode::Left | KeyCode::Right => {
+                let offset = self.heading_at_cursor()?.offset;
+                let should_fold = match key.code {
+                    KeyCode::Enter => !folded.contains(&offset),
+                    KeyCode::Left => true,
+                    KeyCode::Right => false,
+                    _ => unreachable!(),
+                };
+                if should_fold == folded.contains(&offset) {
+                    return None;
+                }
+                if should_fold {
+                    folded.insert(offset);
+                } else {
+                    folded.remove(&offset);
+                }
+                Some((self.show_drawers, folded))
+            }
+            _ => None,
+        }
     }
 
     fn adopt_stage(&mut self, mut next: App) {
@@ -286,16 +409,16 @@ impl App {
                 .map(|item| item.offset)
         });
         let screen_offset = self.cursor.saturating_sub(self.top);
+        let needs_reflow = next.folded != self.folded
+            || next.show_drawers != self.show_drawers
+            || next.width != self.width
+            || next.height != self.height;
         next.folded = self.folded.clone();
         next.show_drawers = self.show_drawers;
         next.help = self.help;
         next.link_status = self.link_status.clone();
         next.recenter_step = self.recenter_step;
-        if next.show_drawers
-            || !next.folded.is_empty()
-            || next.width != self.width
-            || next.height != self.height
-        {
+        if needs_reflow {
             next.outline = outline_items(&next.source, next.show_drawers);
             next.full_plain_lines.clear();
             next.reflow(self.width, self.height);
@@ -859,6 +982,9 @@ impl App {
         if let Some(link_status) = &self.link_status {
             return link_status.clone();
         }
+        if self.viewport_preview.is_some() {
+            return "Updating the rest of the file · q exit".to_owned();
+        }
         if let Some((ready, total)) = self.loading {
             return format!(
                 "Loading {}/{} KiB · Space page · M-t headings · q exit",
@@ -1162,7 +1288,9 @@ impl App {
         queue!(
             output,
             MoveTo(0, path_row + 1),
-            Print("─".repeat(cols as usize))
+            Print("\x1b[38;2;185;188;190m"),
+            Print("─".repeat(cols as usize)),
+            Print("\x1b[0m")
         )?;
         let body_start = self.header_rows();
         let viewport = self.viewport_height();
@@ -1185,10 +1313,12 @@ impl App {
         } else {
             for screen_row in 0..viewport {
                 let row = self.top + screen_row;
-                if row >= self.lines.len() {
+                if self.viewport_preview.is_none() && row >= self.lines.len() {
                     break;
                 }
-                let content = if matches.contains(&row) {
+                let content = if let Some(preview) = &self.viewport_preview {
+                    preview.get(screen_row).cloned().unwrap_or_default()
+                } else if matches.contains(&row) {
                     highlight_matches(
                         &self.lines[row],
                         &query,
@@ -1804,6 +1934,11 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     stage_rx = None;
+                    if let Some((show_drawers, folded)) = app.pending_view.take() {
+                        app.show_drawers = show_drawers;
+                        app.folded = folded;
+                        app.viewport_preview = None;
+                    }
                     app.loading = None;
                     app.link_status = Some("Could not finish loading this file".to_owned());
                     redraw = true;
@@ -1817,13 +1952,60 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
             continue;
         }
         match event::read()? {
-            Event::Key(key) if app.key(key) => return Ok(()),
-            Event::Mouse(mouse) => redraw = app.mouse(mouse),
+            Event::Key(key) => {
+                if app.viewport_preview.is_some() {
+                    if matches!(key.code, KeyCode::Char('q') | KeyCode::Esc)
+                        || (key.modifiers.contains(KeyModifiers::CONTROL)
+                            && key.code == KeyCode::Char('g'))
+                        || (key.modifiers.contains(KeyModifiers::ALT)
+                            && key.code == KeyCode::Char('/'))
+                    {
+                        return Ok(());
+                    }
+                    redraw = false;
+                } else if stage_rx.is_none() {
+                    if let Some((show_drawers, folded)) = app.viewport_change(key) {
+                        let preview = app.prepare_viewport_preview(show_drawers, &folded);
+                        app.pending_view = Some((app.show_drawers, app.folded.clone()));
+                        app.viewport_preview = Some(preview);
+                        app.show_drawers = show_drawers;
+                        app.folded = folded.clone();
+                        let owned_source = app.source.clone();
+                        let owned_path = app.path.clone();
+                        let width = app.width;
+                        let height = app.height;
+                        let (tx, rx) = mpsc::channel();
+                        thread::spawn(move || {
+                            let prepared = App::new_with_view(
+                                &owned_source,
+                                &owned_path,
+                                width,
+                                height,
+                                show_drawers,
+                                folded,
+                            );
+                            let _ = tx.send(prepared);
+                        });
+                        stage_rx = Some(rx);
+                        redraw = true;
+                    } else if app.key(key) {
+                        return Ok(());
+                    } else {
+                        redraw = true;
+                    }
+                } else if app.key(key) {
+                    return Ok(());
+                } else {
+                    redraw = true;
+                }
+            }
+            Event::Mouse(mouse) => {
+                redraw = app.viewport_preview.is_none() && app.mouse(mouse);
+            }
             Event::Resize(width, height) => {
                 app.reflow(width as usize, height as usize);
                 redraw = true;
             }
-            Event::Key(_) => redraw = true,
             _ => redraw = false,
         }
     }
@@ -1889,6 +2071,64 @@ mod tests {
         assert_eq!(app.search.as_ref().unwrap().mode, SearchMode::Headings);
         app.cancel_search();
         assert_eq!(app.view.source_lines[app.cursor], Some(3));
+    }
+
+    #[test]
+    fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
+        let filler = "Some earlier content in this document.\n".repeat(2200);
+        let source = format!(
+            "* Earlier\n{filler}* Target\n:PROPERTIES:\n:ID: visible-near-target\n:END:\nTarget body.\n* After\nAfter body.\n"
+        );
+        assert!(source.len() > 64 * 1024);
+        let path = Path::new("x.org");
+        let mut app = App::new(&source, path, 80, 22);
+        let target_line = 2202;
+        app.cursor = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(target_line))
+            .unwrap();
+        app.top = app.cursor.saturating_sub(2);
+        let screen_row = app.cursor - app.top;
+
+        let (show_drawers, folded) = app
+            .viewport_change(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE))
+            .unwrap();
+        assert!(show_drawers);
+        let preview = app.prepare_viewport_preview(show_drawers, &folded);
+        assert!(preview
+            .iter()
+            .any(|line| line.contains("visible-near-target")));
+        app.show_drawers = show_drawers;
+        app.adopt_stage(App::new_with_view(
+            &source,
+            path,
+            80,
+            22,
+            show_drawers,
+            folded,
+        ));
+        assert_eq!(app.view.source_lines[app.cursor], Some(target_line));
+        assert_eq!(app.cursor - app.top, screen_row);
+
+        let (show_drawers, folded) = app
+            .viewport_change(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
+            .unwrap();
+        let preview = app.prepare_viewport_preview(show_drawers, &folded);
+        assert!(preview.iter().any(|line| line.contains("Target ⤷")));
+        assert!(!preview.iter().any(|line| line.contains("Target body.")));
+        app.folded = folded.clone();
+        app.adopt_stage(App::new_with_view(
+            &source,
+            path,
+            80,
+            22,
+            show_drawers,
+            folded,
+        ));
+        assert_eq!(app.view.source_lines[app.cursor], Some(target_line));
+        assert_eq!(app.cursor - app.top, screen_row);
     }
 
     #[test]

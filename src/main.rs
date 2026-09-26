@@ -637,6 +637,14 @@ fn table_cells(line: &str) -> Option<Vec<&str>> {
     Some(inner.split('|').collect())
 }
 
+fn table_rule(line: &str) -> bool {
+    let trimmed = line.trim();
+    trimmed.starts_with("|-")
+        && trimmed[1..]
+            .chars()
+            .all(|ch| matches!(ch, '-' | '+' | ':' | '|'))
+}
+
 fn fit_table_widths(widths: &mut [usize], available: usize) {
     if widths.is_empty() {
         return;
@@ -718,8 +726,8 @@ fn table_layouts(
         }
         if !hidden
             && !in_source
-            && line.trim_start().starts_with('|')
-            && line.trim_end().ends_with('|')
+            && (table_rule(line)
+                || (line.trim_start().starts_with('|') && line.trim_end().ends_with('|')))
         {
             group.push((offset, line));
         }
@@ -897,6 +905,8 @@ fn render_view(
     let mut row = 0;
     let mut offset = 0;
     let mut blank_count = 0;
+    let mut in_table = false;
+    let mut last_visible_was_table = false;
     let mut code: Option<CodeBlock> = None;
     let mut paragraph = String::new();
     let mut paragraph_start = None;
@@ -909,6 +919,7 @@ fn render_view(
             .iter()
             .any(|(start, end)| *start < line_end && *end > offset);
         if hidden {
+            in_table = false;
             let count = flush_paragraph(&mut out, &mut paragraph, width);
             source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
             row += count;
@@ -919,6 +930,13 @@ fn render_view(
             let count = flush_paragraph(&mut out, &mut paragraph, width);
             source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
             row += count;
+            if !in_table && last_visible_was_table && !out.ends_with("\n\n") {
+                out.push('\n');
+                source_lines.push(None);
+                row += 1;
+            }
+            in_table = true;
+            last_visible_was_table = true;
             blank_count = 0;
             let indent = " ".repeat(current_level);
             for (index, visual) in render_table_row(line, offset, widths, &inline, color)
@@ -941,8 +959,10 @@ fn render_view(
             offset = line_end;
             continue;
         }
+        in_table = false;
         let lower = line.trim_start().to_ascii_lowercase();
         if lower.starts_with("#+begin_") || code.is_some() {
+            last_visible_was_table = false;
             let count = flush_paragraph(&mut out, &mut paragraph, width);
             source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
             row += count;
@@ -1091,6 +1111,7 @@ fn render_view(
                 row += 1;
             }
         } else {
+            last_visible_was_table = false;
             blank_count = 0;
             let normal_paragraph = !preserve_source_lines
                 && style.is_empty()
@@ -1588,6 +1609,35 @@ mod tests {
         assert!(view.text.contains("\x1b[38;2;123;194;117mcode"));
         assert!(view.text.lines().any(|line| line.contains("↳")));
         assert!(view.text.lines().all(|line| visible_width(line) <= 42));
+    }
+
+    #[test]
+    fn short_org_table_rule_aligns_with_the_whole_table() {
+        let source = "* Results\n| Path | Median | Samples | Scope |\n|-\n| Rust CLI | 0.86 ms | 50 | launch, parse, render |\n";
+        let output = render(source, 80, false);
+        let rows: Vec<_> = output
+            .lines()
+            .filter(|line| line.contains('│') || line.contains('├'))
+            .collect();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].find('│'), rows[1].find('├'));
+        assert_eq!(visible_width(rows[0]), visible_width(rows[1]));
+        assert_eq!(visible_width(rows[1]), visible_width(rows[2]));
+    }
+
+    #[test]
+    fn adjacent_dynamic_org_tables_have_one_blank_display_row() {
+        let source = "* Reports\n| First | Value |\n| A | 1 |\n#+END:\n#+BEGIN: org-ql\n| Second | Value |\n| B | 2 |\n";
+        let output = render(source, 80, false);
+        let first = output
+            .lines()
+            .position(|line| line.contains(" A "))
+            .unwrap();
+        let second = output
+            .lines()
+            .position(|line| line.contains(" Second "))
+            .unwrap();
+        assert_eq!(second, first + 2);
     }
 
     #[test]
