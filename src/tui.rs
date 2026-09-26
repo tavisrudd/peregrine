@@ -29,14 +29,15 @@ use std::{
 use unicode_width::UnicodeWidthChar;
 
 const HELP: &[&str] = &[
-    "j / k, arrows       scroll one line",
+    "arrows              scroll one line",
     "Space / PageDown    scroll a page",
     "PageUp              scroll back a page",
     "Ctrl-L              center / top / bottom current line",
     "g / G               start / end",
     "Tab / Shift-Tab     next / previous heading",
-    "] / [               next / previous list item, then heading",
-    "n / p               next / previous sibling heading",
+    "j / k, ] / [        next / previous list item, then heading",
+    "l / h, n / p        next / previous sibling heading",
+    "Tree: j / k rows; l / h sibling headings",
     "u                   current heading, then parent",
     "Enter               fold or expand current entry",
     "t                   full heading tree / return to contents",
@@ -307,6 +308,25 @@ impl TreeOutline {
             self.top = self.cursor;
         } else if self.cursor >= self.top + height {
             self.top = self.cursor + 1 - height;
+        }
+    }
+
+    fn move_sibling(&mut self, forward: bool, height: usize) {
+        let Some(&level) = self.levels.get(self.cursor) else {
+            return;
+        };
+        let candidate = if forward {
+            (self.cursor + 1..self.range_end)
+                .take_while(|index| self.levels[*index] >= level)
+                .find(|index| self.levels[*index] == level)
+        } else {
+            (self.range_start..self.cursor)
+                .rev()
+                .take_while(|index| self.levels[*index] >= level)
+                .find(|index| self.levels[*index] == level)
+        };
+        if let Some(candidate) = candidate {
+            self.move_by(candidate as isize - self.cursor as isize, height);
         }
     }
 
@@ -1013,6 +1033,8 @@ impl App {
             KeyCode::Char('k') | KeyCode::Up | KeyCode::BackTab | KeyCode::Char('[') => {
                 tree.move_by(-1, height)
             }
+            KeyCode::Char('l') | KeyCode::Char('n') => tree.move_sibling(true, height),
+            KeyCode::Char('h') | KeyCode::Char('p') => tree.move_sibling(false, height),
             KeyCode::PageDown | KeyCode::Char(' ') => tree.move_by(height as isize, height),
             KeyCode::PageUp => tree.move_by(-(height as isize), height),
             KeyCode::Char('g') | KeyCode::Home => {
@@ -2548,8 +2570,8 @@ impl App {
                     .saturating_sub(screen_offset)
                     .min(self.lines.len().saturating_sub(self.viewport_height()));
             }
-            KeyCode::Char('j') | KeyCode::Down => self.move_by(1),
-            KeyCode::Char('k') | KeyCode::Up => self.move_by(-1),
+            KeyCode::Down => self.move_by(1),
+            KeyCode::Up => self.move_by(-1),
             KeyCode::PageDown | KeyCode::Char(' ') => self.move_by(self.viewport_height() as isize),
             KeyCode::PageUp => self.move_by(-(self.viewport_height() as isize)),
             KeyCode::Char('g') | KeyCode::Home => {
@@ -2562,18 +2584,22 @@ impl App {
             }
             KeyCode::Tab => self.next_heading(),
             KeyCode::BackTab => self.previous_heading(),
-            KeyCode::Char(']') => {
+            KeyCode::Char('j') | KeyCode::Char(']') if key.modifiers.is_empty() => {
                 if !self.list_item(true) {
                     self.next_heading();
                 }
             }
-            KeyCode::Char('[') => {
+            KeyCode::Char('k') | KeyCode::Char('[') if key.modifiers.is_empty() => {
                 if !self.list_item(false) {
                     self.previous_heading();
                 }
             }
-            KeyCode::Char('n') if key.modifiers.is_empty() => self.sibling_heading(true),
-            KeyCode::Char('p') if key.modifiers.is_empty() => self.sibling_heading(false),
+            KeyCode::Char('l') | KeyCode::Char('n') if key.modifiers.is_empty() => {
+                self.sibling_heading(true)
+            }
+            KeyCode::Char('h') | KeyCode::Char('p') if key.modifiers.is_empty() => {
+                self.sibling_heading(false)
+            }
             KeyCode::Char('u') => self.parent_heading(),
             KeyCode::Enter => self.set_fold(None),
             KeyCode::Left => self.set_fold(Some(true)),
@@ -4938,15 +4964,15 @@ mod tests {
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
         app.next_heading();
         assert_eq!(app.heading_at_cursor().unwrap().title, "First");
-        app.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
         assert_eq!(app.heading_at_cursor().unwrap().title, "Second");
         app.move_by(1);
-        app.key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE));
         assert_eq!(app.heading_at_cursor().unwrap().title, "First");
-        app.key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE));
         assert_eq!(app.heading_at_cursor().unwrap().title, "First");
-        app.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
-        app.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
         assert_eq!(app.heading_at_cursor().unwrap().title, "Second");
     }
 
@@ -4957,17 +4983,37 @@ mod tests {
         app.move_by(1);
         let line = |app: &App| app.view.source_lines[app.cursor];
         assert_eq!(line(&app), Some(2));
-        app.key(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
         assert_eq!(line(&app), Some(4));
-        app.key(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
         assert_eq!(line(&app), Some(5));
-        app.key(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
         assert_eq!(line(&app), Some(6));
-        app.key(KeyEvent::new(KeyCode::Char('['), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
         assert_eq!(line(&app), Some(5));
-        app.key(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE));
-        app.key(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
         assert_eq!(app.heading_at_cursor().unwrap().title, "Second");
+    }
+
+    #[test]
+    fn tree_h_and_l_skip_children_to_sibling_headings() {
+        let source =
+            "* Parent\n** First\n*** Grandchild\n** Second\n*** Other grandchild\n* Elsewhere\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        app.enter_tree();
+        app.tree_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
+        app.tree_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 3);
+        app.tree_key(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
+        app.tree_key(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
+        app.tree_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
+        app.tree_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 5);
     }
 
     #[test]
@@ -5513,7 +5559,7 @@ mod tests {
         assert_eq!(app.top, 30);
         app.key(key);
         assert_eq!(app.top, 30 - viewport + 1);
-        app.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         app.key(key);
         assert_eq!(app.top, app.cursor - viewport / 2);
     }
