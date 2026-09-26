@@ -487,6 +487,7 @@ struct App {
     tree_only: bool,
     tree_cache: Option<TreeOutline>,
     tree_search: Option<TreeSearch>,
+    tree_last_click: Option<(usize, Instant)>,
     narrowed_to: Option<usize>,
     narrow_range: Option<(usize, usize)>,
     prefetch_top: usize,
@@ -769,6 +770,7 @@ impl App {
             tree_only: false,
             tree_cache: None,
             tree_search: None,
+            tree_last_click: None,
             narrowed_to: None,
             narrow_range: None,
             prefetch_top: usize::MAX,
@@ -940,6 +942,7 @@ impl App {
 
     fn enter_tree(&mut self) {
         self.tree_search = None;
+        self.tree_last_click = None;
         self.header_hover = None;
         let heading = self.heading_at_cursor().map(|heading| heading.offset);
         if self.tree_cache.is_none() {
@@ -1040,7 +1043,12 @@ impl App {
     }
 
     fn exit_tree(&mut self) {
+        self.exit_tree_with_selection(false);
+    }
+
+    fn exit_tree_with_selection(&mut self, open_heading: bool) {
         self.tree_search = None;
+        self.tree_last_click = None;
         let Some(tree) = self.tree_cache.as_ref() else {
             self.tree_only = false;
             return;
@@ -1050,7 +1058,7 @@ impl App {
         let origin_cursor = tree.origin_cursor;
         let origin_top = tree.origin_top;
         self.tree_only = false;
-        if selected == origin {
+        if selected == origin && !open_heading {
             self.cursor = origin_cursor;
             self.top = origin_top;
         } else if let Some(index) =
@@ -1145,6 +1153,7 @@ impl App {
         if key.kind == KeyEventKind::Release {
             return false;
         }
+        self.tree_last_click = None;
         if self.tree_search.is_some() {
             return self.tree_search_key(key);
         }
@@ -1255,6 +1264,7 @@ impl App {
         };
         match mouse.kind {
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+                self.tree_last_click = None;
                 let amount = if mouse.kind == MouseEventKind::ScrollDown {
                     3
                 } else {
@@ -1275,7 +1285,21 @@ impl App {
                 let row = tree.top + mouse.row as usize - body_start;
                 if row < tree.range_end {
                     tree.cursor = row;
+                    let now = Instant::now();
+                    let double_click = self.tree_last_click.is_some_and(|(previous, at)| {
+                        previous == row && now.duration_since(at) <= Duration::from_millis(400)
+                    });
+                    self.tree_last_click = (!double_click).then_some((row, now));
+                    if double_click {
+                        self.exit_tree_with_selection(true);
+                    }
+                } else {
+                    self.tree_last_click = None;
                 }
+            }
+            MouseEventKind::Down(MouseButton::Left) => {
+                self.tree_last_click = None;
+                return false;
             }
             _ => return false,
         }
@@ -1758,6 +1782,7 @@ impl App {
             origin_top: search.origin_top,
             direction: search.direction,
         });
+        next.tree_last_click = self.tree_last_click;
         next.show_drawers = self.show_drawers;
         next.help = self.help;
         next.link_status = self.link_status.clone();
@@ -3092,7 +3117,7 @@ impl App {
         }
         if let Some(title) = &self.title {
             let title = clip_ansi(
-                &format!("\x1b[1;38;2;197;123;219m{title}\x1b[0m"),
+                &format!("\x1b[1;38;2;210;180;140m{title}\x1b[0m"),
                 cols as usize,
             );
             let padding = (cols as usize).saturating_sub(visible_width(&title));
@@ -3517,20 +3542,28 @@ fn modeline(status: &str, path: &str, modified: Option<&str>, columns: usize) ->
         format!("{BLUE}{lead}{NORMAL} {rest}")
     };
     let width = columns.saturating_sub(1);
-    let date = modified
+    let mut date = modified
         .filter(|date| width >= date.len() + 18)
         .unwrap_or("");
-    let date_gap = usize::from(!date.is_empty());
-    let left = clip_ansi(&left, width.saturating_sub(date.len() + date_gap + 3));
-    let left_width = visible_width(&left);
-    let file_gap = if path.is_empty() || width <= left_width + date.len() + date_gap + 2 {
-        0
-    } else {
-        2
+    let (left, file_gap, path, padding) = loop {
+        let date_gap = usize::from(!date.is_empty());
+        let clipped_left = clip_ansi(&left, width.saturating_sub(date.len() + date_gap + 3));
+        let left_width = visible_width(&clipped_left);
+        let file_gap = if path.is_empty() || width <= left_width + date.len() + date_gap + 2 {
+            0
+        } else {
+            2
+        };
+        let path_budget = width.saturating_sub(left_width + file_gap + date.len() + date_gap);
+        let file_label = modeline_file_label(path, path_budget);
+        if !date.is_empty() && file_label.contains('…') {
+            date = "";
+            continue;
+        }
+        let padding =
+            width.saturating_sub(left_width + file_gap + visible_width(&file_label) + date.len());
+        break (clipped_left, file_gap, file_label, padding);
     };
-    let path_budget = width.saturating_sub(left_width + file_gap + date.len() + date_gap);
-    let path = modeline_file_label(path, path_budget);
-    let padding = width.saturating_sub(left_width + file_gap + visible_width(&path) + date.len());
     format!(
         "{BACKGROUND}{left}{BACKGROUND}{}\x1b[38;2;153;155;159m{path}\x1b[0m{BACKGROUND}{}\x1b[38;2;112;115;120m{date}\x1b[0m",
         " ".repeat(file_gap),
@@ -6200,6 +6233,46 @@ mod tests {
     }
 
     #[test]
+    fn tree_double_click_opens_selected_heading() {
+        let mut app = App::new(
+            "#+TITLE: Review\n* Root\nRoot body.\n** Child\nBody.\n",
+            Path::new("x.org"),
+            80,
+            12,
+        );
+        app.enter_tree();
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 5,
+            row: (app.header_rows() + 1) as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(app.tree_mouse(click));
+        assert!(app.tree_only);
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
+        assert!(app.tree_mouse(click));
+        assert!(!app.tree_only);
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
+
+        app.enter_tree();
+        let root = MouseEvent {
+            row: app.header_rows() as u16,
+            ..click
+        };
+        assert!(app.tree_mouse(root));
+        assert!(app.tree_mouse(root));
+        assert!(!app.tree_only);
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Root");
+
+        app.move_by(1);
+        assert_eq!(app.view.source_lines[app.cursor], Some(3));
+        app.enter_tree();
+        assert!(app.tree_mouse(root));
+        assert!(app.tree_mouse(root));
+        assert_eq!(app.view.source_lines[app.cursor], Some(2));
+    }
+
+    #[test]
     fn source_position_agrees_with_heading_picker_and_wrapped_rows() {
         let app = App::new(
             "* Parent\nA long line with enough words to wrap across multiple display rows.\n** Child\n",
@@ -6275,6 +6348,16 @@ mod tests {
         assert_eq!(super::modeline_file_label(&path, compact.len()), compact);
         let older = format!("{}-09-25-architecture.org", year - 1);
         assert!(super::compact_current_year_prefix(&older).is_none());
+    }
+
+    #[test]
+    fn modeline_drops_mtime_before_clipping_filename() {
+        let year = Local::now().year();
+        let path = format!("notes/{year}-09-25-architecture-review.org");
+        let line = strip_ansi(&modeline("12/30", &path, Some("09-26 12:00"), 50));
+        assert_eq!(super::visible_width(&line), 49);
+        assert!(line.starts_with(&format!("12/30  {path}")));
+        assert!(!line.contains("09-26 12:00"));
     }
 
     #[test]
