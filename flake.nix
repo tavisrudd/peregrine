@@ -15,7 +15,7 @@
             version = "0.1.0";
             src = self;
             cargoLock.lockFile = ./Cargo.lock;
-            nativeBuildInputs = [ pkgs.makeWrapper ];
+            nativeBuildInputs = [ pkgs.makeWrapper pkgs.ripgrep ];
             postInstall = ''
               wrapProgram "$out/bin/org-view" --prefix PATH : "${pkgs.lib.makeBinPath [ pkgs.ripgrep ]}"
               ln -s org-view "$out/bin/ov"
