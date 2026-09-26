@@ -945,6 +945,7 @@ impl App {
             KeyCode::Char('?') => self.help = true,
             KeyCode::Char('d') => {
                 let source_line = self.view.source_lines.get(self.cursor).copied().flatten();
+                let screen_offset = self.cursor.saturating_sub(self.top);
                 self.show_drawers = !self.show_drawers;
                 self.outline = outline_items(&self.source, self.show_drawers);
                 self.full_plain_lines.clear();
@@ -957,9 +958,12 @@ impl App {
                         .position(|line| line.is_some_and(|line| line >= source_line))
                     {
                         self.cursor = row;
-                        self.ensure_visible();
                     }
                 }
+                self.top = self
+                    .cursor
+                    .saturating_sub(screen_offset)
+                    .min(self.lines.len().saturating_sub(self.viewport_height()));
             }
             KeyCode::Char('j') | KeyCode::Down => self.move_by(1),
             KeyCode::Char('k') | KeyCode::Up => self.move_by(-1),
@@ -1953,6 +1957,29 @@ mod tests {
         assert!(app.folded.contains(&heading));
         app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
         assert!(!app.view.text.contains(":ID: abc"));
+    }
+
+    #[test]
+    fn drawer_toggle_keeps_selected_source_line_at_screen_row() {
+        let source = format!(
+            "* COMMENT hidden\nHidden body.\n* First\n:PROPERTIES:\n:ID: abc\n:END:\n{}",
+            (0..30)
+                .map(|index| format!("Line {index}.\n"))
+                .collect::<String>()
+        );
+        let mut app = App::new(&source, Path::new("x.org"), 80, 10);
+        app.cursor = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(17))
+            .unwrap();
+        app.top = app.cursor - 3;
+        for _ in 0..2 {
+            app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+            assert_eq!(app.view.source_lines[app.cursor], Some(17));
+            assert_eq!(app.cursor - app.top, 3);
+        }
     }
 
     #[test]
