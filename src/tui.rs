@@ -4,7 +4,7 @@ use super::{
     display_path, document_title, heading_style, render_view, render_view_with_source_highlighting,
     todo_style, visible_source, visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
 };
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Datelike, Local};
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
     event::{
@@ -493,6 +493,21 @@ fn source_line_offsets(source: &str) -> Vec<usize> {
     offsets
 }
 
+fn format_modified_label(modified: DateTime<Local>, now: DateTime<Local>) -> String {
+    let recent = now
+        .date_naive()
+        .signed_duration_since(modified.date_naive())
+        .num_days()
+        <= 2;
+    let format = match (modified.year() == now.year(), recent) {
+        (true, true) => "%m-%d %H:%M",
+        (true, false) => "%m-%d",
+        (false, true) => "%Y-%m-%d %H:%M",
+        (false, false) => "%Y-%m-%d",
+    };
+    modified.format(format).to_string()
+}
+
 fn list_item_indent(line: &str) -> Option<usize> {
     let indent = line
         .bytes()
@@ -718,7 +733,7 @@ impl App {
                 .ok()
                 .map(|modified| {
                     let local: DateTime<Local> = modified.into();
-                    local.format("%Y-%m-%d %H:%M").to_string()
+                    format_modified_label(local, Local::now())
                 }),
             title: document_title(source),
             folded,
@@ -4809,6 +4824,7 @@ mod tests {
         stage_ends, strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget, ScreenPresenter,
         SearchMode,
     };
+    use chrono::{Local, TimeZone};
     use crossterm::event::{
         KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
     };
@@ -6175,6 +6191,37 @@ mod tests {
         assert_eq!(
             super::modeline_file_label("notes/cards/C1222/index.org", 12),
             "C1222/index"
+        );
+    }
+
+    #[test]
+    fn modified_label_omits_current_year_and_old_time() {
+        let at = |year, month, day, hour, minute| {
+            Local
+                .with_ymd_and_hms(year, month, day, hour, minute, 0)
+                .single()
+                .unwrap()
+        };
+        let now = at(2026, 9, 26, 12, 0);
+        assert_eq!(
+            super::format_modified_label(at(2026, 9, 26, 9, 5), now),
+            "09-26 09:05"
+        );
+        assert_eq!(
+            super::format_modified_label(at(2026, 9, 24, 9, 5), now),
+            "09-24 09:05"
+        );
+        assert_eq!(
+            super::format_modified_label(at(2026, 9, 23, 9, 5), now),
+            "09-23"
+        );
+        assert_eq!(
+            super::format_modified_label(at(2025, 9, 23, 9, 5), now),
+            "2025-09-23"
+        );
+        assert_eq!(
+            super::format_modified_label(at(2025, 12, 31, 9, 5), at(2026, 1, 1, 12, 0)),
+            "2025-12-31 09:05"
         );
     }
 
