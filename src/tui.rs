@@ -863,7 +863,7 @@ impl App {
                         .outline
                         .iter()
                         .find(|item| item.offset == offset)
-                        .map(|item| format!("{} · click to jump", item.path));
+                        .map(|item| item.path.clone());
                     (true, changed)
                 } else {
                     (false, changed)
@@ -2718,7 +2718,7 @@ impl App {
             let tree = self.tree_cache.as_ref().unwrap();
             if let Some(search) = &self.tree_search {
                 return format!(
-                    "Tree search {}/{} · Enter accept · Esc/C-g cancel",
+                    "Tree search {}/{}",
                     if search.matches.is_empty() {
                         0
                     } else {
@@ -2728,7 +2728,7 @@ impl App {
                 );
             }
             return format!(
-                "Tree {}/{} · source line {} · / search · z contents subtree · t/Enter contents",
+                "Tree {}/{} · line {}",
                 if tree.range_start == tree.range_end {
                     0
                 } else {
@@ -2739,18 +2739,18 @@ impl App {
             );
         }
         if self.viewport_preview.is_some() {
-            return "Updating the rest of the file · j up, k down, Space page · q exit".to_owned();
+            return "Updating".to_owned();
         }
         if let Some((ready, total)) = self.loading {
             return format!(
-                "Loading {}/{} KiB · Space page · M-t headings · q exit",
+                "Loading {}/{} KiB",
                 ready.div_ceil(1024),
                 total.div_ceil(1024)
             );
         }
         if let Some(search) = &self.search {
             return format!(
-                "{}/{} {} · ↑↓/C-n/p select · Enter accept · Esc/C-g cancel",
+                "{}/{} {}",
                 if search.matches.is_empty() {
                     0
                 } else {
@@ -2765,10 +2765,10 @@ impl App {
             );
         }
         if self.help {
-            return "? close help · q/Ctrl-G exit".to_owned();
+            return "Help".to_owned();
         }
         format!(
-            "{}/{} · t tree · z narrow · w widen · M-t headings · / search · b back · ? help",
+            "{}/{}",
             self.view
                 .source_lines
                 .get(self.cursor)
@@ -2944,7 +2944,7 @@ impl App {
         };
         match mouse.kind {
             MouseEventKind::Moved => {
-                let next = link.map(|target| format!("{target} · click to open"));
+                let next = link;
                 let changed = self.link_status != next;
                 self.link_status = next;
                 return changed;
