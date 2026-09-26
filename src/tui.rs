@@ -4,6 +4,7 @@ use super::{
     display_path, document_title, heading_style, render_view, todo_style, visible_source,
     visible_width, HeadingRow, RenderOutput,
 };
+use chrono::{DateTime, Local};
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
     event::{
@@ -147,7 +148,8 @@ struct App {
     source: String,
     path: PathBuf,
     path_label: String,
-    title: String,
+    modified_label: Option<String>,
+    title: Option<String>,
     folded: HashSet<usize>,
     outline: Vec<OutlineItem>,
     view: RenderOutput,
@@ -217,7 +219,14 @@ impl App {
             source: source.to_owned(),
             path: path.to_owned(),
             path_label: display_path(path),
-            title: document_title(source, path),
+            modified_label: std::fs::metadata(path)
+                .and_then(|metadata| metadata.modified())
+                .ok()
+                .map(|modified| {
+                    let local: DateTime<Local> = modified.into();
+                    local.format("%Y-%m-%d %H:%M").to_string()
+                }),
+            title: document_title(source),
             folded,
             outline,
             view: RenderOutput {
@@ -248,9 +257,15 @@ impl App {
         app
     }
 
+    fn header_rows(&self) -> usize {
+        2 + usize::from(self.title.is_some())
+    }
+
     fn viewport_height(&self) -> usize {
         self.height
-            .saturating_sub(4 + self.search_rows() + usize::from(self.search.is_some()))
+            .saturating_sub(
+                1 + self.header_rows() + self.search_rows() + usize::from(self.search.is_some()),
+            )
             .max(1)
     }
 
@@ -897,7 +912,7 @@ impl App {
         if mouse.kind != MouseEventKind::Moved {
             self.recenter_step = 0;
         }
-        let body_start = 3;
+        let body_start = self.header_rows();
         let viewport = self.viewport_height();
         let body_end = body_start + viewport;
         let y = mouse.row as usize;
@@ -1031,15 +1046,35 @@ impl App {
             return output.flush();
         }
         queue!(output, Clear(ClearType::All), Hide)?;
-        let title = format!("\x1b[1;38;2;197;123;219m{}\x1b[0m", self.title);
-        let path = format!("\x1b[2m{}\x1b[0m", self.path_label);
+        let modified = self
+            .modified_label
+            .as_deref()
+            .filter(|label| label.len() + 1 < cols as usize)
+            .unwrap_or("");
+        let path_width =
+            (cols as usize).saturating_sub(modified.len() + usize::from(!modified.is_empty()));
+        let path = clip_ansi(&format!("\x1b[2m{}\x1b[0m", self.path_label), path_width);
+        let gap = (cols as usize).saturating_sub(visible_width(&path) + modified.len());
+        let path = format!(
+            "{path}{}\x1b[38;2;128;128;128m{modified}\x1b[0m",
+            " ".repeat(gap)
+        );
+        if let Some(title) = &self.title {
+            let title = format!("\x1b[1;38;2;197;123;219m{title}\x1b[0m");
+            queue!(
+                output,
+                MoveTo(0, 0),
+                Print(clip_ansi(&title, cols as usize))
+            )?;
+        }
+        let path_row = u16::from(self.title.is_some());
+        queue!(output, MoveTo(0, path_row), Print(path))?;
         queue!(
             output,
-            MoveTo(0, 0),
-            Print(clip_ansi(&title, cols as usize))
+            MoveTo(0, path_row + 1),
+            Print("─".repeat(cols as usize))
         )?;
-        queue!(output, MoveTo(0, 1), Print(clip_ansi(&path, cols as usize)))?;
-        queue!(output, MoveTo(0, 2), Print("─".repeat(cols as usize)))?;
+        let body_start = self.header_rows();
         let viewport = self.viewport_height();
         let query = self.active_query().to_owned();
         let matches: HashSet<usize> = if query.is_empty() {
@@ -1053,7 +1088,7 @@ impl App {
             for (screen_row, entry) in HELP.iter().take(viewport).enumerate() {
                 queue!(
                     output,
-                    MoveTo(0, (screen_row + 3) as u16),
+                    MoveTo(0, (screen_row + body_start) as u16),
                     Print(clip_ansi(entry, cols as usize))
                 )?;
             }
@@ -1078,7 +1113,11 @@ impl App {
                 } else {
                     line
                 };
-                queue!(output, MoveTo(0, (screen_row + 3) as u16), Print(line))?;
+                queue!(
+                    output,
+                    MoveTo(0, (screen_row + body_start) as u16),
+                    Print(line)
+                )?;
             }
         }
         if let Some(search) = &self.search {
@@ -1101,7 +1140,7 @@ impl App {
             );
             queue!(
                 output,
-                MoveTo(0, (3 + viewport) as u16),
+                MoveTo(0, (body_start + viewport) as u16),
                 Print(clip_ansi(&prompt, cols as usize))
             )?;
             let rows = self.search_rows();
@@ -1144,7 +1183,7 @@ impl App {
                 };
                 queue!(
                     output,
-                    MoveTo(0, (4 + viewport + screen_row) as u16),
+                    MoveTo(0, (body_start + 1 + viewport + screen_row) as u16),
                     Print(colored)
                 )?;
             }
@@ -1726,7 +1765,7 @@ mod tests {
         let mut app = App::new(&source, Path::new("x.org"), 100, 40);
         app.start_outline_search();
         assert_eq!(app.search_rows(), 18);
-        assert_eq!(app.viewport_height(), 17);
+        assert_eq!(app.viewport_height(), 18);
     }
 
     #[test]
@@ -2078,7 +2117,7 @@ mod tests {
         let event = MouseEvent {
             kind: MouseEventKind::Moved,
             column: hit.start as u16,
-            row: (hit.row + 3) as u16,
+            row: (hit.row + app.header_rows()) as u16,
             modifiers: KeyModifiers::NONE,
         };
         assert!(app.mouse(event));
@@ -2099,14 +2138,14 @@ mod tests {
         assert!(app.mouse(MouseEvent {
             kind: MouseEventKind::ScrollDown,
             column: 1,
-            row: 4,
+            row: (app.header_rows() + 1) as u16,
             modifiers: KeyModifiers::NONE,
         }));
         assert_eq!(app.top, 3);
         app.mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 1,
-            row: 4,
+            row: (app.header_rows() + 1) as u16,
             modifiers: KeyModifiers::NONE,
         });
         assert_eq!(app.cursor, 4);
@@ -2114,7 +2153,7 @@ mod tests {
         for ch in "item".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
-        let body_end = 3 + app.viewport_height();
+        let body_end = app.header_rows() + app.viewport_height();
         let first = app
             .search
             .as_ref()

@@ -80,6 +80,8 @@ fn todo_style(keyword: &str) -> &'static str {
     }
 }
 
+const ORG_COMMENT_COLOR: &str = "\x1b[38;2;96;101;111m";
+
 fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
     match keyword {
         Some("TODO") => "⌖",
@@ -1035,7 +1037,24 @@ fn render_view(
                     }
                     headline.push(' ');
                 }
-                headline.push_str(&inline_text(title, *title_start, &inline, color));
+                if keyword.is_none() {
+                    if let Some(rest) = title.strip_prefix("COMMENT ") {
+                        if color {
+                            headline.push_str(ORG_COMMENT_COLOR);
+                        }
+                        headline.push_str("COMMENT");
+                        if color {
+                            headline.push_str("\x1b[0m");
+                            headline.push_str(style);
+                        }
+                        headline.push(' ');
+                        headline.push_str(&inline_text(rest, *title_start + 8, &inline, color));
+                    } else {
+                        headline.push_str(&inline_text(title, *title_start, &inline, color));
+                    }
+                } else {
+                    headline.push_str(&inline_text(title, *title_start, &inline, color));
+                }
                 if *is_folded {
                     headline.push_str(" ⤷");
                 }
@@ -1055,6 +1074,8 @@ fn render_view(
             };
         if lower.starts_with("#+results:") {
             style = PROPERTY_VALUE_COLOR;
+        } else if line.trim_start().starts_with("# ") || line.trim() == "#" {
+            style = ORG_COMMENT_COLOR;
         } else if line.starts_with(": ") {
             style = "\x1b[38;2;255;211;155m";
         }
@@ -1126,7 +1147,7 @@ fn render(source: &str, width: usize, color: bool) -> String {
     render_view(source, width, color, &HashSet::new(), false, false).text
 }
 
-fn document_title(source: &str, path: &Path) -> String {
+fn document_title(source: &str) -> Option<String> {
     let mut in_block = false;
     for line in source.lines() {
         let trimmed = line.trim();
@@ -1137,19 +1158,12 @@ fn document_title(source: &str, path: &Path) -> String {
         } else if !in_block {
             if let Some((keyword, value)) = trimmed.split_once(':') {
                 if keyword.eq_ignore_ascii_case("#+title") && !value.trim().is_empty() {
-                    return value.trim().to_owned();
+                    return Some(value.trim().to_owned());
                 }
             }
         }
     }
-    let (_, headings, inline, _) = visible_source(source, &HashSet::new(), false);
-    if let Some((_, title, _, title_start, _)) = headings.values().next() {
-        return inline_text(title, *title_start, &inline, false);
-    }
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("Org document")
-        .to_owned()
+    None
 }
 
 fn display_path(path: &Path) -> String {
@@ -1175,15 +1189,19 @@ fn display_path(path: &Path) -> String {
 }
 
 fn render_document(source: &str, path: &Path, width: usize, color: bool) -> String {
-    let title = document_title(source, path);
+    let title = document_title(source);
     let filename = display_path(path);
-    if color {
-        format!(
+    match (color, title) {
+        (true, Some(title)) => format!(
             "\x1b[1;38;2;197;123;219m{title}\x1b[0m\n\x1b[2m{filename}\x1b[0m\n\n{}",
             render(source, width, true)
-        )
-    } else {
-        format!("{title}\n{filename}\n\n{}", render(source, width, false))
+        ),
+        (false, Some(title)) => format!("{title}\n{filename}\n\n{}", render(source, width, false)),
+        (true, None) => format!(
+            "\x1b[2m{filename}\x1b[0m\n\n{}",
+            render(source, width, true)
+        ),
+        (false, None) => format!("{filename}\n\n{}", render(source, width, false)),
     }
 }
 
@@ -1317,6 +1335,27 @@ mod tests {
         assert!(!preview.contains("COMMENT meta"));
         assert!(!preview.contains("Secret bookkeeping"));
         assert!(!preview.contains("Hidden title"));
+    }
+
+    #[test]
+    fn comment_heading_and_lines_use_muted_org_color() {
+        let source = "* COMMENT buffer local variables\n# Local Variables:\n# org-babel-python-command: python3\n# End:\n";
+        let preview = render(source, 80, true);
+        assert!(preview.contains("\x1b[38;2;96;101;111mCOMMENT"));
+        assert!(preview.contains("\x1b[38;2;96;101;111m  # Local Variables:"));
+        assert!(preview.contains("\x1b[38;2;96;101;111m  # End:"));
+    }
+
+    #[test]
+    fn document_without_explicit_title_uses_path_only_in_header() {
+        let preview = render_document(
+            "* COMMENT org config\n* Links\n",
+            Path::new("/tmp/dentatle.org"),
+            80,
+            false,
+        );
+        assert!(preview.starts_with("/tmp/dentatle.org\n\n"));
+        assert!(preview.contains("COMMENT org config"));
     }
 
     #[test]
