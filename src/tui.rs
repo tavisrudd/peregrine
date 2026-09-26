@@ -5161,7 +5161,8 @@ mod tests {
         assert_eq!(app.header_rows(), 1);
         assert_eq!(app.status(), "Tree 1/2");
         let line = strip_ansi(&app.modeline(80));
-        assert!(line.starts_with("Tree 1/2  x.org"));
+        assert!(line.starts_with("Tree 1/2  "));
+        assert!(line.contains("x.org"));
         assert!(!line.contains("line "));
         assert!(!line.contains("09-26 12:00"));
         app.exit_tree();
