@@ -22,25 +22,29 @@ use std::{
     io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
     process::Command,
+    sync::mpsc,
+    thread,
+    time::Duration,
 };
 use unicode_width::UnicodeWidthChar;
 
 const HELP: &[&str] = &[
     "j / k, arrows       scroll one line",
-    "PageUp / PageDown   scroll a page",
+    "Space / PageDown    scroll a page",
+    "PageUp              scroll back a page",
     "Ctrl-L              center / top / bottom current line",
     "g / G               start / end",
     "Tab / Shift-Tab     next / previous heading",
     "] / [               next / previous heading",
     "u                   parent heading",
-    "Enter / Space       fold or expand current entry",
+    "Enter               fold or expand current entry",
     "Left / Right        fold / expand current entry",
     "M-t                 search headings; press again to clear and restore origin",
     "/, Ctrl-S, Ctrl-R  incremental search with matching lines below",
     "Search: arrows, C-n/p, C-s/r select; Enter accepts",
     "Search: M-b/f move by word; M-d deletes the next word",
     "Mouse: wheel scrolls; click selects; hover/click opens links",
-    "d                   show / hide Org drawers",
+    "d                   show / hide drawers and COMMENT entries",
     "Search: Esc/C-g cancels and restores the old cursor",
     "?                   toggle help",
     "q, Esc, Ctrl-G, M-/ exit",
@@ -167,10 +171,11 @@ struct App {
     width: usize,
     height: usize,
     recenter_step: u8,
+    loading: Option<(usize, usize)>,
 }
 
-fn outline_items(source: &str) -> Vec<OutlineItem> {
-    let (excluded, headings, _, _) = visible_source(source, &HashSet::new(), false);
+fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
+    let (excluded, headings, _, _) = visible_source(source, &HashSet::new(), show_drawers);
     let mut result = Vec::new();
     let mut parents: Vec<(usize, String)> = Vec::new();
     for (offset, (level, title, keyword, _, _)) in headings {
@@ -214,7 +219,7 @@ fn outline_items(source: &str) -> Vec<OutlineItem> {
 impl App {
     fn new(source: &str, path: &Path, width: usize, height: usize) -> Self {
         let folded = HashSet::new();
-        let outline = outline_items(source);
+        let outline = outline_items(source, false);
         let mut app = Self {
             source: source.to_owned(),
             path: path.to_owned(),
@@ -252,6 +257,7 @@ impl App {
             width,
             height,
             recenter_step: 0,
+            loading: None,
         };
         app.reflow(width, height);
         app
@@ -259,6 +265,76 @@ impl App {
 
     fn header_rows(&self) -> usize {
         2 + usize::from(self.title.is_some())
+    }
+
+    fn adopt_stage(&mut self, mut next: App) {
+        let source_line = |row: usize| self.view.source_lines.get(row).copied().flatten();
+        let cursor_line = source_line(self.cursor);
+        let origin_line = self
+            .search
+            .as_ref()
+            .and_then(|search| source_line(search.origin));
+        let origin_top_line = self
+            .search
+            .as_ref()
+            .and_then(|search| source_line(search.origin_top));
+        let selected_heading = self.search.as_ref().and_then(|search| {
+            (search.mode == SearchMode::Headings)
+                .then(|| search.matches.get(search.selected))
+                .flatten()
+                .and_then(|index| self.outline.get(*index))
+                .map(|item| item.offset)
+        });
+        let screen_offset = self.cursor.saturating_sub(self.top);
+        next.folded = self.folded.clone();
+        next.show_drawers = self.show_drawers;
+        next.help = self.help;
+        next.link_status = self.link_status.clone();
+        next.recenter_step = self.recenter_step;
+        if next.show_drawers
+            || !next.folded.is_empty()
+            || next.width != self.width
+            || next.height != self.height
+        {
+            next.outline = outline_items(&next.source, next.show_drawers);
+            next.full_plain_lines.clear();
+            next.reflow(self.width, self.height);
+        }
+        let row_for_line = |line: Option<usize>, fallback: usize| {
+            line.and_then(|line| {
+                next.view
+                    .source_lines
+                    .iter()
+                    .position(|candidate| candidate.is_some_and(|candidate| candidate >= line))
+            })
+            .unwrap_or(fallback.min(next.lines.len().saturating_sub(1)))
+        };
+        next.cursor = row_for_line(cursor_line, self.cursor);
+        next.top = next.cursor.saturating_sub(screen_offset);
+        if let Some(mut search) = self.search.clone() {
+            search.origin = row_for_line(origin_line, search.origin);
+            search.origin_top = row_for_line(origin_top_line, search.origin_top);
+            search.matches = next.search_candidates(search.mode, &search.query);
+            search.selected = if search.mode == SearchMode::Headings {
+                selected_heading
+                    .and_then(|offset| {
+                        search
+                            .matches
+                            .iter()
+                            .position(|index| next.outline[*index].offset == offset)
+                    })
+                    .unwrap_or(search.selected.min(search.matches.len().saturating_sub(1)))
+            } else {
+                search
+                    .matches
+                    .iter()
+                    .position(|row| *row >= next.cursor)
+                    .unwrap_or(0)
+            };
+            next.search = Some(search);
+        }
+        next.ensure_visible();
+        *self = next;
     }
 
     fn viewport_height(&self) -> usize {
@@ -762,8 +838,10 @@ impl App {
     fn cancel_search(&mut self) {
         if let Some(search) = self.search.take() {
             if let Some(folded) = search.origin_folded {
-                self.folded = folded;
-                self.reflow(self.width, self.height);
+                if self.folded != folded {
+                    self.folded = folded;
+                    self.reflow(self.width, self.height);
+                }
             }
             self.cursor = search.origin;
             self.top = search.origin_top;
@@ -780,6 +858,13 @@ impl App {
     fn status(&self) -> String {
         if let Some(link_status) = &self.link_status {
             return link_status.clone();
+        }
+        if let Some((ready, total)) = self.loading {
+            return format!(
+                "Loading {}/{} KiB · Space page · M-t headings · q exit",
+                ready.div_ceil(1024),
+                total.div_ceil(1024)
+            );
         }
         if let Some(search) = &self.search {
             return format!(
@@ -861,6 +946,7 @@ impl App {
             KeyCode::Char('d') => {
                 let source_line = self.view.source_lines.get(self.cursor).copied().flatten();
                 self.show_drawers = !self.show_drawers;
+                self.outline = outline_items(&self.source, self.show_drawers);
                 self.full_plain_lines.clear();
                 self.reflow(self.width, self.height);
                 if let Some(source_line) = source_line {
@@ -877,7 +963,7 @@ impl App {
             }
             KeyCode::Char('j') | KeyCode::Down => self.move_by(1),
             KeyCode::Char('k') | KeyCode::Up => self.move_by(-1),
-            KeyCode::PageDown => self.move_by(self.viewport_height() as isize),
+            KeyCode::PageDown | KeyCode::Char(' ') => self.move_by(self.viewport_height() as isize),
             KeyCode::PageUp => self.move_by(-(self.viewport_height() as isize)),
             KeyCode::Char('g') | KeyCode::Home => {
                 self.cursor = 0;
@@ -890,7 +976,7 @@ impl App {
             KeyCode::Tab | KeyCode::Char(']') => self.next_heading(),
             KeyCode::BackTab | KeyCode::Char('[') => self.previous_heading(),
             KeyCode::Char('u') => self.parent_heading(),
-            KeyCode::Enter | KeyCode::Char(' ') => self.set_fold(None),
+            KeyCode::Enter => self.set_fold(None),
             KeyCode::Left => self.set_fold(Some(true)),
             KeyCode::Right => self.set_fold(Some(false)),
             KeyCode::Char('t') if key.modifiers.contains(KeyModifiers::ALT) => {
@@ -1631,6 +1717,27 @@ impl Drop for TerminalGuard {
     }
 }
 
+fn stage_ends(source: &str) -> Vec<usize> {
+    if source.len() <= 64 * 1024 {
+        return vec![source.len()];
+    }
+    let bytes = source.as_bytes();
+    let mut ends = Vec::new();
+    let mut target = 32 * 1024;
+    while target < bytes.len() {
+        let end = bytes[..target]
+            .iter()
+            .rposition(|byte| *byte == b'\n')
+            .map_or(bytes.len(), |index| index + 1);
+        if end > ends.last().copied().unwrap_or(0) && end < bytes.len() {
+            ends.push(end);
+        }
+        target = target.saturating_mul(4);
+    }
+    ends.push(bytes.len());
+    ends
+}
+
 pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
@@ -1649,11 +1756,61 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
         Print("\x1b[?1003h"),
         Hide
     )?;
-    let mut app = App::new(source, path, width as usize, height as usize);
+    let stages = stage_ends(source);
+    let first = stages[0];
+    let mut app = App::new(&source[..first], path, width as usize, height as usize);
+    let mut stage_rx = if stages.len() > 1 {
+        app.loading = Some((first, source.len()));
+        let (tx, rx) = mpsc::channel();
+        let owned_source = source.to_owned();
+        let owned_path = path.to_owned();
+        thread::spawn(move || {
+            for end in stages.into_iter().skip(1) {
+                let mut prepared = App::new(
+                    &owned_source[..end],
+                    &owned_path,
+                    width as usize,
+                    height as usize,
+                );
+                prepared.loading = (end < owned_source.len()).then_some((end, owned_source.len()));
+                if tx.send(prepared).is_err() {
+                    break;
+                }
+            }
+        });
+        Some(rx)
+    } else {
+        None
+    };
     let mut redraw = true;
     loop {
         if redraw {
             app.draw(&mut output)?;
+        }
+        if let Some(rx) = &stage_rx {
+            match rx.try_recv() {
+                Ok(next) => {
+                    let done = next.loading.is_none();
+                    app.adopt_stage(next);
+                    if done {
+                        stage_rx = None;
+                    }
+                    redraw = true;
+                    continue;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    stage_rx = None;
+                    app.loading = None;
+                    app.link_status = Some("Could not finish loading this file".to_owned());
+                    redraw = true;
+                    continue;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if stage_rx.is_some() && !event::poll(Duration::from_millis(40))? {
+            redraw = false;
+            continue;
         }
         match event::read()? {
             Event::Key(key) if app.key(key) => return Ok(()),
@@ -1672,7 +1829,7 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
 mod tests {
     use super::{
         clip_outline_path, colored_outline_path, elisp_string, highlight_matches, match_ranges,
-        modeline, paint_hl_line, strip_ansi, App, HeadingMatcher, SearchMode,
+        modeline, paint_hl_line, stage_ends, strip_ansi, App, HeadingMatcher, SearchMode,
     };
     use crossterm::event::{
         KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -1687,6 +1844,47 @@ mod tests {
             80,
             24,
         )
+    }
+
+    #[test]
+    fn large_file_stages_end_on_complete_lines() {
+        let source = "* Root\nλ body.\n".repeat(12_000);
+        let ends = stage_ends(&source);
+        assert!(ends.len() >= 3);
+        assert_eq!(ends.last(), Some(&source.len()));
+        for end in ends.iter().take(ends.len() - 1) {
+            assert!(source.is_char_boundary(*end));
+            assert_eq!(source.as_bytes()[end - 1], b'\n');
+        }
+    }
+
+    #[test]
+    fn staged_view_keeps_heading_search_and_cancel_location() {
+        let prefix = "* Root\nLine one.\nLine two.\n";
+        let mut app = App::new(prefix, Path::new("x.org"), 80, 20);
+        let original = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(3))
+            .unwrap();
+        app.cursor = original;
+        app.top = original.saturating_sub(1);
+        app.start_outline_search();
+        let rendered = app.view.text.as_ptr();
+        app.cancel_search();
+        assert_eq!(app.view.text.as_ptr(), rendered);
+        app.start_outline_search();
+        let next = App::new(
+            &format!("{prefix}* Later\nMore.\n"),
+            Path::new("x.org"),
+            80,
+            20,
+        );
+        app.adopt_stage(next);
+        assert_eq!(app.search.as_ref().unwrap().mode, SearchMode::Headings);
+        app.cancel_search();
+        assert_eq!(app.view.source_lines[app.cursor], Some(3));
     }
 
     #[test]
@@ -1766,6 +1964,20 @@ mod tests {
         app.start_outline_search();
         assert_eq!(app.search_rows(), 18);
         assert_eq!(app.viewport_height(), 18);
+    }
+
+    #[test]
+    fn space_pages_down_without_folding() {
+        let source = format!(
+            "* Root\n{}",
+            (0..40).map(|n| format!("Line {n}.\n")).collect::<String>()
+        );
+        let mut app = App::new(&source, Path::new("x.org"), 80, 12);
+        let page = app.viewport_height();
+        app.key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
+        assert_eq!(app.cursor, page);
+        assert!(app.folded.is_empty());
+        assert!(app.view.text.contains("Line 0."));
     }
 
     #[test]

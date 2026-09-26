@@ -112,9 +112,10 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
         if let Some(headline) = Headline::cast(node.clone()) {
             let start: usize = headline.syntax().text_range().start().into();
             let end: usize = headline.syntax().text_range().end().into();
-            if headline.level() == 1
-                && matches!(headline.title_raw().trim(), "meta" | "COMMENT meta")
-            {
+            let title_raw = headline.title_raw();
+            let title_raw = title_raw.trim();
+            let is_comment = title_raw == "COMMENT" || title_raw.starts_with("COMMENT ");
+            if (headline.level() == 1 && title_raw == "meta") || (is_comment && !show_drawers) {
                 excluded.push((start, end));
             } else {
                 let title = headline.title_raw().trim().to_owned();
@@ -1340,10 +1341,23 @@ mod tests {
     #[test]
     fn comment_heading_and_lines_use_muted_org_color() {
         let source = "* COMMENT buffer local variables\n# Local Variables:\n# org-babel-python-command: python3\n# End:\n";
-        let preview = render(source, 80, true);
+        let preview = render_view(source, 80, true, &HashSet::new(), false, true).text;
         assert!(preview.contains("\x1b[38;2;96;101;111mCOMMENT"));
         assert!(preview.contains("\x1b[38;2;96;101;111m  # Local Variables:"));
         assert!(preview.contains("\x1b[38;2;96;101;111m  # End:"));
+    }
+
+    #[test]
+    fn comment_subtree_is_hidden_until_drawers_are_shown() {
+        let source =
+            "* COMMENT private note\nSecret.\n** Child\nAlso secret.\n* Visible\nPublic.\n";
+        let hidden = render(source, 80, false);
+        assert!(!hidden.contains("private note"));
+        assert!(!hidden.contains("Also secret"));
+        assert!(hidden.contains("Visible"));
+        let shown = render_view(source, 80, false, &HashSet::new(), false, true).text;
+        assert!(shown.contains("COMMENT private note"));
+        assert!(shown.contains("Also secret"));
     }
 
     #[test]
@@ -1355,7 +1369,8 @@ mod tests {
             false,
         );
         assert!(preview.starts_with("/tmp/dentatle.org\n\n"));
-        assert!(preview.contains("COMMENT org config"));
+        assert!(!preview.contains("COMMENT org config"));
+        assert!(preview.contains("Links"));
     }
 
     #[test]
@@ -1576,13 +1591,14 @@ mod tests {
     }
 
     #[test]
-    fn drawers_can_be_shown_without_revealing_comment_meta() {
+    fn drawers_reveal_comment_meta() {
         let source = "* COMMENT meta\n:PROPERTIES:\n:SECRET: hidden\n:END:\n* Card\n:PROPERTIES:\n:ID: visible-on-demand\n:END:\nBody\n";
         let normal = render_view(source, 80, false, &HashSet::new(), true, false).text;
         let shown = render_view(source, 80, false, &HashSet::new(), true, true).text;
         assert!(!normal.contains("visible-on-demand"));
         assert!(shown.contains("visible-on-demand"));
-        assert!(!shown.contains("hidden"));
+        assert!(!normal.contains("hidden"));
+        assert!(shown.contains("hidden"));
     }
 
     #[test]
