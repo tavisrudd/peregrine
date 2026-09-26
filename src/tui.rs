@@ -25,8 +25,10 @@ const HELP: &[&str] = &[
     "Enter / Space       fold or expand current entry",
     "Left / Right        fold / expand current entry",
     "zM / zR             fold top-level entries / expand all",
-    "/, Ctrl-S, Ctrl-R  incremental search",
-    "n / N               next / previous search match",
+    "/, Ctrl-S, Ctrl-R  Swiper-style search with matching lines below",
+    "Search: arrows, C-n/p, C-s/r select; Enter accepts",
+    "Search: Esc/C-g cancels and restores the old cursor",
+    "n / N               next / previous accepted search match",
     "?                   toggle help",
     "q, Esc, Ctrl-G      exit",
 ];
@@ -34,8 +36,11 @@ const HELP: &[&str] = &[
 #[derive(Clone)]
 struct Search {
     query: String,
+    input_cursor: usize,
     origin: usize,
     direction: i8,
+    matches: Vec<usize>,
+    selected: usize,
 }
 
 struct App {
@@ -92,7 +97,17 @@ impl App {
     }
 
     fn viewport_height(&self) -> usize {
-        self.height.saturating_sub(4).max(1)
+        self.height
+            .saturating_sub(4 + self.search_rows() + usize::from(self.search.is_some()))
+            .max(1)
+    }
+
+    fn search_rows(&self) -> usize {
+        if self.search.is_some() {
+            self.height.saturating_sub(8).min(8)
+        } else {
+            0
+        }
     }
 
     fn reflow(&mut self, width: usize, height: usize) {
@@ -107,6 +122,19 @@ impl App {
         self.lines = self.view.text.lines().map(str::to_owned).collect();
         self.plain_lines = self.lines.iter().map(|line| strip_ansi(line)).collect();
         self.cursor = self.cursor.min(self.lines.len().saturating_sub(1));
+        if let Some(query) = self.search.as_ref().map(|search| search.query.clone()) {
+            let matches = self.search_candidates(&query);
+            let selected = matches
+                .iter()
+                .position(|row| *row >= self.cursor)
+                .unwrap_or(0);
+            if let Some(row) = matches.get(selected) {
+                self.cursor = *row;
+            }
+            let search = self.search.as_mut().unwrap();
+            search.matches = matches;
+            search.selected = selected;
+        }
         self.ensure_visible();
     }
 
@@ -223,12 +251,19 @@ impl App {
         if query.is_empty() {
             return Vec::new();
         }
-        let needle = query.to_lowercase();
         self.plain_lines
             .iter()
             .enumerate()
-            .filter_map(|(row, line)| line.to_lowercase().contains(&needle).then_some(row))
+            .filter_map(|(row, line)| match_ranges(line, query).map(|_| row))
             .collect()
+    }
+
+    fn search_candidates(&self, query: &str) -> Vec<usize> {
+        if query.is_empty() {
+            (0..self.lines.len()).collect()
+        } else {
+            self.matches(query)
+        }
     }
 
     fn jump_match(&mut self, query: &str, start: usize, direction: i8, include_start: bool) {
@@ -255,70 +290,184 @@ impl App {
     }
 
     fn start_search(&mut self, direction: i8) {
+        let origin = self.cursor;
         self.search = Some(Search {
             query: String::new(),
-            origin: self.cursor,
+            input_cursor: 0,
+            origin,
             direction,
+            matches: self.search_candidates(""),
+            selected: origin.min(self.lines.len().saturating_sub(1)),
         });
+        self.ensure_visible();
     }
 
     fn edit_search(&mut self, key: KeyEvent) {
+        let mut changed = false;
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             match key.code {
                 KeyCode::Char('s') => {
-                    if let Some(search) = &self.search {
-                        self.jump_match(&search.query.clone(), self.cursor, 1, false);
-                    }
+                    self.search.as_mut().unwrap().direction = 1;
+                    self.move_search_match(1);
                 }
                 KeyCode::Char('r') => {
-                    if let Some(search) = &self.search {
-                        self.jump_match(&search.query.clone(), self.cursor, -1, false);
+                    self.search.as_mut().unwrap().direction = -1;
+                    self.move_search_match(-1);
+                }
+                KeyCode::Char('n') => self.move_search_match(1),
+                KeyCode::Char('p') => self.move_search_match(-1),
+                KeyCode::Char('a') => self.search.as_mut().unwrap().input_cursor = 0,
+                KeyCode::Char('e') => {
+                    let search = self.search.as_mut().unwrap();
+                    search.input_cursor = search.query.chars().count();
+                }
+                KeyCode::Char('b') => {
+                    let search = self.search.as_mut().unwrap();
+                    search.input_cursor = search.input_cursor.saturating_sub(1);
+                }
+                KeyCode::Char('f') => {
+                    let search = self.search.as_mut().unwrap();
+                    search.input_cursor =
+                        (search.input_cursor + 1).min(search.query.chars().count());
+                }
+                KeyCode::Char('k') => {
+                    let search = self.search.as_mut().unwrap();
+                    search
+                        .query
+                        .truncate(char_to_byte(&search.query, search.input_cursor));
+                    changed = true;
+                }
+                KeyCode::Char('u') => {
+                    let search = self.search.as_mut().unwrap();
+                    search.query.clear();
+                    search.input_cursor = 0;
+                    changed = true;
+                }
+                KeyCode::Char('w') => {
+                    let search = self.search.as_mut().unwrap();
+                    let prefix: Vec<char> =
+                        search.query.chars().take(search.input_cursor).collect();
+                    let mut start = prefix.len();
+                    while start > 0 && prefix[start - 1].is_whitespace() {
+                        start -= 1;
                     }
+                    while start > 0 && !prefix[start - 1].is_whitespace() {
+                        start -= 1;
+                    }
+                    let from = char_to_byte(&search.query, start);
+                    let to = char_to_byte(&search.query, search.input_cursor);
+                    search.query.replace_range(from..to, "");
+                    search.input_cursor = start;
+                    changed = true;
                 }
                 _ => {}
             }
-            return;
-        }
-        match key.code {
-            KeyCode::Esc => {
-                if let Some(search) = self.search.take() {
-                    self.cursor = search.origin;
-                    self.ensure_visible();
+        } else {
+            match key.code {
+                KeyCode::Esc => {
+                    self.cancel_search();
                 }
-            }
-            KeyCode::Enter => {
-                if let Some(search) = self.search.take() {
-                    if !search.query.is_empty() {
-                        self.last_query = search.query;
+                KeyCode::Enter => {
+                    if let Some(search) = self.search.take() {
+                        if !search.query.is_empty() {
+                            self.last_query = search.query;
+                        }
+                        self.ensure_visible();
                     }
                 }
-            }
-            KeyCode::Backspace => {
-                if let Some(search) = &mut self.search {
-                    search.query.pop();
+                KeyCode::Down | KeyCode::Tab => self.move_search_match(1),
+                KeyCode::Up | KeyCode::BackTab => self.move_search_match(-1),
+                KeyCode::PageDown => self.move_search_match(self.search_rows() as isize),
+                KeyCode::PageUp => self.move_search_match(-(self.search_rows() as isize)),
+                KeyCode::Left | KeyCode::Home => {
+                    let search = self.search.as_mut().unwrap();
+                    search.input_cursor = if key.code == KeyCode::Home {
+                        0
+                    } else {
+                        search.input_cursor.saturating_sub(1)
+                    };
                 }
-                self.refresh_search();
-            }
-            KeyCode::Char(ch) => {
-                if let Some(search) = &mut self.search {
-                    search.query.push(ch);
+                KeyCode::Right | KeyCode::End => {
+                    let search = self.search.as_mut().unwrap();
+                    search.input_cursor = if key.code == KeyCode::End {
+                        search.query.chars().count()
+                    } else {
+                        (search.input_cursor + 1).min(search.query.chars().count())
+                    };
                 }
-                self.refresh_search();
+                KeyCode::Backspace | KeyCode::Delete => {
+                    let search = self.search.as_mut().unwrap();
+                    let start = if key.code == KeyCode::Backspace {
+                        search.input_cursor.saturating_sub(1)
+                    } else {
+                        search.input_cursor
+                    };
+                    let end = if key.code == KeyCode::Backspace {
+                        search.input_cursor
+                    } else {
+                        (search.input_cursor + 1).min(search.query.chars().count())
+                    };
+                    if start < end {
+                        let from = char_to_byte(&search.query, start);
+                        let to = char_to_byte(&search.query, end);
+                        search.query.replace_range(from..to, "");
+                        search.input_cursor = start;
+                        changed = true;
+                    }
+                }
+                KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::ALT) => {
+                    let search = self.search.as_mut().unwrap();
+                    let at = char_to_byte(&search.query, search.input_cursor);
+                    search.query.insert(at, ch);
+                    search.input_cursor += 1;
+                    changed = true;
+                }
+                _ => {}
             }
-            _ => {}
+        }
+        if changed {
+            self.refresh_search();
         }
     }
 
     fn refresh_search(&mut self) {
-        if let Some(search) = &self.search {
-            let (query, origin, direction) =
-                (search.query.clone(), search.origin, search.direction);
-            if query.is_empty() {
-                self.cursor = origin;
-                self.ensure_visible();
-            } else {
-                self.jump_match(&query, origin, direction, true);
-            }
+        let Some(search) = &self.search else { return };
+        let (query, origin, direction) = (search.query.clone(), search.origin, search.direction);
+        let matches = self.search_candidates(&query);
+        let selected = if direction >= 0 {
+            matches.iter().position(|row| *row >= origin).unwrap_or(0)
+        } else {
+            matches
+                .iter()
+                .rposition(|row| *row <= origin)
+                .unwrap_or(matches.len().saturating_sub(1))
+        };
+        let search = self.search.as_mut().unwrap();
+        search.matches = matches;
+        search.selected = selected;
+        if let Some(row) = search.matches.get(selected) {
+            self.cursor = *row;
+            self.ensure_visible();
+        }
+    }
+
+    fn move_search_match(&mut self, amount: isize) {
+        let Some(search) = &mut self.search else {
+            return;
+        };
+        if search.matches.is_empty() {
+            return;
+        }
+        search.selected =
+            (search.selected as isize + amount).rem_euclid(search.matches.len() as isize) as usize;
+        self.cursor = search.matches[search.selected];
+        self.ensure_visible();
+    }
+
+    fn cancel_search(&mut self) {
+        if let Some(search) = self.search.take() {
+            self.cursor = search.origin;
+            self.ensure_visible();
         }
     }
 
@@ -330,20 +479,14 @@ impl App {
 
     fn status(&self) -> String {
         if let Some(search) = &self.search {
-            let matches = self.matches(&search.query);
             return format!(
-                "I-search {}: {}  {}/{}",
-                if search.direction >= 0 {
-                    "forward"
+                "{}/{}  · ↑↓/C-n/p select · C-s/r next/previous · Enter accept · Esc/C-g cancel",
+                if search.matches.is_empty() {
+                    0
                 } else {
-                    "backward"
+                    search.selected + 1
                 },
-                search.query,
-                matches
-                    .iter()
-                    .position(|row| *row == self.cursor)
-                    .map_or(0, |n| n + 1),
-                matches.len()
+                search.matches.len()
             );
         }
         if self.help {
@@ -363,6 +506,10 @@ impl App {
             return false;
         }
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('g') {
+            if self.search.is_some() {
+                self.cancel_search();
+                return false;
+            }
             return true;
         }
         if self.search.is_some() {
@@ -448,7 +595,13 @@ impl App {
         queue!(output, MoveTo(0, 2), Print("─".repeat(cols as usize)))?;
         let viewport = self.viewport_height();
         let query = self.active_query().to_owned();
-        let matches: HashSet<usize> = self.matches(&query).into_iter().collect();
+        let matches: HashSet<usize> = if query.is_empty() {
+            HashSet::new()
+        } else if let Some(search) = &self.search {
+            search.matches.iter().copied().collect()
+        } else {
+            self.matches(&query).into_iter().collect()
+        };
         if self.help {
             for (screen_row, entry) in HELP.iter().take(viewport).enumerate() {
                 queue!(
@@ -471,7 +624,11 @@ impl App {
                     "  "
                 };
                 let content = if matches.contains(&row) {
-                    highlight_matches(&self.lines[row], &query)
+                    highlight_matches(
+                        &self.lines[row],
+                        &query,
+                        self.search.is_some() && row == self.cursor,
+                    )
                 } else {
                     self.lines[row].clone()
                 };
@@ -480,6 +637,44 @@ impl App {
                     MoveTo(0, (screen_row + 3) as u16),
                     Print(marker),
                     Print(clip_ansi(&content, cols.saturating_sub(2) as usize))
+                )?;
+            }
+        }
+        if let Some(search) = &self.search {
+            let prompt = format!(
+                "\x1b[1;38;2;81;175;239mSwiper {}:\x1b[0m {}",
+                if search.direction >= 0 { "→" } else { "←" },
+                search_prompt(&search.query, search.input_cursor)
+            );
+            queue!(
+                output,
+                MoveTo(0, (3 + viewport) as u16),
+                Print(clip_ansi(&prompt, cols as usize))
+            )?;
+            let rows = self.search_rows();
+            let first = search
+                .selected
+                .saturating_sub(rows / 2)
+                .min(search.matches.len().saturating_sub(rows));
+            let number_width = self.lines.len().max(1).to_string().len();
+            for (screen_row, index) in (first..search.matches.len()).take(rows).enumerate() {
+                let row = search.matches[index];
+                let current = index == search.selected;
+                let label = format!("{:>number_width$} ", row + 1);
+                let base = if current {
+                    "\x1b[48;2;42;46;56m\x1b[38;2;255;255;255m"
+                } else {
+                    "\x1b[38;2;255;255;255m"
+                };
+                let line = format!("{base}{}\x1b[0m", self.plain_lines[row]);
+                let colored = format!(
+                    "{base}{label}{}",
+                    highlight_matches(&line, &search.query, current)
+                );
+                queue!(
+                    output,
+                    MoveTo(0, (4 + viewport + screen_row) as u16),
+                    Print(clip_ansi(&colored, cols as usize))
                 )?;
             }
         }
@@ -511,6 +706,52 @@ fn strip_ansi(text: &str) -> String {
     out
 }
 
+fn char_to_byte(text: &str, index: usize) -> usize {
+    text.char_indices()
+        .nth(index)
+        .map_or(text.len(), |(byte, _)| byte)
+}
+
+fn search_prompt(query: &str, cursor: usize) -> String {
+    let start = char_to_byte(query, cursor);
+    let end = char_to_byte(query, cursor + 1);
+    let current = if start == end {
+        " "
+    } else {
+        &query[start..end]
+    };
+    format!(
+        "{}\x1b[48;2;220;50;47m{}\x1b[0m{}",
+        &query[..start],
+        current,
+        &query[end..]
+    )
+}
+
+fn match_ranges(line: &str, query: &str) -> Option<Vec<(usize, usize)>> {
+    let mut folded = Vec::new();
+    let mut source_positions = Vec::new();
+    for (index, ch) in line.chars().enumerate() {
+        for lower in ch.to_lowercase() {
+            folded.push(lower);
+            source_positions.push(index);
+        }
+    }
+    let mut ranges = Vec::new();
+    let mut offset = 0;
+    for token in query.split_whitespace() {
+        let needle: Vec<char> = token.chars().flat_map(char::to_lowercase).collect();
+        let found = folded[offset..]
+            .windows(needle.len())
+            .position(|window| window == needle)?;
+        let start = offset + found;
+        let end = start + needle.len();
+        ranges.push((source_positions[start], source_positions[end - 1] + 1));
+        offset = end;
+    }
+    Some(ranges)
+}
+
 fn clip_ansi(text: &str, max_width: usize) -> String {
     let mut out = String::new();
     let mut used = 0;
@@ -538,48 +779,82 @@ fn clip_ansi(text: &str, max_width: usize) -> String {
     out
 }
 
-fn highlight_matches(text: &str, query: &str) -> String {
+fn highlight_matches(text: &str, query: &str, selected: bool) -> String {
     if query.is_empty() {
         return text.to_owned();
     }
     let plain = strip_ansi(text);
-    let lower = plain.to_lowercase();
-    let needle = query.to_lowercase();
-    let mut ranges = Vec::new();
-    for (start, _) in lower.match_indices(&needle) {
-        let from = lower[..start].chars().count();
-        ranges.push((from, from + needle.chars().count()));
-    }
-    if ranges.is_empty() {
+    let Some(mut ranges) = match_ranges(&plain, query) else {
         return text.to_owned();
+    };
+    let mut folded = Vec::new();
+    let mut positions = Vec::new();
+    for (index, ch) in plain.chars().enumerate() {
+        for lower in ch.to_lowercase() {
+            folded.push(lower);
+            positions.push(index);
+        }
     }
+    for token in query.split_whitespace() {
+        let needle: Vec<char> = token.chars().flat_map(char::to_lowercase).collect();
+        for (index, window) in folded.windows(needle.len()).enumerate() {
+            if window == needle {
+                ranges.push((positions[index], positions[index + needle.len() - 1] + 1));
+            }
+        }
+    }
+    ranges.sort_unstable();
+    let mut merged: Vec<(usize, usize)> = Vec::new();
+    for (start, end) in ranges {
+        if let Some(last) = merged.last_mut() {
+            if start <= last.1 {
+                last.1 = last.1.max(end);
+                continue;
+            }
+        }
+        merged.push((start, end));
+    }
+    let ranges = merged;
+    let overlay = if selected {
+        "\x1b[48;2;139;0;0m\x1b[38;2;255;255;255m"
+    } else {
+        "\x1b[48;2;0;0;139m\x1b[38;2;255;255;255m"
+    };
     let mut out = String::new();
     let mut chars = text.chars().peekable();
     let mut position = 0;
     let mut active = false;
+    let mut style = String::new();
     while let Some(ch) = chars.next() {
         if ch == '\x1b' && chars.peek() == Some(&'[') {
-            out.push(ch);
-            out.push(chars.next().unwrap());
+            let mut sequence = String::from("\x1b[");
+            chars.next();
             for code in chars.by_ref() {
-                out.push(code);
+                sequence.push(code);
                 if code == 'm' {
                     break;
                 }
             }
+            out.push_str(&sequence);
+            if sequence == "\x1b[0m" {
+                style.clear();
+            } else {
+                style.push_str(&sequence);
+            }
             if active {
-                out.push_str("\x1b[7m");
+                out.push_str(overlay);
             }
             continue;
         }
         if ranges.iter().any(|(from, _)| *from == position) {
-            out.push_str("\x1b[7m");
+            out.push_str(overlay);
             active = true;
         }
         out.push(ch);
         position += 1;
         if ranges.iter().any(|(_, end)| *end == position) {
-            out.push_str("\x1b[27m");
+            out.push_str("\x1b[0m");
+            out.push_str(&style);
             active = false;
         }
     }
@@ -620,7 +895,7 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{highlight_matches, App};
+    use super::{highlight_matches, match_ranges, App};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use std::path::Path;
 
@@ -670,10 +945,62 @@ mod tests {
     }
 
     #[test]
+    fn swiper_candidates_preview_and_accept_the_selected_line() {
+        let mut app = app();
+        app.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        for ch in "banana".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(app.search.as_ref().unwrap().matches.len(), 2);
+        let first = app.cursor;
+        app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        assert!(app.cursor > first);
+        let second = app.cursor;
+        app.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        assert_eq!(app.cursor, first);
+        assert_eq!(app.search.as_ref().unwrap().direction, -1);
+        app.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert_eq!(app.cursor, second);
+        assert_eq!(app.search.as_ref().unwrap().direction, 1);
+        app.key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(app.search.is_none());
+        assert_eq!(app.cursor, second);
+        assert_eq!(app.last_query, "banana");
+    }
+
+    #[test]
+    fn swiper_control_g_cancels_before_it_exits_explorer() {
+        let mut app = app();
+        let origin = app.cursor;
+        app.start_search(1);
+        app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+        assert_ne!(app.cursor, origin);
+        assert!(!app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)));
+        assert!(app.search.is_none());
+        assert_eq!(app.cursor, origin);
+        assert!(app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)));
+    }
+
+    #[test]
+    fn swiper_matches_ordered_words_and_unicode_case() {
+        assert_eq!(
+            match_ranges("One banana again", "ban aga").unwrap().len(),
+            2
+        );
+        assert!(match_ranges("One banana again", "aga ban").is_none());
+        assert_eq!(match_ranges("İstanbul", "i").unwrap()[0], (0, 1));
+    }
+
+    #[test]
     fn search_highlight_preserves_existing_color_escapes() {
         let line = "\x1b[1mBanana\x1b[0m bread";
-        let result = highlight_matches(line, "banana bread");
-        assert!(result.contains("\x1b[7mBanana"));
-        assert!(result.contains("\x1b[0m\x1b[7m"));
+        let result = highlight_matches(line, "banana bread", true);
+        assert!(result.contains("\x1b[48;2;139;0;0m\x1b[38;2;255;255;255mBanana"));
+        assert!(result.contains("\x1b[0m\x1b[1m"));
+        assert!(result.contains("\x1b[48;2;139;0;0m\x1b[38;2;255;255;255mbread"));
+        let repeated = highlight_matches("banana banana", "banana", false);
+        assert_eq!(repeated.matches("\x1b[48;2;0;0;139m").count(), 2);
     }
 }
