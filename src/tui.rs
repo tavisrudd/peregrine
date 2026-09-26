@@ -33,7 +33,7 @@ const HELP: &[&str] = &[
     "u                   parent heading",
     "Enter / Space       fold or expand current entry",
     "Left / Right        fold / expand current entry",
-    "M-t                 search headings; press again to restore origin",
+    "M-t                 search headings; press again to clear and restore origin",
     "/, Ctrl-S, Ctrl-R  incremental search with matching lines below",
     "Search: arrows, C-n/p, C-s/r select; Enter accepts",
     "Search: M-b/f move by word; M-d deletes the next word",
@@ -56,6 +56,7 @@ struct Search {
     query: String,
     input_cursor: usize,
     origin: usize,
+    origin_top: usize,
     origin_candidate: usize,
     origin_folded: Option<HashSet<usize>>,
     direction: i8,
@@ -414,6 +415,7 @@ impl App {
             query: String::new(),
             input_cursor: 0,
             origin,
+            origin_top: self.top,
             origin_candidate: origin,
             origin_folded: Some(self.folded.clone()),
             direction,
@@ -434,6 +436,7 @@ impl App {
             query: String::new(),
             input_cursor: 0,
             origin,
+            origin_top: self.top,
             origin_candidate: selected,
             origin_folded: Some(self.folded.clone()),
             direction: 1,
@@ -682,7 +685,7 @@ impl App {
                 self.reflow(self.width, self.height);
             }
             self.cursor = search.origin;
-            self.ensure_visible();
+            self.top = search.origin_top;
         }
     }
 
@@ -758,7 +761,10 @@ impl App {
                     .as_ref()
                     .is_some_and(|search| search.mode == SearchMode::Headings)
             {
+                let origin_top = self.search.as_ref().unwrap().origin_top;
                 self.cancel_search();
+                self.start_outline_search();
+                self.top = origin_top;
                 return false;
             }
             self.edit_search(key);
@@ -1664,10 +1670,32 @@ mod tests {
         }
         assert_ne!(app.folded, folded);
         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
-        assert!(app.search.is_none());
+        let search = app.search.as_ref().unwrap();
+        assert_eq!(search.mode, SearchMode::Headings);
+        assert!(search.query.is_empty());
+        assert_eq!(search.selected, search.origin_candidate);
         assert_eq!(app.cursor, origin);
         assert_eq!(app.folded, folded);
         assert!(app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::ALT)));
+    }
+
+    #[test]
+    fn repeated_heading_key_restores_the_original_viewport() {
+        let source = (1..=30)
+            .map(|index| format!("* Heading {index}\nBody {index}.\n"))
+            .collect::<String>();
+        let mut app = App::new(&source, Path::new("x.org"), 100, 30);
+        app.cursor = 20;
+        app.top = 12;
+        app.start_outline_search();
+        for ch in "Heading 29".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_ne!(app.top, 12);
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
+        assert_eq!(app.cursor, 20);
+        assert_eq!(app.top, 12);
+        assert!(app.search.as_ref().unwrap().query.is_empty());
     }
 
     #[test]

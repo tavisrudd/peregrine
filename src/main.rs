@@ -151,7 +151,13 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
             let range = node.text_range();
             excluded.push((range.start().into(), range.end().into()));
         }
-        if Keyword::can_cast(node.kind()) {
+        if Keyword::can_cast(node.kind())
+            && !node
+                .to_string()
+                .trim_start()
+                .to_ascii_lowercase()
+                .starts_with("#+results:")
+        {
             let range = node.text_range();
             excluded.push((range.start().into(), range.end().into()));
         }
@@ -164,6 +170,8 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
                 | SyntaxKind::UNDERLINE
                 | SyntaxKind::STRIKE
                 | SyntaxKind::LINK
+                | SyntaxKind::TIMESTAMP_ACTIVE
+                | SyntaxKind::TIMESTAMP_INACTIVE
         ) {
             let range = node.text_range();
             if !node.to_string().contains('\n') {
@@ -228,6 +236,7 @@ fn inline_style(kind: SyntaxKind) -> &'static str {
         SyntaxKind::ITALIC => "\x1b[3m",
         SyntaxKind::UNDERLINE => "\x1b[4m",
         SyntaxKind::STRIKE => "\x1b[9m",
+        SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE => ORG_DATE_COLOR,
         _ => "",
     }
 }
@@ -257,6 +266,18 @@ fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
                     color,
                 ));
                 if color {
+                    out.push_str(parent_style);
+                }
+            } else if matches!(
+                kind,
+                SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE
+            ) {
+                if color {
+                    out.push_str(ORG_DATE_COLOR);
+                }
+                out.push_str(&line[span_start - base..span_end - base]);
+                if color {
+                    out.push_str("\x1b[0m");
                     out.push_str(parent_style);
                 }
             } else if span_end - span_start >= 2 {
@@ -500,14 +521,21 @@ fn syntax_extension(language: &str) -> &str {
 }
 
 struct CodeBlock {
-    language: String,
+    label: String,
+    kind: String,
     width: usize,
     highlighter: Option<HighlightLines<'static>>,
 }
 
 impl CodeBlock {
-    fn new(language: &str, available_width: usize, color: bool) -> Self {
-        let highlighter = color.then(|| {
+    fn new(
+        kind: &str,
+        label: &str,
+        syntax_language: Option<&str>,
+        available_width: usize,
+        color: bool,
+    ) -> Self {
+        let highlighter = syntax_language.filter(|_| color).map(|language| {
             let syntaxes = syntax_set();
             let syntax = syntaxes
                 .find_syntax_by_extension(syntax_extension(language))
@@ -517,15 +545,16 @@ impl CodeBlock {
             HighlightLines::new(syntax, theme)
         });
         Self {
-            language: language.to_owned(),
-            width: available_width.clamp(6, 96),
+            label: label.to_owned(),
+            kind: kind.to_owned(),
+            width: available_width.max(8),
             highlighter,
         }
     }
 
     fn border(&self, top: bool, color: bool) -> String {
         let middle = if top {
-            let label = format!(" {} ", self.language);
+            let label = format!(" {} ", self.label);
             let label: String = label.chars().take(self.width.saturating_sub(4)).collect();
             let label_width = visible_width(&label);
             format!(
@@ -564,11 +593,15 @@ impl CodeBlock {
                     let char_width = character.width().unwrap_or(0);
                     if columns + char_width > capacity && columns > 0 {
                         rows.push(self.content_row(&content, columns, color));
-                        content.clear();
-                        columns = 0;
+                        content = if color {
+                            format!("{FRAME_COLOR}↳\x1b[39m ")
+                        } else {
+                            "↳ ".to_owned()
+                        };
+                        columns = 2;
                         active = None;
                     }
-                    if color && active != Some(style.foreground) {
+                    if color && segments.is_some() && active != Some(style.foreground) {
                         let Color { r, g, b, .. } = style.foreground;
                         content.push_str(&format!("\x1b[38;2;{r};{g};{b}m"));
                         active = Some(style.foreground);
@@ -674,10 +707,10 @@ fn table_layouts(
         if hidden || in_source || !line.trim_start().starts_with('|') {
             flush_group(&mut group);
         }
-        if !hidden && lower.starts_with("#+begin_src") {
+        if !hidden && lower.starts_with("#+begin_") {
             in_source = true;
         }
-        if !hidden && lower.starts_with("#+end_src") {
+        if !hidden && lower.starts_with("#+end_") {
             in_source = false;
         }
         if !hidden
@@ -906,13 +939,15 @@ fn render_view(
             continue;
         }
         let lower = line.trim_start().to_ascii_lowercase();
-        if lower.starts_with("#+begin_src") || code.is_some() {
+        if lower.starts_with("#+begin_") || code.is_some() {
             let count = flush_paragraph(&mut out, &mut paragraph, width);
             source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
             row += count;
             blank_count = 0;
             let indent = " ".repeat(current_level + 1);
-            let is_end = lower.starts_with("#+end_src");
+            let is_end = code
+                .as_ref()
+                .is_some_and(|block| lower.trim() == format!("#+end_{}", block.kind));
             let lines = if let Some(block) = code.as_mut() {
                 if is_end {
                     vec![block.border(false, color)]
@@ -920,8 +955,26 @@ fn render_view(
                     block.content(line, color)
                 }
             } else {
-                let language = line.split_whitespace().nth(1).unwrap_or("text");
-                let block = CodeBlock::new(language, width.saturating_sub(indent.len()), color);
+                let kind = lower
+                    .trim_start()
+                    .strip_prefix("#+begin_")
+                    .unwrap_or("example")
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("example");
+                let qualifier = line.split_whitespace().nth(1);
+                let label = if matches!(kind, "src" | "export") {
+                    qualifier.unwrap_or(kind).to_owned()
+                } else {
+                    kind.to_owned()
+                };
+                let block = CodeBlock::new(
+                    kind,
+                    &label,
+                    (kind == "src").then_some(qualifier.unwrap_or("text")),
+                    width.saturating_sub(indent.len()),
+                    color,
+                );
                 let header = block.border(true, color);
                 code = Some(block);
                 vec![header]
@@ -975,6 +1028,8 @@ fn render_view(
                 (headline, true)
             } else if let Some(drawer) = drawer {
                 (render_drawer_line(line, offset, *drawer, color), false)
+            } else if lower.starts_with("#+results:") {
+                (line.to_owned(), false)
             } else if line.starts_with("#+") {
                 offset = line_end;
                 continue;
@@ -984,6 +1039,11 @@ fn render_view(
                     false,
                 )
             };
+        if lower.starts_with("#+results:") {
+            style = PROPERTY_VALUE_COLOR;
+        } else if line.starts_with(": ") {
+            style = "\x1b[38;2;255;211;155m";
+        }
         if text.trim().is_empty() {
             let count = flush_paragraph(&mut out, &mut paragraph, width);
             source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
@@ -1160,7 +1220,7 @@ fn main() {
                 .map(|columns| columns.saturating_sub(4))
         })
         .unwrap_or(76)
-        .clamp(40, 120);
+        .max(12);
     let interactive =
         args.tui || (is_view_alias(&program) && !args.print && !args.plain && args.bench.is_none());
     let source = fs::read_to_string(&args.file).unwrap_or_else(|error| {
@@ -1361,6 +1421,51 @@ mod tests {
         assert!(view.text.contains("\x1b[38;2;"));
         assert!(view.source_lines.contains(&Some(3)));
         assert_eq!(view.source_lines.len(), view.text.lines().count());
+    }
+
+    #[test]
+    fn source_blocks_use_the_available_width_and_mark_actual_wraps() {
+        let long = "abcdefghijklmnopqrstuvwxyz".repeat(4);
+        let source = format!("* Example\n#+begin_src sh\necho {long}\n#+end_src\n");
+        let wide = render_view(&source, 160, false, &HashSet::new(), true, false);
+        assert_eq!(
+            wide.source_lines
+                .iter()
+                .filter(|line| **line == Some(3))
+                .count(),
+            1
+        );
+        assert!(!wide.text.contains('↳'));
+        assert!(wide.text.lines().all(|line| visible_width(line) <= 160));
+
+        let narrow = render_view(&source, 50, false, &HashSet::new(), true, false);
+        assert!(
+            narrow
+                .source_lines
+                .iter()
+                .filter(|line| **line == Some(3))
+                .count()
+                > 1
+        );
+        assert!(narrow.text.contains("│ ↳ "));
+        assert!(narrow.text.lines().all(|line| visible_width(line) <= 50));
+    }
+
+    #[test]
+    fn results_other_blocks_and_timestamps_keep_org_faces_and_source_rows() {
+        let source = "* Example\n<2026-09-25 Fri> [2026-09-25 Fri]\n#+RESULTS:\n: value\n#+begin_example\n| literal | table |\n#+end_example\n#+begin_quote\nquoted text\n#+end_quote\n#+begin_export html\n<b>html</b>\n#+end_export\n";
+        let view = render_view(source, 80, true, &HashSet::new(), true, false);
+        assert!(view.text.contains("\x1b[38;2;30;144;255m<2026-09-25 Fri>"));
+        assert!(view.text.contains("\x1b[38;2;30;144;255m[2026-09-25 Fri]"));
+        assert!(view.text.contains("\x1b[38;2;126;126;135m  #+RESULTS:"));
+        assert!(view.text.contains("\x1b[38;2;255;211;155m  : value"));
+        assert!(view.text.contains("╭─ example "));
+        assert!(view.text.contains("╭─ quote "));
+        assert!(view.text.contains("╭─ html "));
+        assert!(view.text.contains("| literal | table |"));
+        assert_eq!(view.source_lines.len(), view.text.lines().count());
+        assert!(view.source_lines.contains(&Some(6)));
+        assert!(view.source_lines.contains(&Some(11)));
     }
 
     #[test]
