@@ -128,3 +128,68 @@ python3 bench.py --source-heavy \
 A jump into the middle of one very large source block still advances the
 highlighter through earlier lines of that block to recover syntax state.
 Checkpoints within blocks would make such jumps independent of block length.
+
+## Interactive scrolling profile
+
+`bench_scroll.py` drives the real 120×44 TUI through a pseudo terminal. It
+waits for the full background view, then measures each key or SGR wheel event
+through the completed footer frame. Fold setup is excluded. The folded case
+folds all 80 headings, checks that the first screen is a compact outline, and
+cycles page and wheel movements so each event scrolls. The fixture has 4,841
+source lines, 80 Rust source blocks (ten with 200 lines), and 80 wrapping
+tables. No personal Org files were accessed.
+
+The viewer now builds a complete frame in a reused byte buffer. It brackets
+terminal output with synchronized-update escapes, which prevent intermediate
+clear/repaint presentation in supporting terminals. While input is idle, it
+highlights at most one offscreen row per event-loop iteration, preferring two
+viewports in the last scroll direction and one quarter viewport behind. A
+viewport move replaces the remaining prefetch plan. Input is polled before
+every prefetch row, so no stale queued work runs ahead of a key or wheel event.
+The current source-line highlighter still completes one line synchronously;
+there is no mid-line cancellation.
+
+Three sequential rounds of 70 events down and 70 up per method on the final
+release binary gave these median-of-round statistics. Each p95 is computed
+within a round and then medianed across rounds. Timings include terminal
+output through the synchronized-update release. The script sends the next
+event immediately after the prior frame, stressing the no-idle path.
+
+| View | Input | Median frame | p95 frame | Max frame |
+| --- | --- | ---: | ---: | ---: |
+| Unfolded | arrows | 0.096 ms | 0.316 ms | 0.376 ms |
+| Unfolded | page keys | 0.407 ms | 3.874 ms | 8.618 ms |
+| Unfolded | wheel | 0.191 ms | 0.847 ms | 1.111 ms |
+| Folded | arrows | 0.056 ms | 0.116 ms | 0.415 ms |
+| Folded | page keys | 0.054 ms | 0.087 ms | 0.175 ms |
+| Folded | wheel | 0.053 ms | 0.083 ms | 0.257 ms |
+
+With 12 ms idle time between unfolded page events, the earlier 16-row
+lookahead measured 3.987 ms p95; the final two-viewport lookahead measured
+0.783 ms p95, with a 2.172 ms worst frame in three rounds. These two runs
+used the same fixture and event sequence but were not interleaved, so CPU
+state may contribute to the difference. Bursts still highlight newly exposed
+lines on demand and do not wait for prefetch.
+
+`perf stat` attached after setup and counted 140 scroll events per case. The
+unfolded page run used 4.49 billion instructions and 1.03 billion cycles;
+unfolded arrows used 154.5 million instructions and 37.5 million cycles;
+unfolded wheel used 373.8 million instructions and 90.0 million cycles.
+Folded runs used 46.8–50.0 million instructions and 10.3–11.4 million cycles.
+The page run's `perf record` had 298 samples and no lost samples: 49.23% of
+sampled cycles were in `fancy_regex::vm::run`, 14.33% in regex-automata
+search, and 10.53% in Unicode word-character classification. Syntax
+highlighting remains the dominant cost when a burst reveals fresh source
+lines. Terminal emulator presentation was not measured by the pseudo terminal;
+the synchronized-update benefit requires terminal support.
+
+Reproduce with:
+
+```sh
+python3 bench_scroll.py --events 70 --rounds 3
+python3 bench_scroll.py --state unfolded --method page \
+  --events 70 --rounds 3 --interval-ms 12
+python3 bench_scroll.py --events 70 --rounds 1 --perf stat
+python3 bench_scroll.py --state unfolded --method page \
+  --events 70 --rounds 1 --perf record
+```

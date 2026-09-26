@@ -434,6 +434,9 @@ struct App {
     tree_search: Option<TreeSearch>,
     narrowed_to: Option<usize>,
     narrow_range: Option<(usize, usize)>,
+    prefetch_top: usize,
+    prefetch_direction: isize,
+    prefetch_cursor: usize,
 }
 
 fn source_line_offsets(source: &str) -> Vec<usize> {
@@ -677,6 +680,9 @@ impl App {
             tree_search: None,
             narrowed_to: None,
             narrow_range: None,
+            prefetch_top: usize::MAX,
+            prefetch_direction: 1,
+            prefetch_cursor: 0,
         };
         app.reflow(width, height);
         app
@@ -1645,6 +1651,8 @@ impl App {
         self.highlighted_code.clear();
         self.highlighted_code
             .resize_with(self.view.code_blocks.len(), || None);
+        self.prefetch_top = usize::MAX;
+        self.prefetch_cursor = 0;
         self.lines = self.view.text.lines().map(str::to_owned).collect();
         self.plain_lines = self.lines.iter().map(|line| strip_ansi(line)).collect();
         self.links = link_hits(&self.source, &self.folded, self.show_drawers, &self.lines);
@@ -1695,6 +1703,46 @@ impl App {
         self.highlighted_code[index]
             .as_mut()?
             .line(&self.source, row - block.start_row)
+    }
+
+    // Prepare a single nearby row only while the event queue is empty. The
+    // viewport anchor invalidates the remaining work when scrolling changes
+    // direction or jumps, so obsolete lookahead never delays input.
+    fn prefetch_code_row(&mut self) -> bool {
+        let ahead = self.viewport_height().saturating_mul(2);
+        let behind = self.viewport_height() / 4;
+        if self.viewport_preview.is_some()
+            || self.tree_only
+            || self.help
+            || self.view.code_blocks.is_empty()
+        {
+            return false;
+        }
+        if self.prefetch_top != self.top {
+            if self.prefetch_top != usize::MAX {
+                self.prefetch_direction = if self.top < self.prefetch_top { -1 } else { 1 };
+            }
+            self.prefetch_top = self.top;
+            self.prefetch_cursor = 0;
+        }
+        if self.prefetch_cursor >= ahead + behind {
+            return false;
+        }
+        let index = self.prefetch_cursor;
+        self.prefetch_cursor += 1;
+        let forward = (index < ahead) == (self.prefetch_direction >= 0);
+        let distance = if index < ahead { index } else { index - ahead };
+        let row = if forward {
+            self.top
+                .saturating_add(self.viewport_height())
+                .saturating_add(distance)
+        } else {
+            self.top.saturating_sub(distance + 1)
+        };
+        if row < self.content_range().1 {
+            self.highlighted_code_line(row);
+        }
+        true
     }
 
     fn reveal_line_matches(&mut self, query: &str) {
@@ -3612,9 +3660,18 @@ pub(super) fn run(
     };
     let mut redraw = true;
     let mut input_burst = 0;
+    let mut frame = Vec::with_capacity(16 * 1024);
     loop {
         if redraw {
-            app.draw(&mut output)?;
+            // Build a complete frame before touching the terminal. Terminals
+            // with synchronized updates present the clear and repaint once.
+            frame.clear();
+            app.draw(&mut frame)?;
+            output.write_all(b"\x1b[?2026h")?;
+            output.write_all(&frame)?;
+            output.write_all(b"\x1b[?2026l")?;
+            output.flush()?;
+            redraw = false;
         }
         // Input takes priority over a completed background render. This keeps
         // rapid movement responsive even when a large replacement is ready.
@@ -3651,6 +3708,9 @@ pub(super) fn run(
         }
         if stage_rx.is_some() && !event::poll(Duration::from_millis(40))? {
             redraw = false;
+            continue;
+        }
+        if stage_rx.is_none() && !event::poll(Duration::ZERO)? && app.prefetch_code_row() {
             continue;
         }
         match event::read()? {
@@ -3760,6 +3820,26 @@ mod tests {
             80,
             24,
         )
+    }
+
+    #[test]
+    fn prefetch_discards_old_scroll_direction() {
+        let mut source = String::from("* Source\n#+begin_src rust\n");
+        for index in 0..80 {
+            source.push_str(&format!("let value_{index} = {index};\n"));
+        }
+        source.push_str("#+end_src\n");
+        let mut app = App::new(&source, Path::new("x.org"), 80, 12);
+        assert!(app.prefetch_code_row());
+        assert_eq!(app.prefetch_top, 0);
+        app.top = 20;
+        assert!(app.prefetch_code_row());
+        assert_eq!(app.prefetch_direction, 1);
+        assert_eq!(app.prefetch_cursor, 1);
+        app.top = 10;
+        assert!(app.prefetch_code_row());
+        assert_eq!(app.prefetch_direction, -1);
+        assert_eq!(app.prefetch_cursor, 1);
     }
 
     #[test]
