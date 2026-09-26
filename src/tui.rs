@@ -148,6 +148,71 @@ struct LinkHit {
     target: String,
 }
 
+struct ViewportPreview {
+    lines: Vec<String>,
+    source_lines: Vec<Option<usize>>,
+    headings: Vec<usize>,
+    cursor: usize,
+    top: isize,
+    wheel_scrolled: bool,
+}
+
+impl ViewportPreview {
+    fn source_line(&self) -> Option<usize> {
+        self.source_lines
+            .get(self.cursor)
+            .copied()
+            .flatten()
+            .or_else(|| {
+                self.source_lines
+                    .iter()
+                    .skip(self.cursor)
+                    .copied()
+                    .flatten()
+                    .next()
+            })
+            .or_else(|| {
+                self.source_lines
+                    .iter()
+                    .take(self.cursor)
+                    .rev()
+                    .copied()
+                    .flatten()
+                    .next()
+            })
+    }
+
+    fn screen_offset(&self) -> usize {
+        (self.cursor as isize - self.top).max(0) as usize
+    }
+
+    fn top_source_line(&self) -> Option<usize> {
+        self.source_lines
+            .iter()
+            .skip(self.top.max(0) as usize)
+            .copied()
+            .flatten()
+            .next()
+    }
+
+    fn move_by(&mut self, amount: isize, height: usize) {
+        self.wheel_scrolled = false;
+        self.cursor = (self.cursor as isize + amount)
+            .clamp(0, self.lines.len().saturating_sub(1) as isize) as usize;
+        if (self.cursor as isize) < self.top {
+            self.top = self.cursor as isize;
+        } else if self.cursor as isize >= self.top + height as isize {
+            self.top = self.cursor as isize + 1 - height as isize;
+        }
+    }
+
+    fn scroll_by(&mut self, amount: isize, height: usize) {
+        let max_top = self.lines.len().saturating_sub(height) as isize;
+        self.top = (self.top + amount).clamp(0, max_top);
+        self.wheel_scrolled = true;
+    }
+}
+
 struct App {
     source: String,
     path: PathBuf,
@@ -172,7 +237,7 @@ struct App {
     height: usize,
     recenter_step: u8,
     loading: Option<(usize, usize)>,
-    viewport_preview: Option<Vec<String>>,
+    viewport_preview: Option<ViewportPreview>,
     pending_view: Option<(bool, HashSet<usize>)>,
 }
 
@@ -281,7 +346,12 @@ impl App {
         2 + usize::from(self.title.is_some())
     }
 
-    fn prepare_viewport_preview(&self, show_drawers: bool, folded: &HashSet<usize>) -> Vec<String> {
+    fn prepare_viewport_preview(
+        &self,
+        show_drawers: bool,
+        folded: &HashSet<usize>,
+        anchor_source_line: Option<usize>,
+    ) -> ViewportPreview {
         let mut offsets = vec![0];
         for (index, byte) in self.source.bytes().enumerate() {
             if byte == b'\n' && index + 1 < self.source.len() {
@@ -304,7 +374,10 @@ impl App {
                         .next()
                 })
         };
-        let anchor_line = source_line_at(self.cursor).unwrap_or(1).min(offsets.len());
+        let anchor_line = anchor_source_line
+            .or_else(|| source_line_at(self.cursor))
+            .unwrap_or(1)
+            .min(offsets.len());
         let top_line = source_line_at(self.top)
             .unwrap_or(anchor_line)
             .min(offsets.len());
@@ -345,18 +418,25 @@ impl App {
             .position(|line| line.is_some_and(|line| line >= local_line))
             .unwrap_or(rendered.source_lines.len().saturating_sub(1));
         let screen_offset = self.cursor.saturating_sub(self.top);
-        let rows: Vec<_> = rendered.text.lines().collect();
-        (0..self.viewport_height())
-            .map(|screen_row| {
-                let index = selected as isize + screen_row as isize - screen_offset as isize;
-                rows.get(index.max(0) as usize)
-                    .filter(|_| index >= 0)
-                    .map_or_else(String::new, |line| (*line).to_owned())
-            })
-            .collect()
+        ViewportPreview {
+            lines: rendered.text.lines().map(str::to_owned).collect(),
+            source_lines: rendered
+                .source_lines
+                .into_iter()
+                .map(|line| line.map(|line| line + first_line - 1))
+                .collect(),
+            headings: rendered
+                .headings
+                .into_iter()
+                .map(|heading| heading.row)
+                .collect(),
+            cursor: selected,
+            top: selected as isize - screen_offset as isize,
+            wheel_scrolled: false,
+        }
     }
 
-    fn viewport_change(&self, key: KeyEvent) -> Option<(bool, HashSet<usize>)> {
+    fn viewport_change(&self, key: KeyEvent) -> Option<(bool, HashSet<usize>, Option<usize>)> {
         if self.source.len() <= 64 * 1024
             || self.search.is_some()
             || self.help
@@ -367,9 +447,11 @@ impl App {
         }
         let mut folded = self.folded.clone();
         match key.code {
-            KeyCode::Char('d') => Some((!self.show_drawers, folded)),
+            KeyCode::Char('d') => Some((!self.show_drawers, folded, None)),
             KeyCode::Enter | KeyCode::Left | KeyCode::Right => {
-                let offset = self.heading_at_cursor()?.offset;
+                let heading = self.heading_at_cursor()?;
+                let offset = heading.offset;
+                let source_line = self.view.source_lines.get(heading.row).copied().flatten();
                 let should_fold = match key.code {
                     KeyCode::Enter => !folded.contains(&offset),
                     KeyCode::Left => true,
@@ -384,15 +466,101 @@ impl App {
                 } else {
                     folded.remove(&offset);
                 }
-                Some((self.show_drawers, folded))
+                Some((self.show_drawers, folded, source_line))
             }
             _ => None,
         }
     }
 
+    fn preview_key(&mut self, key: KeyEvent) -> bool {
+        if key.kind == KeyEventKind::Release {
+            return false;
+        }
+        let height = self.viewport_height();
+        let Some(preview) = self.viewport_preview.as_mut() else {
+            return false;
+        };
+        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('l') {
+            let target = match self.recenter_step {
+                0 => height / 2,
+                1 => 0,
+                _ => height.saturating_sub(1),
+            };
+            preview.top = (preview.cursor as isize - target as isize)
+                .clamp(0, preview.lines.len().saturating_sub(height) as isize);
+            preview.wheel_scrolled = false;
+            self.recenter_step = (self.recenter_step + 1) % 3;
+            return true;
+        }
+        if !(key.modifiers.is_empty()
+            || key.code == KeyCode::BackTab && key.modifiers == KeyModifiers::SHIFT)
+        {
+            return false;
+        }
+        self.recenter_step = 0;
+        match key.code {
+            KeyCode::Char('j') | KeyCode::Down => preview.move_by(1, height),
+            KeyCode::Char('k') | KeyCode::Up => preview.move_by(-1, height),
+            KeyCode::PageDown | KeyCode::Char(' ') => preview.move_by(height as isize, height),
+            KeyCode::PageUp => preview.move_by(-(height as isize), height),
+            KeyCode::Tab | KeyCode::Char(']') => {
+                if let Some(row) = preview
+                    .headings
+                    .iter()
+                    .copied()
+                    .find(|row| *row > preview.cursor)
+                {
+                    preview.cursor = row;
+                    preview.move_by(0, height);
+                }
+            }
+            KeyCode::BackTab | KeyCode::Char('[') => {
+                if let Some(row) = preview
+                    .headings
+                    .iter()
+                    .rev()
+                    .copied()
+                    .find(|row| *row < preview.cursor)
+                {
+                    preview.cursor = row;
+                    preview.move_by(0, height);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn preview_mouse(&mut self, mouse: MouseEvent) -> bool {
+        let height = self.viewport_height();
+        let body_start = self.header_rows();
+        let Some(preview) = self.viewport_preview.as_mut() else {
+            return false;
+        };
+        match mouse.kind {
+            MouseEventKind::ScrollDown => preview.scroll_by(3, height),
+            MouseEventKind::ScrollUp => preview.scroll_by(-3, height),
+            MouseEventKind::Down(MouseButton::Left)
+                if (body_start..body_start + height).contains(&(mouse.row as usize)) =>
+            {
+                let index = preview.top + mouse.row as isize - body_start as isize;
+                if index >= 0 && (index as usize) < preview.lines.len() {
+                    preview.cursor = index as usize;
+                    preview.wheel_scrolled = false;
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
     fn adopt_stage(&mut self, mut next: App) {
         let source_line = |row: usize| self.view.source_lines.get(row).copied().flatten();
-        let cursor_line = source_line(self.cursor);
+        let cursor_line = self
+            .viewport_preview
+            .as_ref()
+            .and_then(ViewportPreview::source_line)
+            .or_else(|| source_line(self.cursor));
         let origin_line = self
             .search
             .as_ref()
@@ -408,7 +576,15 @@ impl App {
                 .and_then(|index| self.outline.get(*index))
                 .map(|item| item.offset)
         });
-        let screen_offset = self.cursor.saturating_sub(self.top);
+        let screen_offset = self.viewport_preview.as_ref().map_or_else(
+            || self.cursor.saturating_sub(self.top),
+            ViewportPreview::screen_offset,
+        );
+        let wheel_top_line = self
+            .viewport_preview
+            .as_ref()
+            .filter(|preview| preview.wheel_scrolled)
+            .and_then(ViewportPreview::top_source_line);
         let needs_reflow = next.folded != self.folded
             || next.show_drawers != self.show_drawers
             || next.width != self.width
@@ -433,7 +609,14 @@ impl App {
             .unwrap_or(fallback.min(next.lines.len().saturating_sub(1)))
         };
         next.cursor = row_for_line(cursor_line, self.cursor);
-        next.top = next.cursor.saturating_sub(screen_offset);
+        next.top = wheel_top_line
+            .and_then(|line| {
+                next.view
+                    .source_lines
+                    .iter()
+                    .position(|candidate| candidate.is_some_and(|candidate| candidate >= line))
+            })
+            .unwrap_or_else(|| next.cursor.saturating_sub(screen_offset));
         if let Some(mut search) = self.search.clone() {
             search.origin = row_for_line(origin_line, search.origin);
             search.origin_top = row_for_line(origin_top_line, search.origin_top);
@@ -456,7 +639,13 @@ impl App {
             };
             next.search = Some(search);
         }
-        next.ensure_visible();
+        if wheel_top_line.is_some() {
+            next.top = next
+                .top
+                .min(next.lines.len().saturating_sub(next.viewport_height()));
+        } else {
+            next.ensure_visible();
+        }
         *self = next;
     }
 
@@ -983,7 +1172,7 @@ impl App {
             return link_status.clone();
         }
         if self.viewport_preview.is_some() {
-            return "Updating the rest of the file · q exit".to_owned();
+            return "Updating the rest of the file · j/k/Space navigate · q exit".to_owned();
         }
         if let Some((ready, total)) = self.loading {
             return format!(
@@ -1317,7 +1506,13 @@ impl App {
                     break;
                 }
                 let content = if let Some(preview) = &self.viewport_preview {
-                    preview.get(screen_row).cloned().unwrap_or_default()
+                    let index = preview.top + screen_row as isize;
+                    preview
+                        .lines
+                        .get(index.max(0) as usize)
+                        .filter(|_| index >= 0)
+                        .cloned()
+                        .unwrap_or_default()
                 } else if matches.contains(&row) {
                     highlight_matches(
                         &self.lines[row],
@@ -1328,7 +1523,13 @@ impl App {
                     self.lines[row].clone()
                 };
                 let line = clip_ansi(&content, cols.saturating_sub(1) as usize);
-                let line = if row == self.cursor {
+                let selected = self
+                    .viewport_preview
+                    .as_ref()
+                    .map_or(row == self.cursor, |preview| {
+                        preview.top + screen_row as isize == preview.cursor as isize
+                    });
+                let line = if selected {
                     paint_hl_line(&line, cols.saturating_sub(1) as usize)
                 } else {
                     line
@@ -1917,11 +2118,17 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
         None
     };
     let mut redraw = true;
+    let mut input_burst = 0;
     loop {
         if redraw {
             app.draw(&mut output)?;
         }
-        if let Some(rx) = &stage_rx {
+        // Input takes priority over a completed background render. This keeps
+        // rapid movement responsive even when a large replacement is ready.
+        let input_ready = stage_rx.is_some() && event::poll(Duration::ZERO)?;
+        if stage_rx.is_some() && (!input_ready || input_burst >= 32) {
+            input_burst = 0;
+            let rx = stage_rx.as_ref().unwrap();
             match rx.try_recv() {
                 Ok(next) => {
                     let done = next.loading.is_none();
@@ -1946,6 +2153,8 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
                 }
                 Err(mpsc::TryRecvError::Empty) => {}
             }
+        } else if input_ready {
+            input_burst += 1;
         }
         if stage_rx.is_some() && !event::poll(Duration::from_millis(40))? {
             redraw = false;
@@ -1962,10 +2171,10 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
                     {
                         return Ok(());
                     }
-                    redraw = false;
+                    redraw = app.preview_key(key);
                 } else if stage_rx.is_none() {
-                    if let Some((show_drawers, folded)) = app.viewport_change(key) {
-                        let preview = app.prepare_viewport_preview(show_drawers, &folded);
+                    if let Some((show_drawers, folded, anchor)) = app.viewport_change(key) {
+                        let preview = app.prepare_viewport_preview(show_drawers, &folded, anchor);
                         app.pending_view = Some((app.show_drawers, app.folded.clone()));
                         app.viewport_preview = Some(preview);
                         app.show_drawers = show_drawers;
@@ -1987,6 +2196,7 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
                             let _ = tx.send(prepared);
                         });
                         stage_rx = Some(rx);
+                        input_burst = 0;
                         redraw = true;
                     } else if app.key(key) {
                         return Ok(());
@@ -2000,7 +2210,11 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
                 }
             }
             Event::Mouse(mouse) => {
-                redraw = app.viewport_preview.is_none() && app.mouse(mouse);
+                redraw = if app.viewport_preview.is_some() {
+                    app.preview_mouse(mouse)
+                } else {
+                    app.mouse(mouse)
+                };
             }
             Event::Resize(width, height) => {
                 app.reflow(width as usize, height as usize);
@@ -2092,12 +2306,13 @@ mod tests {
         app.top = app.cursor.saturating_sub(2);
         let screen_row = app.cursor - app.top;
 
-        let (show_drawers, folded) = app
+        let (show_drawers, folded, anchor) = app
             .viewport_change(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE))
             .unwrap();
         assert!(show_drawers);
-        let preview = app.prepare_viewport_preview(show_drawers, &folded);
+        let preview = app.prepare_viewport_preview(show_drawers, &folded, anchor);
         assert!(preview
+            .lines
             .iter()
             .any(|line| line.contains("visible-near-target")));
         app.show_drawers = show_drawers;
@@ -2112,12 +2327,23 @@ mod tests {
         assert_eq!(app.view.source_lines[app.cursor], Some(target_line));
         assert_eq!(app.cursor - app.top, screen_row);
 
-        let (show_drawers, folded) = app
+        app.cursor = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(target_line + 4))
+            .unwrap();
+        let (show_drawers, folded, anchor) = app
             .viewport_change(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
             .unwrap();
-        let preview = app.prepare_viewport_preview(show_drawers, &folded);
-        assert!(preview.iter().any(|line| line.contains("Target ⤷")));
-        assert!(!preview.iter().any(|line| line.contains("Target body.")));
+        let preview = app.prepare_viewport_preview(show_drawers, &folded, anchor);
+        assert_eq!(preview.source_line(), Some(target_line));
+        assert!(preview.lines.iter().any(|line| line.contains("Target ⤷")));
+        assert!(!preview
+            .lines
+            .iter()
+            .any(|line| line.contains("Target body.")));
+        app.viewport_preview = Some(preview);
         app.folded = folded.clone();
         app.adopt_stage(App::new_with_view(
             &source,
@@ -2128,7 +2354,30 @@ mod tests {
             folded,
         ));
         assert_eq!(app.view.source_lines[app.cursor], Some(target_line));
-        assert_eq!(app.cursor - app.top, screen_row);
+
+        let (show_drawers, folded, anchor) = app
+            .viewport_change(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE))
+            .unwrap();
+        app.viewport_preview = Some(app.prepare_viewport_preview(show_drawers, &folded, anchor));
+        app.preview_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        let selected_line = app
+            .viewport_preview
+            .as_ref()
+            .unwrap()
+            .source_line()
+            .unwrap();
+        let selected_screen_row = app.viewport_preview.as_ref().unwrap().screen_offset();
+        app.show_drawers = show_drawers;
+        app.adopt_stage(App::new_with_view(
+            &source,
+            path,
+            80,
+            22,
+            show_drawers,
+            folded,
+        ));
+        assert_eq!(app.view.source_lines[app.cursor], Some(selected_line));
+        assert_eq!(app.cursor - app.top, selected_screen_row);
     }
 
     #[test]
