@@ -193,3 +193,48 @@ python3 bench_scroll.py --events 70 --rounds 1 --perf stat
 python3 bench_scroll.py --state unfolded --method page \
   --events 70 --rounds 1 --perf record
 ```
+
+## Retained rows, scroll bursts, and SIGWINCH
+
+The TUI now retains the previous screen rows. Each frame rewrites the header
+and modeline without clearing them, and rewrites only body rows whose content
+changed. It clears the unused remainder of a changed body row after painting
+its new content. A whole-screen clear occurs only on the initial frame; resize
+also repaints rows without a whole-screen clear. Rapid scroll input is grouped
+to a roughly 60 fps presentation cadence after the first event. The first
+event after 45 ms of quiet paints immediately. Resize events receive the same
+immediate first response, then a 25 ms quiet-window debounce capped at 80 ms.
+
+A resize first renders the current viewport and builds the complete resized
+view in the background. Wheel scrolling keeps point inside the viewport. Fold
+then immediate unfold restores point at the same screen offset; intervening
+movement cancels this separate, one-step return point. Neither scrolling nor
+this return point writes to a future mark ring.
+
+`bench_bursts.py` uses the 4,841-line source-heavy fixture in a 120×44 pseudo
+terminal. It sends 20 SIGWINCH-producing size changes at 2 ms intervals per
+burst, a single immediate wheel event, 50 queued wheel events, and 100 wheel
+events at 2 ms intervals. On the final build, two resize bursts produced two
+and three complete frames with zero whole-screen clears. The first resize
+frame arrived in 5.021 ms; another after cooldown arrived in 7.890 ms. The
+50-event wheel burst produced one frame and zero clears. The 100-event paced
+wheel sequence produced 12 frames over 218.101 ms (about 55 fps), also with
+zero clears. First and post-cooldown wheel events took 0.699 and 0.621 ms.
+The prior installed binary cleared the whole screen on each of 50 queued wheel
+events, emitting 672,740 bytes; the retained-row build emitted 12,832 bytes
+for that burst. These PTY measurements do not measure a terminal emulator's
+actual presentation timing.
+
+During ten sampled resize bursts, `perf record` collected about 1,000 samples
+with no lost samples. The largest named cycle consumers were
+`fancy_regex::vm::run` (15.16%), `realloc` (10.98%), libc `memcmp` (9.28%),
+`CodeBlock::content` (7.78%), and `App::reflow` (4.38%). These costs mostly
+remain in the background full-document resize; the viewport frame is bounded.
+
+Reproduce with:
+
+```sh
+python3 bench_bursts.py --cycles 5
+python3 bench_bursts.py --cycles 10 --perf record \
+  --artifact target/bench/resize-record.data
+```

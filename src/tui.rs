@@ -12,7 +12,7 @@ use crossterm::{
         KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
     },
     execute, queue,
-    style::{Color, Print, ResetColor, SetBackgroundColor},
+    style::{Print, ResetColor},
     terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use orgize::SyntaxKind;
@@ -24,7 +24,7 @@ use std::{
     process::Command,
     sync::mpsc,
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use unicode_width::UnicodeWidthChar;
 
@@ -393,6 +393,10 @@ impl ViewportPreview {
     fn scroll_by(&mut self, amount: isize, height: usize) {
         let max_top = self.lines.len().saturating_sub(height) as isize;
         self.top = (self.top + amount).clamp(0, max_top);
+        self.cursor = self.cursor.clamp(
+            self.top as usize,
+            (self.top as usize + height - 1).min(self.lines.len().saturating_sub(1)),
+        );
         self.wheel_scrolled = true;
     }
 }
@@ -1017,6 +1021,10 @@ impl App {
                 tree.top = (tree.top as isize + amount)
                     .clamp(tree.range_start as isize, max_top as isize)
                     as usize;
+                tree.cursor = tree.cursor.clamp(
+                    tree.top,
+                    (tree.top + height - 1).min(tree.range_end.saturating_sub(1)),
+                );
             }
             MouseEventKind::Down(MouseButton::Left)
                 if (body_start..body_start + height).contains(&(mouse.row as usize)) =>
@@ -1682,6 +1690,20 @@ impl App {
         self.update_narrow_range();
         self.ensure_visible();
         self.refresh_tree_cache();
+    }
+
+    fn resize_viewport_preview(&mut self, width: usize, height: usize) {
+        let anchor = self
+            .viewport_preview
+            .as_ref()
+            .and_then(ViewportPreview::source_line)
+            .or_else(|| self.view.source_lines.get(self.cursor).copied().flatten());
+        self.width = width;
+        self.height = height;
+        self.prefetch_top = usize::MAX;
+        self.prefetch_cursor = 0;
+        self.viewport_preview =
+            Some(self.prepare_viewport_preview(self.show_drawers, &self.folded, anchor));
     }
 
     fn highlighted_code_line(&mut self, row: usize) -> Option<&str> {
@@ -2435,6 +2457,10 @@ impl App {
                     let max_top = end.saturating_sub(viewport).max(start);
                     self.top = (self.top as isize + amount).clamp(start as isize, max_top as isize)
                         as usize;
+                    self.cursor = self.cursor.clamp(
+                        self.top,
+                        (self.top + viewport - 1).min(end.saturating_sub(1)),
+                    );
                 }
             }
             MouseEventKind::Down(MouseButton::Left) => {
@@ -2535,7 +2561,6 @@ impl App {
             )?;
             return output.flush();
         }
-        queue!(output, Clear(ClearType::All), Hide)?;
         let modified = self
             .modified_label
             .as_deref()
@@ -2754,18 +2779,7 @@ impl App {
             }
         }
         let status = modeline(&self.status(), cols as usize);
-        queue!(
-            output,
-            MoveTo(0, rows - 1),
-            SetBackgroundColor(Color::Rgb {
-                r: 24,
-                g: 26,
-                b: 30
-            }),
-            Clear(ClearType::CurrentLine),
-            ResetColor,
-            Print(status)
-        )?;
+        queue!(output, MoveTo(0, rows - 1), Print(status))?;
         output.flush()
     }
 }
@@ -3550,6 +3564,201 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     rx
 }
 
+fn frame_move(frame: &[u8], start: usize) -> Option<(usize, usize)> {
+    if !frame.get(start..)?.starts_with(b"\x1b[") {
+        return None;
+    }
+    let mut index = start + 2;
+    let mut row = 0usize;
+    let mut digits = 0;
+    while let Some(byte @ b'0'..=b'9') = frame.get(index).copied() {
+        row = row.checked_mul(10)?.checked_add((byte - b'0') as usize)?;
+        index += 1;
+        digits += 1;
+    }
+    if digits == 0 || frame.get(index) != Some(&b';') {
+        return None;
+    }
+    index += 1;
+    if frame.get(index..index + 2) != Some(&b"1H"[..]) {
+        return None;
+    }
+    (row > 0).then_some((index + 2, row - 1))
+}
+
+fn split_frame_rows(frame: &[u8], rows: &mut Vec<Vec<u8>>, height: usize) {
+    rows.resize_with(height, Vec::new);
+    rows.truncate(height);
+    for row in rows.iter_mut() {
+        row.clear();
+    }
+    let mut current: Option<usize> = None;
+    let mut segment = 0;
+    let mut index = 0;
+    while index < frame.len() {
+        if let Some((next, row)) = frame_move(frame, index) {
+            if let Some(current) = current {
+                rows[current].extend_from_slice(&frame[segment..index]);
+            }
+            current = (row < height).then_some(row);
+            segment = next;
+            index = next;
+        } else {
+            index += 1;
+        }
+    }
+    if let Some(current) = current {
+        rows[current].extend_from_slice(&frame[segment..]);
+    }
+}
+
+#[derive(Default)]
+struct ScreenPresenter {
+    front: Vec<Vec<u8>>,
+    back: Vec<Vec<u8>>,
+    initialized: bool,
+    width: usize,
+}
+
+#[derive(Clone, Copy)]
+struct FoldReturn {
+    heading_line: usize,
+    point_line: usize,
+    screen_offset: usize,
+}
+
+fn interaction_position(app: &App) -> (Option<usize>, isize, bool) {
+    if let Some(preview) = &app.viewport_preview {
+        (
+            preview
+                .source_line()
+                .map(|line| line + app.source_line_base),
+            preview.top,
+            app.tree_only,
+        )
+    } else {
+        (
+            app.view
+                .source_lines
+                .get(app.cursor)
+                .copied()
+                .flatten()
+                .map(|line| line + app.source_line_base),
+            app.top as isize,
+            app.tree_only,
+        )
+    }
+}
+
+fn heading_source_line(app: &App, offset: usize) -> usize {
+    app.source_line_offsets
+        .partition_point(|start| *start <= offset)
+        + app.source_line_base
+}
+
+fn restore_fold_point(app: &mut App, saved: FoldReturn) {
+    let Some(local_line) = saved.point_line.checked_sub(app.source_line_base) else {
+        return;
+    };
+    if local_line == 0 || local_line > app.source_line_offsets.len() {
+        return;
+    }
+    let screen_offset = saved
+        .screen_offset
+        .min(app.viewport_height().saturating_sub(1));
+    if app.viewport_preview.is_some() {
+        let mut preview =
+            app.prepare_viewport_preview(app.show_drawers, &app.folded, Some(local_line));
+        let max_top = preview.lines.len().saturating_sub(app.viewport_height()) as isize;
+        preview.top = (preview.cursor as isize - screen_offset as isize).clamp(0, max_top);
+        app.viewport_preview = Some(preview);
+    } else if let Some(row) = app
+        .view
+        .source_lines
+        .iter()
+        .position(|line| line.is_some_and(|line| line >= local_line))
+    {
+        app.cursor = row;
+        let (start, end) = app.content_range();
+        app.top = row
+            .saturating_sub(screen_offset)
+            .clamp(start, end.saturating_sub(app.viewport_height()).max(start));
+    }
+}
+
+impl ScreenPresenter {
+    fn present(
+        &mut self,
+        output: &mut impl Write,
+        frame: &[u8],
+        width: usize,
+        height: usize,
+        header_rows: usize,
+    ) -> io::Result<()> {
+        split_frame_rows(frame, &mut self.back, height);
+        let first = !self.initialized;
+        let full = first || self.front.len() != height || self.width != width;
+        output.write_all(b"\x1b[?2026h")?;
+        if first {
+            queue!(output, Clear(ClearType::All), Hide)?;
+        }
+        for (index, row) in self.back.iter().enumerate() {
+            let fixed = index < header_rows || index + 1 == height;
+            if !full && !fixed && self.front[index] == *row {
+                continue;
+            }
+            queue!(output, MoveTo(0, index as u16), ResetColor)?;
+            output.write_all(row)?;
+            if !fixed {
+                // Paint before erasing any remainder of the old row. Header
+                // and modeline are always rewritten without a clear.
+                queue!(output, ResetColor, Clear(ClearType::UntilNewLine))?;
+            }
+        }
+        output.write_all(b"\x1b[?2026l")?;
+        output.flush()?;
+        std::mem::swap(&mut self.front, &mut self.back);
+        self.initialized = true;
+        self.width = width;
+        Ok(())
+    }
+}
+
+fn scrolling_input(event: &Event) -> bool {
+    match event {
+        Event::Key(key) => matches!(
+            key.code,
+            KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown
+        ),
+        Event::Mouse(mouse) => matches!(
+            mouse.kind,
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+        ),
+        _ => false,
+    }
+}
+
+fn coalesce_resize(mut width: u16, mut height: u16) -> io::Result<(u16, u16, Option<Event>)> {
+    let started = Instant::now();
+    let hard_limit = started + Duration::from_millis(80);
+    let mut quiet_limit = started + Duration::from_millis(25);
+    loop {
+        let deadline = quiet_limit.min(hard_limit);
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() || !event::poll(remaining)? {
+            return Ok((width, height, None));
+        }
+        match event::read()? {
+            Event::Resize(next_width, next_height) => {
+                width = next_width;
+                height = next_height;
+                quiet_limit = Instant::now() + Duration::from_millis(25);
+            }
+            other => return Ok((width, height, Some(other))),
+        }
+    }
+}
+
 pub(super) fn run(
     source: &str,
     path: &Path,
@@ -3662,59 +3871,103 @@ pub(super) fn run(
     let mut redraw = true;
     let mut input_burst = 0;
     let mut frame = Vec::with_capacity(16 * 1024);
+    let mut presenter = ScreenPresenter::default();
+    let mut last_scroll_input: Option<Instant> = None;
+    let mut scroll_deadline: Option<Instant> = None;
+    let mut last_present = Instant::now();
+    let mut last_resize_input: Option<Instant> = None;
+    let mut deferred_event: Option<Event> = None;
+    let mut fold_return: Option<FoldReturn> = None;
     loop {
+        let mut early_event = None;
         if redraw {
-            // Build a complete frame before touching the terminal. Terminals
-            // with synchronized updates present the clear and repaint once.
-            frame.clear();
-            app.draw(&mut frame)?;
-            output.write_all(b"\x1b[?2026h")?;
-            output.write_all(&frame)?;
-            output.write_all(b"\x1b[?2026l")?;
-            output.flush()?;
-            redraw = false;
-        }
-        // Input takes priority over a completed background render. This keeps
-        // rapid movement responsive even when a large replacement is ready.
-        let input_ready = stage_rx.is_some() && event::poll(Duration::ZERO)?;
-        if stage_rx.is_some() && (!input_ready || input_burst >= 32) {
-            input_burst = 0;
-            let rx = stage_rx.as_ref().unwrap();
-            match rx.try_recv() {
-                Ok(next) => {
-                    let done = next.loading.is_none();
-                    app.adopt_stage(next);
-                    if done {
-                        stage_rx = None;
+            if deferred_event.is_none() {
+                if let Some(deadline) = scroll_deadline {
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if !remaining.is_zero() && event::poll(remaining)? {
+                        early_event = Some(event::read()?);
                     }
-                    redraw = true;
-                    continue;
                 }
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    stage_rx = None;
-                    if let Some((show_drawers, folded)) = app.pending_view.take() {
-                        app.show_drawers = show_drawers;
-                        app.folded = folded;
-                        app.viewport_preview = None;
-                    }
-                    app.loading = None;
-                    app.link_status = Some("Could not finish loading this file".to_owned());
-                    redraw = true;
-                    continue;
-                }
-                Err(mpsc::TryRecvError::Empty) => {}
             }
-        } else if input_ready {
-            input_burst += 1;
+            if early_event.is_none() {
+                // Build a complete frame before touching the terminal, then
+                // paint only changed body rows. Fixed rows remain intact.
+                frame.clear();
+                app.draw(&mut frame)?;
+                presenter.present(
+                    &mut output,
+                    &frame,
+                    app.width,
+                    app.height,
+                    app.header_rows(),
+                )?;
+                last_present = Instant::now();
+                redraw = false;
+                scroll_deadline = None;
+            }
         }
-        if stage_rx.is_some() && !event::poll(Duration::from_millis(40))? {
-            redraw = false;
-            continue;
+        if early_event.is_none() && deferred_event.is_none() {
+            // Input takes priority over a completed background render.
+            let input_ready = stage_rx.is_some() && event::poll(Duration::ZERO)?;
+            if stage_rx.is_some() && (!input_ready || input_burst >= 32) {
+                input_burst = 0;
+                let rx = stage_rx.as_ref().unwrap();
+                match rx.try_recv() {
+                    Ok(next) => {
+                        let done = next.loading.is_none();
+                        app.adopt_stage(next);
+                        if done {
+                            stage_rx = None;
+                        }
+                        redraw = true;
+                        continue;
+                    }
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        stage_rx = None;
+                        if let Some((show_drawers, folded)) = app.pending_view.take() {
+                            app.show_drawers = show_drawers;
+                            app.folded = folded;
+                            app.viewport_preview = None;
+                        }
+                        app.loading = None;
+                        app.link_status = Some("Could not finish loading this file".to_owned());
+                        redraw = true;
+                        continue;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => {}
+                }
+            } else if input_ready {
+                input_burst += 1;
+            }
+            if stage_rx.is_some() && !event::poll(Duration::from_millis(40))? {
+                redraw = false;
+                continue;
+            }
+            if stage_rx.is_none() && !event::poll(Duration::ZERO)? && app.prefetch_code_row() {
+                continue;
+            }
         }
-        if stage_rx.is_none() && !event::poll(Duration::ZERO)? && app.prefetch_code_row() {
-            continue;
-        }
-        match event::read()? {
+        let input = if let Some(input) = early_event.or_else(|| deferred_event.take()) {
+            input
+        } else {
+            event::read()?
+        };
+        let scrolling = scrolling_input(&input);
+        let resizing = matches!(&input, Event::Resize(..));
+        let folding = matches!(
+            &input,
+            Event::Key(key)
+                if key.kind != KeyEventKind::Release
+                    && key.modifiers.is_empty()
+                    && matches!(key.code, KeyCode::Enter | KeyCode::Left | KeyCode::Right)
+        );
+        let previous_folds = folding.then(|| app.folded.clone());
+        let previous_position = interaction_position(&app);
+        let previous_screen_offset = app.viewport_preview.as_ref().map_or_else(
+            || app.cursor.saturating_sub(app.top),
+            ViewportPreview::screen_offset,
+        );
+        match input {
             Event::Key(key) => {
                 if partial_zoom
                     && key.modifiers.is_empty()
@@ -3793,10 +4046,66 @@ pub(super) fn run(
                 };
             }
             Event::Resize(width, height) => {
-                app.reflow(width as usize, height as usize);
+                let now = Instant::now();
+                let fast = last_resize_input.is_some_and(|previous: Instant| {
+                    now.duration_since(previous) < Duration::from_millis(60)
+                });
+                last_resize_input = Some(now);
+                let (width, height) = if fast {
+                    let (width, height, next) = coalesce_resize(width, height)?;
+                    last_resize_input = Some(Instant::now());
+                    deferred_event = next;
+                    (width, height)
+                } else {
+                    (width, height)
+                };
+                if app.tree_only || app.help || app.search.is_some() || app.loading.is_some() {
+                    app.reflow(width as usize, height as usize);
+                } else {
+                    app.resize_viewport_preview(width as usize, height as usize);
+                    stage_rx = Some(spawn_view_update(&app));
+                    input_burst = 0;
+                }
                 redraw = true;
             }
             _ => redraw = false,
+        }
+        if let Some(previous_folds) = previous_folds {
+            if let Some(offset) = app.folded.difference(&previous_folds).next().copied() {
+                let heading_line = heading_source_line(&app, offset);
+                fold_return = Some(FoldReturn {
+                    heading_line,
+                    point_line: previous_position.0.unwrap_or(heading_line),
+                    screen_offset: previous_screen_offset,
+                });
+            } else if let Some(offset) = previous_folds.difference(&app.folded).next().copied() {
+                let heading_line = heading_source_line(&app, offset);
+                if let Some(saved) = fold_return
+                    .take()
+                    .filter(|saved| saved.heading_line == heading_line)
+                {
+                    restore_fold_point(&mut app, saved);
+                }
+            } else if interaction_position(&app) != previous_position {
+                fold_return = None;
+            }
+        } else if !resizing && interaction_position(&app) != previous_position {
+            fold_return = None;
+        }
+        if scrolling {
+            let now = Instant::now();
+            let fast = last_scroll_input.is_some_and(|previous: Instant| {
+                now.duration_since(previous) < Duration::from_millis(45)
+            });
+            if fast {
+                scroll_deadline = Some(last_present + Duration::from_micros(16_667));
+            } else {
+                scroll_deadline = None;
+            }
+            last_scroll_input = Some(now);
+        } else {
+            last_scroll_input = None;
+            scroll_deadline = None;
         }
     }
 }
@@ -3805,8 +4114,9 @@ pub(super) fn run(
 mod tests {
     use super::{
         clip_outline_path, colored_outline_path, elisp_string, highlight_matches, match_ranges,
-        modeline, paint_hl_line, parse_jump, print_tree, print_zoomed_contents, stage_ends,
-        strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget, SearchMode,
+        modeline, paint_hl_line, parse_jump, print_tree, print_zoomed_contents, split_frame_rows,
+        stage_ends, strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget, ScreenPresenter,
+        SearchMode,
     };
     use crossterm::event::{
         KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -3821,6 +4131,31 @@ mod tests {
             80,
             24,
         )
+    }
+
+    #[test]
+    fn retained_header_and_footer_are_repainted_without_clearing() {
+        let mut presenter = ScreenPresenter::default();
+        let frame = b"\x1b[1;1Hheader\x1b[2;1Hbody\x1b[3;1Hfooter";
+        let mut output = Vec::new();
+        presenter.present(&mut output, frame, 10, 3, 1).unwrap();
+        assert!(output.windows(4).any(|part| part == b"\x1b[2J"));
+        output.clear();
+        presenter.present(&mut output, frame, 10, 3, 1).unwrap();
+        assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
+        assert!(output.windows(6).any(|part| part == b"header"));
+        assert!(output.windows(6).any(|part| part == b"footer"));
+        assert!(!output.windows(4).any(|part| part == b"body"));
+        let mut rows = Vec::new();
+        split_frame_rows(frame, &mut rows, 3);
+        assert_eq!(rows[0], b"header");
+        assert_eq!(rows[1], b"body");
+        assert_eq!(rows[2], b"footer");
+        output.clear();
+        presenter.present(&mut output, frame, 11, 3, 1).unwrap();
+        assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
+        assert!(output.windows(6).any(|part| part == b"header"));
+        assert!(output.windows(6).any(|part| part == b"footer"));
     }
 
     #[test]
@@ -4804,6 +5139,7 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         }));
         assert_eq!(app.top, 3);
+        assert_eq!(app.cursor, 3);
         app.mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 1,
@@ -4844,6 +5180,24 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         });
         assert_eq!(app.search.as_ref().unwrap().selected, first + 4);
+    }
+
+    #[test]
+    fn tree_wheel_keeps_point_visible() {
+        let source = (0..30)
+            .map(|index| format!("* Heading {index}\n"))
+            .collect::<String>();
+        let mut app = App::new(&source, Path::new("x.org"), 80, 12);
+        app.enter_tree();
+        assert!(app.tree_mouse(MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 1,
+            row: app.header_rows() as u16,
+            modifiers: KeyModifiers::NONE,
+        }));
+        let tree = app.tree_cache.as_ref().unwrap();
+        assert_eq!(tree.top, 3);
+        assert_eq!(tree.cursor, 3);
     }
 
     #[test]
