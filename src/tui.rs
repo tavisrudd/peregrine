@@ -185,10 +185,10 @@ impl App {
     }
 
     fn search_rows(&self) -> usize {
-        if self.search.is_some() {
-            self.height.saturating_sub(8).min(8)
-        } else {
-            0
+        match &self.search {
+            Some(search) if search.mode == SearchMode::Lines && search.query.is_empty() => 0,
+            Some(_) => self.height.saturating_sub(8).min(8),
+            None => 0,
         }
     }
 
@@ -374,7 +374,7 @@ impl App {
 
     fn search_candidates(&self, mode: SearchMode, query: &str) -> Vec<usize> {
         match mode {
-            SearchMode::Lines if query.is_empty() => (0..self.lines.len()).collect(),
+            SearchMode::Lines if query.is_empty() => Vec::new(),
             SearchMode::Lines => self.matches(query),
             SearchMode::Headings => self
                 .outline
@@ -396,7 +396,7 @@ impl App {
             origin_folded: Some(self.folded.clone()),
             direction,
             matches: self.search_candidates(SearchMode::Lines, ""),
-            selected: origin.min(self.lines.len().saturating_sub(1)),
+            selected: 0,
         });
         self.ensure_visible();
     }
@@ -599,6 +599,9 @@ impl App {
         search.selected = selected;
         if let Some(candidate) = search.matches.get(selected).copied() {
             self.preview_search_candidate(mode, candidate);
+        } else if mode == SearchMode::Lines && query.is_empty() {
+            self.cursor = self.search.as_ref().unwrap().origin;
+            self.ensure_visible();
         }
     }
 
@@ -1617,6 +1620,32 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(app.search.is_none());
+    }
+
+    #[test]
+    fn isearch_candidates_appear_only_after_typing() {
+        let mut app = app();
+        let original_cursor = app.cursor;
+        let normal_viewport = app.viewport_height();
+        app.start_search(1);
+        assert!(app.search.as_ref().unwrap().matches.is_empty());
+        assert_eq!(app.search_rows(), 0);
+        assert_eq!(app.viewport_height(), normal_viewport - 1);
+        app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+        assert!(!app.search.as_ref().unwrap().matches.is_empty());
+        assert!(app.search_rows() > 0);
+        assert_ne!(app.cursor, original_cursor);
+        app.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+        assert!(app.search.as_ref().unwrap().matches.is_empty());
+        assert_eq!(app.search_rows(), 0);
+        assert_eq!(app.cursor, original_cursor);
+        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        app.start_outline_search();
+        assert_eq!(
+            app.search.as_ref().unwrap().matches.len(),
+            app.outline.len()
+        );
+        assert!(app.search_rows() > 0);
     }
 
     #[test]
