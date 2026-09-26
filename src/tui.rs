@@ -24,7 +24,7 @@ const HELP: &[&str] = &[
     "u                   parent heading",
     "Enter / Space       fold or expand current entry",
     "Left / Right        fold / expand current entry",
-    "zM / zR             fold top-level entries / expand all",
+    "M-t                 search the Org heading tree",
     "/, Ctrl-S, Ctrl-R  Swiper-style search with matching lines below",
     "Search: arrows, C-n/p, C-s/r select; Enter accepts",
     "Search: Esc/C-g cancels and restores the old cursor",
@@ -33,14 +33,30 @@ const HELP: &[&str] = &[
     "q, Esc, Ctrl-G      exit",
 ];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SearchMode {
+    Lines,
+    Headings,
+}
+
 #[derive(Clone)]
 struct Search {
+    mode: SearchMode,
     query: String,
     input_cursor: usize,
     origin: usize,
+    origin_candidate: usize,
+    origin_folded: Option<HashSet<usize>>,
     direction: i8,
     matches: Vec<usize>,
     selected: usize,
+}
+
+struct OutlineItem {
+    offset: usize,
+    level: usize,
+    line: usize,
+    path: String,
 }
 
 struct App {
@@ -48,7 +64,7 @@ struct App {
     path: PathBuf,
     title: String,
     folded: HashSet<usize>,
-    top_levels: Vec<usize>,
+    outline: Vec<OutlineItem>,
     view: RenderOutput,
     lines: Vec<String>,
     plain_lines: Vec<String>,
@@ -57,26 +73,62 @@ struct App {
     search: Option<Search>,
     last_query: String,
     help: bool,
-    z_prefix: bool,
     width: usize,
     height: usize,
+}
+
+fn outline_items(source: &str) -> Vec<OutlineItem> {
+    let (excluded, headings, _) = visible_source(source, &HashSet::new());
+    let mut result = Vec::new();
+    let mut parents: Vec<(usize, String)> = Vec::new();
+    let mut previous_offset = 0;
+    let mut line = 1;
+    for (offset, (level, title, keyword, _, _)) in headings {
+        line += source[previous_offset..offset]
+            .bytes()
+            .filter(|byte| *byte == b'\n')
+            .count();
+        previous_offset = offset;
+        if excluded
+            .iter()
+            .any(|(start, end)| *start <= offset && offset < *end)
+        {
+            continue;
+        }
+        while parents
+            .last()
+            .is_some_and(|(parent_level, _)| *parent_level >= level)
+        {
+            parents.pop();
+        }
+        let label = keyword.map_or(title.clone(), |word| format!("{word} {title}"));
+        let path = parents
+            .iter()
+            .map(|(_, name)| name.as_str())
+            .chain(std::iter::once(label.as_str()))
+            .collect::<Vec<_>>()
+            .join(" / ");
+        result.push(OutlineItem {
+            offset,
+            level,
+            line,
+            path,
+        });
+        parents.push((level, title));
+    }
+    result
 }
 
 impl App {
     fn new(source: &str, path: &Path, width: usize, height: usize) -> Self {
         let folded = HashSet::new();
-        let (_, headings, _) = visible_source(source, &folded);
-        let top_levels = headings
-            .iter()
-            .filter(|(_, (level, ..))| *level == 1)
-            .map(|(offset, _)| *offset)
-            .collect();
+        let outline = outline_items(source);
         let mut app = Self {
             source: source.to_owned(),
             path: path.to_owned(),
             title: document_title(source, path),
             folded,
-            top_levels,
+            outline,
             view: RenderOutput {
                 text: String::new(),
                 headings: Vec::new(),
@@ -88,7 +140,6 @@ impl App {
             search: None,
             last_query: String::new(),
             help: false,
-            z_prefix: false,
             width,
             height,
         };
@@ -122,18 +173,26 @@ impl App {
         self.lines = self.view.text.lines().map(str::to_owned).collect();
         self.plain_lines = self.lines.iter().map(|line| strip_ansi(line)).collect();
         self.cursor = self.cursor.min(self.lines.len().saturating_sub(1));
-        if let Some(query) = self.search.as_ref().map(|search| search.query.clone()) {
-            let matches = self.search_candidates(&query);
-            let selected = matches
-                .iter()
-                .position(|row| *row >= self.cursor)
-                .unwrap_or(0);
-            if let Some(row) = matches.get(selected) {
-                self.cursor = *row;
+        if let Some((mode, query)) = self.search.as_ref().map(|s| (s.mode, s.query.clone())) {
+            if mode == SearchMode::Lines {
+                let matches = self.search_candidates(mode, &query);
+                let selected = matches
+                    .iter()
+                    .position(|row| *row >= self.cursor)
+                    .unwrap_or(0);
+                if let Some(row) = matches.get(selected) {
+                    self.cursor = *row;
+                }
+                let search = self.search.as_mut().unwrap();
+                search.matches = matches;
+                search.selected = selected;
+            } else if let Some(item) = self.search.as_ref().and_then(|s| s.matches.get(s.selected))
+            {
+                let offset = self.outline[*item].offset;
+                if let Some(heading) = self.view.headings.iter().find(|h| h.offset == offset) {
+                    self.cursor = heading.row;
+                }
             }
-            let search = self.search.as_mut().unwrap();
-            search.matches = matches;
-            search.selected = selected;
         }
         self.ensure_visible();
     }
@@ -229,24 +288,6 @@ impl App {
         self.select_heading(offset);
     }
 
-    fn fold_top_levels(&mut self) {
-        let current = self.heading_at_cursor().map(|heading| heading.offset);
-        self.folded.extend(self.top_levels.iter().copied());
-        self.reflow(self.width, self.height);
-        if let Some(offset) = current {
-            self.select_heading(offset);
-        }
-    }
-
-    fn expand_all(&mut self) {
-        let current = self.heading_at_cursor().map(|heading| heading.offset);
-        self.folded.clear();
-        self.reflow(self.width, self.height);
-        if let Some(offset) = current {
-            self.select_heading(offset);
-        }
-    }
-
     fn matches(&self, query: &str) -> Vec<usize> {
         if query.is_empty() {
             return Vec::new();
@@ -258,11 +299,16 @@ impl App {
             .collect()
     }
 
-    fn search_candidates(&self, query: &str) -> Vec<usize> {
-        if query.is_empty() {
-            (0..self.lines.len()).collect()
-        } else {
-            self.matches(query)
+    fn search_candidates(&self, mode: SearchMode, query: &str) -> Vec<usize> {
+        match mode {
+            SearchMode::Lines if query.is_empty() => (0..self.lines.len()).collect(),
+            SearchMode::Lines => self.matches(query),
+            SearchMode::Headings => self
+                .outline
+                .iter()
+                .enumerate()
+                .filter_map(|(index, item)| match_ranges(&item.path, query).map(|_| index))
+                .collect(),
         }
     }
 
@@ -292,12 +338,35 @@ impl App {
     fn start_search(&mut self, direction: i8) {
         let origin = self.cursor;
         self.search = Some(Search {
+            mode: SearchMode::Lines,
             query: String::new(),
             input_cursor: 0,
             origin,
+            origin_candidate: origin,
+            origin_folded: None,
             direction,
-            matches: self.search_candidates(""),
+            matches: self.search_candidates(SearchMode::Lines, ""),
             selected: origin.min(self.lines.len().saturating_sub(1)),
+        });
+        self.ensure_visible();
+    }
+
+    fn start_outline_search(&mut self) {
+        let origin = self.cursor;
+        let current = self.heading_at_cursor().map(|heading| heading.offset);
+        let selected = current
+            .and_then(|offset| self.outline.iter().position(|item| item.offset == offset))
+            .unwrap_or(0);
+        self.search = Some(Search {
+            mode: SearchMode::Headings,
+            query: String::new(),
+            input_cursor: 0,
+            origin,
+            origin_candidate: selected,
+            origin_folded: Some(self.folded.clone()),
+            direction: 1,
+            matches: self.search_candidates(SearchMode::Headings, ""),
+            selected,
         });
         self.ensure_visible();
     }
@@ -369,7 +438,7 @@ impl App {
                 }
                 KeyCode::Enter => {
                     if let Some(search) = self.search.take() {
-                        if !search.query.is_empty() {
+                        if search.mode == SearchMode::Lines && !search.query.is_empty() {
                             self.last_query = search.query;
                         }
                         self.ensure_visible();
@@ -432,8 +501,13 @@ impl App {
 
     fn refresh_search(&mut self) {
         let Some(search) = &self.search else { return };
-        let (query, origin, direction) = (search.query.clone(), search.origin, search.direction);
-        let matches = self.search_candidates(&query);
+        let (mode, query, origin, direction) = (
+            search.mode,
+            search.query.clone(),
+            search.origin_candidate,
+            search.direction,
+        );
+        let matches = self.search_candidates(mode, &query);
         let selected = if direction >= 0 {
             matches.iter().position(|row| *row >= origin).unwrap_or(0)
         } else {
@@ -445,10 +519,42 @@ impl App {
         let search = self.search.as_mut().unwrap();
         search.matches = matches;
         search.selected = selected;
-        if let Some(row) = search.matches.get(selected) {
-            self.cursor = *row;
-            self.ensure_visible();
+        if let Some(candidate) = search.matches.get(selected).copied() {
+            self.preview_search_candidate(mode, candidate);
         }
+    }
+
+    fn preview_search_candidate(&mut self, mode: SearchMode, candidate: usize) {
+        match mode {
+            SearchMode::Lines => {
+                self.cursor = candidate;
+                self.ensure_visible();
+            }
+            SearchMode::Headings => self.preview_outline_candidate(candidate),
+        }
+    }
+
+    fn preview_outline_candidate(&mut self, candidate: usize) {
+        let item_offset = self.outline[candidate].offset;
+        let item_level = self.outline[candidate].level;
+        let mut ancestors = Vec::new();
+        for previous in self.outline[..candidate].iter().rev() {
+            if previous.level < item_level
+                && ancestors
+                    .last()
+                    .is_none_or(|(level, _): &(usize, usize)| previous.level < *level)
+            {
+                ancestors.push((previous.level, previous.offset));
+            }
+        }
+        let mut changed = false;
+        for (_, offset) in ancestors {
+            changed |= self.folded.remove(&offset);
+        }
+        if changed {
+            self.reflow(self.width, self.height);
+        }
+        self.select_heading(item_offset);
     }
 
     fn move_search_match(&mut self, amount: isize) {
@@ -460,40 +566,54 @@ impl App {
         }
         search.selected =
             (search.selected as isize + amount).rem_euclid(search.matches.len() as isize) as usize;
-        self.cursor = search.matches[search.selected];
-        self.ensure_visible();
+        let candidate = search.matches[search.selected];
+        let mode = search.mode;
+        self.preview_search_candidate(mode, candidate);
     }
 
     fn cancel_search(&mut self) {
         if let Some(search) = self.search.take() {
+            if let Some(folded) = search.origin_folded {
+                self.folded = folded;
+                self.reflow(self.width, self.height);
+            }
             self.cursor = search.origin;
             self.ensure_visible();
         }
     }
 
     fn active_query(&self) -> &str {
-        self.search
-            .as_ref()
-            .map_or(&self.last_query, |search| &search.query)
+        self.search.as_ref().map_or(&self.last_query, |search| {
+            if search.mode == SearchMode::Lines {
+                &search.query
+            } else {
+                ""
+            }
+        })
     }
 
     fn status(&self) -> String {
         if let Some(search) = &self.search {
             return format!(
-                "{}/{}  · ↑↓/C-n/p select · C-s/r next/previous · Enter accept · Esc/C-g cancel",
+                "{}/{} {} · ↑↓/C-n/p select · Enter accept · Esc/C-g cancel",
                 if search.matches.is_empty() {
                     0
                 } else {
                     search.selected + 1
                 },
-                search.matches.len()
+                search.matches.len(),
+                if search.mode == SearchMode::Headings {
+                    "headings"
+                } else {
+                    "matches"
+                }
             );
         }
         if self.help {
             return "? close help · q/Ctrl-G exit".to_owned();
         }
         format!(
-            "{}/{}  {}  · Tab headings · Enter fold · / search · ? help · q/Ctrl-G exit",
+            "{}/{}  {}  · Tab headings · M-t tree · / search · ? help · q/Ctrl-G exit",
             self.cursor.saturating_add(1),
             self.lines.len(),
             self.heading_at_cursor()
@@ -520,15 +640,6 @@ impl App {
             self.help = false;
             return matches!(key.code, KeyCode::Char('q'));
         }
-        if self.z_prefix {
-            self.z_prefix = false;
-            match key.code {
-                KeyCode::Char('M') => self.fold_top_levels(),
-                KeyCode::Char('R') => self.expand_all(),
-                _ => {}
-            }
-            return false;
-        }
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => return true,
             KeyCode::Char('?') => self.help = true,
@@ -550,7 +661,9 @@ impl App {
             KeyCode::Enter | KeyCode::Char(' ') => self.set_fold(None),
             KeyCode::Left => self.set_fold(Some(true)),
             KeyCode::Right => self.set_fold(Some(false)),
-            KeyCode::Char('z') => self.z_prefix = true,
+            KeyCode::Char('t') if key.modifiers.contains(KeyModifiers::ALT) => {
+                self.start_outline_search()
+            }
             KeyCode::Char('/') => self.start_search(1),
             KeyCode::Char('n') if !self.last_query.is_empty() => {
                 self.jump_match(&self.last_query.clone(), self.cursor, 1, false);
@@ -641,9 +754,13 @@ impl App {
             }
         }
         if let Some(search) = &self.search {
+            let name = if search.mode == SearchMode::Headings {
+                "Headings".to_owned()
+            } else {
+                format!("Swiper {}", if search.direction >= 0 { "→" } else { "←" })
+            };
             let prompt = format!(
-                "\x1b[1;38;2;81;175;239mSwiper {}:\x1b[0m {}",
-                if search.direction >= 0 { "→" } else { "←" },
+                "\x1b[1;38;2;81;175;239m{name}:\x1b[0m {}",
                 search_prompt(&search.query, search.input_cursor)
             );
             queue!(
@@ -656,17 +773,37 @@ impl App {
                 .selected
                 .saturating_sub(rows / 2)
                 .min(search.matches.len().saturating_sub(rows));
-            let number_width = self.lines.len().max(1).to_string().len();
+            let number_width = if search.mode == SearchMode::Headings {
+                self.outline
+                    .last()
+                    .map_or(1, |item| item.line)
+                    .to_string()
+                    .len()
+            } else {
+                self.lines.len().max(1).to_string().len()
+            };
             for (screen_row, index) in (first..search.matches.len()).take(rows).enumerate() {
-                let row = search.matches[index];
+                let candidate = search.matches[index];
                 let current = index == search.selected;
-                let label = format!("{:>number_width$} ", row + 1);
+                let (line_number, content) = if search.mode == SearchMode::Headings {
+                    let item = &self.outline[candidate];
+                    (
+                        item.line,
+                        clip_outline_path(
+                            &item.path,
+                            (cols as usize).saturating_sub(number_width + 1),
+                        ),
+                    )
+                } else {
+                    (candidate + 1, self.plain_lines[candidate].clone())
+                };
+                let label = format!("{line_number:>number_width$} ");
                 let base = if current {
                     "\x1b[48;2;42;46;56m\x1b[38;2;255;255;255m"
                 } else {
                     "\x1b[38;2;255;255;255m"
                 };
-                let line = format!("{base}{}\x1b[0m", self.plain_lines[row]);
+                let line = format!("{base}{content}\x1b[0m");
                 let colored = format!(
                     "{base}{label}{}",
                     highlight_matches(&line, &search.query, current)
@@ -750,6 +887,27 @@ fn match_ranges(line: &str, query: &str) -> Option<Vec<(usize, usize)>> {
         offset = end;
     }
     Some(ranges)
+}
+
+fn clip_outline_path(path: &str, max_width: usize) -> String {
+    let width: usize = path.chars().map(|ch| ch.width().unwrap_or(0)).sum();
+    if width <= max_width {
+        return path.to_owned();
+    }
+    if max_width <= 2 {
+        return "…".to_owned();
+    }
+    let mut suffix = Vec::new();
+    let mut used = 0;
+    for ch in path.chars().rev() {
+        let char_width = ch.width().unwrap_or(0);
+        if used + char_width > max_width - 2 {
+            break;
+        }
+        suffix.push(ch);
+        used += char_width;
+    }
+    format!("… {}", suffix.into_iter().rev().collect::<String>())
 }
 
 fn clip_ansi(text: &str, max_width: usize) -> String {
@@ -895,9 +1053,10 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{highlight_matches, match_ranges, App};
+    use super::{clip_outline_path, highlight_matches, match_ranges, App, SearchMode};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use std::path::Path;
+    use unicode_width::UnicodeWidthChar;
 
     fn app() -> App {
         App::new(
@@ -920,10 +1079,80 @@ mod tests {
         assert!(!app.view.text.contains("Child"));
         app.set_fold(Some(false));
         assert!(app.view.text.contains("Child"));
-        app.fold_top_levels();
-        assert_eq!(app.view.headings.len(), 2);
-        app.expand_all();
+        app.key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('M'), KeyModifiers::SHIFT));
         assert_eq!(app.view.headings.len(), 3);
+    }
+
+    #[test]
+    fn tree_search_reveals_folded_descendants_and_cancel_restores_folds() {
+        let mut app = app();
+        app.set_fold(Some(true));
+        let origin = app.cursor;
+        assert!(!app.view.text.contains("Child"));
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
+        assert_eq!(app.search.as_ref().unwrap().mode, SearchMode::Headings);
+        for ch in "Child".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(app.search.as_ref().unwrap().matches.len(), 1);
+        assert_eq!(app.outline[1].path, "First / Child");
+        assert!(app.view.text.contains("Child"));
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
+        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(app.search.is_none());
+        assert_eq!(app.cursor, origin);
+        assert!(!app.view.text.contains("Child"));
+        assert!(app.folded.contains(&app.outline[0].offset));
+
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
+        for ch in "Child".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(app.search.is_none());
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
+        assert!(!app.folded.contains(&app.outline[0].offset));
+    }
+
+    #[test]
+    fn long_heading_paths_keep_the_leaf_visible() {
+        let path =
+            "C1190 — lowering of admitted Rel programs into Ergodis rules end to end / Next step";
+        let clipped = clip_outline_path(path, 36);
+        assert!(clipped.starts_with("… "));
+        assert!(clipped.ends_with(" / Next step"));
+        assert!(
+            clipped
+                .chars()
+                .map(|ch| ch.width().unwrap_or(0))
+                .sum::<usize>()
+                <= 36
+        );
+    }
+
+    #[test]
+    fn tree_preview_reveals_every_folded_ancestor() {
+        let mut app = App::new(
+            "* Root\n** Mid\n*** Leaf\nBody.\n* Other\n",
+            Path::new("x.org"),
+            80,
+            24,
+        );
+        let root = app.outline[0].offset;
+        let mid = app.outline[1].offset;
+        app.folded.extend([root, mid]);
+        app.reflow(80, 24);
+        app.start_outline_search();
+        for ch in "Leaf".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Leaf");
+        assert!(!app.folded.contains(&root));
+        assert!(!app.folded.contains(&mid));
+        app.cancel_search();
+        assert!(app.folded.contains(&root));
+        assert!(app.folded.contains(&mid));
     }
 
     #[test]
