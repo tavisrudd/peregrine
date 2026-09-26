@@ -77,3 +77,54 @@ perf record --call-graph dwarf -F 997 -o target/bench/profile.data -- \
 
 These synthetic results measure the changed paths, not every real document or
 terminal. No personal Org files were read.
+
+## Lazy source syntax highlighting
+
+The background TUI render now records source-block row and byte ranges while
+laying out their plain text. It does not create a syntax highlighter for those
+blocks. When a block enters the viewport, a per-block cache advances its
+highlighter only through the source lines needed for the displayed rows. Fold
+previews use the same cache. A compact source-block range index lets a preview
+that starts deep inside a long block include its opening marker and syntax
+context. CLI printing still highlights every rendered source block, preserving
+its output.
+
+`source_heavy_fixture()` generates 80 Rust source blocks, ten with 200 body
+lines, and a wrapping table under every heading. The generated test document
+is `target/bench/source-heavy.org` (4,841 lines, 470,626 bytes). Against the
+pre-change `a563040` release binary, nine alternating pseudo-terminal rounds
+at 120×44 gave these medians:
+
+| Case | Lazy candidate | Previous binary |
+| --- | ---: | ---: |
+| First frame, start | 44.198 ms | 50.863 ms |
+| First frame, 90%-depth ID | 44.722 ms | 68.414 ms |
+| Background ready, start | 96.140 ms | 1,016.652 ms |
+| Background ready, 90%-depth ID | 76.318 ms | 907.938 ms |
+
+`perf stat` over ten background-ready TUI runs, including Python harness
+overhead, counted 7.24 billion instructions and 2.23 billion cycles for the
+candidate versus 170.18 billion instructions and 44.52 billion cycles for the
+previous binary. A sampled `perf record` run of the candidate had no lost
+samples; its largest named users of cycles included allocation, regex matching
+and compilation in visible syntax highlighting, `CodeBlock::content`, and
+`App::reflow`. A single pseudo-terminal check near a 200-line block measured
+fold and unfold frames at 2.316 and 3.874 ms. These are single-run interaction
+checks, not medians. A three-round CLI comparison asserted identical output
+hashes for full plain rendering, ID zoom, heading zoom, and tree outline.
+The full colored `--print` output also matched byte for byte.
+
+Reproduce with:
+
+```sh
+python3 bench_tui.py --source-heavy --ready \
+  --candidate target/release/org-view --control /path/to/pre-lazy-src --rounds 9
+python3 bench_tui.py --source-heavy \
+  --candidate target/release/org-view --control /path/to/pre-lazy-src --rounds 9
+python3 bench.py --source-heavy \
+  --candidate target/release/org-view --control /path/to/pre-lazy-src --rounds 3
+```
+
+A jump into the middle of one very large source block still advances the
+highlighter through earlier lines of that block to recover syntax state.
+Checkpoints within blocks would make such jumps independent of block length.

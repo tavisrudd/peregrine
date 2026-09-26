@@ -116,7 +116,20 @@ struct RenderOutput {
     text: String,
     headings: Vec<HeadingRow>,
     source_lines: Vec<Option<usize>>,
+    code_blocks: Vec<CodeBlockSpan>,
 }
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+struct CodeBlockSpan {
+    start_row: usize,
+    end_row: usize,
+    start_byte: usize,
+    end_byte: usize,
+    indent: usize,
+}
+
+const _: () = assert!(std::mem::size_of::<CodeBlockSpan>() == 5 * std::mem::size_of::<usize>());
 
 // Match doom-vibrant's outline palette, including the local outline-2 override.
 fn heading_style(level: usize, done: bool) -> &'static str {
@@ -738,6 +751,63 @@ impl CodeBlock {
     }
 }
 
+struct CodeHighlightCache {
+    rows: Vec<String>,
+    next_byte: usize,
+    indent: String,
+    block: CodeBlock,
+    span: CodeBlockSpan,
+}
+
+impl CodeHighlightCache {
+    fn new(source: &str, span: CodeBlockSpan, render_width: usize) -> Self {
+        let raw = &source[span.start_byte..span.end_byte];
+        let header_len = raw.find('\n').map_or(raw.len(), |index| index + 1);
+        let qualifier = raw[..header_len]
+            .split_whitespace()
+            .nth(1)
+            .unwrap_or("text");
+        let block = CodeBlock::new(
+            "src",
+            qualifier,
+            Some(qualifier),
+            render_width.saturating_sub(span.indent),
+            true,
+        );
+        let indent = " ".repeat(span.indent);
+        let rows = vec![format!("{indent}{}", block.border(true, true))];
+        Self {
+            rows,
+            next_byte: span.start_byte + header_len,
+            indent,
+            block,
+            span,
+        }
+    }
+
+    fn line(&mut self, source: &str, row: usize) -> Option<&str> {
+        while self.rows.len() <= row && self.next_byte < self.span.end_byte {
+            let rest = &source[self.next_byte..self.span.end_byte];
+            let raw_len = rest.find('\n').map_or(rest.len(), |index| index + 1);
+            let line = rest[..raw_len].trim_end_matches(['\r', '\n']);
+            if line.trim().eq_ignore_ascii_case(&self.block.end_marker) {
+                self.rows
+                    .push(format!("{}{}", self.indent, self.block.border(false, true)));
+            } else {
+                self.rows.extend(
+                    self.block
+                        .content(line, true)
+                        .into_iter()
+                        .map(|visual| format!("{}{visual}", self.indent)),
+                );
+            }
+            self.next_byte += raw_len;
+        }
+        debug_assert!(self.rows.len() <= self.span.end_row - self.span.start_row);
+        self.rows.get(row).map(String::as_str)
+    }
+}
+
 fn table_cells(line: &str) -> Option<std::str::Split<'_, char>> {
     let trimmed = line.trim();
     let inner = trimmed.strip_prefix('|')?.strip_suffix('|')?;
@@ -1029,11 +1099,33 @@ fn render_view(
     preserve_source_lines: bool,
     show_drawers: bool,
 ) -> RenderOutput {
+    render_view_with_source_highlighting(
+        source,
+        width,
+        color,
+        folded,
+        preserve_source_lines,
+        show_drawers,
+        true,
+    )
+}
+
+fn render_view_with_source_highlighting(
+    source: &str,
+    width: usize,
+    color: bool,
+    folded: &HashSet<usize>,
+    preserve_source_lines: bool,
+    show_drawers: bool,
+    highlight_source_blocks: bool,
+) -> RenderOutput {
     let (excluded, headings, inline, drawers) = visible_source(source, folded, show_drawers);
     let table_widths = table_layouts(source, &excluded, &inline, &headings, width);
     let mut out = String::new();
     let mut rendered_headings = Vec::new();
     let mut source_lines = Vec::new();
+    let mut code_blocks: Vec<CodeBlockSpan> = Vec::new();
+    let mut active_code_span: Option<usize> = None;
     let mut row = 0;
     let mut offset = 0;
     let mut excluded_cursor = 0;
@@ -1136,10 +1228,20 @@ fn render_view(
                     &label,
                     (kind == "src").then_some(qualifier.unwrap_or("text")),
                     width.saturating_sub(indent.len()),
-                    color,
+                    color && highlight_source_blocks,
                 );
                 let header = block.border(true, color);
                 code = Some(block);
+                if kind == "src" && color && !highlight_source_blocks {
+                    active_code_span = Some(code_blocks.len());
+                    code_blocks.push(CodeBlockSpan {
+                        start_row: row,
+                        end_row: 0,
+                        start_byte: offset,
+                        end_byte: 0,
+                        indent: current_level + 1,
+                    });
+                }
                 vec![header]
             };
             for visual in lines {
@@ -1150,6 +1252,10 @@ fn render_view(
                 row += 1;
             }
             if is_end {
+                if let Some(index) = active_code_span.take() {
+                    code_blocks[index].end_row = row;
+                    code_blocks[index].end_byte = line_end;
+                }
                 code = None;
             }
             offset = line_end;
@@ -1315,6 +1421,10 @@ fn render_view(
     }
     let count = flush_paragraph(&mut out, &mut paragraph, width);
     source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
+    if let Some(index) = active_code_span {
+        code_blocks[index].end_row = row;
+        code_blocks[index].end_byte = source.len();
+    }
     let text = out.trim_end_matches('\n').to_owned() + "\n";
     source_lines.resize(text.lines().count(), None);
     source_lines.truncate(text.lines().count());
@@ -1322,6 +1432,7 @@ fn render_view(
         text,
         headings: rendered_headings,
         source_lines,
+        code_blocks,
     }
 }
 

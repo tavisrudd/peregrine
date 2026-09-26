@@ -1,8 +1,8 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use super::{
-    display_path, document_title, heading_style, render_view, todo_style, visible_source,
-    visible_width, HeadingRow, RenderOutput,
+    display_path, document_title, heading_style, render_view, render_view_with_source_highlighting,
+    todo_style, visible_source, visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
 };
 use chrono::{DateTime, Local};
 use crossterm::{
@@ -262,6 +262,11 @@ struct ViewportPreview {
     lines: Vec<String>,
     source_lines: Vec<Option<usize>>,
     headings: Vec<usize>,
+    code_blocks: Vec<super::CodeBlockSpan>,
+    highlighted_code: Vec<Option<CodeHighlightCache>>,
+    source_start: usize,
+    source_end: usize,
+    render_width: usize,
     cursor: usize,
     top: isize,
     wheel_scrolled: bool,
@@ -318,6 +323,25 @@ impl TreeOutline {
 }
 
 impl ViewportPreview {
+    fn highlighted_code_line(&mut self, source: &str, row: usize) -> Option<&str> {
+        let index = self
+            .code_blocks
+            .partition_point(|block| block.start_row <= row)
+            .checked_sub(1)?;
+        let block = self.code_blocks[index];
+        if row >= block.end_row {
+            return None;
+        }
+        let section = &source[self.source_start..self.source_end];
+        if self.highlighted_code[index].is_none() {
+            self.highlighted_code[index] =
+                Some(CodeHighlightCache::new(section, block, self.render_width));
+        }
+        self.highlighted_code[index]
+            .as_mut()?
+            .line(section, row - block.start_row)
+    }
+
     fn source_line(&self) -> Option<usize> {
         self.source_lines
             .get(self.cursor)
@@ -377,6 +401,7 @@ struct App {
     source: String,
     source_byte_base: usize,
     source_line_offsets: Vec<usize>,
+    source_blocks: Vec<(usize, usize)>,
     path: PathBuf,
     path_label: String,
     modified_label: Option<String>,
@@ -384,6 +409,7 @@ struct App {
     folded: HashSet<usize>,
     outline: Vec<OutlineItem>,
     view: RenderOutput,
+    highlighted_code: Vec<Option<CodeHighlightCache>>,
     full_view: RenderOutput,
     full_plain_lines: Vec<String>,
     lines: Vec<String>,
@@ -418,6 +444,30 @@ fn source_line_offsets(source: &str) -> Vec<usize> {
         }
     }
     offsets
+}
+
+fn source_block_ranges(source: &str) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut open: Option<(usize, String)> = None;
+    let mut offset = 0;
+    for raw in source.split_inclusive('\n') {
+        let trimmed = raw.trim().trim_end_matches('\r');
+        let end = offset + raw.len();
+        if let Some((start, marker)) = &open {
+            if trimmed.eq_ignore_ascii_case(marker) {
+                ranges.push((*start, end));
+                open = None;
+            }
+        } else if super::starts_ascii_ci(trimmed, "#+begin_") {
+            let kind = trimmed[8..].split_whitespace().next().unwrap_or("example");
+            open = Some((offset, format!("#+end_{kind}")));
+        }
+        offset = end;
+    }
+    if let Some((start, _)) = open {
+        ranges.push((start, source.len()));
+    }
+    ranges
 }
 
 fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
@@ -573,10 +623,12 @@ impl App {
     ) -> Self {
         let outline = outline_items(source, show_drawers);
         let line_offsets = source_line_offsets(source);
+        let source_blocks = source_block_ranges(source);
         let mut app = Self {
             source: source.to_owned(),
             source_byte_base: 0,
             source_line_offsets: line_offsets,
+            source_blocks,
             path: path.to_owned(),
             path_label: display_path(path),
             modified_label: std::fs::metadata(path)
@@ -593,11 +645,14 @@ impl App {
                 text: String::new(),
                 headings: Vec::new(),
                 source_lines: Vec::new(),
+                code_blocks: Vec::new(),
             },
+            highlighted_code: Vec::new(),
             full_view: RenderOutput {
                 text: String::new(),
                 headings: Vec::new(),
                 source_lines: Vec::new(),
+                code_blocks: Vec::new(),
             },
             full_plain_lines: Vec::new(),
             lines: Vec::new(),
@@ -1145,7 +1200,29 @@ impl App {
             let stars = raw.bytes().take_while(|byte| *byte == b'*').count();
             stars > 0 && raw.as_bytes().get(stars) == Some(&b' ')
         });
-        let first_line = heading_line.unwrap_or(top_line.saturating_sub(40).max(1));
+        let top_byte = offsets[top_line - 1];
+        let block_start = self
+            .source_blocks
+            .partition_point(|(start, _)| *start <= top_byte)
+            .checked_sub(1)
+            .and_then(|index| self.source_blocks.get(index))
+            .filter(|(_, end)| top_byte < *end)
+            .map(|(start, _)| *start);
+        let block_line =
+            block_start.map(|start| offsets.partition_point(|offset| *offset <= start));
+        let block_heading_line = block_start
+            .and_then(|start| {
+                self.outline
+                    .partition_point(|heading| heading.offset <= start)
+                    .checked_sub(1)
+                    .and_then(|index| self.outline.get(index))
+            })
+            .map(|heading| offsets.partition_point(|offset| *offset <= heading.offset))
+            .filter(|line| block_line.is_some_and(|block_line| block_line - line <= 64));
+        let first_line = block_heading_line
+            .or(block_line)
+            .or(heading_line)
+            .unwrap_or(top_line.saturating_sub(40).max(1));
         let last_line = anchor_line
             .max(top_line)
             .saturating_add(self.viewport_height() * 5 + 100)
@@ -1160,13 +1237,14 @@ impl App {
                     .then_some(offset - first_byte)
             })
             .collect();
-        let rendered = render_view(
+        let rendered = render_view_with_source_highlighting(
             &self.source[first_byte..last_byte],
             self.width.saturating_sub(1).max(20),
             true,
             &local_folds,
             true,
             show_drawers,
+            false,
         );
         let local_line = anchor_line - first_line + 1;
         let selected = rendered
@@ -1190,6 +1268,13 @@ impl App {
                 .into_iter()
                 .map(|heading| heading.row)
                 .collect(),
+            highlighted_code: std::iter::repeat_with(|| None)
+                .take(rendered.code_blocks.len())
+                .collect(),
+            code_blocks: rendered.code_blocks,
+            source_start: first_byte,
+            source_end: last_byte,
+            render_width: self.width.saturating_sub(1).max(20),
             cursor: selected,
             top: selected as isize - screen_offset as isize,
             wheel_scrolled: false,
@@ -1548,14 +1633,18 @@ impl App {
         }
         self.width = width;
         self.height = height;
-        self.view = render_view(
+        self.view = render_view_with_source_highlighting(
             &self.source,
             render_width,
             true,
             &self.folded,
             true,
             self.show_drawers,
+            false,
         );
+        self.highlighted_code.clear();
+        self.highlighted_code
+            .resize_with(self.view.code_blocks.len(), || None);
         self.lines = self.view.text.lines().map(str::to_owned).collect();
         self.plain_lines = self.lines.iter().map(|line| strip_ansi(line)).collect();
         self.links = link_hits(&self.source, &self.folded, self.show_drawers, &self.lines);
@@ -1584,6 +1673,28 @@ impl App {
         self.update_narrow_range();
         self.ensure_visible();
         self.refresh_tree_cache();
+    }
+
+    fn highlighted_code_line(&mut self, row: usize) -> Option<&str> {
+        let index = self
+            .view
+            .code_blocks
+            .partition_point(|block| block.start_row <= row)
+            .checked_sub(1)?;
+        let block = self.view.code_blocks[index];
+        if row >= block.end_row {
+            return None;
+        }
+        if self.highlighted_code[index].is_none() {
+            self.highlighted_code[index] = Some(CodeHighlightCache::new(
+                &self.source,
+                block,
+                self.width.saturating_sub(1).max(20),
+            ));
+        }
+        self.highlighted_code[index]
+            .as_mut()?
+            .line(&self.source, row - block.start_row)
     }
 
     fn reveal_line_matches(&mut self, query: &str) {
@@ -2463,22 +2574,36 @@ impl App {
                 if self.viewport_preview.is_none() && row >= self.content_range().1 {
                     break;
                 }
-                let content = if let Some(preview) = &self.viewport_preview {
+                let content = if let Some(preview) = self.viewport_preview.as_mut() {
                     let index = preview.top + screen_row as isize;
-                    preview
-                        .lines
-                        .get(index.max(0) as usize)
-                        .filter(|_| index >= 0)
-                        .cloned()
-                        .unwrap_or_default()
-                } else if matches.contains(&row) {
-                    highlight_matches(
-                        &self.lines[row],
-                        &query,
-                        self.search.is_some() && row == self.cursor,
-                    )
+                    if index >= 0 {
+                        preview
+                            .highlighted_code_line(&self.source, index as usize)
+                            .map(str::to_owned)
+                            .unwrap_or_else(|| {
+                                preview
+                                    .lines
+                                    .get(index as usize)
+                                    .cloned()
+                                    .unwrap_or_default()
+                            })
+                    } else {
+                        String::new()
+                    }
                 } else {
-                    self.lines[row].clone()
+                    let base = self
+                        .highlighted_code_line(row)
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| self.lines[row].clone());
+                    if matches.contains(&row) {
+                        highlight_matches(
+                            &base,
+                            &query,
+                            self.search.is_some() && row == self.cursor,
+                        )
+                    } else {
+                        base
+                    }
                 };
                 let line = clip_ansi(&content, cols.saturating_sub(1) as usize);
                 let selected = self
@@ -3635,6 +3760,88 @@ mod tests {
             80,
             24,
         )
+    }
+
+    #[test]
+    fn source_blocks_highlight_only_when_requested_and_match_full_render() {
+        let mut source = String::from("* Heading\n#+begin_src rust\n");
+        for index in 0..200 {
+            source.push_str(&format!(
+                "let value_{index} = input.saturating_add({index}); // a long line that wraps near the viewport edge\n"
+            ));
+        }
+        source.push_str("#+end_src\n* Later\n#+begin_src sh\nprintf '%s\\n' second\n#+end_src\n");
+        let mut app = App::new(&source, Path::new("x.org"), 70, 24);
+        assert_eq!(app.view.code_blocks.len(), 2);
+        assert!(app.highlighted_code.iter().all(Option::is_none));
+
+        let expected = super::render_view(&source, 69, true, &Default::default(), true, false);
+        let expected: Vec<_> = expected.text.lines().collect();
+        let first = app.view.code_blocks[0];
+        assert_eq!(
+            app.highlighted_code_line(first.start_row + 1),
+            Some(expected[first.start_row + 1])
+        );
+        assert!(
+            app.highlighted_code[0].as_ref().unwrap().rows.len() < first.end_row - first.start_row
+        );
+        for (row, line) in expected
+            .iter()
+            .enumerate()
+            .take(first.end_row)
+            .skip(first.start_row)
+        {
+            assert_eq!(app.highlighted_code_line(row), Some(*line));
+        }
+        assert!(app.highlighted_code[0].is_some());
+        assert!(app.highlighted_code[1].is_none());
+
+        let second = app.view.code_blocks[1];
+        for (row, line) in expected
+            .iter()
+            .enumerate()
+            .take(second.end_row)
+            .skip(second.start_row)
+        {
+            assert_eq!(app.highlighted_code_line(row), Some(*line));
+        }
+
+        let mut preview = app.prepare_viewport_preview(false, &Default::default(), Some(2));
+        assert_eq!(preview.code_blocks.len(), 2);
+        assert!(preview.highlighted_code.iter().all(Option::is_none));
+        for (row, line) in expected
+            .iter()
+            .enumerate()
+            .skip(preview.code_blocks[0].start_row)
+            .take(5)
+        {
+            assert_eq!(preview.highlighted_code_line(&source, row), Some(*line));
+        }
+        assert!(
+            preview.highlighted_code[0].as_ref().unwrap().rows.len()
+                < preview.code_blocks[0].end_row - preview.code_blocks[0].start_row
+        );
+        assert!(preview.highlighted_code[1].is_none());
+
+        let deep_row = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(190))
+            .unwrap();
+        app.top = deep_row;
+        app.cursor = deep_row;
+        let mut deep_preview = app.prepare_viewport_preview(false, &Default::default(), Some(190));
+        assert_eq!(deep_preview.source_start, 0);
+        let local_row = deep_preview
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(190))
+            .unwrap();
+        assert_eq!(
+            deep_preview.highlighted_code_line(&source, local_row),
+            Some(expected[deep_row])
+        );
     }
 
     #[test]

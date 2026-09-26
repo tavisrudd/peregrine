@@ -37,6 +37,32 @@ def fixture(path: Path, headings: int, mixed: bool = False) -> str:
     return f"org:bench-{headings - 1}"
 
 
+def source_heavy_fixture(path: Path, blocks: int = 80) -> str:
+    """Generate 80 source blocks, including ten 200-line blocks and wrapping tables."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w") as output:
+        output.write("#+TITLE: Source-heavy Org benchmark\n")
+        for index in range(blocks):
+            output.write(
+                f"* TODO Item {index}\n:PROPERTIES:\n:ID: org:bench-{index}\n:END:\n"
+                "A short paragraph before the table and source block.\n\n"
+                "| Field | Evidence | Decision |\n"
+                "|-------+----------+----------|\n"
+                f"| case-{index} | This table cell is intentionally wider than the viewport and should wrap into multiple visible rows while preserving the alignment of neighboring columns. | Keep the measured output and record its provenance. |\n"
+                f"| next-{index} | Another long cell with =inline code= and *emphasis* that tests wrapping after styled content without truncating the neighboring cells. | Check both visual rows and the source line mapping. |\n\n"
+                "#+begin_src rust\n"
+                f"fn case_{index}(input: usize) -> usize {{\n"
+                "    let mut value = input;\n"
+            )
+            count = 200 if index % 8 == 0 else 20
+            for line in range(count):
+                output.write(
+                    f"    value = value.saturating_add({line}); // source block {index}, line {line}, with enough text to exercise wrapping and highlighting\n"
+                )
+            output.write("    value\n}\n#+end_src\n\n")
+    return f"org:bench-{blocks - 1}"
+
+
 def run(command: list[str]) -> tuple[float, str]:
     start = time.perf_counter_ns()
     output = subprocess.run(command, check=True, capture_output=True).stdout
@@ -69,6 +95,7 @@ def main() -> None:
     parser.add_argument("--control", type=Path)
     parser.add_argument("--headings", type=int, default=5000)
     parser.add_argument("--mixed", action="store_true", help="include tables and source blocks in every heading")
+    parser.add_argument("--source-heavy", action="store_true", help="generate 80 source blocks and wrapping tables")
     parser.add_argument("--rounds", type=int, default=7)
     parser.add_argument("--perf", action="store_true", help="also compare CPU counters")
     parser.add_argument("--cache", action="store_true", help="also compare cache counters")
@@ -77,14 +104,15 @@ def main() -> None:
         parser.error("--headings and --rounds must be positive")
 
     document = Path("target/bench/generated.org")
-    org_id = fixture(document, args.headings, args.mixed)
+    headings = 80 if args.source_heavy else args.headings
+    org_id = source_heavy_fixture(document) if args.source_heavy else fixture(document, headings, args.mixed)
     binaries = {"candidate": args.candidate}
     if args.control:
         binaries["control"] = args.control
     cases = {
         "full_plain": ["--plain", "--width", "100", str(document)],
         "zoom_id": ["--zoom", "--jump", f"id:{org_id}", "--print", str(document)],
-        "zoom_heading": ["--zoom", "--jump", f"heading: * Item {args.headings - 1}", "--print", str(document)],
+        "zoom_heading": ["--zoom", "--jump", f"heading: * Item {headings - 1}", "--print", str(document)],
         "tree_outline": ["--tree", str(document)],
     }
     results = {}
@@ -130,7 +158,7 @@ def main() -> None:
                     event: int(statistics.median(values))
                     for event, values in counts[name].items()
                 }
-    print(json.dumps({"headings": args.headings, "mixed": args.mixed, "rounds": args.rounds, "cases": results}, indent=2))
+    print(json.dumps({"headings": headings, "mixed": args.mixed, "source_heavy": args.source_heavy, "rounds": args.rounds, "cases": results}, indent=2))
 
 
 if __name__ == "__main__":
