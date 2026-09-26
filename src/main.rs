@@ -58,7 +58,7 @@ fn heading_style(level: usize, done: bool) -> &'static str {
 fn todo_style(keyword: &str) -> &'static str {
     match keyword {
         "TODO" => "\x1b[1;38;2;0;95;255m",
-        "DONE" => "\x1b[1;38;2;34;139;34m",
+        "DONE" | "CANCELLED" => "\x1b[1;38;2;34;139;34m",
         "STARTED" | "WAITING" => "\x1b[1;38;2;255;165;0m",
         _ => "",
     }
@@ -81,7 +81,7 @@ fn visible_source(source: &str, folded: &HashSet<usize>) -> SourceView {
     let config = ParseConfig {
         todo_keywords: (
             vec!["TODO".into(), "STARTED".into(), "WAITING".into()],
-            vec!["DONE".into()],
+            vec!["DONE".into(), "CANCELLED".into()],
         ),
         ..Default::default()
     };
@@ -149,9 +149,10 @@ fn visible_source(source: &str, folded: &HashSet<usize>) -> SourceView {
     (excluded, headings, inline)
 }
 
-fn link_labels(line: &str, color: bool) -> String {
+fn link_labels(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> String {
     let mut out = String::with_capacity(line.len());
     let mut rest = line;
+    let mut rest_offset = offset;
     while let Some(start) = rest.find("[[") {
         out.push_str(&rest[..start]);
         let after = &rest[start + 2..];
@@ -161,10 +162,11 @@ fn link_labels(line: &str, color: bool) -> String {
         };
         let link = &after[..end];
         if let Some((target, label)) = link.split_once("][") {
+            let label_offset = rest_offset + start + 4 + target.len();
             if color {
                 out.push_str("\x1b[1;4;38;2;81;175;239m");
             }
-            out.push_str(label);
+            out.push_str(&inline_text(label, label_offset, spans, false));
             if color {
                 out.push_str("\x1b[0m\x1b[2m");
             }
@@ -183,6 +185,7 @@ fn link_labels(line: &str, color: bool) -> String {
                 out.push_str("\x1b[0m");
             }
         }
+        rest_offset += start + 2 + end + 2;
         rest = &after[end + 2..];
     }
     out.push_str(rest);
@@ -221,6 +224,8 @@ fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
             if *kind == SyntaxKind::LINK {
                 out.push_str(&link_labels(
                     &line[span_start - base..span_end - base],
+                    *span_start,
+                    spans,
                     color,
                 ));
                 if color {
@@ -666,6 +671,14 @@ mod tests {
         let preview = render_document(source, Path::new("/tmp/example.org"), 76, false);
         assert!(preview.starts_with("Visible document title\n/tmp/example.org\n\n"));
         assert!(!preview.contains("COMMENT meta"));
+    }
+
+    #[test]
+    fn link_descriptions_render_inline_markup_before_link_color() {
+        let source = "* Test\n[[file:x][=Readout::decode=]]\n";
+        let preview = render(source, 80, true);
+        assert!(preview.contains("\x1b[1;4;38;2;81;175;239mReadout::decode\x1b[0m"));
+        assert!(!preview.contains("=Readout::decode="));
     }
 
     #[test]

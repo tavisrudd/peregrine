@@ -1,17 +1,25 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
-use super::{document_title, render_view, visible_source, HeadingRow, RenderOutput};
+use super::{
+    document_title, heading_style, render_view, todo_style, visible_source, visible_width,
+    HeadingRow, RenderOutput,
+};
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
-    event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
+    event::{
+        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
+        KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+    },
     execute, queue,
     style::Print,
     terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
+use orgize::SyntaxKind;
 use std::{
     collections::HashSet,
     io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
+    process::Command,
 };
 use unicode_width::UnicodeWidthChar;
 
@@ -25,8 +33,10 @@ const HELP: &[&str] = &[
     "Enter / Space       fold or expand current entry",
     "Left / Right        fold / expand current entry",
     "M-t                 search the Org heading tree",
-    "/, Ctrl-S, Ctrl-R  Swiper-style search with matching lines below",
+    "/, Ctrl-S, Ctrl-R  incremental search with matching lines below",
     "Search: arrows, C-n/p, C-s/r select; Enter accepts",
+    "Search: M-b/f move by word; M-d deletes the next word",
+    "Mouse: wheel scrolls; click selects; hover/click opens links",
     "Search: Esc/C-g cancels and restores the old cursor",
     "n / N               next / previous accepted search match",
     "?                   toggle help",
@@ -57,6 +67,15 @@ struct OutlineItem {
     level: usize,
     line: usize,
     path: String,
+    segments: Vec<(usize, String)>,
+    keyword: Option<String>,
+}
+
+struct LinkHit {
+    row: usize,
+    start: usize,
+    end: usize,
+    target: String,
 }
 
 struct App {
@@ -66,8 +85,12 @@ struct App {
     folded: HashSet<usize>,
     outline: Vec<OutlineItem>,
     view: RenderOutput,
+    full_view: RenderOutput,
+    full_plain_lines: Vec<String>,
     lines: Vec<String>,
     plain_lines: Vec<String>,
+    links: Vec<LinkHit>,
+    link_status: Option<String>,
     cursor: usize,
     top: usize,
     search: Option<Search>,
@@ -75,6 +98,7 @@ struct App {
     help: bool,
     width: usize,
     height: usize,
+    gutter_digits: usize,
 }
 
 fn outline_items(source: &str) -> Vec<OutlineItem> {
@@ -101,18 +125,26 @@ fn outline_items(source: &str) -> Vec<OutlineItem> {
         {
             parents.pop();
         }
-        let label = keyword.map_or(title.clone(), |word| format!("{word} {title}"));
-        let path = parents
+        let segments: Vec<(usize, String)> = parents
+            .iter()
+            .cloned()
+            .chain(std::iter::once((level, title.clone())))
+            .collect();
+        let path = segments
             .iter()
             .map(|(_, name)| name.as_str())
-            .chain(std::iter::once(label.as_str()))
             .collect::<Vec<_>>()
             .join(" / ");
+        let path = keyword
+            .as_ref()
+            .map_or(path.clone(), |word| format!("{path} {word}"));
         result.push(OutlineItem {
             offset,
             level,
             line,
             path,
+            segments,
+            keyword,
         });
         parents.push((level, title));
     }
@@ -133,8 +165,15 @@ impl App {
                 text: String::new(),
                 headings: Vec::new(),
             },
+            full_view: RenderOutput {
+                text: String::new(),
+                headings: Vec::new(),
+            },
+            full_plain_lines: Vec::new(),
             lines: Vec::new(),
             plain_lines: Vec::new(),
+            links: Vec::new(),
+            link_status: None,
             cursor: 0,
             top: 0,
             search: None,
@@ -142,6 +181,7 @@ impl App {
             help: false,
             width,
             height,
+            gutter_digits: source.lines().count().max(1).to_string().len(),
         };
         app.reflow(width, height);
         app
@@ -162,16 +202,24 @@ impl App {
     }
 
     fn reflow(&mut self, width: usize, height: usize) {
+        let mut render_width = width.saturating_sub(self.gutter_width() + 2).max(20);
+        if self.width != width || self.full_plain_lines.is_empty() {
+            self.full_view = render_view(&self.source, render_width, false, &HashSet::new());
+            self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
+            let needed_digits = self.full_plain_lines.len().max(1).to_string().len();
+            if needed_digits > self.gutter_digits {
+                self.gutter_digits = needed_digits;
+                render_width = width.saturating_sub(self.gutter_width() + 2).max(20);
+                self.full_view = render_view(&self.source, render_width, false, &HashSet::new());
+                self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
+            }
+        }
         self.width = width;
         self.height = height;
-        self.view = render_view(
-            &self.source,
-            width.saturating_sub(3).max(20),
-            true,
-            &self.folded,
-        );
+        self.view = render_view(&self.source, render_width, true, &self.folded);
         self.lines = self.view.text.lines().map(str::to_owned).collect();
         self.plain_lines = self.lines.iter().map(|line| strip_ansi(line)).collect();
+        self.links = link_hits(&self.source, &self.folded, &self.lines);
         self.cursor = self.cursor.min(self.lines.len().saturating_sub(1));
         if let Some((mode, query)) = self.search.as_ref().map(|s| (s.mode, s.query.clone())) {
             if mode == SearchMode::Lines {
@@ -195,6 +243,37 @@ impl App {
             }
         }
         self.ensure_visible();
+    }
+
+    fn gutter_width(&self) -> usize {
+        self.gutter_digits + 1
+    }
+
+    fn reveal_line_matches(&mut self, query: &str) {
+        if query.is_empty() || self.folded.is_empty() {
+            return;
+        }
+        let mut headings = self.full_view.headings.iter().peekable();
+        let mut ancestors: Vec<&HeadingRow> = Vec::new();
+        for (row, line) in self.full_plain_lines.iter().enumerate() {
+            while headings.peek().is_some_and(|heading| heading.row <= row) {
+                let heading = headings.next().unwrap();
+                while ancestors
+                    .last()
+                    .is_some_and(|parent| parent.level >= heading.level)
+                {
+                    ancestors.pop();
+                }
+                ancestors.push(heading);
+            }
+            if match_ranges(line, query).is_some() {
+                for heading in &ancestors {
+                    if heading.row < row {
+                        self.folded.remove(&heading.offset);
+                    }
+                }
+            }
+        }
     }
 
     fn ensure_visible(&mut self) {
@@ -343,7 +422,7 @@ impl App {
             input_cursor: 0,
             origin,
             origin_candidate: origin,
-            origin_folded: None,
+            origin_folded: Some(self.folded.clone()),
             direction,
             matches: self.search_candidates(SearchMode::Lines, ""),
             selected: origin.min(self.lines.len().saturating_sub(1)),
@@ -373,7 +452,27 @@ impl App {
 
     fn edit_search(&mut self, key: KeyEvent) {
         let mut changed = false;
-        if key.modifiers.contains(KeyModifiers::CONTROL) {
+        if key.modifiers.contains(KeyModifiers::ALT) {
+            let search = self.search.as_mut().unwrap();
+            match key.code {
+                KeyCode::Char('b') => {
+                    search.input_cursor = previous_word_start(&search.query, search.input_cursor);
+                }
+                KeyCode::Char('f') => {
+                    search.input_cursor = next_word_end(&search.query, search.input_cursor);
+                }
+                KeyCode::Char('d') => {
+                    let end = next_word_end(&search.query, search.input_cursor);
+                    if end > search.input_cursor {
+                        let from = char_to_byte(&search.query, search.input_cursor);
+                        let to = char_to_byte(&search.query, end);
+                        search.query.replace_range(from..to, "");
+                        changed = true;
+                    }
+                }
+                _ => {}
+            }
+        } else if key.modifiers.contains(KeyModifiers::CONTROL) {
             match key.code {
                 KeyCode::Char('s') => {
                     self.search.as_mut().unwrap().direction = 1;
@@ -507,6 +606,17 @@ impl App {
             search.origin_candidate,
             search.direction,
         );
+        if mode == SearchMode::Lines {
+            if let Some(original_folds) = self.search.as_ref().and_then(|s| s.origin_folded.clone())
+            {
+                let old_folds = self.folded.clone();
+                self.folded = original_folds;
+                self.reveal_line_matches(&query);
+                if self.folded != old_folds {
+                    self.reflow(self.width, self.height);
+                }
+            }
+        }
         let matches = self.search_candidates(mode, &query);
         let selected = if direction >= 0 {
             matches.iter().position(|row| *row >= origin).unwrap_or(0)
@@ -593,6 +703,9 @@ impl App {
     }
 
     fn status(&self) -> String {
+        if let Some(link_status) = &self.link_status {
+            return link_status.clone();
+        }
         if let Some(search) = &self.search {
             return format!(
                 "{}/{} {} · ↑↓/C-n/p select · Enter accept · Esc/C-g cancel",
@@ -625,6 +738,7 @@ impl App {
         if key.kind == KeyEventKind::Release {
             return false;
         }
+        self.link_status = None;
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('g') {
             if self.search.is_some() {
                 self.cancel_search();
@@ -680,6 +794,130 @@ impl App {
             _ => {}
         }
         false
+    }
+
+    fn mouse(&mut self, mouse: MouseEvent) -> bool {
+        let body_start = 3;
+        let viewport = self.viewport_height();
+        let body_end = body_start + viewport;
+        let y = mouse.row as usize;
+        let link = if (body_start..body_end).contains(&y) {
+            let row = self.top + y - body_start;
+            let col = mouse.column as usize;
+            self.links
+                .iter()
+                .find(|hit| {
+                    hit.row == row
+                        && col >= self.gutter_width() + 2 + hit.start
+                        && col < self.gutter_width() + 2 + hit.end
+                })
+                .map(|hit| hit.target.clone())
+        } else {
+            None
+        };
+        match mouse.kind {
+            MouseEventKind::Moved => {
+                let next = link.map(|target| format!("{target} · click to open"));
+                let changed = self.link_status != next;
+                self.link_status = next;
+                return changed;
+            }
+            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+                self.link_status = None;
+                let amount = if mouse.kind == MouseEventKind::ScrollDown {
+                    3
+                } else {
+                    -3
+                };
+                if y > body_end && self.search.is_some() {
+                    self.move_search_match(amount);
+                } else {
+                    let max_top = self.lines.len().saturating_sub(viewport);
+                    self.top = (self.top as isize + amount).clamp(0, max_top as isize) as usize;
+                }
+            }
+            MouseEventKind::Down(MouseButton::Left) => {
+                if let Some(target) = link {
+                    self.link_status = Some(match self.follow_link(&target) {
+                        Ok(()) => format!("Opened {target}"),
+                        Err(error) => format!("Link failed: {error}"),
+                    });
+                    return true;
+                }
+                self.link_status = None;
+                if (body_start..body_end).contains(&y) {
+                    let row = self.top + y - body_start;
+                    if row < self.lines.len() {
+                        if let Some(search) = self.search.as_ref() {
+                            let selected = if search.mode == SearchMode::Lines {
+                                search
+                                    .matches
+                                    .iter()
+                                    .position(|match_row| *match_row == row)
+                            } else {
+                                self.view.headings.iter().find(|h| h.row == row).and_then(
+                                    |heading| {
+                                        search.matches.iter().position(|index| {
+                                            self.outline[*index].offset == heading.offset
+                                        })
+                                    },
+                                )
+                            };
+                            if let Some(selected) = selected {
+                                self.search.as_mut().unwrap().selected = selected;
+                                self.cursor = row;
+                                self.ensure_visible();
+                            }
+                        } else {
+                            self.cursor = row;
+                            self.ensure_visible();
+                        }
+                    }
+                } else if self.search.is_some() && y > body_end && y < self.height.saturating_sub(1)
+                {
+                    let search = self.search.as_ref().unwrap();
+                    let rows = self.search_rows();
+                    let first = search
+                        .selected
+                        .saturating_sub(rows / 2)
+                        .min(search.matches.len().saturating_sub(rows));
+                    let index = first + y - (body_end + 1);
+                    if index < search.matches.len() {
+                        let candidate = search.matches[index];
+                        let mode = search.mode;
+                        self.search.as_mut().unwrap().selected = index;
+                        self.preview_search_candidate(mode, candidate);
+                    }
+                }
+            }
+            _ => {}
+        }
+        true
+    }
+
+    fn follow_link(&self, target: &str) -> io::Result<()> {
+        let directory = self
+            .path
+            .parent()
+            .unwrap_or(Path::new("."))
+            .canonicalize()?;
+        let mut directory = directory.to_string_lossy().into_owned();
+        directory.push('/');
+        let expression = format!(
+            "(progn (require 'org) (let ((default-directory {})) (org-link-open-from-string {})))",
+            elisp_string(&directory),
+            elisp_string(&format!("[[{target}]]"))
+        );
+        let result = Command::new("emacsclient")
+            .args(["-n", "--eval", &expression])
+            .output()?;
+        if result.status.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other(
+                String::from_utf8_lossy(&result.stderr).trim().to_owned(),
+            ))
+        }
     }
 
     fn draw(&mut self, output: &mut impl Write) -> io::Result<()> {
@@ -745,19 +983,36 @@ impl App {
                 } else {
                     self.lines[row].clone()
                 };
-                queue!(
-                    output,
-                    MoveTo(0, (screen_row + 3) as u16),
-                    Print(marker),
-                    Print(clip_ansi(&content, cols.saturating_sub(2) as usize))
-                )?;
+                let number = format!(
+                    "\x1b[38;2;128;128;128m{:>width$}\x1b[0m ",
+                    row + 1,
+                    width = self.gutter_width() - 1
+                );
+                let line = clip_ansi(
+                    &format!("{number}{marker}{content}"),
+                    cols.saturating_sub(1) as usize,
+                );
+                let line = if row == self.cursor {
+                    paint_hl_line(&line, cols.saturating_sub(1) as usize)
+                } else {
+                    line
+                };
+                queue!(output, MoveTo(0, (screen_row + 3) as u16), Print(line))?;
             }
         }
         if let Some(search) = &self.search {
             let name = if search.mode == SearchMode::Headings {
-                "Headings".to_owned()
+                format!(
+                    "{}/{}  Go to heading",
+                    if search.matches.is_empty() {
+                        0
+                    } else {
+                        search.selected + 1
+                    },
+                    search.matches.len()
+                )
             } else {
-                format!("Swiper {}", if search.direction >= 0 { "→" } else { "←" })
+                format!("Isearch {}", if search.direction >= 0 { "→" } else { "←" })
             };
             let prompt = format!(
                 "\x1b[1;38;2;81;175;239m{name}:\x1b[0m {}",
@@ -787,31 +1042,35 @@ impl App {
                 let current = index == search.selected;
                 let (line_number, content) = if search.mode == SearchMode::Headings {
                     let item = &self.outline[candidate];
-                    (
-                        item.line,
-                        clip_outline_path(
-                            &item.path,
-                            (cols as usize).saturating_sub(number_width + 1),
-                        ),
-                    )
+                    let badge = item.keyword.as_deref().unwrap_or("");
+                    let available = (cols as usize).saturating_sub(number_width + 2);
+                    let path_width = available.saturating_sub(badge.len() + 2);
+                    let path = colored_outline_path(item, path_width);
+                    let padding = available.saturating_sub(visible_width(&path) + badge.len());
+                    let badge = if badge.is_empty() {
+                        String::new()
+                    } else {
+                        format!("{}{}\x1b[0m", todo_style(badge), badge)
+                    };
+                    (item.line, format!("{path}{}{badge}", " ".repeat(padding)))
                 } else {
-                    (candidate + 1, self.plain_lines[candidate].clone())
+                    (candidate + 1, self.lines[candidate].clone())
                 };
-                let label = format!("{line_number:>number_width$} ");
-                let base = if current {
-                    "\x1b[48;2;42;46;56m\x1b[38;2;255;255;255m"
-                } else {
-                    "\x1b[38;2;255;255;255m"
-                };
-                let line = format!("{base}{content}\x1b[0m");
+                let label = format!("\x1b[38;2;128;128;128m{line_number:>number_width$}\x1b[0m ");
                 let colored = format!(
-                    "{base}{label}{}",
-                    highlight_matches(&line, &search.query, current)
+                    "{label}{}",
+                    highlight_matches(&content, &search.query, current)
                 );
+                let colored = clip_ansi(&colored, cols.saturating_sub(1) as usize);
+                let colored = if current {
+                    paint_hl_line(&colored, cols.saturating_sub(1) as usize)
+                } else {
+                    colored
+                };
                 queue!(
                     output,
                     MoveTo(0, (4 + viewport + screen_row) as u16),
-                    Print(clip_ansi(&colored, cols as usize))
+                    Print(colored)
                 )?;
             }
         }
@@ -843,10 +1102,126 @@ fn strip_ansi(text: &str) -> String {
     out
 }
 
+fn visible_link_targets(source: &str, folded: &HashSet<usize>) -> Vec<String> {
+    let (excluded, _, spans) = visible_source(source, folded);
+    spans
+        .into_iter()
+        .filter(|(start, end, kind)| {
+            *kind == SyntaxKind::LINK
+                && !excluded
+                    .iter()
+                    .any(|(from, to)| *from < *end && *to > *start)
+        })
+        .filter_map(|(start, end, _)| {
+            let raw = source[start..end].strip_prefix("[[")?.strip_suffix("]]")?;
+            Some(
+                raw.split_once("][")
+                    .map_or(raw, |(target, _)| target)
+                    .to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn link_hits(source: &str, folded: &HashSet<usize>, lines: &[String]) -> Vec<LinkHit> {
+    const LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
+    let mut targets = visible_link_targets(source, folded).into_iter();
+    let mut hits = Vec::new();
+    let mut active: Option<String> = None;
+    for (row, line) in lines.iter().enumerate() {
+        let mut chars = line.chars().peekable();
+        let mut column = 0;
+        let mut start = active.as_ref().map(|_| 0);
+        while let Some(ch) = chars.next() {
+            if ch == '\x1b' && chars.peek() == Some(&'[') {
+                let mut sequence = String::from("\x1b[");
+                chars.next();
+                for code in chars.by_ref() {
+                    sequence.push(code);
+                    if code == 'm' {
+                        break;
+                    }
+                }
+                if sequence == LINK_STYLE {
+                    active = targets.next();
+                    start = active.as_ref().map(|_| column);
+                } else if sequence == "\x1b[0m" {
+                    if let (Some(target), Some(from)) = (active.take(), start.take()) {
+                        if column > from {
+                            hits.push(LinkHit {
+                                row,
+                                start: from,
+                                end: column,
+                                target,
+                            });
+                        }
+                    }
+                }
+            } else {
+                column += ch.width().unwrap_or(0);
+            }
+        }
+        if let (Some(target), Some(from)) = (active.as_ref(), start) {
+            if column > from {
+                hits.push(LinkHit {
+                    row,
+                    start: from,
+                    end: column,
+                    target: target.clone(),
+                });
+            }
+        }
+    }
+    hits
+}
+
+fn elisp_string(text: &str) -> String {
+    let mut result = String::from("\"");
+    for ch in text.chars() {
+        match ch {
+            '\\' => result.push_str("\\\\"),
+            '"' => result.push_str("\\\""),
+            '\n' => result.push_str("\\n"),
+            '\r' => result.push_str("\\r"),
+            _ => result.push(ch),
+        }
+    }
+    result.push('"');
+    result
+}
+
 fn char_to_byte(text: &str, index: usize) -> usize {
     text.char_indices()
         .nth(index)
         .map_or(text.len(), |(byte, _)| byte)
+}
+
+fn is_word_char(ch: char) -> bool {
+    ch.is_alphanumeric() || ch == '_'
+}
+
+fn previous_word_start(text: &str, cursor: usize) -> usize {
+    let chars: Vec<char> = text.chars().collect();
+    let mut at = cursor.min(chars.len());
+    while at > 0 && !is_word_char(chars[at - 1]) {
+        at -= 1;
+    }
+    while at > 0 && is_word_char(chars[at - 1]) {
+        at -= 1;
+    }
+    at
+}
+
+fn next_word_end(text: &str, cursor: usize) -> usize {
+    let chars: Vec<char> = text.chars().collect();
+    let mut at = cursor.min(chars.len());
+    while at < chars.len() && !is_word_char(chars[at]) {
+        at += 1;
+    }
+    while at < chars.len() && is_word_char(chars[at]) {
+        at += 1;
+    }
+    at
 }
 
 fn search_prompt(query: &str, cursor: usize) -> String {
@@ -908,6 +1283,72 @@ fn clip_outline_path(path: &str, max_width: usize) -> String {
         used += char_width;
     }
     format!("… {}", suffix.into_iter().rev().collect::<String>())
+}
+
+fn colored_outline_path(item: &OutlineItem, max_width: usize) -> String {
+    let path = item
+        .segments
+        .iter()
+        .map(|(_, text)| text.as_str())
+        .collect::<Vec<_>>()
+        .join(" / ");
+    let clipped = clip_outline_path(&path, max_width);
+    let suffix = clipped.strip_prefix("… ").unwrap_or(&clipped);
+    if !path.ends_with(suffix) {
+        return format!("\x1b[38;2;128;128;128m{clipped}\x1b[0m");
+    }
+    let start = path.len().saturating_sub(suffix.len());
+    let mut out = String::new();
+    if start > 0 {
+        out.push_str("\x1b[38;2;128;128;128m… \x1b[0m");
+    }
+    let mut offset = 0;
+    for (index, (level, text)) in item.segments.iter().enumerate() {
+        if index > 0 {
+            let separator = " / ";
+            if offset + separator.len() > start {
+                let from = start.saturating_sub(offset);
+                out.push_str("\x1b[38;2;128;128;128m");
+                out.push_str(&separator[from..]);
+                out.push_str("\x1b[0m");
+            }
+            offset += separator.len();
+        }
+        if offset + text.len() > start {
+            let from = start.saturating_sub(offset);
+            out.push_str(heading_style(*level, false));
+            out.push_str(&text[from..]);
+            out.push_str("\x1b[0m");
+        }
+        offset += text.len();
+    }
+    out
+}
+
+fn paint_hl_line(text: &str, width: usize) -> String {
+    const BACKGROUND: &str = "\x1b[48;2;42;46;56m";
+    let mut out = String::from(BACKGROUND);
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        out.push(ch);
+        if ch == '\x1b' && chars.peek() == Some(&'[') {
+            out.push(chars.next().unwrap());
+            let mut code = String::new();
+            for digit in chars.by_ref() {
+                out.push(digit);
+                if digit == 'm' {
+                    break;
+                }
+                code.push(digit);
+            }
+            if code.is_empty() || code == "0" {
+                out.push_str(BACKGROUND);
+            }
+        }
+    }
+    out.push_str(&" ".repeat(width.saturating_sub(visible_width(text))));
+    out.push_str("\x1b[0m");
+    out
 }
 
 fn clip_ansi(text: &str, max_width: usize) -> String {
@@ -1024,7 +1465,13 @@ struct TerminalGuard;
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
         let _ = terminal::disable_raw_mode();
-        let _ = execute!(io::stdout(), Show, LeaveAlternateScreen);
+        let _ = execute!(
+            io::stdout(),
+            Print("\x1b[?1003l"),
+            DisableMouseCapture,
+            Show,
+            LeaveAlternateScreen
+        );
     }
 }
 
@@ -1039,22 +1486,41 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
     terminal::enable_raw_mode()?;
     let _guard = TerminalGuard;
     let mut output = io::stdout();
-    execute!(output, EnterAlternateScreen, Hide)?;
+    execute!(
+        output,
+        EnterAlternateScreen,
+        EnableMouseCapture,
+        Print("\x1b[?1003h"),
+        Hide
+    )?;
     let mut app = App::new(source, path, width as usize, height as usize);
+    let mut redraw = true;
     loop {
-        app.draw(&mut output)?;
+        if redraw {
+            app.draw(&mut output)?;
+        }
         match event::read()? {
             Event::Key(key) if app.key(key) => return Ok(()),
-            Event::Resize(width, height) => app.reflow(width as usize, height as usize),
-            _ => {}
+            Event::Mouse(mouse) => redraw = app.mouse(mouse),
+            Event::Resize(width, height) => {
+                app.reflow(width as usize, height as usize);
+                redraw = true;
+            }
+            Event::Key(_) => redraw = true,
+            _ => redraw = false,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{clip_outline_path, highlight_matches, match_ranges, App, SearchMode};
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use super::{
+        clip_outline_path, colored_outline_path, elisp_string, highlight_matches, match_ranges,
+        paint_hl_line, strip_ansi, App, SearchMode,
+    };
+    use crossterm::event::{
+        KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+    };
     use std::path::Path;
     use unicode_width::UnicodeWidthChar;
 
@@ -1231,5 +1697,153 @@ mod tests {
         assert!(result.contains("\x1b[48;2;139;0;0m\x1b[38;2;255;255;255mbread"));
         let repeated = highlight_matches("banana banana", "banana", false);
         assert_eq!(repeated.matches("\x1b[48;2;0;0;139m").count(), 2);
+    }
+
+    #[test]
+    fn line_search_reveals_folded_text_and_cancel_restores_folds() {
+        let mut app = App::new(
+            "* Root\n** Child\nA secret value.\n* Other\nUnrelated.\n",
+            Path::new("x.org"),
+            80,
+            24,
+        );
+        let root = app.outline[0].offset;
+        let child = app.outline[1].offset;
+        app.folded.extend([root, child]);
+        app.reflow(80, 24);
+        app.start_search(1);
+        for ch in "secret".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert!(app.view.text.contains("secret"));
+        assert!(!app.folded.contains(&root));
+        assert!(!app.folded.contains(&child));
+        assert_eq!(app.search.as_ref().unwrap().matches.len(), 1);
+        app.key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+        assert!(app.folded.contains(&root));
+        assert!(app.folded.contains(&child));
+        app.key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
+        assert!(app.view.text.contains("secret"));
+        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(app.folded.contains(&root));
+        assert!(app.folded.contains(&child));
+    }
+
+    #[test]
+    fn search_word_keys_work_in_both_modes() {
+        for mode in [SearchMode::Lines, SearchMode::Headings] {
+            let mut app = app();
+            if mode == SearchMode::Lines {
+                app.start_search(1);
+            } else {
+                app.start_outline_search();
+            }
+            for ch in "alpha beta".chars() {
+                app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+            }
+            app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::ALT));
+            assert_eq!(app.search.as_ref().unwrap().input_cursor, 6);
+            app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::ALT));
+            assert_eq!(app.search.as_ref().unwrap().query, "alpha ");
+            app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::ALT));
+            assert_eq!(app.search.as_ref().unwrap().input_cursor, 0);
+            app.key(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::ALT));
+            assert_eq!(app.search.as_ref().unwrap().input_cursor, 5);
+        }
+    }
+
+    #[test]
+    fn heading_paths_keep_outline_colors_and_line_highlight() {
+        let app = App::new("* TODO Parent\n** DONE Child\n", Path::new("x.org"), 80, 24);
+        let path = colored_outline_path(&app.outline[1], 40);
+        assert!(path.contains("\x1b[1;38;2;81;175;239mParent"));
+        assert!(path.contains("\x1b[38;2;197;123;219mChild"));
+        assert_eq!(strip_ansi(&path), "Parent / Child");
+        assert_eq!(app.outline[1].keyword.as_deref(), Some("DONE"));
+        let line = paint_hl_line("\x1b[1;38;2;81;175;239mTitle\x1b[0m", 12);
+        assert!(line.contains("\x1b[0m\x1b[48;2;42;46;56m"));
+        assert_eq!(strip_ansi(&line).len(), 12);
+    }
+
+    #[test]
+    fn visible_links_map_to_screen_positions_and_hidden_links_do_not() {
+        let mut app = App::new(
+            "* COMMENT meta\n[[file:hidden.org][Hidden]]\n* Root\n[[file:shown.org][=Visible=]]\n",
+            Path::new("x.org"),
+            80,
+            24,
+        );
+        assert_eq!(app.links.len(), 1);
+        let hit = &app.links[0];
+        assert_eq!(hit.target, "file:shown.org");
+        assert!(app.plain_lines[hit.row].contains("Visible"));
+        let event = MouseEvent {
+            kind: MouseEventKind::Moved,
+            column: (app.gutter_width() + 2 + hit.start) as u16,
+            row: (hit.row + 3) as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(app.mouse(event));
+        assert!(app.status().contains("file:shown.org"));
+        app.folded.insert(app.outline[0].offset);
+        app.reflow(80, 24);
+        assert!(app.links.is_empty());
+        assert_eq!(elisp_string("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");
+    }
+
+    #[test]
+    fn mouse_wheel_scrolls_and_candidate_click_selects() {
+        let source = format!(
+            "* Root\n{}",
+            (0..30).map(|n| format!("- item {n}\n")).collect::<String>()
+        );
+        let mut app = App::new(&source, Path::new("x.org"), 80, 12);
+        assert!(app.mouse(MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 1,
+            row: 4,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert_eq!(app.top, 3);
+        app.mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 1,
+            row: 4,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(app.cursor, 4);
+        app.start_search(1);
+        for ch in "item".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        let body_end = 3 + app.viewport_height();
+        let first = app
+            .search
+            .as_ref()
+            .unwrap()
+            .selected
+            .saturating_sub(app.search_rows() / 2)
+            .min(
+                app.search
+                    .as_ref()
+                    .unwrap()
+                    .matches
+                    .len()
+                    .saturating_sub(app.search_rows()),
+            );
+        app.mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 5,
+            row: (body_end + 2) as u16,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(app.search.as_ref().unwrap().selected, first + 1);
+        app.mouse(MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 5,
+            row: (body_end + 2) as u16,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(app.search.as_ref().unwrap().selected, first + 4);
     }
 }
