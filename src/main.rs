@@ -185,19 +185,20 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
         }
     }
     excluded.sort_unstable();
-    let mut merged: Vec<Range> = Vec::with_capacity(excluded.len());
-    for (start, end) in excluded {
-        if let Some(last) = merged.last_mut() {
-            if start <= last.1 {
-                last.1 = last.1.max(end);
-                continue;
-            }
+    let mut kept = 0;
+    for index in 0..excluded.len() {
+        let (start, end) = excluded[index];
+        if kept > 0 && start <= excluded[kept - 1].1 {
+            excluded[kept - 1].1 = excluded[kept - 1].1.max(end);
+        } else {
+            excluded[kept] = (start, end);
+            kept += 1;
         }
-        merged.push((start, end));
     }
+    excluded.truncate(kept);
     inline.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
     drawers.sort_unstable_by_key(|drawer| drawer.start);
-    (merged, headings, inline, drawers)
+    (excluded, headings, inline, drawers)
 }
 
 fn starts_ascii_ci(text: &str, prefix: &str) -> bool {
@@ -1209,9 +1210,9 @@ fn document_title(source: &str) -> Option<String> {
     let mut in_block = false;
     for line in source.lines() {
         let trimmed = line.trim();
-        if trimmed.to_ascii_lowercase().starts_with("#+begin_") {
+        if starts_ascii_ci(trimmed, "#+begin_") {
             in_block = true;
-        } else if trimmed.to_ascii_lowercase().starts_with("#+end_") {
+        } else if starts_ascii_ci(trimmed, "#+end_") {
             in_block = false;
         } else if !in_block {
             if let Some((keyword, value)) = trimmed.split_once(':') {

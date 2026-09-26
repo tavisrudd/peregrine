@@ -50,6 +50,8 @@ cargo clippy --all-targets -- -D warnings
 nix build .#org-view --no-link
 ```
 
-`python3 bench.py --control PATH/TO/RETAINED/BINARY` generates an Org fixture
-under `target/bench`, checks output parity, and alternates control and candidate
-measurements. It does not read personal Org files.
+`python3 bench.py --control PATH/TO/RETAINED/BINARY --perf --cache` generates
+an Org fixture under `target/bench`, checks output parity, and alternates
+control and candidate measurements. CPU and cache counters require a working
+Linux `perf`; omit those flags elsewhere. The benchmark reads no personal Org
+files.

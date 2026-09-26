@@ -31,12 +31,33 @@ def run(command: list[str]) -> tuple[float, str]:
     return elapsed_ms, hashlib.sha256(output).hexdigest()
 
 
+def perf(command: list[str], events: str) -> dict[str, int]:
+    result = subprocess.run(
+        ["perf", "stat", "-x,", "-e", events, "--", *command],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    counts = {}
+    for line in result.stderr.splitlines():
+        fields = line.split(",")
+        if len(fields) >= 3 and fields[2]:
+            name = fields[2].split(":")[0]
+            if name in events.split(","):
+                counts[name] = int(fields[0])
+    if set(counts) != set(events.split(",")):
+        raise SystemExit(f"incomplete performance counters: {result.stderr}")
+    return counts
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, default=Path("target/release/org-view"))
     parser.add_argument("--control", type=Path)
     parser.add_argument("--headings", type=int, default=5000)
     parser.add_argument("--rounds", type=int, default=7)
+    parser.add_argument("--perf", action="store_true", help="also compare CPU counters")
+    parser.add_argument("--cache", action="store_true", help="also compare cache counters")
     args = parser.parse_args()
     if args.headings < 1 or args.rounds < 1:
         parser.error("--headings and --rounds must be positive")
@@ -49,6 +70,8 @@ def main() -> None:
     cases = {
         "full_plain": ["--plain", "--width", "100", str(document)],
         "zoom_id": ["--zoom", "--jump", f"id:{org_id}", "--print", str(document)],
+        "zoom_heading": ["--zoom", "--jump", f"heading: * Item {args.headings - 1}", "--print", str(document)],
+        "tree_outline": ["--tree", str(document)],
     }
     results = {}
     for case, options in cases.items():
@@ -73,6 +96,26 @@ def main() -> None:
             }
             for name, times in samples.items()
         }
+        for label, events in (
+            ("cpu", "instructions,cycles,branches,branch-misses"),
+            ("cache", "cache-references,cache-misses"),
+        ):
+            if not (args.perf if label == "cpu" else args.cache):
+                continue
+            counts = {name: {event: [] for event in events.split(",")} for name in binaries}
+            for round_index in range(args.rounds):
+                order = list(binaries)
+                if round_index % 2:
+                    order.reverse()
+                for name in order:
+                    measured = perf([str(binaries[name].resolve()), *options], events)
+                    for event, count in measured.items():
+                        counts[name][event].append(count)
+            for name in binaries:
+                results[case][name][label] = {
+                    event: int(statistics.median(values))
+                    for event, values in counts[name].items()
+                }
     print(json.dumps({"headings": args.headings, "rounds": args.rounds, "cases": results}, indent=2))
 
 

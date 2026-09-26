@@ -176,6 +176,7 @@ struct OutlineItem {
     path: String,
     segments: Vec<(usize, String)>,
     keyword: Option<String>,
+    id: Option<String>,
 }
 
 // Orderless components are independent: each may match literally, as a
@@ -191,8 +192,11 @@ impl HeadingMatcher {
             .split_whitespace()
             .map(|component| {
                 let mut styles = Vec::new();
-                for pattern in [regex::escape(component), component.to_owned()] {
-                    if let Ok(regex) = RegexBuilder::new(&pattern).case_insensitive(true).build() {
+                let literal = regex::escape(component);
+                for pattern in std::iter::once(literal.as_str())
+                    .chain((literal != component).then_some(component))
+                {
+                    if let Ok(regex) = RegexBuilder::new(pattern).case_insensitive(true).build() {
                         styles.push(regex);
                     }
                 }
@@ -238,6 +242,12 @@ impl HeadingMatcher {
             }
         }
         Some(ranges)
+    }
+
+    fn matches(&self, text: &str) -> bool {
+        self.components
+            .iter()
+            .all(|styles| styles.iter().any(|style| style.is_match(text)))
     }
 }
 
@@ -399,14 +409,29 @@ struct App {
 }
 
 fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
-    let (excluded, headings, _, _) = visible_source(source, &HashSet::new(), show_drawers);
+    let (excluded, headings, _, drawers) = visible_source(source, &HashSet::new(), show_drawers);
+    let mut ids = HashMap::new();
+    for drawer in drawers.into_iter().filter(|drawer| drawer.properties) {
+        for line in source[drawer.start..drawer.end].lines() {
+            let trimmed = line.trim_start();
+            if trimmed
+                .get(..4)
+                .is_some_and(|key| key.eq_ignore_ascii_case(":ID:"))
+            {
+                let id = trimmed[4..].trim();
+                if !id.is_empty() {
+                    if let Some((offset, _)) = headings.range(..drawer.start).next_back() {
+                        ids.insert(*offset, id.to_owned());
+                    }
+                }
+            }
+        }
+    }
     let mut result = Vec::new();
     let mut parents: Vec<(usize, String)> = Vec::new();
+    let mut excluded_cursor = 0;
     for (offset, (level, title, keyword, _, _)) in headings {
-        if excluded
-            .iter()
-            .any(|(start, end)| *start <= offset && offset < *end)
-        {
+        if super::excluded_overlaps(&excluded, &mut excluded_cursor, offset, offset + 1) {
             continue;
         }
         while parents
@@ -434,36 +459,87 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
             path,
             segments,
             keyword,
+            id: ids.remove(&offset),
         });
         parents.push((level, title));
     }
     result
 }
 
-fn heading_id_pairs(source: &str) -> Vec<(usize, String)> {
-    let (_, headings, _, drawers) = visible_source(source, &HashSet::new(), true);
-    let mut ids = Vec::new();
-    for drawer in drawers.into_iter().filter(|drawer| drawer.properties) {
-        for line in source[drawer.start..drawer.end].lines() {
-            let trimmed = line.trim_start();
-            if trimmed
-                .get(..4)
-                .is_some_and(|key| key.eq_ignore_ascii_case(":ID:"))
-            {
-                let id = trimmed[4..].trim();
-                if !id.is_empty() {
-                    if let Some((offset, _)) = headings.range(..drawer.start).next_back() {
-                        ids.push((*offset, id.to_owned()));
-                    }
-                }
-            }
-        }
-    }
-    ids
-}
-
 pub(super) fn org_id_in_file(source: &str, wanted: &str) -> io::Result<bool> {
     Ok(id_source_section(source, wanted)?.is_some())
+}
+
+fn build_tree_outline(
+    source: &str,
+    outline: &[OutlineItem],
+    width: usize,
+    origin_cursor: usize,
+    origin_top: usize,
+) -> TreeOutline {
+    let mut headings_only = String::new();
+    let mut source_lines = Vec::with_capacity(outline.len());
+    let mut scanned = 0;
+    let mut line_number = 1;
+    for item in outline {
+        line_number += source[scanned..item.offset]
+            .bytes()
+            .filter(|byte| *byte == b'\n')
+            .count();
+        scanned = item.offset;
+        source_lines.push(line_number);
+        let end = source[item.offset..]
+            .find('\n')
+            .map_or(source.len(), |length| item.offset + length);
+        headings_only.push_str(&source[item.offset..end]);
+        headings_only.push('\n');
+    }
+    let rendered = render_view(
+        &headings_only,
+        width.saturating_sub(1).max(20),
+        true,
+        &HashSet::new(),
+        true,
+        true,
+    );
+    let rendered_lines: Vec<_> = rendered.text.lines().collect();
+    let mut lines = Vec::with_capacity(outline.len());
+    let mut offsets = Vec::with_capacity(outline.len());
+    let mut levels = Vec::with_capacity(outline.len());
+    let mut kept_source_lines = Vec::with_capacity(outline.len());
+    for ((item, line_number), heading) in outline
+        .iter()
+        .zip(source_lines)
+        .zip(rendered.headings.iter())
+    {
+        if let Some(line) = rendered_lines.get(heading.row) {
+            let mut line = (*line).to_owned();
+            if let Some(id) = &item.id {
+                line.push_str("  \x1b[38;2;96;101;111m[");
+                line.push_str(id);
+                line.push_str("]\x1b[0m");
+            }
+            lines.push(line);
+            offsets.push(item.offset);
+            levels.push(item.level);
+            kept_source_lines.push(line_number);
+        }
+    }
+    let range_end = lines.len();
+    TreeOutline {
+        lines,
+        offsets,
+        levels,
+        source_lines: kept_source_lines,
+        cursor: 0,
+        top: 0,
+        range_start: 0,
+        range_end,
+        zoom_root: None,
+        origin_cursor,
+        origin_top,
+        origin_heading: None,
+    }
 }
 
 impl App {
@@ -537,71 +613,13 @@ impl App {
     }
 
     fn build_tree(&self) -> TreeOutline {
-        let ids: HashMap<usize, String> = heading_id_pairs(&self.source).into_iter().collect();
-        let mut headings_only = String::new();
-        let mut source_lines = Vec::with_capacity(self.outline.len());
-        let mut scanned = 0;
-        let mut line_number = 1;
-        for item in &self.outline {
-            line_number += self.source[scanned..item.offset]
-                .bytes()
-                .filter(|byte| *byte == b'\n')
-                .count();
-            scanned = item.offset;
-            source_lines.push(line_number);
-            let end = self.source[item.offset..]
-                .find('\n')
-                .map_or(self.source.len(), |length| item.offset + length);
-            headings_only.push_str(&self.source[item.offset..end]);
-            headings_only.push('\n');
-        }
-        let rendered = render_view(
-            &headings_only,
-            self.width.saturating_sub(1).max(20),
-            true,
-            &HashSet::new(),
-            true,
-            true,
-        );
-        let rendered_lines: Vec<_> = rendered.text.lines().collect();
-        let mut lines = Vec::with_capacity(self.outline.len());
-        let mut offsets = Vec::with_capacity(self.outline.len());
-        let mut levels = Vec::with_capacity(self.outline.len());
-        let mut kept_source_lines = Vec::with_capacity(self.outline.len());
-        for ((item, line_number), heading) in self
-            .outline
-            .iter()
-            .zip(source_lines)
-            .zip(rendered.headings.iter())
-        {
-            if let Some(line) = rendered_lines.get(heading.row) {
-                let mut line = (*line).to_owned();
-                if let Some(id) = ids.get(&item.offset) {
-                    line.push_str("  \x1b[38;2;96;101;111m[");
-                    line.push_str(id);
-                    line.push_str("]\x1b[0m");
-                }
-                lines.push(line);
-                offsets.push(item.offset);
-                levels.push(item.level);
-                kept_source_lines.push(line_number);
-            }
-        }
-        let range_end = lines.len();
-        TreeOutline {
-            lines,
-            offsets,
-            levels,
-            source_lines: kept_source_lines,
-            cursor: 0,
-            top: 0,
-            range_start: 0,
-            range_end,
-            zoom_root: None,
-            origin_cursor: self.cursor,
-            origin_top: self.top,
-            origin_heading: None,
-        }
+        build_tree_outline(
+            &self.source,
+            &self.outline,
+            self.width,
+            self.cursor,
+            self.top,
+        )
     }
 
     fn enter_tree(&mut self) {
@@ -994,13 +1012,11 @@ impl App {
                             || own_heading.to_owned(),
                             |keyword| format!("{own_heading} {keyword}"),
                         );
-                        matcher
-                            .ranges(if depth.is_some() {
-                                &own_heading
-                            } else {
-                                &item.path
-                            })
-                            .is_some()
+                        matcher.matches(if depth.is_some() {
+                            &own_heading
+                        } else {
+                            &item.path
+                        })
                     })
                     .map(|item| item.offset)
                     .ok_or_else(|| invalid(format!("no heading matches {query:?}")))?;
@@ -1055,21 +1071,13 @@ impl App {
     }
 
     fn org_id_heading_offset(&self, wanted: &str) -> io::Result<usize> {
-        let mut found = None;
-        for (offset, id) in heading_id_pairs(&self.source) {
-            if id == wanted && found.replace(offset).is_some() {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("Org ID {wanted:?} occurs more than once"),
-                ));
-            }
-        }
-        found.ok_or_else(|| {
+        let section = id_source_section(&self.source, wanted)?.ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!("Org ID {wanted:?} not found"),
             )
-        })
+        })?;
+        Ok(section.as_ptr() as usize - self.source.as_ptr() as usize)
     }
 
     fn prepare_viewport_preview(
@@ -2538,13 +2546,12 @@ fn modeline(status: &str, columns: usize) -> String {
 
 fn visible_link_targets(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> Vec<String> {
     let (excluded, _, spans, _) = visible_source(source, folded, show_drawers);
+    let mut excluded_cursor = 0;
     spans
         .into_iter()
         .filter(|(start, end, kind)| {
             *kind == SyntaxKind::LINK
-                && !excluded
-                    .iter()
-                    .any(|(from, to)| *from < *end && *to > *start)
+                && !super::excluded_overlaps(&excluded, &mut excluded_cursor, *start, *end)
         })
         .filter_map(|(start, end, _)| {
             let raw = source[start..end].strip_prefix("[[")?.strip_suffix("]]")?;
@@ -2950,17 +2957,55 @@ pub(super) fn print_tree(
     zoom: bool,
     color: bool,
 ) -> io::Result<String> {
-    let mut app = App::new(source, path, width, 40);
-    if let Some(target) = &target {
-        app.apply_initial_target(target)?;
+    if matches!(target, Some(InitialTarget::Search(_))) {
+        let mut app = App::new(source, path, width, 40);
+        app.apply_initial_target(target.as_ref().unwrap())?;
+        app.enter_tree();
+        let tree = app.tree_cache.as_mut().unwrap();
+        if zoom {
+            tree.narrow();
+        }
+        let mut output = String::new();
+        for line in &tree.lines[tree.range_start..tree.range_end] {
+            if color {
+                output.push_str(line);
+            } else {
+                output.push_str(&strip_ansi(line));
+            }
+            output.push('\n');
+        }
+        return Ok(output);
+    }
+    let target_offset = match target.as_ref() {
+        Some(target @ InitialTarget::Jump(JumpTarget::Line(line)))
+            if *line > 0 && *line <= source.lines().count() =>
+        {
+            zoom_source_section(source, target)
+                .ok()
+                .map(|section| section.as_ptr() as usize - source.as_ptr() as usize)
+        }
+        Some(target @ InitialTarget::Jump(_)) => {
+            let section = zoom_source_section(source, target)?;
+            Some(section.as_ptr() as usize - source.as_ptr() as usize)
+        }
+        Some(InitialTarget::Search(_)) => unreachable!(),
+        None => None,
+    };
+    let mut outline = outline_items(source, false);
+    if target_offset.is_some_and(|offset| !outline.iter().any(|item| item.offset == offset)) {
+        outline = outline_items(source, true);
+    }
+    let mut tree = build_tree_outline(source, &outline, width, 0, 0);
+    if let Some(offset) = target_offset {
+        tree.cursor = tree
+            .offsets
+            .iter()
+            .position(|candidate| *candidate == offset)
+            .unwrap_or(0);
     }
     if zoom {
-        app.enter_tree();
-        app.tree_cache.as_mut().unwrap().narrow();
-    } else {
-        app.enter_tree();
+        tree.narrow();
     }
-    let tree = app.tree_cache.as_ref().unwrap();
     let mut output = String::new();
     for line in &tree.lines[tree.range_start..tree.range_end] {
         if color {
@@ -2995,9 +3040,6 @@ struct RawHeading {
     offset: usize,
     line: usize,
     level: usize,
-    title: String,
-    keyword: Option<String>,
-    id: Option<String>,
 }
 
 fn anchor_source_line(source: &str, anchor: &str) -> io::Result<usize> {
@@ -3029,7 +3071,7 @@ fn id_source_section<'a>(source: &'a str, wanted: &str) -> io::Result<Option<&'a
         let line = raw.trim_end_matches(['\r', '\n']);
         let trimmed = line.trim_start();
         if let Some(end_marker) = &block_end {
-            if trimmed.eq_ignore_ascii_case(end_marker) {
+            if trimmed.trim_end().eq_ignore_ascii_case(end_marker) {
                 block_end = None;
             }
         } else if trimmed
@@ -3039,7 +3081,7 @@ fn id_source_section<'a>(source: &'a str, wanted: &str) -> io::Result<Option<&'a
             let kind = trimmed[8..].split_whitespace().next().unwrap_or("");
             block_end = Some(format!("#+end_{kind}"));
         } else if properties {
-            if trimmed.eq_ignore_ascii_case(":end:") {
+            if trimmed.trim_end().eq_ignore_ascii_case(":end:") {
                 properties = false;
             } else if trimmed
                 .get(..4)
@@ -3056,7 +3098,7 @@ fn id_source_section<'a>(source: &'a str, wanted: &str) -> io::Result<Option<&'a
                     selected = Some((start, level, None));
                 }
             }
-        } else if trimmed.eq_ignore_ascii_case(":properties:") {
+        } else if trimmed.trim_end().eq_ignore_ascii_case(":properties:") {
             properties = true;
         } else {
             let level = line.bytes().take_while(|byte| *byte == b'*').count();
@@ -3074,11 +3116,96 @@ fn id_source_section<'a>(source: &'a str, wanted: &str) -> io::Result<Option<&'a
     Ok(selected.map(|(start, _, end)| &source[start..end.unwrap_or(source.len())]))
 }
 
+fn heading_source_section<'a>(source: &'a str, query: &str) -> io::Result<&'a str> {
+    let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
+    let (depth, text) = heading_target(query).map_err(&invalid)?;
+    let matcher = HeadingMatcher::new(text);
+    let mut parents: Vec<(usize, &str)> = Vec::new();
+    let mut selected: Option<(usize, usize)> = None;
+    let mut offset = 0;
+    let mut block_end: Option<String> = None;
+    let mut drawer = false;
+    for raw in source.split_inclusive('\n') {
+        let line = raw.trim_end_matches(['\r', '\n']);
+        let trimmed = line.trim_start();
+        if let Some(end_marker) = &block_end {
+            if trimmed.trim_end().eq_ignore_ascii_case(end_marker) {
+                block_end = None;
+            }
+        } else if trimmed
+            .get(..8)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("#+begin_"))
+        {
+            let kind = trimmed[8..].split_whitespace().next().unwrap_or("");
+            block_end = Some(format!("#+end_{kind}"));
+        } else if drawer {
+            if trimmed.trim_end().eq_ignore_ascii_case(":end:") {
+                drawer = false;
+            }
+        } else if trimmed.trim_end().eq_ignore_ascii_case(":properties:") {
+            drawer = true;
+        } else {
+            let level = line.bytes().take_while(|byte| *byte == b'*').count();
+            if level > 0 && line.as_bytes().get(level) == Some(&b' ') {
+                if let Some((start, selected_level)) = selected {
+                    if level <= selected_level {
+                        return Ok(&source[start..offset]);
+                    }
+                } else {
+                    while parents
+                        .last()
+                        .is_some_and(|(parent_level, _)| *parent_level >= level)
+                    {
+                        parents.pop();
+                    }
+                    let text = line[level + 1..].trim();
+                    let (keyword, title) = text
+                        .split_once(' ')
+                        .and_then(|(first, rest)| {
+                            matches!(first, "TODO" | "STARTED" | "WAITING" | "DONE" | "CANCELLED")
+                                .then(|| (Some(first), rest.trim()))
+                        })
+                        .unwrap_or((None, text));
+                    if depth.is_none_or(|depth| depth.accepts(level)) {
+                        let candidate = if depth.is_some() {
+                            keyword
+                                .map_or_else(|| title.to_owned(), |word| format!("{title} {word}"))
+                        } else {
+                            let mut path = parents
+                                .iter()
+                                .map(|(_, parent)| *parent)
+                                .chain(std::iter::once(title))
+                                .collect::<Vec<_>>()
+                                .join(" / ");
+                            if let Some(word) = keyword {
+                                path.push(' ');
+                                path.push_str(word);
+                            }
+                            path
+                        };
+                        if matcher.matches(&candidate) {
+                            selected = Some((offset, level));
+                        }
+                    }
+                    parents.push((level, title));
+                }
+            }
+        }
+        offset += raw.len();
+    }
+    selected
+        .map(|(start, _)| &source[start..])
+        .ok_or_else(|| invalid(format!("no heading matches {query:?}")))
+}
+
 fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Result<&'a str> {
     let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
     if let InitialTarget::Jump(JumpTarget::Id(id)) = target {
         return id_source_section(source, id)?
             .ok_or_else(|| invalid(format!("Org ID {id:?} not found")));
+    }
+    if let InitialTarget::Jump(JumpTarget::Heading(query)) = target {
+        return heading_source_section(source, query);
     }
     let mut headings: Vec<RawHeading> = Vec::new();
     let mut offset = 0;
@@ -3103,34 +3230,16 @@ fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Resul
         } else if drawer {
             if trimmed.eq_ignore_ascii_case(":end:") {
                 drawer = false;
-            } else if trimmed
-                .get(..4)
-                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(":id:"))
-            {
-                if let Some(heading) = headings.last_mut() {
-                    heading.id = Some(trimmed[4..].trim().to_owned());
-                }
             }
         } else if trimmed.eq_ignore_ascii_case(":properties:") {
             drawer = true;
         } else {
             let stars = line.bytes().take_while(|byte| *byte == b'*').count();
             if stars > 0 && line.as_bytes().get(stars) == Some(&b' ') {
-                let text = line[stars + 1..].trim();
-                let (keyword, title) = text
-                    .split_once(' ')
-                    .and_then(|(first, rest)| {
-                        matches!(first, "TODO" | "STARTED" | "WAITING" | "DONE" | "CANCELLED")
-                            .then(|| (Some(first.to_owned()), rest.trim()))
-                    })
-                    .unwrap_or((None, text));
                 headings.push(RawHeading {
                     offset,
                     line: index + 1,
                     level: stars,
-                    title: title.to_owned(),
-                    keyword,
-                    id: None,
                 });
             }
         }
@@ -3147,55 +3256,7 @@ fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Resul
             }
             headings.iter().rposition(|heading| heading.line <= *line)
         }
-        InitialTarget::Jump(JumpTarget::Id(id)) => {
-            let mut matches = headings
-                .iter()
-                .enumerate()
-                .filter(|(_, heading)| heading.id.as_deref() == Some(id));
-            let first = matches.next().map(|(index, _)| index);
-            if matches.next().is_some() {
-                return Err(invalid(format!("Org ID {id:?} occurs more than once")));
-            }
-            first
-        }
-        InitialTarget::Jump(JumpTarget::Heading(query)) => {
-            let (depth, text) = heading_target(query).map_err(&invalid)?;
-            let matcher = HeadingMatcher::new(text);
-            let mut parents: Vec<(usize, &str)> = Vec::new();
-            let mut found = None;
-            for (index, heading) in headings.iter().enumerate() {
-                while parents
-                    .last()
-                    .is_some_and(|(level, _)| *level >= heading.level)
-                {
-                    parents.pop();
-                }
-                let own = heading.keyword.as_ref().map_or_else(
-                    || heading.title.clone(),
-                    |word| format!("{} {word}", heading.title),
-                );
-                let path = parents
-                    .iter()
-                    .map(|(_, title)| *title)
-                    .chain(std::iter::once(heading.title.as_str()))
-                    .collect::<Vec<_>>()
-                    .join(" / ");
-                let path = heading
-                    .keyword
-                    .as_ref()
-                    .map_or(path.clone(), |word| format!("{path} {word}"));
-                if found.is_none()
-                    && depth.is_none_or(|depth| depth.accepts(heading.level))
-                    && matcher
-                        .ranges(if depth.is_some() { &own } else { &path })
-                        .is_some()
-                {
-                    found = Some(index);
-                }
-                parents.push((heading.level, &heading.title));
-            }
-            found
-        }
+        InitialTarget::Jump(JumpTarget::Id(_) | JumpTarget::Heading(_)) => unreachable!(),
         InitialTarget::Search(_) => None,
     }
     .ok_or_else(|| invalid("jump target is outside every heading or was not found".to_owned()))?;
@@ -3593,6 +3654,26 @@ mod tests {
     }
 
     #[test]
+    fn fast_id_lookup_uses_properties_and_rejects_duplicate_ids() {
+        let source = "* Literal\n#+begin_src org\n:PROPERTIES:\n:ID: org:wanted\n:END:\n#+end_src  \n* Real\n:PROPERTIES:\n:ID: org:wanted\n:END:  \nBody.\n* Later\nOther.\n";
+        let section = super::id_source_section(source, "org:wanted")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            section,
+            "* Real\n:PROPERTIES:\n:ID: org:wanted\n:END:  \nBody.\n"
+        );
+        assert!(super::id_source_section(source, "org:missing")
+            .unwrap()
+            .is_none());
+        let duplicate = format!("{source}* Duplicate\n:PROPERTIES:\n:ID: org:wanted\n:END:\n");
+        assert!(super::id_source_section(&duplicate, "org:wanted")
+            .unwrap_err()
+            .to_string()
+            .contains("more than once"));
+    }
+
+    #[test]
     fn heading_jump_depth_selectors_filter_by_own_heading_level() {
         let source = "* Alpha\n** Bravo\n*** Charlie\n* Delta\n** Echo\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
@@ -3611,6 +3692,23 @@ mod tests {
                 "** Charlie".into()
             )))
             .is_err());
+    }
+
+    #[test]
+    fn zoom_heading_matches_orderless_path_and_skips_block_text() {
+        let source = "* Parent\n#+begin_src org\n** TODO False target\n#+end_src\n** TODO Real target\nBody.\n*** Child\nNested.\n** Sibling\nOther.\n";
+        let target = InitialTarget::Jump(JumpTarget::Heading("TODO Parent Real".into()));
+        assert_eq!(
+            super::zoom_source_section(source, &target).unwrap(),
+            "** TODO Real target\nBody.\n*** Child\nNested.\n"
+        );
+        let exact = InitialTarget::Jump(JumpTarget::Heading("** Real TODO".into()));
+        assert_eq!(
+            super::zoom_source_section(source, &exact).unwrap(),
+            super::zoom_source_section(source, &target).unwrap()
+        );
+        let wrong_depth = InitialTarget::Jump(JumpTarget::Heading("* Real".into()));
+        assert!(super::zoom_source_section(source, &wrong_depth).is_err());
     }
 
     #[test]
