@@ -507,10 +507,32 @@ fn table_cells(line: &str) -> Option<Vec<&str>> {
     Some(inner.split('|').collect())
 }
 
+fn fit_table_widths(widths: &mut [usize], available: usize) {
+    if widths.is_empty() {
+        return;
+    }
+    let budget = available.saturating_sub(3 * widths.len() + 1);
+    let mut low = 1;
+    let mut high = widths.iter().copied().max().unwrap_or(1).max(1);
+    while low < high {
+        let cap = low + (high - low).div_ceil(2);
+        if widths.iter().map(|width| (*width).min(cap)).sum::<usize>() <= budget {
+            low = cap;
+        } else {
+            high = cap - 1;
+        }
+    }
+    for width in widths {
+        *width = (*width).min(low).max(1);
+    }
+}
+
 fn table_layouts(
     source: &str,
     excluded: &[Range],
     spans: &[InlineSpan],
+    headings: &BTreeMap<usize, (usize, String, Option<String>, usize, bool)>,
+    render_width: usize,
 ) -> BTreeMap<usize, Vec<usize>> {
     let mut layouts = BTreeMap::new();
     let mut group = Vec::new();
@@ -538,6 +560,12 @@ fn table_layouts(
                 }
             }
         }
+        let first = group[0].0;
+        let indent = headings
+            .range(..=first)
+            .next_back()
+            .map_or(2, |(_, (level, _, _, _, _))| level + 2);
+        fit_table_widths(&mut widths, render_width.saturating_sub(indent));
         for (start, _) in group.drain(..) {
             layouts.insert(start, widths.clone());
         }
@@ -571,14 +599,96 @@ fn table_layouts(
     layouts
 }
 
+fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
+    let mut glyphs = Vec::new();
+    let mut rest = content;
+    let mut style = String::new();
+    while !rest.is_empty() {
+        if let Some(after) = rest.strip_prefix("\x1b[") {
+            if let Some(end) = after.find('m') {
+                let escape = &rest[..end + 3];
+                if escape == "\x1b[0m" {
+                    style.clear();
+                } else {
+                    style.push_str(escape);
+                }
+                rest = &rest[end + 3..];
+                continue;
+            }
+        }
+        let ch = rest.chars().next().unwrap();
+        glyphs.push((ch, style.clone()));
+        rest = &rest[ch.len_utf8()..];
+    }
+    let mut rows = Vec::<Vec<(char, String)>>::new();
+    let mut current = Vec::<(char, String)>::new();
+    let mut columns = 0;
+    for glyph in glyphs {
+        let char_width = glyph.0.width().unwrap_or(0);
+        if columns + char_width > width && !current.is_empty() {
+            if let Some(split) = current.iter().rposition(|(ch, _)| ch.is_whitespace()) {
+                if split > 0 {
+                    let mut carry = current.split_off(split + 1);
+                    current.pop();
+                    rows.push(std::mem::take(&mut current));
+                    let leading = carry
+                        .iter()
+                        .take_while(|(ch, _)| ch.is_whitespace())
+                        .count();
+                    carry.drain(..leading);
+                    current = carry;
+                    columns = current.iter().map(|(ch, _)| ch.width().unwrap_or(0)).sum();
+                } else {
+                    rows.push(std::mem::take(&mut current));
+                    columns = 0;
+                }
+            } else {
+                rows.push(std::mem::take(&mut current));
+                columns = 0;
+            }
+            if columns + char_width > width && !current.is_empty() {
+                rows.push(std::mem::take(&mut current));
+                columns = 0;
+            }
+        }
+        if current.is_empty() && glyph.0.is_whitespace() {
+            continue;
+        }
+        columns += char_width;
+        current.push(glyph);
+    }
+    if !current.is_empty() || rows.is_empty() {
+        rows.push(current);
+    }
+    rows.into_iter()
+        .map(|row| {
+            let mut rendered = String::new();
+            let mut active = "";
+            for (ch, style) in &row {
+                if style != active {
+                    if !active.is_empty() {
+                        rendered.push_str("\x1b[0m");
+                    }
+                    rendered.push_str(style);
+                    active = style;
+                }
+                rendered.push(*ch);
+            }
+            if !active.is_empty() {
+                rendered.push_str("\x1b[0m");
+            }
+            rendered
+        })
+        .collect()
+}
+
 fn render_table_row(
     line: &str,
     offset: usize,
     widths: &[usize],
     spans: &[InlineSpan],
     color: bool,
-) -> String {
-    let mut out = String::new();
+) -> Vec<String> {
     let border = if color {
         "\x1b[38;2;98;104;110m│\x1b[0m"
     } else {
@@ -588,42 +698,57 @@ fn render_table_row(
     if table_cells(line).is_none() {
         let separator = if color { "\x1b[38;2;98;104;110m" } else { "" };
         let reset = if color { "\x1b[0m" } else { "" };
-        return format!(
+        return vec![format!(
             "{separator}├{}┤{reset}",
             widths
                 .iter()
                 .map(|width| "─".repeat(width + 2))
                 .collect::<Vec<_>>()
                 .join("┼")
-        );
+        )];
     }
     let cells = table_cells(line).unwrap_or_default();
     let mut cell_offset = offset + line.find('|').unwrap_or(0) + 1;
-    out.push_str(border);
+    let mut wrapped = Vec::new();
     for (index, width) in widths.iter().enumerate() {
         let cell = cells.get(index).copied().unwrap_or("");
         let leading = cell.len() - cell.trim_start().len();
         let content = inline_text(cell.trim(), cell_offset + leading, spans, color);
-        let padding = width.saturating_sub(visible_width(&content));
         let right_align = !cell.trim().is_empty()
             && cell
                 .trim()
                 .chars()
                 .all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | '-' | '+' | ',' | '%'));
-        out.push(' ');
-        if right_align {
-            out.push_str(&" ".repeat(padding));
-        }
-        out.push_str(&content);
-        if !right_align {
-            out.push_str(&" ".repeat(padding));
-        }
-        out.push(' ');
-        out.push_str(border);
+        wrapped.push((wrap_table_cell(&content, *width), right_align));
         cell_offset += cell.len() + 1;
     }
     debug_assert!(trimmed.starts_with('|'));
-    out
+    let height = wrapped
+        .iter()
+        .map(|(lines, _)| lines.len())
+        .max()
+        .unwrap_or(1);
+    (0..height)
+        .map(|row| {
+            let mut out = String::from(border);
+            for (index, width) in widths.iter().enumerate() {
+                let (lines, right_align) = &wrapped[index];
+                let content = lines.get(row).map(String::as_str).unwrap_or("");
+                let padding = width.saturating_sub(visible_width(content));
+                out.push(' ');
+                if *right_align {
+                    out.push_str(&" ".repeat(padding));
+                }
+                out.push_str(content);
+                if !*right_align {
+                    out.push_str(&" ".repeat(padding));
+                }
+                out.push(' ');
+                out.push_str(border);
+            }
+            out
+        })
+        .collect()
 }
 
 fn render_view(
@@ -635,7 +760,7 @@ fn render_view(
     show_drawers: bool,
 ) -> RenderOutput {
     let (excluded, headings, inline) = visible_source(source, folded, show_drawers);
-    let table_widths = table_layouts(source, &excluded, &inline);
+    let table_widths = table_layouts(source, &excluded, &inline, &headings, width);
     let mut out = String::new();
     let mut rendered_headings = Vec::new();
     let mut source_lines = Vec::new();
@@ -657,6 +782,32 @@ fn render_view(
             let count = flush_paragraph(&mut out, &mut paragraph, width);
             source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
             row += count;
+            offset = line_end;
+            continue;
+        }
+        if let Some(widths) = table_widths.get(&offset) {
+            let count = flush_paragraph(&mut out, &mut paragraph, width);
+            source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
+            row += count;
+            blank_count = 0;
+            let indent = " ".repeat(current_level);
+            for (index, visual) in render_table_row(line, offset, widths, &inline, color)
+                .into_iter()
+                .enumerate()
+            {
+                out.push_str(&indent);
+                if index == 0 {
+                    out.push_str("  ");
+                } else if color {
+                    out.push_str("\x1b[38;2;98;104;110m↳\x1b[0m ");
+                } else {
+                    out.push_str("↳ ");
+                }
+                out.push_str(&visual);
+                out.push('\n');
+                source_lines.push(Some(source_line));
+                row += 1;
+            }
             offset = line_end;
             continue;
         }
@@ -721,8 +872,6 @@ fn render_view(
                     headline.push_str(" ⤷");
                 }
                 (headline, true)
-            } else if let Some(widths) = table_widths.get(&offset) {
-                (render_table_row(line, offset, widths, &inline, color), true)
             } else if line.starts_with("#+") {
                 offset = line_end;
                 continue;
@@ -1053,6 +1202,37 @@ mod tests {
             })
             .collect();
         assert!(separators.windows(2).all(|pair| pair[0] == pair[1]));
+    }
+
+    #[test]
+    fn wide_table_wraps_cells_with_a_continuation_sigil_and_keeps_source_lines() {
+        let source = "* Risk\n| Risk | Disposition |\n|------+-------------|\n| Browser smoke accepts an old package merely because its JS file exists | Require fresh smoke on each platform. |\n";
+        let view = render_view(source, 60, false, &HashSet::new(), true, false);
+        let table_rows: Vec<_> = view
+            .text
+            .lines()
+            .filter(|line| line.contains('│'))
+            .collect();
+        assert!(table_rows.len() > 3);
+        assert!(table_rows.iter().any(|line| line.contains("↳ │")));
+        assert!(table_rows.iter().all(|line| visible_width(line) <= 60));
+        assert!(
+            view.source_lines
+                .iter()
+                .filter(|line| **line == Some(4))
+                .count()
+                > 1
+        );
+    }
+
+    #[test]
+    fn wrapped_table_preserves_inline_emphasis_on_continuation_rows() {
+        let source = "* Notes\n| First | Second |\n|-------+--------|\n| A very long *bold phrase across a wrapped cell* | =code= stays styled |\n";
+        let view = render_view(source, 42, true, &HashSet::new(), true, false);
+        assert!(view.text.contains("\x1b[1m"));
+        assert!(view.text.contains("\x1b[38;2;123;194;117mcode"));
+        assert!(view.text.lines().any(|line| line.contains("↳")));
+        assert!(view.text.lines().all(|line| visible_width(line) <= 42));
     }
 
     #[test]
