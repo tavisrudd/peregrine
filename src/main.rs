@@ -1005,11 +1005,25 @@ fn render_view(
             if let Some((level, title, keyword, title_start, is_folded)) = headings.get(&offset) {
                 current_level = *level;
                 style = heading_style(*level, keyword.as_deref() == Some("DONE"));
-                let mut headline = format!(
-                    "{}{} ",
-                    " ".repeat(level.saturating_sub(1)),
-                    heading_bullet(*level, keyword.as_deref())
-                );
+                let mut headline = String::new();
+                for _ in 1..*level {
+                    if color {
+                        headline.push_str("\x1b[38;2;36;39;48m"); // org-hide
+                    }
+                    headline.push('*');
+                    if color {
+                        headline.push_str("\x1b[0m");
+                    }
+                }
+                if color {
+                    headline.push_str(heading_style(*level, false));
+                }
+                headline.push_str(heading_bullet(*level, keyword.as_deref()));
+                if color {
+                    headline.push_str("\x1b[0m");
+                    headline.push_str(style);
+                }
+                headline.push(' ');
                 if let Some(word) = keyword {
                     if color {
                         headline.push_str(todo_style(word));
@@ -1311,7 +1325,7 @@ mod tests {
         let preview = render(source, 40, false);
         assert!(preview.contains("◉ Parent\n  Parent body"));
         assert!(preview.contains("  – [ ] Parent task"));
-        assert!(preview.contains(" ◈ Child\n   Child body"));
+        assert!(preview.contains("*◈ Child\n   Child body"));
         assert!(preview.contains("   │ echo child"));
         assert!(preview.contains("◉ Sibling\n  Sibling body."));
     }
@@ -1320,10 +1334,12 @@ mod tests {
     fn colors_headings_states_and_link_labels_like_org_faces() {
         let source = "* TODO Open\n[[file:here.org][A link]]\n** DONE Closed\nBody.\n";
         let preview = render(source, 60, true);
-        assert!(preview.contains("\x1b[1;38;2;81;175;239m⌖ "));
+        assert!(preview.contains("\x1b[1;38;2;81;175;239m⌖\x1b[0m"));
         assert!(preview.contains("\x1b[1;38;2;0;95;255mTODO"));
         assert!(preview.contains("\x1b[1;4;38;2;81;175;239mA link"));
-        assert!(preview.contains("\x1b[38;2;153;153;153m ✔ "));
+        assert!(preview.contains(
+            "\x1b[38;2;36;39;48m*\x1b[0m\x1b[38;2;197;123;219m✔\x1b[0m\x1b[38;2;153;153;153m "
+        ));
         assert!(preview.contains("\x1b[1;38;2;34;139;34mDONE"));
     }
 

@@ -202,7 +202,7 @@ impl App {
     }
 
     fn reflow(&mut self, width: usize, height: usize) {
-        let render_width = width.saturating_sub(3).max(20);
+        let render_width = width.saturating_sub(1).max(20);
         if self.width != width || self.full_plain_lines.is_empty() {
             self.full_view = render_view(
                 &self.source,
@@ -840,7 +840,7 @@ impl App {
             let col = mouse.column as usize;
             self.links
                 .iter()
-                .find(|hit| hit.row == row && col >= 2 + hit.start && col < 2 + hit.end)
+                .find(|hit| hit.row == row && col >= hit.start && col < hit.end)
                 .map(|hit| hit.target.clone())
         } else {
             None
@@ -997,13 +997,6 @@ impl App {
                 if row >= self.lines.len() {
                     break;
                 }
-                let marker = if row == self.cursor {
-                    "\x1b[1;38;2;81;175;239m▶\x1b[0m "
-                } else if matches.contains(&row) {
-                    "\x1b[38;2;252;206;123m·\x1b[0m "
-                } else {
-                    "  "
-                };
                 let content = if matches.contains(&row) {
                     highlight_matches(
                         &self.lines[row],
@@ -1013,10 +1006,7 @@ impl App {
                 } else {
                     self.lines[row].clone()
                 };
-                let line = clip_ansi(
-                    &format!("{marker}{content}"),
-                    cols.saturating_sub(1) as usize,
-                );
+                let line = clip_ansi(&content, cols.saturating_sub(1) as usize);
                 let line = if row == self.cursor {
                     paint_hl_line(&line, cols.saturating_sub(1) as usize)
                 } else {
@@ -1976,7 +1966,7 @@ mod tests {
         assert!(app.plain_lines[hit.row].contains("Visible"));
         let event = MouseEvent {
             kind: MouseEventKind::Moved,
-            column: (2 + hit.start) as u16,
+            column: hit.start as u16,
             row: (hit.row + 3) as u16,
             modifiers: KeyModifiers::NONE,
         };
