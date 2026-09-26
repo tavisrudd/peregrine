@@ -347,6 +347,18 @@ impl TreeOutline {
         }
     }
 
+    fn move_parent(&mut self, height: usize) {
+        let Some(&level) = self.levels.get(self.cursor) else {
+            return;
+        };
+        if let Some(parent) = (self.range_start..self.cursor)
+            .rev()
+            .find(|index| self.levels[*index] < level)
+        {
+            self.move_by(parent as isize - self.cursor as isize, height);
+        }
+    }
+
     fn narrow(&mut self) {
         let Some(&level) = self.levels.get(self.cursor) else {
             return;
@@ -1229,6 +1241,7 @@ impl App {
             }
             KeyCode::Char('l') | KeyCode::Char('n') => tree.move_sibling(true, height),
             KeyCode::Char('h') | KeyCode::Char('p') => tree.move_sibling(false, height),
+            KeyCode::Char('u') => tree.move_parent(height),
             KeyCode::PageDown | KeyCode::Char(' ') => tree.move_by(height as isize, height),
             KeyCode::PageUp => tree.move_by(-(height as isize), height),
             KeyCode::Char('g') | KeyCode::Home => {
@@ -5508,6 +5521,23 @@ mod tests {
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
         app.tree_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 5);
+    }
+
+    #[test]
+    fn tree_u_moves_to_parent_heading() {
+        let source = "* Parent\n** Child\n*** Grandchild\n** Sibling\n* Elsewhere\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 12);
+        app.enter_tree();
+        app.tree_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
+        app.tree_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 2);
+        app.tree_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
+        app.tree_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
+        app.tree_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
+        assert!(app.tree_only);
     }
 
     #[test]
