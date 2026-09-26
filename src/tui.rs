@@ -968,6 +968,7 @@ impl App {
             return false;
         }
         if !(key.modifiers.is_empty()
+            || key.code == KeyCode::Char('G') && key.modifiers == KeyModifiers::SHIFT
             || key.code == KeyCode::BackTab && key.modifiers == KeyModifiers::SHIFT)
         {
             return false;
@@ -3820,6 +3821,18 @@ mod tests {
             80,
             24,
         )
+    }
+
+    #[test]
+    fn shifted_g_moves_to_last_tree_entry() {
+        let mut app = app();
+        app.enter_tree();
+        app.tree_key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
+        let tree = app.tree_cache.as_ref().unwrap();
+        assert_eq!(tree.cursor, tree.range_end - 1);
+        let first = tree.range_start;
+        app.tree_key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, first);
     }
 
     #[test]
