@@ -375,6 +375,8 @@ impl ViewportPreview {
 
 struct App {
     source: String,
+    source_byte_base: usize,
+    source_line_offsets: Vec<usize>,
     path: PathBuf,
     path_label: String,
     modified_label: Option<String>,
@@ -408,6 +410,16 @@ struct App {
     narrow_range: Option<(usize, usize)>,
 }
 
+fn source_line_offsets(source: &str) -> Vec<usize> {
+    let mut offsets = vec![0];
+    for (index, byte) in source.bytes().enumerate() {
+        if byte == b'\n' && index + 1 < source.len() {
+            offsets.push(index + 1);
+        }
+    }
+    offsets
+}
+
 fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
     let (excluded, headings, _, drawers) = visible_source(source, &HashSet::new(), show_drawers);
     let mut ids = HashMap::new();
@@ -420,8 +432,8 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
             {
                 let id = trimmed[4..].trim();
                 if !id.is_empty() {
-                    if let Some((offset, _)) = headings.range(..drawer.start).next_back() {
-                        ids.insert(*offset, id.to_owned());
+                    if let Some(heading) = headings.before(drawer.start.saturating_sub(1)) {
+                        ids.insert(heading.offset, id.to_owned());
                     }
                 }
             }
@@ -430,7 +442,11 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
     let mut result = Vec::new();
     let mut parents: Vec<(usize, String)> = Vec::new();
     let mut excluded_cursor = 0;
-    for (offset, (level, title, keyword, _, _)) in headings {
+    for heading in &headings.items {
+        let offset = heading.offset;
+        let level = heading.level;
+        let title = headings.title(heading).to_owned();
+        let keyword = heading.keyword.as_str().map(str::to_owned);
         if super::excluded_overlaps(&excluded, &mut excluded_cursor, offset, offset + 1) {
             continue;
         }
@@ -556,8 +572,11 @@ impl App {
         folded: HashSet<usize>,
     ) -> Self {
         let outline = outline_items(source, show_drawers);
+        let line_offsets = source_line_offsets(source);
         let mut app = Self {
             source: source.to_owned(),
+            source_byte_base: 0,
+            source_line_offsets: line_offsets,
             path: path.to_owned(),
             path_label: display_path(path),
             modified_label: std::fs::metadata(path)
@@ -978,8 +997,8 @@ impl App {
                     self.cursor = row;
                 } else {
                     let (_, headings, _, _) = visible_source(&self.source, &HashSet::new(), true);
-                    if let Some((heading_offset, _)) = headings.range(..=offset).next_back() {
-                        self.jump_to_heading(*heading_offset)?;
+                    if let Some(heading) = headings.before(offset) {
+                        self.jump_to_heading(heading.offset)?;
                     } else {
                         self.cursor = self
                             .view
@@ -1086,12 +1105,7 @@ impl App {
         folded: &HashSet<usize>,
         anchor_source_line: Option<usize>,
     ) -> ViewportPreview {
-        let mut offsets = vec![0];
-        for (index, byte) in self.source.bytes().enumerate() {
-            if byte == b'\n' && index + 1 < self.source.len() {
-                offsets.push(index + 1);
-            }
-        }
+        let offsets = &self.source_line_offsets;
         let source_line_at = |row: usize| {
             self.view
                 .source_lines
@@ -1289,11 +1303,19 @@ impl App {
     }
 
     fn adopt_stage(&mut self, mut next: App) {
-        let source_line = |row: usize| self.view.source_lines.get(row).copied().flatten();
+        let source_line = |row: usize| {
+            self.view
+                .source_lines
+                .get(row)
+                .copied()
+                .flatten()
+                .map(|line| line + self.source_line_base)
+        };
         let cursor_line = self
             .viewport_preview
             .as_ref()
             .and_then(ViewportPreview::source_line)
+            .map(|line| line + self.source_line_base)
             .or_else(|| source_line(self.cursor));
         let origin_line = self
             .search
@@ -1308,7 +1330,7 @@ impl App {
                 .then(|| search.matches.get(search.selected))
                 .flatten()
                 .and_then(|index| self.outline.get(*index))
-                .map(|item| item.offset)
+                .map(|item| item.offset + self.source_byte_base)
         });
         let screen_offset = self.viewport_preview.as_ref().map_or_else(
             || self.cursor.saturating_sub(self.top),
@@ -1318,13 +1340,21 @@ impl App {
             .viewport_preview
             .as_ref()
             .filter(|preview| preview.wheel_scrolled)
-            .and_then(ViewportPreview::top_source_line);
-        let needs_reflow = next.folded != self.folded
+            .and_then(ViewportPreview::top_source_line)
+            .map(|line| line + self.source_line_base);
+        let folded: HashSet<_> = self
+            .folded
+            .iter()
+            .map(|offset| offset + self.source_byte_base)
+            .collect();
+        let needs_reflow = next.folded != folded
             || next.show_drawers != self.show_drawers
             || next.width != self.width
             || next.height != self.height;
-        next.folded = self.folded.clone();
-        next.narrowed_to = self.narrowed_to;
+        next.folded = folded;
+        next.narrowed_to = self
+            .narrowed_to
+            .map(|offset| offset + self.source_byte_base);
         next.tree_search = self.tree_search.as_ref().map(|search| TreeSearch {
             query: search.query.clone(),
             matches: Vec::new(),
@@ -1394,8 +1424,13 @@ impl App {
             let selected = self
                 .tree_cache
                 .as_ref()
-                .and_then(|tree| tree.offsets.get(tree.cursor).copied());
-            let zoom_root = self.tree_cache.as_ref().and_then(|tree| tree.zoom_root);
+                .and_then(|tree| tree.offsets.get(tree.cursor).copied())
+                .map(|offset| offset + self.source_byte_base);
+            let zoom_root = self
+                .tree_cache
+                .as_ref()
+                .and_then(|tree| tree.zoom_root)
+                .map(|offset| offset + self.source_byte_base);
             let screen_offset = self
                 .tree_cache
                 .as_ref()
@@ -1457,16 +1492,8 @@ impl App {
 
     fn reflow(&mut self, width: usize, height: usize) {
         let render_width = width.saturating_sub(1).max(20);
-        if self.width != width || self.full_plain_lines.is_empty() {
-            self.full_view = render_view(
-                &self.source,
-                render_width,
-                false,
-                &HashSet::new(),
-                true,
-                self.show_drawers,
-            );
-            self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
+        if self.width != width {
+            self.full_plain_lines.clear();
         }
         self.width = width;
         self.height = height;
@@ -1511,6 +1538,17 @@ impl App {
     fn reveal_line_matches(&mut self, query: &str) {
         if query.is_empty() || self.folded.is_empty() {
             return;
+        }
+        if self.full_plain_lines.is_empty() {
+            self.full_view = render_view(
+                &self.source,
+                self.width.saturating_sub(1).max(20),
+                false,
+                &HashSet::new(),
+                true,
+                self.show_drawers,
+            );
+            self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
         }
         let mut headings = self.full_view.headings.iter().peekable();
         let mut ancestors: Vec<&HeadingRow> = Vec::new();
@@ -2027,7 +2065,11 @@ impl App {
                 .copied()
                 .flatten()
                 .map_or(0, |line| line + self.source_line_base),
-            self.total_source_lines,
+            if self.total_source_lines == 0 {
+                "?".to_owned()
+            } else {
+                self.total_source_lines.to_string()
+            },
             self.heading_at_cursor()
                 .map_or("", |heading| heading.title.as_str())
         )
@@ -2934,7 +2976,7 @@ fn stage_ends(source: &str) -> Vec<usize> {
     }
     let bytes = source.as_bytes();
     let mut ends = Vec::new();
-    let mut target = 32 * 1024;
+    let mut target = 8 * 1024;
     while target < bytes.len() {
         let end = bytes[..target]
             .iter()
@@ -2943,7 +2985,7 @@ fn stage_ends(source: &str) -> Vec<usize> {
         if end > ends.last().copied().unwrap_or(0) && end < bytes.len() {
             ends.push(end);
         }
-        target = target.saturating_mul(4);
+        target = target.saturating_mul(8);
     }
     ends.push(bytes.len());
     ends
@@ -3281,6 +3323,17 @@ pub(super) fn run(
         ));
     }
     let (width, height) = terminal::size()?;
+    let fast_section = if !zoom && source.len() > 64 * 1024 {
+        match target.as_ref() {
+            Some(target @ InitialTarget::Jump(JumpTarget::Id(_) | JumpTarget::Heading(_))) => {
+                Some(zoom_source_section(source, target)?)
+            }
+            Some(target @ InitialTarget::Jump(_)) => zoom_source_section(source, target).ok(),
+            _ => None,
+        }
+    } else {
+        None
+    };
     let stages = if target.is_some() {
         vec![source.len()]
     } else {
@@ -3288,18 +3341,23 @@ pub(super) fn run(
     };
     let first = stages[0];
     let mut partial_zoom = zoom;
-    let mut app = if zoom {
+    let mut app = if zoom || fast_section.is_some() {
         let target = target
             .as_ref()
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "--zoom needs --jump"))?;
-        let section = zoom_source_section(source, target)?;
+        let section = if let Some(section) = fast_section {
+            section
+        } else {
+            zoom_source_section(source, target)?
+        };
         let start = section.as_ptr() as usize - source.as_ptr() as usize;
         let mut app = App::new(section, path, width as usize, height as usize);
+        app.source_byte_base = start;
         app.source_line_base = source.as_bytes()[..start]
             .iter()
             .filter(|byte| **byte == b'\n')
             .count();
-        app.total_source_lines = source.lines().count();
+        app.total_source_lines = if zoom { source.lines().count() } else { 0 };
         app.title = document_title(source);
         match target {
             InitialTarget::Jump(JumpTarget::Line(line)) => {
@@ -3315,6 +3373,9 @@ pub(super) fn run(
         app
     } else {
         let mut app = App::new(&source[..first], path, width as usize, height as usize);
+        if stages.len() > 1 {
+            app.total_source_lines = 0;
+        }
         if let Some(target) = &target {
             app.apply_initial_target(target)?;
         }
@@ -3330,13 +3391,18 @@ pub(super) fn run(
         Print("\x1b[?1003h"),
         Hide
     )?;
-    let mut stage_rx = if stages.len() > 1 {
-        app.loading = Some((first, source.len()));
+    let background_ends: Vec<_> = if fast_section.is_some() {
+        vec![source.len()]
+    } else {
+        stages.into_iter().skip(1).collect()
+    };
+    let mut stage_rx = if !background_ends.is_empty() {
+        app.loading = Some((if fast_section.is_some() { 0 } else { first }, source.len()));
         let (tx, rx) = mpsc::channel();
         let owned_source = source.to_owned();
         let owned_path = path.to_owned();
         thread::spawn(move || {
-            for end in stages.into_iter().skip(1) {
+            for end in background_ends {
                 let mut prepared = App::new(
                     &owned_source[..end],
                     &owned_path,
@@ -3671,6 +3737,32 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("more than once"));
+    }
+
+    #[test]
+    fn targeted_first_view_preserves_source_position_and_fold_on_full_stage() {
+        let mut source = String::new();
+        for index in 0..120 {
+            source.push_str(&format!("* Earlier {index}\nBody.\n"));
+        }
+        let target_offset = source.len();
+        source.push_str("* Target\n| A | B |\n|---+---|\n| one | two |\n#+begin_src rust\nfn main() {}\n#+end_src\n* After\n");
+        let target = InitialTarget::Jump(JumpTarget::Heading("Target".into()));
+        let section = super::zoom_source_section(&source, &target).unwrap();
+        let mut first = App::new(section, Path::new("x.org"), 80, 24);
+        first.source_byte_base = target_offset;
+        first.source_line_base = source[..target_offset]
+            .bytes()
+            .filter(|byte| *byte == b'\n')
+            .count();
+        first.folded.insert(0);
+        first.reflow(80, 24);
+        let full = App::new(&source, Path::new("x.org"), 80, 24);
+        first.adopt_stage(full);
+        assert!(first.folded.contains(&target_offset));
+        assert_eq!(first.source_line_base, 0);
+        assert_eq!(first.view.source_lines[first.cursor], Some(241));
+        assert_eq!(first.source_byte_base, 0);
     }
 
     #[test]

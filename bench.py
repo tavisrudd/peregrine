@@ -12,7 +12,7 @@ import subprocess
 import time
 
 
-def fixture(path: Path, headings: int) -> str:
+def fixture(path: Path, headings: int, mixed: bool = False) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w") as output:
         output.write("#+TITLE: Generated Org benchmark\n")
@@ -21,6 +21,19 @@ def fixture(path: Path, headings: int) -> str:
                 f"* TODO Item {index}\n:PROPERTIES:\n:ID: org:bench-{index}\n:END:\n"
                 f"A bounded paragraph with *formatting* and =code= for item {index}.\n\n"
             )
+            if mixed:
+                output.write(
+                    "| Path | Median | Samples | Scope |\n"
+                    "|------+--------+---------+-------|\n"
+                    f"| case-{index} | 38.67 ms | 30 | A long table cell for wrapping and alignment in section {index} |\n"
+                    f"| warm-{index} | 0.86 ms | 50 | A second row with =inline code= and *emphasis* |\n\n"
+                    "#+begin_src rust\n"
+                    f"fn case_{index}(input: usize) -> usize {{\n"
+                    "    // Highlight a source block away from the viewport.\n"
+                    "    input.saturating_add(1)\n"
+                    "}\n"
+                    "#+end_src\n\n"
+                )
     return f"org:bench-{headings - 1}"
 
 
@@ -55,6 +68,7 @@ def main() -> None:
     parser.add_argument("--candidate", type=Path, default=Path("target/release/org-view"))
     parser.add_argument("--control", type=Path)
     parser.add_argument("--headings", type=int, default=5000)
+    parser.add_argument("--mixed", action="store_true", help="include tables and source blocks in every heading")
     parser.add_argument("--rounds", type=int, default=7)
     parser.add_argument("--perf", action="store_true", help="also compare CPU counters")
     parser.add_argument("--cache", action="store_true", help="also compare cache counters")
@@ -63,7 +77,7 @@ def main() -> None:
         parser.error("--headings and --rounds must be positive")
 
     document = Path("target/bench/generated.org")
-    org_id = fixture(document, args.headings)
+    org_id = fixture(document, args.headings, args.mixed)
     binaries = {"candidate": args.candidate}
     if args.control:
         binaries["control"] = args.control
@@ -116,7 +130,7 @@ def main() -> None:
                     event: int(statistics.median(values))
                     for event, values in counts[name].items()
                 }
-    print(json.dumps({"headings": args.headings, "rounds": args.rounds, "cases": results}, indent=2))
+    print(json.dumps({"headings": args.headings, "mixed": args.mixed, "rounds": args.rounds, "cases": results}, indent=2))
 
 
 if __name__ == "__main__":

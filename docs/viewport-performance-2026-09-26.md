@@ -1,0 +1,73 @@
+# Viewport rendering review (2026-09-26)
+
+## Design
+
+The first interactive frame parses a bounded source prefix (8 KiB, ending at a
+complete line). An initial deep ID or heading jump parses and renders only the
+target subtree. A background stage prepares the rest of the document while
+keyboard input takes priority over stage adoption. During a fold or drawer
+toggle in a large document, a local viewport preview renders around the current
+source line first. Recenter only changes the viewport origin. Source line offsets
+are built once per stage and reused for those previews. The total line count is
+unknown until the background stage finishes.
+
+The render path now uses append-only, contiguous heading and table arenas.
+Heading records hold offsets into one title string. Table groups hold ranges
+into flat row-offset and width arrays. Table cell scanning is allocation-free;
+one width scratch buffer is reused across groups. A source-line cursor and a
+table-row cursor replace balanced-tree lookups in the per-line render loop.
+The hot heading record has an asserted 48-byte size on this 64-bit target; table
+groups have an asserted 24-byte size. These records contain no per-row pointers.
+
+The Org parser still builds a full Rowan syntax tree for each source slice.
+The background stage still parses and renders the entire document, including
+offscreen tables, to support unrestricted navigation and search. Thus visible
+work is bounded for first frame and fold preview, while total background work
+is still proportional to the document. A future viewport-only model would need
+a source/block index and lazy render cache to remove that remaining full pass.
+
+## Measurement
+
+`bench.py --mixed` generates a 1,000-heading document with a table and a Rust
+source block under every heading. `bench_tui.py` measures the first complete
+terminal frame at the start and for an ID at 90% depth, using a 120×44 pseudo
+terminal. Both scripts alternate candidate/control order. The control is the
+retained `86ffdd8` binary from the previous review. The seven-round CLI run
+asserted identical SHA-256 output for each case; the nine-round TUI run checked
+that the first frame contained the expected heading. Runs were sequential.
+
+| Case | Candidate median | Control median | Ratio |
+| --- | ---: | ---: | ---: |
+| TUI first frame, start | 35.974 ms | 56.885 ms | 1.58× |
+| TUI first frame, deep ID | 26.301 ms | 430.204 ms | 16.36× |
+| Full plain render | 56.567 ms | 134.547 ms | 2.38× |
+| ID zoom + print | 2.120 ms | 2.383 ms | 1.12× |
+| Heading zoom + print | 2.498 ms | 2.998 ms | 1.20× |
+| Tree outline | 18.781 ms | 444.233 ms | 23.65× |
+
+For the full plain render, `perf stat` measured 347,289,784 instructions and
+171,798,539 cycles for the candidate versus 2,061,792,439 instructions and
+464,998,121 cycles for the control. Cache references were 5,249,534 versus
+64,111,582; cache misses were 355,129 versus 413,934. A separate `perf record`
+sampled 837 cycles events over 20 full renders, with no lost samples. Its
+largest symbols were libc `memcmp` (43.38%), `render_view` (7.76%), libc
+`memmove` (4.97%), and libc allocation (4.01%). The unwind data did not
+reliably attribute libc `memcmp` to a caller, so this is a target for deeper
+profiling rather than proof of a specific parser call site. Rowan traversal and
+allocation also appeared in sampled stacks.
+
+Reproduce with:
+
+```sh
+python3 bench.py --candidate target/release/org-view \
+  --control /path/to/control-86ffdd8 --headings 1000 --mixed \
+  --rounds 7 --perf --cache
+python3 bench_tui.py --candidate target/release/org-view \
+  --control /path/to/control-86ffdd8 --headings 1000 --rounds 9
+perf record --call-graph dwarf -F 997 -o target/bench/profile.data -- \
+  target/release/org-view --width 120 --bench 20 target/bench/generated-mixed.org
+```
+
+These synthetic results measure the changed paths, not every real document or
+terminal. Fold response was covered by behavior tests, but its latency was not
+measured in the pseudo terminal benchmark. No personal Org files were read.

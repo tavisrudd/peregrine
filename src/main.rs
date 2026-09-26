@@ -13,7 +13,7 @@ use std::io::{self, IsTerminal, Write};
 use std::os::unix::ffi::OsStringExt;
 use std::sync::OnceLock;
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::HashSet,
     env, fs,
     path::{Path, PathBuf},
     process::{self, Command},
@@ -28,12 +28,74 @@ use unicode_width::UnicodeWidthChar;
 
 type Range = (usize, usize);
 type InlineSpan = (usize, usize, SyntaxKind);
-type SourceView = (
-    Vec<Range>,
-    BTreeMap<usize, (usize, String, Option<String>, usize, bool)>,
-    Vec<InlineSpan>,
-    Vec<DrawerRange>,
-);
+type SourceView = (Vec<Range>, HeadingArena, Vec<InlineSpan>, Vec<DrawerRange>);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+enum TodoKeyword {
+    None,
+    Todo,
+    Started,
+    Waiting,
+    Done,
+    Cancelled,
+}
+
+impl TodoKeyword {
+    fn from_str(value: Option<&str>) -> Self {
+        match value {
+            Some("TODO") => Self::Todo,
+            Some("STARTED") => Self::Started,
+            Some("WAITING") => Self::Waiting,
+            Some("DONE") => Self::Done,
+            Some("CANCELLED") => Self::Cancelled,
+            _ => Self::None,
+        }
+    }
+
+    fn as_str(self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::Todo => Some("TODO"),
+            Self::Started => Some("STARTED"),
+            Self::Waiting => Some("WAITING"),
+            Self::Done => Some("DONE"),
+            Self::Cancelled => Some("CANCELLED"),
+        }
+    }
+}
+
+#[repr(C)]
+struct HeadingMeta {
+    offset: usize,
+    level: usize,
+    title_offset: usize,
+    title_len: usize,
+    title_start: usize,
+    keyword: TodoKeyword,
+    folded: bool,
+}
+
+const _: () = assert!(std::mem::size_of::<HeadingMeta>() == 6 * std::mem::size_of::<usize>());
+
+#[derive(Default)]
+struct HeadingArena {
+    items: Vec<HeadingMeta>,
+    titles: String,
+}
+
+impl HeadingArena {
+    fn title(&self, item: &HeadingMeta) -> &str {
+        &self.titles[item.title_offset..item.title_offset + item.title_len]
+    }
+
+    fn before(&self, offset: usize) -> Option<&HeadingMeta> {
+        let end = self
+            .items
+            .partition_point(|heading| heading.offset <= offset);
+        end.checked_sub(1).map(|index| &self.items[index])
+    }
+}
 
 #[derive(Clone, Copy)]
 struct DrawerRange {
@@ -107,7 +169,7 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
     };
     let org = config.parse(source);
     let mut excluded = Vec::new();
-    let mut headings = BTreeMap::new();
+    let mut headings = HeadingArena::default();
     let mut inline = Vec::new();
     let mut drawers = Vec::new();
     for node in org.document().syntax().descendants() {
@@ -120,23 +182,31 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
             if (headline.level() == 1 && title_raw == "meta") || (is_comment && !show_drawers) {
                 excluded.push((start, end));
             } else {
-                let title = headline.title_raw().trim().to_owned();
-                let keyword = headline.todo_keyword().map(|word| word.to_string());
+                let title = headline.title_raw();
+                let title = title.trim();
+                let keyword = TodoKeyword::from_str(headline.todo_keyword().as_deref());
                 let line_end = source[start..]
                     .find('\n')
                     .map_or(source.len(), |n| start + n);
                 let title_start = source[start..line_end]
-                    .find(&title)
+                    .find(title)
                     .map_or(start, |n| start + n);
                 let is_folded = folded.contains(&start);
                 if is_folded {
                     let body_start = source[start..end].find('\n').map_or(end, |n| start + n + 1);
                     excluded.push((body_start, end));
                 }
-                headings.insert(
-                    start,
-                    (headline.level(), title, keyword, title_start, is_folded),
-                );
+                let title_offset = headings.titles.len();
+                headings.titles.push_str(title);
+                headings.items.push(HeadingMeta {
+                    offset: start,
+                    level: headline.level(),
+                    title_offset,
+                    title_len: title.len(),
+                    title_start,
+                    keyword,
+                    folded: is_folded,
+                });
             }
         }
         if PropertyDrawer::can_cast(node.kind()) || Drawer::can_cast(node.kind()) {
@@ -196,6 +266,9 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
         }
     }
     excluded.truncate(kept);
+    headings
+        .items
+        .sort_unstable_by_key(|heading| heading.offset);
     inline.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
     drawers.sort_unstable_by_key(|drawer| drawer.start);
     (excluded, headings, inline, drawers)
@@ -665,13 +738,13 @@ impl CodeBlock {
     }
 }
 
-fn table_cells(line: &str) -> Option<Vec<&str>> {
+fn table_cells(line: &str) -> Option<std::str::Split<'_, char>> {
     let trimmed = line.trim();
     let inner = trimmed.strip_prefix('|')?.strip_suffix('|')?;
     if inner.contains('-') && inner.chars().all(|ch| matches!(ch, '-' | '+' | ':' | ' ')) {
         return None;
     }
-    Some(inner.split('|').collect())
+    Some(inner.split('|'))
 }
 
 fn table_rule(line: &str) -> bool {
@@ -702,15 +775,32 @@ fn fit_table_widths(widths: &mut [usize], available: usize) {
     }
 }
 
+#[repr(C)]
+struct TableGroup {
+    end_row: usize,
+    width_start: usize,
+    width_len: usize,
+}
+
+const _: () = assert!(std::mem::size_of::<TableGroup>() == 3 * std::mem::size_of::<usize>());
+
+#[derive(Default)]
+struct TableArena {
+    rows: Vec<usize>,
+    groups: Vec<TableGroup>,
+    widths: Vec<usize>,
+}
+
 fn table_layouts(
     source: &str,
     excluded: &[Range],
     spans: &[InlineSpan],
-    headings: &BTreeMap<usize, (usize, String, Option<String>, usize, bool)>,
+    headings: &HeadingArena,
     render_width: usize,
-) -> BTreeMap<usize, Vec<usize>> {
-    let mut layouts = BTreeMap::new();
+) -> TableArena {
+    let mut layouts = TableArena::default();
     let mut group = Vec::new();
+    let mut widths_scratch = Vec::<usize>::new();
     let mut offset = 0;
     let mut excluded_cursor = 0;
     let mut in_source = false;
@@ -718,11 +808,12 @@ fn table_layouts(
         if group.is_empty() {
             return;
         }
-        let mut widths = Vec::<usize>::new();
+        let widths = &mut widths_scratch;
+        widths.clear();
         for (start, line) in group.iter() {
             if let Some(cells) = table_cells(line) {
                 let mut cell_offset = *start + line.find('|').unwrap_or(0) + 1;
-                for (index, cell) in cells.iter().enumerate() {
+                for (index, cell) in cells.enumerate() {
                     if widths.len() <= index {
                         widths.push(0);
                     }
@@ -738,13 +829,18 @@ fn table_layouts(
         }
         let first = group[0].0;
         let indent = headings
-            .range(..=first)
-            .next_back()
-            .map_or(2, |(_, (level, _, _, _, _))| level + 2);
-        fit_table_widths(&mut widths, render_width.saturating_sub(indent));
-        for (start, _) in group.drain(..) {
-            layouts.insert(start, widths.clone());
-        }
+            .before(first)
+            .map_or(2, |heading| heading.level + 2);
+        fit_table_widths(widths, render_width.saturating_sub(indent));
+        let width_start = layouts.widths.len();
+        let width_len = widths.len();
+        layouts.widths.extend_from_slice(widths);
+        layouts.rows.extend(group.drain(..).map(|(start, _)| start));
+        layouts.groups.push(TableGroup {
+            end_row: layouts.rows.len(),
+            width_start,
+            width_len,
+        });
     };
     for raw in source.split_inclusive('\n') {
         let line = raw.trim_end_matches(['\r', '\n']);
@@ -881,11 +977,11 @@ fn render_table_row(
                 .join("┼")
         )];
     }
-    let cells = table_cells(line).unwrap_or_default();
+    let mut cells = table_cells(line).expect("checked above");
     let mut cell_offset = offset + line.find('|').unwrap_or(0) + 1;
     let mut wrapped = Vec::new();
-    for (index, width) in widths.iter().enumerate() {
-        let cell = cells.get(index).copied().unwrap_or("");
+    for width in widths {
+        let cell = cells.next().unwrap_or("");
         let leading = cell.len() - cell.trim_start().len();
         let content = inline_text(cell.trim(), cell_offset + leading, spans, color);
         let right_align = !cell.trim().is_empty()
@@ -945,6 +1041,9 @@ fn render_view(
     let mut blank_count = 0;
     let mut in_table = false;
     let mut last_visible_was_table = false;
+    let mut table_row_cursor = 0;
+    let mut table_group_cursor = 0;
+    let mut heading_cursor = 0;
     let mut code: Option<CodeBlock> = None;
     let mut paragraph = String::new();
     let mut paragraph_start = None;
@@ -962,7 +1061,14 @@ fn render_view(
             offset = line_end;
             continue;
         }
-        if let Some(widths) = table_widths.get(&offset) {
+        if table_widths.rows.get(table_row_cursor).copied() == Some(offset) {
+            let group = &table_widths.groups[table_group_cursor];
+            let widths =
+                &table_widths.widths[group.width_start..group.width_start + group.width_len];
+            table_row_cursor += 1;
+            if table_row_cursor == group.end_row {
+                table_group_cursor += 1;
+            }
             let count = flush_paragraph(&mut out, &mut paragraph, width);
             source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
             row += count;
@@ -1050,7 +1156,21 @@ fn render_view(
             continue;
         }
         let mut style = "";
-        let is_heading = headings.contains_key(&offset);
+        while headings
+            .items
+            .get(heading_cursor)
+            .is_some_and(|heading| heading.offset < offset)
+        {
+            heading_cursor += 1;
+        }
+        let heading = headings
+            .items
+            .get(heading_cursor)
+            .filter(|heading| heading.offset == offset);
+        if heading.is_some() {
+            heading_cursor += 1;
+        }
+        let is_heading = heading.is_some();
         while drawers
             .get(drawer_cursor)
             .is_some_and(|drawer| drawer.end <= offset)
@@ -1061,75 +1181,78 @@ fn render_view(
             .then(|| drawers.get(drawer_cursor))
             .flatten()
             .filter(|drawer| drawer.start <= offset && offset < drawer.end);
-        let (text, preserve) =
-            if let Some((level, title, keyword, title_start, is_folded)) = headings.get(&offset) {
-                current_level = *level;
-                style = heading_style(*level, keyword.as_deref() == Some("DONE"));
-                let mut headline = String::new();
-                for _ in 1..*level {
-                    if color {
-                        headline.push_str("\x1b[38;2;36;39;48m"); // org-hide
-                    }
-                    headline.push('*');
-                    if color {
-                        headline.push_str("\x1b[0m");
-                    }
-                }
+        let (text, preserve) = if let Some(heading) = heading {
+            let level = heading.level;
+            let title = headings.title(heading);
+            let keyword = heading.keyword.as_str();
+            let title_start = heading.title_start;
+            current_level = level;
+            style = heading_style(level, keyword == Some("DONE"));
+            let mut headline = String::new();
+            for _ in 1..level {
                 if color {
-                    headline.push_str(heading_style(*level, false));
+                    headline.push_str("\x1b[38;2;36;39;48m"); // org-hide
                 }
-                headline.push_str(heading_bullet(*level, keyword.as_deref()));
+                headline.push('*');
+                if color {
+                    headline.push_str("\x1b[0m");
+                }
+            }
+            if color {
+                headline.push_str(heading_style(level, false));
+            }
+            headline.push_str(heading_bullet(level, keyword));
+            if color {
+                headline.push_str("\x1b[0m");
+                headline.push_str(style);
+            }
+            headline.push(' ');
+            if let Some(word) = keyword {
+                if color {
+                    headline.push_str(todo_style(word));
+                }
+                headline.push_str(word);
                 if color {
                     headline.push_str("\x1b[0m");
                     headline.push_str(style);
                 }
                 headline.push(' ');
-                if let Some(word) = keyword {
+            }
+            if keyword.is_none() {
+                if let Some(rest) = title.strip_prefix("COMMENT ") {
                     if color {
-                        headline.push_str(todo_style(word));
+                        headline.push_str(ORG_COMMENT_COLOR);
                     }
-                    headline.push_str(word);
+                    headline.push_str("COMMENT");
                     if color {
                         headline.push_str("\x1b[0m");
                         headline.push_str(style);
                     }
                     headline.push(' ');
-                }
-                if keyword.is_none() {
-                    if let Some(rest) = title.strip_prefix("COMMENT ") {
-                        if color {
-                            headline.push_str(ORG_COMMENT_COLOR);
-                        }
-                        headline.push_str("COMMENT");
-                        if color {
-                            headline.push_str("\x1b[0m");
-                            headline.push_str(style);
-                        }
-                        headline.push(' ');
-                        headline.push_str(&inline_text(rest, *title_start + 8, &inline, color));
-                    } else {
-                        headline.push_str(&inline_text(title, *title_start, &inline, color));
-                    }
+                    headline.push_str(&inline_text(rest, title_start + 8, &inline, color));
                 } else {
-                    headline.push_str(&inline_text(title, *title_start, &inline, color));
+                    headline.push_str(&inline_text(title, title_start, &inline, color));
                 }
-                if *is_folded {
-                    headline.push_str(" ⤷");
-                }
-                (headline, true)
-            } else if let Some(drawer) = drawer {
-                (render_drawer_line(line, offset, *drawer, color), false)
-            } else if starts_ascii_ci(trimmed, "#+results:") {
-                (line.to_owned(), false)
-            } else if line.starts_with("#+") {
-                offset = line_end;
-                continue;
             } else {
-                (
-                    prettify_list_bullet(inline_text(line, offset, &inline, color), color),
-                    false,
-                )
-            };
+                headline.push_str(&inline_text(title, title_start, &inline, color));
+            }
+            if heading.folded {
+                headline.push_str(" ⤷");
+            }
+            (headline, true)
+        } else if let Some(drawer) = drawer {
+            (render_drawer_line(line, offset, *drawer, color), false)
+        } else if starts_ascii_ci(trimmed, "#+results:") {
+            (line.to_owned(), false)
+        } else if line.starts_with("#+") {
+            offset = line_end;
+            continue;
+        } else {
+            (
+                prettify_list_bullet(inline_text(line, offset, &inline, color), color),
+                false,
+            )
+        };
         if starts_ascii_ci(trimmed, "#+results:") {
             style = PROPERTY_VALUE_COLOR;
         } else if line.trim_start().starts_with("# ") || line.trim() == "#" {
@@ -1170,12 +1293,12 @@ fn render_view(
                 let count = flush_paragraph(&mut out, &mut paragraph, width);
                 source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
                 row += count;
-                if let Some((level, title, _, _, _)) = headings.get(&offset) {
+                if let Some(heading) = heading {
                     rendered_headings.push(HeadingRow {
                         row,
                         offset,
-                        level: *level,
-                        title: title.clone(),
+                        level: heading.level,
+                        title: headings.title(heading).to_owned(),
                     });
                 }
                 let indented = if is_heading {
