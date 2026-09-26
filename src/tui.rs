@@ -785,7 +785,7 @@ impl App {
     }
 
     fn header_rows(&self) -> usize {
-        2 + usize::from(self.title.is_some())
+        1 + usize::from(self.title.is_some())
     }
 
     fn breadcrumb_segments(&self) -> Vec<(usize, usize, String)> {
@@ -3102,13 +3102,6 @@ impl App {
             output,
             MoveTo(0, breadcrumb_row),
             Print(self.breadcrumb(cols as usize).0)
-        )?;
-        queue!(
-            output,
-            MoveTo(0, breadcrumb_row + 1),
-            Print("\x1b[48;2;24;26;30m\x1b[38;2;185;188;190m"),
-            Print("─".repeat(cols as usize)),
-            Print("\x1b[0m")
         )?;
         let body_start = self.header_rows();
         let viewport = self.viewport_height();
@@ -5670,7 +5663,7 @@ mod tests {
         let mut app = App::new(&source, Path::new("x.org"), 100, 40);
         app.start_outline_search();
         assert_eq!(app.search_rows(), 18);
-        assert_eq!(app.viewport_height(), 18);
+        assert_eq!(app.viewport_height(), 19);
     }
 
     #[test]
@@ -6232,7 +6225,7 @@ mod tests {
         app.next_heading();
         app.next_heading();
         assert_eq!(app.title.as_deref(), Some("Project review"));
-        assert_eq!(app.header_rows(), 3);
+        assert_eq!(app.header_rows(), 2);
         let (wide, hits) = app.breadcrumb(80);
         assert_eq!(hits.len(), 3);
         assert!(strip_ansi(&wide)
