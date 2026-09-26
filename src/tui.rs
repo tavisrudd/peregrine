@@ -1,8 +1,8 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use super::{
-    document_title, heading_style, render_view, todo_style, visible_source, visible_width,
-    HeadingRow, RenderOutput,
+    display_path, document_title, heading_style, render_view, todo_style, visible_source,
+    visible_width, HeadingRow, RenderOutput,
 };
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
@@ -81,6 +81,7 @@ struct LinkHit {
 struct App {
     source: String,
     path: PathBuf,
+    path_label: String,
     title: String,
     folded: HashSet<usize>,
     outline: Vec<OutlineItem>,
@@ -150,6 +151,7 @@ impl App {
         let mut app = Self {
             source: source.to_owned(),
             path: path.to_owned(),
+            path_label: display_path(path),
             title: document_title(source, path),
             folded,
             outline,
@@ -944,7 +946,7 @@ impl App {
         }
         queue!(output, Clear(ClearType::All), Hide)?;
         let title = format!("\x1b[1;38;2;197;123;219m{}\x1b[0m", self.title);
-        let path = format!("\x1b[2m{}\x1b[0m", self.path.display());
+        let path = format!("\x1b[2m{}\x1b[0m", self.path_label);
         queue!(
             output,
             MoveTo(0, 0),

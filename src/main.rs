@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 use std::{
     collections::{BTreeMap, HashSet},
     env, fs,
-    path::Path,
+    path::{Path, PathBuf},
     process,
     time::Instant,
 };
@@ -975,9 +975,31 @@ fn document_title(source: &str, path: &Path) -> String {
         .to_owned()
 }
 
+fn display_path(path: &Path) -> String {
+    let absolute = path.canonicalize().unwrap_or_else(|_| {
+        env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(path)
+    });
+    if let Some(root) = absolute.ancestors().find(|candidate| {
+        candidate.join(".git").exists()
+            || (candidate.join("notes").is_dir() && candidate.join("AGENTS.md").is_file())
+    }) {
+        if let Ok(relative) = absolute.strip_prefix(root) {
+            return relative.display().to_string();
+        }
+    }
+    if let Some(home) = env::var_os("HOME") {
+        if let Ok(relative) = absolute.strip_prefix(Path::new(&home)) {
+            return format!("~/{}", relative.display());
+        }
+    }
+    absolute.display().to_string()
+}
+
 fn render_document(source: &str, path: &Path, width: usize, color: bool) -> String {
     let title = document_title(source, path);
-    let filename = path.display();
+    let filename = display_path(path);
     if color {
         format!(
             "\x1b[1;38;2;197;123;219m{title}\x1b[0m\n\x1b[2m{filename}\x1b[0m\n\n{}",
@@ -1048,8 +1070,9 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{render, render_document, render_view, visible_width};
+    use super::{display_path, render, render_document, render_view, visible_width};
     use std::collections::HashSet;
+    use std::fs;
     use std::path::Path;
 
     #[test]
@@ -1126,6 +1149,26 @@ mod tests {
         let preview = render_document(source, Path::new("/tmp/example.org"), 76, false);
         assert!(preview.starts_with("Visible document title\n/tmp/example.org\n\n"));
         assert!(!preview.contains("COMMENT meta"));
+    }
+
+    #[test]
+    fn header_paths_are_project_relative_and_outside_paths_use_home() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("c-org-path-test-{}-{nonce}", std::process::id()));
+        let card = root.join("notes/card.org");
+        fs::create_dir_all(root.join(".git")).unwrap();
+        fs::create_dir_all(card.parent().unwrap()).unwrap();
+        fs::write(&card, "* Card\n").unwrap();
+        assert_eq!(display_path(&card), "notes/card.org");
+        fs::remove_dir_all(root).unwrap();
+        if let Some(home) = std::env::var_os("HOME") {
+            let outside = Path::new(&home).join("not-a-project/case.org");
+            assert_eq!(display_path(&outside), "~/not-a-project/case.org");
+        }
     }
 
     #[test]
