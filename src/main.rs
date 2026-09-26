@@ -1,8 +1,11 @@
 //! Read-only terminal preview and interactive explorer for Org documents.
 
+mod document;
+mod source_outline;
 mod tui;
 
 use clap::Parser;
+use document::ViewKind;
 use orgize::{
     ast::{Clock, Drawer, Headline, Keyword, PropertyDrawer},
     rowan::ast::AstNode,
@@ -1511,10 +1514,10 @@ fn is_view_alias(program: &str) -> bool {
 #[command(
     name = "org-view",
     version,
-    about = "Read-only Org preview and outline explorer"
+    about = "Read-only Org and Markdown preview and outline explorer"
 )]
 struct Cli {
-    /// Org file to open
+    /// Org, Markdown, or source file to open
     #[arg(value_name = "FILE")]
     file: PathBuf,
     /// Render to stdout instead of opening the interactive explorer
@@ -1532,7 +1535,7 @@ struct Cli {
     /// Open with incremental search active and this query entered
     #[arg(long, value_name = "QUERY", conflicts_with_all = ["jump", "print", "plain", "bench"])]
     search: Option<String>,
-    /// Print the full heading tree with Org IDs and exit
+    /// Print the heading or source-symbol tree and exit
     #[arg(long, conflicts_with_all = ["tui", "search", "bench"])]
     tree: bool,
     /// Narrow to the jump target's heading; interactive or printable
@@ -1644,10 +1647,95 @@ fn main() {
         eprintln!("org-view: {error}");
         process::exit(2);
     });
-    let source = fs::read_to_string(&file).unwrap_or_else(|error| {
+    if ViewKind::of(&file) == ViewKind::Source {
+        let bytes = fs::read(&file).unwrap_or_else(|error| {
+            eprintln!("{}: {error}", file.display());
+            process::exit(1);
+        });
+        if args.tree {
+            let symbols = source_outline::parse(&file, &bytes);
+            let mut output = io::stdout().lock();
+            for symbol in symbols {
+                if let Err(error) = writeln!(
+                    output,
+                    "{:>5} {}{}",
+                    symbol.line,
+                    "  ".repeat(symbol.depth.min(20)),
+                    symbol.label
+                ) {
+                    if error.kind() != io::ErrorKind::BrokenPipe {
+                        eprintln!("org-view: {error}");
+                        process::exit(1);
+                    }
+                    break;
+                }
+            }
+        } else if args.zoom && (args.print || args.plain) {
+            let symbols = source_outline::parse(&file, &bytes);
+            let selection = match initial_target.as_ref() {
+                Some(tui::InitialTarget::Jump(tui::JumpTarget::Heading(query))) => symbols
+                    .iter()
+                    .position(|symbol| symbol.label.to_lowercase().contains(&query.to_lowercase())),
+                Some(tui::InitialTarget::Jump(tui::JumpTarget::Line(line))) => {
+                    symbols.iter().rposition(|symbol| symbol.line <= *line)
+                }
+                _ => None,
+            }
+            .unwrap_or_else(|| {
+                eprintln!("org-view: no source symbol matches --jump");
+                process::exit(2)
+            });
+            let current = &symbols[selection];
+            let end = symbols
+                .iter()
+                .skip(selection + 1)
+                .find(|symbol| symbol.depth <= current.depth)
+                .map_or(
+                    bytes.iter().filter(|byte| **byte == b'\n').count() + 1,
+                    |symbol| symbol.line,
+                );
+            let mut output = io::stdout();
+            for (index, line) in bytes.split_inclusive(|byte| *byte == b'\n').enumerate() {
+                if index + 1 >= current.line && index + 1 < end {
+                    if let Err(error) = output.write_all(line) {
+                        if error.kind() != io::ErrorKind::BrokenPipe {
+                            eprintln!("org-view: {error}");
+                            process::exit(1);
+                        }
+                        break;
+                    }
+                }
+            }
+        } else if interactive {
+            if let Err(error) = tui::run_source(&file, initial_target) {
+                eprintln!("org-view: {error}");
+                process::exit(1);
+            }
+        } else if args.plain || args.print {
+            if let Err(error) = io::stdout().write_all(&bytes) {
+                if error.kind() != io::ErrorKind::BrokenPipe {
+                    eprintln!("org-view: {error}");
+                    process::exit(1);
+                }
+            }
+        } else {
+            let mut printer = bat::PrettyPrinter::new();
+            printer
+                .input(bat::Input::from_bytes(&bytes).name(&file))
+                .line_numbers(true)
+                .header(false);
+            if let Err(error) = printer.print() {
+                eprintln!("org-view: {error}");
+                process::exit(1);
+            }
+        }
+        return;
+    }
+    let raw_source = fs::read_to_string(&file).unwrap_or_else(|error| {
         eprintln!("{}: {error}", file.display());
         process::exit(1);
     });
+    let source = ViewKind::of(&file).prepare(&raw_source).into_owned();
     if print_view {
         let color = args.print && !args.plain && io::stdout().is_terminal();
         let result = if args.tree {
@@ -1684,9 +1772,11 @@ fn main() {
             bench,
             start.elapsed().as_secs_f64() * 1000.0
         );
-    } else if let Err(error) =
-        io::stdout().write_all(render_document(&source, &file, width, !args.plain).as_bytes())
-    {
+    } else if let Err(error) = io::stdout().write_all(
+        ViewKind::of(&file)
+            .render_preview(&source, &file, width, !args.plain)
+            .as_bytes(),
+    ) {
         if error.kind() != io::ErrorKind::BrokenPipe {
             eprintln!("failed to write preview: {error}");
             process::exit(1);

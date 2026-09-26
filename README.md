@@ -1,8 +1,8 @@
 # org-view
 
-`org-view` (`ov`) is a read-only Org terminal viewer. It renders Org headings,
-links, tables, drawers, and Babel blocks, and provides folding, an outline tree,
-incremental text search, and heading search in the interactive view.
+`org-view` (`ov`) is a read-only terminal viewer for Org, Markdown, and source
+files. Org and Markdown share folding, an outline tree, incremental text search,
+and heading search. Source files use bat colors and a tree-sitter imenu outline.
 
 ## Install
 
@@ -25,6 +25,8 @@ ov document.org --jump 'heading: ** Review' --zoom
 ov document.org --jump '<<anchor>>' --zoom --print
 ov document.org --jump 'id:org:example' --zoom --print
 ov ./notes/ --jump 'id:org:example'
+ov README.md
+ov src/main.rs --tree
 ```
 
 An Org file opens interactively. `--print` writes a colored preview when stdout
@@ -36,13 +38,18 @@ depth. `--zoom --print` renders only the matching subtree. When given a
 directory and an ID target, the CLI uses `rg` to find the owning `.org` file
 and verifies the ID; duplicate IDs are reported as errors.
 
-In the interactive view, `?` lists all keys. Common keys are `j`/`k` and
+In the interactive outline view, `?` lists all keys. Common keys are `j`/`k` and
 Space for movement, `t` for the full heading tree, `z` to narrow the contents
 to a subtree, `w` to widen, `M-t` for heading search, and `/`, `C-s`, or `C-r`
 for text search. From the tree, `z` opens the selected subtree in contents.
 Clicking a source file link opens a syntax-highlighted source view inside `ov`;
 arrows, PageUp/PageDown, and the mouse wheel scroll it, and Esc, `q`, or `b`
 returns to the Org file. Alt-click or Alt-Enter still opens a link externally.
+Markdown headings and fenced blocks retain their raw source line numbers;
+Markdown links to local headings, other files, and source files use the same
+in-app navigation. In source files, `M-t` opens a hierarchical, searchable imenu
+picker. Rust, Python, JavaScript, TypeScript/TSX, and Go have tree-sitter
+outlines; other source files still open with bat highlighting.
 
 ## Develop
 

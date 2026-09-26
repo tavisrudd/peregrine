@@ -5,6 +5,7 @@ use super::{
     resolve_input_path, todo_style, visible_source, visible_width, CodeHighlightCache, HeadingRow,
     RenderOutput,
 };
+use crate::document::{markdown_anchor_line, ViewKind};
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
@@ -5069,8 +5070,9 @@ fn file_mark_source(mark: &FileMark) -> io::Result<String> {
         line: None,
         search: None,
     };
-    String::from_utf8(file_link_bytes(&link)?)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    let source = String::from_utf8(file_link_bytes(&link)?)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    Ok(ViewKind::of(&mark.path).prepare(&source).into_owned())
 }
 
 fn open_org_file_link(
@@ -5078,14 +5080,21 @@ fn open_org_file_link(
     width: usize,
     height: usize,
 ) -> io::Result<(App, String, Option<String>)> {
-    let source = String::from_utf8(file_link_bytes(link)?)
+    let raw_source = String::from_utf8(file_link_bytes(link)?)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    let source = ViewKind::of(&link.path).prepare(&raw_source).into_owned();
     let revision = (!link.path.is_file())
         .then(|| link.revision.clone())
         .flatten();
     let mut app = App::new(&source, &link.path, width, height);
     if let Some(search) = &link.search {
-        let target = org_file_search_target(&source, &link.path, search)?;
+        let target = if ViewKind::of(&link.path) == ViewKind::Markdown {
+            markdown_anchor_line(&raw_source, search)
+                .map(|line| InitialTarget::Jump(JumpTarget::Line(line)))
+                .map_or_else(|| org_file_search_target(&source, &link.path, search), Ok)?
+        } else {
+            org_file_search_target(&source, &link.path, search)?
+        };
         app.reveal_link_target(&target);
         app.apply_initial_target(&target)?;
     }
@@ -5606,36 +5615,9 @@ pub(super) fn run(
             event::read()?
         };
         if let Some(view) = &mut source_view {
-            match input {
-                Event::Key(key) if key.kind != KeyEventKind::Release => {
-                    if matches!(
-                        key.code,
-                        KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('b')
-                    ) || key.modifiers.contains(KeyModifiers::CONTROL)
-                        && key.code == KeyCode::Char('g')
-                    {
-                        source_view = None;
-                        redraw = true;
-                        continue;
-                    }
-                    let page = view.height.saturating_sub(3).max(1) as isize;
-                    match key.code {
-                        KeyCode::Up | KeyCode::Char('j') => view.scroll(-1),
-                        KeyCode::Down | KeyCode::Char('k') => view.scroll(1),
-                        KeyCode::PageUp => view.scroll(-page),
-                        KeyCode::PageDown | KeyCode::Char(' ') => view.scroll(page),
-                        KeyCode::Char('g') => view.go_to(1),
-                        KeyCode::Char('G') => view.go_to(view.total),
-                        _ => {}
-                    }
-                }
-                Event::Mouse(mouse) => match mouse.kind {
-                    MouseEventKind::ScrollUp => view.scroll(-3),
-                    MouseEventKind::ScrollDown => view.scroll(3),
-                    _ => {}
-                },
-                Event::Resize(width, height) => view.resize(width as usize, height as usize),
-                _ => {}
+            let close = view.handle(input);
+            if close {
+                source_view = None;
             }
             redraw = true;
             continue;
@@ -6187,11 +6169,7 @@ pub(super) fn run(
                             }
                             Ok(None) => {
                                 if let Some(file) = file_link_target(&current_path, &link) {
-                                    if file
-                                        .path
-                                        .extension()
-                                        .is_some_and(|ext| ext.eq_ignore_ascii_case("org"))
-                                    {
+                                    if ViewKind::of(&file.path).is_outline() {
                                         match open_org_file_link(&file, app.width, app.height) {
                                             Ok((mut next, contents, revision)) => {
                                                 let point = app.current_mark();
@@ -6322,13 +6300,84 @@ pub(super) fn run(
     }
 }
 
+pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Result<()> {
+    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "source viewer needs a terminal",
+        ));
+    }
+    let (mut width, mut height) = terminal::size()?;
+    let mut link = FileLink {
+        path: path.to_owned(),
+        revision: None,
+        line: None,
+        search: None,
+    };
+    match target {
+        Some(InitialTarget::Jump(JumpTarget::Line(line))) => link.line = Some(line),
+        Some(InitialTarget::Search(query)) => link.search = Some(query),
+        Some(InitialTarget::Jump(JumpTarget::Heading(query))) => {
+            let bytes = fs::read(path)?;
+            link.line = crate::source_outline::parse(path, &bytes)
+                .into_iter()
+                .find(|symbol| symbol.label.to_lowercase().contains(&query.to_lowercase()))
+                .map(|symbol| symbol.line);
+        }
+        Some(InitialTarget::Jump(_)) => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "source files support line and heading jump targets",
+            ))
+        }
+        None => {}
+    }
+    let mut view = SourceView::open(&link, width as usize, height as usize)?;
+    terminal::enable_raw_mode()?;
+    let _guard = TerminalGuard;
+    let mut output = io::stdout();
+    execute!(
+        output,
+        EnterAlternateScreen,
+        EnableMouseCapture,
+        Print("\x1b[?1003h"),
+        Hide
+    )?;
+    let mut presenter = ScreenPresenter::default();
+    let mut frame = Vec::with_capacity(16 * 1024);
+    let mut redraw = true;
+    loop {
+        if redraw {
+            frame.clear();
+            view.draw(&mut frame)?;
+            presenter.present(&mut output, &frame, width as usize, height as usize, 1)?;
+            redraw = false;
+        }
+        if view.poll() {
+            redraw = true;
+        }
+        if event::poll(Duration::from_millis(16))? {
+            let input = event::read()?;
+            if let Event::Resize(new_width, new_height) = input {
+                width = new_width;
+                height = new_height;
+            }
+            if view.handle(input) {
+                break;
+            }
+            redraw = true;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         clip_outline_path, colored_outline_path, elisp_string, highlight_matches, match_ranges,
         modeline, paint_hl_line, parse_jump, print_tree, print_zoomed_contents, split_frame_rows,
         stage_ends, strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget, ScreenPresenter,
-        SearchMode,
+        SearchMode, ViewKind,
     };
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -7394,6 +7443,37 @@ mod tests {
         app.start_outline_search();
         assert_eq!(app.search_rows(), 18);
         assert_eq!(app.viewport_height(), 19);
+    }
+
+    #[test]
+    fn markdown_uses_shared_heading_folding_and_search_commands() {
+        let raw =
+            "# Parent\nintro\n## Child\nneedle\n```md\n# fenced text\n```\n## Sibling\nother\n";
+        let source = ViewKind::Markdown.prepare(raw).into_owned();
+        let mut app = App::new(&source, Path::new("example.md"), 80, 24);
+        assert_eq!(app.outline.len(), 3);
+        assert_eq!(app.outline[1].path, "Parent / Child");
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
+        for ch in "Child".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(app.search.as_ref().unwrap().matches.len(), 1);
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(app.search.is_none());
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(app.folded.contains(&app.outline[1].offset));
+        assert!(!app.view.text.contains("needle"));
+        app.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        for ch in "needle".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(app.search.as_ref().unwrap().matches.len(), 1);
+        assert!(app.view.text.contains("needle"));
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(app.search.is_none());
+        app.enter_tree();
+        assert_eq!(app.tree_cache.as_ref().unwrap().lines.len(), 3);
     }
 
     #[test]

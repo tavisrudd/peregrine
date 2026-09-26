@@ -1,20 +1,34 @@
 use super::{
     clip_ansi, display_path, file_link_bytes, search_line_in_bytes, visible_width, FileLink,
 };
+use crate::source_outline::{self, Symbol};
 use bat::{
     line_range::{LineRange, LineRanges},
     Input, PrettyPrinter,
 };
-use crossterm::{cursor::MoveTo, queue, style::Print};
+use crossterm::{
+    cursor::MoveTo,
+    event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind},
+    queue,
+    style::Print,
+};
 use std::{
     collections::{HashMap, HashSet},
     io::{self, Write},
     path::PathBuf,
-    sync::mpsc,
+    sync::{mpsc, Arc},
     thread,
 };
 
 const CHUNK: usize = 128;
+
+struct SymbolPicker {
+    query: String,
+    matches: Vec<usize>,
+    selected: usize,
+    original_point: usize,
+    original_top: usize,
+}
 
 struct Request {
     chunks: Vec<usize>,
@@ -43,6 +57,10 @@ pub(super) struct SourceView {
     result: mpsc::Receiver<ResultChunk>,
     epoch: u64,
     error: Option<String>,
+    outline: Vec<Symbol>,
+    outline_result: mpsc::Receiver<Vec<Symbol>>,
+    outline_ready: bool,
+    picker: Option<SymbolPicker>,
 }
 
 impl SourceView {
@@ -61,6 +79,13 @@ impl SourceView {
         let viewport = height.saturating_sub(2);
         let top = point.saturating_sub(1).saturating_sub(viewport / 2);
         let path = link.path.clone();
+        let bytes = Arc::new(bytes);
+        let (outline_tx, outline_rx) = mpsc::channel();
+        let outline_bytes = Arc::clone(&bytes);
+        let outline_path = path.clone();
+        thread::spawn(move || {
+            let _ = outline_tx.send(source_outline::parse(&outline_path, &outline_bytes));
+        });
         let (request_tx, request_rx) = mpsc::channel::<Request>();
         let (result_tx, result_rx) = mpsc::channel::<ResultChunk>();
         thread::spawn(move || {
@@ -114,13 +139,60 @@ impl SourceView {
             result: result_rx,
             epoch: 0,
             error: None,
+            outline: Vec::new(),
+            outline_result: outline_rx,
+            outline_ready: false,
+            picker: None,
         };
         view.request_visible();
         Ok(view)
     }
 
     fn viewport(&self) -> usize {
-        self.height.saturating_sub(2)
+        self.height.saturating_sub(2 + self.picker_rows())
+    }
+
+    fn picker_rows(&self) -> usize {
+        if self.picker.is_some() {
+            self.height.saturating_sub(3) / 2
+        } else {
+            0
+        }
+    }
+
+    fn refresh_picker(&mut self) {
+        let Some(picker) = &mut self.picker else {
+            return;
+        };
+        let terms: Vec<_> = picker
+            .query
+            .to_lowercase()
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        picker.matches = self
+            .outline
+            .iter()
+            .enumerate()
+            .filter(|(_, symbol)| {
+                let haystack = symbol.qualified.to_lowercase();
+                terms.iter().all(|term| haystack.contains(term))
+            })
+            .map(|(index, _)| index)
+            .collect();
+        picker.selected = picker.selected.min(picker.matches.len().saturating_sub(1));
+        self.preview_picker();
+    }
+
+    fn preview_picker(&mut self) {
+        let line = self
+            .picker
+            .as_ref()
+            .and_then(|picker| picker.matches.get(picker.selected))
+            .map(|index| self.outline[*index].line);
+        if let Some(line) = line {
+            self.go_to(line);
+        }
     }
 
     fn request_visible(&mut self) {
@@ -149,6 +221,12 @@ impl SourceView {
 
     pub(super) fn poll(&mut self) -> bool {
         let mut changed = false;
+        if let Ok(outline) = self.outline_result.try_recv() {
+            self.outline = outline;
+            self.outline_ready = true;
+            self.refresh_picker();
+            changed = true;
+        }
         while let Ok(result) = self.result.try_recv() {
             if result.epoch != self.epoch || result.width != self.width {
                 continue;
@@ -174,6 +252,112 @@ impl SourceView {
 
     pub(super) fn waiting(&self) -> bool {
         !self.pending.is_empty()
+    }
+
+    /// Return true when the viewer should close.
+    pub(super) fn handle(&mut self, input: Event) -> bool {
+        if self.picker.is_some() {
+            if let Event::Key(key) = input {
+                if key.kind == KeyEventKind::Release {
+                    return false;
+                }
+                if key.code == KeyCode::Esc
+                    || key.modifiers.contains(KeyModifiers::CONTROL)
+                        && key.code == KeyCode::Char('g')
+                {
+                    let picker = self.picker.take().unwrap();
+                    self.point = picker.original_point;
+                    self.top = picker.original_top;
+                    self.request_visible();
+                    return false;
+                }
+                if key.code == KeyCode::Enter {
+                    self.picker = None;
+                    self.go_to(self.point);
+                    return false;
+                }
+                if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('t') {
+                    let picker = self.picker.as_mut().unwrap();
+                    picker.query.clear();
+                    picker.selected = 0;
+                    self.refresh_picker();
+                    return false;
+                }
+                let picker = self.picker.as_mut().unwrap();
+                match key.code {
+                    KeyCode::Up => picker.selected = picker.selected.saturating_sub(1),
+                    KeyCode::Down => {
+                        picker.selected =
+                            (picker.selected + 1).min(picker.matches.len().saturating_sub(1))
+                    }
+                    KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                        picker.selected = picker.selected.saturating_sub(1)
+                    }
+                    KeyCode::Char('n') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                        picker.selected =
+                            (picker.selected + 1).min(picker.matches.len().saturating_sub(1))
+                    }
+                    KeyCode::Backspace => {
+                        picker.query.pop();
+                        picker.selected = 0;
+                        self.refresh_picker();
+                        return false;
+                    }
+                    KeyCode::Char(c)
+                        if key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT =>
+                    {
+                        picker.query.push(c);
+                        picker.selected = 0;
+                        self.refresh_picker();
+                        return false;
+                    }
+                    _ => return false,
+                }
+                self.preview_picker();
+            }
+            return false;
+        }
+        match input {
+            Event::Key(key) if key.kind != KeyEventKind::Release => {
+                if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('t') {
+                    self.picker = Some(SymbolPicker {
+                        query: String::new(),
+                        matches: Vec::new(),
+                        selected: 0,
+                        original_point: self.point,
+                        original_top: self.top,
+                    });
+                    self.refresh_picker();
+                    return false;
+                }
+                if matches!(
+                    key.code,
+                    KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('b')
+                ) || key.modifiers.contains(KeyModifiers::CONTROL)
+                    && key.code == KeyCode::Char('g')
+                {
+                    return true;
+                }
+                let page = self.height.saturating_sub(3).max(1) as isize;
+                match key.code {
+                    KeyCode::Up | KeyCode::Char('j') => self.scroll(-1),
+                    KeyCode::Down | KeyCode::Char('k') => self.scroll(1),
+                    KeyCode::PageUp => self.scroll(-page),
+                    KeyCode::PageDown | KeyCode::Char(' ') => self.scroll(page),
+                    KeyCode::Char('g') => self.go_to(1),
+                    KeyCode::Char('G') => self.go_to(self.total),
+                    _ => {}
+                }
+            }
+            Event::Mouse(mouse) => match mouse.kind {
+                MouseEventKind::ScrollUp => self.scroll(-3),
+                MouseEventKind::ScrollDown => self.scroll(3),
+                _ => {}
+            },
+            Event::Resize(width, height) => self.resize(width as usize, height as usize),
+            _ => {}
+        }
+        false
     }
 
     pub(super) fn resize(&mut self, width: usize, height: usize) {
@@ -251,7 +435,55 @@ impl SourceView {
             };
             queue!(output, MoveTo(0, (row + 1) as u16), Print(painted))?;
         }
-        let footer = format!("\x1b[48;2;35;36;40m\x1b[38;2;160;160;165m {} / {}  {}  Esc/q/b back · arrows/PageUp/PageDown scroll\x1b[0m",
+        if let Some(picker) = &self.picker {
+            let first_row = 1 + self.viewport();
+            let prompt = format!(
+                "\x1b[38;2;82;174;223m{}/{}  Imenu: \x1b[0m{}",
+                picker.selected.saturating_add(1).min(picker.matches.len()),
+                picker.matches.len(),
+                picker.query
+            );
+            queue!(
+                output,
+                MoveTo(0, first_row as u16),
+                Print(clip_ansi(&prompt, self.width))
+            )?;
+            let list_rows = self.picker_rows().saturating_sub(1);
+            if picker.matches.is_empty() && list_rows > 0 {
+                let status = if self.outline_ready {
+                    "No matching symbols"
+                } else {
+                    "Parsing outline…"
+                };
+                queue!(
+                    output,
+                    MoveTo(0, (first_row + 1) as u16),
+                    Print(format!("\x1b[38;2;125;128;136m{status}\x1b[0m"))
+                )?;
+            }
+            let start = picker
+                .selected
+                .saturating_sub(list_rows / 2)
+                .min(picker.matches.len().saturating_sub(list_rows));
+            for row in 0..list_rows {
+                if picker.matches.is_empty() && row == 0 {
+                    continue;
+                }
+                let text = picker.matches.get(start + row).map_or(String::new(), |index| {
+                    let symbol = &self.outline[*index];
+                    let selected = picker.matches.get(picker.selected) == Some(index);
+                    let bg = if selected { "\x1b[48;2;48;54;67m" } else { "\x1b[49m" };
+                    format!("{bg}\x1b[38;2;125;128;136m{:>5} \x1b[0m{bg}{}\x1b[38;2;82;174;223m{}\x1b[0m",
+                        symbol.line, "  ".repeat(symbol.depth.min(12)), symbol.label)
+                });
+                queue!(
+                    output,
+                    MoveTo(0, (first_row + row + 1) as u16),
+                    Print(clip_ansi(&text, self.width))
+                )?;
+            }
+        }
+        let footer = format!("\x1b[48;2;35;36;40m\x1b[38;2;160;160;165m {} / {}  {}  Esc/q/b back · arrows/PageUp/PageDown scroll · M-t imenu\x1b[0m",
             self.point, self.total, self.path.file_name().unwrap_or_default().to_string_lossy());
         let footer = clip_ansi(&footer, self.width);
         let footer = format!(
@@ -327,6 +559,52 @@ mod tests {
         let mut frame = Vec::new();
         view.draw(&mut frame).unwrap();
         assert!(String::from_utf8_lossy(&frame).contains("item_200"));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn imenu_picker_filters_nested_symbols_and_restores_on_cancel() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-imenu-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(
+            &path,
+            "mod api {\n struct Item;\n impl Item { fn run(&self) {} }\n}\n",
+        )
+        .unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(4),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 24).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while view.outline.is_empty() && std::time::Instant::now() < deadline {
+            view.poll();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(view
+            .outline
+            .iter()
+            .any(|symbol| symbol.depth > 0 && symbol.label.contains("run")));
+        view.handle(Event::Key(crossterm::event::KeyEvent::new(
+            KeyCode::Char('t'),
+            KeyModifiers::ALT,
+        )));
+        for c in "api run".chars() {
+            view.handle(Event::Key(crossterm::event::KeyEvent::new(
+                KeyCode::Char(c),
+                KeyModifiers::NONE,
+            )));
+        }
+        assert_eq!(view.picker.as_ref().unwrap().matches.len(), 1);
+        assert_eq!(view.point, 3);
+        view.handle(Event::Key(crossterm::event::KeyEvent::new(
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(view.point, 4);
         std::fs::remove_file(path).unwrap();
     }
 }

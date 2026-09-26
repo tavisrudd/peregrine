@@ -1,0 +1,221 @@
+//! Imenu-style symbol outlines for source files. The parser runs once at open;
+//! scrolling and highlighting never traverse a syntax tree.
+
+use std::path::Path;
+use tree_sitter::{Language, Node, Parser};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Symbol {
+    pub(crate) line: usize,
+    pub(crate) depth: usize,
+    pub(crate) label: String,
+    pub(crate) qualified: String,
+}
+
+fn language(path: &Path) -> Option<Language> {
+    match path.extension()?.to_str()? {
+        "rs" => Some(tree_sitter_rust::LANGUAGE.into()),
+        "py" => Some(tree_sitter_python::LANGUAGE.into()),
+        "js" | "jsx" | "mjs" | "cjs" => Some(tree_sitter_javascript::LANGUAGE.into()),
+        "ts" | "mts" | "cts" => Some(tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()),
+        "tsx" => Some(tree_sitter_typescript::LANGUAGE_TSX.into()),
+        "go" => Some(tree_sitter_go::LANGUAGE.into()),
+        _ => None,
+    }
+}
+
+fn declaration(kind: &str) -> bool {
+    matches!(
+        kind,
+        "function_item"
+            | "struct_item"
+            | "enum_item"
+            | "trait_item"
+            | "impl_item"
+            | "mod_item"
+            | "type_item"
+            | "const_item"
+            | "static_item"
+            | "function_definition"
+            | "class_definition"
+            | "async_function_definition"
+            | "function_declaration"
+            | "class_declaration"
+            | "method_definition"
+            | "generator_function_declaration"
+            | "interface_declaration"
+            | "type_alias_declaration"
+            | "lexical_declaration"
+            | "variable_declaration"
+            | "method_declaration"
+            | "type_declaration"
+            | "type_spec"
+            | "variable_declarator"
+    )
+}
+
+fn label(node: Node<'_>, source: &[u8]) -> Option<String> {
+    if node.kind() == "variable_declarator" {
+        let value = node.child_by_field_name("value")?;
+        if !matches!(
+            value.kind(),
+            "arrow_function" | "function_expression" | "generator_function"
+        ) {
+            return None;
+        }
+    }
+    let name = node
+        .child_by_field_name("name")
+        .or_else(|| node.child_by_field_name("type"))
+        .or_else(|| node.child_by_field_name("declarator"));
+    let text = if let Some(name) = name {
+        name.utf8_text(source).ok()?
+    } else if node.kind() == "impl_item" {
+        let start = node.start_byte();
+        let end = node
+            .child_by_field_name("body")
+            .map_or(node.end_byte(), |body| body.start_byte());
+        std::str::from_utf8(source.get(start..end)?).ok()?
+    } else {
+        return None;
+    };
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let kind = match node.kind() {
+        "function_item"
+        | "function_definition"
+        | "function_declaration"
+        | "async_function_definition"
+        | "generator_function_declaration" => "fn",
+        "method_definition" | "method_declaration" => "method",
+        "struct_item" => "struct",
+        "enum_item" => "enum",
+        "trait_item" => "trait",
+        "impl_item" => "impl",
+        "mod_item" => "mod",
+        "class_definition" | "class_declaration" => "class",
+        "interface_declaration" => "interface",
+        "type_item" | "type_alias_declaration" | "type_declaration" => "type",
+        "type_spec" => "type",
+        "variable_declarator" => "fn",
+        "const_item" => "const",
+        "static_item" => "static",
+        other => other,
+    };
+    if text.is_empty() {
+        None
+    } else if node.kind() == "impl_item" && text.starts_with("impl ") {
+        Some(text)
+    } else {
+        Some(format!("{kind} {text}"))
+    }
+}
+
+pub(crate) fn parse(path: &Path, source: &[u8]) -> Vec<Symbol> {
+    let Some(language) = language(path) else {
+        return Vec::new();
+    };
+    let mut parser = Parser::new();
+    if parser.set_language(&language).is_err() {
+        return Vec::new();
+    }
+    let Some(tree) = parser.parse(source, None) else {
+        return Vec::new();
+    };
+    let mut result = Vec::new();
+    let mut ancestors = Vec::<String>::new();
+    let mut stack = vec![(tree.root_node(), 0usize)];
+    while let Some((node, depth)) = stack.pop() {
+        let label = declaration(node.kind())
+            .then(|| label(node, source))
+            .flatten();
+        let child_depth = if label.is_some() { depth + 1 } else { depth };
+        if let Some(label) = label {
+            ancestors.truncate(depth);
+            let qualified = if ancestors.is_empty() {
+                label.clone()
+            } else {
+                format!("{} / {label}", ancestors.join(" / "))
+            };
+            result.push(Symbol {
+                line: node.start_position().row + 1,
+                depth,
+                label: label.clone(),
+                qualified,
+            });
+            ancestors.push(label);
+        }
+        let mut cursor = node.walk();
+        let children: Vec<_> = node.named_children(&mut cursor).collect();
+        for child in children.into_iter().rev() {
+            stack.push((child, child_depth));
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rust_outline_preserves_hierarchy_and_lines() {
+        let source = b"mod api {\n struct Item;\n impl Item {\n  fn go(&self) {}\n }\n}\n";
+        let symbols = parse(Path::new("x.rs"), source);
+        assert!(symbols
+            .iter()
+            .any(|s| s.line == 1 && s.label.contains("api")));
+        assert!(symbols
+            .iter()
+            .any(|s| s.line == 2 && s.depth == 1 && s.label.contains("Item")));
+        assert!(symbols
+            .iter()
+            .any(|s| s.line == 4 && s.depth >= 2 && s.label.contains("go")));
+        assert!(
+            symbols
+                .iter()
+                .any(|s| s.qualified.contains("api / impl Item / fn go")),
+            "{symbols:?}"
+        );
+    }
+
+    #[test]
+    fn python_and_typescript_have_nested_methods() {
+        for (path, source, method) in [
+            (
+                "x.py",
+                "class Thing:\n    def run(self):\n        pass\n",
+                "run",
+            ),
+            ("x.ts", "class Thing {\n  run() {}\n}\n", "run"),
+        ] {
+            let symbols = parse(Path::new(path), source.as_bytes());
+            assert!(
+                symbols
+                    .iter()
+                    .any(|s| s.line == 2 && s.depth > 0 && s.label.contains(method)),
+                "{symbols:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn javascript_arrow_function_and_go_type_are_indexed() {
+        let js = parse(Path::new("x.js"), b"const run = () => 1;\n");
+        assert!(
+            js.iter().any(|symbol| symbol.label.contains("fn run")),
+            "{js:?}"
+        );
+        let go = parse(
+            Path::new("x.go"),
+            b"package main\ntype Item struct{}\nfunc (x Item) Run() {}\n",
+        );
+        assert!(
+            go.iter().any(|symbol| symbol.label.contains("type Item")),
+            "{go:?}"
+        );
+        assert!(
+            go.iter().any(|symbol| symbol.label.contains("Run")),
+            "{go:?}"
+        );
+    }
+}
