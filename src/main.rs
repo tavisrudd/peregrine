@@ -36,6 +36,7 @@ struct HeadingRow {
 struct RenderOutput {
     text: String,
     headings: Vec<HeadingRow>,
+    source_lines: Vec<Option<usize>>,
 }
 
 // Match doom-vibrant's outline palette, including the local outline-2 override.
@@ -369,24 +370,35 @@ fn flush_paragraph(out: &mut String, paragraph: &mut String, width: usize) -> us
     0
 }
 
-fn render_view(source: &str, width: usize, color: bool, folded: &HashSet<usize>) -> RenderOutput {
+fn render_view(
+    source: &str,
+    width: usize,
+    color: bool,
+    folded: &HashSet<usize>,
+    preserve_source_lines: bool,
+) -> RenderOutput {
     let (excluded, headings, inline) = visible_source(source, folded);
     let mut out = String::new();
     let mut rendered_headings = Vec::new();
+    let mut source_lines = Vec::new();
     let mut row = 0;
     let mut offset = 0;
     let mut blank_count = 0;
     let mut code = false;
     let mut paragraph = String::new();
+    let mut paragraph_start = None;
     let mut current_level = 0;
-    for raw in source.split_inclusive('\n') {
+    for (source_index, raw) in source.split_inclusive('\n').enumerate() {
+        let source_line = source_index + 1;
         let line = raw.trim_end_matches(['\r', '\n']);
         let line_end = offset + raw.len();
         let hidden = excluded
             .iter()
             .any(|(start, end)| *start < line_end && *end > offset);
         if hidden {
-            row += flush_paragraph(&mut out, &mut paragraph, width);
+            let count = flush_paragraph(&mut out, &mut paragraph, width);
+            source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
+            row += count;
             offset = line_end;
             continue;
         }
@@ -441,15 +453,19 @@ fn render_view(source: &str, width: usize, color: bool, folded: &HashSet<usize>)
                 )
             };
         if text.trim().is_empty() {
-            row += flush_paragraph(&mut out, &mut paragraph, width);
+            let count = flush_paragraph(&mut out, &mut paragraph, width);
+            source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
+            row += count;
             blank_count += 1;
             if blank_count <= 1 && !out.is_empty() {
                 out.push('\n');
+                source_lines.push(Some(source_line));
                 row += 1;
             }
         } else {
             blank_count = 0;
-            let normal_paragraph = style.is_empty()
+            let normal_paragraph = !preserve_source_lines
+                && style.is_empty()
                 && !preserve
                 && !text.starts_with(' ')
                 && !text.starts_with("– ")
@@ -458,13 +474,16 @@ fn render_view(source: &str, width: usize, color: bool, folded: &HashSet<usize>)
                 && !text.starts_with('|');
             if normal_paragraph {
                 if paragraph.is_empty() {
+                    paragraph_start = Some(source_line);
                     paragraph.push_str(&" ".repeat(current_level + 1));
                 } else {
                     paragraph.push(' ');
                 }
                 paragraph.push_str(text.trim());
             } else {
-                row += flush_paragraph(&mut out, &mut paragraph, width);
+                let count = flush_paragraph(&mut out, &mut paragraph, width);
+                source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
+                row += count;
                 if let Some((level, title, _, _, _)) = headings.get(&offset) {
                     rendered_headings.push(HeadingRow {
                         row,
@@ -478,20 +497,27 @@ fn render_view(source: &str, width: usize, color: bool, folded: &HashSet<usize>)
                 } else {
                     " ".repeat(current_level + 1) + &text
                 };
-                row += push_formatted(&mut out, &indented, width, preserve, color, style);
+                let count = push_formatted(&mut out, &indented, width, preserve, color, style);
+                source_lines.extend(std::iter::repeat_n(Some(source_line), count));
+                row += count;
             }
         }
         offset = line_end;
     }
-    flush_paragraph(&mut out, &mut paragraph, width);
+    let count = flush_paragraph(&mut out, &mut paragraph, width);
+    source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
+    let text = out.trim_end_matches('\n').to_owned() + "\n";
+    source_lines.resize(text.lines().count(), None);
+    source_lines.truncate(text.lines().count());
     RenderOutput {
-        text: out.trim_end_matches('\n').to_owned() + "\n",
+        text,
         headings: rendered_headings,
+        source_lines,
     }
 }
 
 fn render(source: &str, width: usize, color: bool) -> String {
-    render_view(source, width, color, &HashSet::new()).text
+    render_view(source, width, color, &HashSet::new(), false).text
 }
 
 fn document_title(source: &str, path: &Path) -> String {
@@ -685,7 +711,7 @@ mod tests {
     fn folding_hides_only_the_selected_outline_subtree() {
         let source = "* First\nFirst body.\n** Child\nChild body.\n* Second\nSecond body.\n";
         let folded = HashSet::from([0]);
-        let view = render_view(source, 76, false, &folded);
+        let view = render_view(source, 76, false, &folded, false);
         assert!(view.text.contains("◉ First ⤷"));
         assert!(!view.text.contains("First body."));
         assert!(!view.text.contains("Child body."));
@@ -693,5 +719,26 @@ mod tests {
         assert_eq!(view.headings.len(), 2);
         assert_eq!(view.headings[0].offset, 0);
         assert_eq!(view.headings[1].title, "Second");
+    }
+
+    #[test]
+    fn interactive_rows_keep_source_lines_through_wrapping_and_hidden_metadata() {
+        let source = "* Parent\n#+title: hidden\nA long line with enough words to wrap across several display rows.\n** Child\nBody.\n\n";
+        let view = render_view(source, 24, false, &HashSet::new(), true);
+        let rows: Vec<_> = view.text.lines().collect();
+        assert_eq!(view.source_lines.len(), rows.len());
+        let child = view
+            .headings
+            .iter()
+            .find(|heading| heading.title == "Child")
+            .unwrap();
+        assert_eq!(view.source_lines[child.row], Some(4));
+        let wrapped = view
+            .source_lines
+            .iter()
+            .filter(|line| **line == Some(3))
+            .count();
+        assert!(wrapped > 1);
+        assert!(!view.source_lines.contains(&Some(2)));
     }
 }

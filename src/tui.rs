@@ -11,7 +11,7 @@ use crossterm::{
         KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
     },
     execute, queue,
-    style::Print,
+    style::{Color, Print, ResetColor, SetBackgroundColor},
     terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use orgize::SyntaxKind;
@@ -26,6 +26,7 @@ use unicode_width::UnicodeWidthChar;
 const HELP: &[&str] = &[
     "j / k, arrows       scroll one line",
     "PageUp / PageDown   scroll a page",
+    "Ctrl-L              center / top / bottom current line",
     "g / G               start / end",
     "Tab / Shift-Tab     next / previous heading",
     "] / [               next / previous heading",
@@ -38,7 +39,6 @@ const HELP: &[&str] = &[
     "Search: M-b/f move by word; M-d deletes the next word",
     "Mouse: wheel scrolls; click selects; hover/click opens links",
     "Search: Esc/C-g cancels and restores the old cursor",
-    "n / N               next / previous accepted search match",
     "?                   toggle help",
     "q, Esc, Ctrl-G      exit",
 ];
@@ -65,7 +65,6 @@ struct Search {
 struct OutlineItem {
     offset: usize,
     level: usize,
-    line: usize,
     path: String,
     segments: Vec<(usize, String)>,
     keyword: Option<String>,
@@ -94,25 +93,17 @@ struct App {
     cursor: usize,
     top: usize,
     search: Option<Search>,
-    last_query: String,
     help: bool,
     width: usize,
     height: usize,
-    gutter_digits: usize,
+    recenter_step: u8,
 }
 
 fn outline_items(source: &str) -> Vec<OutlineItem> {
     let (excluded, headings, _) = visible_source(source, &HashSet::new());
     let mut result = Vec::new();
     let mut parents: Vec<(usize, String)> = Vec::new();
-    let mut previous_offset = 0;
-    let mut line = 1;
     for (offset, (level, title, keyword, _, _)) in headings {
-        line += source[previous_offset..offset]
-            .bytes()
-            .filter(|byte| *byte == b'\n')
-            .count();
-        previous_offset = offset;
         if excluded
             .iter()
             .any(|(start, end)| *start <= offset && offset < *end)
@@ -141,7 +132,6 @@ fn outline_items(source: &str) -> Vec<OutlineItem> {
         result.push(OutlineItem {
             offset,
             level,
-            line,
             path,
             segments,
             keyword,
@@ -164,10 +154,12 @@ impl App {
             view: RenderOutput {
                 text: String::new(),
                 headings: Vec::new(),
+                source_lines: Vec::new(),
             },
             full_view: RenderOutput {
                 text: String::new(),
                 headings: Vec::new(),
+                source_lines: Vec::new(),
             },
             full_plain_lines: Vec::new(),
             lines: Vec::new(),
@@ -177,11 +169,10 @@ impl App {
             cursor: 0,
             top: 0,
             search: None,
-            last_query: String::new(),
             help: false,
             width,
             height,
-            gutter_digits: source.lines().count().max(1).to_string().len(),
+            recenter_step: 0,
         };
         app.reflow(width, height);
         app
@@ -202,21 +193,14 @@ impl App {
     }
 
     fn reflow(&mut self, width: usize, height: usize) {
-        let mut render_width = width.saturating_sub(self.gutter_width() + 2).max(20);
+        let render_width = width.saturating_sub(3).max(20);
         if self.width != width || self.full_plain_lines.is_empty() {
-            self.full_view = render_view(&self.source, render_width, false, &HashSet::new());
+            self.full_view = render_view(&self.source, render_width, false, &HashSet::new(), true);
             self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
-            let needed_digits = self.full_plain_lines.len().max(1).to_string().len();
-            if needed_digits > self.gutter_digits {
-                self.gutter_digits = needed_digits;
-                render_width = width.saturating_sub(self.gutter_width() + 2).max(20);
-                self.full_view = render_view(&self.source, render_width, false, &HashSet::new());
-                self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
-            }
         }
         self.width = width;
         self.height = height;
-        self.view = render_view(&self.source, render_width, true, &self.folded);
+        self.view = render_view(&self.source, render_width, true, &self.folded, true);
         self.lines = self.view.text.lines().map(str::to_owned).collect();
         self.plain_lines = self.lines.iter().map(|line| strip_ansi(line)).collect();
         self.links = link_hits(&self.source, &self.folded, &self.lines);
@@ -243,10 +227,6 @@ impl App {
             }
         }
         self.ensure_visible();
-    }
-
-    fn gutter_width(&self) -> usize {
-        self.gutter_digits + 1
     }
 
     fn reveal_line_matches(&mut self, query: &str) {
@@ -284,6 +264,20 @@ impl App {
             self.top = self.cursor + 1 - viewport;
         }
         self.top = self.top.min(self.lines.len().saturating_sub(1));
+    }
+
+    fn recenter(&mut self) {
+        let viewport = self.viewport_height();
+        let target = match self.recenter_step {
+            0 => viewport / 2,
+            1 => 0,
+            _ => viewport.saturating_sub(1),
+        };
+        self.top = self
+            .cursor
+            .saturating_sub(target)
+            .min(self.lines.len().saturating_sub(viewport));
+        self.recenter_step = (self.recenter_step + 1) % 3;
     }
 
     fn move_by(&mut self, amount: isize) {
@@ -389,29 +383,6 @@ impl App {
                 .filter_map(|(index, item)| match_ranges(&item.path, query).map(|_| index))
                 .collect(),
         }
-    }
-
-    fn jump_match(&mut self, query: &str, start: usize, direction: i8, include_start: bool) {
-        let matches = self.matches(query);
-        if matches.is_empty() {
-            return;
-        }
-        let target = if direction >= 0 {
-            matches
-                .iter()
-                .copied()
-                .find(|row| *row > start || (include_start && *row == start))
-                .unwrap_or(matches[0])
-        } else {
-            matches
-                .iter()
-                .rev()
-                .copied()
-                .find(|row| *row < start || (include_start && *row == start))
-                .unwrap_or(*matches.last().unwrap())
-        };
-        self.cursor = target;
-        self.ensure_visible();
     }
 
     fn start_search(&mut self, direction: i8) {
@@ -536,10 +507,7 @@ impl App {
                     self.cancel_search();
                 }
                 KeyCode::Enter => {
-                    if let Some(search) = self.search.take() {
-                        if search.mode == SearchMode::Lines && !search.query.is_empty() {
-                            self.last_query = search.query;
-                        }
+                    if self.search.take().is_some() {
                         self.ensure_visible();
                     }
                 }
@@ -693,13 +661,10 @@ impl App {
     }
 
     fn active_query(&self) -> &str {
-        self.search.as_ref().map_or(&self.last_query, |search| {
-            if search.mode == SearchMode::Lines {
-                &search.query
-            } else {
-                ""
-            }
-        })
+        self.search
+            .as_ref()
+            .filter(|search| search.mode == SearchMode::Lines)
+            .map_or("", |search| search.query.as_str())
     }
 
     fn status(&self) -> String {
@@ -727,8 +692,13 @@ impl App {
         }
         format!(
             "{}/{}  {}  · Tab headings · M-t tree · / search · ? help · q/Ctrl-G exit",
-            self.cursor.saturating_add(1),
-            self.lines.len(),
+            self.view
+                .source_lines
+                .get(self.cursor)
+                .copied()
+                .flatten()
+                .unwrap_or(0),
+            self.source.lines().count(),
             self.heading_at_cursor()
                 .map_or("", |heading| heading.title.as_str())
         )
@@ -738,6 +708,11 @@ impl App {
         if key.kind == KeyEventKind::Release {
             return false;
         }
+        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('l') {
+            self.recenter();
+            return false;
+        }
+        self.recenter_step = 0;
         self.link_status = None;
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('g') {
             if self.search.is_some() {
@@ -779,12 +754,6 @@ impl App {
                 self.start_outline_search()
             }
             KeyCode::Char('/') => self.start_search(1),
-            KeyCode::Char('n') if !self.last_query.is_empty() => {
-                self.jump_match(&self.last_query.clone(), self.cursor, 1, false);
-            }
-            KeyCode::Char('N') if !self.last_query.is_empty() => {
-                self.jump_match(&self.last_query.clone(), self.cursor, -1, false);
-            }
             KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 self.start_search(1)
             }
@@ -797,6 +766,9 @@ impl App {
     }
 
     fn mouse(&mut self, mouse: MouseEvent) -> bool {
+        if mouse.kind != MouseEventKind::Moved {
+            self.recenter_step = 0;
+        }
         let body_start = 3;
         let viewport = self.viewport_height();
         let body_end = body_start + viewport;
@@ -806,11 +778,7 @@ impl App {
             let col = mouse.column as usize;
             self.links
                 .iter()
-                .find(|hit| {
-                    hit.row == row
-                        && col >= self.gutter_width() + 2 + hit.start
-                        && col < self.gutter_width() + 2 + hit.end
-                })
+                .find(|hit| hit.row == row && col >= 2 + hit.start && col < 2 + hit.end)
                 .map(|hit| hit.target.clone())
         } else {
             None
@@ -983,13 +951,8 @@ impl App {
                 } else {
                     self.lines[row].clone()
                 };
-                let number = format!(
-                    "\x1b[38;2;128;128;128m{:>width$}\x1b[0m ",
-                    row + 1,
-                    width = self.gutter_width() - 1
-                );
                 let line = clip_ansi(
-                    &format!("{number}{marker}{content}"),
+                    &format!("{marker}{content}"),
                     cols.saturating_sub(1) as usize,
                 );
                 let line = if row == self.cursor {
@@ -1028,22 +991,13 @@ impl App {
                 .selected
                 .saturating_sub(rows / 2)
                 .min(search.matches.len().saturating_sub(rows));
-            let number_width = if search.mode == SearchMode::Headings {
-                self.outline
-                    .last()
-                    .map_or(1, |item| item.line)
-                    .to_string()
-                    .len()
-            } else {
-                self.lines.len().max(1).to_string().len()
-            };
             for (screen_row, index) in (first..search.matches.len()).take(rows).enumerate() {
                 let candidate = search.matches[index];
                 let current = index == search.selected;
-                let (line_number, content) = if search.mode == SearchMode::Headings {
+                let content = if search.mode == SearchMode::Headings {
                     let item = &self.outline[candidate];
                     let badge = item.keyword.as_deref().unwrap_or("");
-                    let available = (cols as usize).saturating_sub(number_width + 2);
+                    let available = (cols as usize).saturating_sub(1);
                     let path_width = available.saturating_sub(badge.len() + 2);
                     let path = colored_outline_path(item, path_width);
                     let padding = available.saturating_sub(visible_width(&path) + badge.len());
@@ -1052,15 +1006,11 @@ impl App {
                     } else {
                         format!("{}{}\x1b[0m", todo_style(badge), badge)
                     };
-                    (item.line, format!("{path}{}{badge}", " ".repeat(padding)))
+                    format!("{path}{}{badge}", " ".repeat(padding))
                 } else {
-                    (candidate + 1, self.lines[candidate].clone())
+                    self.lines[candidate].clone()
                 };
-                let label = format!("\x1b[38;2;128;128;128m{line_number:>number_width$}\x1b[0m ");
-                let colored = format!(
-                    "{label}{}",
-                    highlight_matches(&content, &search.query, current)
-                );
+                let colored = highlight_matches(&content, &search.query, current);
                 let colored = clip_ansi(&colored, cols.saturating_sub(1) as usize);
                 let colored = if current {
                     paint_hl_line(&colored, cols.saturating_sub(1) as usize)
@@ -1074,11 +1024,18 @@ impl App {
                 )?;
             }
         }
-        let status = format!("\x1b[7m{}\x1b[0m", self.status());
+        let status = modeline(&self.status(), cols as usize);
         queue!(
             output,
             MoveTo(0, rows - 1),
-            Print(clip_ansi(&status, cols as usize))
+            SetBackgroundColor(Color::Rgb {
+                r: 24,
+                g: 26,
+                b: 30
+            }),
+            Clear(ClearType::CurrentLine),
+            ResetColor,
+            Print(status)
         )?;
         output.flush()
     }
@@ -1100,6 +1057,29 @@ fn strip_ansi(text: &str) -> String {
         }
     }
     out
+}
+
+fn modeline(status: &str, columns: usize) -> String {
+    const BACKGROUND: &str = "\x1b[48;2;24;26;30m";
+    const NORMAL: &str = "\x1b[38;2;137;140;145m";
+    const GREEN: &str = "\x1b[38;2;100;143;108m";
+    const BLUE: &str = "\x1b[38;2;109;145;169m";
+    let (lead, rest) = status.split_once(' ').unwrap_or((status, ""));
+    let left = format!("{GREEN}◆ {BLUE}{lead}{NORMAL} {rest}");
+    let tail = " Org ";
+    let width = columns.saturating_sub(1);
+    let tail_width = if width >= 16 { tail.len() } else { 0 };
+    let left = clip_ansi(&left, width.saturating_sub(tail_width + 1));
+    let padding = width.saturating_sub(visible_width(&left) + tail_width);
+    let tail = if tail_width > 0 {
+        format!("{BLUE}{tail}")
+    } else {
+        String::new()
+    };
+    format!(
+        "{BACKGROUND}{left}{BACKGROUND}{}{tail}\x1b[0m",
+        " ".repeat(padding)
+    )
 }
 
 fn visible_link_targets(source: &str, folded: &HashSet<usize>) -> Vec<String> {
@@ -1516,7 +1496,7 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
 mod tests {
     use super::{
         clip_outline_path, colored_outline_path, elisp_string, highlight_matches, match_ranges,
-        paint_hl_line, strip_ansi, App, SearchMode,
+        modeline, paint_hl_line, strip_ansi, App, SearchMode,
     };
     use crossterm::event::{
         KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -1622,7 +1602,7 @@ mod tests {
     }
 
     #[test]
-    fn incremental_search_can_cancel_or_repeat() {
+    fn incremental_search_accepts_and_cancels_without_hidden_navigation() {
         let mut app = app();
         app.start_search(1);
         for ch in "banana".chars() {
@@ -1632,7 +1612,7 @@ mod tests {
         assert!(app.plain_lines[first].contains("banana"));
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         app.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
-        assert!(app.cursor > first);
+        assert_eq!(app.cursor, first);
         app.start_search(1);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
@@ -1662,7 +1642,7 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert!(app.search.is_none());
         assert_eq!(app.cursor, second);
-        assert_eq!(app.last_query, "banana");
+        assert_eq!(app.active_query(), "");
     }
 
     #[test]
@@ -1779,7 +1759,7 @@ mod tests {
         assert!(app.plain_lines[hit.row].contains("Visible"));
         let event = MouseEvent {
             kind: MouseEventKind::Moved,
-            column: (app.gutter_width() + 2 + hit.start) as u16,
+            column: (2 + hit.start) as u16,
             row: (hit.row + 3) as u16,
             modifiers: KeyModifiers::NONE,
         };
@@ -1845,5 +1825,60 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         });
         assert_eq!(app.search.as_ref().unwrap().selected, first + 4);
+    }
+
+    #[test]
+    fn source_position_agrees_with_heading_picker_and_wrapped_rows() {
+        let app = App::new(
+            "* Parent\nA long line with enough words to wrap across multiple display rows.\n** Child\n",
+            Path::new("x.org"),
+            24,
+            20,
+        );
+        let child = &app.view.headings[1];
+        assert_eq!(app.view.source_lines[child.row], Some(3));
+        let wrapped: Vec<_> = app
+            .view
+            .source_lines
+            .iter()
+            .enumerate()
+            .filter(|(_, source)| **source == Some(2))
+            .map(|(row, _)| row)
+            .collect();
+        assert!(wrapped.len() > 1);
+        assert!(wrapped
+            .iter()
+            .all(|row| app.view.source_lines[*row] == Some(2)));
+    }
+
+    #[test]
+    fn control_l_cycles_middle_top_bottom_and_navigation_resets() {
+        let source = format!(
+            "* Root\n{}",
+            (0..60).map(|n| format!("- item {n}\n")).collect::<String>()
+        );
+        let mut app = App::new(&source, Path::new("x.org"), 80, 14);
+        app.cursor = 30;
+        let viewport = app.viewport_height();
+        let key = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL);
+        app.key(key);
+        assert_eq!(app.top, 30 - viewport / 2);
+        app.key(key);
+        assert_eq!(app.top, 30);
+        app.key(key);
+        assert_eq!(app.top, 30 - viewport + 1);
+        app.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+        app.key(key);
+        assert_eq!(app.top, app.cursor - viewport / 2);
+    }
+
+    #[test]
+    fn modeline_is_full_width_and_uses_muted_faces() {
+        let footer = modeline("28/50  Heading · ? help", 80);
+        assert_eq!(super::visible_width(&footer), 79);
+        assert!(footer.contains("\x1b[48;2;24;26;30m"));
+        assert!(footer.contains("\x1b[38;2;100;143;108m"));
+        assert!(footer.contains("\x1b[38;2;109;145;169m"));
+        assert!(!footer.contains("\x1b[7m"));
     }
 }
