@@ -34,7 +34,7 @@ const HELP: &[&str] = &[
     "PageUp              scroll back a page",
     "Ctrl-L              center / top / bottom current line",
     "g / G               start / end (push mark)",
-    "b                   pop mark ring",
+    "b                   undo immediate fold / pop mark ring",
     "Tab / Shift-Tab     next / previous heading",
     "k / j, ] / [        next / previous list item, then heading",
     "l / h, n / p        next / previous sibling heading",
@@ -915,14 +915,7 @@ impl App {
                         self.widen_content();
                     }
                     self.preview_outline_candidate(index);
-                    if let Some(mark) = before {
-                        if self
-                            .current_mark()
-                            .is_some_and(|now| now.source_line != mark.source_line)
-                        {
-                            self.push_mark(mark);
-                        }
-                    }
+                    self.push_mark_if_point_changed(before);
                 }
                 (true, true)
             }
@@ -1642,6 +1635,12 @@ impl App {
         if key.kind == KeyEventKind::Release {
             return false;
         }
+        let jump_mark = matches!(
+            key.code,
+            KeyCode::Tab | KeyCode::BackTab | KeyCode::Char('[') | KeyCode::Char(']')
+        )
+        .then(|| self.current_mark())
+        .flatten();
         let height = self.viewport_height();
         let Some(preview) = self.viewport_preview.as_mut() else {
             return false;
@@ -1694,10 +1693,14 @@ impl App {
             }
             _ => return false,
         }
+        self.push_mark_if_point_changed(jump_mark);
         true
     }
 
     fn preview_mouse(&mut self, mouse: MouseEvent) -> bool {
+        let click_mark = (mouse.kind == MouseEventKind::Down(MouseButton::Left))
+            .then(|| self.current_mark())
+            .flatten();
         let height = self.viewport_height();
         let body_start = self.header_rows();
         let Some(preview) = self.viewport_preview.as_mut() else {
@@ -1717,6 +1720,7 @@ impl App {
             }
             _ => return false,
         }
+        self.push_mark_if_point_changed(click_mark);
         true
     }
 
@@ -2160,6 +2164,22 @@ impl App {
         self.marks.push(mark);
     }
 
+    fn push_mark_if_point_changed(&mut self, before: Option<Mark>) {
+        if let Some(before) = before {
+            if self.current_mark().is_some_and(|after| {
+                after.source_line != before.source_line || after.visual_row != before.visual_row
+            }) {
+                self.push_mark(before);
+            }
+        }
+    }
+
+    fn jump_with_mark(&mut self, navigate: impl FnOnce(&mut Self)) {
+        let before = self.current_mark();
+        navigate(self);
+        self.push_mark_if_point_changed(before);
+    }
+
     fn pop_mark(&mut self) -> bool {
         let Some(mark) = self.marks.pop() else {
             return false;
@@ -2586,14 +2606,7 @@ impl App {
                 }
                 KeyCode::Enter => {
                     if let Some(search) = self.search.take() {
-                        if let Some(mark) = search.origin_mark {
-                            if self
-                                .current_mark()
-                                .is_some_and(|now| now.source_line != mark.source_line)
-                            {
-                                self.push_mark(mark);
-                            }
-                        }
+                        self.push_mark_if_point_changed(search.origin_mark);
                         self.ensure_visible();
                     }
                 }
@@ -2932,25 +2945,29 @@ impl App {
             KeyCode::Char('b') if key.modifiers.is_empty() => {
                 self.pop_mark();
             }
-            KeyCode::Tab => self.next_heading(),
-            KeyCode::BackTab => self.previous_heading(),
+            KeyCode::Tab => self.jump_with_mark(Self::next_heading),
+            KeyCode::BackTab => self.jump_with_mark(Self::previous_heading),
             KeyCode::Char('k') | KeyCode::Char(']') if key.modifiers.is_empty() => {
-                if !self.list_item(true) {
-                    self.next_heading();
-                }
+                self.jump_with_mark(|app| {
+                    if !app.list_item(true) {
+                        app.next_heading();
+                    }
+                });
             }
             KeyCode::Char('j') | KeyCode::Char('[') if key.modifiers.is_empty() => {
-                if !self.list_item(false) {
-                    self.previous_heading();
-                }
+                self.jump_with_mark(|app| {
+                    if !app.list_item(false) {
+                        app.previous_heading();
+                    }
+                });
             }
             KeyCode::Char('l') | KeyCode::Char('n') if key.modifiers.is_empty() => {
-                self.sibling_heading(true)
+                self.jump_with_mark(|app| app.sibling_heading(true));
             }
             KeyCode::Char('h') | KeyCode::Char('p') if key.modifiers.is_empty() => {
-                self.sibling_heading(false)
+                self.jump_with_mark(|app| app.sibling_heading(false));
             }
-            KeyCode::Char('u') => self.parent_heading(),
+            KeyCode::Char('u') => self.jump_with_mark(Self::parent_heading),
             KeyCode::Enter => self.set_fold(None),
             KeyCode::Left => self.set_fold(Some(true)),
             KeyCode::Right => self.set_fold(Some(false)),
@@ -3050,8 +3067,10 @@ impl App {
                                 self.ensure_visible();
                             }
                         } else {
+                            let before = self.current_mark();
                             self.cursor = row;
                             self.ensure_visible();
+                            self.push_mark_if_point_changed(before);
                         }
                     }
                 } else if self.search.is_some() && y > body_end && y < self.height.saturating_sub(1)
@@ -4370,7 +4389,32 @@ struct ScreenPresenter {
 struct FoldReturn {
     heading_line: usize,
     point_line: usize,
+    visual_row: usize,
     screen_offset: usize,
+}
+
+fn unfold_on_mark_key(app: &App, saved: Option<FoldReturn>, key: KeyEvent) -> bool {
+    if key.kind == KeyEventKind::Release
+        || !key.modifiers.is_empty()
+        || key.code != KeyCode::Char('b')
+        || app.tree_only
+        || app.search.is_some()
+        || app.help
+    {
+        return false;
+    }
+    let Some(saved) = saved else {
+        return false;
+    };
+    if interaction_position(app).0 != Some(saved.heading_line) {
+        return false;
+    }
+    let Some(local_line) = saved.heading_line.checked_sub(app.source_line_base) else {
+        return false;
+    };
+    app.source_line_offsets
+        .get(local_line.saturating_sub(1))
+        .is_some_and(|offset| app.folded.contains(offset))
 }
 
 fn interaction_position(app: &App) -> (Option<usize>, isize, bool) {
@@ -4415,15 +4459,31 @@ fn restore_fold_point(app: &mut App, saved: FoldReturn) {
     if app.viewport_preview.is_some() {
         let mut preview =
             app.prepare_viewport_preview(app.show_drawers, &app.folded, Some(local_line));
+        if preview.source_lines.get(preview.cursor) == Some(&Some(local_line)) {
+            for _ in 0..saved.visual_row {
+                if preview.source_lines.get(preview.cursor + 1) != Some(&Some(local_line)) {
+                    break;
+                }
+                preview.cursor += 1;
+            }
+        }
         let max_top = preview.lines.len().saturating_sub(app.viewport_height()) as isize;
         preview.top = (preview.cursor as isize - screen_offset as isize).clamp(0, max_top);
         app.viewport_preview = Some(preview);
-    } else if let Some(row) = app
+    } else if let Some(mut row) = app
         .view
         .source_lines
         .iter()
         .position(|line| line.is_some_and(|line| line >= local_line))
     {
+        if app.view.source_lines[row] == Some(local_line) {
+            for _ in 0..saved.visual_row {
+                if app.view.source_lines.get(row + 1) != Some(&Some(local_line)) {
+                    break;
+                }
+                row += 1;
+            }
+        }
         app.cursor = row;
         let (start, end) = app.content_range();
         app.top = row
@@ -4693,11 +4753,16 @@ pub(super) fn run(
                 continue;
             }
         }
-        let input = if let Some(input) = early_event.or_else(|| deferred_event.take()) {
+        let mut input = if let Some(input) = early_event.or_else(|| deferred_event.take()) {
             input
         } else {
             event::read()?
         };
+        if let Event::Key(key) = input {
+            if unfold_on_mark_key(&app, fold_return, key) {
+                input = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            }
+        }
         let scrolling = scrolling_input(&input);
         let resizing = matches!(&input, Event::Resize(..));
         let folding = matches!(
@@ -4708,6 +4773,7 @@ pub(super) fn run(
                     && matches!(key.code, KeyCode::Enter | KeyCode::Left | KeyCode::Right)
         );
         let previous_folds = folding.then(|| app.folded.clone());
+        let previous_mark = folding.then(|| app.current_mark()).flatten();
         let previous_position = interaction_position(&app);
         let previous_screen_offset = app.viewport_preview.as_ref().map_or_else(
             || app.cursor.saturating_sub(app.top),
@@ -4724,6 +4790,7 @@ pub(super) fn run(
                         .first()
                         .is_some_and(|root| root.row == app.cursor && root.level > 1)
                 {
+                    let before = app.current_mark();
                     let mut full = App::new(source, path, app.width, app.height);
                     full.marks = app.marks.clone();
                     if let Some(target) = &target {
@@ -4734,6 +4801,7 @@ pub(super) fn run(
                         full.select_heading(root);
                     }
                     full.parent_heading();
+                    full.push_mark_if_point_changed(before);
                     app = full;
                     partial_zoom = false;
                     redraw = true;
@@ -4852,6 +4920,7 @@ pub(super) fn run(
                 fold_return = Some(FoldReturn {
                     heading_line,
                     point_line: previous_position.0.unwrap_or(heading_line),
+                    visual_row: previous_mark.map_or(0, |mark| mark.visual_row),
                     screen_offset: previous_screen_offset,
                 });
             } else if let Some(offset) = previous_folds.difference(&app.folded).next().copied() {
@@ -5641,6 +5710,46 @@ mod tests {
     }
 
     #[test]
+    fn heading_keys_push_marks_only_when_the_point_moves() {
+        let source = "* Root\n** First\n*** Grandchild\n** Second\n* Elsewhere\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 12);
+        let press = |app: &mut App, key| {
+            app.key(KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE));
+        };
+        for (key, expected) in [('k', 1), ('k', 2), ('u', 3), ('l', 4), ('h', 5), ('j', 6)] {
+            press(&mut app, key);
+            assert_eq!(app.marks.len(), expected, "key {key}");
+        }
+        press(&mut app, 'u');
+        assert_eq!(app.marks.len(), 6);
+        press(&mut app, 'b');
+        assert_eq!(app.heading_at_cursor().unwrap().title, "First");
+    }
+
+    #[test]
+    fn clicking_content_line_pushes_mark_but_scrolling_does_not() {
+        let mut app = App::new("* First\nBody.\n* Second\n", Path::new("x.org"), 80, 12);
+        let origin = app.current_mark().unwrap();
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 0,
+            row: (app.header_rows() + 2) as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(app.mouse(click));
+        assert_eq!(app.marks, vec![origin]);
+        assert!(app.mouse(click));
+        assert_eq!(app.marks, vec![origin]);
+        assert!(app.mouse(MouseEvent {
+            kind: MouseEventKind::ScrollUp,
+            ..click
+        }));
+        assert_eq!(app.marks, vec![origin]);
+        app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+        assert_eq!(app.current_mark(), Some(origin));
+    }
+
+    #[test]
     fn accepted_search_and_tree_jump_push_marks_but_cancel_does_not() {
         let mut app = app();
         let origin = app.current_mark().unwrap();
@@ -5702,6 +5811,63 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark(), Some(mark));
         assert!(!app.folded.contains(&app.outline[0].offset));
+    }
+
+    #[test]
+    fn b_after_fold_uses_fold_return_and_preserves_mark_ring() {
+        let mut app = App::new(
+            "* Parent\n** Child\nChild body.\n* Later\n",
+            Path::new("x.org"),
+            80,
+            12,
+        );
+        app.move_by(2);
+        let before = app.current_mark().unwrap();
+        let saved = super::FoldReturn {
+            heading_line: 2,
+            point_line: before.source_line,
+            visual_row: before.visual_row,
+            screen_offset: before.screen_offset,
+        };
+        app.set_fold(Some(true));
+        let b = KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE);
+        assert!(super::unfold_on_mark_key(&app, Some(saved), b));
+        app.set_fold(Some(false));
+        super::restore_fold_point(&mut app, saved);
+        assert_eq!(app.current_mark(), Some(before));
+        assert!(app.marks.is_empty());
+        assert!(!super::unfold_on_mark_key(&app, Some(saved), b));
+    }
+
+    #[test]
+    fn fold_return_restores_wrapped_visual_row() {
+        let source = format!(
+            "* Parent\n** Child\n{}\n* Later\n{}",
+            "word ".repeat(30),
+            "Later body.\n".repeat(20)
+        );
+        let mut app = App::new(&source, Path::new("x.org"), 25, 12);
+        let wrapped: Vec<_> = app
+            .view
+            .source_lines
+            .iter()
+            .enumerate()
+            .filter_map(|(row, line)| (*line == Some(3)).then_some(row))
+            .collect();
+        assert!(wrapped.len() > 2);
+        app.cursor = wrapped[2];
+        app.top = app.cursor.saturating_sub(1);
+        let before = app.current_mark().unwrap();
+        let saved = super::FoldReturn {
+            heading_line: 2,
+            point_line: before.source_line,
+            visual_row: before.visual_row,
+            screen_offset: before.screen_offset,
+        };
+        app.set_fold(Some(true));
+        app.set_fold(Some(false));
+        super::restore_fold_point(&mut app, saved);
+        assert_eq!(app.current_mark(), Some(before));
     }
 
     #[test]
