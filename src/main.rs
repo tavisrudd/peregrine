@@ -2,6 +2,7 @@
 
 mod tui;
 
+use clap::Parser;
 use orgize::{
     ast::{Clock, Drawer, Headline, Keyword, PropertyDrawer},
     rowan::ast::AstNode,
@@ -29,7 +30,15 @@ type SourceView = (
     Vec<Range>,
     BTreeMap<usize, (usize, String, Option<String>, usize, bool)>,
     Vec<InlineSpan>,
+    Vec<DrawerRange>,
 );
+
+#[derive(Clone, Copy)]
+struct DrawerRange {
+    start: usize,
+    end: usize,
+    properties: bool,
+}
 
 #[derive(Clone, Debug)]
 struct HeadingRow {
@@ -96,6 +105,7 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
     let mut excluded = Vec::new();
     let mut headings = BTreeMap::new();
     let mut inline = Vec::new();
+    let mut drawers = Vec::new();
     for node in org.document().syntax().descendants() {
         if let Some(headline) = Headline::cast(node.clone()) {
             let start: usize = headline.syntax().text_range().start().into();
@@ -124,11 +134,20 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
                 );
             }
         }
-        if !show_drawers
-            && (PropertyDrawer::can_cast(node.kind())
-                || Drawer::can_cast(node.kind())
-                || Clock::can_cast(node.kind()))
-        {
+        if PropertyDrawer::can_cast(node.kind()) || Drawer::can_cast(node.kind()) {
+            let range = node.text_range();
+            let start = range.start().into();
+            let end = range.end().into();
+            drawers.push(DrawerRange {
+                start,
+                end,
+                properties: PropertyDrawer::can_cast(node.kind()),
+            });
+            if !show_drawers {
+                excluded.push((start, end));
+            }
+        }
+        if !show_drawers && Clock::can_cast(node.kind()) {
             let range = node.text_range();
             excluded.push((range.start().into(), range.end().into()));
         }
@@ -154,7 +173,8 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
     }
     excluded.sort_unstable();
     inline.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
-    (excluded, headings, inline)
+    drawers.sort_unstable_by_key(|drawer| drawer.start);
+    (excluded, headings, inline, drawers)
 }
 
 fn link_labels(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> String {
@@ -291,6 +311,80 @@ fn prettify_list_bullet(line: String, color: bool) -> String {
         rest.to_owned()
     };
     format!("{}{} {}", " ".repeat(indent), bullet, rest)
+}
+
+const DRAWER_COLOR: &str = "\x1b[38;2;98;104;110m";
+const PROPERTY_KEY_COLOR: &str = "\x1b[38;2;85;85;85m";
+const PROPERTY_VALUE_COLOR: &str = "\x1b[38;2;126;126;135m";
+const ORG_DATE_COLOR: &str = "\x1b[38;2;30;144;255m";
+
+fn color_dates(text: &str, base: &str) -> String {
+    let mut result = String::new();
+    let mut cursor = 0;
+    for (start, ch) in text.char_indices() {
+        let close = match ch {
+            '[' => ']',
+            '<' => '>',
+            _ => continue,
+        };
+        let Some(end) = text[start..].find(close).map(|end| start + end + 1) else {
+            continue;
+        };
+        let candidate = &text[start + 1..end - 1];
+        let bytes = candidate.as_bytes();
+        if bytes.len() < 10
+            || !bytes[..4].iter().all(u8::is_ascii_digit)
+            || bytes[4] != b'-'
+            || !bytes[5..7].iter().all(u8::is_ascii_digit)
+            || bytes[7] != b'-'
+            || !bytes[8..10].iter().all(u8::is_ascii_digit)
+            || start < cursor
+        {
+            continue;
+        }
+        result.push_str(base);
+        result.push_str(&text[cursor..start]);
+        result.push_str(ORG_DATE_COLOR);
+        result.push_str(&text[start..end]);
+        result.push_str("\x1b[0m");
+        cursor = end;
+    }
+    result.push_str(base);
+    result.push_str(&text[cursor..]);
+    if !base.is_empty() {
+        result.push_str("\x1b[0m");
+    }
+    result
+}
+
+fn render_drawer_line(line: &str, offset: usize, drawer: DrawerRange, color: bool) -> String {
+    if !color {
+        return line.to_owned();
+    }
+    let trimmed = line.trim_start();
+    let leading = &line[..line.len() - trimmed.len()];
+    if offset == drawer.start || trimmed.eq_ignore_ascii_case(":END:") {
+        return format!("{leading}{DRAWER_COLOR}{trimmed}\x1b[0m");
+    }
+    if drawer.properties {
+        if let Some(after_first) = trimmed.strip_prefix(':') {
+            if let Some(end) = after_first.find(':') {
+                let key_end = end + 2;
+                return format!(
+                    "{leading}{PROPERTY_KEY_COLOR}{}\x1b[0m{}",
+                    &trimmed[..key_end],
+                    color_dates(&trimmed[key_end..], PROPERTY_VALUE_COLOR)
+                );
+            }
+        }
+    }
+    if let Some(value) = trimmed.strip_prefix("CLOCK:") {
+        return format!(
+            "{leading}{PROPERTY_KEY_COLOR}CLOCK:\x1b[0m{}",
+            color_dates(value, "")
+        );
+    }
+    format!("{leading}{}", color_dates(trimmed, ""))
 }
 
 fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
@@ -759,7 +853,7 @@ fn render_view(
     preserve_source_lines: bool,
     show_drawers: bool,
 ) -> RenderOutput {
-    let (excluded, headings, inline) = visible_source(source, folded, show_drawers);
+    let (excluded, headings, inline, drawers) = visible_source(source, folded, show_drawers);
     let table_widths = table_layouts(source, &excluded, &inline, &headings, width);
     let mut out = String::new();
     let mut rendered_headings = Vec::new();
@@ -847,6 +941,13 @@ fn render_view(
         }
         let mut style = "";
         let is_heading = headings.contains_key(&offset);
+        let drawer = show_drawers
+            .then(|| {
+                drawers
+                    .iter()
+                    .find(|drawer| drawer.start <= offset && offset < drawer.end)
+            })
+            .flatten();
         let (text, preserve) =
             if let Some((level, title, keyword, title_start, is_folded)) = headings.get(&offset) {
                 current_level = *level;
@@ -872,6 +973,8 @@ fn render_view(
                     headline.push_str(" ⤷");
                 }
                 (headline, true)
+            } else if let Some(drawer) = drawer {
+                (render_drawer_line(line, offset, *drawer, color), false)
             } else if line.starts_with("#+") {
                 offset = line_end;
                 continue;
@@ -965,7 +1068,7 @@ fn document_title(source: &str, path: &Path) -> String {
             }
         }
     }
-    let (_, headings, inline) = visible_source(source, &HashSet::new(), false);
+    let (_, headings, inline, _) = visible_source(source, &HashSet::new(), false);
     if let Some((_, title, _, title_start, _)) = headings.values().next() {
         return inline_text(title, *title_start, &inline, false);
     }
@@ -1010,45 +1113,66 @@ fn render_document(source: &str, path: &Path, width: usize, color: bool) -> Stri
     }
 }
 
+fn is_view_alias(program: &str) -> bool {
+    matches!(
+        Path::new(program)
+            .file_name()
+            .and_then(|name| name.to_str()),
+        Some("org-view" | "ov")
+    )
+}
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "org-view",
+    about = "Read-only Org preview and outline explorer"
+)]
+struct Cli {
+    /// Org file to open
+    #[arg(value_name = "FILE")]
+    file: PathBuf,
+    /// Render to stdout instead of opening the interactive explorer
+    #[arg(long, conflicts_with = "tui")]
+    print: bool,
+    /// Render uncolored text to stdout
+    #[arg(long, conflicts_with = "tui")]
+    plain: bool,
+    /// Open the interactive explorer, including through c-org-preview
+    #[arg(long, conflicts_with_all = ["print", "plain", "bench"])]
+    tui: bool,
+    /// Static preview width in terminal columns
+    #[arg(long, value_name = "COLUMNS")]
+    width: Option<usize>,
+    /// Time N plain renders (default: 1000)
+    #[arg(long, value_name = "N", num_args = 0..=1, default_missing_value = "1000", conflicts_with = "tui")]
+    bench: Option<usize>,
+}
+
 fn main() {
-    let mut args = env::args().skip(1);
-    let mut path = None;
-    let mut width = env::var("FZF_PREVIEW_COLUMNS")
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .map(|columns| columns.saturating_sub(4))
-        .unwrap_or(76);
-    let mut color = true;
-    let mut bench = 0;
-    let mut interactive = false;
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--width" => width = args.next().and_then(|n| n.parse().ok()).unwrap_or(76),
-            "--plain" => color = false,
-            "--bench" => bench = args.next().and_then(|n| n.parse().ok()).unwrap_or(1000),
-            "--tui" => interactive = true,
-            _ if path.is_none() && !arg.starts_with('-') => path = Some(arg),
-            _ => {
-                eprintln!("unknown argument: {arg}");
-                process::exit(2);
-            }
-        }
-    }
-    let Some(path) = path else {
-        eprintln!("usage: c-org-preview [--tui] FILE [--width N] [--plain] [--bench N]");
-        process::exit(2);
-    };
-    width = width.clamp(40, 120);
-    let source = fs::read_to_string(&path).unwrap_or_else(|error| {
-        eprintln!("{path}: {error}");
+    let program = env::args().next().unwrap_or_default();
+    let args = Cli::parse();
+    let width = args
+        .width
+        .or_else(|| {
+            env::var("FZF_PREVIEW_COLUMNS")
+                .ok()
+                .and_then(|value| value.parse::<usize>().ok())
+                .map(|columns| columns.saturating_sub(4))
+        })
+        .unwrap_or(76)
+        .clamp(40, 120);
+    let interactive =
+        args.tui || (is_view_alias(&program) && !args.print && !args.plain && args.bench.is_none());
+    let source = fs::read_to_string(&args.file).unwrap_or_else(|error| {
+        eprintln!("{}: {error}", args.file.display());
         process::exit(1);
     });
     if interactive {
-        if let Err(error) = tui::run(&source, Path::new(&path)) {
+        if let Err(error) = tui::run(&source, &args.file) {
             eprintln!("c-org-preview: {error}");
             process::exit(1);
         }
-    } else if bench > 0 {
+    } else if let Some(bench) = args.bench {
         let start = Instant::now();
         for _ in 0..bench {
             let _ = render(&source, width, false);
@@ -1059,7 +1183,7 @@ fn main() {
             start.elapsed().as_secs_f64() * 1000.0
         );
     } else if let Err(error) =
-        io::stdout().write_all(render_document(&source, Path::new(&path), width, color).as_bytes())
+        io::stdout().write_all(render_document(&source, &args.file, width, !args.plain).as_bytes())
     {
         if error.kind() != io::ErrorKind::BrokenPipe {
             eprintln!("failed to write preview: {error}");
@@ -1070,7 +1194,10 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{display_path, render, render_document, render_view, visible_width};
+    use super::{
+        display_path, is_view_alias, render, render_document, render_view, visible_width, Cli,
+    };
+    use clap::Parser;
     use std::collections::HashSet;
     use std::fs;
     use std::path::Path;
@@ -1079,6 +1206,16 @@ mod tests {
     fn terminal_width_counts_wide_and_combining_characters() {
         assert_eq!(visible_width("A界e\u{301}"), 4);
         assert_eq!(visible_width("\x1b[1m界\x1b[0m"), 2);
+    }
+
+    #[test]
+    fn standalone_aliases_default_to_the_interactive_viewer() {
+        assert!(is_view_alias("/nix/profile/bin/org-view"));
+        assert!(is_view_alias("ov"));
+        assert!(!is_view_alias("c-org-preview"));
+        let args = Cli::try_parse_from(["ov", "example.org", "--bench"]).unwrap();
+        assert_eq!(args.bench, Some(1000));
+        assert!(Cli::try_parse_from(["ov", "example.org", "--tui", "--plain"]).is_err());
     }
 
     #[test]
@@ -1286,5 +1423,19 @@ mod tests {
         assert!(!normal.contains("visible-on-demand"));
         assert!(shown.contains("visible-on-demand"));
         assert!(!shown.contains("hidden"));
+    }
+
+    #[test]
+    fn shown_drawers_use_org_faces_for_delimiters_keys_values_and_dates() {
+        let source = "* Card\n:PROPERTIES:\n:ID:       org:abc\n:ADDED:    [2026-09-25 Fri 13:57]\n:END:\n:LOGBOOK:\nCLOCK: [2026-09-25 Fri 13:57]\n:END:\n";
+        let shown = render_view(source, 80, true, &HashSet::new(), true, true).text;
+        assert!(shown.contains("\x1b[38;2;98;104;110m:PROPERTIES:\x1b[0m"));
+        assert!(shown.contains("\x1b[38;2;85;85;85m:ID:\x1b[0m"));
+        assert!(shown.contains("\x1b[38;2;126;126;135m       org:abc"));
+        assert!(shown.contains("\x1b[38;2;30;144;255m[2026-09-25 Fri 13:57]"));
+        assert!(shown.contains("\x1b[38;2;98;104;110m:END:\x1b[0m"));
+        assert!(shown.contains("\x1b[38;2;85;85;85mCLOCK:\x1b[0m"));
+        let plain = render_view(source, 80, false, &HashSet::new(), true, true).text;
+        assert!(!plain.contains("\x1b["));
     }
 }

@@ -33,7 +33,7 @@ const HELP: &[&str] = &[
     "u                   parent heading",
     "Enter / Space       fold or expand current entry",
     "Left / Right        fold / expand current entry",
-    "M-t                 search the Org heading tree",
+    "M-t                 search headings; press again to restore origin",
     "/, Ctrl-S, Ctrl-R  incremental search with matching lines below",
     "Search: arrows, C-n/p, C-s/r select; Enter accepts",
     "Search: M-b/f move by word; M-d deletes the next word",
@@ -41,7 +41,7 @@ const HELP: &[&str] = &[
     "d                   show / hide Org drawers",
     "Search: Esc/C-g cancels and restores the old cursor",
     "?                   toggle help",
-    "q, Esc, Ctrl-G      exit",
+    "q, Esc, Ctrl-G, M-/ exit",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,7 +103,7 @@ struct App {
 }
 
 fn outline_items(source: &str) -> Vec<OutlineItem> {
-    let (excluded, headings, _) = visible_source(source, &HashSet::new(), false);
+    let (excluded, headings, _, _) = visible_source(source, &HashSet::new(), false);
     let mut result = Vec::new();
     let mut parents: Vec<(usize, String)> = Vec::new();
     for (offset, (level, title, keyword, _, _)) in headings {
@@ -631,7 +631,7 @@ impl App {
         match mode {
             SearchMode::Lines => {
                 self.cursor = candidate;
-                self.ensure_visible();
+                self.top = self.cursor.saturating_sub(self.viewport_height() / 2);
             }
             SearchMode::Headings => self.preview_outline_candidate(candidate),
         }
@@ -658,6 +658,7 @@ impl App {
             self.reflow(self.width, self.height);
         }
         self.select_heading(item_offset);
+        self.top = self.cursor.saturating_sub(self.viewport_height() / 2);
     }
 
     fn move_search_match(&mut self, amount: isize) {
@@ -739,6 +740,9 @@ impl App {
         }
         self.recenter_step = 0;
         self.link_status = None;
+        if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('/') {
+            return true;
+        }
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('g') {
             if self.search.is_some() {
                 self.cancel_search();
@@ -747,6 +751,16 @@ impl App {
             return true;
         }
         if self.search.is_some() {
+            if key.modifiers.contains(KeyModifiers::ALT)
+                && key.code == KeyCode::Char('t')
+                && self
+                    .search
+                    .as_ref()
+                    .is_some_and(|search| search.mode == SearchMode::Headings)
+            {
+                self.cancel_search();
+                return false;
+            }
             self.edit_search(key);
             return false;
         }
@@ -1125,7 +1139,7 @@ fn modeline(status: &str, columns: usize) -> String {
 }
 
 fn visible_link_targets(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> Vec<String> {
-    let (excluded, _, spans) = visible_source(source, folded, show_drawers);
+    let (excluded, _, spans, _) = visible_source(source, folded, show_drawers);
     spans
         .into_iter()
         .filter(|(start, end, kind)| {
@@ -1590,7 +1604,7 @@ mod tests {
         let heading = app.heading_at_cursor().unwrap().offset;
         assert!(!app.view.text.contains(":ID: abc"));
         app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
-        assert!(app.view.text.contains(":ID: abc"));
+        assert!(strip_ansi(&app.view.text).contains(":ID: abc"));
         assert_eq!(app.heading_at_cursor().unwrap().offset, heading);
         assert!(app.folded.contains(&heading));
         app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
@@ -1606,6 +1620,77 @@ mod tests {
         app.start_outline_search();
         assert_eq!(app.search_rows(), 18);
         assert_eq!(app.viewport_height(), 17);
+    }
+
+    #[test]
+    fn heading_search_centers_selected_content_even_near_file_end() {
+        let source = (1..=30)
+            .map(|index| format!("* Heading {index}\nBody {index}.\n"))
+            .collect::<String>();
+        let mut app = App::new(&source, Path::new("x.org"), 100, 30);
+        app.start_outline_search();
+        for ch in "Heading 30".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(app.search.as_ref().unwrap().matches.len(), 1);
+        assert_eq!(app.cursor - app.top, app.viewport_height() / 2);
+    }
+
+    #[test]
+    fn isearch_centers_selected_content_even_near_file_end() {
+        let mut source = "* Notes\n".to_owned();
+        for index in 0..30 {
+            source.push_str(&format!("ordinary line {index}\n"));
+        }
+        source.push_str("final needle\n");
+        let mut app = App::new(&source, Path::new("x.org"), 100, 30);
+        app.start_search(1);
+        for ch in "needle".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(app.search.as_ref().unwrap().matches.len(), 1);
+        assert_eq!(app.cursor - app.top, app.viewport_height() / 2);
+    }
+
+    #[test]
+    fn repeated_heading_key_restores_origin_and_meta_slash_exits() {
+        let mut app = app();
+        app.set_fold(Some(true));
+        let origin = app.cursor;
+        let folded = app.folded.clone();
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
+        for ch in "Child".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_ne!(app.folded, folded);
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
+        assert!(app.search.is_none());
+        assert_eq!(app.cursor, origin);
+        assert_eq!(app.folded, folded);
+        assert!(app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::ALT)));
+    }
+
+    #[test]
+    fn control_g_in_heading_search_matches_escape() {
+        for cancel in [KeyCode::Esc, KeyCode::Char('g')] {
+            let mut app = app();
+            app.set_fold(Some(true));
+            let origin = app.cursor;
+            let folded = app.folded.clone();
+            app.start_outline_search();
+            for ch in "Child".chars() {
+                app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+            }
+            let modifiers = if cancel == KeyCode::Esc {
+                KeyModifiers::NONE
+            } else {
+                KeyModifiers::CONTROL
+            };
+            assert!(!app.key(KeyEvent::new(cancel, modifiers)));
+            assert!(app.search.is_none());
+            assert_eq!(app.cursor, origin);
+            assert_eq!(app.folded, folded);
+        }
     }
 
     #[test]
