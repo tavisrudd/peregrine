@@ -3,7 +3,8 @@
 ## Scope and fixes
 
 The standalone history begins at the `spikes/org-preview` subtree split
-`86ffdd8`. Revision `211b161` contains the reviewed rendering changes. The
+`86ffdd8`. Revision `211b161` contains the reviewed rendering changes, and
+`77aa1c4` adds the CLI version flag. The
 review used the exactness, retained-control, and measured-comparison practices
 from the requested private contributor guidance; that document is not included
 in this repository.
@@ -25,8 +26,8 @@ in this repository.
 
 Control: release binary compiled from `86ffdd8`, SHA-256
 `eb2b78a442d37bb11395027c7df38cc9966b819137fc827e143902195f15d778`.
-Candidate: release binary from `211b161`, SHA-256
-`973e0847e431dae295149b817239c89922c999c4fba7464c8b9de58fea0986a5`.
+Candidate: release binary from `77aa1c4`, SHA-256
+`27e5b8bacf192904c19b43043dc64288082a84ed6641d354111c7e0f422d3b9d`.
 Compiler: `rustc 1.93.1 (01f6ddf75 2026-02-11)`.
 
 `bench.py` generated a 5,000-heading Org document under ignored
@@ -43,22 +44,22 @@ python3 bench.py --candidate target/release/org-view \
 
 | Case | Candidate ms | Control ms | Speedup | Candidate instructions | Control instructions |
 |---|---:|---:|---:|---:|---:|
-| Full plain render | 36.721 | 280.469 | 7.64× | 331,111,907 | 4,934,942,580 |
-| ID zoom + print | 2.139 | 2.647 | 1.24× | 11,772,877 | 19,127,542 |
-| Heading zoom + print | 2.776 | 4.520 | 1.63× | 19,951,185 | 38,173,516 |
-| Tree outline | 34.912 | 478.978 | 13.72× | 409,149,968 | 11,128,322,475 |
+| Full plain render | 30.316 | 196.142 | 6.47× | 331,158,695 | 4,934,942,733 |
+| ID zoom + print | 2.422 | 3.528 | 1.46× | 11,774,622 | 19,127,868 |
+| Heading zoom + print | 3.518 | 5.608 | 1.59× | 19,951,281 | 38,173,314 |
+| Tree outline | 40.219 | 463.704 | 11.53× | 409,281,846 | 11,128,322,558 |
 
 | Case | Candidate cycles | Control cycles | Candidate branch misses | Control branch misses | Candidate cache misses | Control cache misses |
 |---|---:|---:|---:|---:|---:|---:|
-| Full plain render | 101,532,336 | 896,861,303 | 158,229 | 452,354 | 271,807 | 270,657 |
-| ID zoom + print | 2,786,653 | 4,350,909 | 10,512 | 14,558 | 14,363 | 17,908 |
-| Heading zoom + print | 5,220,138 | 9,122,760 | 19,493 | 21,991 | 19,332 | 21,260 |
-| Tree outline | 110,590,849 | 2,177,163,919 | 137,440 | 1,210,457 | 357,536 | 1,447,815 |
+| Full plain render | 98,812,458 | 895,737,984 | 168,708 | 451,058 | 271,992 | 269,983 |
+| ID zoom + print | 2,684,612 | 4,330,056 | 10,394 | 14,600 | 14,215 | 18,069 |
+| Heading zoom + print | 4,800,111 | 9,085,640 | 19,356 | 22,170 | 19,012 | 21,397 |
+| Tree outline | 112,552,482 | 2,220,419,057 | 151,922 | 1,189,686 | 362,953 | 1,447,927 |
 
-Five full-render peak RSS samples via `/usr/bin/time -f %M` were 18,316,
-18,344, 18,132, 18,728, and 18,860 KiB for the candidate, versus 18,132,
-17,960, 18,028, 17,968, and 18,068 KiB for the control. Median candidate RSS
-was 316 KiB (1.8%) higher; reducing it remains worthwhile. Full-render cache
+Five full-render peak RSS samples via `/usr/bin/time -f %M` were 18,104,
+18,480, 18,140, 18,380, and 18,552 KiB for the candidate, versus 17,912,
+17,828, 17,944, 17,660, and 17,836 KiB for the control. Median candidate RSS
+was 544 KiB (3.1%) higher; reducing it remains worthwhile. Full-render cache
 misses were effectively flat despite the much lower instruction count.
 
 The fixture is synthetic, so these figures establish a reproducible comparison
