@@ -21,9 +21,9 @@ use regex::{Regex, RegexBuilder};
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    io::{self, IsTerminal, Write},
-    path::{Path, PathBuf},
-    process::Command,
+    io::{self, BufRead, BufReader, IsTerminal, Seek, SeekFrom, Write},
+    path::{Component, Path, PathBuf},
+    process::{Command, Stdio},
     sync::mpsc,
     thread,
     time::{Duration, Instant},
@@ -37,6 +37,8 @@ const HELP: &[&str] = &[
     "Ctrl-L              center / top / bottom current line",
     "g / G               start / end (push mark)",
     "b                   undo immediate fold / pop mark ring",
+    "r                   search global mark ring",
+    "Click link          follow Org / view source; Alt-click / Alt-Enter open externally",
     "Tab / Shift-Tab     next / previous heading",
     "k / j, ] / [        next / previous list item, then heading",
     "l / h, n / p        next / previous sibling heading",
@@ -185,8 +187,10 @@ struct Mark {
     screen_offset: usize,
 }
 
+#[derive(Clone)]
 struct FileMark {
     path: PathBuf,
+    revision: Option<String>,
     mark: Mark,
 }
 
@@ -195,16 +199,37 @@ struct GlobalMarkRing {
     earlier_files: Vec<FileMark>,
 }
 
+struct MarkPicker {
+    origin: App,
+    origin_stage_rx: Option<mpsc::Receiver<App>>,
+    candidates: Vec<FileMark>,
+    labels: Vec<String>,
+    matches: Vec<usize>,
+    selected: usize,
+    query: String,
+    input_cursor: usize,
+    preview_source: Option<String>,
+    preview_index: Option<usize>,
+}
+
 impl GlobalMarkRing {
-    fn leave_file(&mut self, path: &Path, marks: &mut Vec<Mark>, point: Option<Mark>) {
+    fn leave_file(
+        &mut self,
+        path: &Path,
+        revision: Option<&str>,
+        marks: &mut Vec<Mark>,
+        point: Option<Mark>,
+    ) {
         self.earlier_files
             .extend(marks.drain(..).map(|mark| FileMark {
                 path: path.to_owned(),
+                revision: revision.map(str::to_owned),
                 mark,
             }));
         if let Some(mark) = point {
             self.earlier_files.push(FileMark {
                 path: path.to_owned(),
+                revision: revision.map(str::to_owned),
                 mark,
             });
         }
@@ -214,6 +239,13 @@ impl GlobalMarkRing {
 
     fn take(&mut self) -> Option<FileMark> {
         self.earlier_files.pop()
+    }
+}
+
+fn promote_mark(candidates: &mut Vec<FileMark>, index: usize) {
+    if index + 1 < candidates.len() {
+        let selected = candidates.remove(index);
+        candidates.push(selected);
     }
 }
 
@@ -523,6 +555,7 @@ struct App {
     tree_only: bool,
     tree_cache: Option<TreeOutline>,
     tree_search: Option<TreeSearch>,
+    picker_rows: Option<usize>,
     tree_last_click: Option<(usize, Instant)>,
     narrowed_to: Option<usize>,
     narrow_range: Option<(usize, usize)>,
@@ -806,6 +839,7 @@ impl App {
             tree_only: false,
             tree_cache: None,
             tree_search: None,
+            picker_rows: None,
             tree_last_click: None,
             narrowed_to: None,
             narrow_range: None,
@@ -1977,7 +2011,9 @@ impl App {
             .saturating_sub(
                 1 + self.header_rows()
                     + self.search_rows()
-                    + usize::from(self.search.is_some() || self.tree_search.is_some()),
+                    + usize::from(self.search.is_some() || self.tree_search.is_some())
+                    + self.picker_rows.unwrap_or(0)
+                    + usize::from(self.picker_rows.is_some()),
             )
             .max(1)
     }
@@ -3837,6 +3873,20 @@ fn char_to_byte(text: &str, index: usize) -> usize {
         .map_or(text.len(), |(byte, _)| byte)
 }
 
+fn previous_char_boundary(text: &str, cursor: usize) -> usize {
+    text[..cursor]
+        .char_indices()
+        .last()
+        .map_or(0, |(index, _)| index)
+}
+
+fn next_char_boundary(text: &str, cursor: usize) -> usize {
+    text[cursor..]
+        .chars()
+        .next()
+        .map_or(cursor, |ch| cursor + ch.len_utf8())
+}
+
 fn is_word_char(ch: char) -> bool {
     ch.is_alphanumeric() || ch == '_'
 }
@@ -4261,6 +4311,71 @@ enum InternalLink {
     IdElsewhere(String),
 }
 
+struct FileLink {
+    path: PathBuf,
+    revision: Option<String>,
+    line: Option<usize>,
+    search: Option<String>,
+}
+
+fn normalize_path(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                normalized.pop();
+            }
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+    normalized
+}
+
+fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
+    let (revision, file) = if let Some(rest) = target.strip_prefix("file-rev:") {
+        let (revision, file) = rest.split_once(':')?;
+        if revision.len() < 4 || !revision.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return None;
+        }
+        (Some(revision.to_owned()), file)
+    } else {
+        (None, target.strip_prefix("file:")?)
+    };
+    let (filename, search) = file.split_once("::").unwrap_or((file, ""));
+    if filename.is_empty() {
+        return None;
+    }
+    let path = if let Some(home_path) = filename.strip_prefix("~/") {
+        PathBuf::from(std::env::var_os("HOME")?).join(home_path)
+    } else if Path::new(filename).is_absolute() {
+        PathBuf::from(filename)
+    } else {
+        let parent = current
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let parent = if parent.is_absolute() {
+            parent.to_owned()
+        } else {
+            std::env::current_dir().ok()?.join(parent)
+        };
+        parent.join(filename)
+    };
+    let line = search
+        .strip_prefix("line:")
+        .unwrap_or(search)
+        .parse::<usize>()
+        .ok()
+        .filter(|line| *line > 0);
+    Some(FileLink {
+        path: normalize_path(&path),
+        revision,
+        line,
+        search: (!search.is_empty()).then(|| search.to_owned()),
+    })
+}
+
 fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<InternalLink>> {
     let target = if let Some(file) = target.strip_prefix("file:") {
         let Some((filename, search)) = file.split_once("::") else {
@@ -4347,6 +4462,68 @@ fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<I
             + 1;
         InternalLink::Here(InitialTarget::Jump(JumpTarget::Line(line)))
     }))
+}
+
+fn search_line_in_bytes(content: &[u8], search: &str) -> io::Result<usize> {
+    if let Ok(line) = search.parse::<usize>() {
+        if line > 0 {
+            return Ok(line);
+        }
+    }
+    let search = search.strip_prefix("line:").unwrap_or(search);
+    if let Ok(line) = search.parse::<usize>() {
+        if line > 0 {
+            return Ok(line);
+        }
+    }
+    let search = search
+        .strip_prefix("<<")
+        .and_then(|value| value.strip_suffix(">>"))
+        .unwrap_or(search);
+    let search = search.strip_prefix('#').unwrap_or(search);
+    let search = search.trim_start_matches('*').trim();
+    let expression = search
+        .strip_prefix('/')
+        .and_then(|value| value.strip_suffix('/'))
+        .and_then(|pattern| Regex::new(pattern).ok());
+    let found = content
+        .split(|byte| *byte == b'\n')
+        .enumerate()
+        .find(|(_, line)| {
+            let line = String::from_utf8_lossy(line);
+            expression
+                .as_ref()
+                .map_or_else(|| line.contains(search), |pattern| pattern.is_match(&line))
+        });
+    found.map(|(index, _)| index + 1).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("search target {search:?} not found"),
+        )
+    })
+}
+
+fn org_file_search_target(source: &str, path: &Path, search: &str) -> io::Result<InitialTarget> {
+    if let Ok(line) = search.parse::<usize>() {
+        if line > 0 {
+            return Ok(InitialTarget::Jump(JumpTarget::Line(line)));
+        }
+    }
+    let target = search
+        .strip_prefix("<<")
+        .and_then(|value| value.strip_suffix(">>"))
+        .unwrap_or(search);
+    match internal_link(source, path, target)? {
+        Some(InternalLink::Here(target)) => Ok(target),
+        Some(InternalLink::IdElsewhere(_)) => Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("Org ID {target:?} not found in {}", path.display()),
+        )),
+        None => Ok(InitialTarget::Jump(JumpTarget::Line(search_line_in_bytes(
+            source.as_bytes(),
+            search,
+        )?))),
+    }
 }
 
 fn id_source_section<'a>(source: &'a str, wanted: &str) -> io::Result<Option<&'a str>> {
@@ -4812,6 +4989,352 @@ fn link_search_root(path: &Path) -> &Path {
         .unwrap_or(path)
 }
 
+fn historical_file_bytes(path: &Path, revision: &str) -> io::Result<Vec<u8>> {
+    let root = link_search_root(path);
+    let relative = path.strip_prefix(root).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "file-rev path is outside its repository",
+        )
+    })?;
+    let object = format!("{revision}:{}", relative.display());
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["show", &object])
+        .output()?;
+    if !output.status.success() {
+        return Err(io::Error::other(format!(
+            "git show failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    Ok(output.stdout)
+}
+
+fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
+    if link.path.is_file() {
+        fs::read(&link.path)
+    } else if let Some(revision) = &link.revision {
+        historical_file_bytes(&link.path, revision)
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("{} does not exist", link.path.display()),
+        ))
+    }
+}
+
+fn file_mark_source(mark: &FileMark) -> io::Result<String> {
+    let link = FileLink {
+        path: mark.path.clone(),
+        revision: mark.revision.clone(),
+        line: None,
+        search: None,
+    };
+    String::from_utf8(file_link_bytes(&link)?)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+fn open_org_file_link(
+    link: &FileLink,
+    width: usize,
+    height: usize,
+) -> io::Result<(App, String, Option<String>)> {
+    let source = String::from_utf8(file_link_bytes(link)?)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    let revision = (!link.path.is_file())
+        .then(|| link.revision.clone())
+        .flatten();
+    let mut app = App::new(&source, &link.path, width, height);
+    if let Some(search) = &link.search {
+        let target = org_file_search_target(&source, &link.path, search)?;
+        app.reveal_link_target(&target);
+        app.apply_initial_target(&target)?;
+    }
+    Ok((app, source, revision))
+}
+
+fn run_bat_link(link: &FileLink) -> io::Result<()> {
+    let historical = if link.path.is_file() {
+        None
+    } else {
+        Some(file_link_bytes(link)?)
+    };
+    let line = if let Some(line) = link.line {
+        Some(line)
+    } else if let Some(search) = &link.search {
+        let line = if let Some(content) = &historical {
+            search_line_in_bytes(content, search)?
+        } else {
+            search_line_in_bytes(&fs::read(&link.path)?, search)?
+        };
+        Some(line)
+    } else {
+        None
+    };
+    let mut command = Command::new("bat");
+    command.args(["--color=always", "--style=numbers", "--paging=always"]);
+    if let Some(line) = line {
+        command
+            .arg("--highlight-line")
+            .arg(line.to_string())
+            .arg("--pager")
+            .arg(format!("less -Rc~ -j.5 +{line}g"));
+    }
+    if let Some(content) = historical {
+        let mut child = command
+            .arg("--file-name")
+            .arg(&link.path)
+            .arg("-")
+            .stdin(Stdio::piped())
+            .spawn()?;
+        child.stdin.take().unwrap().write_all(&content)?;
+        if !child.wait()?.success() {
+            return Err(io::Error::other("bat failed to display historical file"));
+        }
+    } else if !command.arg("--").arg(&link.path).status()?.success() {
+        return Err(io::Error::other("bat failed to display file"));
+    }
+    Ok(())
+}
+
+fn show_bat_link(
+    output: &mut io::Stdout,
+    presenter: &mut ScreenPresenter,
+    link: &FileLink,
+) -> io::Result<()> {
+    execute!(output, DisableMouseCapture, LeaveAlternateScreen, Show)?;
+    terminal::disable_raw_mode()?;
+    let result = run_bat_link(link);
+    let restore = terminal::enable_raw_mode().and_then(|_| {
+        execute!(
+            output,
+            EnterAlternateScreen,
+            EnableMouseCapture,
+            Print("\x1b[?1003h"),
+            Hide
+        )
+    });
+    *presenter = ScreenPresenter::default();
+    restore?;
+    result
+}
+
+fn mark_label(
+    saved: &FileMark,
+    current_path: &Path,
+    current_revision: Option<&str>,
+    current_source: &str,
+) -> String {
+    let heading = saved.mark.heading_offset.and_then(|offset| {
+        if saved.path == current_path && saved.revision.as_deref() == current_revision {
+            current_source
+                .get(offset..)?
+                .lines()
+                .next()
+                .map(str::to_owned)
+        } else {
+            let mut file = fs::File::open(&saved.path).ok()?;
+            file.seek(SeekFrom::Start(offset as u64)).ok()?;
+            let mut line = String::new();
+            BufReader::new(file).read_line(&mut line).ok()?;
+            Some(line)
+        }
+    });
+    let heading = heading
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .trim_start_matches('*')
+        .trim();
+    let revision = saved
+        .revision
+        .as_deref()
+        .map_or(String::new(), |revision| format!("@{revision}"));
+    format!(
+        "{}{}:{}  {}",
+        display_path(&saved.path),
+        revision,
+        saved.mark.source_line,
+        heading
+    )
+}
+
+fn preview_mark(saved: &FileMark, source: &str, width: usize, height: usize, rows: usize) -> App {
+    let section = zoom_source_section(
+        source,
+        &InitialTarget::Jump(JumpTarget::Line(saved.mark.source_line)),
+    )
+    .unwrap_or(source);
+    let start = section.as_ptr() as usize - source.as_ptr() as usize;
+    let mut app = App::new(section, &saved.path, width, height);
+    app.source_byte_base = start;
+    app.source_line_base = source.as_bytes()[..start]
+        .iter()
+        .filter(|byte| **byte == b'\n')
+        .count();
+    app.total_source_lines = source.lines().count();
+    app.title = document_title(source);
+    app.picker_rows = Some(rows);
+    app.marks.push(saved.mark);
+    if !app.pop_mark() {
+        app = App::new(source, &saved.path, width, height);
+        app.picker_rows = Some(rows);
+        app.marks.clear();
+        app.marks.push(saved.mark);
+        app.pop_mark();
+    }
+    app.center_cursor();
+    app
+}
+
+fn spawn_full_mark_view(
+    source: String,
+    path: PathBuf,
+    width: usize,
+    height: usize,
+) -> mpsc::Receiver<App> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let prepared = App::new(&source, &path, width, height);
+        let _ = tx.send(prepared);
+    });
+    rx
+}
+
+impl MarkPicker {
+    fn new(
+        origin: App,
+        origin_stage_rx: Option<mpsc::Receiver<App>>,
+        global: &GlobalMarkRing,
+        current_path: &Path,
+        current_revision: Option<&str>,
+        current_source: &str,
+    ) -> Self {
+        let mut candidates = global.earlier_files.clone();
+        candidates.extend(origin.marks.iter().copied().map(|mark| FileMark {
+            path: current_path.to_owned(),
+            revision: current_revision.map(str::to_owned),
+            mark,
+        }));
+        let labels = candidates
+            .iter()
+            .map(|saved| mark_label(saved, current_path, current_revision, current_source))
+            .collect();
+        let matches = (0..candidates.len()).rev().collect();
+        let preview_index = candidates.len().checked_sub(1);
+        Self {
+            origin,
+            origin_stage_rx,
+            candidates,
+            labels,
+            matches,
+            selected: 0,
+            query: String::new(),
+            input_cursor: 0,
+            preview_source: None,
+            preview_index,
+        }
+    }
+
+    fn rows(&self, height: usize) -> usize {
+        self.matches.len().min(height / 2)
+    }
+
+    fn refresh(&mut self) {
+        let matcher = HeadingMatcher::new(&self.query);
+        self.matches = (0..self.candidates.len())
+            .rev()
+            .filter(|index| matcher.matches(&self.labels[*index]))
+            .collect();
+        self.selected = 0;
+    }
+
+    fn step(&mut self, amount: isize) {
+        if !self.matches.is_empty() {
+            self.selected =
+                (self.selected as isize + amount).rem_euclid(self.matches.len() as isize) as usize;
+        }
+    }
+
+    fn preview(
+        &mut self,
+        current_path: &Path,
+        current_revision: Option<&str>,
+        current_source: &str,
+        width: usize,
+        height: usize,
+    ) -> io::Result<Option<App>> {
+        let Some(&index) = self.matches.get(self.selected) else {
+            return Ok(None);
+        };
+        if self.preview_index == Some(index) {
+            return Ok(None);
+        }
+        let saved = &self.candidates[index];
+        if saved.path == current_path && saved.revision.as_deref() == current_revision {
+            self.preview_source = None;
+            let app = preview_mark(saved, current_source, width, height, self.rows(height));
+            self.preview_index = Some(index);
+            Ok(Some(app))
+        } else {
+            let source = file_mark_source(saved)?;
+            let app = preview_mark(saved, &source, width, height, self.rows(height));
+            self.preview_source = Some(source);
+            self.preview_index = Some(index);
+            Ok(Some(app))
+        }
+    }
+
+    fn draw(&self, output: &mut impl Write, app: &App) -> io::Result<()> {
+        let body_start = app.header_rows();
+        let viewport = app.viewport_height();
+        let rows = self.rows(app.height);
+        let prompt = format!(
+            "\x1b[1;38;2;81;175;239m{}/{}  Marks:\x1b[0m {}",
+            if self.matches.is_empty() {
+                0
+            } else {
+                self.selected + 1
+            },
+            self.matches.len(),
+            search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
+        );
+        queue!(
+            output,
+            MoveTo(0, (body_start + viewport) as u16),
+            Print(clip_ansi(&prompt, app.width))
+        )?;
+        let first = self
+            .selected
+            .saturating_sub(rows / 2)
+            .min(self.matches.len().saturating_sub(rows));
+        let matcher = HeadingMatcher::new(&self.query);
+        for (screen_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
+            let label = &self.labels[index];
+            let (location, heading) = label.split_once("  ").unwrap_or((label, ""));
+            let colored = format!(
+                "\x1b[38;2;137;140;145m{location}\x1b[0m  \x1b[38;2;197;123;219m{heading}\x1b[0m"
+            );
+            let ranges = matcher.ranges(label).unwrap_or_default();
+            let colored = highlight_ranges(&colored, ranges, first + screen_row == self.selected);
+            let colored = clip_ansi(&colored, app.width.saturating_sub(1));
+            let colored = if first + screen_row == self.selected {
+                paint_hl_line(&colored, app.width.saturating_sub(1))
+            } else {
+                colored
+            };
+            queue!(
+                output,
+                MoveTo(0, (body_start + viewport + 1 + screen_row) as u16),
+                Print(colored)
+            )?;
+        }
+        Ok(())
+    }
+}
+
 fn coalesce_resize(mut width: u16, mut height: u16) -> io::Result<(u16, u16, Option<Event>)> {
     let started = Instant::now();
     let hard_limit = started + Duration::from_millis(80);
@@ -4953,8 +5476,11 @@ pub(super) fn run(
     let mut deferred_event: Option<Event> = None;
     let mut fold_return: Option<FoldReturn> = None;
     let mut global_marks = GlobalMarkRing::default();
-    let mut current_path = path.to_owned();
+    let mut current_path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let mut current_revision: Option<String> = None;
     let mut switched_source: Option<String> = None;
+    let mut mark_picker: Option<MarkPicker> = None;
+    let mut pending_url: Option<String> = None;
     loop {
         let mut early_event = None;
         if redraw {
@@ -4971,6 +5497,9 @@ pub(super) fn run(
                 // paint only changed body rows. Fixed rows remain intact.
                 frame.clear();
                 app.draw(&mut frame)?;
+                if let Some(picker) = &mark_picker {
+                    picker.draw(&mut frame, &app)?;
+                }
                 presenter.present(
                     &mut output,
                     &frame,
@@ -5029,9 +5558,280 @@ pub(super) fn run(
         } else {
             event::read()?
         };
+        if mark_picker.is_none() {
+            if let Event::Key(key) = input {
+                if unfold_on_mark_key(&app, fold_return, key) {
+                    input = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+                }
+            }
+        }
+        if let Some(url) = pending_url.take() {
+            match input {
+                Event::Key(key)
+                    if key.kind != KeyEventKind::Release
+                        && key.modifiers.is_empty()
+                        && key.code == KeyCode::Char('y') =>
+                {
+                    app.link_status = Some(
+                        match Command::new("xdg-open")
+                            .arg(&url)
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null())
+                            .spawn()
+                        {
+                            Ok(_) => format!("Opened {url}"),
+                            Err(error) => format!("Browser open failed: {error}"),
+                        },
+                    );
+                }
+                Event::Key(_) => app.link_status = None,
+                _ => {
+                    pending_url = Some(url);
+                }
+            }
+            redraw = pending_url.is_none();
+            continue;
+        }
+        if let Some(mut picker) = mark_picker.take() {
+            let mut refresh_preview = false;
+            match input {
+                Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    if key.code == KeyCode::Esc
+                        || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
+                    {
+                        app = picker.origin;
+                        stage_rx = picker.origin_stage_rx;
+                        redraw = true;
+                        continue;
+                    }
+                    if key.code == KeyCode::Enter {
+                        if let Some(&index) = picker.matches.get(picker.selected) {
+                            if picker.preview_index != Some(index) {
+                                app.link_status =
+                                    Some("Selected mark could not be previewed".to_owned());
+                                mark_picker = Some(picker);
+                                redraw = true;
+                                continue;
+                            }
+                            let mut ordered = std::mem::take(&mut picker.candidates);
+                            promote_mark(&mut ordered, index);
+                            let selected = ordered.pop().unwrap();
+                            global_marks.earlier_files = ordered;
+                            app.marks.clear();
+                            app.marks.push(selected.mark);
+                            if selected.path != current_path
+                                || selected.revision != current_revision
+                            {
+                                switched_source = picker.preview_source.take();
+                            }
+                            current_path = selected.path;
+                            current_revision = (!current_path.is_file())
+                                .then_some(selected.revision)
+                                .flatten();
+                            app.picker_rows = None;
+                            app.center_cursor();
+                            let full_source = switched_source.as_deref().unwrap_or(source);
+                            if app.source_byte_base != 0 || app.source.len() != full_source.len() {
+                                app.loading = Some((0, full_source.len()));
+                                stage_rx = Some(spawn_full_mark_view(
+                                    full_source.to_owned(),
+                                    current_path.clone(),
+                                    app.width,
+                                    app.height,
+                                ));
+                            } else {
+                                stage_rx = None;
+                            }
+                            partial_zoom = false;
+                            fold_return = None;
+                            redraw = true;
+                            continue;
+                        }
+                        app = picker.origin;
+                        stage_rx = picker.origin_stage_rx;
+                        redraw = true;
+                        continue;
+                    }
+                    match (key.modifiers, key.code) {
+                        (_, KeyCode::Down | KeyCode::Tab)
+                        | (KeyModifiers::CONTROL, KeyCode::Char('n')) => {
+                            picker.step(1);
+                            refresh_preview = true;
+                        }
+                        (_, KeyCode::Up | KeyCode::BackTab)
+                        | (KeyModifiers::CONTROL, KeyCode::Char('p')) => {
+                            picker.step(-1);
+                            refresh_preview = true;
+                        }
+                        (_, KeyCode::PageDown) => {
+                            picker.step(picker.rows(app.height) as isize);
+                            refresh_preview = true;
+                        }
+                        (_, KeyCode::PageUp) => {
+                            picker.step(-(picker.rows(app.height) as isize));
+                            refresh_preview = true;
+                        }
+                        (_, KeyCode::Backspace) => {
+                            let start = previous_char_boundary(&picker.query, picker.input_cursor);
+                            if start < picker.input_cursor {
+                                picker.query.replace_range(start..picker.input_cursor, "");
+                                picker.input_cursor = start;
+                                picker.refresh();
+                                refresh_preview = true;
+                            }
+                        }
+                        (KeyModifiers::ALT, KeyCode::Char('b')) => {
+                            picker.input_cursor = char_to_byte(
+                                &picker.query,
+                                previous_word_start(
+                                    &picker.query,
+                                    picker.query[..picker.input_cursor].chars().count(),
+                                ),
+                            );
+                        }
+                        (KeyModifiers::ALT, KeyCode::Char('f')) => {
+                            picker.input_cursor = char_to_byte(
+                                &picker.query,
+                                next_word_end(
+                                    &picker.query,
+                                    picker.query[..picker.input_cursor].chars().count(),
+                                ),
+                            );
+                        }
+                        (KeyModifiers::ALT, KeyCode::Char('d')) => {
+                            let cursor = picker.query[..picker.input_cursor].chars().count();
+                            let end =
+                                char_to_byte(&picker.query, next_word_end(&picker.query, cursor));
+                            if end > picker.input_cursor {
+                                picker.query.replace_range(picker.input_cursor..end, "");
+                                picker.refresh();
+                                refresh_preview = true;
+                            }
+                        }
+                        (KeyModifiers::NONE, KeyCode::Left) => {
+                            picker.input_cursor =
+                                previous_char_boundary(&picker.query, picker.input_cursor);
+                        }
+                        (KeyModifiers::NONE, KeyCode::Right) => {
+                            picker.input_cursor =
+                                next_char_boundary(&picker.query, picker.input_cursor);
+                        }
+                        (KeyModifiers::NONE, KeyCode::Char(ch)) => {
+                            picker.query.insert(picker.input_cursor, ch);
+                            picker.input_cursor += ch.len_utf8();
+                            picker.refresh();
+                            refresh_preview = true;
+                        }
+                        _ => {}
+                    }
+                }
+                Event::Resize(width, height) => {
+                    app.picker_rows = Some(picker.rows(height as usize));
+                    app.reflow(width as usize, height as usize);
+                    app.center_cursor();
+                }
+                Event::Mouse(mouse) => {
+                    if mouse.kind == MouseEventKind::ScrollDown {
+                        picker.step(1);
+                        refresh_preview = true;
+                    } else if mouse.kind == MouseEventKind::ScrollUp {
+                        picker.step(-1);
+                        refresh_preview = true;
+                    } else if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+                        let list_start = app.header_rows() + app.viewport_height() + 1;
+                        let rows = picker.rows(app.height);
+                        let first = picker
+                            .selected
+                            .saturating_sub(rows / 2)
+                            .min(picker.matches.len().saturating_sub(rows));
+                        let row = mouse.row as usize;
+                        if (list_start..list_start + rows).contains(&row) {
+                            picker.selected = first + row - list_start;
+                            refresh_preview = true;
+                        }
+                    }
+                }
+                _ => {}
+            }
+            if refresh_preview {
+                let current_source = switched_source.as_deref().unwrap_or(source);
+                match picker.preview(
+                    &current_path,
+                    current_revision.as_deref(),
+                    current_source,
+                    app.width,
+                    app.height,
+                ) {
+                    Ok(Some(next)) => app = next,
+                    Ok(None) => {
+                        app.picker_rows = Some(picker.rows(app.height));
+                        app.center_cursor();
+                    }
+                    Err(error) => app.link_status = Some(format!("Mark preview failed: {error}")),
+                }
+            }
+            mark_picker = Some(picker);
+            redraw = true;
+            continue;
+        }
         if let Event::Key(key) = input {
-            if unfold_on_mark_key(&app, fold_return, key) {
-                input = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            if key.kind != KeyEventKind::Release
+                && key.modifiers.is_empty()
+                && key.code == KeyCode::Char('r')
+                && app.search.is_none()
+                && app.tree_search.is_none()
+                && !app.help
+            {
+                let count = global_marks.earlier_files.len() + app.marks.len();
+                if count == 0 {
+                    app.link_status = Some("Mark ring is empty".to_owned());
+                } else {
+                    let saved = app
+                        .marks
+                        .last()
+                        .copied()
+                        .map(|mark| FileMark {
+                            path: current_path.clone(),
+                            revision: current_revision.clone(),
+                            mark,
+                        })
+                        .or_else(|| global_marks.earlier_files.last().cloned())
+                        .unwrap();
+                    let current_source = switched_source.as_deref().unwrap_or(source);
+                    let owned = if saved.path == current_path && saved.revision == current_revision
+                    {
+                        None
+                    } else {
+                        file_mark_source(&saved).ok()
+                    };
+                    if (saved.path != current_path || saved.revision != current_revision)
+                        && owned.is_none()
+                    {
+                        app.link_status = Some("Could not open latest mark".to_owned());
+                    } else {
+                        let preview = preview_mark(
+                            &saved,
+                            owned.as_deref().unwrap_or(current_source),
+                            app.width,
+                            app.height,
+                            count.min(app.height / 2),
+                        );
+                        let origin = std::mem::replace(&mut app, preview);
+                        let mut picker = MarkPicker::new(
+                            origin,
+                            stage_rx.take(),
+                            &global_marks,
+                            &current_path,
+                            current_revision.as_deref(),
+                            current_source,
+                        );
+                        picker.preview_source = owned;
+                        mark_picker = Some(picker);
+                    }
+                }
+                redraw = true;
+                continue;
             }
         }
         let scrolling = scrolling_input(&input);
@@ -5053,6 +5853,28 @@ pub(super) fn run(
         match input {
             Event::Key(key) => {
                 if key.kind != KeyEventKind::Release
+                    && key.modifiers.contains(KeyModifiers::ALT)
+                    && key.code == KeyCode::Enter
+                    && !app.tree_only
+                    && app.search.is_none()
+                {
+                    let target = app
+                        .links
+                        .iter()
+                        .find(|hit| hit.row == app.cursor)
+                        .map(|hit| hit.target.clone());
+                    app.link_status = Some(if let Some(target) = target {
+                        match app.follow_link(&target) {
+                            Ok(()) => format!("Opened {target}"),
+                            Err(error) => format!("Link failed: {error}"),
+                        }
+                    } else {
+                        "No link on selected line".to_owned()
+                    });
+                    redraw = true;
+                    continue;
+                }
+                if key.kind != KeyEventKind::Release
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('b')
                     && app.marks.is_empty()
@@ -5061,17 +5883,20 @@ pub(super) fn run(
                     && !global_marks.earlier_files.is_empty()
                 {
                     let saved = global_marks.take().unwrap();
-                    if saved.path == current_path {
+                    if saved.path == current_path && saved.revision == current_revision {
                         app.marks.push(saved.mark);
                         redraw = app.pop_mark();
                     } else {
-                        match fs::read_to_string(&saved.path) {
+                        match file_mark_source(&saved) {
                             Ok(contents) => {
                                 let mut previous =
                                     App::new(&contents, &saved.path, app.width, app.height);
                                 previous.marks.push(saved.mark);
                                 if previous.pop_mark() {
                                     current_path = saved.path;
+                                    current_revision = (!current_path.is_file())
+                                        .then_some(saved.revision)
+                                        .flatten();
                                     switched_source = Some(contents);
                                     app = previous;
                                     stage_rx = None;
@@ -5196,6 +6021,14 @@ pub(super) fn run(
                     && app.viewport_preview.is_none()
                 {
                     if let Some(link) = app.link_at(mouse) {
+                        if mouse.modifiers.contains(KeyModifiers::ALT) {
+                            app.link_status = Some(match app.follow_link(&link) {
+                                Ok(()) => format!("Opened {link}"),
+                                Err(error) => format!("Link failed: {error}"),
+                            });
+                            redraw = true;
+                            continue;
+                        }
                         let full_source = switched_source.as_deref().unwrap_or(source);
                         match internal_link(full_source, &current_path, &link) {
                             Ok(Some(InternalLink::Here(target))) => {
@@ -5240,10 +6073,12 @@ pub(super) fn run(
                                                 let point = app.current_mark();
                                                 global_marks.leave_file(
                                                     &current_path,
+                                                    current_revision.as_deref(),
                                                     &mut app.marks,
                                                     point,
                                                 );
                                                 current_path = file;
+                                                current_revision = None;
                                                 switched_source = Some(contents);
                                                 app = next;
                                                 stage_rx = None;
@@ -5268,7 +6103,60 @@ pub(super) fn run(
                                 redraw = true;
                                 continue;
                             }
-                            Ok(None) => {}
+                            Ok(None) => {
+                                if let Some(file) = file_link_target(&current_path, &link) {
+                                    if file
+                                        .path
+                                        .extension()
+                                        .is_some_and(|ext| ext.eq_ignore_ascii_case("org"))
+                                    {
+                                        match open_org_file_link(&file, app.width, app.height) {
+                                            Ok((mut next, contents, revision)) => {
+                                                let point = app.current_mark();
+                                                if file.path == current_path
+                                                    && revision == current_revision
+                                                {
+                                                    next.marks = std::mem::take(&mut app.marks);
+                                                    next.push_mark_if_point_changed(point);
+                                                } else {
+                                                    global_marks.leave_file(
+                                                        &current_path,
+                                                        current_revision.as_deref(),
+                                                        &mut app.marks,
+                                                        point,
+                                                    );
+                                                }
+                                                current_path = file.path;
+                                                current_revision = revision;
+                                                switched_source = Some(contents);
+                                                app = next;
+                                                stage_rx = None;
+                                                partial_zoom = false;
+                                                fold_return = None;
+                                            }
+                                            Err(error) => {
+                                                app.link_status =
+                                                    Some(format!("Link failed: {error}"))
+                                            }
+                                        }
+                                    } else {
+                                        app.link_status =
+                                            show_bat_link(&mut output, &mut presenter, &file)
+                                                .err()
+                                                .map(|error| format!("Link failed: {error}"));
+                                    }
+                                } else if link.starts_with("https://")
+                                    || link.starts_with("http://")
+                                {
+                                    pending_url = Some(link);
+                                    app.link_status = Some("Open link in browser? y/N".to_owned());
+                                } else {
+                                    app.link_status =
+                                        Some("Alt-click to open link externally".to_owned());
+                                }
+                                redraw = true;
+                                continue;
+                            }
                         }
                     }
                 }
@@ -7095,17 +7983,103 @@ mod tests {
     }
 
     #[test]
+    fn file_links_resolve_relative_paths_and_revision_fallbacks() {
+        let current = Path::new("/tmp/project/notes/card.org");
+        let plain = super::file_link_target(current, "file:../src/main.rs::42").unwrap();
+        assert_eq!(plain.path, Path::new("/tmp/project/src/main.rs"));
+        assert_eq!(plain.line, Some(42));
+        assert!(plain.revision.is_none());
+        let revision = super::file_link_target(current, "file-rev:abc1234:../src/main.rs").unwrap();
+        assert_eq!(revision.revision.as_deref(), Some("abc1234"));
+        assert!(super::file_link_target(current, "file-rev:--help:src/main.rs").is_none());
+    }
+
+    #[test]
+    fn org_file_search_options_reach_anchors_headings_and_text() {
+        let source = "* First\n:PROPERTIES:\n:CUSTOM_ID: custom\n:END:\nBody.\n<<anchor>>\n* Second\nUnique phrase.\n";
+        let path = Path::new("x.org");
+        for (search, line) in [
+            ("#custom", 1),
+            ("anchor", 6),
+            ("<<anchor>>", 6),
+            ("*Second", 7),
+            ("Unique phrase", 8),
+            ("8", 8),
+        ] {
+            let target = super::org_file_search_target(source, path, search).unwrap();
+            let mut app = App::new(source, path, 80, 24);
+            app.reveal_link_target(&target);
+            app.apply_initial_target(&target).unwrap();
+            assert_eq!(app.view.source_lines[app.cursor], Some(line), "{search}");
+        }
+        assert!(super::org_file_search_target(source, path, "missing anchor").is_err());
+    }
+
+    #[test]
+    fn missing_file_rev_org_link_opens_historical_content() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory =
+            std::env::temp_dir().join(format!("ov-file-rev-{}-{nonce}", std::process::id()));
+        std::fs::create_dir(&directory).unwrap();
+        let git = |args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&directory)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stdout).unwrap()
+        };
+        git(&["init", "-q"]);
+        let old = directory.join("old.org");
+        std::fs::write(&old, "* Historical\n<<target>>\n").unwrap();
+        git(&["add", "old.org"]);
+        git(&[
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "user.name=Ov Test",
+            "-c",
+            "user.email=ov@example.test",
+            "commit",
+            "-q",
+            "-m",
+            "fixture",
+        ]);
+        let sha = git(&["rev-parse", "--short", "HEAD"]);
+        std::fs::remove_file(&old).unwrap();
+        let link = super::file_link_target(
+            &directory.join("index.org"),
+            &format!("file-rev:{}:old.org::target", sha.trim()),
+        )
+        .unwrap();
+        let (app, source, revision) = super::open_org_file_link(&link, 80, 24).unwrap();
+        assert_eq!(revision.as_deref(), Some(sha.trim()));
+        assert!(source.contains("Historical"));
+        assert_eq!(app.view.source_lines[app.cursor], Some(2));
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn global_mark_ring_retains_order_and_file_identity() {
         let mut first = App::new("* First\nbody\n", Path::new("a.org"), 80, 24);
         let first_point = first.current_mark();
         first.marks.push(first_point.unwrap());
         let mut ring = super::GlobalMarkRing::default();
-        ring.leave_file(Path::new("a.org"), &mut first.marks, first_point);
+        ring.leave_file(Path::new("a.org"), None, &mut first.marks, first_point);
         assert!(first.marks.is_empty());
 
         let mut second = App::new("* Second\nbody\n", Path::new("b.org"), 80, 24);
         let second_point = second.current_mark();
-        ring.leave_file(Path::new("b.org"), &mut second.marks, second_point);
+        ring.leave_file(Path::new("b.org"), None, &mut second.marks, second_point);
         assert_eq!(ring.take().unwrap().path, Path::new("b.org"));
         let return_to_first = ring.take().unwrap();
         assert_eq!(return_to_first.path, Path::new("a.org"));
@@ -7113,5 +8087,47 @@ mod tests {
         assert!(first.pop_mark());
         assert_eq!(first.current_mark(), first_point);
         assert_eq!(ring.take().unwrap().path, Path::new("a.org"));
+    }
+
+    #[test]
+    fn mark_picker_promotes_selected_mark_without_reordering_others() {
+        let source = "* First\nBody\n* Second\nBody\n* Third\nBody\n";
+        let mut app = App::new(source, Path::new("a.org"), 80, 24);
+        let first = app.current_mark().unwrap();
+        app.next_heading();
+        let second = app.current_mark().unwrap();
+        app.next_heading();
+        let third = app.current_mark().unwrap();
+        app.marks = vec![first, second, third];
+        let mut picker = super::MarkPicker::new(
+            app,
+            None,
+            &super::GlobalMarkRing::default(),
+            Path::new("a.org"),
+            None,
+            source,
+        );
+        assert_eq!(picker.matches, vec![2, 1, 0]);
+        picker.query = "Second".to_owned();
+        picker.refresh();
+        assert_eq!(picker.matches, vec![1]);
+        super::promote_mark(&mut picker.candidates, picker.matches[0]);
+        assert_eq!(
+            picker
+                .candidates
+                .iter()
+                .map(|saved| saved.mark)
+                .collect::<Vec<_>>(),
+            vec![first, third, second]
+        );
+        super::promote_mark(&mut picker.candidates, 2);
+        assert_eq!(
+            picker
+                .candidates
+                .iter()
+                .map(|saved| saved.mark)
+                .collect::<Vec<_>>(),
+            vec![first, third, second]
+        );
     }
 }
