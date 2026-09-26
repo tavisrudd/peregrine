@@ -15,6 +15,7 @@ use crossterm::{
     terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use orgize::SyntaxKind;
+use regex::{Regex, RegexBuilder};
 use std::{
     collections::HashSet,
     io::{self, IsTerminal, Write},
@@ -70,6 +71,69 @@ struct OutlineItem {
     path: String,
     segments: Vec<(usize, String)>,
     keyword: Option<String>,
+}
+
+// Orderless components are independent: each may match literally, as a
+// regular expression, or as word prefixes. Keep this confined to the outline
+// picker; incremental text search retains its ordered substring behavior.
+struct HeadingMatcher {
+    components: Vec<Vec<Regex>>,
+}
+
+impl HeadingMatcher {
+    fn new(query: &str) -> Self {
+        let components = query
+            .split_whitespace()
+            .map(|component| {
+                let mut styles = Vec::new();
+                for pattern in [regex::escape(component), component.to_owned()] {
+                    if let Ok(regex) = RegexBuilder::new(&pattern).case_insensitive(true).build() {
+                        styles.push(regex);
+                    }
+                }
+                // Match Orderless' word-ending split: punctuation stays with
+                // the following piece, and every piece begins at a boundary.
+                let mut prefixes = Vec::new();
+                let mut start = 0;
+                let chars: Vec<_> = component.char_indices().collect();
+                for pair in chars.windows(2) {
+                    if pair[0].1.is_alphanumeric() && !pair[1].1.is_alphanumeric() {
+                        prefixes.push(&component[start..pair[1].0]);
+                        start = pair[1].0;
+                    }
+                }
+                prefixes.push(&component[start..]);
+                if prefixes.len() > 1 {
+                    let pattern = prefixes
+                        .into_iter()
+                        .map(|part| format!(r"\b{}", regex::escape(part)))
+                        .collect::<Vec<_>>()
+                        .join(".*");
+                    if let Ok(regex) = RegexBuilder::new(&pattern).case_insensitive(true).build() {
+                        styles.push(regex);
+                    }
+                }
+                styles
+            })
+            .collect();
+        Self { components }
+    }
+
+    fn ranges(&self, text: &str) -> Option<Vec<(usize, usize)>> {
+        let mut ranges = Vec::new();
+        for styles in &self.components {
+            let style = styles.iter().find(|style| style.is_match(text))?;
+            for found in style.find_iter(text) {
+                if found.start() < found.end() {
+                    ranges.push((
+                        text[..found.start()].chars().count(),
+                        text[..found.end()].chars().count(),
+                    ));
+                }
+            }
+        }
+        Some(ranges)
+    }
 }
 
 struct LinkHit {
@@ -399,12 +463,14 @@ impl App {
         match mode {
             SearchMode::Lines if query.is_empty() => Vec::new(),
             SearchMode::Lines => self.matches(query),
-            SearchMode::Headings => self
-                .outline
-                .iter()
-                .enumerate()
-                .filter_map(|(index, item)| match_ranges(&item.path, query).map(|_| index))
-                .collect(),
+            SearchMode::Headings => {
+                let matcher = HeadingMatcher::new(query);
+                self.outline
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, item)| matcher.ranges(&item.path).map(|_| index))
+                    .collect()
+            }
         }
     }
 
@@ -1043,6 +1109,8 @@ impl App {
                 .selected
                 .saturating_sub(rows / 2)
                 .min(search.matches.len().saturating_sub(rows));
+            let heading_matcher =
+                (search.mode == SearchMode::Headings).then(|| HeadingMatcher::new(&search.query));
             for (screen_row, index) in (first..search.matches.len()).take(rows).enumerate() {
                 let candidate = search.matches[index];
                 let current = index == search.selected;
@@ -1062,7 +1130,12 @@ impl App {
                 } else {
                     self.lines[candidate].clone()
                 };
-                let colored = highlight_matches(&content, &search.query, current);
+                let colored = if let Some(matcher) = &heading_matcher {
+                    let ranges = matcher.ranges(&strip_ansi(&content)).unwrap_or_default();
+                    highlight_ranges(&content, ranges, current)
+                } else {
+                    highlight_matches(&content, &search.query, current)
+                };
                 let colored = clip_ansi(&colored, cols.saturating_sub(1) as usize);
                 let colored = if current {
                     paint_hl_line(&colored, cols.saturating_sub(1) as usize)
@@ -1439,6 +1512,13 @@ fn highlight_matches(text: &str, query: &str, selected: bool) -> String {
             }
         }
     }
+    highlight_ranges(text, ranges, selected)
+}
+
+fn highlight_ranges(text: &str, mut ranges: Vec<(usize, usize)>, selected: bool) -> String {
+    if ranges.is_empty() {
+        return text.to_owned();
+    }
     ranges.sort_unstable();
     let mut merged: Vec<(usize, usize)> = Vec::new();
     for (start, end) in ranges {
@@ -1553,7 +1633,7 @@ pub(super) fn run(source: &str, path: &Path) -> io::Result<()> {
 mod tests {
     use super::{
         clip_outline_path, colored_outline_path, elisp_string, highlight_matches, match_ranges,
-        modeline, paint_hl_line, strip_ansi, App, SearchMode,
+        modeline, paint_hl_line, strip_ansi, App, HeadingMatcher, SearchMode,
     };
     use crossterm::event::{
         KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -1568,6 +1648,37 @@ mod tests {
             80,
             24,
         )
+    }
+
+    #[test]
+    fn heading_search_matches_orderless_terms_including_todo_state() {
+        let app = App::new(
+            "* TODO xx yy\n* DONE yy xx\n* TODO xx only\n",
+            Path::new("x.org"),
+            80,
+            24,
+        );
+        assert_eq!(
+            app.search_candidates(SearchMode::Headings, "TODO xx yy"),
+            vec![0]
+        );
+        assert_eq!(
+            app.search_candidates(SearchMode::Headings, "yy TODO xx"),
+            vec![0]
+        );
+        assert_eq!(
+            app.search_candidates(SearchMode::Headings, "xx yy"),
+            vec![0, 1]
+        );
+        assert!(app
+            .search_candidates(SearchMode::Lines, "yy TODO xx")
+            .is_empty());
+        let matcher = HeadingMatcher::new("TODO x. yy");
+        let ranges = matcher.ranges("xx yy TODO").unwrap();
+        assert_eq!(ranges.len(), 3);
+        assert!(HeadingMatcher::new("zz xx").ranges("xx yy TODO").is_none());
+        assert!(HeadingMatcher::new("fo-ba").ranges("foo-bar").is_some());
+        assert!(HeadingMatcher::new("fo-ba").ranges("foo qux bar").is_none());
     }
 
     #[test]
