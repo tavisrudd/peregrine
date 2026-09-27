@@ -58,7 +58,7 @@ pub(super) struct XrefPicker {
     dirty: bool,
     results: Vec<Candidate>,
     selected: usize,
-    status: String,
+    error: Option<String>,
     receiver: Option<Receiver<Result<Vec<Candidate>, String>>>,
     cancelled: Arc<AtomicBool>,
 }
@@ -254,7 +254,7 @@ impl XrefPicker {
             dirty: false,
             results: Vec::new(),
             selected: 0,
-            status: String::new(),
+            error: None,
             receiver: None,
             cancelled: Arc::new(AtomicBool::new(false)),
         };
@@ -270,7 +270,7 @@ impl XrefPicker {
         self.selected = 0;
         self.dirty = false;
         if self.query.is_empty() {
-            self.status = "Type a symbol, then press RET to search".to_owned();
+            self.error = None;
             return;
         }
         if !self
@@ -278,10 +278,10 @@ impl XrefPicker {
             .chars()
             .all(|ch| identifier_char(ch) || ch == '-')
         {
-            self.status = "Enter one identifier to search".to_owned();
+            self.error = Some("Enter one identifier to search".to_owned());
             return;
         }
-        self.status = format!("Searching for {}…", self.query);
+        self.error = None;
         let (tx, rx) = mpsc::channel();
         let root = self.root.clone();
         let origin = self.origin.clone();
@@ -300,7 +300,7 @@ impl XrefPicker {
         self.receiver = None;
         self.results.clear();
         self.selected = 0;
-        self.status = "Press RET to search".to_owned();
+        self.error = None;
         self.dirty = true;
     }
 
@@ -316,16 +316,18 @@ impl XrefPicker {
         self.receiver = None;
         match result {
             Ok(candidates) => {
-                self.status = if candidates.is_empty() {
-                    format!("No definition found for {}", self.query)
-                } else {
-                    format!("{} definition candidate(s); RET opens", candidates.len())
-                };
+                self.error = candidates
+                    .is_empty()
+                    .then(|| format!("No definition found for {}", self.query));
                 self.results = candidates;
             }
-            Err(error) => self.status = error,
+            Err(error) => self.error = Some(error),
         }
         true
+    }
+
+    pub(super) fn error_message(&self) -> Option<&str> {
+        self.error.as_deref()
     }
 
     pub(super) fn waiting(&self) -> bool {
@@ -465,8 +467,6 @@ impl XrefPicker {
                     candidate.line,
                     candidate.snippet
                 )
-            } else if row == 0 {
-                format!("\x1b[38;2;140;140;140m{}\x1b[0m", self.status)
             } else {
                 String::new()
             };

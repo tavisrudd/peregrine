@@ -2255,12 +2255,12 @@ impl App {
     }
 
     fn viewport_height(&self) -> usize {
-        let panel_active =
-            self.search.is_some() || self.tree_search.is_some() || self.picker_rows.is_some();
+        let external_menu = self.picker_rows.is_some();
+        let panel_active = self.search.is_some() || self.tree_search.is_some() || external_menu;
         self.height
             .saturating_sub(
                 2 + self.header_rows()
-                    + self.search_rows()
+                    + if external_menu { 0 } else { self.search_rows() }
                     + self.picker_rows.unwrap_or(0)
                     + usize::from(panel_active),
             )
@@ -3702,7 +3702,12 @@ impl App {
         )?;
         let body_start = self.header_rows();
         let viewport = self.viewport_height();
-        let query = self.active_query().to_owned();
+        let external_menu = self.picker_rows.is_some();
+        let query = if external_menu {
+            String::new()
+        } else {
+            self.active_query().to_owned()
+        };
         let matches: HashSet<usize> = if query.is_empty() {
             HashSet::new()
         } else if let Some(search) = &self.search {
@@ -3728,20 +3733,21 @@ impl App {
                 let Some(content) = tree.lines.get(row) else {
                     break;
                 };
-                let content = if let Some(search) = &self.tree_search {
-                    if search.query.is_empty() {
-                        content.clone()
+                let content =
+                    if let Some(search) = self.tree_search.as_ref().filter(|_| !external_menu) {
+                        if search.query.is_empty() {
+                            content.clone()
+                        } else {
+                            let matcher = HeadingMatcher::new(&search.query);
+                            let ranges = matcher.ranges(&strip_ansi(content)).unwrap_or_default();
+                            highlight_ranges(content, ranges, row == tree.cursor)
+                        }
                     } else {
-                        let matcher = HeadingMatcher::new(&search.query);
-                        let ranges = matcher.ranges(&strip_ansi(content)).unwrap_or_default();
-                        highlight_ranges(content, ranges, row == tree.cursor)
-                    }
-                } else {
-                    content.clone()
-                };
+                        content.clone()
+                    };
                 let line = clip_ansi(&content, cols.saturating_sub(1) as usize);
                 let line = if row == tree.cursor {
-                    if self.tree_search.is_some() {
+                    if self.tree_search.is_some() && !external_menu {
                         paint_search_selected(&line, cols.saturating_sub(1) as usize)
                     } else {
                         paint_hl_line(&line, cols.saturating_sub(1) as usize)
@@ -3807,7 +3813,7 @@ impl App {
                         preview.top + screen_row as isize == preview.cursor as isize
                     });
                 let line = if selected {
-                    if self.search.is_some() {
+                    if self.search.is_some() && !external_menu {
                         paint_search_selected(&line, cols.saturating_sub(1) as usize)
                     } else {
                         paint_hl_line(&line, cols.saturating_sub(1) as usize)
@@ -3823,7 +3829,7 @@ impl App {
             }
         }
         let search_panel = PanelRows::after_viewport(body_start, viewport, self.height);
-        if let Some(search) = &self.tree_search {
+        if let Some(search) = self.tree_search.as_ref().filter(|_| !external_menu) {
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}Tree search {}:\x1b[0m {}",
                 if search.direction >= 0 { "→" } else { "←" },
@@ -3835,7 +3841,7 @@ impl App {
                 Print(paint_search_prompt(&prompt, cols as usize))
             )?;
         }
-        if let Some(search) = &self.search {
+        if let Some(search) = self.search.as_ref().filter(|_| !external_menu) {
             let name = if search.mode == SearchMode::Headings {
                 format!(
                     "{}/{}  Go to heading",
@@ -5334,6 +5340,38 @@ struct ScreenPresenter {
     echo_width: usize,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum DisplayMode {
+    Document,
+    FileInfo,
+    FilePicker,
+    MarkPicker,
+    CommandPalette,
+    XrefPicker,
+}
+
+fn display_mode(
+    file_info: bool,
+    file_picker: bool,
+    mark_picker: bool,
+    command_palette: bool,
+    xref_picker: bool,
+) -> DisplayMode {
+    if file_info {
+        DisplayMode::FileInfo
+    } else if file_picker {
+        DisplayMode::FilePicker
+    } else if mark_picker {
+        DisplayMode::MarkPicker
+    } else if command_palette {
+        DisplayMode::CommandPalette
+    } else if xref_picker {
+        DisplayMode::XrefPicker
+    } else {
+        DisplayMode::Document
+    }
+}
+
 #[derive(Clone, Copy)]
 struct FoldReturn {
     heading_line: usize,
@@ -6649,10 +6687,21 @@ fn run_core(
         }
         let mut early_event = None;
         if redraw {
-            let panel_active = file_picker.is_some()
-                || mark_picker.is_some()
-                || command_palette.is_some()
-                || xref_picker.is_some()
+            let mode = display_mode(
+                file_info.is_some(),
+                file_picker.is_some(),
+                mark_picker.is_some(),
+                command_palette.is_some(),
+                xref_picker.is_some(),
+            );
+            let menu_active = matches!(
+                mode,
+                DisplayMode::FilePicker
+                    | DisplayMode::MarkPicker
+                    | DisplayMode::CommandPalette
+                    | DisplayMode::XrefPicker
+            );
+            let panel_active = menu_active
                 || source_view
                     .as_ref()
                     .map_or(app.search.is_some() || app.tree_search.is_some(), |view| {
@@ -6660,6 +6709,9 @@ fn run_core(
                     });
             if panel_active {
                 position_notice = None;
+            }
+            if menu_active {
+                mtime_notice = None;
             }
             let position: &dyn PositionData = source_view
                 .as_ref()
@@ -6694,47 +6746,61 @@ fn run_core(
             if early_event.is_none() {
                 // Build a complete frame before touching the terminal, then
                 // paint only changed body rows. Fixed rows remain intact.
-                let which_key = keymap.which_key();
+                let which_key = (!menu_active).then(|| keymap.which_key()).flatten();
                 let (screen_width, screen_height) =
                     file_info_size.unwrap_or((app.width, app.height));
                 frame.clear();
-                if file_info.is_none() {
+                if mode != DisplayMode::FileInfo {
                     if let Some(view) = &mut source_view {
                         view.draw(&mut frame)?;
                     } else {
                         app.draw(&mut frame)?;
                     }
-                    if let Some(picker) = &mut mark_picker {
-                        picker.draw(&mut frame, &app, source_view.as_ref())?;
-                    }
-                    if let Some(picker) = &file_picker {
-                        picker.draw(&mut frame, &app, source_view.as_ref())?;
-                    }
-                    if let Some(palette) = &command_palette {
-                        palette.draw(&mut frame, &app, source_view.as_ref())?;
-                    }
-                    if let Some(picker) = &xref_picker {
-                        picker.draw(&mut frame, app.width, app.height)?;
+                    match mode {
+                        DisplayMode::FilePicker => file_picker.as_ref().unwrap().draw(
+                            &mut frame,
+                            &app,
+                            source_view.as_ref(),
+                        )?,
+                        DisplayMode::MarkPicker => mark_picker.as_mut().unwrap().draw(
+                            &mut frame,
+                            &app,
+                            source_view.as_ref(),
+                        )?,
+                        DisplayMode::CommandPalette => command_palette.as_ref().unwrap().draw(
+                            &mut frame,
+                            &app,
+                            source_view.as_ref(),
+                        )?,
+                        DisplayMode::XrefPicker => xref_picker
+                            .as_ref()
+                            .unwrap()
+                            .draw(&mut frame, app.width, app.height)?,
+                        DisplayMode::Document | DisplayMode::FileInfo => {}
                     }
                 }
                 let position_visible = position_notice
                     .as_ref()
                     .is_some_and(|notice| notice.render_into(Instant::now(), &mut position_echo));
-                let mtime_visible = mtime_notice
-                    .as_ref()
-                    .is_some_and(|notice| notice.render_into(Instant::now(), &mut mtime_echo));
-                let left_echo = echo_notice
-                    .as_ref()
-                    .map(|(message, _)| message.as_str())
-                    .or_else(|| {
-                        file_picker
-                            .as_ref()
-                            .and_then(|picker| picker.status.as_deref())
-                    })
-                    .or_else(|| source_view.as_ref().and_then(SourceView::echo_message))
-                    .or(app.echo_message.as_deref())
-                    .or(echo_title.as_deref())
-                    .or(position_visible.then_some(position_echo.as_str()));
+                let mtime_visible = mtime_notice.as_ref().is_some_and(|notice| {
+                    !menu_active && notice.render_into(Instant::now(), &mut mtime_echo)
+                });
+                let left_echo = match mode {
+                    DisplayMode::FilePicker => file_picker
+                        .as_ref()
+                        .and_then(|picker| picker.status.as_deref()),
+                    DisplayMode::XrefPicker => {
+                        xref_picker.as_ref().and_then(XrefPicker::error_message)
+                    }
+                    DisplayMode::MarkPicker | DisplayMode::CommandPalette => None,
+                    DisplayMode::Document | DisplayMode::FileInfo => echo_notice
+                        .as_ref()
+                        .map(|(message, _)| message.as_str())
+                        .or_else(|| source_view.as_ref().and_then(SourceView::echo_message))
+                        .or(app.echo_message.as_deref())
+                        .or(echo_title.as_deref())
+                        .or(position_visible.then_some(position_echo.as_str())),
+                };
                 let echo_visible = echo_with_right_into(
                     &mut echo_line,
                     left_echo,
@@ -9328,6 +9394,18 @@ mod tests {
         let mut untitled = App::new("* Root\n", Path::new("x.org"), 80, 24);
         untitled.enter_tree();
         assert_eq!(untitled.header_rows(), 1);
+    }
+
+    #[test]
+    fn external_menu_owns_footer_space_over_document_search() {
+        let mut app = App::new("* Root\n** Child\n", Path::new("x.org"), 80, 24);
+        app.start_outline_search();
+        app.picker_rows = Some(5);
+        assert_eq!(app.viewport_height(), 24 - app.header_rows() - 2 - 5 - 1);
+        assert_eq!(
+            super::display_mode(false, true, false, false, false),
+            super::DisplayMode::FilePicker
+        );
     }
 
     #[test]

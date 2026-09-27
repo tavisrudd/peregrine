@@ -149,6 +149,15 @@ and width and return rows with source positions. Search should find source
 matches, then render only visible snippets. =ScreenPresenter= remains the sole
 terminal writer.
 
+The active display mode owns the minibuffer prompt, candidate rows, and echo
+policy for a frame. Actions update state and invalidate that frame; they do not
+write text at terminal coordinates or insert transient status rows into a
+completion list. Frame assembly selects exactly one overlay and suppresses
+underlying search panels while it is active. Completion menus suppress fading
+title, position, and mtime notices; a real error may remain in the echo row
+until the next action. The final echo row is reserved independently of panel
+height.
+
 Use enums for built-in formats and modes when they keep dispatch explicit.
 A trait is useful at the format boundary; a trait for every helper would
 increase indirection. Keep hot outline, line, and render records contiguous,

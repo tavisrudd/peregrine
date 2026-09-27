@@ -582,8 +582,8 @@ impl SourceView {
     }
 
     fn viewport(&self) -> usize {
-        let panel_active =
-            self.picker_rows() > 0 || self.external_picker_rows.is_some() || self.search.is_some();
+        let external_menu = self.external_picker_rows.is_some();
+        let panel_active = self.picker_rows() > 0 || external_menu || self.search.is_some();
         self.height.saturating_sub(
             3 + self.picker_rows()
                 + self.external_picker_rows.unwrap_or(0)
@@ -1047,6 +1047,9 @@ impl SourceView {
     }
 
     fn picker_rows(&self) -> usize {
+        if self.external_picker_rows.is_some() {
+            return 0;
+        }
         if self.picker.is_some() || self.mark_picker.is_some() {
             self.height.saturating_sub(3) / 2
         } else if let Some(search) = &self.search {
@@ -1999,7 +2002,7 @@ impl SourceView {
         queue!(output, MoveTo(0, 0), Print(header))?;
         if self.tree_only {
             let rows = self.tree_rows();
-            if self.outline.is_empty() && rows > 0 {
+            if self.outline.is_empty() && rows > 0 && self.external_picker_rows.is_none() {
                 let status = if self.outline_ready {
                     "No symbols found"
                 } else {
@@ -2022,7 +2025,11 @@ impl SourceView {
                     },
                     symbol.label
                 );
-                let text = if let Some(search) = &self.tree_search {
+                let text = if let Some(search) = self
+                    .tree_search
+                    .as_ref()
+                    .filter(|_| self.external_picker_rows.is_none())
+                {
                     if search.query.is_empty() {
                         text
                     } else {
@@ -2039,7 +2046,7 @@ impl SourceView {
                 };
                 let text = clip_ansi(&text, self.width.saturating_sub(1));
                 let text = if self.tree_top + row == self.tree_selected {
-                    if self.tree_search.is_some() {
+                    if self.tree_search.is_some() && self.external_picker_rows.is_none() {
                         paint_search_selected(&text, self.width.saturating_sub(1))
                     } else {
                         paint_hl_line(&text, self.width.saturating_sub(1))
@@ -2049,7 +2056,11 @@ impl SourceView {
                 };
                 queue!(output, MoveTo(0, (row + 1) as u16), Print(text))?;
             }
-            if let Some(search) = &self.tree_search {
+            if let Some(search) = self
+                .tree_search
+                .as_ref()
+                .filter(|_| self.external_picker_rows.is_none())
+            {
                 let panel = PanelRows::after_viewport(1, rows, self.height);
                 let prompt = format!(
                     "{SEARCH_PROMPT_STYLE}{}/{} Tree search {}: \x1b[0m{}",
@@ -2103,7 +2114,7 @@ impl SourceView {
                 } else {
                     String::new()
                 }
-            } else if row == 0 {
+            } else if row == 0 && self.external_picker_rows.is_none() {
                 "\x1b[38;2;137;140;145mHighlighting…\x1b[0m".to_owned()
             } else {
                 String::new()
@@ -2116,7 +2127,11 @@ impl SourceView {
             } else {
                 painted
             };
-            let painted = if let Some(search) = &self.search {
+            let painted = if let Some(search) = self
+                .search
+                .as_ref()
+                .filter(|_| self.external_picker_rows.is_none())
+            {
                 if !search.query.is_empty() && search.matches.binary_search(&(index + 1)).is_ok() {
                     highlight_matches(&painted, &search.query, index + 1 == self.point)
                 } else {
@@ -2126,7 +2141,7 @@ impl SourceView {
                 painted
             };
             let painted = if index + 1 == self.point {
-                if self.search.is_some() {
+                if self.search.is_some() && self.external_picker_rows.is_none() {
                     paint_search_selected(&painted, self.width.saturating_sub(1))
                 } else {
                     paint_hl_line(&painted, self.width.saturating_sub(1))
@@ -2137,7 +2152,11 @@ impl SourceView {
             queue!(output, MoveTo(0, (row + 1) as u16), Print(painted))?;
         }
         let panel = PanelRows::after_viewport(1, self.viewport(), self.height);
-        if let Some(picker) = &self.picker {
+        if let Some(picker) = self
+            .picker
+            .as_ref()
+            .filter(|_| self.external_picker_rows.is_none())
+        {
             let first_row = panel.results;
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{}/{}  Imenu: \x1b[0m{}",
@@ -2154,24 +2173,9 @@ impl SourceView {
                 Print(paint_search_prompt(&prompt, self.width))
             )?;
             let list_rows = self.picker_rows();
-            if picker.matches.is_empty() && list_rows > 0 {
-                let status = if self.outline_ready {
-                    "No matching symbols"
-                } else {
-                    "Parsing outline…"
-                };
-                queue!(
-                    output,
-                    MoveTo(0, first_row as u16),
-                    Print(format!("\x1b[38;2;125;128;136m{status}\x1b[0m"))
-                )?;
-            }
             let start = first_visible_match(picker.matches.len(), picker.selected, list_rows);
             let matcher = HeadingMatcher::new(&picker.query);
             for row in 0..list_rows {
-                if picker.matches.is_empty() && row == 0 {
-                    continue;
-                }
                 let text = picker
                     .matches
                     .get(start + row)
@@ -2196,7 +2200,11 @@ impl SourceView {
                 queue!(output, MoveTo(0, (first_row + row) as u16), Print(text))?;
             }
         }
-        if let Some(picker) = &self.mark_picker {
+        if let Some(picker) = self
+            .mark_picker
+            .as_ref()
+            .filter(|_| self.external_picker_rows.is_none())
+        {
             let first_row = panel.results;
             let count = picker.matches.len();
             let prompt = format!(
@@ -2248,7 +2256,11 @@ impl SourceView {
                 queue!(output, MoveTo(0, (first_row + row) as u16), Print(colored))?;
             }
         }
-        if let Some(search) = &self.search {
+        if let Some(search) = self
+            .search
+            .as_ref()
+            .filter(|_| self.external_picker_rows.is_none())
+        {
             let first_row = panel.results;
             let count = search.matches.len();
             let prompt = format!(

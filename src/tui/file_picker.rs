@@ -182,20 +182,15 @@ impl FilePicker {
     }
 
     pub(super) fn panel_rows(&self, height: usize) -> usize {
-        completion_rows(
-            height,
-            self.rows(height) + usize::from(self.status.is_some()),
-            11,
-        )
+        completion_rows(height, self.rows(height), 10)
     }
 
     pub(super) fn visible_candidate_rows(&self, height: usize) -> usize {
         self.panel_rows(height)
-            .saturating_sub(usize::from(self.status.is_some()))
     }
 
     pub(super) fn candidate_row_start(&self, results_row: usize) -> usize {
-        results_row + usize::from(self.status.is_some())
+        results_row
     }
 
     pub(super) fn match_count(&self) -> usize {
@@ -279,10 +274,7 @@ impl FilePicker {
             load_preview(permit, worker_path, message_text, width, height)
         }));
         self.requested_path = Some(path);
-        self.status = self
-            .requested_path
-            .as_ref()
-            .map(|path| format!("Previewing {}…", display_home_path(path)));
+        self.status = None;
         self.adjust_viewport(app, source_view);
         Ok(())
     }
@@ -400,16 +392,6 @@ impl FilePicker {
             MoveTo(0, panel.prompt as u16),
             Print(paint_search_prompt(&prompt, width))
         )?;
-        if let Some(status) = &self.status {
-            if self.panel_rows(height) > 0 {
-                let text = format!("\x1b[38;2;180;115;115m! {status}\x1b[0m");
-                queue!(
-                    output,
-                    MoveTo(0, panel.results as u16),
-                    Print(paint_search_row(&text, width.saturating_sub(1), false))
-                )?;
-            }
-        }
         let candidates_start = self.candidate_row_start(panel.results);
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = HeadingMatcher::new(&self.query);
@@ -714,7 +696,7 @@ mod tests {
     }
 
     #[test]
-    fn preview_error_has_its_own_row_below_the_input() {
+    fn preview_error_stays_out_of_completion_rows() {
         let path = std::path::Path::new("/tmp/ov-preview-error-test.org");
         let mut picker = FilePicker::marked_buffers(path, &[]);
         picker.query = "search".to_owned();
@@ -729,10 +711,14 @@ mod tests {
         let mut rows = Vec::new();
         split_frame_rows(&frame, &mut rows, 20);
         let prompt = strip_ansi(&String::from_utf8_lossy(&rows[panel.prompt]));
-        let notice = strip_ansi(&String::from_utf8_lossy(&rows[panel.results]));
+        let candidates = strip_ansi(&String::from_utf8_lossy(&rows[panel.results]));
         assert!(prompt.contains("search"));
         assert!(!prompt.contains("Preview failed"));
-        assert!(notice.contains("Preview failed: invalid UTF-8"));
-        assert_eq!(picker.candidate_row_start(panel.results), panel.results + 1);
+        assert!(!candidates.contains("Preview failed"));
+        assert_eq!(
+            picker.status.as_deref(),
+            Some("Preview failed: invalid UTF-8")
+        );
+        assert_eq!(picker.candidate_row_start(panel.results), panel.results);
     }
 }
