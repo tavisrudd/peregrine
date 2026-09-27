@@ -70,6 +70,7 @@ enum SearchMode {
 }
 
 const SEARCH_PROMPT_STYLE: &str = "\x1b[38;2;169;155;135m";
+const MODELINE_BACKGROUND: &str = "\x1b[48;2;24;26;30m";
 
 pub(super) enum InitialTarget {
     Jump(JumpTarget),
@@ -3788,7 +3789,6 @@ fn compact_current_year_prefix(basename: &str) -> Option<String> {
 }
 
 fn modeline(status: &str, path: &str, modified: Option<&str>, columns: usize) -> String {
-    const BACKGROUND: &str = "\x1b[48;2;24;26;30m";
     const NORMAL: &str = "\x1b[38;2;137;140;145m";
     const BLUE: &str = "\x1b[38;2;109;145;169m";
     let (lead, rest) = status.split_once(' ').unwrap_or((status, ""));
@@ -3821,7 +3821,7 @@ fn modeline(status: &str, path: &str, modified: Option<&str>, columns: usize) ->
         break (clipped_left, file_gap, file_label, padding);
     };
     format!(
-        "{BACKGROUND}{left}{BACKGROUND}{}\x1b[38;2;153;155;159m{path}\x1b[0m{BACKGROUND}{}\x1b[38;2;112;115;120m{date}\x1b[0m",
+        "{MODELINE_BACKGROUND}{left}{MODELINE_BACKGROUND}{}\x1b[38;2;153;155;159m{path}\x1b[0m{MODELINE_BACKGROUND}{}\x1b[38;2;112;115;120m{date}\x1b[0m",
         " ".repeat(file_gap),
         " ".repeat(padding)
     )
@@ -4073,7 +4073,7 @@ fn paint_hl_line(text: &str, width: usize) -> String {
 }
 
 fn paint_search_prompt(text: &str, width: usize) -> String {
-    paint_background_line(text, width, "\x1b[48;2;35;39;48m")
+    paint_background_line(text, width, MODELINE_BACKGROUND)
 }
 
 fn paint_search_result(text: &str, width: usize) -> String {
