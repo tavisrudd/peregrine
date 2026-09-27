@@ -30,6 +30,99 @@ use std::{
 
 const CHUNK: usize = 128;
 
+#[derive(Clone, Copy, Debug)]
+struct LineSpan {
+    start: usize,
+    end: usize,
+    first: usize,
+}
+
+#[derive(Default)]
+struct VisibleLines {
+    spans: Vec<LineSpan>,
+    len: usize,
+}
+
+impl VisibleLines {
+    fn rebuild(
+        total: usize,
+        outline: &[Symbol],
+        folded: &HashSet<usize>,
+        zoom: Option<usize>,
+    ) -> Self {
+        let (start, end) = zoom
+            .and_then(|index| outline.get(index))
+            .map_or((1, total), |symbol| {
+                (symbol.line, symbol.end_line.min(total))
+            });
+        if start > end {
+            return Self::default();
+        }
+        let mut hidden: Vec<_> = folded
+            .iter()
+            .filter_map(|index| outline.get(*index))
+            .filter(|symbol| symbol.line < symbol.end_line)
+            .map(|symbol| (symbol.line + 1, symbol.end_line.min(total)))
+            .filter(|(from, to)| *from <= *to && *to >= start && *from <= end)
+            .collect();
+        hidden.sort_unstable();
+        let mut result = Self::default();
+        let mut cursor = start;
+        for (from, to) in hidden {
+            if from > cursor {
+                result.add(cursor, (from - 1).min(end));
+            }
+            cursor = cursor.max(to.saturating_add(1));
+            if cursor > end {
+                break;
+            }
+        }
+        if cursor <= end {
+            result.add(cursor, end);
+        }
+        result
+    }
+
+    fn add(&mut self, start: usize, end: usize) {
+        if start <= end {
+            self.spans.push(LineSpan {
+                start,
+                end,
+                first: self.len,
+            });
+            self.len += end - start + 1;
+        }
+    }
+
+    fn line_at(&self, row: usize) -> Option<usize> {
+        let index = self
+            .spans
+            .partition_point(|span| span.first <= row)
+            .checked_sub(1)?;
+        let span = self.spans[index];
+        (row < span.first + span.end - span.start + 1).then_some(span.start + row - span.first)
+    }
+
+    fn row_of(&self, line: usize) -> Option<usize> {
+        let index = self
+            .spans
+            .partition_point(|span| span.start <= line)
+            .checked_sub(1)?;
+        let span = self.spans[index];
+        (line <= span.end).then_some(span.first + line - span.start)
+    }
+
+    fn nearest(&self, line: usize) -> Option<usize> {
+        let index = self.spans.partition_point(|span| span.start <= line);
+        if index == 0 {
+            self.spans.first().map(|span| span.start)
+        } else {
+            let span = self.spans[index - 1];
+            Some(line.min(span.end))
+        }
+    }
+}
+
 struct SymbolPicker {
     query: String,
     input_cursor: usize,
@@ -231,6 +324,10 @@ pub(super) struct SourceView {
     outline: Vec<Symbol>,
     outline_result: mpsc::Receiver<Vec<Symbol>>,
     outline_ready: bool,
+    folded: HashSet<usize>,
+    fold_markers: HashSet<usize>,
+    zoom: Option<usize>,
+    visible: VisibleLines,
     picker: Option<SymbolPicker>,
     tree_only: bool,
     tree_selected: usize,
@@ -382,6 +479,10 @@ impl SourceView {
             outline: Vec::new(),
             outline_result: outline_rx,
             outline_ready: false,
+            folded: HashSet::new(),
+            fold_markers: HashSet::new(),
+            zoom: None,
+            visible: VisibleLines::rebuild(total, &[], &HashSet::new(), None),
             picker: None,
             tree_only: false,
             tree_selected: 0,
@@ -406,6 +507,88 @@ impl SourceView {
                     self.picker.is_some() || self.mark_picker.is_some() || self.search.is_some(),
                 ),
         )
+    }
+
+    fn visible_row(&self) -> usize {
+        self.visible.row_of(self.point).unwrap_or(0)
+    }
+
+    fn rebuild_visibility(&mut self, screen_offset: usize) {
+        self.fold_markers = self
+            .folded
+            .iter()
+            .filter_map(|index| self.outline.get(*index).map(|symbol| symbol.line))
+            .collect();
+        self.visible = VisibleLines::rebuild(self.total, &self.outline, &self.folded, self.zoom);
+        self.point = self.visible.nearest(self.point).unwrap_or(1);
+        self.top = self
+            .visible_row()
+            .saturating_sub(screen_offset)
+            .min(self.visible.len.saturating_sub(self.viewport()));
+        self.request_visible();
+    }
+
+    fn reveal_line(&mut self, line: usize) {
+        if self.visible.row_of(line).is_some() {
+            return;
+        }
+        if let Some(index) = self.zoom {
+            let symbol = &self.outline[index];
+            if line < symbol.line || line > symbol.end_line {
+                self.zoom = None;
+            }
+        }
+        self.folded.retain(|index| {
+            self.outline
+                .get(*index)
+                .is_none_or(|symbol| line <= symbol.line || line > symbol.end_line)
+        });
+        self.rebuild_visibility(0);
+    }
+
+    fn set_fold(&mut self, index: usize, fold: Option<bool>) {
+        let Some(symbol) = self.outline.get(index) else {
+            return;
+        };
+        if symbol.end_line <= symbol.line {
+            return;
+        }
+        let heading = symbol.line;
+        let should_fold = fold.unwrap_or(!self.folded.contains(&index));
+        if should_fold == self.folded.contains(&index) {
+            return;
+        }
+        let screen_offset = self.visible_row().saturating_sub(self.top);
+        if should_fold {
+            self.folded.insert(index);
+            if self.point > heading && self.point <= symbol.end_line {
+                self.point = heading;
+            }
+        } else {
+            self.folded.remove(&index);
+        }
+        self.rebuild_visibility(screen_offset);
+    }
+
+    fn zoom_to(&mut self, index: usize) {
+        if let Some(line) = self.outline.get(index).map(|symbol| symbol.line) {
+            self.push_mark(self.current_mark());
+            self.point = line;
+            self.zoom = Some(index);
+            self.folded.retain(|folded| {
+                self.outline
+                    .get(*folded)
+                    .is_none_or(|symbol| line <= symbol.line || line > symbol.end_line)
+            });
+            self.rebuild_visibility(0);
+        }
+    }
+
+    fn widen(&mut self) {
+        if self.zoom.take().is_some() {
+            let offset = self.visible_row().saturating_sub(self.top);
+            self.rebuild_visibility(offset);
+        }
     }
 
     fn select_current_symbol(&mut self) {
@@ -548,13 +731,27 @@ impl SourceView {
             .current_symbol_index()
             .and_then(|index| self.sibling_index(index, forward))
         {
-            self.jump_to(self.outline[next].line);
+            let line = self.outline[next].line;
+            if self.zoom.is_none_or(|zoom| {
+                let root = &self.outline[zoom];
+                line >= root.line && line <= root.end_line
+            }) {
+                self.jump_to(line);
+            }
         }
     }
 
     fn up_symbol(&mut self) {
         if let Some(index) = self.current_symbol_index() {
             let target = if self.point == self.outline[index].line {
+                if self.zoom == Some(index) {
+                    if let Some(parent) = self.parent_index(index) {
+                        self.zoom_to(parent);
+                    } else {
+                        self.widen();
+                    }
+                    return;
+                }
                 self.parent_index(index)
                     .map(|parent| self.outline[parent].line)
             } else {
@@ -574,10 +771,9 @@ impl SourceView {
             _ => rows - 1,
         };
         self.top = self
-            .point
-            .saturating_sub(1)
+            .visible_row()
             .saturating_sub(target)
-            .min(self.total.saturating_sub(rows));
+            .min(self.visible.len.saturating_sub(rows));
         self.recenter_step = (self.recenter_step + 1) % 3;
         self.request_visible();
     }
@@ -683,7 +879,7 @@ impl SourceView {
     fn current_mark(&self) -> SourceMark {
         SourceMark {
             line: self.point,
-            screen_offset: self.point.saturating_sub(1).saturating_sub(self.top),
+            screen_offset: self.visible_row().saturating_sub(self.top),
         }
     }
 
@@ -713,11 +909,11 @@ impl SourceView {
 
     fn restore_mark(&mut self, mark: SourceMark) {
         self.point = mark.line.clamp(1, self.total.max(1));
+        self.reveal_line(self.point);
         self.top = self
-            .point
-            .saturating_sub(1)
+            .visible_row()
             .saturating_sub(mark.screen_offset)
-            .min(self.total.saturating_sub(self.viewport()));
+            .min(self.visible.len.saturating_sub(self.viewport()));
         self.request_visible();
     }
 
@@ -824,10 +1020,22 @@ impl SourceView {
                 .case_insensitive(true)
                 .build()
             {
-                for found in regex.find_iter(&self.source) {
+                let (from, to) = self.zoom.and_then(|index| self.outline.get(index)).map_or(
+                    (0, self.source.len()),
+                    |symbol| {
+                        let from = self.line_starts.get(symbol.line - 1).copied().unwrap_or(0);
+                        let to = self
+                            .line_starts
+                            .get(symbol.end_line)
+                            .copied()
+                            .unwrap_or(self.source.len());
+                        (from, to)
+                    },
+                );
+                for found in regex.find_iter(&self.source[from..to]) {
                     let line = self
                         .line_starts
-                        .partition_point(|start| *start <= found.start());
+                        .partition_point(|start| *start <= from + found.start());
                     if self.link_lines.contains(&line)
                         && !super::strip_ansi(&self.colored_source_line(line))
                             .to_lowercase()
@@ -877,8 +1085,10 @@ impl SourceView {
             origin: self.current_mark(),
             reverse,
         });
-        if self.point > self.top + self.viewport() {
-            self.top = self.point.saturating_sub(self.viewport());
+        if self.visible_row() >= self.top + self.viewport() {
+            self.top = self
+                .visible_row()
+                .saturating_sub(self.viewport().saturating_sub(1));
         }
         self.request_visible();
     }
@@ -955,16 +1165,28 @@ impl SourceView {
         if self.total == 0 {
             return;
         }
-        let first = self.top / CHUNK;
-        let last = (self.top + self.viewport().saturating_sub(1)).min(self.total - 1) / CHUNK;
-        let total_chunks = self.total.div_ceil(CHUNK);
-        let mark_chunks = self.visible_mark_chunks();
-        let needed: Vec<_> = (first..=last)
-            .chain(first.checked_sub(1))
-            .chain((last + 1 < total_chunks).then_some(last + 1))
-            .chain(mark_chunks)
-            .filter(|chunk| !self.cache.contains_key(chunk))
-            .collect();
+        if self.visible.line_at(self.top).is_none() {
+            return;
+        }
+        let mut needed = Vec::new();
+        let mut seen = HashSet::new();
+        let end = (self.top + self.viewport()).min(self.visible.len);
+        let prefetch = self.viewport().clamp(8, 32);
+        let nearby = self.top.saturating_sub(prefetch)..self.top;
+        let ahead = end..(end + prefetch).min(self.visible.len);
+        for row in (self.top..end).chain(ahead).chain(nearby.rev()) {
+            if let Some(line) = self.visible.line_at(row) {
+                let chunk = (line - 1) / CHUNK;
+                if seen.insert(chunk) && !self.cache.contains_key(&chunk) {
+                    needed.push(chunk);
+                }
+            }
+        }
+        for chunk in self.visible_mark_chunks() {
+            if seen.insert(chunk) && !self.cache.contains_key(&chunk) {
+                needed.push(chunk);
+            }
+        }
         if needed.is_empty() || needed.iter().all(|chunk| self.pending.contains(chunk)) {
             return;
         }
@@ -982,6 +1204,7 @@ impl SourceView {
         if let Ok(outline) = self.outline_result.try_recv() {
             self.outline = outline;
             self.outline_ready = true;
+            self.rebuild_visibility(self.visible_row().saturating_sub(self.top));
             self.refresh_picker();
             if self.tree_only {
                 self.select_current_symbol();
@@ -1006,10 +1229,23 @@ impl SourceView {
             }
         }
         if self.cache.len() > 16 {
-            let center = self.top / CHUNK;
+            let center = self
+                .visible
+                .line_at(self.top)
+                .unwrap_or(1)
+                .saturating_sub(1)
+                / CHUNK;
             let mark_chunks = self.visible_mark_chunks();
-            self.cache
-                .retain(|chunk, _| chunk.abs_diff(center) < 8 || mark_chunks.contains(chunk));
+            let visible_chunks: HashSet<_> = (self.top
+                ..(self.top + self.viewport()).min(self.visible.len))
+                .filter_map(|row| self.visible.line_at(row))
+                .map(|line| (line - 1) / CHUNK)
+                .collect();
+            self.cache.retain(|chunk, _| {
+                chunk.abs_diff(center) < 8
+                    || visible_chunks.contains(chunk)
+                    || mark_chunks.contains(chunk)
+            });
         }
         changed
     }
@@ -1125,6 +1361,20 @@ impl SourceView {
                     let page = self.height.saturating_sub(3).max(1) as isize;
                     match key.code {
                         KeyCode::Enter => self.accept_tree(),
+                        KeyCode::Char('z') => {
+                            let index = self.tree_selected;
+                            self.tree_only = false;
+                            self.zoom_to(index);
+                        }
+                        KeyCode::Char('w') => {
+                            self.tree_only = false;
+                            self.widen();
+                        }
+                        KeyCode::Tab => self.set_fold(self.tree_selected, None),
+                        KeyCode::Right => self.set_fold(self.tree_selected, Some(false)),
+                        KeyCode::BackTab | KeyCode::Left => {
+                            self.set_fold(self.tree_selected, Some(true))
+                        }
                         KeyCode::Up | KeyCode::Char('j') => self.move_tree(-1),
                         KeyCode::Down | KeyCode::Char('k') => self.move_tree(1),
                         KeyCode::PageUp => self.move_tree(-page),
@@ -1348,9 +1598,10 @@ impl SourceView {
                     } else if self.point != picker.original_point {
                         self.push_mark(SourceMark {
                             line: picker.original_point,
-                            screen_offset: picker
-                                .original_point
-                                .saturating_sub(1)
+                            screen_offset: self
+                                .visible
+                                .row_of(picker.original_point)
+                                .unwrap_or(0)
                                 .saturating_sub(picker.original_top),
                         });
                     }
@@ -1409,7 +1660,7 @@ impl SourceView {
         match input {
             Event::Key(key) if key.kind != KeyEventKind::Release => {
                 if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Enter {
-                    let row = self.point.saturating_sub(1).saturating_sub(self.top) + 1;
+                    let row = self.visible_row().saturating_sub(self.top) + 1;
                     if let Some(hit) = self.visible_links.iter().find(|hit| hit.row == row) {
                         self.pending_link = Some((hit.target.clone(), true));
                     } else {
@@ -1492,12 +1743,37 @@ impl SourceView {
                 }
                 let page = self.height.saturating_sub(3).max(1) as isize;
                 match key.code {
+                    KeyCode::Char('z') => {
+                        if let Some(index) = self.current_symbol_index() {
+                            self.zoom_to(index);
+                        }
+                    }
+                    KeyCode::Char('w') => self.widen(),
+                    KeyCode::Enter => {
+                        if let Some(index) = self.current_symbol_index() {
+                            self.set_fold(index, None);
+                        }
+                    }
+                    KeyCode::Left | KeyCode::Right => {
+                        if let Some(index) = self.current_symbol_index() {
+                            self.set_fold(index, Some(key.code == KeyCode::Left));
+                        }
+                    }
                     KeyCode::Up | KeyCode::Char('j') => self.scroll(-1),
                     KeyCode::Down | KeyCode::Char('k') => self.scroll(1),
                     KeyCode::PageUp => self.scroll(-page),
                     KeyCode::PageDown | KeyCode::Char(' ') => self.scroll(page),
-                    KeyCode::Char('g') => self.jump_to(1),
-                    KeyCode::Char('G') => self.jump_to(self.total),
+                    KeyCode::Char('g') => {
+                        if let Some(line) = self.visible.line_at(0) {
+                            self.jump_to(line);
+                        }
+                    }
+                    KeyCode::Char('G') => {
+                        if let Some(line) = self.visible.line_at(self.visible.len.saturating_sub(1))
+                        {
+                            self.jump_to(line);
+                        }
+                    }
                     KeyCode::Char('l') | KeyCode::Char('n') => self.move_symbol(true),
                     KeyCode::Char('h') | KeyCode::Char('p') => self.move_symbol(false),
                     KeyCode::Char('u') => self.up_symbol(),
@@ -1510,7 +1786,10 @@ impl SourceView {
                 MouseEventKind::Down(MouseButton::Left)
                     if (1..=self.viewport()).contains(&(mouse.row as usize)) =>
                 {
-                    let line = self.top + mouse.row as usize;
+                    let line = self
+                        .visible
+                        .line_at(self.top + mouse.row as usize - 1)
+                        .unwrap_or(0);
                     if line <= self.total && line != self.point {
                         self.push_mark(self.current_mark());
                         self.point = line;
@@ -1531,7 +1810,9 @@ impl SourceView {
         }
         self.width = width;
         self.height = height;
-        self.top = self.top.min(self.total.saturating_sub(self.viewport()));
+        self.top = self
+            .top
+            .min(self.visible.len.saturating_sub(self.viewport()));
         if self.tree_only {
             self.ensure_tree_visible();
         } else {
@@ -1544,21 +1825,22 @@ impl SourceView {
         self.top = self
             .top
             .saturating_add_signed(delta)
-            .min(self.total.saturating_sub(self.viewport()));
-        self.point = self
-            .point
+            .min(self.visible.len.saturating_sub(self.viewport()));
+        let point_row = self
+            .visible_row()
             .saturating_add_signed(self.top as isize - previous as isize)
-            .clamp(1, self.total.max(1));
+            .min(self.visible.len.saturating_sub(1));
+        self.point = self.visible.line_at(point_row).unwrap_or(1);
         self.request_visible();
     }
 
     pub(super) fn go_to(&mut self, line: usize) {
         self.point = line.clamp(1, self.total.max(1));
+        self.reveal_line(self.point);
         self.top = self
-            .point
-            .saturating_sub(1)
+            .visible_row()
             .saturating_sub(self.viewport() / 2)
-            .min(self.total.saturating_sub(self.viewport()));
+            .min(self.visible.len.saturating_sub(self.viewport()));
         self.request_visible();
     }
 
@@ -1582,9 +1864,14 @@ impl SourceView {
                     break;
                 };
                 let text = format!(
-                    "\x1b[38;2;125;128;136m{:>5}\x1b[0m  {}\x1b[38;2;82;174;223m{}\x1b[0m",
+                    "\x1b[38;2;125;128;136m{:>5}\x1b[0m  {}\x1b[38;2;82;174;223m{}{}\x1b[0m",
                     symbol.line,
                     "  ".repeat(symbol.depth.min(24)),
+                    if self.folded.contains(&(self.tree_top + row)) {
+                        "▸ "
+                    } else {
+                        ""
+                    },
                     symbol.label
                 );
                 let text = if let Some(search) = &self.tree_search {
@@ -1641,10 +1928,10 @@ impl SourceView {
             return self.draw_footer(output);
         }
         for row in 0..self.viewport() {
-            let index = self.top + row;
-            if index >= self.total {
+            let Some(line_number) = self.visible.line_at(self.top + row) else {
                 break;
-            }
+            };
+            let index = line_number - 1;
             let linked = self
                 .link_lines
                 .contains(&(index + 1))
@@ -1674,6 +1961,14 @@ impl SourceView {
                 "\x1b[38;2;137;140;145mHighlighting…\x1b[0m".to_owned()
             } else {
                 String::new()
+            };
+            let painted = if self.fold_markers.contains(&line_number) {
+                format!(
+                    "{} \x1b[38;2;110;112;118m…\x1b[0m",
+                    clip_ansi(&painted, self.width.saturating_sub(3))
+                )
+            } else {
+                painted
             };
             let painted = if let Some(search) = &self.search {
                 if !search.query.is_empty() && search.matches.binary_search(&(index + 1)).is_ok() {
@@ -1878,6 +2173,11 @@ impl SourceView {
                 },
                 self.outline.len()
             )
+        } else if self.zoom.is_some() {
+            format!(
+                "{}/{}  Zoom {} lines",
+                self.point, self.total, self.visible.len
+            )
         } else {
             format!("{}/{}", self.point, self.total)
         };
@@ -1904,6 +2204,159 @@ impl SourceView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn visible_lines_skip_nested_folds_without_allocating_per_line() {
+        let symbols = vec![
+            Symbol {
+                line: 2,
+                end_line: 100_000,
+                depth: 0,
+                label: "outer".into(),
+                qualified: "outer".into(),
+            },
+            Symbol {
+                line: 50,
+                end_line: 80,
+                depth: 1,
+                label: "inner".into(),
+                qualified: "outer / inner".into(),
+            },
+        ];
+        let folded = HashSet::from([0, 1]);
+        let visible = VisibleLines::rebuild(100_010, &symbols, &folded, None);
+        assert_eq!(visible.spans.len(), 2);
+        assert_eq!(visible.len, 12);
+        assert_eq!(visible.line_at(0), Some(1));
+        assert_eq!(visible.line_at(1), Some(2));
+        assert_eq!(visible.line_at(2), Some(100_001));
+        assert_eq!(visible.row_of(50), None);
+        assert_eq!(visible.nearest(50), Some(2));
+        let zoomed = VisibleLines::rebuild(100_010, &symbols, &HashSet::new(), Some(1));
+        assert_eq!(zoomed.line_at(0), Some(50));
+        assert_eq!(zoomed.line_at(30), Some(80));
+        assert_eq!(zoomed.line_at(31), None);
+    }
+
+    #[test]
+    fn source_folds_and_zooms_use_symbol_ranges_in_supported_languages() {
+        let cases = [
+            ("rs", "fn first() {\n    let x = 1;\n}\nfn second() {}\n"),
+            (
+                "py",
+                "def first():\n    x = 1\n    return x\ndef second():\n    pass\n",
+            ),
+            (
+                "js",
+                "function first() {\n  const x = 1;\n}\nfunction second() {}\n",
+            ),
+            (
+                "ts",
+                "function first() {\n  const x = 1;\n}\nfunction second() {}\n",
+            ),
+            (
+                "tsx",
+                "function first() {\n  const x = <span />;\n}\nfunction second() {}\n",
+            ),
+            (
+                "go",
+                "package main\nfunc first() {\n  x := 1\n  _ = x\n}\nfunc second() {}\n",
+            ),
+        ];
+        for (extension, contents) in cases {
+            let path = std::env::temp_dir().join(format!(
+                "ov-fold-{}-{extension}.{extension}",
+                std::process::id()
+            ));
+            std::fs::write(&path, contents).unwrap();
+            let link = FileLink {
+                path: path.clone(),
+                revision: None,
+                line: Some(1),
+                search: None,
+            };
+            let mut view = SourceView::open(&link, 80, 10).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while !view.outline_ready && Instant::now() < deadline {
+                view.poll();
+                std::thread::yield_now();
+            }
+            assert!(view.outline_ready, "{extension}");
+            let first = view
+                .outline
+                .iter()
+                .position(|symbol| symbol.label.contains("first"))
+                .unwrap();
+            let symbol = view.outline[first].clone();
+            assert!(symbol.end_line > symbol.line, "{extension}: {symbol:?}");
+            let full = view.visible.len;
+            view.go_to(symbol.line + 1);
+            view.set_fold(first, Some(true));
+            assert_eq!(view.point, symbol.line, "{extension}");
+            assert!(view.visible.len < full, "{extension}");
+            assert!(
+                view.visible.row_of(symbol.line + 1).is_none(),
+                "{extension}"
+            );
+            view.set_fold(first, Some(false));
+            assert_eq!(view.visible.len, full, "{extension}");
+            view.zoom_to(first);
+            assert_eq!(view.visible.line_at(0), Some(symbol.line), "{extension}");
+            assert!(view.visible.len < full, "{extension}");
+            view.widen();
+            assert_eq!(view.visible.len, full, "{extension}");
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn source_keys_fold_zoom_and_widen_without_requesting_hidden_chunks() {
+        let path = std::env::temp_dir().join(format!("ov-source-fold-{}.rs", std::process::id()));
+        let mut contents = String::from("fn first() {\n");
+        for line in 0..300 {
+            contents.push_str(&format!("    let item_{line} = {line};\n"));
+        }
+        contents.push_str("}\nfn second() {}\n");
+        std::fs::write(&path, contents).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 10).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !view.outline_ready && Instant::now() < deadline {
+            view.poll();
+            std::thread::yield_now();
+        }
+        assert!(view.outline_ready);
+        let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
+        view.handle(key(KeyCode::Enter));
+        assert!(view.folded.contains(&0));
+        assert_eq!(view.visible.line_at(1), Some(303));
+        assert!(
+            !view.pending.contains(&1),
+            "hidden middle chunk was requested"
+        );
+        view.handle(key(KeyCode::Enter));
+        assert!(view.folded.is_empty());
+        view.handle(key(KeyCode::Char('z')));
+        assert_eq!(view.zoom, Some(0));
+        assert_eq!(view.visible.line_at(view.visible.len - 1), Some(302));
+        view.handle(key(KeyCode::Char('G')));
+        assert_eq!(view.point, 302);
+        view.handle(key(KeyCode::Char('g')));
+        assert_eq!(view.point, 1);
+        view.handle(key(KeyCode::Char('w')));
+        assert_eq!(view.zoom, None);
+        assert_eq!(view.visible.line_at(view.visible.len - 1), Some(303));
+        view.handle(key(KeyCode::Char('t')));
+        view.handle(key(KeyCode::Char('z')));
+        assert!(!view.tree_only);
+        assert_eq!(view.zoom, Some(0));
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn bat_range_has_one_row_per_source_line() {

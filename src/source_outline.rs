@@ -146,7 +146,7 @@ pub(crate) fn parse(path: &Path, source: &[u8]) -> Vec<Symbol> {
             };
             result.push(Symbol {
                 line: node.start_position().row + 1,
-                end_line: node.end_position().row + 1,
+                end_line: node.end_position().row + usize::from(node.end_position().column > 0),
                 depth,
                 label: label.clone(),
                 qualified,
