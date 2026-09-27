@@ -4170,10 +4170,7 @@ impl PositionNotice {
         output.clear();
         let phase = self.phase(now);
         let shade = match self.fade {
-            NoticeFade::Position if phase < 12 => {
-                let remaining = 12 - phase;
-                34 + 94 * remaining * remaining / 144
-            }
+            NoticeFade::Position if phase < 13 => 128 - 8 * phase,
             NoticeFade::Mtime => match phase {
                 0 => 125,
                 1 => 94,
@@ -4190,28 +4187,30 @@ impl PositionNotice {
     }
 
     fn phase(&self, now: Instant) -> usize {
-        let (step_ms, phases) = match self.fade {
-            NoticeFade::Position => (40, 12),
-            NoticeFade::Mtime => (600, 3),
-        };
-        (now.saturating_duration_since(self.since).as_millis() / step_ms).min(phases) as usize
+        let elapsed = now.saturating_duration_since(self.since).as_millis();
+        match self.fade {
+            NoticeFade::Position if elapsed < 1000 => 0,
+            NoticeFade::Position => (1 + (elapsed - 1000) / 40).min(13) as usize,
+            NoticeFade::Mtime => (elapsed / 600).min(3) as usize,
+        }
     }
 
     fn expired(&self, now: Instant) -> bool {
         self.phase(now)
             == match self.fade {
-                NoticeFade::Position => 12,
+                NoticeFade::Position => 13,
                 NoticeFade::Mtime => 3,
             }
     }
 
     fn until_next_phase(&self, now: Instant) -> Duration {
-        let step_ms = match self.fade {
-            NoticeFade::Position => 40,
-            NoticeFade::Mtime => 600,
-        };
         let elapsed = now.saturating_duration_since(self.since).as_millis();
-        Duration::from_millis((step_ms - elapsed % step_ms) as u64)
+        let remaining = match self.fade {
+            NoticeFade::Position if elapsed < 1000 => 1000 - elapsed,
+            NoticeFade::Position => 40 - (elapsed - 1000) % 40,
+            NoticeFade::Mtime => 600 - elapsed % 600,
+        };
+        Duration::from_millis(remaining as u64)
     }
 }
 
@@ -6639,7 +6638,7 @@ fn run_core(
     let mut echo_notice: Option<(String, Option<Instant>)> = None;
     let mut last_position_key: Option<(PathBuf, bool, usize)> = None;
     let mut position_notice: Option<PositionNotice> = None;
-    let mut last_position_phase = 12;
+    let mut last_position_phase = 13;
     let mut mtime_notice: Option<PositionNotice> = None;
     let mut last_mtime_phase = 3;
     let mut position_echo = String::with_capacity(96);
@@ -8954,7 +8953,7 @@ mod tests {
     }
 
     #[test]
-    fn position_notice_fades_in_twelve_steps_over_480_ms() {
+    fn position_notice_lingers_for_one_second_then_fades_over_480_ms() {
         let since = Instant::now();
         let notice = super::PositionNotice {
             label: "12/40".to_owned(),
@@ -8963,14 +8962,21 @@ mod tests {
         };
         let mut output = String::new();
         let mut shades = HashSet::new();
+        for elapsed in [0, 500, 999] {
+            let now = since + Duration::from_millis(elapsed);
+            assert_eq!(notice.phase(now), 0);
+            assert!(notice.render_into(now, &mut output));
+            assert!(output.contains("38;2;128;128;128m"));
+        }
+        assert_eq!(notice.until_next_phase(since), Duration::from_secs(1));
         for phase in 0..12 {
-            let now = since + Duration::from_millis(phase * 40);
-            assert_eq!(notice.phase(now), phase as usize);
+            let now = since + Duration::from_millis(1000 + phase * 40);
+            assert_eq!(notice.phase(now), phase as usize + 1);
             assert!(notice.render_into(now, &mut output));
             shades.insert(output.clone());
         }
         assert_eq!(shades.len(), 12);
-        assert!(!notice.render_into(since + Duration::from_millis(480), &mut output));
+        assert!(!notice.render_into(since + Duration::from_millis(1480), &mut output));
     }
 
     #[test]
