@@ -15,7 +15,8 @@ use crossterm::{
     cursor::{Hide, MoveTo, Show},
     event::{
         self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
-        KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+        KeyModifiers, KeyboardEnhancementFlags, MouseButton, MouseEvent, MouseEventKind,
+        PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
     },
     execute, queue,
     style::{Print, ResetColor},
@@ -35,8 +36,10 @@ use std::{
 };
 use unicode_width::UnicodeWidthChar;
 
+mod keymap;
 mod search_ui;
 mod source_view;
+use keymap::{Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution};
 use search_ui::{
     border as search_border, first_visible_match, initial_selection as initial_search_selection,
     line_result_rows as line_search_result_rows, prompt as paint_search_prompt,
@@ -49,29 +52,32 @@ const HELP: &[&str] = &[
     "arrows              scroll one line",
     "Space / PageDown    scroll a page",
     "PageUp              scroll back a page",
-    "Ctrl-L              center / top / bottom current line",
-    "g / G               start / end (push mark)",
+    "C-l                 center / top / bottom current line",
+    "g s / g e           start / end (push mark)",
+    "q                   close current file; quit at original file",
+    "x q                 quit all files",
     "b                   undo immediate fold / pop mark ring",
     "r                   search global mark ring",
-    "Click link          follow Org / view source; Alt-click / Alt-Enter open externally",
-    "Tab / Shift-Tab     next / previous heading",
+    "Click link          follow Org / view source; M-click opens externally",
+    "M-RET               open current point in configured editor",
+    "TAB / S-TAB         next / previous heading",
     "k / j, ] / [        next / previous list item, then heading",
     "l / h, n / p        next / previous sibling heading",
     "Tree: k / j next / previous; l / h siblings",
     "u                   current heading, then parent",
-    "Enter               fold or expand current entry",
+    "RET                 fold or expand current entry",
     "t                   full heading tree / return to contents",
     "z / w               narrow contents to subtree / widen",
     "Left / Right        fold / expand current entry",
     "M-t                 search headings; press again to clear and restore origin",
-    "/, Ctrl-S, Ctrl-R  incremental search with matching lines below",
-    "Search: arrows, C-n/p, C-s/r select; Enter accepts",
+    "/, C-s, C-r         incremental search with matching lines below",
+    "Search: arrows, C-n/p, C-s/r select; RET accepts",
     "Search: M-b/f move by word; M-d deletes the next word",
     "Mouse: wheel scrolls; click selects; hover/click opens links",
     "d                   show / hide drawers and COMMENT entries",
-    "Search: Esc/C-g cancels and restores the old cursor",
+    "Search: ESC/C-g cancels and restores the old cursor",
     "?                   toggle help",
-    "q, Esc, Ctrl-G, M-/ exit",
+    "ESC, C-g, M-/      exit",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -231,6 +237,29 @@ impl FileMark {
             line: self.mark.source_line,
             screen_offset: self.mark.screen_offset,
         }
+    }
+}
+
+fn file_location(
+    app: &App,
+    source_view: Option<&SourceView>,
+    path: &Path,
+    revision: Option<&str>,
+) -> FileMark {
+    if let Some(view) = source_view {
+        let (path, revision) = view.mark_key();
+        return FileMark::source(&path, revision.as_deref(), view.mark());
+    }
+    FileMark {
+        path: path.to_owned(),
+        revision: revision.map(str::to_owned),
+        mark: app.current_mark().unwrap_or(Mark {
+            heading_offset: None,
+            line_in_heading: 0,
+            source_line: 1,
+            visual_row: 0,
+            screen_offset: 0,
+        }),
     }
 }
 
@@ -670,6 +699,7 @@ struct App {
     link_status: Option<String>,
     header_hover: Option<usize>,
     cursor: usize,
+    point_column: Option<(usize, usize)>,
     top: usize,
     marks: Vec<Mark>,
     link_landing: Option<Mark>,
@@ -955,6 +985,7 @@ impl App {
             link_status: None,
             header_hover: None,
             cursor: 0,
+            point_column: None,
             top: 0,
             marks: Vec::new(),
             link_landing: None,
@@ -2428,6 +2459,56 @@ impl App {
         self.mark_at(self.cursor, self.top)
     }
 
+    fn editor_column(&self) -> usize {
+        let line = self.current_mark().map(|mark| mark.source_line);
+        self.point_column
+            .filter(|(selected_line, _)| Some(*selected_line) == line)
+            .map_or(1, |(_, column)| column)
+    }
+
+    fn set_editor_column_from_click(&mut self, row: usize, screen_column: usize) {
+        self.point_column = None;
+        let Some(mark) = self.mark_at(row, self.top) else {
+            return;
+        };
+        let Some(local_line) = mark.source_line.checked_sub(self.source_line_base + 1) else {
+            return;
+        };
+        let Some(&start) = self.source_line_offsets.get(local_line) else {
+            return;
+        };
+        let end = self
+            .source_line_offsets
+            .get(local_line + 1)
+            .copied()
+            .unwrap_or(self.source.len());
+        let raw = self.source[start..end].trim_end_matches(['\r', '\n']);
+        let Some(display) = self.plain_lines.get(row) else {
+            return;
+        };
+        let fragment = display.trim();
+        if fragment.is_empty() {
+            return;
+        }
+        let Some(raw_offset) = raw.find(fragment) else {
+            return;
+        };
+        let leading_bytes = display.len() - display.trim_start().len();
+        let display_start = visible_width(&display[..leading_bytes]);
+        let clicked = screen_column.saturating_sub(display_start);
+        let mut width = 0;
+        let mut relative = 0;
+        for ch in fragment.chars() {
+            if width >= clicked {
+                break;
+            }
+            width += ch.width().unwrap_or(0);
+            relative += 1;
+        }
+        let column = raw[..raw_offset].chars().count() + relative + 1;
+        self.point_column = Some((mark.source_line, column));
+    }
+
     fn local_line_for_mark(&self, mark: Mark) -> Option<usize> {
         if let Some(offset) = mark
             .heading_offset
@@ -3232,7 +3313,7 @@ impl App {
         }
         if self.help {
             self.help = false;
-            return matches!(key.code, KeyCode::Char('q'));
+            return false;
         }
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => return true,
@@ -3414,6 +3495,7 @@ impl App {
                             let before = self.current_mark();
                             self.cursor = row;
                             self.ensure_visible();
+                            self.set_editor_column_from_click(row, mouse.column as usize);
                             self.push_mark_if_point_changed(before);
                         }
                     }
@@ -3469,6 +3551,65 @@ fn follow_link_from_path(path: &Path, target: &str) -> io::Result<()> {
     let result = Command::new("emacsclient")
         .args(["-n", "--eval", &expression])
         .output()?;
+    if result.status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(
+            String::from_utf8_lossy(&result.stderr).trim().to_owned(),
+        ))
+    }
+}
+
+fn edit_in_editor(path: &Path, line: usize, column: usize) -> io::Result<()> {
+    if !path.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "file is not available locally",
+        ));
+    }
+    let configured = std::env::var("OV_EDITOR")
+        .or_else(|_| std::env::var("FZFX_EDITOR"))
+        .or_else(|_| std::env::var("EDITOR"))
+        .unwrap_or_else(|_| "emacsclient --no-wait".to_owned());
+    let mut words = configured.split_whitespace();
+    let program = words.next().unwrap_or("emacsclient");
+    let style = std::env::var("FZFX_EDITOR_HANDLE_POS_ARGS_LIKE").unwrap_or_else(|_| {
+        Path::new(program)
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    });
+    let mut command = Command::new(program);
+    command.args(words);
+    match style.as_str() {
+        "emacs" | "emacsclient" | "mg" | "micro" | "kak" | "jed" | "mcedit" => {
+            command.arg(format!("+{}:{}", line.max(1), column.max(1)));
+        }
+        "nano" | "pico" => {
+            command.arg(format!("+{},{}", line.max(1), column.max(1)));
+        }
+        "vim" | "nvim" | "vi" | "view" | "gvim" => {
+            command.arg(format!("+call cursor({},{})", line.max(1), column.max(1)));
+        }
+        "code" | "code-insiders" | "codium" | "code-oss" => {
+            command.arg("--goto");
+            command.arg(format!(
+                "{}:{}:{}",
+                path.display(),
+                line.max(1),
+                column.max(1)
+            ));
+            let result = command.output()?;
+            return editor_result(result);
+        }
+        _ => {}
+    }
+    let result = command.arg(path).output()?;
+    editor_result(result)
+}
+
+fn editor_result(result: std::process::Output) -> io::Result<()> {
     if result.status.success() {
         Ok(())
     } else {
@@ -4349,6 +4490,7 @@ impl Drop for TerminalGuard {
         let _ = execute!(
             io::stdout(),
             Print("\x1b[?1003l"),
+            PopKeyboardEnhancementFlags,
             DisableMouseCapture,
             Show,
             LeaveAlternateScreen
@@ -5150,8 +5292,15 @@ impl ScreenPresenter {
         width: usize,
         height: usize,
         header_rows: usize,
+        footer_override: Option<&str>,
     ) -> io::Result<()> {
         split_frame_rows(frame, &mut self.back, height);
+        if let (Some(footer), Some(row)) = (footer_override, self.back.last_mut()) {
+            let label = clip_ansi(footer, width);
+            let padding = width.saturating_sub(visible_width(&label));
+            *row =
+                format!("{MODELINE_BACKGROUND}{label}{}\x1b[0m", " ".repeat(padding)).into_bytes();
+        }
         let first = !self.initialized;
         let full = first || self.front.len() != height || self.width != width;
         output.write_all(b"\x1b[?2026h")?;
@@ -5935,6 +6084,11 @@ fn run_core(
     execute!(
         output,
         EnterAlternateScreen,
+        PushKeyboardEnhancementFlags(
+            KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+                | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
+                | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES,
+        ),
         EnableMouseCapture,
         Print("\x1b[?1003h"),
         Hide
@@ -5979,12 +6133,15 @@ fn run_core(
     let mut fold_return: Option<FoldReturn> = None;
     let mut global_marks = GlobalMarkRing::default();
     let mut current_path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let root_path = current_path.clone();
     let mut current_revision: Option<String> = None;
     let mut switched_source: Option<String> = None;
     let mut mark_picker: Option<MarkPicker> = None;
     let mut source_view: Option<SourceView> = initial_source_view;
     let mut source_stack: Vec<SourceView> = Vec::new();
     let mut source_returns: Vec<SourceReturn> = Vec::new();
+    let mut file_history: Vec<FileMark> = Vec::new();
+    let mut keymap = Keymap::document_defaults();
     let mut source_marks: HashMap<(PathBuf, Option<String>), Vec<SourceMark>> = HashMap::new();
     let mut pending_url: Option<String> = None;
     loop {
@@ -6010,6 +6167,7 @@ fn run_core(
                 if let Some(picker) = &mut mark_picker {
                     picker.draw(&mut frame, &app, source_view.as_ref())?;
                 }
+                let which_key = keymap.which_key();
                 presenter.present(
                     &mut output,
                     &frame,
@@ -6020,6 +6178,7 @@ fn run_core(
                     } else {
                         app.header_rows()
                     },
+                    which_key.as_deref(),
                 )?;
                 last_present = Instant::now();
                 redraw = false;
@@ -6085,6 +6244,165 @@ fn run_core(
         } else {
             event::read()?
         };
+        let major = if source_view.is_some() {
+            KeyMode::Source
+        } else {
+            match ViewKind::of(&current_path) {
+                ViewKind::Org => KeyMode::Org,
+                ViewKind::Markdown => KeyMode::Markdown,
+                ViewKind::Source => KeyMode::Source,
+                ViewKind::Directory => KeyMode::Directory,
+            }
+        };
+        let minor = if mark_picker.is_some() {
+            Some(KeyMode::MarkSearch)
+        } else if let Some(view) = &source_view {
+            view.input_mode()
+        } else if app.help {
+            Some(KeyMode::Help)
+        } else if app.tree_search.is_some() {
+            Some(KeyMode::TreeSearch)
+        } else if let Some(search) = &app.search {
+            Some(if search.mode == SearchMode::Lines {
+                KeyMode::Isearch
+            } else {
+                KeyMode::HeadingSearch
+            })
+        } else if app.tree_only {
+            Some(KeyMode::Tree)
+        } else {
+            None
+        };
+        keymap.set_modes(major, &minor.into_iter().collect::<Vec<_>>(), &[]);
+        if let Event::Key(key) = input {
+            if key.kind != KeyEventKind::Release {
+                match keymap.feed(key) {
+                    KeyResolution::Prefix | KeyResolution::Undefined => {
+                        redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::Quit) => return Ok(()),
+                    KeyResolution::Command(ViewCommand::EditInEditor) => {
+                        let location = file_location(
+                            &app,
+                            source_view.as_ref(),
+                            &current_path,
+                            current_revision.as_deref(),
+                        );
+                        let column = source_view
+                            .as_ref()
+                            .map_or_else(|| app.editor_column(), SourceView::editor_column);
+                        let status =
+                            match edit_in_editor(&location.path, location.mark.source_line, column)
+                            {
+                                Ok(()) => "Opened in editor".to_owned(),
+                                Err(error) => format!("Editor open failed: {error}"),
+                            };
+                        if let Some(view) = &mut source_view {
+                            view.set_link_status(status);
+                        } else {
+                            app.link_status = Some(status);
+                        }
+                        redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::CloseFile) => {
+                        let current = file_location(
+                            &app,
+                            source_view.as_ref(),
+                            &current_path,
+                            current_revision.as_deref(),
+                        );
+                        if current.path == root_path
+                            && current.revision.is_none()
+                            && source_view.is_some() == started_in_source
+                        {
+                            return Ok(());
+                        }
+                        let Some(saved) = file_history.pop() else {
+                            return Ok(());
+                        };
+                        if ViewKind::of(&saved.path) == ViewKind::Source {
+                            let file = FileLink {
+                                path: saved.path.clone(),
+                                revision: saved.revision.clone(),
+                                line: None,
+                                search: None,
+                            };
+                            match SourceView::open(&file, app.width, app.height) {
+                                Ok(mut view) => {
+                                    view.restore_external_mark(saved.source_mark());
+                                    source_view = Some(view);
+                                    source_stack.clear();
+                                    source_returns.clear();
+                                }
+                                Err(error) => {
+                                    file_history.push(saved);
+                                    if let Some(view) = &mut source_view {
+                                        view.set_link_status(format!(
+                                            "Could not reopen file: {error}"
+                                        ));
+                                    } else {
+                                        app.link_status =
+                                            Some(format!("Could not reopen file: {error}"));
+                                    }
+                                }
+                            }
+                        } else {
+                            match file_mark_source(&saved) {
+                                Ok(contents) => {
+                                    let mut next =
+                                        App::new(&contents, &saved.path, app.width, app.height);
+                                    next.marks.push(saved.mark);
+                                    next.pop_mark();
+                                    app = next;
+                                    current_path = saved.path;
+                                    current_revision = saved.revision;
+                                    switched_source = Some(contents);
+                                    source_view = None;
+                                    source_stack.clear();
+                                    source_returns.clear();
+                                    stage_rx = None;
+                                    partial_zoom = false;
+                                    fold_return = None;
+                                }
+                                Err(error) => {
+                                    file_history.push(saved);
+                                    if let Some(view) = &mut source_view {
+                                        view.set_link_status(format!(
+                                            "Could not reopen file: {error}"
+                                        ));
+                                    } else {
+                                        app.link_status =
+                                            Some(format!("Could not reopen file: {error}"));
+                                    }
+                                }
+                            }
+                        }
+                        redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(command @ (ViewCommand::Start | ViewCommand::End)) => {
+                        let start = command == ViewCommand::Start;
+                        if source_view.is_none() {
+                            app.viewport_preview = None;
+                            app.pending_view = None;
+                        }
+                        input = Event::Key(KeyEvent::new(
+                            if source_view.is_some() {
+                                KeyCode::Char(if start { 'g' } else { 'G' })
+                            } else if start {
+                                KeyCode::Home
+                            } else {
+                                KeyCode::End
+                            },
+                            KeyModifiers::NONE,
+                        ));
+                    }
+                    KeyResolution::Unbound => {}
+                }
+            }
+        }
         if source_view.is_some() && mark_picker.is_none() {
             if let Event::Key(key) = input {
                 if source_view.as_ref().unwrap().accepts_global_mark_keys()
@@ -6262,6 +6580,12 @@ fn run_core(
                             let mut next = App::new(&contents, &file, app.width, app.height);
                             match next.apply_initial_target(&target) {
                                 Ok(()) => {
+                                    file_history.push(file_location(
+                                        &app,
+                                        source_view.as_ref(),
+                                        &current_path,
+                                        current_revision.as_deref(),
+                                    ));
                                     global_marks.leave_source(source_view.as_mut().unwrap(), true);
                                     next.record_link_landing();
                                     source_returns.push(SourceReturn {
@@ -6306,6 +6630,12 @@ fn run_core(
                     if ViewKind::of(&file.path).is_outline() {
                         match open_org_file_link(&file, app.width, app.height) {
                             Ok((mut next, contents, revision)) => {
+                                file_history.push(file_location(
+                                    &app,
+                                    source_view.as_ref(),
+                                    &current_path,
+                                    current_revision.as_deref(),
+                                ));
                                 global_marks.leave_source(source_view.as_mut().unwrap(), true);
                                 next.record_link_landing();
                                 source_returns.push(SourceReturn {
@@ -6333,6 +6663,14 @@ fn run_core(
                     } else {
                         match SourceView::open(&file, app.width, app.height) {
                             Ok(mut next) => {
+                                if source_view.as_ref().unwrap().mark_key() != next.mark_key() {
+                                    file_history.push(file_location(
+                                        &app,
+                                        source_view.as_ref(),
+                                        &current_path,
+                                        current_revision.as_deref(),
+                                    ));
+                                }
                                 global_marks.leave_source(source_view.as_mut().unwrap(), true);
                                 if source_view.as_ref().unwrap().mark_key() == next.mark_key() {
                                     next.record_link_landing();
@@ -6993,6 +7331,12 @@ fn run_core(
                                             App::new(&contents, &file, app.width, app.height);
                                         match next.apply_initial_target(&target) {
                                             Ok(()) => {
+                                                file_history.push(file_location(
+                                                    &app,
+                                                    source_view.as_ref(),
+                                                    &current_path,
+                                                    current_revision.as_deref(),
+                                                ));
                                                 let point = app.current_mark();
                                                 global_marks.leave_file(
                                                     &current_path,
@@ -7039,6 +7383,12 @@ fn run_core(
                                                     next.marks = std::mem::take(&mut app.marks);
                                                     next.record_link_jump(point);
                                                 } else {
+                                                    file_history.push(file_location(
+                                                        &app,
+                                                        source_view.as_ref(),
+                                                        &current_path,
+                                                        current_revision.as_deref(),
+                                                    ));
                                                     global_marks.leave_file(
                                                         &current_path,
                                                         current_revision.as_deref(),
@@ -7063,6 +7413,12 @@ fn run_core(
                                     } else {
                                         match SourceView::open(&file, app.width, app.height) {
                                             Ok(mut view) => {
+                                                file_history.push(file_location(
+                                                    &app,
+                                                    source_view.as_ref(),
+                                                    &current_path,
+                                                    current_revision.as_deref(),
+                                                ));
                                                 let point = app.current_mark();
                                                 global_marks.leave_file(
                                                     &current_path,
@@ -7248,14 +7604,35 @@ mod tests {
     }
 
     #[test]
+    fn editor_location_uses_clicked_source_column() {
+        let mut view = app();
+        let row = view
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(2))
+            .unwrap();
+        view.cursor = row;
+        let text = &view.plain_lines[row];
+        let clicked = text.find("banana").unwrap() + 3;
+        view.set_editor_column_from_click(row, clicked);
+        assert_eq!(view.current_mark().unwrap().source_line, 2);
+        assert_eq!(view.editor_column(), 6);
+    }
+
+    #[test]
     fn retained_header_and_footer_are_repainted_without_clearing() {
         let mut presenter = ScreenPresenter::default();
         let frame = b"\x1b[1;1Hheader\x1b[2;1Hbody\x1b[3;1Hfooter";
         let mut output = Vec::new();
-        presenter.present(&mut output, frame, 10, 3, 1).unwrap();
+        presenter
+            .present(&mut output, frame, 10, 3, 1, None)
+            .unwrap();
         assert!(output.windows(4).any(|part| part == b"\x1b[2J"));
         output.clear();
-        presenter.present(&mut output, frame, 10, 3, 1).unwrap();
+        presenter
+            .present(&mut output, frame, 10, 3, 1, None)
+            .unwrap();
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
         assert!(output.windows(6).any(|part| part == b"footer"));
@@ -7266,7 +7643,9 @@ mod tests {
         assert_eq!(rows[1], b"body");
         assert_eq!(rows[2], b"footer");
         output.clear();
-        presenter.present(&mut output, frame, 11, 3, 1).unwrap();
+        presenter
+            .present(&mut output, frame, 11, 3, 1, None)
+            .unwrap();
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
         assert!(output.windows(6).any(|part| part == b"footer"));

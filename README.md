@@ -43,6 +43,12 @@ Space for movement, `t` for the full heading tree, `z` to narrow the contents
 to a subtree, `w` to widen, `M-t` for heading search, and `/`, `C-s`, or `C-r`
 for text search. `r` searches the global mark ring with rendered Org or Markdown
 lines. From the tree, `z` opens the selected subtree in contents.
+`q` closes a linked file and quits at the original file; `x q` quits from any
+file. `g s` and `g e` jump to the start and end. `M-RET` opens the current
+location in an editor. Set `OV_EDITOR` to a command and optional arguments;
+it falls back to `FZFX_EDITOR`, then `EDITOR`, then `emacsclient --no-wait`.
+The line and column argument follows fzfx's editor conventions, with Emacs
+syntax by default for `emacsclient`.
 Clicking a source file link opens a syntax-highlighted source view inside `ov`;
 arrows, PageUp/PageDown, and the mouse wheel scroll it. `C-s`, `C-r`, or `/`
 searches source text; `M-t` searches symbols; `r` searches marked lines, and

@@ -325,6 +325,7 @@ pub(super) struct SourceView {
     pub(super) total: usize,
     top: usize,
     point: usize,
+    point_column: Option<(usize, usize)>,
     width: usize,
     pub(super) height: usize,
     source: Arc<Vec<u8>>,
@@ -372,6 +373,23 @@ impl SourceView {
             && self.picker.is_none()
             && self.tree_search.is_none()
             && self.mark_picker.is_none()
+    }
+
+    pub(super) fn input_mode(&self) -> Option<super::keymap::Mode> {
+        use super::keymap::Mode;
+        if self.mark_picker.is_some() {
+            Some(Mode::MarkSearch)
+        } else if self.picker.is_some() {
+            Some(Mode::HeadingSearch)
+        } else if self.tree_search.is_some() {
+            Some(Mode::TreeSearch)
+        } else if self.search.is_some() {
+            Some(Mode::Isearch)
+        } else if self.tree_only {
+            Some(Mode::Tree)
+        } else {
+            None
+        }
     }
 
     pub(super) fn take_marks(&mut self) -> Vec<SourceMark> {
@@ -510,6 +528,7 @@ impl SourceView {
             total,
             top,
             point,
+            point_column: None,
             width,
             height,
             source: Arc::clone(&bytes),
@@ -574,6 +593,12 @@ impl SourceView {
 
     pub(super) fn mark(&self) -> SourceMark {
         self.current_mark()
+    }
+
+    pub(super) fn editor_column(&self) -> usize {
+        self.point_column
+            .filter(|(line, _)| *line == self.point)
+            .map_or(1, |(_, column)| column)
     }
 
     pub(super) fn restore_external_mark(&mut self, mark: SourceMark) {
@@ -1682,15 +1707,6 @@ impl SourceView {
         }
         match input {
             Event::Key(key) if key.kind != KeyEventKind::Release => {
-                if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Enter {
-                    let row = self.visible_row().saturating_sub(self.top) + 1;
-                    if let Some(hit) = self.visible_links.iter().find(|hit| hit.row == row) {
-                        self.pending_link = Some((hit.target.clone(), true));
-                    } else {
-                        self.link_status = Some("No link on selected line".to_owned());
-                    }
-                    return false;
-                }
                 if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
                     self.recenter();
                     return false;
@@ -1817,6 +1833,9 @@ impl SourceView {
                     if line <= self.total && line != self.point {
                         self.push_mark(self.current_mark());
                         self.point = line;
+                    }
+                    if line <= self.total {
+                        self.point_column = Some((line, mouse.column as usize + 1));
                     }
                 }
                 _ => {}
@@ -3009,11 +3028,6 @@ mod tests {
             row: 1,
             modifiers: KeyModifiers::ALT,
         }));
-        assert_eq!(
-            view.take_pending_link(),
-            Some(("file:other.org::*Target".to_owned(), true))
-        );
-        view.handle(Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)));
         assert_eq!(
             view.take_pending_link(),
             Some(("file:other.org::*Target".to_owned(), true))

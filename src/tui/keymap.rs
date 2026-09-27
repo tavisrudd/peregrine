@@ -1,0 +1,461 @@
+//! Named commands and multi-key bindings shared by document views.
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::collections::HashMap;
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(super) struct KeyChord {
+    code: KeyCode,
+    modifiers: KeyModifiers,
+}
+
+impl From<KeyEvent> for KeyChord {
+    fn from(key: KeyEvent) -> Self {
+        let mut modifiers = key.modifiers;
+        if modifiers.contains(KeyModifiers::META) {
+            modifiers.remove(KeyModifiers::META);
+            modifiers.insert(KeyModifiers::ALT);
+        }
+        Self {
+            code: key.code,
+            modifiers,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Command {
+    CloseFile,
+    Quit,
+    Start,
+    End,
+    EditInEditor,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Resolution {
+    Command(Command),
+    Prefix,
+    Unbound,
+    Undefined,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[allow(dead_code)] // Custom modes are registered by the planned extension host.
+pub(super) enum Mode {
+    Org,
+    Markdown,
+    Source,
+    Directory,
+    Tree,
+    Isearch,
+    HeadingSearch,
+    TreeSearch,
+    MarkSearch,
+    Minibuffer,
+    Help,
+    Custom(u32),
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(super) enum Scope {
+    Global,
+    Major(Mode),
+    Minor(Mode),
+    Context(Context),
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[allow(dead_code)] // Region contexts become active with character-level point.
+pub(super) enum Context {
+    Link,
+    Heading,
+    TableCell,
+    BabelBlock,
+    Drawer,
+    Timestamp,
+    Selection,
+    Custom(u32),
+}
+
+#[derive(Default)]
+pub(super) struct Keymap {
+    bindings: HashMap<Scope, KeyNode>,
+    active: Vec<Scope>,
+    pending: Vec<KeyChord>,
+}
+
+#[derive(Default)]
+struct KeyNode {
+    command: Option<Command>,
+    children: HashMap<KeyChord, KeyNode>,
+}
+
+impl KeyNode {
+    fn at(&self, keys: &[KeyChord]) -> Option<&Self> {
+        keys.iter()
+            .try_fold(self, |node, key| node.children.get(key))
+    }
+}
+
+impl Keymap {
+    pub(super) fn document_defaults() -> Self {
+        let mut map = Self::default();
+        map.bind_kbd("q", Command::CloseFile).unwrap();
+        map.bind_kbd("x q", Command::Quit).unwrap();
+        map.bind_kbd("g s", Command::Start).unwrap();
+        map.bind_kbd("g e", Command::End).unwrap();
+        map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
+        map
+    }
+
+    pub(super) fn bind(&mut self, keys: &[KeyChord], command: Command) {
+        self.bind_in(Scope::Global, keys, command);
+    }
+
+    pub(super) fn bind_in(&mut self, scope: Scope, keys: &[KeyChord], command: Command) {
+        assert!(!keys.is_empty());
+        let mut node = self.bindings.entry(scope).or_default();
+        for key in keys {
+            node = node.children.entry(*key).or_default();
+        }
+        node.command = Some(command);
+    }
+
+    pub(super) fn bind_kbd(&mut self, spec: &str, command: Command) -> Result<(), String> {
+        self.bind(&kbd(spec)?, command);
+        Ok(())
+    }
+
+    pub(super) fn bind_kbd_in(
+        &mut self,
+        scope: Scope,
+        spec: &str,
+        command: Command,
+    ) -> Result<(), String> {
+        self.bind_in(scope, &kbd(spec)?, command);
+        Ok(())
+    }
+
+    pub(super) fn set_modes(&mut self, major: Mode, minors: &[Mode], contexts: &[Context]) {
+        let mut active: Vec<_> = contexts.iter().rev().copied().map(Scope::Context).collect();
+        active.extend(minors.iter().rev().copied().map(Scope::Minor));
+        active.push(Scope::Major(major));
+        active.push(Scope::Global);
+        if self.active != active {
+            self.cancel();
+            self.active = active;
+        }
+    }
+
+    pub(super) fn cancel(&mut self) {
+        self.pending.clear();
+    }
+
+    pub(super) fn which_key(&self) -> Option<String> {
+        if self.pending.is_empty() {
+            return None;
+        }
+        let prefix = self
+            .pending
+            .iter()
+            .copied()
+            .map(KeyChord::label)
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut choices = Vec::new();
+        for scope in &self.active {
+            if let Some(node) = self
+                .bindings
+                .get(scope)
+                .and_then(|root| root.at(&self.pending))
+            {
+                for (key, child) in &node.children {
+                    let label = key.label();
+                    if !choices
+                        .iter()
+                        .any(|(existing, _): &(String, Option<Command>)| *existing == label)
+                    {
+                        choices.push((label, child.command));
+                    }
+                }
+                break;
+            }
+            if matches!(scope, Scope::Minor(mode) if mode.is_text_input()) {
+                break;
+            }
+        }
+        let mut choices: Vec<_> = choices
+            .into_iter()
+            .map(|(key, command)| format!("{key} {}", command.map_or("prefix", Command::label)))
+            .collect();
+        choices.sort();
+        Some(format!("{prefix} →  {}", choices.join("   ·   ")))
+    }
+
+    pub(super) fn feed(&mut self, key: KeyEvent) -> Resolution {
+        let was_pending = !self.pending.is_empty();
+        self.pending.push(key.into());
+        let scopes = if self.active.is_empty() {
+            &[Scope::Global][..]
+        } else {
+            &self.active
+        };
+        for scope in scopes {
+            if let Some(node) = self
+                .bindings
+                .get(scope)
+                .and_then(|root| root.at(&self.pending))
+            {
+                if let Some(command) = node.command {
+                    self.cancel();
+                    return Resolution::Command(command);
+                }
+                if !node.children.is_empty() {
+                    return Resolution::Prefix;
+                }
+            }
+            if matches!(scope, Scope::Minor(mode) if mode.is_text_input()) {
+                break;
+            }
+        }
+        self.cancel();
+        if was_pending {
+            Resolution::Undefined
+        } else {
+            Resolution::Unbound
+        }
+    }
+}
+
+impl Mode {
+    fn is_text_input(self) -> bool {
+        matches!(
+            self,
+            Self::Isearch
+                | Self::HeadingSearch
+                | Self::TreeSearch
+                | Self::MarkSearch
+                | Self::Minibuffer
+                | Self::Help
+        )
+    }
+}
+
+impl Command {
+    fn label(self) -> &'static str {
+        match self {
+            Self::CloseFile => "close file",
+            Self::Quit => "quit",
+            Self::Start => "start",
+            Self::End => "end",
+            Self::EditInEditor => "open editor",
+        }
+    }
+}
+
+impl KeyChord {
+    fn label(self) -> String {
+        let mut out = String::new();
+        if self.modifiers.contains(KeyModifiers::CONTROL) {
+            out.push_str("C-");
+        }
+        if self.modifiers.contains(KeyModifiers::ALT) {
+            out.push_str("M-");
+        }
+        if self.modifiers.contains(KeyModifiers::SHIFT) {
+            out.push_str("S-");
+        }
+        if self.modifiers.contains(KeyModifiers::SUPER) {
+            out.push_str("s-");
+        }
+        if self.modifiers.contains(KeyModifiers::HYPER) {
+            out.push_str("H-");
+        }
+        match self.code {
+            KeyCode::Char(ch) => out.push(ch),
+            KeyCode::Enter => out.push_str("RET"),
+            KeyCode::Esc => out.push_str("ESC"),
+            KeyCode::Tab => out.push_str("TAB"),
+            KeyCode::BackTab => out.push_str("backtab"),
+            KeyCode::Up => out.push_str("up"),
+            KeyCode::Down => out.push_str("down"),
+            KeyCode::Left => out.push_str("left"),
+            KeyCode::Right => out.push_str("right"),
+            other => out.push_str(&format!("{other:?}")),
+        }
+        out
+    }
+}
+
+fn plain(ch: char) -> KeyChord {
+    KeyChord {
+        code: KeyCode::Char(ch),
+        modifiers: KeyModifiers::NONE,
+    }
+}
+
+/// Emacs-style key sequence notation, such as `C-x C-s` or `M-<left>`.
+pub(super) fn kbd(spec: &str) -> Result<Vec<KeyChord>, String> {
+    let keys: Vec<_> = spec
+        .split_whitespace()
+        .map(parse_chord)
+        .collect::<Result<_, _>>()?;
+    if keys.is_empty() {
+        return Err("empty key sequence".into());
+    }
+    Ok(keys)
+}
+
+fn parse_chord(token: &str) -> Result<KeyChord, String> {
+    let mut rest = token;
+    let mut modifiers = KeyModifiers::NONE;
+    loop {
+        let Some((prefix, tail)) = rest.split_once('-') else {
+            break;
+        };
+        let modifier = match prefix {
+            "C" | "Ctrl" => KeyModifiers::CONTROL,
+            "M" | "Meta" | "A" | "Alt" => KeyModifiers::ALT,
+            "S" | "Shift" => KeyModifiers::SHIFT,
+            "s" | "Super" => KeyModifiers::SUPER,
+            "H" | "Hyper" => KeyModifiers::HYPER,
+            _ => break,
+        };
+        modifiers |= modifier;
+        rest = tail;
+    }
+    let name = rest
+        .strip_prefix('<')
+        .and_then(|s| s.strip_suffix('>'))
+        .unwrap_or(rest);
+    let code = match name.to_ascii_lowercase().as_str() {
+        "spc" | "space" => KeyCode::Char(' '),
+        "ret" | "return" | "enter" => KeyCode::Enter,
+        "tab" => KeyCode::Tab,
+        "backtab" | "iso-lefttab" => KeyCode::BackTab,
+        "esc" | "escape" => KeyCode::Esc,
+        "del" | "backspace" => KeyCode::Backspace,
+        "up" => KeyCode::Up,
+        "down" => KeyCode::Down,
+        "left" => KeyCode::Left,
+        "right" => KeyCode::Right,
+        "home" => KeyCode::Home,
+        "end" => KeyCode::End,
+        "prior" | "pageup" => KeyCode::PageUp,
+        "next" | "pagedown" => KeyCode::PageDown,
+        _ => {
+            if let Some(number) = name.strip_prefix('f').and_then(|n| n.parse::<u8>().ok()) {
+                KeyCode::F(number)
+            } else {
+                let mut chars = name.chars();
+                match (chars.next(), chars.next()) {
+                    (Some(ch), None) => KeyCode::Char(ch),
+                    _ => return Err(format!("unknown key {token:?}")),
+                }
+            }
+        }
+    };
+    Ok(KeyChord { code, modifiers })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bindings_can_replace_defaults_and_resolve_prefixes() {
+        let mut map = Keymap::document_defaults();
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE)),
+            Resolution::Prefix
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE)),
+            Resolution::Command(Command::End)
+        );
+        map.bind(&[plain('g'), plain('e')], Command::Start);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE)),
+            Resolution::Prefix
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE)),
+            Resolution::Command(Command::Start)
+        );
+    }
+
+    #[test]
+    fn undefined_sequence_does_not_fire_its_second_key() {
+        let mut map = Keymap::document_defaults();
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
+            Resolution::Prefix
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE)),
+            Resolution::Undefined
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
+            Resolution::Command(Command::CloseFile)
+        );
+    }
+
+    #[test]
+    fn emacs_key_notation_covers_modifiers_and_named_keys() {
+        assert_eq!(kbd("C-x M-<left> S-RET s-H-a").unwrap().len(), 4);
+        assert_eq!(
+            kbd("C-M-f").unwrap()[0].modifiers,
+            KeyModifiers::CONTROL | KeyModifiers::ALT
+        );
+        assert_eq!(kbd("g s").unwrap(), vec![plain('g'), plain('s')]);
+        assert!(kbd("C-").is_err());
+    }
+
+    #[test]
+    fn major_and_minor_maps_override_global_bindings() {
+        let mut map = Keymap::document_defaults();
+        map.bind_kbd_in(Scope::Major(Mode::Source), "q", Command::Start)
+            .unwrap();
+        map.bind_kbd_in(Scope::Minor(Mode::Tree), "q", Command::End)
+            .unwrap();
+        map.set_modes(Mode::Org, &[], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
+            Resolution::Command(Command::CloseFile)
+        );
+        map.set_modes(Mode::Source, &[], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
+            Resolution::Command(Command::Start)
+        );
+        map.set_modes(Mode::Source, &[Mode::Tree], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
+            Resolution::Command(Command::End)
+        );
+        map.set_modes(Mode::Source, &[Mode::Isearch], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
+            Resolution::Unbound
+        );
+    }
+
+    #[test]
+    fn contextual_map_overrides_mode_and_text_input_hides_global_keys() {
+        let mut map = Keymap::document_defaults();
+        map.bind_kbd_in(Scope::Context(Context::Link), "q", Command::Start)
+            .unwrap();
+        map.set_modes(Mode::Org, &[Mode::Tree], &[Context::Link]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
+            Resolution::Command(Command::Start)
+        );
+        map.set_modes(Mode::Org, &[Mode::Minibuffer], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
+            Resolution::Unbound
+        );
+    }
+}

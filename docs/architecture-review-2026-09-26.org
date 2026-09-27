@@ -6,6 +6,31 @@ stated explicitly. The user has not signed off on the architecture choices,
 feature suggestions, or implementation order below. They remain my
 recommendations for review, not approved product requirements.
 
+* Product intent from the user
+
+=ov= is meant to help the user keep up with work and plans, gain context
+quickly, and give feedback sooner. It is a fast read-only context and review
+tool, not an editor. Direct entry into a relevant file, heading, ID, line,
+search result, source definition, or linked evidence should be cheap and
+precise. Navigation history, persistent selections/bookmarks/links, and
+contextual commands should help the user return to and discuss exact
+passages. The architecture below should be judged against that workflow.
+The aspiration is the best of Emacs's navigation and extensibility, with much
+faster startup and viewport work, while keeping the viewed files mostly
+read-only.
+The user expects to flag exact locations for feedback more often than edit.
+=M-RET= is the explicit editor handoff, with line and column passed to a
+configurable editor; Emacs is the user's choice. Keybinding definitions and
+display should use Emacs notation (=M-=, =C-=, =S-=).
+Later, projects should be a first-class navigation and scoping concept, following
+the useful behavior of Emacs =project.el= and Projectile: a command can act on
+the current buffer, project, or all known files. Project-aware file finding,
+search, links, and history should preserve the project context. Project root
+discovery, nested-project policy, and persistence format are still proposals
+for review. Emacs =project.el=, Projectile, and =consult-project-buffer=
+are useful models for switching quickly among buffers in a project, including
+generated or non-file buffers.
+
 * Scope and present shape
 
 This is a review of the full executable, not only =tui.rs=. The Rust source has
@@ -57,6 +82,7 @@ codebase.
 | =document= | source bytes, line index, stable positions | =Document=, =SourcePos=, source slices |
 | =backend/org=, =backend/markdown=, =backend/source= | format parse, outline, links | compact outline and link records |
 | =directory= | tree projection, file discovery, filter state | bounded candidates and stable path IDs |
+| =project= | root discovery, membership, scope selection | project identity and scoped file set |
 | =render/layout=, =render/style=, =render/code=, =render/latex= | visual rows and styling | bounded =render_range= with row mapping |
 | =navigation/outline=, =navigation/marks=, =navigation/links= | fold, zoom, marks, targets | commands keyed by source position |
 | =state_store= | durable selections, bookmarks, links, and history | keyed records and atomic updates |
@@ -66,9 +92,11 @@ codebase.
 | =extension= | user configuration, script callbacks, reload | bounded host API at command/event boundaries |
 | =cli= | arguments, file discovery, print/TUI choice | executable entry point |
 
-=SourcePos= should identify a document, source byte or line, and optional
-visual subrow. A rendered row is transient and must not be the persistent
-identity of a mark or search result. Backends should produce outline and link
+=SourcePos= should identify a buffer and a UTF-8 source offset at a valid
+text boundary, plus affinity for ambiguous rendered positions. Point and
+selection endpoints use it, allowing character and word movement as well as
+line and heading navigation. A rendered row is transient and must not be the
+persistent identity of a mark or search result. Backends should produce outline and link
 data without painting a full document. Rendering should take a source range
 and width and return rows with source positions. Search should find source
 matches, then render only visible snippets. =ScreenPresenter= remains the sole
@@ -83,13 +111,35 @@ reuse scratch buffers, and avoid a second full rendered copy of the file.
 
 The intended direction is a fast, read-only TTY workspace with Emacs-like
 customization. It is not an editor. Keep the current TTY layout and one
-content window in the near term. A =Buffer= owns an open document and its
-parse/index state; a =Window= owns a view of a buffer with point, scroll,
-fold, and zoom state;
-a =Frame= owns the terminal layout, minibuffer, and presenter. Multiple
+content window in the near term. A =Buffer= owns content and its parse/index
+state; it may be file-backed, a directory listing, search results, help, or
+a generated/scratch buffer. A =Window= owns a view of a buffer with
+character-level point,
+scroll, fold, and zoom state. A =Frame= owns the terminal layout, minibuffer,
+and presenter. Multiple
 windows may show the same buffer without copying or reparsing its source.
 This model permits split windows later without requiring them in the first
 refactor.
+The user wants a real cursor position within rendered text, rather than
+the current line-only selection. Mouse hit testing and keyboard movement
+must map between source offsets and screen cells. Inline formatting, math,
+tabs, and wrapping may alter display width or hide source characters, so
+rendered spans need source-to-visual mappings and a nearest-position rule.
+Point stays anchored in source text across rerenders. A selection has
+anchor and active positions, not only selected line IDs.
+The user wants this full position for selections and contextual keys.
+Context maps attach to buffer regions: headlines, Babel/source blocks,
+drawers, timestamps, links, table cells, and user-defined ranges. At each
+point, key lookup activates all containing regions in a defined order.
+A link inside a headline or a timestamp inside a drawer can therefore have
+its own binding without losing its enclosing context. A line-only point
+cannot identify those regions reliably.
+The defining difference from Emacs is the task: open quickly into any
+requested context, inspect and navigate read-only content, then leave.
+Cold startup, first usable frame, and first responsive key after a file,
+directory, line, ID, heading, or search jump are primary product metrics.
+An extension runtime must load lazily or meet those same startup gates;
+optional customization cannot delay the basic viewer path.
 The read-only rule applies to loaded files. Commands may change view state,
 key bindings, user configuration, and =ov='s own persistent state, but they
 must not write the files being viewed.
@@ -126,6 +176,57 @@ usable. Choose the language only after a small prototype measures startup,
 reload, memory, and callback cost; the architecture does not require that
 choice now.
 
+** Proposed scripting objects and host API
+
+Expose stable handles for =Buffer=, =Window=, =Frame=, =Mode=, =Keymap=,
+=Command=, and persistent selection/bookmark records. A buffer need not have
+a file path. Scripts may inspect buffer metadata and bounded text slices,
+create generated buffers, select buffers in windows, move point by source
+offset or text unit, query line/column and visual coordinates, change
+fold/zoom state, and update =ov='s own state store. File-backed buffers
+remain read-only through this API. Do not expose =App=, Rowan nodes, Rust
+pointers, or mutable render rows to scripts.
+
+=Key= is a decoded logical key (code plus modifiers); =KeySequence= is an
+immutable sequence of keys. =kbd("C-x C-s")=, =kbd("M-<left>")=, and
+=kbd("g e")= construct sequences using familiar Emacs notation. Input
+decoding handles legacy escape sequences and CSI-u/keyboard enhancements
+before keymap lookup; scripts see the same =Key= object either way. Keymaps
+belong to global, major-mode, or minor-mode scopes. The active minor maps
+take priority over the major map, which takes priority over the global map.
+Context maps derived from point and selection may override those defaults
+for a specific parsed element.
+The proposed =RegionKeymap= record is a source range, a keymap handle, and
+priority/specificity metadata. Built-in parsers and scripts may register
+regions. Keep region lookup indexed by source position so moving point does
+not scan every element in a large buffer. The exact overlap rule needs
+tests: innermost region first, then explicit priority, then active minor,
+major, and global maps is my current proposal, not a user-approved choice.
+Region maps and extension callbacks should load lazily when point enters a
+region or a key lookup needs them. Keep only compact range/type records for
+offscreen content; do not instantiate one keymap or script object per Babel
+block, drawer, or link. Cache shared maps by region type and invalidate them
+when a mode or configuration changes. Prefetch for the current viewport only
+if measurement shows first-key latency, while preserving fast cold startup.
+Minibuffer, isearch, heading search, tree search, and mark search each load
+their own mode/map, so text input and navigation bindings are explicit.
+
+Commands have stable symbolic names, typed arguments, and an invocation
+context containing the current frame, window, buffer, prefix argument, and
+input event. Conceptual API calls are =bind(global_map, kbd("x q"), "quit")=,
+=bind(org_mode_map, kbd("g s"), "beginning-of-buffer")=, and
+=define_command("my-command", callback)=. =describe_key=, =where_is=, and
+which-key query the same keymap data. =M-x= can later use the minibuffer to
+complete and invoke registered command names.
+
+Events should be typed values for keys, mouse input, resize, buffer/window
+changes, search lifecycle, and state-store changes. Hooks subscribe to
+defined lifecycle events; they do not receive every rendered cell. A
+callback returns a command result or error, and its view invalidations are
+applied after the callback. Version the host API independently of the
+extension language. This is a proposed contract for review, not a frozen
+API or a commitment to a scripting language.
+
 * Directory and file finding
 
 User direction: incorporate some ideas from Broot and =~/src/fzfx= for
@@ -161,6 +262,24 @@ saved selections use stable path and source identities, not list row numbers.
 The initial UI remains one window. A side-by-side preview or split can be
 added through =Frame= later.
 
+* Later read-only LSP support
+
+User direction: source buffers should eventually show types and support
+jumps to definitions and references through LSP. This remains a later
+capability, not part of the current keymap change.
+
+My proposed integration is a source-mode service behind a small request API
+for hover/type information, definition, and references. Resolve responses
+to source positions and use the same buffer/window navigation, mark ring,
+search-result buffers, and contextual maps as local tree-sitter features.
+Keep a tree-sitter outline and local links usable without a language server.
+Start servers on first relevant request or in the background after the first
+usable frame; do not block cold startup or basic scrolling on LSP. Cache
+short-lived results by document version and cancel requests made stale by
+a later point or file change. Loaded source files stay read-only; LSP
+workspace edits and code actions that write files are outside this viewer
+contract.
+
 * Migration plan and gates
 
 1. Move rendering and CLI code from =main.rs= into =lib.rs= and =cli.rs=.
@@ -168,7 +287,7 @@ added through =Frame= later.
    mechanical move before redesigning data.
 2. Introduce =Document= and stable =SourcePos=. Move global marks and source
    line mapping onto this contract. Add cross-format tests for fold, zoom,
-   links, and returning to marks. Define a serialized anchor separately
+   links, character movement, mouse placement, and returning to marks. Define a serialized anchor separately
    from the fast in-memory position.
 3. Extract shared navigation and search control from =App= and =SourceView=.
    Add a named command registry and layered keymaps, then route keyboard and
@@ -187,7 +306,8 @@ added through =Frame= later.
    source-block fixtures. Compare first frame, deep jump, fold/unfold,
    search in folded text, scroll latency, allocations, and peak RSS against
    a retained binary. Use =perf record= on regressions before changing the
-   design further.
+   design further. Include cold process startup and time to first usable
+   input for file, directory, and deep jump entry points.
 7. Prototype one scripted command, one custom binding, one mode hook, and
    minibuffer completion against the stable command API. Measure startup,
    hotkey dispatch, reload, and memory before choosing an extension language.
@@ -226,6 +346,15 @@ historical files, zoom, folds, resized wraps, and duplicate text before
 replacing the mark representation. Preserve the existing mark ring until
 those tests pass.
 
+** Risk: display cells do not map one-to-one to source characters
+
+The renderer transforms markup, code frames, tables, and math. Cursor and
+selection mapping must account for hidden delimiters, wide Unicode,
+combining marks, wrapped cells, and generated text. Store point on a source
+text boundary; render spans carry source ranges and screen-cell ranges.
+Test forward/backward movement and mouse placement across these cases and
+a resize before replacing the current line highlight behavior.
+
 ** Risk: source searching changes displayed-search semantics
 
 Today folded-text reveal searches the fully rendered plain view. Moving to
@@ -250,6 +379,15 @@ performance target. Keep backend dispatch outside the per-line loop, use
 borrowed source ranges and contiguous output buffers, and profile allocation
 and cache behavior after introducing each abstraction. The target is a
 deeper interface with less coupling, not maximal polymorphism.
+
+** Risk: contextual maps allocate or run scripts on every cursor movement
+
+Large Org files can have many links, drawers, dates, and Babel blocks.
+Represent regions as compact source ranges and type IDs, resolve containing
+regions only at point changes or key lookup, and load each shared map once
+on first use. Avoid calling script hooks for every row or cursor step.
+Measure cold start, first movement into a region, repeated navigation, and
+peak memory with many offscreen regions.
 
 ** Risk: async stages revive stale views or starve input
 
