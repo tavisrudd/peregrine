@@ -1,8 +1,9 @@
 use super::{
     breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, highlight_matches,
-    highlight_ranges, link_hits, next_word_end, paint_hl_line, paint_search_prompt,
-    paint_search_result, previous_char_boundary, previous_word_start, render_view,
-    search_line_in_bytes, search_prompt, FileLink, HeadingMatcher, LinkHit,
+    highlight_ranges, initial_search_selection, line_search_result_rows, link_hits, next_word_end,
+    paint_hl_line, paint_search_prompt, paint_search_result, previous_char_boundary,
+    previous_word_start, render_view, search_line_in_bytes, search_prompt, FileLink,
+    HeadingMatcher, LinkHit,
 };
 use crate::source_outline::{self, Symbol};
 use bat::{
@@ -626,8 +627,10 @@ impl SourceView {
     }
 
     fn picker_rows(&self) -> usize {
-        if self.picker.is_some() || self.mark_picker.is_some() || self.search.is_some() {
+        if self.picker.is_some() || self.mark_picker.is_some() {
             self.height.saturating_sub(3) / 2
+        } else if let Some(search) = &self.search {
+            1 + line_search_result_rows(self.height, &search.query)
         } else {
             0
         }
@@ -785,19 +788,18 @@ impl SourceView {
                 }
             }
         }
-        let selected = if reverse {
-            matches
-                .partition_point(|line| *line <= origin)
-                .saturating_sub(1)
-        } else {
-            matches
-                .partition_point(|line| *line < origin)
-                .min(matches.len().saturating_sub(1))
+        let selected = initial_search_selection(&matches, origin, reverse);
+        let origin = {
+            let search = self.search.as_mut().unwrap();
+            search.matches = matches;
+            search.selected = selected;
+            search.origin
         };
-        let search = self.search.as_mut().unwrap();
-        search.matches = matches;
-        search.selected = selected;
-        self.preview_search();
+        if query.is_empty() {
+            self.restore_mark(origin);
+        } else {
+            self.preview_search();
+        }
     }
 
     fn preview_search(&mut self) {
@@ -822,6 +824,9 @@ impl SourceView {
             origin: self.current_mark(),
             reverse,
         });
+        if self.point > self.top + self.viewport() {
+            self.top = self.point.saturating_sub(self.viewport());
+        }
         self.request_visible();
     }
 
@@ -2248,12 +2253,33 @@ mod tests {
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let key = |code, modifiers| Event::Key(crossterm::event::KeyEvent::new(code, modifiers));
         view.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert_eq!(
+            view.picker_rows(),
+            1,
+            "empty isearch keeps its prompt at the bottom"
+        );
         assert!(view.search.as_ref().unwrap().matches.is_empty());
         for ch in "item_20".chars() {
             view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
         }
+        assert_eq!(
+            view.picker_rows(),
+            5,
+            "matches use the shared search height"
+        );
         assert_eq!(view.point, 20);
         assert_eq!(view.search.as_ref().unwrap().matches, vec![20]);
+        for _ in "item_20".chars() {
+            view.handle(key(KeyCode::Backspace, KeyModifiers::NONE));
+        }
+        assert_eq!(view.picker_rows(), 1);
+        assert_eq!(
+            view.point, 10,
+            "clearing isearch restores its starting point"
+        );
+        for ch in "item_20".chars() {
+            view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
         view.handle(key(KeyCode::Enter, KeyModifiers::NONE));
         assert!(view.search.is_none());
         assert_eq!(view.marks.last().unwrap().line, 10);
@@ -2265,6 +2291,28 @@ mod tests {
         view.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
         assert!(view.search.is_none());
         assert_eq!(view.point, 20);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_isearch_keeps_point_visible_when_prompt_appears() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-search-start-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "fn line() {}\n".repeat(30)).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        view.point = view.top + view.viewport();
+        let point = view.point;
+        view.start_search(false);
+        assert_eq!(view.point, point);
+        assert!(view.point <= view.top + view.viewport());
+        assert_eq!(view.picker_rows(), 1);
         std::fs::remove_file(path).unwrap();
     }
 

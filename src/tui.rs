@@ -182,6 +182,28 @@ struct Search {
     selected: usize,
 }
 
+fn line_search_result_rows(height: usize, query: &str) -> usize {
+    if query.is_empty() {
+        0
+    } else {
+        height.saturating_sub(8).min(8)
+    }
+}
+
+fn initial_search_selection(matches: &[usize], origin: usize, reverse: bool) -> usize {
+    if reverse {
+        matches
+            .iter()
+            .rposition(|candidate| *candidate <= origin)
+            .unwrap_or(matches.len().saturating_sub(1))
+    } else {
+        matches
+            .iter()
+            .position(|candidate| *candidate >= origin)
+            .unwrap_or(0)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Mark {
     heading_offset: Option<usize>,
@@ -2048,11 +2070,10 @@ impl App {
 
     fn search_rows(&self) -> usize {
         match &self.search {
-            Some(search) if search.mode == SearchMode::Lines && search.query.is_empty() => 0,
             Some(search) if search.mode == SearchMode::Headings => {
                 search.matches.len().min(self.height / 2)
             }
-            Some(_) => self.height.saturating_sub(8).min(8),
+            Some(search) => line_search_result_rows(self.height, &search.query),
             None => 0,
         }
     }
@@ -2893,14 +2914,7 @@ impl App {
             }
         }
         let matches = self.search_candidates(mode, &query);
-        let selected = if direction >= 0 {
-            matches.iter().position(|row| *row >= origin).unwrap_or(0)
-        } else {
-            matches
-                .iter()
-                .rposition(|row| *row <= origin)
-                .unwrap_or(matches.len().saturating_sub(1))
-        };
+        let selected = initial_search_selection(&matches, origin, direction < 0);
         let search = self.search.as_mut().unwrap();
         search.matches = matches;
         search.selected = selected;
@@ -6723,10 +6737,10 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
 #[cfg(test)]
 mod tests {
     use super::{
-        clip_outline_path, colored_outline_path, elisp_string, highlight_matches, match_ranges,
-        modeline, paint_hl_line, parse_jump, print_tree, print_zoomed_contents, split_frame_rows,
-        stage_ends, strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget, ScreenPresenter,
-        SearchMode, ViewKind,
+        clip_outline_path, colored_outline_path, elisp_string, highlight_matches,
+        initial_search_selection, line_search_result_rows, match_ranges, modeline, paint_hl_line,
+        parse_jump, print_tree, print_zoomed_contents, split_frame_rows, stage_ends, strip_ansi,
+        App, HeadingMatcher, InitialTarget, JumpTarget, ScreenPresenter, SearchMode, ViewKind,
     };
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -6734,6 +6748,15 @@ mod tests {
     };
     use std::{collections::HashSet, path::Path};
     use unicode_width::UnicodeWidthChar;
+
+    #[test]
+    fn line_search_layout_and_initial_match_are_shared() {
+        assert_eq!(line_search_result_rows(24, ""), 0);
+        assert_eq!(line_search_result_rows(24, "needle"), 8);
+        assert_eq!(line_search_result_rows(12, "needle"), 4);
+        assert_eq!(initial_search_selection(&[3, 9, 15], 10, false), 2);
+        assert_eq!(initial_search_selection(&[3, 9, 15], 2, true), 2);
+    }
 
     fn app() -> App {
         App::new(
