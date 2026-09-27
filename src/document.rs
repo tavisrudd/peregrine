@@ -22,7 +22,12 @@ impl ViewKind {
             return Self::Directory;
         }
         match path.extension().and_then(|extension| extension.to_str()) {
-            Some(extension) if extension.eq_ignore_ascii_case("org") => Self::Org,
+            Some(extension)
+                if extension.eq_ignore_ascii_case("org")
+                    || extension.eq_ignore_ascii_case("org_archive") =>
+            {
+                Self::Org
+            }
             Some(extension)
                 if extension.eq_ignore_ascii_case("md")
                     || extension.eq_ignore_ascii_case("markdown") =>

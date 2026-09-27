@@ -1566,6 +1566,8 @@ fn resolve_input_path(path: &Path, target: Option<&tui::InitialTarget>) -> io::R
             "--fixed-strings",
             "--glob",
             "*.org",
+            "--glob",
+            "*.org_archive",
             "--",
         ])
         .arg(id)
@@ -1793,7 +1795,7 @@ mod tests {
     use super::{
         display_path, is_view_alias, render, render_document, render_view, resolve_input_path,
         tui::{InitialTarget, JumpTarget},
-        visible_width, Cli,
+        visible_width, Cli, ViewKind,
     };
     use clap::Parser;
     use std::collections::HashSet;
@@ -1859,6 +1861,10 @@ mod tests {
         let target = InitialTarget::Jump(JumpTarget::Id("org:lookup-target".into()));
         let found = resolve_input_path(&fixtures.join("lookup"), Some(&target)).unwrap();
         assert!(found.ends_with("lookup/nested/match.org"));
+        let archived = InitialTarget::Jump(JumpTarget::Id("org:archive-target".into()));
+        let found = resolve_input_path(&fixtures.join("lookup"), Some(&archived)).unwrap();
+        assert!(found.ends_with("lookup/nested/archive.org_archive"));
+        assert_eq!(ViewKind::of(&found), ViewKind::Org);
         assert!(resolve_input_path(&fixtures.join("lookup"), None).is_err());
         let duplicate = InitialTarget::Jump(JumpTarget::Id("org:duplicate-target".into()));
         assert!(
