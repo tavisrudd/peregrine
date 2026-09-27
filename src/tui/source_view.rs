@@ -629,7 +629,9 @@ impl SourceView {
                 let _ = outline_tx.send(prepare_outline(symbols, total));
             });
         }
-        let full_eligible = path.extension().is_some_and(|extension| extension == "el")
+        let full_eligible = path
+            .extension()
+            .is_some_and(|extension| extension == "el" || extension == "rs")
             && bytes.len() <= 512 * 1024
             && total > CHUNK
             && delta_rows.is_none();
@@ -2617,6 +2619,9 @@ impl SourceView {
 }
 
 #[cfg(test)]
+mod scroll_harness;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -2707,6 +2712,36 @@ mod tests {
             "resized Elisp syntax cache did not arrive"
         );
         assert_eq!(view.cache.len(), 300usize.div_ceil(CHUNK));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn rust_installs_full_syntax_cache_after_cold_jump() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-rust-full-cache-{}", std::process::id()))
+            .with_extension("rs");
+        let source = (0..300)
+            .map(|index| format!("fn sample_{index}() -> usize {{ {index} }}\n"))
+            .collect::<String>();
+        std::fs::write(&path, source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(290),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 20).unwrap();
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        assert!(String::from_utf8_lossy(&frame).contains("sample_"));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !view.fully_cached && Instant::now() < deadline {
+            view.poll();
+            std::thread::yield_now();
+        }
+        assert!(view.fully_cached, "full Rust syntax cache did not arrive");
+        assert_eq!(view.cache.len(), 300usize.div_ceil(CHUNK));
+        assert!(view.colored_source_line(290).contains("\x1b["));
         std::fs::remove_file(path).unwrap();
     }
 
