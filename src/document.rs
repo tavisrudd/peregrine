@@ -313,7 +313,7 @@ pub(crate) fn git_show_location(path: &Path) -> Option<(&Path, &str)> {
     Some((path.parent()?.parent()?.parent()?, sha))
 }
 
-fn project_root(path: &Path) -> Option<PathBuf> {
+pub(crate) fn project_root(path: &Path) -> Option<PathBuf> {
     let mut ancestor = path.parent()?;
     loop {
         if ancestor.join(".git").exists() {

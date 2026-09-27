@@ -22,6 +22,14 @@ The user expects to flag exact locations for feedback more often than edit.
 =M-RET= is the explicit editor handoff, with line and column passed to a
 configurable editor; Emacs is the user's choice. Keybinding definitions and
 display should use Emacs notation (=M-=, =C-=, =S-=).
+The user wants Emacs-style named faces and user customization rather than
+hard-coded colors. Mode, region, minibuffer, completion, and which-key faces
+should be configurable through the eventual extension API. The current ANSI
+colors are an implementation starting point, not the target styling API.
+Themes should be swappable as complete face sets at runtime, with missing
+faces inheriting from named defaults and one invalidation of the visible
+frame. This should be more predictable than changing scattered color
+variables; theme storage and inheritance rules remain design proposals.
 Later, projects should be a first-class navigation and scoping concept, following
 the useful behavior of Emacs =project.el= and Projectile: a command can act on
 the current buffer, project, or all known files. Project-aware file finding,

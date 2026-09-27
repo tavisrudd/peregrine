@@ -36,9 +36,13 @@ use std::{
 };
 use unicode_width::UnicodeWidthChar;
 
+mod command_palette;
+mod file_picker;
 mod keymap;
 mod search_ui;
 mod source_view;
+use command_palette::CommandPalette;
+use file_picker::FilePicker;
 use keymap::{Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution};
 use search_ui::{
     border as search_border, first_visible_match, initial_selection as initial_search_selection,
@@ -56,6 +60,8 @@ const HELP: &[&str] = &[
     "g s / g e           start / end (push mark)",
     "q                   close current file; quit at original file",
     "x q                 quit all files",
+    "x f                 find a project file with live preview",
+    "M-x                 search and run a command",
     "b                   undo immediate fold / pop mark ring",
     "r                   search global mark ring",
     "Click link          follow Org / view source; M-click opens externally",
@@ -5292,15 +5298,8 @@ impl ScreenPresenter {
         width: usize,
         height: usize,
         header_rows: usize,
-        footer_override: Option<&str>,
     ) -> io::Result<()> {
         split_frame_rows(frame, &mut self.back, height);
-        if let (Some(footer), Some(row)) = (footer_override, self.back.last_mut()) {
-            let label = clip_ansi(footer, width);
-            let padding = width.saturating_sub(visible_width(&label));
-            *row =
-                format!("{MODELINE_BACKGROUND}{label}{}\x1b[0m", " ".repeat(padding)).into_bytes();
-        }
         let first = !self.initialized;
         let full = first || self.front.len() != height || self.width != width;
         output.write_all(b"\x1b[?2026h")?;
@@ -5996,6 +5995,33 @@ fn coalesce_resize(mut width: u16, mut height: u16) -> io::Result<(u16, u16, Opt
     }
 }
 
+fn project_file_picker(
+    app: &mut App,
+    source_view: &mut Option<SourceView>,
+    current_path: &Path,
+    current_revision: Option<&str>,
+    recent_files: &[PathBuf],
+) -> FilePicker {
+    let current = file_location(app, source_view.as_ref(), current_path, current_revision);
+    let recent: Vec<_> = recent_files.iter().rev().cloned().collect();
+    let picker = FilePicker::new(&current.path, &recent);
+    picker.adjust_viewport(app, source_view);
+    picker
+}
+
+fn palette_event(command: ViewCommand) -> Option<Event> {
+    let (code, modifiers) = match command {
+        ViewCommand::SearchHeadings => (KeyCode::Char('t'), KeyModifiers::ALT),
+        ViewCommand::IsearchForward => (KeyCode::Char('s'), KeyModifiers::CONTROL),
+        ViewCommand::ToggleTree => (KeyCode::Char('t'), KeyModifiers::NONE),
+        ViewCommand::ShowMarks => (KeyCode::Char('r'), KeyModifiers::NONE),
+        ViewCommand::ToggleDrawers => (KeyCode::Char('d'), KeyModifiers::NONE),
+        ViewCommand::Recenter => (KeyCode::Char('l'), KeyModifiers::CONTROL),
+        _ => return None,
+    };
+    Some(Event::Key(KeyEvent::new(code, modifiers)))
+}
+
 pub(super) fn run(
     source: &str,
     path: &Path,
@@ -6137,14 +6163,30 @@ fn run_core(
     let mut current_revision: Option<String> = None;
     let mut switched_source: Option<String> = None;
     let mut mark_picker: Option<MarkPicker> = None;
+    let mut file_picker: Option<FilePicker> = None;
+    let mut command_palette: Option<CommandPalette> = None;
     let mut source_view: Option<SourceView> = initial_source_view;
     let mut source_stack: Vec<SourceView> = Vec::new();
     let mut source_returns: Vec<SourceReturn> = Vec::new();
     let mut file_history: Vec<FileMark> = Vec::new();
+    let mut recent_files = vec![root_path.clone()];
     let mut keymap = Keymap::document_defaults();
     let mut source_marks: HashMap<(PathBuf, Option<String>), Vec<SourceMark>> = HashMap::new();
     let mut pending_url: Option<String> = None;
     loop {
+        if file_picker.is_none() && mark_picker.is_none() && command_palette.is_none() {
+            let active = file_location(
+                &app,
+                source_view.as_ref(),
+                &current_path,
+                current_revision.as_deref(),
+            )
+            .path;
+            if recent_files.last() != Some(&active) {
+                recent_files.retain(|path| *path != active);
+                recent_files.push(active);
+            }
+        }
         let mut early_event = None;
         if redraw {
             if deferred_event.is_none() {
@@ -6167,7 +6209,20 @@ fn run_core(
                 if let Some(picker) = &mut mark_picker {
                     picker.draw(&mut frame, &app, source_view.as_ref())?;
                 }
+                if let Some(picker) = &file_picker {
+                    picker.draw(&mut frame, &app, source_view.as_ref())?;
+                }
+                if let Some(palette) = &command_palette {
+                    palette.draw(&mut frame, &app, source_view.as_ref())?;
+                }
                 let which_key = keymap.which_key();
+                if let Some(hint) = which_key {
+                    queue!(
+                        frame,
+                        MoveTo(0, app.height.saturating_sub(2) as u16),
+                        Print(paint_search_prompt(&hint, app.width))
+                    )?;
+                }
                 presenter.present(
                     &mut output,
                     &frame,
@@ -6178,7 +6233,6 @@ fn run_core(
                     } else {
                         app.header_rows()
                     },
-                    which_key.as_deref(),
                 )?;
                 last_present = Instant::now();
                 redraw = false;
@@ -6186,6 +6240,13 @@ fn run_core(
             }
         }
         if early_event.is_none() && deferred_event.is_none() {
+            if let Some(picker) = &mut file_picker {
+                if picker.poll_scan() {
+                    picker.adjust_viewport(&mut app, &mut source_view);
+                    redraw = true;
+                    continue;
+                }
+            }
             if let Some(view) = &mut source_view {
                 if view.poll() {
                     redraw = true;
@@ -6238,6 +6299,11 @@ fn run_core(
             {
                 continue;
             }
+            if file_picker.as_ref().is_some_and(FilePicker::scanning)
+                && !event::poll(Duration::from_millis(30))?
+            {
+                continue;
+            }
         }
         let mut input = if let Some(input) = early_event.or_else(|| deferred_event.take()) {
             input
@@ -6254,7 +6320,11 @@ fn run_core(
                 ViewKind::Directory => KeyMode::Directory,
             }
         };
-        let minor = if mark_picker.is_some() {
+        let minor = if command_palette.is_some() {
+            Some(KeyMode::CommandPalette)
+        } else if file_picker.is_some() {
+            Some(KeyMode::FileSearch)
+        } else if mark_picker.is_some() {
             Some(KeyMode::MarkSearch)
         } else if let Some(view) = &source_view {
             view.input_mode()
@@ -6282,6 +6352,24 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::Quit) => return Ok(()),
+                    KeyResolution::Command(ViewCommand::OpenProjectFile) => {
+                        file_picker = Some(project_file_picker(
+                            &mut app,
+                            &mut source_view,
+                            &current_path,
+                            current_revision.as_deref(),
+                            &recent_files,
+                        ));
+                        redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::ExecuteCommand) => {
+                        let palette = CommandPalette::new();
+                        palette.adjust_viewport(&mut app, &mut source_view);
+                        command_palette = Some(palette);
+                        redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(ViewCommand::EditInEditor) => {
                         let location = file_location(
                             &app,
@@ -6399,11 +6487,20 @@ fn run_core(
                             KeyModifiers::NONE,
                         ));
                     }
+                    KeyResolution::Command(command) => {
+                        if let Some(event) = palette_event(command) {
+                            input = event;
+                        }
+                    }
                     KeyResolution::Unbound => {}
                 }
             }
         }
-        if source_view.is_some() && mark_picker.is_none() {
+        if source_view.is_some()
+            && mark_picker.is_none()
+            && file_picker.is_none()
+            && command_palette.is_none()
+        {
             if let Event::Key(key) = input {
                 if source_view.as_ref().unwrap().accepts_global_mark_keys()
                     && key.kind != KeyEventKind::Release
@@ -6737,6 +6834,207 @@ fn run_core(
                 }
             }
             redraw = pending_url.is_none();
+            continue;
+        }
+        if let Some(mut palette) = command_palette.take() {
+            let mut changed = false;
+            match input {
+                Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    if key.code == KeyCode::Esc
+                        || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
+                    {
+                        CommandPalette::clear_viewport(&mut app, &mut source_view);
+                        redraw = true;
+                        continue;
+                    }
+                    if key.code == KeyCode::Enter {
+                        if let Some(command) = palette.selected_command() {
+                            CommandPalette::clear_viewport(&mut app, &mut source_view);
+                            if command == ViewCommand::OpenProjectFile {
+                                file_picker = Some(project_file_picker(
+                                    &mut app,
+                                    &mut source_view,
+                                    &current_path,
+                                    current_revision.as_deref(),
+                                    &recent_files,
+                                ));
+                            } else {
+                                deferred_event = palette_event(command);
+                            }
+                            redraw = true;
+                            continue;
+                        }
+                    }
+                    if let Some(direction) = search_ui::selection_key_direction(key) {
+                        palette.step(direction);
+                        changed = true;
+                    } else if source_view::edit_query(
+                        &mut palette.query,
+                        &mut palette.input_cursor,
+                        key,
+                    ) == source_view::QueryEdit::Changed
+                    {
+                        palette.refresh();
+                        changed = true;
+                    }
+                }
+                Event::Mouse(mouse) => {
+                    let (body_start, viewport) = source_view.as_ref().map_or_else(
+                        || (app.header_rows(), app.viewport_height()),
+                        |view| {
+                            let (_, _, start, viewport) = view.panel_geometry();
+                            (start, viewport)
+                        },
+                    );
+                    let panel = PanelRows::after_viewport(body_start, viewport);
+                    if let Some(selected) = search_ui::mouse_selection(
+                        mouse.kind,
+                        mouse.row as usize,
+                        panel.prompt,
+                        palette.rows(app.height),
+                        palette.match_count(),
+                        palette.selected,
+                    ) {
+                        palette.selected = selected;
+                        changed = true;
+                    }
+                }
+                Event::Resize(width, height) => {
+                    app.width = width as usize;
+                    app.height = height as usize;
+                    if let Some(view) = &mut source_view {
+                        view.resize(width as usize, height as usize);
+                    } else {
+                        app.reflow(width as usize, height as usize);
+                    }
+                    changed = true;
+                }
+                _ => {}
+            }
+            if changed {
+                palette.adjust_viewport(&mut app, &mut source_view);
+            }
+            command_palette = Some(palette);
+            redraw = true;
+            continue;
+        }
+        if let Some(mut picker) = file_picker.take() {
+            let mut changed = false;
+            match input {
+                Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    if key.code == KeyCode::Esc
+                        || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
+                    {
+                        picker.restore(&mut app, &mut source_view, &mut stage_rx);
+                        redraw = true;
+                        continue;
+                    }
+                    if key.code == KeyCode::Enter {
+                        let selected = picker.selected_path().map(Path::to_owned);
+                        if let Some(path) = selected {
+                            if let Err(error) =
+                                picker.preview(&mut app, &mut source_view, &mut stage_rx)
+                            {
+                                picker.status = Some(format!("Preview failed: {error}"));
+                                file_picker = Some(picker);
+                                redraw = true;
+                                continue;
+                            }
+                            if let Some(origin) = picker.origin.take() {
+                                let saved = file_location(
+                                    &origin.app,
+                                    origin.source_view.as_ref(),
+                                    &current_path,
+                                    current_revision.as_deref(),
+                                );
+                                file_history.push(saved);
+                                current_path = path;
+                                current_revision = None;
+                                source_stack.clear();
+                                source_returns.clear();
+                                partial_zoom = false;
+                                fold_return = None;
+                                if let Some(contents) = picker.take_preview_source() {
+                                    if app.source.len() < contents.len() {
+                                        app.loading = Some((app.source.len(), contents.len()));
+                                        stage_rx = Some(spawn_full_mark_view(
+                                            contents.clone(),
+                                            current_path.clone(),
+                                            app.width,
+                                            app.height,
+                                        ));
+                                    }
+                                    switched_source = Some(contents);
+                                    app.picker_rows = None;
+                                } else {
+                                    switched_source = None;
+                                    if let Some(view) = &mut source_view {
+                                        view.set_external_picker_rows(None);
+                                    }
+                                }
+                            } else {
+                                picker.restore(&mut app, &mut source_view, &mut stage_rx);
+                            }
+                        } else {
+                            file_picker = Some(picker);
+                        }
+                        redraw = true;
+                        continue;
+                    }
+                    if let Some(direction) = search_ui::selection_key_direction(key) {
+                        picker.step(direction);
+                        changed = true;
+                    } else if source_view::edit_query(
+                        &mut picker.query,
+                        &mut picker.input_cursor,
+                        key,
+                    ) == source_view::QueryEdit::Changed
+                    {
+                        picker.refresh();
+                        changed = true;
+                    }
+                }
+                Event::Mouse(mouse) => {
+                    let (body_start, viewport) = source_view.as_ref().map_or_else(
+                        || (app.header_rows(), app.viewport_height()),
+                        |view| {
+                            let (_, _, start, viewport) = view.panel_geometry();
+                            (start, viewport)
+                        },
+                    );
+                    let panel = PanelRows::after_viewport(body_start, viewport);
+                    if let Some(selected) = search_ui::mouse_selection(
+                        mouse.kind,
+                        mouse.row as usize,
+                        panel.prompt,
+                        picker.rows(app.height),
+                        picker.match_count(),
+                        picker.selected,
+                    ) {
+                        picker.selected = selected;
+                        changed = true;
+                    }
+                }
+                Event::Resize(width, height) => {
+                    app.width = width as usize;
+                    app.height = height as usize;
+                    if let Some(view) = &mut source_view {
+                        view.resize(width as usize, height as usize);
+                    } else {
+                        app.reflow(width as usize, height as usize);
+                    }
+                    changed = true;
+                }
+                _ => {}
+            }
+            if changed {
+                if let Err(error) = picker.preview(&mut app, &mut source_view, &mut stage_rx) {
+                    picker.status = Some(format!("Preview failed: {error}"));
+                }
+                picker.adjust_viewport(&mut app, &mut source_view);
+            }
+            file_picker = Some(picker);
+            redraw = true;
             continue;
         }
         if let Some(mut picker) = mark_picker.take() {
@@ -7625,14 +7923,10 @@ mod tests {
         let mut presenter = ScreenPresenter::default();
         let frame = b"\x1b[1;1Hheader\x1b[2;1Hbody\x1b[3;1Hfooter";
         let mut output = Vec::new();
-        presenter
-            .present(&mut output, frame, 10, 3, 1, None)
-            .unwrap();
+        presenter.present(&mut output, frame, 10, 3, 1).unwrap();
         assert!(output.windows(4).any(|part| part == b"\x1b[2J"));
         output.clear();
-        presenter
-            .present(&mut output, frame, 10, 3, 1, None)
-            .unwrap();
+        presenter.present(&mut output, frame, 10, 3, 1).unwrap();
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
         assert!(output.windows(6).any(|part| part == b"footer"));
@@ -7643,9 +7937,7 @@ mod tests {
         assert_eq!(rows[1], b"body");
         assert_eq!(rows[2], b"footer");
         output.clear();
-        presenter
-            .present(&mut output, frame, 11, 3, 1, None)
-            .unwrap();
+        presenter.present(&mut output, frame, 11, 3, 1).unwrap();
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
         assert!(output.windows(6).any(|part| part == b"footer"));

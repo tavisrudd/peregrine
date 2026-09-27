@@ -30,6 +30,14 @@ pub(super) enum Command {
     Start,
     End,
     EditInEditor,
+    OpenProjectFile,
+    ExecuteCommand,
+    SearchHeadings,
+    IsearchForward,
+    ToggleTree,
+    ShowMarks,
+    ToggleDrawers,
+    Recenter,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -52,6 +60,8 @@ pub(super) enum Mode {
     HeadingSearch,
     TreeSearch,
     MarkSearch,
+    FileSearch,
+    CommandPalette,
     Minibuffer,
     Help,
     Custom(u32),
@@ -106,6 +116,8 @@ impl Keymap {
         map.bind_kbd("g s", Command::Start).unwrap();
         map.bind_kbd("g e", Command::End).unwrap();
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
+        map.bind_kbd("x f", Command::OpenProjectFile).unwrap();
+        map.bind_kbd("M-x", Command::ExecuteCommand).unwrap();
         map
     }
 
@@ -236,6 +248,8 @@ impl Mode {
                 | Self::HeadingSearch
                 | Self::TreeSearch
                 | Self::MarkSearch
+                | Self::FileSearch
+                | Self::CommandPalette
                 | Self::Minibuffer
                 | Self::Help
         )
@@ -250,6 +264,14 @@ impl Command {
             Self::Start => "start",
             Self::End => "end",
             Self::EditInEditor => "open editor",
+            Self::OpenProjectFile => "project file",
+            Self::ExecuteCommand => "execute command",
+            Self::SearchHeadings => "headings",
+            Self::IsearchForward => "search text",
+            Self::ToggleTree => "tree",
+            Self::ShowMarks => "marks",
+            Self::ToggleDrawers => "drawers",
+            Self::Recenter => "recenter",
         }
     }
 }

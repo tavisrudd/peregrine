@@ -49,6 +49,13 @@ location in an editor. Set `OV_EDITOR` to a command and optional arguments;
 it falls back to `FZFX_EDITOR`, then `EDITOR`, then `emacsclient --no-wait`.
 The line and column argument follows fzfx's editor conventions, with Emacs
 syntax by default for `emacsclient`.
+`x f` opens a project file picker. Recently viewed files appear first; `rg`
+fills in the other project files in the background. Type Orderless terms to
+filter paths, move with arrows or `C-n`/`C-p`, and press `RET` to keep the
+previewed file. `ESC` or `C-g` returns to the original view. `M-x` opens a
+temporary command minibuffer with the same completion keys; its initial
+commands demonstrate project files, outline search, text search, the tree,
+marks, drawers, and recentering.
 Clicking a source file link opens a syntax-highlighted source view inside `ov`;
 arrows, PageUp/PageDown, and the mouse wheel scroll it. `C-s`, `C-r`, or `/`
 searches source text; `M-t` searches symbols; `r` searches marked lines, and

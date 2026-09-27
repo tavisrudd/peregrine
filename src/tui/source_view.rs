@@ -221,7 +221,7 @@ impl SearchSelection for SourceTreeSearch {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum QueryEdit {
+pub(super) enum QueryEdit {
     Changed,
     Moved,
     Ignored,
@@ -248,8 +248,13 @@ fn render_comment_org_links(raw: &str) -> Option<(String, Vec<LinkHit>)> {
     Some((lines.first()?.clone(), hits))
 }
 
-fn edit_query(query: &mut String, cursor: &mut usize, key: KeyEvent) -> QueryEdit {
-    match (key.modifiers, key.code) {
+pub(super) fn edit_query(query: &mut String, cursor: &mut usize, key: KeyEvent) -> QueryEdit {
+    let mut modifiers = key.modifiers;
+    if modifiers.contains(KeyModifiers::META) {
+        modifiers.remove(KeyModifiers::META);
+        modifiers.insert(KeyModifiers::ALT);
+    }
+    match (modifiers, key.code) {
         (_, KeyCode::Backspace) => {
             let start = previous_char_boundary(query, *cursor);
             if start == *cursor {

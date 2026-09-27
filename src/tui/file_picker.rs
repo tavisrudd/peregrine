@@ -1,0 +1,361 @@
+//! Project file completion with bounded preview work.
+
+use super::{
+    clip_ansi, highlight_ranges, paint_search_prompt, paint_search_row, search_border,
+    search_prompt, App, FileLink, HeadingMatcher, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
+};
+use crate::document::{project_root, ViewKind};
+use crossterm::{cursor::MoveTo, queue, style::Print};
+use std::{
+    collections::HashSet,
+    fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+    process::Command,
+    sync::mpsc,
+    thread,
+};
+
+const PREVIEW_BYTES: usize = 64 * 1024;
+
+pub(super) struct PickerOrigin {
+    pub(super) app: App,
+    pub(super) source_view: Option<SourceView>,
+    pub(super) stage_rx: Option<mpsc::Receiver<App>>,
+}
+
+pub(super) struct FilePicker {
+    root: PathBuf,
+    original_path: PathBuf,
+    candidates: Vec<PathBuf>,
+    matches: Vec<usize>,
+    pub(super) selected: usize,
+    pub(super) query: String,
+    pub(super) input_cursor: usize,
+    scan_rx: Option<mpsc::Receiver<Result<Vec<PathBuf>, String>>>,
+    pub(super) origin: Option<PickerOrigin>,
+    preview_path: Option<PathBuf>,
+    preview_source: Option<String>,
+    pub(super) status: Option<String>,
+}
+
+impl FilePicker {
+    pub(super) fn new(current: &Path, recent: &[PathBuf]) -> Self {
+        let root = project_root(current)
+            .or_else(|| current.parent().map(Path::to_owned))
+            .unwrap_or_else(|| PathBuf::from("."));
+        let mut candidates = Vec::new();
+        let mut seen = HashSet::new();
+        for path in std::iter::once(current).chain(recent.iter().map(PathBuf::as_path)) {
+            if path.starts_with(&root) && seen.insert(path.to_owned()) {
+                candidates.push(path.to_owned());
+            }
+        }
+        let matches = (0..candidates.len()).collect();
+        let (tx, rx) = mpsc::channel();
+        let scan_root = root.clone();
+        thread::spawn(move || {
+            let result = scan_project(&scan_root);
+            let _ = tx.send(result);
+        });
+        Self {
+            root,
+            original_path: current.to_owned(),
+            candidates,
+            matches,
+            selected: 0,
+            query: String::new(),
+            input_cursor: 0,
+            scan_rx: Some(rx),
+            origin: None,
+            preview_path: None,
+            preview_source: None,
+            status: None,
+        }
+    }
+
+    pub(super) fn scanning(&self) -> bool {
+        self.scan_rx.is_some()
+    }
+
+    pub(super) fn poll_scan(&mut self) -> bool {
+        let Some(rx) = &self.scan_rx else {
+            return false;
+        };
+        let result = match rx.try_recv() {
+            Ok(result) => result,
+            Err(mpsc::TryRecvError::Empty) => return false,
+            Err(mpsc::TryRecvError::Disconnected) => Err("project scan stopped".to_owned()),
+        };
+        self.scan_rx = None;
+        match result {
+            Ok(paths) => {
+                let selected_path = self.selected_path().map(Path::to_owned);
+                let mut seen: HashSet<_> = self.candidates.iter().cloned().collect();
+                for path in paths {
+                    if seen.insert(path.clone()) {
+                        self.candidates.push(path);
+                    }
+                }
+                self.refresh();
+                if let Some(path) = selected_path {
+                    if let Some(index) = self
+                        .matches
+                        .iter()
+                        .position(|candidate| self.candidates[*candidate] == path)
+                    {
+                        self.selected = index;
+                    }
+                }
+            }
+            Err(error) => self.status = Some(error),
+        }
+        true
+    }
+
+    pub(super) fn rows(&self, height: usize) -> usize {
+        self.matches.len().min(height / 2).min(10)
+    }
+
+    pub(super) fn match_count(&self) -> usize {
+        self.matches.len()
+    }
+
+    pub(super) fn selected_path(&self) -> Option<&Path> {
+        self.matches
+            .get(self.selected)
+            .map(|index| self.candidates[*index].as_path())
+    }
+
+    pub(super) fn refresh(&mut self) {
+        let matcher = HeadingMatcher::new(&self.query);
+        self.matches = self
+            .candidates
+            .iter()
+            .enumerate()
+            .filter_map(|(index, path)| matcher.matches(&self.label(path)).then_some(index))
+            .collect();
+        self.selected = 0;
+    }
+
+    pub(super) fn step(&mut self, direction: isize) {
+        if !self.matches.is_empty() {
+            self.selected = (self.selected as isize + direction)
+                .rem_euclid(self.matches.len() as isize) as usize;
+        }
+    }
+
+    fn label(&self, path: &Path) -> String {
+        path.strip_prefix(&self.root)
+            .unwrap_or(path)
+            .display()
+            .to_string()
+    }
+
+    pub(super) fn adjust_viewport(&self, app: &mut App, source_view: &mut Option<SourceView>) {
+        let rows = self.rows(app.height);
+        if let Some(view) = source_view {
+            view.set_external_picker_rows(Some(rows + PanelRows::FRAME_ROWS));
+        } else {
+            app.picker_rows = Some(rows);
+        }
+    }
+
+    pub(super) fn preview(
+        &mut self,
+        app: &mut App,
+        source_view: &mut Option<SourceView>,
+        stage_rx: &mut Option<mpsc::Receiver<App>>,
+    ) -> io::Result<()> {
+        let Some(path) = self.selected_path().map(Path::to_owned) else {
+            return Ok(());
+        };
+        if path == self.original_path {
+            self.restore(app, source_view, stage_rx);
+            return Ok(());
+        }
+        if self.preview_path.as_deref() == Some(&path) {
+            return Ok(());
+        }
+        let (next_app, next_source, contents) = if ViewKind::of(&path).is_outline() {
+            let contents = fs::read_to_string(&path)?;
+            let end = preview_end(&contents);
+            let next = App::new(&contents[..end], &path, app.width, app.height);
+            (next, None, Some(contents))
+        } else {
+            let next = SourceView::open(
+                &FileLink {
+                    path: path.clone(),
+                    revision: None,
+                    line: None,
+                    search: None,
+                },
+                app.width,
+                app.height,
+            )?;
+            (App::new("", &path, app.width, app.height), Some(next), None)
+        };
+        if self.origin.is_none() {
+            self.origin = Some(PickerOrigin {
+                app: std::mem::replace(app, next_app),
+                source_view: std::mem::replace(source_view, next_source),
+                stage_rx: stage_rx.take(),
+            });
+        } else {
+            *app = next_app;
+            *source_view = next_source;
+        }
+        self.preview_path = Some(path);
+        self.preview_source = contents;
+        self.status = None;
+        self.adjust_viewport(app, source_view);
+        Ok(())
+    }
+
+    pub(super) fn restore(
+        &mut self,
+        app: &mut App,
+        source_view: &mut Option<SourceView>,
+        stage_rx: &mut Option<mpsc::Receiver<App>>,
+    ) {
+        if let Some(origin) = self.origin.take() {
+            *app = origin.app;
+            *source_view = origin.source_view;
+            *stage_rx = origin.stage_rx;
+        }
+        self.preview_path = None;
+        self.preview_source = None;
+        app.picker_rows = None;
+        if let Some(view) = source_view {
+            view.set_external_picker_rows(None);
+        }
+    }
+
+    pub(super) fn take_preview_source(&mut self) -> Option<String> {
+        self.preview_source.take()
+    }
+
+    pub(super) fn draw(
+        &self,
+        output: &mut impl Write,
+        app: &App,
+        source_view: Option<&SourceView>,
+    ) -> io::Result<()> {
+        let (width, height, body_start, viewport) = source_view.map_or_else(
+            || {
+                (
+                    app.width,
+                    app.height,
+                    app.header_rows(),
+                    app.viewport_height(),
+                )
+            },
+            SourceView::panel_geometry,
+        );
+        let rows = self.rows(height);
+        let panel = PanelRows::after_viewport(body_start, viewport);
+        let name = self.root.file_name().unwrap_or_default().to_string_lossy();
+        let state = if self.scanning() { "  scanning…" } else { "" };
+        let message = self.status.as_deref().unwrap_or(state);
+        let prompt = format!(
+            "{SEARCH_PROMPT_STYLE}{}/{}  Project files ({name}):\x1b[0m {}  {message}",
+            if self.matches.is_empty() {
+                0
+            } else {
+                self.selected + 1
+            },
+            self.matches.len(),
+            search_prompt(&self.query, self.query[..self.input_cursor].chars().count()),
+        );
+        queue!(
+            output,
+            MoveTo(0, panel.border as u16),
+            Print(search_border(width.saturating_sub(1))),
+            MoveTo(0, panel.prompt as u16),
+            Print(paint_search_prompt(&prompt, width))
+        )?;
+        let first = super::first_visible_match(self.matches.len(), self.selected, rows);
+        let matcher = HeadingMatcher::new(&self.query);
+        for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
+            let label = self.label(&self.candidates[index]);
+            let highlighted = highlight_ranges(
+                &label,
+                matcher.ranges(&label).unwrap_or_default(),
+                first + display_row == self.selected,
+            );
+            let row = paint_search_row(
+                &highlighted,
+                width.saturating_sub(1),
+                first + display_row == self.selected,
+            );
+            queue!(
+                output,
+                MoveTo(0, (panel.results + display_row) as u16),
+                Print(clip_ansi(&row, width))
+            )?;
+        }
+        Ok(())
+    }
+}
+
+fn preview_end(contents: &str) -> usize {
+    if contents.len() <= PREVIEW_BYTES {
+        return contents.len();
+    }
+    let mut end = PREVIEW_BYTES;
+    while !contents.is_char_boundary(end) {
+        end -= 1;
+    }
+    contents[..end].rfind('\n').map_or(end, |index| index + 1)
+}
+
+fn scan_project(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let output = Command::new("rg")
+        .args(["--files", "--null", "--hidden", "-g", "!.git/**"])
+        .current_dir(root)
+        .output()
+        .map_err(|error| format!("Could not list project files: {error}"))?;
+    if !output.status.success() && output.status.code() != Some(1) {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    let mut files: Vec<PathBuf> = output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| root.join(String::from_utf8_lossy(entry).as_ref()))
+        .collect();
+    files.sort();
+    Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FilePicker;
+    use std::{fs, path::PathBuf, time::SystemTime};
+
+    #[test]
+    fn recent_project_files_are_first_and_match_orderless_terms() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-files-{}-{unique}", std::process::id()));
+        fs::create_dir_all(root.join(".git")).unwrap();
+        let current = root.join("notes/alpha.org");
+        let recent = root.join("src/beta.rs");
+        fs::create_dir_all(current.parent().unwrap()).unwrap();
+        fs::create_dir_all(recent.parent().unwrap()).unwrap();
+        fs::write(&current, "* Alpha\n").unwrap();
+        fs::write(&recent, "fn beta() {}\n").unwrap();
+        let mut picker = FilePicker::new(
+            &current,
+            &[PathBuf::from("/outside/file.rs"), recent.clone()],
+        );
+        assert_eq!(picker.selected_path(), Some(current.as_path()));
+        picker.query = "rs beta".to_owned();
+        picker.refresh();
+        assert_eq!(picker.match_count(), 1);
+        assert_eq!(picker.selected_path(), Some(recent.as_path()));
+        fs::remove_dir_all(root).unwrap();
+    }
+}
