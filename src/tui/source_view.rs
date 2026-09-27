@@ -829,6 +829,26 @@ impl SourceView {
         segments
     }
 
+    fn header_breadcrumb_segments(&self) -> Vec<(usize, usize, String)> {
+        self.breadcrumb_segments()
+            .into_iter()
+            .filter(|(line, _, _)| {
+                if self.tree_only {
+                    self.outline
+                        .iter()
+                        .position(|symbol| symbol.line == *line)
+                        .is_none_or(|row| {
+                            row < self.tree_top || row >= self.tree_top + self.tree_rows()
+                        })
+                } else {
+                    self.visible
+                        .row_of(*line)
+                        .is_none_or(|row| row < self.top || row >= self.top + self.viewport())
+                }
+            })
+            .collect()
+    }
+
     fn current_symbol_index(&self) -> Option<usize> {
         self.outline
             .iter()
@@ -937,11 +957,15 @@ impl SourceView {
         if mouse.row != 0 {
             return false;
         }
-        let hit = breadcrumb_layout(&self.breadcrumb_segments(), self.width, self.header_hover)
-            .1
-            .into_iter()
-            .find(|hit| (hit.start..hit.end).contains(&(mouse.column as usize)))
-            .map(|hit| hit.offset);
+        let hit = breadcrumb_layout(
+            &self.header_breadcrumb_segments(),
+            self.width,
+            self.header_hover,
+        )
+        .1
+        .into_iter()
+        .find(|hit| (hit.start..hit.end).contains(&(mouse.column as usize)))
+        .map(|hit| hit.offset);
         match mouse.kind {
             MouseEventKind::Moved => {
                 self.header_hover = hit;
@@ -1904,8 +1928,12 @@ impl SourceView {
 
     pub(super) fn draw(&mut self, output: &mut impl Write) -> io::Result<()> {
         self.visible_links.clear();
-        let header =
-            breadcrumb_layout(&self.breadcrumb_segments(), self.width, self.header_hover).0;
+        let header = breadcrumb_layout(
+            &self.header_breadcrumb_segments(),
+            self.width,
+            self.header_hover,
+        )
+        .0;
         queue!(output, MoveTo(0, 0), Print(header))?;
         if self.tree_only {
             let rows = self.tree_rows();
@@ -2246,6 +2274,38 @@ impl SourceView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imenu_header_shows_only_scrolled_off_symbols() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-header-{}", std::process::id()))
+            .with_extension("rs");
+        let mut contents = String::from("fn long_function() {\n");
+        for index in 0..40 {
+            contents.push_str(&format!("    let value_{index} = {index};\n"));
+        }
+        contents.push_str("}\n");
+        std::fs::write(&path, contents).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !view.outline_ready && Instant::now() < deadline {
+            view.poll();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(view.outline_ready);
+        assert!(view.header_breadcrumb_segments().is_empty());
+        view.go_to(30);
+        assert_eq!(view.header_breadcrumb_segments()[0].2, "fn long_function");
+        view.go_to(1);
+        assert!(view.header_breadcrumb_segments().is_empty());
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn source_mark_picker_routes_wheel_by_pane_and_follows_display_order() {

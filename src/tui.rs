@@ -1028,10 +1028,18 @@ impl App {
     }
 
     fn header_rows(&self) -> usize {
-        usize::from(!self.tree_only && self.show_breadcrumb())
+        1
     }
 
     fn visible_heading(&self, offset: usize) -> bool {
+        if self.tree_only {
+            return self.tree_cache.as_ref().is_some_and(|tree| {
+                tree.offsets
+                    .iter()
+                    .position(|candidate| *candidate == offset)
+                    .is_some_and(|row| row >= tree.top && row < tree.top + self.viewport_height())
+            });
+        }
         let source_line = self
             .source_line_offsets
             .partition_point(|&start| start <= offset);
@@ -1043,25 +1051,20 @@ impl App {
         source_lines
             .get(
                 top..top
-                    .saturating_add(
-                        self.height
-                            .saturating_sub(2 + self.search_rows() + self.picker_rows.unwrap_or(0)),
-                    )
+                    .saturating_add(self.viewport_height())
                     .min(source_lines.len()),
             )
             .is_some_and(|rows| rows.contains(&Some(source_line)))
     }
 
     fn show_breadcrumb(&self) -> bool {
-        let mut parent = self
-            .selected_outline_index()
-            .and_then(|index| self.outline[index].parent);
-        while let Some(index) = parent {
+        let mut ancestor = self.selected_outline_index();
+        while let Some(index) = ancestor {
             let item = &self.outline[index];
             if !self.visible_heading(item.offset) {
                 return true;
             }
-            parent = item.parent;
+            ancestor = item.parent;
         }
         false
     }
@@ -1139,9 +1142,6 @@ impl App {
     }
 
     fn header_mouse(&mut self, mouse: MouseEvent) -> (bool, bool) {
-        if self.tree_only {
-            return (false, false);
-        }
         let row = 0;
         let hit = if mouse.row as usize == row {
             self.show_breadcrumb()
@@ -3679,13 +3679,15 @@ impl App {
             )?;
             return output.flush();
         }
-        if self.header_rows() > 0 {
-            queue!(
-                output,
-                MoveTo(0, 0),
-                Print(self.breadcrumb(cols as usize).0)
-            )?;
-        }
+        queue!(
+            output,
+            MoveTo(0, 0),
+            Print(if self.show_breadcrumb() {
+                self.breadcrumb(cols as usize).0
+            } else {
+                format!("{HEADER_BACKGROUND}{}\x1b[0m", " ".repeat(cols as usize))
+            })
+        )?;
         let body_start = self.header_rows();
         let viewport = self.viewport_height();
         let query = self.active_query().to_owned();
@@ -8471,9 +8473,9 @@ mod tests {
         let source = "#+TITLE: Project review\n* Root\n** Child\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
         app.modified_label = Some("09-26 12:00".to_owned());
-        assert_eq!(app.header_rows(), 0);
+        assert_eq!(app.header_rows(), 1);
         app.enter_tree();
-        assert_eq!(app.header_rows(), 0);
+        assert_eq!(app.header_rows(), 1);
         assert_eq!(app.status(), "Tree 1/2");
         let line = strip_ansi(&app.modeline(80));
         assert!(line.starts_with("Tree 1/2  "));
@@ -8481,12 +8483,12 @@ mod tests {
         assert!(!line.contains("line "));
         assert!(!line.contains("09-26 12:00"));
         app.exit_tree();
-        assert_eq!(app.header_rows(), 0);
+        assert_eq!(app.header_rows(), 1);
         assert!(strip_ansi(&app.modeline(80)).contains("09-26 12:00"));
 
         let mut untitled = App::new("* Root\n", Path::new("x.org"), 80, 24);
         untitled.enter_tree();
-        assert_eq!(untitled.header_rows(), 0);
+        assert_eq!(untitled.header_rows(), 1);
     }
 
     #[test]
@@ -9239,7 +9241,7 @@ mod tests {
         let mut app = App::new(&source, Path::new("x.org"), 100, 40);
         app.start_outline_search();
         assert_eq!(app.search_rows(), 18);
-        assert_eq!(app.viewport_height(), 20);
+        assert_eq!(app.viewport_height(), 19);
     }
 
     #[test]
@@ -9911,7 +9913,7 @@ mod tests {
         app.next_heading();
         app.next_heading();
         assert_eq!(app.title.as_deref(), Some("Project review"));
-        assert_eq!(app.header_rows(), 0);
+        assert_eq!(app.header_rows(), 1);
         assert!(!app.show_breadcrumb());
         app.top = app
             .view
@@ -9945,6 +9947,45 @@ mod tests {
         assert!(handled && redraw);
         assert_eq!(app.heading_at_cursor().unwrap().title, "Root decision");
         assert_eq!(app.marks, vec![origin]);
+    }
+
+    #[test]
+    fn header_recalls_top_level_heading_after_it_scrolls_away() {
+        for (path, heading) in [
+            ("x.org", "* Root decision\n"),
+            ("x.md", "# Root decision\n"),
+        ] {
+            let mut source = String::from(heading);
+            for index in 0..40 {
+                source.push_str(&format!("Body line {index}\n"));
+            }
+            let prepared = ViewKind::of(Path::new(path)).prepare(&source);
+            let mut app = App::new(&prepared, Path::new(path), 80, 12);
+            assert_eq!(app.header_rows(), 1);
+            assert!(!app.show_breadcrumb());
+            app.move_by(30);
+            assert!(app.show_breadcrumb());
+            assert!(strip_ansi(&app.breadcrumb(80).0).contains("Root decision"));
+            app.move_by(-30);
+            assert!(!app.show_breadcrumb());
+        }
+    }
+
+    #[test]
+    fn tree_header_recalls_parent_above_the_tree_viewport() {
+        let mut source = String::from("* Root decision\n");
+        for index in 0..30 {
+            source.push_str(&format!("** Child {index}\n"));
+        }
+        let mut app = App::new(&source, Path::new("x.org"), 80, 12);
+        app.enter_tree();
+        assert_eq!(app.header_rows(), 1);
+        assert!(!app.show_breadcrumb());
+        let tree = app.tree_cache.as_mut().unwrap();
+        tree.cursor = 25;
+        tree.top = 20;
+        assert!(app.show_breadcrumb());
+        assert!(strip_ansi(&app.breadcrumb(80).0).contains("Root decision"));
     }
 
     #[test]
