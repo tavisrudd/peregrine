@@ -51,6 +51,7 @@ codebase.
 |--------+------------------+-----------|
 | =document= | source bytes, line index, stable positions | =Document=, =SourcePos=, source slices |
 | =backend/org=, =backend/markdown=, =backend/source= | format parse, outline, links | compact outline and link records |
+| =directory= | tree projection, file discovery, filter state | bounded candidates and stable path IDs |
 | =render/layout=, =render/style=, =render/code=, =render/latex= | visual rows and styling | bounded =render_range= with row mapping |
 | =navigation/outline=, =navigation/marks=, =navigation/links= | fold, zoom, marks, targets | commands keyed by source position |
 | =state_store= | durable selections, bookmarks, links, and history | keyed records and atomic updates |
@@ -76,10 +77,14 @@ reuse scratch buffers, and avoid a second full rendered copy of the file.
 * Long-term interactive model
 
 The intended direction is a fast, read-only TTY workspace with Emacs-like
-customization. It is not an editor. A =Buffer= owns an open document and its parse/index state;
-a =Window= owns a view of a buffer with point, scroll, fold, and zoom state;
+customization. It is not an editor. Keep the current TTY layout and one
+content window in the near term. A =Buffer= owns an open document and its
+parse/index state; a =Window= owns a view of a buffer with point, scroll,
+fold, and zoom state;
 a =Frame= owns the terminal layout, minibuffer, and presenter. Multiple
 windows may show the same buffer without copying or reparsing its source.
+This model permits split windows later without requiring them in the first
+refactor.
 The read-only rule applies to loaded files. Commands may change view state,
 key bindings, user configuration, and =ov='s own persistent state, but they
 must not write the files being viewed.
@@ -116,6 +121,33 @@ usable. Choose the language only after a small prototype measures startup,
 reload, memory, and callback cost; the architecture does not require that
 choice now.
 
+* Directory and file finding
+
+Keep directory browsing in the same frame and minibuffer, using the content
+area for a tree or candidate list and the existing bottom preview pattern.
+A directory selection identifies a path; opening a readable file creates
+or reuses a document buffer. Entering a directory changes the search root
+while preserving a way to return to the prior root.
+
+Useful ideas from [[https://dystroy.org/broot/navigation/][Broot navigation]] and
+[[https://dystroy.org/broot/tree_view/][its tree view]] are live fuzzy path/name filtering, visible parent context,
+and responsive search that discards stale work. =fzfx= adds file, directory,
+and mixed candidate modes; =fd= discovery, =rg= content search,
+hidden/ignored toggles, git-status filters, recent-file ordering, root
+navigation, query history, and saved selections. Make these commands and
+filter facets so bindings can change without a separate directory event
+loop. Broot's [[https://dystroy.org/broot/input/][query modes]] offer a reference for separating fuzzy path,
+fuzzy name, regex, and content queries. Test =ov='s minibuffer syntax for
+collisions with document isearch and heading search before adopting it.
+
+Enumerate directory candidates incrementally. Each query has a generation
+number, so late =fd=, =rg=, or git results cannot replace newer results.
+Rank compact path records and render visible candidate rows only; preview
+the selected file through the existing bounded renderer. Search results and
+saved selections use stable path and source identities, not list row numbers.
+The initial UI remains one window. A side-by-side preview or split can be
+added through =Frame= later.
+
 * Migration plan and gates
 
 1. Move rendering and CLI code from =main.rs= into =lib.rs= and =cli.rs=.
@@ -150,6 +182,11 @@ choice now.
    selections, then user links and visit history. Test recovery after a
    moved file, a changed file, and a missing target; test that state writes
    never touch loaded source files.
+9. Add directory/file discovery on the shared command, keymap, minibuffer,
+   and presenter paths. Begin with fuzzy path/name filtering and directory
+   focus; then add =rg= content search, git facets, history, and saved
+   multi-selection. Benchmark a large tree and rapid query edits for first
+   result, input latency, memory, and preview cancellation.
 
 Each step must compile and be independently reviewable. The outcome is one
 source-position model and one interaction path, with format differences
@@ -236,6 +273,21 @@ clues in priority order, verify the candidate against nearby source text,
 and show unresolved or ambiguous records in the minibuffer. Version the
 record format and migrate it explicitly. A stale bookmark must never cause
 a source file write or an automatic jump to an unverified location.
+
+** Risk: directory search becomes another copied TUI
+
+A separate finder loop would restore the input and paint drift already seen
+between Org and source views. Build directory mode on the shared commands
+and frame. Test mouse direction, selection, search cancel, preview update,
+and return to the prior buffer across modes.
+
+** Risk: filesystem search overwhelms the viewport
+
+Recursive discovery, content search, git status, and preview can compete for
+CPU and disk. Start a new generation on every query edit, cancel or ignore
+older work, cap candidate batches, and prioritize input and visible rows.
+Profile a large tree with ignored directories and rapid typing before adding
+more filter facets.
 
 * First implementation slice
 
