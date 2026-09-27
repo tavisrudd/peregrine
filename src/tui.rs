@@ -5,7 +5,7 @@ use super::{
     resolve_input_path, todo_style, visible_source, visible_width, CodeHighlightCache, HeadingRow,
     RenderOutput,
 };
-use crate::document::{git_show_location, markdown_anchor_line, ViewKind};
+use crate::document::{git_show_location, markdown_anchor_line, OutlineDocument, ViewKind};
 use bat::{
     line_range::{LineRange, LineRanges},
     Input, PrettyPrinter,
@@ -292,7 +292,7 @@ struct MarkPicker {
     selected: usize,
     query: String,
     input_cursor: usize,
-    preview_source: Option<String>,
+    preview_source: Option<OutlineDocument<'static>>,
     preview_index: Option<usize>,
     source_views: HashMap<(PathBuf, Option<String>), SourceView>,
 }
@@ -960,8 +960,18 @@ fn build_tree_outline(
 }
 
 impl App {
-    fn new(source: &str, path: &Path, width: usize, height: usize) -> Self {
+    fn from_document(
+        source: &OutlineDocument<'_>,
+        path: &Path,
+        width: usize,
+        height: usize,
+    ) -> Self {
         Self::new_with_view(source, path, width, height, false, HashSet::new())
+    }
+
+    fn new(source: &str, path: &Path, width: usize, height: usize) -> Self {
+        let document = OutlineDocument::from_source(ViewKind::of(path), source, path);
+        Self::from_document(&document, path, width, height)
     }
 
     fn new_with_view(
@@ -4617,7 +4627,7 @@ fn stage_ends(source: &str) -> Vec<usize> {
 }
 
 pub(super) fn print_tree(
-    source: &str,
+    source: &OutlineDocument<'_>,
     path: &Path,
     width: usize,
     target: Option<InitialTarget>,
@@ -4625,7 +4635,7 @@ pub(super) fn print_tree(
     color: bool,
 ) -> io::Result<String> {
     if matches!(target, Some(InitialTarget::Search(_))) {
-        let mut app = App::new(source, path, width, 40);
+        let mut app = App::from_document(source, path, width, 40);
         app.apply_initial_target(target.as_ref().unwrap())?;
         app.enter_tree();
         let tree = app.tree_cache.as_mut().unwrap();
@@ -5274,7 +5284,7 @@ struct SourceReturn {
     app: App,
     current_path: PathBuf,
     current_revision: Option<String>,
-    switched_source: Option<String>,
+    switched_source: Option<OutlineDocument<'static>>,
     stage_rx: Option<mpsc::Receiver<App>>,
     partial_zoom: bool,
     fold_return: Option<FoldReturn>,
@@ -5586,7 +5596,7 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
     Ok((plain.into_bytes(), colored))
 }
 
-fn file_mark_source(mark: &FileMark) -> io::Result<String> {
+fn file_mark_source(mark: &FileMark) -> io::Result<OutlineDocument<'static>> {
     let link = FileLink {
         path: mark.path.clone(),
         revision: mark.revision.clone(),
@@ -5595,25 +5605,22 @@ fn file_mark_source(mark: &FileMark) -> io::Result<String> {
     };
     let source = String::from_utf8(file_link_bytes(&link)?)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    Ok(ViewKind::of(&mark.path)
-        .prepare_with_path(&source, &mark.path)
-        .into_owned())
+    Ok(OutlineDocument::from_source(ViewKind::of(&mark.path), &source, &mark.path).into_owned())
 }
 
 fn open_org_file_link(
     link: &FileLink,
     width: usize,
     height: usize,
-) -> io::Result<(App, String, Option<String>)> {
+) -> io::Result<(App, OutlineDocument<'static>, Option<String>)> {
     let raw_source = String::from_utf8(file_link_bytes(link)?)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    let source = ViewKind::of(&link.path)
-        .prepare_with_path(&raw_source, &link.path)
+    let source = OutlineDocument::from_source(ViewKind::of(&link.path), &raw_source, &link.path)
         .into_owned();
     let revision = (!link.path.is_file())
         .then(|| link.revision.clone())
         .flatten();
-    let mut app = App::new(&source, &link.path, width, height);
+    let mut app = App::from_document(&source, &link.path, width, height);
     if let Some(search) = &link.search {
         let target = if ViewKind::of(&link.path) == ViewKind::Markdown {
             markdown_anchor_line(&raw_source, search)
@@ -5809,14 +5816,25 @@ fn mark_picker_row_label(
     )
 }
 
-fn preview_mark(saved: &FileMark, source: &str, width: usize, height: usize, rows: usize) -> App {
+fn preview_mark(
+    saved: &FileMark,
+    source: &OutlineDocument<'_>,
+    width: usize,
+    height: usize,
+    rows: usize,
+) -> App {
     let section = zoom_source_section(
         source,
         &InitialTarget::Jump(JumpTarget::Line(saved.mark.source_line)),
     )
     .unwrap_or(source);
     let start = section.as_ptr() as usize - source.as_ptr() as usize;
-    let mut app = App::new(section, &saved.path, width, height);
+    let mut app = App::from_document(
+        &source.section(start..start + section.len()),
+        &saved.path,
+        width,
+        height,
+    );
     app.source_byte_base = start;
     app.source_line_base = source.as_bytes()[..start]
         .iter()
@@ -5827,7 +5845,7 @@ fn preview_mark(saved: &FileMark, source: &str, width: usize, height: usize, row
     app.picker_rows = Some(rows);
     app.marks.push(saved.mark);
     if !app.pop_mark() {
-        app = App::new(source, &saved.path, width, height);
+        app = App::from_document(source, &saved.path, width, height);
         app.picker_rows = Some(rows);
         app.marks.clear();
         app.marks.push(saved.mark);
@@ -5838,14 +5856,14 @@ fn preview_mark(saved: &FileMark, source: &str, width: usize, height: usize, row
 }
 
 fn spawn_full_mark_view(
-    source: String,
+    source: OutlineDocument<'static>,
     path: PathBuf,
     width: usize,
     height: usize,
 ) -> mpsc::Receiver<App> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        let prepared = App::new(&source, &path, width, height);
+        let prepared = App::from_document(&source, &path, width, height);
         let _ = tx.send(prepared);
     });
     rx
@@ -5967,7 +5985,7 @@ impl MarkPicker {
         &mut self,
         current_path: &Path,
         current_revision: Option<&str>,
-        current_source: &str,
+        current_source: &OutlineDocument<'_>,
         width: usize,
         height: usize,
     ) -> io::Result<Option<MarkPreview>> {
@@ -6182,7 +6200,7 @@ fn palette_event(command: ViewCommand) -> Option<Event> {
 }
 
 pub(super) fn run(
-    source: &str,
+    source: &OutlineDocument<'_>,
     path: &Path,
     target: Option<InitialTarget>,
     zoom: bool,
@@ -6192,11 +6210,12 @@ pub(super) fn run(
 
 pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
     let launcher = directory.join("*Files*.org");
-    run_core("", &launcher, None, false, None, true)
+    let empty = OutlineDocument::from_source(ViewKind::Org, "", &launcher);
+    run_core(&empty, &launcher, None, false, None, true)
 }
 
 fn run_core(
-    source: &str,
+    source: &OutlineDocument<'_>,
     path: &Path,
     target: Option<InitialTarget>,
     zoom: bool,
@@ -6239,7 +6258,12 @@ fn run_core(
             zoom_source_section(source, target)?
         };
         let start = section.as_ptr() as usize - source.as_ptr() as usize;
-        let mut app = App::new(section, path, width as usize, height as usize);
+        let mut app = App::from_document(
+            &source.section(start..start + section.len()),
+            path,
+            width as usize,
+            height as usize,
+        );
         app.source_byte_base = start;
         app.source_line_base = source.as_bytes()[..start]
             .iter()
@@ -6260,7 +6284,12 @@ fn run_core(
         }
         app
     } else {
-        let mut app = App::new(&source[..first], path, width as usize, height as usize);
+        let mut app = App::from_document(
+            &source.section(0..first),
+            path,
+            width as usize,
+            height as usize,
+        );
         if stages.len() > 1 {
             app.total_source_lines = 0;
         }
@@ -6295,12 +6324,12 @@ fn run_core(
     let mut stage_rx = if !background_ends.is_empty() {
         app.loading = Some((if fast_section.is_some() { 0 } else { first }, source.len()));
         let (tx, rx) = mpsc::channel();
-        let owned_source = source.to_owned();
+        let owned_source = OutlineDocument::from_source(ViewKind::Org, source, path).into_owned();
         let owned_path = path.to_owned();
         thread::spawn(move || {
             for end in background_ends {
-                let mut prepared = App::new(
-                    &owned_source[..end],
+                let mut prepared = App::from_document(
+                    &owned_source.section(0..end),
                     &owned_path,
                     width as usize,
                     height as usize,
@@ -6330,7 +6359,7 @@ fn run_core(
     let launcher_path = launch_from_directory.then(|| current_path.clone());
     let mut root_path = current_path.clone();
     let mut current_revision: Option<String> = None;
-    let mut switched_source: Option<String> = None;
+    let mut switched_source: Option<OutlineDocument<'static>> = None;
     let mut mark_picker: Option<MarkPicker> = None;
     let mut source_view: Option<SourceView> = initial_source_view;
     let mut file_picker = launch_from_directory.then(|| {
@@ -6459,18 +6488,31 @@ fn run_core(
                     match opened {
                         Ok(mut next) => {
                             next.resize(app.width, app.height);
-                            file_history.push(file_location(
-                                &app,
-                                source_view.as_ref(),
-                                &current_path,
-                                current_revision.as_deref(),
-                            ));
                             if let Some(current) = &mut source_view {
+                                let same_file = current.mark_key() == next.mark_key();
+                                if !same_file {
+                                    file_history.push(file_location(
+                                        &app,
+                                        Some(current),
+                                        &current_path,
+                                        current_revision.as_deref(),
+                                    ));
+                                }
                                 global_marks.leave_source(current, true);
                                 next.record_link_landing();
                                 global_marks.source_landing(&next);
-                                source_stack.push(source_view.replace(next).unwrap());
+                                if same_file {
+                                    source_view = Some(next);
+                                } else {
+                                    source_stack.push(source_view.replace(next).unwrap());
+                                }
                             } else {
+                                file_history.push(file_location(
+                                    &app,
+                                    None,
+                                    &current_path,
+                                    current_revision.as_deref(),
+                                ));
                                 let point = app.current_mark();
                                 global_marks.leave_file(
                                     &current_path,
@@ -6478,6 +6520,9 @@ fn run_core(
                                     &mut app.marks,
                                     point,
                                 );
+                                if let Some(marks) = source_marks.remove(&next.mark_key()) {
+                                    next.restore_marks(marks);
+                                }
                                 next.record_link_landing();
                                 global_marks.source_landing(&next);
                                 source_view = Some(next);
@@ -6758,8 +6803,12 @@ fn run_core(
                         } else {
                             match file_mark_source(&saved) {
                                 Ok(contents) => {
-                                    let mut next =
-                                        App::new(&contents, &saved.path, app.width, app.height);
+                                    let mut next = App::from_document(
+                                        &contents,
+                                        &saved.path,
+                                        app.width,
+                                        app.height,
+                                    );
                                     next.marks.push(saved.mark);
                                     next.pop_mark();
                                     app = next;
@@ -6878,8 +6927,14 @@ fn run_core(
                             "",
                         );
                         picker.preview_index = None;
-                        match picker.preview(&path, revision.as_deref(), "", app.width, app.height)
-                        {
+                        let empty = OutlineDocument::from_source(ViewKind::Org, "", &path);
+                        match picker.preview(
+                            &path,
+                            revision.as_deref(),
+                            &empty,
+                            app.width,
+                            app.height,
+                        ) {
                             Ok(Some(MarkPreview::Source(next))) => source_view = Some(next),
                             Ok(Some(MarkPreview::Outline(next))) => app = next,
                             Ok(None) | Err(_) => {
@@ -6939,8 +6994,12 @@ fn run_core(
                         } else {
                             match file_mark_source(&saved) {
                                 Ok(contents) => {
-                                    let mut next =
-                                        App::new(&contents, &saved.path, app.width, app.height);
+                                    let mut next = App::from_document(
+                                        &contents,
+                                        &saved.path,
+                                        app.width,
+                                        app.height,
+                                    );
                                     next.marks.push(saved.mark);
                                     next.pop_mark();
                                     current_path = saved.path;
@@ -7024,7 +7083,11 @@ fn run_core(
                         });
                     match result {
                         Ok((file, contents)) => {
-                            let mut next = App::new(&contents, &file, app.width, app.height);
+                            let document =
+                                OutlineDocument::from_source(ViewKind::of(&file), &contents, &file)
+                                    .into_owned();
+                            let mut next =
+                                App::from_document(&document, &file, app.width, app.height);
                             match next.apply_initial_target(&target) {
                                 Ok(()) => {
                                     file_history.push(file_location(
@@ -7041,7 +7104,7 @@ fn run_core(
                                         app: std::mem::replace(&mut app, next),
                                         current_path: std::mem::replace(&mut current_path, file),
                                         current_revision: current_revision.take(),
-                                        switched_source: switched_source.replace(contents),
+                                        switched_source: switched_source.replace(document),
                                         stage_rx: stage_rx.take(),
                                         partial_zoom: std::mem::replace(&mut partial_zoom, false),
                                         fold_return: fold_return.take(),
@@ -7108,37 +7171,10 @@ fn run_core(
                                 .set_link_status(format!("Link failed: {error}")),
                         }
                     } else {
-                        if git_show_location(&file.path).is_some() {
-                            pending_source_open = Some(OpenJob::start(file, app.width, app.height));
-                            app.link_status = Some("Opening commit preview…".to_owned());
-                            redraw = true;
-                            continue;
-                        }
-                        match SourceView::open(&file, app.width, app.height) {
-                            Ok(mut next) => {
-                                if source_view.as_ref().unwrap().mark_key() != next.mark_key() {
-                                    file_history.push(file_location(
-                                        &app,
-                                        source_view.as_ref(),
-                                        &current_path,
-                                        current_revision.as_deref(),
-                                    ));
-                                }
-                                global_marks.leave_source(source_view.as_mut().unwrap(), true);
-                                if source_view.as_ref().unwrap().mark_key() == next.mark_key() {
-                                    next.record_link_landing();
-                                    source_view = Some(next);
-                                } else {
-                                    next.record_link_landing();
-                                    source_stack.push(source_view.replace(next).unwrap());
-                                }
-                                global_marks.source_landing(source_view.as_ref().unwrap());
-                            }
-                            Err(error) => source_view
-                                .as_mut()
-                                .unwrap()
-                                .set_link_status(format!("Link failed: {error}")),
-                        }
+                        pending_source_open = Some(OpenJob::start(file, app.width, app.height));
+                        app.link_status = Some("Opening source…".to_owned());
+                        redraw = true;
+                        continue;
                     }
                 } else {
                     source_view
@@ -7508,11 +7544,11 @@ fn run_core(
                             }
                             app.picker_rows = None;
                             app.center_cursor();
-                            let full_source = switched_source.as_deref().unwrap_or(source);
+                            let full_source = switched_source.as_ref().unwrap_or(source);
                             if app.source_byte_base != 0 || app.source.len() != full_source.len() {
                                 app.loading = Some((0, full_source.len()));
                                 stage_rx = Some(spawn_full_mark_view(
-                                    full_source.to_owned(),
+                                    full_source.clone().into_owned(),
                                     current_path.clone(),
                                     app.width,
                                     app.height,
@@ -7641,7 +7677,7 @@ fn run_core(
                 _ => {}
             }
             if refresh_preview {
-                let current_source = switched_source.as_deref().unwrap_or(source);
+                let current_source = switched_source.as_ref().unwrap_or(source);
                 match picker.preview(
                     &current_path,
                     current_revision.as_deref(),
@@ -7694,7 +7730,7 @@ fn run_core(
                         })
                         .or_else(|| global_marks.earlier_files.last().cloned())
                         .unwrap();
-                    let current_source = switched_source.as_deref().unwrap_or(source);
+                    let current_source = switched_source.as_ref().unwrap_or(source);
                     let owned = if saved.path == current_path && saved.revision == current_revision
                     {
                         None
@@ -7708,7 +7744,7 @@ fn run_core(
                     } else {
                         let preview = preview_mark(
                             &saved,
-                            owned.as_deref().unwrap_or(current_source),
+                            owned.as_ref().unwrap_or(current_source),
                             app.width,
                             app.height,
                             count.min(app.height / 2),
@@ -7864,8 +7900,12 @@ fn run_core(
                     } else {
                         match file_mark_source(&saved) {
                             Ok(contents) => {
-                                let mut previous =
-                                    App::new(&contents, &saved.path, app.width, app.height);
+                                let mut previous = App::from_document(
+                                    &contents,
+                                    &saved.path,
+                                    app.width,
+                                    app.height,
+                                );
                                 previous.marks.push(saved.mark);
                                 if previous.pop_mark() {
                                     current_path = saved.path;
@@ -7904,7 +7944,7 @@ fn run_core(
                         .is_some_and(|root| root.row == app.cursor && root.level > 1)
                 {
                     let before = app.current_mark();
-                    let mut full = App::new(source, path, app.width, app.height);
+                    let mut full = App::from_document(source, path, app.width, app.height);
                     full.marks = app.marks.clone();
                     if let Some(target) = &target {
                         full.apply_initial_target(target)?;
@@ -7924,7 +7964,7 @@ fn run_core(
                     && key.modifiers.is_empty()
                     && matches!(key.code, KeyCode::Char('w') | KeyCode::Char('t'))
                 {
-                    let mut full = App::new(source, path, app.width, app.height);
+                    let mut full = App::from_document(source, path, app.width, app.height);
                     full.marks = app.marks.clone();
                     if let Some(target) = &target {
                         full.apply_initial_target(target)?;
@@ -8004,15 +8044,19 @@ fn run_core(
                             redraw = true;
                             continue;
                         }
-                        let full_source = switched_source.as_deref().unwrap_or(source);
+                        let full_source = switched_source.as_ref().unwrap_or(source);
                         match internal_link(full_source, &current_path, &link) {
                             Ok(Some(InternalLink::Here(target))) => {
                                 let before = app.current_mark();
                                 if app.source_byte_base != 0
                                     || app.source.len() != full_source.len()
                                 {
-                                    let mut full =
-                                        App::new(full_source, &current_path, app.width, app.height);
+                                    let mut full = App::from_document(
+                                        full_source,
+                                        &current_path,
+                                        app.width,
+                                        app.height,
+                                    );
                                     full.marks = std::mem::take(&mut app.marks);
                                     app = full;
                                     stage_rx = None;
@@ -8041,8 +8085,15 @@ fn run_core(
                                     fs::read_to_string(&file).map(|contents| (file, contents))
                                 }) {
                                     Ok((file, contents)) => {
-                                        let mut next =
-                                            App::new(&contents, &file, app.width, app.height);
+                                        let document = OutlineDocument::from_source(
+                                            ViewKind::of(&file),
+                                            &contents,
+                                            &file,
+                                        )
+                                        .into_owned();
+                                        let mut next = App::from_document(
+                                            &document, &file, app.width, app.height,
+                                        );
                                         match next.apply_initial_target(&target) {
                                             Ok(()) => {
                                                 file_history.push(file_location(
@@ -8061,7 +8112,7 @@ fn run_core(
                                                 next.record_link_landing();
                                                 current_path = file;
                                                 current_revision = None;
-                                                switched_source = Some(contents);
+                                                switched_source = Some(document);
                                                 app = next;
                                                 stage_rx = None;
                                                 partial_zoom = false;
@@ -8125,43 +8176,11 @@ fn run_core(
                                             }
                                         }
                                     } else {
-                                        if git_show_location(&file.path).is_some() {
-                                            pending_source_open =
-                                                Some(OpenJob::start(file, app.width, app.height));
-                                            app.link_status =
-                                                Some("Opening commit preview…".to_owned());
-                                            redraw = true;
-                                            continue;
-                                        }
-                                        match SourceView::open(&file, app.width, app.height) {
-                                            Ok(mut view) => {
-                                                file_history.push(file_location(
-                                                    &app,
-                                                    source_view.as_ref(),
-                                                    &current_path,
-                                                    current_revision.as_deref(),
-                                                ));
-                                                let point = app.current_mark();
-                                                global_marks.leave_file(
-                                                    &current_path,
-                                                    current_revision.as_deref(),
-                                                    &mut app.marks,
-                                                    point,
-                                                );
-                                                if let Some(marks) =
-                                                    source_marks.remove(&view.mark_key())
-                                                {
-                                                    view.restore_marks(marks);
-                                                }
-                                                view.record_link_landing();
-                                                global_marks.source_landing(&view);
-                                                source_view = Some(view);
-                                            }
-                                            Err(error) => {
-                                                app.link_status =
-                                                    Some(format!("Link failed: {error}"))
-                                            }
-                                        }
+                                        pending_source_open =
+                                            Some(OpenJob::start(file, app.width, app.height));
+                                        app.link_status = Some("Opening source…".to_owned());
+                                        redraw = true;
+                                        continue;
                                     }
                                 } else if link.starts_with("https://")
                                     || link.starts_with("http://")
@@ -8288,7 +8307,8 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
         None => {}
     }
     let view = SourceView::open(&link, width as usize, height as usize)?;
-    run_core("", path, None, false, Some(view), false)
+    let empty = OutlineDocument::from_source(ViewKind::Org, "", path);
+    run_core(&empty, path, None, false, Some(view), false)
 }
 
 #[cfg(test)]
@@ -8659,7 +8679,8 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE));
         assert_eq!(app.content_range(), (0, app.lines.len()));
 
-        let full = print_tree(source, path, 80, None, false, false).unwrap();
+        let document = crate::document::OutlineDocument::from_source(ViewKind::Org, source, path);
+        let full = print_tree(&document, path, 80, None, false, false).unwrap();
         assert!(full.contains("[org:root]"));
         assert!(full.contains("[org:child]"));
         assert!(!full.contains("body."));
@@ -9481,8 +9502,7 @@ mod tests {
     fn markdown_uses_shared_heading_folding_and_search_commands() {
         let raw =
             "# Parent\nintro\n## Child\nneedle\n```md\n# fenced text\n```\n## Sibling\nother\n";
-        let source = ViewKind::Markdown.prepare(raw).into_owned();
-        let mut app = App::new(&source, Path::new("example.md"), 80, 24);
+        let mut app = App::new(raw, Path::new("example.md"), 80, 24);
         assert_eq!(app.outline.len(), 3);
         assert_eq!(app.outline[1].path, "Parent / Child");
         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
@@ -10192,8 +10212,7 @@ mod tests {
             for index in 0..40 {
                 source.push_str(&format!("Body line {index}\n"));
             }
-            let prepared = ViewKind::of(Path::new(path)).prepare(&source);
-            let mut app = App::new(&prepared, Path::new(path), 80, 12);
+            let mut app = App::new(&source, Path::new(path), 80, 12);
             assert_eq!(app.header_rows(), 1);
             assert!(!app.show_breadcrumb());
             app.move_by(30);
@@ -10486,8 +10505,13 @@ mod tests {
         assert!(screen.contains("Second unique line"));
         assert!(screen.contains("· Child"));
         picker.preview_index = None;
+        let document = crate::document::OutlineDocument::from_source(
+            ViewKind::Org,
+            source,
+            Path::new("same.org"),
+        );
         let preview = picker
-            .preview(Path::new("same.org"), None, source, 80, 24)
+            .preview(Path::new("same.org"), None, &document, 80, 24)
             .unwrap()
             .unwrap();
         assert!(
@@ -10540,8 +10564,9 @@ mod tests {
         let mut picker = super::MarkPicker::new(outline, None, None, &ring, &path, None, "");
         assert_eq!(picker.matches, vec![1, 0]);
         picker.preview_index = None;
+        let empty = crate::document::OutlineDocument::from_source(ViewKind::Org, "", &path);
         assert!(
-            matches!(picker.preview(&path, None, "", 80, 24).unwrap(), Some(super::MarkPreview::Source(view)) if view.mark().line == 2)
+            matches!(picker.preview(&path, None, &empty, 80, 24).unwrap(), Some(super::MarkPreview::Source(view)) if view.mark().line == 2)
         );
         ring.leave_source(&mut source, false);
         ring.discard_current_at(&path, None, 2);

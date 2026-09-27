@@ -11,36 +11,62 @@ use std::{
 const OPEN_DEADLINE: Duration = Duration::from_secs(15);
 
 pub(super) struct OpenJob {
-    result: Receiver<Result<SourceView, String>>,
-    started: Instant,
+    inner: WorkerJob<SourceView>,
 }
 
-impl OpenJob {
-    pub(super) fn start(link: FileLink, width: usize, height: usize) -> Self {
+/// Only worker closures receive this capability. Blocking loaders can require
+/// it, so the event loop cannot call them by accident.
+pub(super) struct WorkerPermit(());
+
+pub(super) struct WorkerJob<T> {
+    result: Receiver<Result<T, String>>,
+    started: Instant,
+    label: &'static str,
+}
+
+impl<T: Send + 'static> WorkerJob<T> {
+    pub(super) fn spawn(
+        label: &'static str,
+        work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
+    ) -> Self {
         let (send, result) = mpsc::channel();
         thread::spawn(move || {
-            let opened = catch_unwind(AssertUnwindSafe(|| SourceView::open(&link, width, height)))
-                .map_err(|_| "Source preview worker panicked".to_owned())
-                .and_then(|result| result.map_err(|error| error.to_string()));
+            let permit = WorkerPermit(());
+            let opened = catch_unwind(AssertUnwindSafe(|| work(&permit)))
+                .map_err(|_| format!("{label} worker panicked"))
+                .and_then(|result| result);
             let _ = send.send(opened);
         });
         Self {
             result,
             started: Instant::now(),
+            label,
+        }
+    }
+
+    pub(super) fn poll(&self) -> Option<Result<T, String>> {
+        match self.result.try_recv() {
+            Ok(result) => Some(result),
+            Err(TryRecvError::Disconnected) => Some(Err(format!("{} worker stopped", self.label))),
+            Err(TryRecvError::Empty) if self.started.elapsed() >= OPEN_DEADLINE => {
+                Some(Err(format!("{} timed out", self.label)))
+            }
+            Err(TryRecvError::Empty) => None,
+        }
+    }
+}
+
+impl OpenJob {
+    pub(super) fn start(link: FileLink, width: usize, height: usize) -> Self {
+        Self {
+            inner: WorkerJob::spawn("Source preview", move |_| {
+                SourceView::open(&link, width, height).map_err(|error| error.to_string())
+            }),
         }
     }
 
     pub(super) fn poll(&self) -> Option<Result<SourceView, String>> {
-        match self.result.try_recv() {
-            Ok(result) => Some(result),
-            Err(TryRecvError::Disconnected) => {
-                Some(Err("Source preview worker stopped".to_owned()))
-            }
-            Err(TryRecvError::Empty) if self.started.elapsed() >= OPEN_DEADLINE => {
-                Some(Err("Source preview timed out".to_owned()))
-            }
-            Err(TryRecvError::Empty) => None,
-        }
+        self.inner.poll()
     }
 }
 
@@ -72,9 +98,10 @@ mod tests {
     #[test]
     fn stuck_open_has_a_ui_visible_deadline() {
         let (_send, result) = mpsc::channel();
-        let job = OpenJob {
+        let job: WorkerJob<SourceView> = WorkerJob {
             result,
             started: Instant::now() - OPEN_DEADLINE,
+            label: "Source preview",
         };
         assert!(matches!(job.poll(), Some(Err(error)) if error.contains("timed out")));
     }

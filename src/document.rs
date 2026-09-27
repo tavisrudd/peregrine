@@ -9,8 +9,44 @@ use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use std::{
     borrow::Cow,
     collections::HashMap,
+    ops::{Deref, Range},
     path::{Path, PathBuf},
 };
+
+/// Text that has passed the file-type adapter and is safe for the shared
+/// outline renderer. A raw Markdown string cannot be passed to `App`.
+#[derive(Clone)]
+pub(crate) struct OutlineDocument<'a> {
+    text: Cow<'a, str>,
+}
+
+impl<'a> OutlineDocument<'a> {
+    pub(crate) fn from_source(kind: ViewKind, source: &'a str, path: &Path) -> Self {
+        Self {
+            text: kind.prepare_with_path(source, path),
+        }
+    }
+
+    pub(crate) fn section(&self, range: Range<usize>) -> OutlineDocument<'_> {
+        OutlineDocument {
+            text: Cow::Borrowed(&self.text[range]),
+        }
+    }
+
+    pub(crate) fn into_owned(self) -> OutlineDocument<'static> {
+        OutlineDocument {
+            text: Cow::Owned(self.text.into_owned()),
+        }
+    }
+}
+
+impl Deref for OutlineDocument<'_> {
+    type Target = str;
+
+    fn deref(&self) -> &Self::Target {
+        &self.text
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ViewKind {

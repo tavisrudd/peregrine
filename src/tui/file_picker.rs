@@ -5,7 +5,7 @@ use super::{
     search_prompt, visible_width, App, FileLink, HeadingMatcher, PanelRows, SourceView,
     SEARCH_PROMPT_STYLE,
 };
-use crate::document::{project_root, ViewKind};
+use crate::document::{project_root, OutlineDocument, ViewKind};
 use crossterm::{cursor::MoveTo, queue, style::Print};
 use std::{
     collections::HashSet,
@@ -45,7 +45,7 @@ pub(super) struct FilePicker {
     scan_rx: Option<mpsc::Receiver<Result<Vec<PathBuf>, String>>>,
     pub(super) origin: Option<PickerOrigin>,
     preview_path: Option<PathBuf>,
-    preview_source: Option<String>,
+    preview_source: Option<OutlineDocument<'static>>,
     pub(super) status: Option<String>,
 }
 
@@ -248,15 +248,14 @@ impl FilePicker {
             (
                 App::new(messages, &path, app.width, app.height),
                 None,
-                Some(messages.to_owned()),
+                Some(OutlineDocument::from_source(ViewKind::Org, messages, &path).into_owned()),
             )
         } else if ViewKind::of(&path).is_outline() {
             let raw = fs::read_to_string(&path)?;
-            let contents = ViewKind::of(&path)
-                .prepare_with_path(&raw, &path)
-                .into_owned();
+            let contents =
+                OutlineDocument::from_source(ViewKind::of(&path), &raw, &path).into_owned();
             let end = preview_end(&contents);
-            let next = App::new(&contents[..end], &path, app.width, app.height);
+            let next = App::from_document(&contents.section(0..end), &path, app.width, app.height);
             (next, None, Some(contents))
         } else {
             let next = SourceView::open(
@@ -307,7 +306,7 @@ impl FilePicker {
         }
     }
 
-    pub(super) fn take_preview_source(&mut self) -> Option<String> {
+    pub(super) fn take_preview_source(&mut self) -> Option<OutlineDocument<'static>> {
         self.preview_source.take()
     }
 
