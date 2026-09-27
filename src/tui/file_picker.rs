@@ -1,5 +1,6 @@
 //! Project file completion with bounded preview work.
 
+use super::async_open::{WorkerJob, WorkerPermit};
 use super::{
     clip_ansi, completion_rows, highlight_ranges, paint_search_prompt, paint_search_row,
     search_prompt, visible_width, App, FileLink, HeadingMatcher, PanelRows, SourceView,
@@ -46,7 +47,17 @@ pub(super) struct FilePicker {
     pub(super) origin: Option<PickerOrigin>,
     preview_path: Option<PathBuf>,
     preview_source: Option<OutlineDocument<'static>>,
+    pending_preview: Option<WorkerJob<LoadedPreview>>,
+    requested_path: Option<PathBuf>,
+    pub(super) pending_accept: bool,
     pub(super) status: Option<String>,
+}
+
+struct LoadedPreview {
+    path: PathBuf,
+    app: App,
+    source_view: Option<SourceView>,
+    contents: Option<OutlineDocument<'static>>,
 }
 
 impl FilePicker {
@@ -81,6 +92,9 @@ impl FilePicker {
             origin: None,
             preview_path: None,
             preview_source: None,
+            pending_preview: None,
+            requested_path: None,
+            pending_accept: false,
             status: None,
         }
     }
@@ -114,6 +128,9 @@ impl FilePicker {
             origin: None,
             preview_path: None,
             preview_source: None,
+            pending_preview: None,
+            requested_path: None,
+            pending_accept: false,
             status: None,
         }
     }
@@ -188,8 +205,13 @@ impl FilePicker {
             .map(|index| self.candidates[*index].as_path())
     }
 
+    pub(super) fn ready_for(&self, path: &Path) -> bool {
+        self.preview_path.as_deref() == Some(path)
+    }
+
     pub(super) fn refresh(&mut self) {
         self.status = None;
+        self.pending_accept = false;
         let matcher = HeadingMatcher::new(&self.query);
         self.matches = self
             .candidates
@@ -202,6 +224,7 @@ impl FilePicker {
 
     pub(super) fn step(&mut self, direction: isize) {
         self.status = None;
+        self.pending_accept = false;
         if !self.matches.is_empty() {
             self.selected = (self.selected as isize + direction)
                 .rem_euclid(self.matches.len() as isize) as usize;
@@ -244,32 +267,49 @@ impl FilePicker {
         if self.preview_path.as_deref() == Some(&path) {
             return Ok(());
         }
-        let (next_app, next_source, contents) = if path == Path::new(MESSAGES_PATH) {
-            (
-                App::new(messages, &path, app.width, app.height),
-                None,
-                Some(OutlineDocument::from_source(ViewKind::Org, messages, &path).into_owned()),
-            )
-        } else if ViewKind::of(&path).is_outline() {
-            let raw = fs::read_to_string(&path)?;
-            let contents =
-                OutlineDocument::from_source(ViewKind::of(&path), &raw, &path).into_owned();
-            let end = preview_end(&contents);
-            let next = App::from_document(&contents.section(0..end), &path, app.width, app.height);
-            (next, None, Some(contents))
-        } else {
-            let next = SourceView::open(
-                &FileLink {
-                    path: path.clone(),
-                    revision: None,
-                    line: None,
-                    search: None,
-                },
-                app.width,
-                app.height,
-            )?;
-            (App::new("", &path, app.width, app.height), Some(next), None)
+        if self.requested_path.as_deref() == Some(&path) {
+            return Ok(());
+        }
+        self.pending_accept = false;
+        let width = app.width;
+        let height = app.height;
+        let message_text = (path == Path::new(MESSAGES_PATH)).then(|| messages.to_owned());
+        let worker_path = path.clone();
+        self.pending_preview = Some(WorkerJob::spawn("File preview", move |permit| {
+            load_preview(permit, worker_path, message_text, width, height)
+        }));
+        self.requested_path = Some(path);
+        self.status = None;
+        Ok(())
+    }
+
+    pub(super) fn poll_preview(
+        &mut self,
+        app: &mut App,
+        source_view: &mut Option<SourceView>,
+        stage_rx: &mut Option<mpsc::Receiver<App>>,
+    ) -> Option<bool> {
+        let result = self.pending_preview.as_ref()?.poll()?;
+        self.pending_preview = None;
+        self.requested_path = None;
+        let loaded = match result {
+            Ok(loaded) if self.selected_path() == Some(loaded.path.as_path()) => loaded,
+            Ok(_) => return Some(false),
+            Err(error) => {
+                self.status = Some(format!("Preview failed: {error}"));
+                self.pending_accept = false;
+                self.adjust_viewport(app, source_view);
+                return Some(false);
+            }
         };
+        let mut next_app = loaded.app;
+        let mut next_source = loaded.source_view;
+        if next_app.width != app.width || next_app.height != app.height {
+            next_app.reflow(app.width, app.height);
+            if let Some(view) = &mut next_source {
+                view.resize(app.width, app.height);
+            }
+        }
         if self.origin.is_none() {
             self.origin = Some(PickerOrigin {
                 app: std::mem::replace(app, next_app),
@@ -280,11 +320,11 @@ impl FilePicker {
             *app = next_app;
             *source_view = next_source;
         }
-        self.preview_path = Some(path);
-        self.preview_source = contents;
+        self.preview_path = Some(loaded.path);
+        self.preview_source = loaded.contents;
         self.status = None;
         self.adjust_viewport(app, source_view);
-        Ok(())
+        Some(std::mem::take(&mut self.pending_accept))
     }
 
     pub(super) fn restore(
@@ -300,6 +340,9 @@ impl FilePicker {
         }
         self.preview_path = None;
         self.preview_source = None;
+        self.pending_preview = None;
+        self.requested_path = None;
+        self.pending_accept = false;
         app.picker_rows = None;
         if let Some(view) = source_view {
             view.set_external_picker_rows(None);
@@ -411,6 +454,45 @@ fn compact_path_label(label: &str, width: usize) -> String {
     format!("…{tail}")
 }
 
+fn load_preview(
+    _permit: &WorkerPermit,
+    path: PathBuf,
+    messages: Option<String>,
+    width: usize,
+    height: usize,
+) -> Result<LoadedPreview, String> {
+    let (app, source_view, contents) = if let Some(messages) = messages {
+        let contents = OutlineDocument::from_source(ViewKind::Org, &messages, &path).into_owned();
+        let app = App::from_document(&contents, &path, width, height);
+        (app, None, Some(contents))
+    } else if ViewKind::of(&path).is_outline() {
+        let raw = fs::read_to_string(&path).map_err(|error| error.to_string())?;
+        let contents = OutlineDocument::from_source(ViewKind::of(&path), &raw, &path).into_owned();
+        let end = preview_end(&contents);
+        let app = App::from_document(&contents.section(0..end), &path, width, height);
+        (app, None, Some(contents))
+    } else {
+        let view = SourceView::open(
+            &FileLink {
+                path: path.clone(),
+                revision: None,
+                line: None,
+                search: None,
+            },
+            width,
+            height,
+        )
+        .map_err(|error| error.to_string())?;
+        (App::new("", &path, width, height), Some(view), None)
+    };
+    Ok(LoadedPreview {
+        path,
+        app,
+        source_view,
+        contents,
+    })
+}
+
 fn preview_end(contents: &str) -> usize {
     if contents.len() <= PREVIEW_BYTES {
         return contents.len();
@@ -518,12 +600,60 @@ mod tests {
         picker
             .preview(&mut app, &mut source_view, &mut stage_rx, "")
             .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while picker
+            .poll_preview(&mut app, &mut source_view, &mut stage_rx)
+            .is_none()
+        {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         assert_eq!(app.outline.len(), 2);
         assert_eq!(app.outline[1].path, "Parent / Child");
         assert!(picker
             .take_preview_source()
             .unwrap()
             .starts_with("* Parent\n"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn superseded_preview_cannot_replace_the_selected_file() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-preview-stale-{unique}"));
+        fs::create_dir_all(&root).unwrap();
+        let origin = root.join("origin.org");
+        let first = root.join("one.md");
+        let second = root.join("two.md");
+        fs::write(&first, "# First\n").unwrap();
+        fs::write(&second, "# Second\n").unwrap();
+        let mut picker = FilePicker::marked_buffers(&origin, &[first, second.clone()]);
+        let mut app = App::new("* Origin\n", &origin, 80, 24);
+        let mut source_view = None;
+        let mut stage_rx = None;
+        picker.query = "one.md".to_owned();
+        picker.refresh();
+        picker
+            .preview(&mut app, &mut source_view, &mut stage_rx, "")
+            .unwrap();
+        picker.query = "two.md".to_owned();
+        picker.refresh();
+        picker
+            .preview(&mut app, &mut source_view, &mut stage_rx, "")
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while picker
+            .poll_preview(&mut app, &mut source_view, &mut stage_rx)
+            .is_none()
+        {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(picker.ready_for(&second));
+        assert_eq!(app.outline[0].path, "Second");
         fs::remove_dir_all(root).unwrap();
     }
 

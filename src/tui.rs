@@ -6543,6 +6543,17 @@ fn run_core(
                     redraw = true;
                     continue;
                 }
+                if let Some(accept) = picker.poll_preview(&mut app, &mut source_view, &mut stage_rx)
+                {
+                    if accept {
+                        deferred_event = Some(Event::Key(KeyEvent::new(
+                            KeyCode::Enter,
+                            KeyModifiers::NONE,
+                        )));
+                    }
+                    redraw = true;
+                    continue;
+                }
             }
             if let Some(picker) = &mut xref_picker {
                 if picker.poll() {
@@ -7347,6 +7358,12 @@ fn run_core(
                             ) {
                                 picker.status = Some(format!("Preview failed: {error}"));
                                 picker.adjust_viewport(&mut app, &mut source_view);
+                                file_picker = Some(picker);
+                                redraw = true;
+                                continue;
+                            }
+                            if !picker.ready_for(&path) && path != current_path {
+                                picker.pending_accept = true;
                                 file_picker = Some(picker);
                                 redraw = true;
                                 continue;
