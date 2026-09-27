@@ -338,7 +338,6 @@ pub(super) struct SourceView {
     link_landing: Option<SourceMark>,
     mark_picker: Option<SourceMarkPicker>,
     external_picker_rows: Option<usize>,
-    transient_minibuffer: bool,
     search: Option<SourceSearch>,
     cache: HashMap<usize, Vec<String>>,
     pending: HashSet<usize>,
@@ -542,7 +541,6 @@ impl SourceView {
             link_landing: None,
             mark_picker: None,
             external_picker_rows: None,
-            transient_minibuffer: false,
             search: None,
             cache: HashMap::new(),
             pending: HashSet::new(),
@@ -575,30 +573,8 @@ impl SourceView {
     }
 
     fn viewport(&self) -> usize {
-        self.height.saturating_sub(
-            2 + self.picker_rows()
-                + self.external_picker_rows.unwrap_or(0)
-                + usize::from(self.transient_minibuffer)
-                + usize::from(
-                    self.picker.is_some() || self.mark_picker.is_some() || self.search.is_some(),
-                ),
-        )
-    }
-
-    pub(super) fn minibuffer_active(&self) -> bool {
-        self.tree_search.is_some()
-            || self.picker.is_some()
-            || self.mark_picker.is_some()
-            || self.search.is_some()
-            || self.external_picker_rows.is_some()
-            || self.transient_minibuffer
-    }
-
-    pub(super) fn set_transient_minibuffer(&mut self, visible: bool) {
-        if self.transient_minibuffer != visible {
-            self.transient_minibuffer = visible;
-            self.request_visible();
-        }
+        self.height
+            .saturating_sub(3 + self.picker_rows() + self.external_picker_rows.unwrap_or(0))
     }
 
     pub(super) fn set_external_picker_rows(&mut self, rows: Option<usize>) {
@@ -610,7 +586,16 @@ impl SourceView {
     }
 
     pub(super) fn panel_geometry(&self) -> (usize, usize, usize, usize) {
-        (self.width, self.height, 1, self.viewport())
+        (
+            self.width,
+            self.height,
+            1,
+            if self.tree_only {
+                self.tree_rows()
+            } else {
+                self.viewport()
+            },
+        )
     }
 
     pub(super) fn mark(&self) -> SourceMark {
@@ -756,10 +741,7 @@ impl SourceView {
 
     fn tree_rows(&self) -> usize {
         self.height
-            .saturating_sub(
-                2 + PanelRows::FRAME_ROWS * usize::from(self.tree_search.is_some())
-                    + usize::from(self.transient_minibuffer),
-            )
+            .saturating_sub(3 + self.external_picker_rows.unwrap_or(0))
             .max(1)
     }
 
@@ -2251,16 +2233,10 @@ impl SourceView {
             self.modified_label.as_deref().filter(|_| !self.tree_only),
             self.width,
         );
+        let (_, _, body_start, viewport) = self.panel_geometry();
         queue!(
             output,
-            MoveTo(
-                0,
-                if self.minibuffer_active() {
-                    (1 + self.viewport()) as u16
-                } else {
-                    self.height.saturating_sub(1) as u16
-                },
-            ),
+            MoveTo(0, (body_start + viewport) as u16),
             Print(footer)
         )?;
         Ok(())

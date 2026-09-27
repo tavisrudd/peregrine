@@ -3,7 +3,7 @@
 use super::{clip_ansi, paint_background_line};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 
-pub(super) const PROMPT_STYLE: &str = "\x1b[38;2;169;155;135m";
+pub(super) const PROMPT_STYLE: &str = "\x1b[38;2;194;155;185m";
 const RESULT_BACKGROUND: &str = "\x1b[48;2;14;14;14m";
 const SELECTED_BACKGROUND: &str = "\x1b[48;2;48;48;48m";
 
@@ -15,8 +15,6 @@ pub(super) struct PanelRows {
 }
 
 impl PanelRows {
-    pub(super) const FRAME_ROWS: usize = 1;
-
     pub(super) fn after_viewport(body_start: usize, viewport: usize, _height: usize) -> Self {
         let modeline = body_start + viewport;
         Self {
@@ -33,6 +31,12 @@ pub(super) fn line_result_rows(height: usize, query: &str) -> usize {
     } else {
         height.saturating_sub(8).min(8)
     }
+}
+
+pub(super) fn completion_rows(height: usize, matches: usize, maximum: usize) -> usize {
+    let limit = maximum.min(height / 2).min(height.saturating_sub(5));
+    let minimum = (height / 4).clamp(3, 8).min(limit);
+    matches.min(limit).max(minimum)
 }
 
 pub(super) fn initial_selection(matches: &[usize], origin: usize, reverse: bool) -> usize {
@@ -163,6 +167,8 @@ mod tests {
         assert_eq!(line_result_rows(24, ""), 0);
         assert_eq!(line_result_rows(24, "needle"), 8);
         assert_eq!(line_result_rows(12, "needle"), 4);
+        assert_eq!(completion_rows(30, 1, 10), 7);
+        assert_eq!(completion_rows(16, 1, 10), 4);
         assert_eq!(initial_selection(&[3, 9, 15], 10, false), 2);
         assert_eq!(initial_selection(&[3, 9, 15], 2, true), 2);
         assert_eq!(first_visible_match(18, 12, 8), 8);

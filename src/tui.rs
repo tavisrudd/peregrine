@@ -45,7 +45,7 @@ use command_palette::CommandPalette;
 use file_picker::FilePicker;
 use keymap::{Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution};
 use search_ui::{
-    first_visible_match, initial_selection as initial_search_selection,
+    completion_rows, first_visible_match, initial_selection as initial_search_selection,
     line_result_rows as line_search_result_rows, prompt as paint_search_prompt,
     result as paint_search_row, selected_content as paint_search_selected, wheel_direction,
     PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
@@ -725,7 +725,6 @@ struct App {
     tree_cache: Option<TreeOutline>,
     tree_search: Option<TreeSearch>,
     picker_rows: Option<usize>,
-    transient_minibuffer: bool,
     tree_last_click: Option<(usize, Instant)>,
     narrowed_to: Option<usize>,
     narrow_range: Option<(usize, usize)>,
@@ -1016,7 +1015,6 @@ impl App {
             tree_cache: None,
             tree_search: None,
             picker_rows: None,
-            transient_minibuffer: false,
             tree_last_click: None,
             narrowed_to: None,
             narrow_range: None,
@@ -2189,28 +2187,15 @@ impl App {
     fn viewport_height(&self) -> usize {
         self.height
             .saturating_sub(
-                1 + self.header_rows()
-                    + self.search_rows()
-                    + PanelRows::FRAME_ROWS
-                        * usize::from(self.search.is_some() || self.tree_search.is_some())
-                    + self.picker_rows.unwrap_or(0)
-                    + PanelRows::FRAME_ROWS * usize::from(self.picker_rows.is_some())
-                    + usize::from(self.transient_minibuffer),
+                2 + self.header_rows() + self.search_rows() + self.picker_rows.unwrap_or(0),
             )
             .max(1)
-    }
-
-    fn minibuffer_active(&self) -> bool {
-        self.search.is_some()
-            || self.tree_search.is_some()
-            || self.picker_rows.is_some()
-            || self.transient_minibuffer
     }
 
     fn search_rows(&self) -> usize {
         match &self.search {
             Some(search) if search.mode == SearchMode::Headings => {
-                search.matches.len().min(self.height / 2)
+                completion_rows(self.height, search.matches.len(), self.height / 2)
             }
             Some(search) => line_search_result_rows(self.height, &search.query),
             None => 0,
@@ -3865,14 +3850,20 @@ impl App {
                     Print(colored)
                 )?;
             }
+            for row in search.matches.len().saturating_sub(first).min(rows)..rows {
+                queue!(
+                    output,
+                    MoveTo(0, (search_panel.results + row) as u16),
+                    Print(paint_search_row("", cols.saturating_sub(1) as usize, false))
+                )?;
+            }
         }
         let status = self.modeline(cols as usize);
-        let modeline_row = if self.minibuffer_active() {
-            search_panel.modeline as u16
-        } else {
-            rows.saturating_sub(1)
-        };
-        queue!(output, MoveTo(0, modeline_row), Print(status))?;
+        queue!(
+            output,
+            MoveTo(0, search_panel.modeline as u16),
+            Print(status)
+        )?;
         output.flush()
     }
 }
@@ -5315,6 +5306,9 @@ impl ScreenPresenter {
         which_key: Option<&str>,
     ) -> io::Result<()> {
         split_frame_rows(frame, &mut self.back, height);
+        if height > 0 && self.back[height - 1].is_empty() {
+            self.back[height - 1] = paint_search_prompt("", width).into_bytes();
+        }
         if let Some(hint) = which_key {
             if height >= 1 {
                 self.back[height - 1] = paint_search_prompt(hint, width).into_bytes();
@@ -5832,7 +5826,7 @@ impl MarkPicker {
     }
 
     fn rows(&self, height: usize) -> usize {
-        self.matches.len().min(height / 2)
+        completion_rows(height, self.matches.len(), height / 2)
     }
 
     fn refresh(&mut self) {
@@ -5988,6 +5982,13 @@ impl MarkPicker {
                 output,
                 MoveTo(0, (panel.results + screen_row) as u16),
                 Print(colored)
+            )?;
+        }
+        for row in self.matches.len().saturating_sub(first).min(rows)..rows {
+            queue!(
+                output,
+                MoveTo(0, (panel.results + row) as u16),
+                Print(paint_search_row("", width.saturating_sub(1), false))
             )?;
         }
         Ok(())
@@ -6214,9 +6215,10 @@ fn run_core(
     let mut pending_url: Option<String> = None;
     let mut messages = vec![format!("Opened {}", current_path.display())];
     loop {
-        if let Some(status) = source_view
+        if let Some(status) = file_picker
             .as_ref()
-            .and_then(SourceView::link_status)
+            .and_then(|picker| picker.status.as_deref())
+            .or_else(|| source_view.as_ref().and_then(SourceView::link_status))
             .or(app.link_status.as_deref())
         {
             if messages.last().map(String::as_str) != Some(status) {
@@ -6250,10 +6252,6 @@ fn run_core(
                 // Build a complete frame before touching the terminal, then
                 // paint only changed body rows. Fixed rows remain intact.
                 let which_key = keymap.which_key();
-                app.transient_minibuffer = which_key.is_some();
-                if let Some(view) = &mut source_view {
-                    view.set_transient_minibuffer(which_key.is_some());
-                }
                 frame.clear();
                 if let Some(view) = &mut source_view {
                     view.draw(&mut frame)?;
@@ -6269,10 +6267,6 @@ fn run_core(
                 if let Some(palette) = &command_palette {
                     palette.draw(&mut frame, &app, source_view.as_ref())?;
                 }
-                let minibuffer_active = source_view
-                    .as_ref()
-                    .map_or_else(|| app.minibuffer_active(), SourceView::minibuffer_active)
-                    || which_key.is_some();
                 presenter.present(
                     &mut output,
                     &frame,
@@ -6283,17 +6277,13 @@ fn run_core(
                     } else {
                         app.header_rows()
                     },
-                    if minibuffer_active {
-                        source_view.as_ref().map_or_else(
-                            || app.header_rows() + app.viewport_height(),
-                            |view| {
-                                let (_, _, body_start, viewport) = view.panel_geometry();
-                                body_start + viewport
-                            },
-                        )
-                    } else {
-                        app.height.saturating_sub(1)
-                    },
+                    source_view.as_ref().map_or_else(
+                        || app.header_rows() + app.viewport_height(),
+                        |view| {
+                            let (_, _, body_start, viewport) = view.panel_geometry();
+                            body_start + viewport
+                        },
+                    ),
                     which_key.as_deref(),
                 )?;
                 last_present = Instant::now();
@@ -7028,6 +7018,7 @@ fn run_core(
                                 &messages.join("\n"),
                             ) {
                                 picker.status = Some(format!("Preview failed: {error}"));
+                                picker.adjust_viewport(&mut app, &mut source_view);
                                 file_picker = Some(picker);
                                 redraw = true;
                                 continue;
@@ -7128,8 +7119,8 @@ fn run_core(
                     if let Some(selected) = search_ui::mouse_selection(
                         mouse.kind,
                         mouse.row as usize,
-                        panel.results,
-                        picker.rows(app.height),
+                        picker.candidate_row_start(panel.results),
+                        picker.visible_candidate_rows(app.height),
                         picker.match_count(),
                         picker.selected,
                     ) {
@@ -8084,6 +8075,18 @@ mod tests {
             .unwrap();
         assert!(String::from_utf8_lossy(&presenter.front[1]).contains("modeline"));
         assert!(String::from_utf8_lossy(&presenter.front[2]).contains("x → f files"));
+    }
+
+    #[test]
+    fn idle_echo_area_remains_below_modeline() {
+        let mut presenter = ScreenPresenter::default();
+        let frame = b"\x1b[1;1Hheader\x1b[2;1Hmodeline";
+        presenter
+            .present(&mut Vec::new(), frame, 20, 3, 1, 1, None)
+            .unwrap();
+        assert!(String::from_utf8_lossy(&presenter.front[1]).contains("modeline"));
+        assert!(!presenter.front[2].is_empty());
+        assert!(!String::from_utf8_lossy(&presenter.front[2]).contains("modeline"));
     }
 
     #[test]
@@ -9381,7 +9384,7 @@ mod tests {
         app.start_search(1);
         assert!(app.search.as_ref().unwrap().matches.is_empty());
         assert_eq!(app.search_rows(), 0);
-        assert_eq!(app.viewport_height(), normal_viewport - 1);
+        assert_eq!(app.viewport_height(), normal_viewport);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert!(!app.search.as_ref().unwrap().matches.is_empty());
         assert!(app.search_rows() > 0);

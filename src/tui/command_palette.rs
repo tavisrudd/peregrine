@@ -1,8 +1,8 @@
 //! Orderless command completion in the minibuffer panel.
 
 use super::{
-    clip_ansi, highlight_ranges, paint_search_prompt, paint_search_row, search_prompt, App,
-    HeadingMatcher, PanelRows, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
+    clip_ansi, completion_rows, highlight_ranges, paint_search_prompt, paint_search_row,
+    search_prompt, App, HeadingMatcher, PanelRows, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
 };
 use crossterm::{cursor::MoveTo, queue, style::Print};
 use std::io::{self, Write};
@@ -83,7 +83,7 @@ impl CommandPalette {
     }
 
     pub(super) fn rows(&self, height: usize) -> usize {
-        self.matches.len().min(height / 2).min(12)
+        completion_rows(height, self.matches.len(), 12)
     }
 
     pub(super) fn match_count(&self) -> usize {
@@ -175,7 +175,7 @@ impl CommandPalette {
                 (
                     format!("{:<5}  {}", entry.binding, entry.name),
                     format!(
-                        "\x1b[38;2;169;155;135m{:<5}\x1b[0m  {}",
+                        "{SEARCH_PROMPT_STYLE}{:<5}\x1b[0m  {}",
                         entry.binding, entry.name
                     ),
                 )
@@ -183,7 +183,7 @@ impl CommandPalette {
                 (
                     format!("{:<5}  {:<22}  {}", entry.binding, entry.name, entry.detail),
                     format!(
-                        "\x1b[38;2;169;155;135m{:<5}\x1b[0m  {:<22}  \x1b[38;2;137;140;145m{}\x1b[0m",
+                        "{SEARCH_PROMPT_STYLE}{:<5}\x1b[0m  {:<22}  \x1b[38;2;137;140;145m{}\x1b[0m",
                         entry.binding, entry.name, entry.detail
                     ),
                 )
@@ -202,6 +202,13 @@ impl CommandPalette {
                 output,
                 MoveTo(0, (panel.results + display_row) as u16),
                 Print(clip_ansi(&row, width))
+            )?;
+        }
+        for row in self.matches.len().saturating_sub(first).min(rows)..rows {
+            queue!(
+                output,
+                MoveTo(0, (panel.results + row) as u16),
+                Print(paint_search_row("", width.saturating_sub(1), false))
             )?;
         }
         Ok(())

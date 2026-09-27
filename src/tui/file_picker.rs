@@ -1,8 +1,9 @@
 //! Project file completion with bounded preview work.
 
 use super::{
-    clip_ansi, highlight_ranges, paint_search_prompt, paint_search_row, search_prompt,
-    visible_width, App, FileLink, HeadingMatcher, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
+    clip_ansi, completion_rows, highlight_ranges, paint_search_prompt, paint_search_row,
+    search_prompt, visible_width, App, FileLink, HeadingMatcher, PanelRows, SourceView,
+    SEARCH_PROMPT_STYLE,
 };
 use crate::document::{project_root, ViewKind};
 use crossterm::{cursor::MoveTo, queue, style::Print};
@@ -156,6 +157,23 @@ impl FilePicker {
         self.matches.len().min(height / 2).min(10)
     }
 
+    pub(super) fn panel_rows(&self, height: usize) -> usize {
+        completion_rows(
+            height,
+            self.rows(height) + usize::from(self.status.is_some()),
+            11,
+        )
+    }
+
+    pub(super) fn visible_candidate_rows(&self, height: usize) -> usize {
+        self.panel_rows(height)
+            .saturating_sub(usize::from(self.status.is_some()))
+    }
+
+    pub(super) fn candidate_row_start(&self, results_row: usize) -> usize {
+        results_row + usize::from(self.status.is_some())
+    }
+
     pub(super) fn match_count(&self) -> usize {
         self.matches.len()
     }
@@ -167,6 +185,7 @@ impl FilePicker {
     }
 
     pub(super) fn refresh(&mut self) {
+        self.status = None;
         let matcher = HeadingMatcher::new(&self.query);
         self.matches = self
             .candidates
@@ -178,6 +197,7 @@ impl FilePicker {
     }
 
     pub(super) fn step(&mut self, direction: isize) {
+        self.status = None;
         if !self.matches.is_empty() {
             self.selected = (self.selected as isize + direction)
                 .rem_euclid(self.matches.len() as isize) as usize;
@@ -195,7 +215,7 @@ impl FilePicker {
     }
 
     pub(super) fn adjust_viewport(&self, app: &mut App, source_view: &mut Option<SourceView>) {
-        let rows = self.rows(app.height);
+        let rows = self.panel_rows(app.height);
         if let Some(view) = source_view {
             view.set_external_picker_rows(Some(rows));
         } else {
@@ -301,7 +321,7 @@ impl FilePicker {
             },
             SourceView::panel_geometry,
         );
-        let rows = self.rows(height);
+        let rows = self.visible_candidate_rows(height);
         let panel = PanelRows::after_viewport(body_start, viewport, height);
         let name = self.root.file_name().unwrap_or_default().to_string_lossy();
         let scope = match (self.kind, width < 64) {
@@ -309,14 +329,8 @@ impl FilePicker {
             (PickerKind::ProjectFiles, false) => format!("Project files ({name})"),
             (PickerKind::MarkedBuffers, _) => "Buffers".to_owned(),
         };
-        let state = if self.scanning() && width >= 64 {
-            "  scanning…"
-        } else {
-            ""
-        };
-        let message = self.status.as_deref().unwrap_or(state);
         let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}/{}  {scope}:\x1b[0m {}  {message}",
+            "{SEARCH_PROMPT_STYLE}{}/{}  {scope}:\x1b[0m {}",
             if self.matches.is_empty() {
                 0
             } else {
@@ -330,6 +344,17 @@ impl FilePicker {
             MoveTo(0, panel.prompt as u16),
             Print(paint_search_prompt(&prompt, width))
         )?;
+        if let Some(status) = &self.status {
+            if self.panel_rows(height) > 0 {
+                let text = format!("\x1b[38;2;180;115;115m! {status}\x1b[0m");
+                queue!(
+                    output,
+                    MoveTo(0, panel.results as u16),
+                    Print(paint_search_row(&text, width.saturating_sub(1), false))
+                )?;
+            }
+        }
+        let candidates_start = self.candidate_row_start(panel.results);
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = HeadingMatcher::new(&self.query);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
@@ -347,8 +372,15 @@ impl FilePicker {
             );
             queue!(
                 output,
-                MoveTo(0, (panel.results + display_row) as u16),
+                MoveTo(0, (candidates_start + display_row) as u16),
                 Print(clip_ansi(&row, width))
+            )?;
+        }
+        for row in self.matches.len().saturating_sub(first).min(rows)..rows {
+            queue!(
+                output,
+                MoveTo(0, (candidates_start + row) as u16),
+                Print(paint_search_row("", width.saturating_sub(1), false))
             )?;
         }
         Ok(())
@@ -406,6 +438,7 @@ fn scan_project(root: &Path) -> Result<Vec<PathBuf>, String> {
 #[cfg(test)]
 mod tests {
     use super::{FilePicker, MESSAGES_PATH};
+    use crate::tui::{split_frame_rows, strip_ansi, App, PanelRows};
     use std::{fs, path::PathBuf, time::SystemTime};
 
     #[test]
@@ -456,5 +489,28 @@ mod tests {
         picker.refresh();
         assert_eq!(picker.match_count(), 1);
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn preview_error_has_its_own_row_below_the_input() {
+        let path = std::path::Path::new("/tmp/ov-preview-error-test.org");
+        let mut picker = FilePicker::marked_buffers(path, &[]);
+        picker.query = "search".to_owned();
+        picker.input_cursor = 6;
+        picker.status = Some("Preview failed: invalid UTF-8".to_owned());
+        let mut app = App::new("* Heading\n", path, 80, 20);
+        let mut source_view = None;
+        picker.adjust_viewport(&mut app, &mut source_view);
+        let panel = PanelRows::after_viewport(app.header_rows(), app.viewport_height(), 20);
+        let mut frame = Vec::new();
+        picker.draw(&mut frame, &app, None).unwrap();
+        let mut rows = Vec::new();
+        split_frame_rows(&frame, &mut rows, 20);
+        let prompt = strip_ansi(&String::from_utf8_lossy(&rows[panel.prompt]));
+        let notice = strip_ansi(&String::from_utf8_lossy(&rows[panel.results]));
+        assert!(prompt.contains("search"));
+        assert!(!prompt.contains("Preview failed"));
+        assert!(notice.contains("Preview failed: invalid UTF-8"));
+        assert_eq!(picker.candidate_row_start(panel.results), panel.results + 1);
     }
 }
