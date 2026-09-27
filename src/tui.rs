@@ -4156,17 +4156,31 @@ trait PositionData {
 struct PositionNotice {
     label: String,
     since: Instant,
+    fade: NoticeFade,
+}
+
+#[derive(Clone, Copy)]
+enum NoticeFade {
+    Position,
+    Mtime,
 }
 
 impl PositionNotice {
     fn render_into(&self, now: Instant, output: &mut String) -> bool {
         output.clear();
-        let elapsed = now.saturating_duration_since(self.since).as_millis();
-        let shade = match elapsed {
-            0..600 => 125,
-            600..1200 => 94,
-            1200..1800 => 65,
-            _ => return false,
+        let phase = self.phase(now);
+        let shade = match self.fade {
+            NoticeFade::Position if phase < 12 => {
+                let remaining = 12 - phase;
+                34 + 94 * remaining * remaining / 144
+            }
+            NoticeFade::Mtime => match phase {
+                0 => 125,
+                1 => 94,
+                2 => 65,
+                _ => return false,
+            },
+            NoticeFade::Position => return false,
         };
         let _ = std::fmt::Write::write_fmt(
             output,
@@ -4176,7 +4190,28 @@ impl PositionNotice {
     }
 
     fn phase(&self, now: Instant) -> usize {
-        (now.saturating_duration_since(self.since).as_millis() / 600).min(3) as usize
+        let (step_ms, phases) = match self.fade {
+            NoticeFade::Position => (40, 12),
+            NoticeFade::Mtime => (600, 3),
+        };
+        (now.saturating_duration_since(self.since).as_millis() / step_ms).min(phases) as usize
+    }
+
+    fn expired(&self, now: Instant) -> bool {
+        self.phase(now)
+            == match self.fade {
+                NoticeFade::Position => 12,
+                NoticeFade::Mtime => 3,
+            }
+    }
+
+    fn until_next_phase(&self, now: Instant) -> Duration {
+        let step_ms = match self.fade {
+            NoticeFade::Position => 40,
+            NoticeFade::Mtime => 600,
+        };
+        let elapsed = now.saturating_duration_since(self.since).as_millis();
+        Duration::from_millis((step_ms - elapsed % step_ms) as u64)
     }
 }
 
@@ -6604,7 +6639,7 @@ fn run_core(
     let mut echo_notice: Option<(String, Option<Instant>)> = None;
     let mut last_position_key: Option<(PathBuf, bool, usize)> = None;
     let mut position_notice: Option<PositionNotice> = None;
-    let mut last_position_phase = 3;
+    let mut last_position_phase = 12;
     let mut mtime_notice: Option<PositionNotice> = None;
     let mut last_mtime_phase = 3;
     let mut position_echo = String::with_capacity(96);
@@ -6626,7 +6661,7 @@ fn run_core(
             let phase = notice.phase(Instant::now());
             if phase != last_mtime_phase {
                 last_mtime_phase = phase;
-                if phase == 3 {
+                if notice.expired(Instant::now()) {
                     mtime_notice = None;
                 }
                 redraw = true;
@@ -6636,7 +6671,7 @@ fn run_core(
             let phase = notice.phase(Instant::now());
             if phase != last_position_phase {
                 last_position_phase = phase;
-                if phase == 3 {
+                if notice.expired(Instant::now()) {
                     position_notice = None;
                 }
                 redraw = true;
@@ -6657,6 +6692,7 @@ fn run_core(
             mtime_notice = current.modified_label().map(|label| PositionNotice {
                 label: label.to_owned(),
                 since: Instant::now(),
+                fade: NoticeFade::Mtime,
             });
             last_mtime_phase = 0;
             if last_echo_path.is_some() && pending_source_open.is_none() {
@@ -6744,6 +6780,7 @@ fn run_core(
                     position_notice = Some(PositionNotice {
                         label: position.position_label(),
                         since: Instant::now(),
+                        fade: NoticeFade::Position,
                     });
                     last_position_phase = 0;
                 } else {
@@ -7035,8 +7072,10 @@ fn run_core(
                     continue;
                 }
             }
-            if position_notice.is_some() && !event::poll(Duration::from_millis(100))? {
-                continue;
+            if let Some(notice) = &position_notice {
+                if !event::poll(notice.until_next_phase(Instant::now()))? {
+                    continue;
+                }
             }
             if mtime_notice.is_some() && !event::poll(Duration::from_millis(100))? {
                 continue;
@@ -8912,6 +8951,26 @@ mod tests {
         assert!(!clipped.contains('\r'));
         assert!(super::visible_width(&clipped) <= 24);
         assert!(clipped.contains("round   order"));
+    }
+
+    #[test]
+    fn position_notice_fades_in_twelve_steps_over_480_ms() {
+        let since = Instant::now();
+        let notice = super::PositionNotice {
+            label: "12/40".to_owned(),
+            since,
+            fade: super::NoticeFade::Position,
+        };
+        let mut output = String::new();
+        let mut shades = HashSet::new();
+        for phase in 0..12 {
+            let now = since + Duration::from_millis(phase * 40);
+            assert_eq!(notice.phase(now), phase as usize);
+            assert!(notice.render_into(now, &mut output));
+            shades.insert(output.clone());
+        }
+        assert_eq!(shades.len(), 12);
+        assert!(!notice.render_into(since + Duration::from_millis(480), &mut output));
     }
 
     #[test]
