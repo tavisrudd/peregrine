@@ -899,3 +899,25 @@ types and functions from =main.rs= without changing their algorithms,
 retaining a thin compatibility call site. Move CLI parsing to =cli.rs= in a
 separate commit. These small moves test whether dependency direction can be
 reversed before changing navigation, threading, or the hot path.
+
+* Local xref spike: =M-.= with =rg=
+
+The first backend now lives in =src/tui/xref.rs=. It starts only on =M-.=,
+infers a source symbol from point or the current line, and runs a
+project-scoped =rg --json= query on a worker thread. Definition-shaped rules
+cover Rust, Python, Elisp, Go, JavaScript, and TypeScript. One result opens
+directly; multiple results use a searchable candidate panel. Navigation uses
+the existing internal file-link path, so a cross-file jump leaves a global
+mark and =b= returns to the call site. A live tmux check followed
+=project_root= from =file_picker.rs= to =document.rs= and returned with =b=.
+
+This is a lexical backend, so it cannot resolve overloads, imports, aliases,
+or generated definitions reliably. It searches files with the origin's
+extension and excludes large/generated paths. The source view still tracks
+line-level point unless a mouse click supplies a column, so symbol inference
+can choose the wrong call on a line with several. Explicit query editing and
+candidate choice provide a correction path. Search cancellation discards
+stale results, but a blocked =rg= process may run until it emits output or
+exits. A later xref backend interface should keep this local backend as a
+fast fallback, add precise position/range identity, and make child-process
+cancellation prompt. Keep all such work off ordinary movement and rendering.

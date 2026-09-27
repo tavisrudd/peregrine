@@ -41,6 +41,7 @@ mod file_picker;
 mod keymap;
 mod search_ui;
 mod source_view;
+mod xref;
 use command_palette::CommandPalette;
 use file_picker::FilePicker;
 use keymap::{Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution};
@@ -51,6 +52,7 @@ use search_ui::{
     PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
 use source_view::{SourceMark, SourceView};
+use xref::{Action as XrefAction, XrefPicker};
 
 const HELP: &[&str] = &[
     "arrows              scroll one line",
@@ -63,6 +65,7 @@ const HELP: &[&str] = &[
     "x f                 find a project file with live preview",
     "x b                 switch among marked files",
     "M-x                 search and run a command",
+    "M-.                 find source definition with project search",
     "b                   undo immediate fold / pop mark ring",
     "r                   search global mark ring",
     "Click link          follow Org / view source; M-click opens externally",
@@ -6140,6 +6143,7 @@ fn palette_event(command: ViewCommand) -> Option<Event> {
         ViewCommand::ShowMarks => (KeyCode::Char('r'), KeyModifiers::NONE),
         ViewCommand::ToggleDrawers => (KeyCode::Char('d'), KeyModifiers::NONE),
         ViewCommand::Recenter => (KeyCode::Char('l'), KeyModifiers::CONTROL),
+        ViewCommand::FindDefinition => (KeyCode::Char('.'), KeyModifiers::ALT),
         _ => return None,
     };
     Some(Event::Key(KeyEvent::new(code, modifiers)))
@@ -6303,6 +6307,7 @@ fn run_core(
         picker
     });
     let mut command_palette: Option<CommandPalette> = None;
+    let mut xref_picker: Option<XrefPicker> = None;
     let mut source_stack: Vec<SourceView> = Vec::new();
     let mut source_returns: Vec<SourceReturn> = Vec::new();
     let mut file_history: Vec<FileMark> = Vec::new();
@@ -6385,6 +6390,9 @@ fn run_core(
                 if let Some(palette) = &command_palette {
                     palette.draw(&mut frame, &app, source_view.as_ref())?;
                 }
+                if let Some(picker) = &xref_picker {
+                    picker.draw(&mut frame, app.width, app.height)?;
+                }
                 presenter.present(
                     &mut output,
                     &frame,
@@ -6415,6 +6423,28 @@ fn run_core(
                 if picker.poll_scan() {
                     picker.adjust_viewport(&mut app, &mut source_view);
                     redraw = true;
+                    continue;
+                }
+            }
+            if let Some(picker) = &mut xref_picker {
+                if picker.poll() {
+                    let unique = picker.unique_result();
+                    if let Some(view) = &mut source_view {
+                        view.set_external_picker_rows(
+                            unique.is_none().then(|| picker.rows(app.height)),
+                        );
+                        if let Some(candidate) = &unique {
+                            view.queue_internal_link(candidate.link());
+                        }
+                    }
+                    if unique.is_some() {
+                        xref_picker = None;
+                        deferred_event = Some(Event::FocusGained);
+                    }
+                    redraw = unique.is_none();
+                    continue;
+                }
+                if picker.waiting() && !event::poll(Duration::from_millis(16))? {
                     continue;
                 }
             }
@@ -6505,6 +6535,8 @@ fn run_core(
         };
         let minor = if command_palette.is_some() {
             Some(KeyMode::CommandPalette)
+        } else if xref_picker.is_some() {
+            Some(KeyMode::Xref)
         } else if file_picker.is_some() {
             Some(KeyMode::FileSearch)
         } else if mark_picker.is_some() {
@@ -6565,6 +6597,18 @@ fn run_core(
                         let palette = CommandPalette::new();
                         palette.adjust_viewport(&mut app, &mut source_view);
                         command_palette = Some(palette);
+                        redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::FindDefinition) => {
+                        if let Some(view) = &mut source_view {
+                            let picker = XrefPicker::new(view);
+                            view.set_external_picker_rows(Some(picker.rows(app.height)));
+                            xref_picker = Some(picker);
+                        } else {
+                            app.link_status =
+                                Some("Definition search needs a source buffer".to_owned());
+                        }
                         redraw = true;
                         continue;
                     }
@@ -6691,6 +6735,37 @@ fn run_core(
                         }
                     }
                     KeyResolution::Unbound => {}
+                }
+            }
+        }
+        if let Some(mut picker) = xref_picker.take() {
+            if let Event::Resize(width, height) = &input {
+                app.width = *width as usize;
+                app.height = *height as usize;
+                if let Some(view) = &mut source_view {
+                    view.resize(app.width, app.height);
+                    view.set_external_picker_rows(Some(picker.rows(app.height)));
+                }
+            }
+            match picker.handle(input, app.height) {
+                XrefAction::Keep => {
+                    xref_picker = Some(picker);
+                    redraw = true;
+                    continue;
+                }
+                XrefAction::Cancel => {
+                    if let Some(view) = &mut source_view {
+                        view.set_external_picker_rows(None);
+                    }
+                    redraw = true;
+                    continue;
+                }
+                XrefAction::Open(candidate) => {
+                    if let Some(view) = &mut source_view {
+                        view.set_external_picker_rows(None);
+                        view.queue_internal_link(candidate.link());
+                    }
+                    input = Event::FocusGained;
                 }
             }
         }

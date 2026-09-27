@@ -33,6 +33,7 @@ pub(super) enum Command {
     OpenProjectFile,
     OpenMarkedBuffer,
     ExecuteCommand,
+    FindDefinition,
     SearchHeadings,
     IsearchForward,
     ToggleTree,
@@ -63,6 +64,7 @@ pub(super) enum Mode {
     MarkSearch,
     FileSearch,
     CommandPalette,
+    Xref,
     Minibuffer,
     Help,
     Custom(u32),
@@ -120,6 +122,8 @@ impl Keymap {
         map.bind_kbd("x f", Command::OpenProjectFile).unwrap();
         map.bind_kbd("x b", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("M-x", Command::ExecuteCommand).unwrap();
+        map.bind_kbd_in(Scope::Global, "M-.", Command::FindDefinition)
+            .unwrap();
         map
     }
 
@@ -252,6 +256,7 @@ impl Mode {
                 | Self::MarkSearch
                 | Self::FileSearch
                 | Self::CommandPalette
+                | Self::Xref
                 | Self::Minibuffer
                 | Self::Help
         )
@@ -269,6 +274,7 @@ impl Command {
             Self::OpenProjectFile => "project file",
             Self::OpenMarkedBuffer => "marked buffers",
             Self::ExecuteCommand => "execute command",
+            Self::FindDefinition => "find definition",
             Self::SearchHeadings => "headings",
             Self::IsearchForward => "search text",
             Self::ToggleTree => "tree",

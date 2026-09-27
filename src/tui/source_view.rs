@@ -1129,6 +1129,21 @@ impl SourceView {
         &self.path
     }
 
+    pub(super) fn xref_context(&self) -> (PathBuf, usize, Option<usize>, String) {
+        (
+            self.path.clone(),
+            self.point,
+            self.point_column
+                .filter(|(line, _)| *line == self.point)
+                .map(|(_, column)| column),
+            self.source_line(self.point),
+        )
+    }
+
+    pub(super) fn queue_internal_link(&mut self, target: String) {
+        self.pending_link = Some((target, false));
+    }
+
     pub(super) fn set_link_status(&mut self, status: String) {
         self.link_status = Some(status);
     }

@@ -16,6 +16,12 @@ struct Entry {
 
 const ENTRIES: &[Entry] = &[
     Entry {
+        name: "xref-find-definitions",
+        binding: "M-.",
+        detail: "Find a source definition with project search",
+        command: ViewCommand::FindDefinition,
+    },
+    Entry {
         name: "find-project-file",
         binding: "x f",
         detail: "Find a file in this project",
