@@ -34,10 +34,10 @@ use unicode_width::UnicodeWidthChar;
 mod search_ui;
 mod source_view;
 use search_ui::{
-    first_visible_match, initial_selection as initial_search_selection,
+    border as search_border, first_visible_match, initial_selection as initial_search_selection,
     line_result_rows as line_search_result_rows, prompt as paint_search_prompt,
-    result as paint_search_row, selected_content as paint_search_selected, SearchSelection,
-    PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+    result as paint_search_row, selected_content as paint_search_selected, PanelRows,
+    SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
 use source_view::{SourceMark, SourceView};
 
@@ -2072,9 +2072,10 @@ impl App {
             .saturating_sub(
                 1 + self.header_rows()
                     + self.search_rows()
-                    + usize::from(self.search.is_some() || self.tree_search.is_some())
+                    + PanelRows::FRAME_ROWS
+                        * usize::from(self.search.is_some() || self.tree_search.is_some())
                     + self.picker_rows.unwrap_or(0)
-                    + usize::from(self.picker_rows.is_some()),
+                    + PanelRows::FRAME_ROWS * usize::from(self.picker_rows.is_some()),
             )
             .max(1)
     }
@@ -3251,7 +3252,7 @@ impl App {
                         .search
                         .as_mut()
                         .unwrap()
-                        .mouse(mouse.kind, y, body_end, rows)
+                        .mouse(mouse.kind, y, body_end + 1, rows)
                     {
                         let search = self.search.as_ref().unwrap();
                         let candidate = search.matches[search.selected];
@@ -3315,7 +3316,7 @@ impl App {
                         .search
                         .as_mut()
                         .unwrap()
-                        .mouse(mouse.kind, y, body_end, rows)
+                        .mouse(mouse.kind, y, body_end + 1, rows)
                     {
                         let search = self.search.as_ref().unwrap();
                         let candidate = search.matches[search.selected];
@@ -3522,6 +3523,14 @@ impl App {
                 )?;
             }
         }
+        let search_panel = PanelRows::after_viewport(body_start, viewport);
+        if self.search.is_some() || self.tree_search.is_some() {
+            queue!(
+                output,
+                MoveTo(0, search_panel.border as u16),
+                Print(search_border(cols.saturating_sub(1) as usize))
+            )?;
+        }
         if let Some(search) = &self.tree_search {
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}Tree search {}:\x1b[0m {}",
@@ -3530,7 +3539,7 @@ impl App {
             );
             queue!(
                 output,
-                MoveTo(0, (body_start + viewport) as u16),
+                MoveTo(0, search_panel.prompt as u16),
                 Print(paint_search_prompt(&prompt, cols as usize))
             )?;
         }
@@ -3554,7 +3563,7 @@ impl App {
             );
             queue!(
                 output,
-                MoveTo(0, (body_start + viewport) as u16),
+                MoveTo(0, search_panel.prompt as u16),
                 Print(paint_search_prompt(&prompt, cols as usize))
             )?;
             let rows = self.search_rows();
@@ -3589,7 +3598,7 @@ impl App {
                 let colored = paint_search_row(&colored, cols.saturating_sub(1) as usize, current);
                 queue!(
                     output,
-                    MoveTo(0, (body_start + 1 + viewport + screen_row) as u16),
+                    MoveTo(0, (search_panel.results + screen_row) as u16),
                     Print(colored)
                 )?;
             }
@@ -5491,6 +5500,7 @@ impl MarkPicker {
         let body_start = app.header_rows();
         let viewport = app.viewport_height();
         let rows = self.rows(app.height);
+        let panel = PanelRows::after_viewport(body_start, viewport);
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}/{}  Marks:\x1b[0m {}",
             if self.matches.is_empty() {
@@ -5503,7 +5513,9 @@ impl MarkPicker {
         );
         queue!(
             output,
-            MoveTo(0, (body_start + viewport) as u16),
+            MoveTo(0, panel.border as u16),
+            Print(search_border(app.width.saturating_sub(1))),
+            MoveTo(0, panel.prompt as u16),
             Print(paint_search_prompt(&prompt, app.width))
         )?;
         let first = first_visible_match(self.matches.len(), self.selected, rows);
@@ -5557,7 +5569,7 @@ impl MarkPicker {
             );
             queue!(
                 output,
-                MoveTo(0, (body_start + viewport + 1 + screen_row) as u16),
+                MoveTo(0, (panel.results + screen_row) as u16),
                 Print(colored)
             )?;
         }
@@ -6150,7 +6162,7 @@ pub(super) fn run(
                     app.center_cursor();
                 }
                 Event::Mouse(mouse) => {
-                    let prompt_row = app.header_rows() + app.viewport_height();
+                    let prompt_row = app.header_rows() + app.viewport_height() + 1;
                     refresh_preview = picker.mouse(
                         mouse.kind,
                         mouse.row as usize,
@@ -7801,7 +7813,7 @@ mod tests {
         let mut app = App::new(&source, Path::new("x.org"), 100, 40);
         app.start_outline_search();
         assert_eq!(app.search_rows(), 18);
-        assert_eq!(app.viewport_height(), 19);
+        assert_eq!(app.viewport_height(), 18);
     }
 
     #[test]
@@ -8039,7 +8051,7 @@ mod tests {
         app.start_search(1);
         assert!(app.search.as_ref().unwrap().matches.is_empty());
         assert_eq!(app.search_rows(), 0);
-        assert_eq!(app.viewport_height(), normal_viewport - 1);
+        assert_eq!(app.viewport_height(), normal_viewport - 2);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert!(!app.search.as_ref().unwrap().matches.is_empty());
         assert!(app.search_rows() > 0);
@@ -8241,14 +8253,14 @@ mod tests {
         app.mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 5,
-            row: (body_end + 2) as u16,
+            row: (body_end + 3) as u16,
             modifiers: KeyModifiers::NONE,
         });
         assert_eq!(app.search.as_ref().unwrap().selected, first + 1);
         app.mouse(MouseEvent {
             kind: MouseEventKind::ScrollDown,
             column: 5,
-            row: (body_end + 2) as u16,
+            row: (body_end + 3) as u16,
             modifiers: KeyModifiers::NONE,
         });
         assert_eq!(app.search.as_ref().unwrap().selected, first + 2);

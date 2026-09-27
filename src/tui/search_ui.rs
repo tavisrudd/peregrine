@@ -7,6 +7,30 @@ pub(super) const PROMPT_STYLE: &str = "\x1b[38;2;169;155;135m";
 const RESULT_BACKGROUND: &str = "\x1b[48;2;12;12;12m";
 const SELECTED_BACKGROUND: &str = "\x1b[48;2;28;28;28m";
 
+#[derive(Clone, Copy)]
+pub(super) struct PanelRows {
+    pub(super) border: usize,
+    pub(super) prompt: usize,
+    pub(super) results: usize,
+}
+
+impl PanelRows {
+    pub(super) const FRAME_ROWS: usize = 2;
+
+    pub(super) fn after_viewport(body_start: usize, viewport: usize) -> Self {
+        let border = body_start + viewport;
+        Self {
+            border,
+            prompt: border + 1,
+            results: border + 2,
+        }
+    }
+}
+
+pub(super) fn border(width: usize) -> String {
+    format!("\x1b[38;2;78;78;78m{}\x1b[0m", "─".repeat(width))
+}
+
 pub(super) fn line_result_rows(height: usize, query: &str) -> usize {
     if query.is_empty() {
         0

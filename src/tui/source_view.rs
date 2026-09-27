@@ -1,4 +1,4 @@
-use super::search_ui::SearchSelection;
+use super::search_ui::{border as search_border, PanelRows, SearchSelection};
 use super::{
     breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, first_visible_match,
     highlight_matches, highlight_ranges, initial_search_selection, line_search_result_rows,
@@ -398,7 +398,12 @@ impl SourceView {
     }
 
     fn viewport(&self) -> usize {
-        self.height.saturating_sub(2 + self.picker_rows())
+        self.height.saturating_sub(
+            2 + self.picker_rows()
+                + usize::from(
+                    self.picker.is_some() || self.mark_picker.is_some() || self.search.is_some(),
+                ),
+        )
     }
 
     fn select_current_symbol(&mut self) {
@@ -411,7 +416,7 @@ impl SourceView {
 
     fn tree_rows(&self) -> usize {
         self.height
-            .saturating_sub(2 + usize::from(self.tree_search.is_some()))
+            .saturating_sub(2 + PanelRows::FRAME_ROWS * usize::from(self.tree_search.is_some()))
             .max(1)
     }
 
@@ -1214,7 +1219,7 @@ impl SourceView {
                 }
                 Event::Mouse(mouse) => {
                     let rows = self.picker_rows().saturating_sub(1);
-                    let prompt_row = 1 + self.viewport();
+                    let prompt_row = PanelRows::after_viewport(1, self.viewport()).prompt;
                     if self.search.as_mut().unwrap().mouse(
                         mouse.kind,
                         mouse.row as usize,
@@ -1284,7 +1289,7 @@ impl SourceView {
                 }
                 Event::Mouse(mouse) => {
                     let rows = self.picker_rows().saturating_sub(1);
-                    let prompt_row = 1 + self.viewport();
+                    let prompt_row = PanelRows::after_viewport(1, self.viewport()).prompt;
                     if self.mark_picker.as_mut().unwrap().mouse(
                         mouse.kind,
                         mouse.row as usize,
@@ -1370,7 +1375,7 @@ impl SourceView {
                 self.preview_picker();
             } else if let Event::Mouse(mouse) = input {
                 let rows = self.picker_rows().saturating_sub(1);
-                let prompt_row = 1 + self.viewport();
+                let prompt_row = PanelRows::after_viewport(1, self.viewport()).prompt;
                 if self.picker.as_mut().unwrap().mouse(
                     mouse.kind,
                     mouse.row as usize,
@@ -1579,6 +1584,7 @@ impl SourceView {
                 queue!(output, MoveTo(0, (row + 1) as u16), Print(text))?;
             }
             if let Some(search) = &self.tree_search {
+                let panel = PanelRows::after_viewport(1, rows);
                 let prompt = format!(
                     "{SEARCH_PROMPT_STYLE}{}/{} Tree search {}: \x1b[0m{}",
                     if search.matches.is_empty() {
@@ -1595,7 +1601,9 @@ impl SourceView {
                 );
                 queue!(
                     output,
-                    MoveTo(0, (rows + 1) as u16),
+                    MoveTo(0, panel.border as u16),
+                    Print(search_border(self.width.saturating_sub(1))),
+                    MoveTo(0, panel.prompt as u16),
                     Print(paint_search_prompt(&prompt, self.width))
                 )?;
             }
@@ -1656,8 +1664,16 @@ impl SourceView {
             };
             queue!(output, MoveTo(0, (row + 1) as u16), Print(painted))?;
         }
+        let panel = PanelRows::after_viewport(1, self.viewport());
+        if self.picker.is_some() || self.mark_picker.is_some() || self.search.is_some() {
+            queue!(
+                output,
+                MoveTo(0, panel.border as u16),
+                Print(search_border(self.width.saturating_sub(1)))
+            )?;
+        }
         if let Some(picker) = &self.picker {
-            let first_row = 1 + self.viewport();
+            let first_row = panel.prompt;
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{}/{}  Imenu: \x1b[0m{}",
                 picker.selected.saturating_add(1).min(picker.matches.len()),
@@ -1716,7 +1732,7 @@ impl SourceView {
             }
         }
         if let Some(picker) = &self.mark_picker {
-            let first_row = 1 + self.viewport();
+            let first_row = panel.prompt;
             let count = picker.matches.len();
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{}/{}  Marks: \x1b[0m{}",
@@ -1772,7 +1788,7 @@ impl SourceView {
             }
         }
         if let Some(search) = &self.search {
-            let first_row = 1 + self.viewport();
+            let first_row = panel.prompt;
             let count = search.matches.len();
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{}/{}  Isearch {}: \x1b[0m{}",
@@ -2165,7 +2181,7 @@ mod tests {
         view.handle(mouse(MouseEventKind::ScrollDown, 8));
         assert_eq!(view.picker.as_ref().unwrap().selected, 1);
         assert_eq!(view.point, 2);
-        let first_result = (1 + view.viewport() + 1) as u16;
+        let first_result = PanelRows::after_viewport(1, view.viewport()).results as u16;
         view.handle(mouse(MouseEventKind::Down(MouseButton::Left), first_result));
         assert_eq!(view.picker.as_ref().unwrap().selected, 0);
         assert_eq!(view.point, 1);
