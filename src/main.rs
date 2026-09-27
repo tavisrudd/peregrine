@@ -1,6 +1,7 @@
 //! Read-only terminal preview and interactive explorer for Org documents.
 
 mod document;
+mod latex;
 mod source_outline;
 mod tui;
 
@@ -31,7 +32,14 @@ use unicode_width::UnicodeWidthChar;
 
 type Range = (usize, usize);
 type InlineSpan = (usize, usize, SyntaxKind);
-type SourceView = (Vec<Range>, HeadingArena, Vec<InlineSpan>, Vec<DrawerRange>);
+type SourceView = (
+    Vec<Range>,
+    HeadingArena,
+    Vec<InlineSpan>,
+    Vec<DrawerRange>,
+    Vec<Range>,
+);
+const ORG_LATEX_COLOR: &str = "\x1b[38;2;188;143;203m";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -188,6 +196,7 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
     let mut headings = HeadingArena::default();
     let mut inline = Vec::new();
     let mut drawers = Vec::new();
+    let mut latex_environments = Vec::new();
     for node in org.document().syntax().descendants() {
         if let Some(headline) = Headline::cast(node.clone()) {
             let start: usize = headline.syntax().text_range().start().into();
@@ -242,6 +251,10 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
             let range = node.text_range();
             excluded.push((range.start().into(), range.end().into()));
         }
+        if node.kind() == SyntaxKind::LATEX_ENVIRONMENT {
+            let range = node.text_range();
+            latex_environments.push((range.start().into(), range.end().into()));
+        }
         if Keyword::can_cast(node.kind())
             && !node
                 .to_string()
@@ -263,6 +276,7 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
                 | SyntaxKind::LINK
                 | SyntaxKind::TIMESTAMP_ACTIVE
                 | SyntaxKind::TIMESTAMP_INACTIVE
+                | SyntaxKind::LATEX_FRAGMENT
         ) {
             let range = node.text_range();
             if !node.to_string().contains('\n') {
@@ -287,7 +301,8 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
         .sort_unstable_by_key(|heading| heading.offset);
     inline.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
     drawers.sort_unstable_by_key(|drawer| drawer.start);
-    (excluded, headings, inline, drawers)
+    latex_environments.sort_unstable_by_key(|range| range.0);
+    (excluded, headings, inline, drawers, latex_environments)
 }
 
 fn starts_ascii_ci(text: &str, prefix: &str) -> bool {
@@ -356,6 +371,7 @@ fn inline_style(kind: SyntaxKind) -> &'static str {
         SyntaxKind::UNDERLINE => "\x1b[4m",
         SyntaxKind::STRIKE => "\x1b[9m",
         SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE => ORG_DATE_COLOR,
+        SyntaxKind::LATEX_FRAGMENT => ORG_LATEX_COLOR,
         _ => "",
     }
 }
@@ -399,6 +415,15 @@ fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
                     out.push_str("\x1b[0m");
                     out.push_str(parent_style);
                 }
+            } else if *kind == SyntaxKind::LATEX_FRAGMENT {
+                if color {
+                    out.push_str(ORG_LATEX_COLOR);
+                }
+                out.push_str(&latex::fragment(&line[span_start - base..span_end - base]));
+                if color {
+                    out.push_str("\x1b[0m");
+                    out.push_str(parent_style);
+                }
             } else if span_end - span_start >= 2 {
                 let style = inline_style(*kind);
                 if color {
@@ -426,12 +451,39 @@ fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
     }
     let first = spans.partition_point(|(start, _, _)| *start < offset);
     let last = spans.partition_point(|(start, _, _)| *start < offset + line.len());
+    let mut line_spans = spans[first..last].to_vec();
+    let bytes = line.as_bytes();
+    let mut start = None;
+    for (index, byte) in bytes.iter().enumerate() {
+        if *byte != b'$' || (index > 0 && bytes[index - 1] == b'\\') {
+            continue;
+        }
+        if line_spans.iter().any(|(span_start, span_end, kind)| {
+            matches!(kind, SyntaxKind::CODE | SyntaxKind::VERBATIM)
+                && *span_start <= offset + index
+                && offset + index < *span_end
+        }) {
+            continue;
+        }
+        if let Some(open) = start.take() {
+            if open + 1 < index && bytes[open + 1] != b' ' && bytes[index - 1] != b' ' {
+                line_spans.push((
+                    offset + open,
+                    offset + index + 1,
+                    SyntaxKind::LATEX_FRAGMENT,
+                ));
+            }
+        } else {
+            start = Some(index);
+        }
+    }
+    line_spans.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
     render_range(
         line,
         offset,
         offset,
         offset + line.len(),
-        &spans[first..last],
+        &line_spans,
         color,
         "",
     )
@@ -1122,7 +1174,8 @@ fn render_view_with_source_highlighting(
     show_drawers: bool,
     highlight_source_blocks: bool,
 ) -> RenderOutput {
-    let (excluded, headings, inline, drawers) = visible_source(source, folded, show_drawers);
+    let (excluded, headings, inline, drawers, latex_environments) =
+        visible_source(source, folded, show_drawers);
     let table_widths = table_layouts(source, &excluded, &inline, &headings, width);
     let mut out = String::new();
     let mut rendered_headings = Vec::new();
@@ -1133,6 +1186,7 @@ fn render_view_with_source_highlighting(
     let mut offset = 0;
     let mut excluded_cursor = 0;
     let mut drawer_cursor = 0;
+    let mut latex_cursor = 0;
     let mut blank_count = 0;
     let mut in_table = false;
     let mut last_visible_was_table = false;
@@ -1290,6 +1344,15 @@ fn render_view_with_source_highlighting(
             .then(|| drawers.get(drawer_cursor))
             .flatten()
             .filter(|drawer| drawer.start <= offset && offset < drawer.end);
+        while latex_environments
+            .get(latex_cursor)
+            .is_some_and(|range| range.1 <= offset)
+        {
+            latex_cursor += 1;
+        }
+        let in_latex = latex_environments
+            .get(latex_cursor)
+            .is_some_and(|range| range.0 <= offset && offset < range.1);
         let (text, preserve) = if let Some(heading) = heading {
             let level = heading.level;
             let title = headings.title(heading);
@@ -1351,6 +1414,9 @@ fn render_view_with_source_highlighting(
             (headline, true)
         } else if let Some(drawer) = drawer {
             (render_drawer_line(line, offset, *drawer, color), false)
+        } else if in_latex {
+            style = ORG_LATEX_COLOR;
+            (latex::environment_line(line), true)
         } else if starts_ascii_ci(trimmed, "#+results:") {
             (line.to_owned(), false)
         } else if line.starts_with("#+") {
@@ -2102,6 +2168,24 @@ mod tests {
         assert_eq!(view.source_lines.len(), view.text.lines().count());
         assert!(view.source_lines.contains(&Some(6)));
         assert!(view.source_lines.contains(&Some(11)));
+    }
+
+    #[test]
+    fn latex_fragments_and_environments_keep_source_positions() {
+        let source = "* Math\nInline $x^2+y^2=z^2$ and \\(a+b\\).\n\\begin{align}\na &= b + c \\\\\n\\end{align}\n";
+        let view = render_view(source, 80, true, &HashSet::new(), true, false);
+        assert!(view.text.contains("\x1b[38;2;188;143;203mx²+y²=z²"));
+        assert!(view.text.contains("\x1b[38;2;188;143;203ma+b"));
+        assert!(view.text.contains("\x1b[38;2;188;143;203m  ╭─ align"));
+        assert_eq!(view.source_lines.len(), view.text.lines().count());
+        assert!(view.source_lines.contains(&Some(4)));
+    }
+
+    #[test]
+    fn dollar_math_renders_even_when_org_parser_only_finds_nested_commands() {
+        let source = "* Math\n$x\\in\\mathbb{R}$ and ~ $literal$ ~\n";
+        let view = render_view(source, 80, false, &HashSet::new(), true, false);
+        assert!(view.text.contains("x∈ℝ"));
     }
 
     #[test]

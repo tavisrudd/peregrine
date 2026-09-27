@@ -1,0 +1,25 @@
+#+title: Terminal math preview
+
+* Inline equations
+
+Einstein's equation is $E=mc^2$. A subscript and Greek letter: \(x_i+\alpha\).
+Sets and relations: $x\in\mathbb{R}$, $x\leq y$, and $f:X\to Y$.
+
+* Display equations
+
+\[\frac{a+b}{c}=\sqrt{x^2+y^2}\]
+
+$$\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$$
+
+* Aligned equations
+
+\begin{align}
+f(x) &= x^2 + 2x + 1 \\
+     &= (x+1)^2
+\end{align}
+
+* Readable fallback
+
+An unsupported command remains visible: $\custommath{x}_{ij}$.
+
+The renderer uses Unicode text. It does not require a graphics terminal or an image converter.
