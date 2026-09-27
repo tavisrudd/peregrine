@@ -322,18 +322,93 @@ struct ResultChunk {
 
 enum HighlightResult {
     Chunk(ResultChunk),
-    Full {
+    FullChunk {
+        chunk: usize,
         width: usize,
-        rows: Result<HashMap<usize, Vec<String>>, String>,
+        rows: Vec<String>,
+    },
+    FullComplete {
+        width: usize,
+        result: Result<(), String>,
     },
 }
 
-fn render_full_source(
+struct FullChunkWriter<'a> {
+    result: &'a mpsc::Sender<HighlightResult>,
+    width: usize,
+    total: usize,
+    pending: String,
+    rows: Vec<String>,
+    count: usize,
+}
+
+impl FullChunkWriter<'_> {
+    fn push_line(&mut self, line: &str) -> std::fmt::Result {
+        self.rows.push(line.trim_end_matches('\r').to_owned());
+        self.count += 1;
+        if self.rows.len() == CHUNK {
+            self.send_chunk()?;
+        }
+        Ok(())
+    }
+
+    fn send_chunk(&mut self) -> std::fmt::Result {
+        if self.rows.is_empty() {
+            return Ok(());
+        }
+        let chunk = (self.count - self.rows.len()) / CHUNK;
+        self.result
+            .send(HighlightResult::FullChunk {
+                chunk,
+                width: self.width,
+                rows: std::mem::take(&mut self.rows),
+            })
+            .map_err(|_| std::fmt::Error)
+    }
+
+    fn finish(mut self) -> Result<(), String> {
+        if !self.pending.is_empty() {
+            let pending = std::mem::take(&mut self.pending);
+            self.push_line(&pending)
+                .map_err(|error| error.to_string())?;
+        }
+        self.send_chunk().map_err(|error| error.to_string())?;
+        if self.count != self.total {
+            return Err(format!(
+                "Full source highlight returned {} rows for {} source lines",
+                self.count, self.total
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl std::fmt::Write for FullChunkWriter<'_> {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        for part in text.split_inclusive('\n') {
+            if let Some(line) = part.strip_suffix('\n') {
+                if self.pending.is_empty() {
+                    self.push_line(line)?;
+                } else {
+                    self.pending.push_str(line);
+                    let pending = std::mem::take(&mut self.pending);
+                    self.push_line(&pending)?;
+                }
+            } else {
+                self.pending.push_str(part);
+            }
+        }
+        Ok(())
+    }
+}
+
+fn render_full_source_stream(
     source: &[u8],
     path: &Path,
     width: usize,
     total: usize,
-) -> Result<HashMap<usize, Vec<String>>, String> {
+    result: &mpsc::Sender<HighlightResult>,
+) -> Result<(), String> {
     let mut printer = PrettyPrinter::new();
     printer
         .line_numbers(false)
@@ -342,25 +417,18 @@ fn render_full_source(
         .snip(false)
         .input(Input::from_bytes(source).name(path))
         .term_width(width.max(1));
-    let mut rendered = String::new();
+    let mut rendered = FullChunkWriter {
+        result,
+        width,
+        total,
+        pending: String::new(),
+        rows: Vec::with_capacity(CHUNK),
+        count: 0,
+    };
     printer
         .print_with_writer(Some(&mut rendered))
         .map_err(|error| error.to_string())?;
-    let mut chunks = HashMap::with_capacity(total.div_ceil(CHUNK));
-    let mut count = 0;
-    for (line, row) in rendered.lines().enumerate() {
-        chunks
-            .entry(line / CHUNK)
-            .or_insert_with(|| Vec::with_capacity(CHUNK))
-            .push(row.to_owned());
-        count += 1;
-    }
-    if count != total {
-        return Err(format!(
-            "Full source highlight returned {count} rows for {total} source lines"
-        ));
-    }
-    Ok(chunks)
+    rendered.finish()
 }
 
 struct PreparedOutline {
@@ -426,6 +494,7 @@ pub(super) struct SourceView {
     cache: HashMap<usize, Vec<String>>,
     pending: HashSet<usize>,
     request: mpsc::Sender<Request>,
+    full_request: Option<mpsc::Sender<usize>>,
     result: mpsc::Receiver<HighlightResult>,
     epoch: u64,
     error: Option<String>,
@@ -566,6 +635,41 @@ impl SourceView {
             && delta_rows.is_none();
         let (request_tx, request_rx) = mpsc::channel::<Request>();
         let (result_tx, result_rx) = mpsc::channel::<HighlightResult>();
+        let full_request = if full_eligible {
+            let (full_tx, full_rx) = mpsc::channel::<usize>();
+            let full_bytes = Arc::clone(&bytes);
+            let full_path = path.clone();
+            let full_result = result_tx.clone();
+            thread::Builder::new()
+                .name("ov-highlight-full-source".to_owned())
+                .spawn(move || {
+                    while let Ok(mut width) = full_rx.recv() {
+                        while let Ok(newer) = full_rx.try_recv() {
+                            width = newer;
+                        }
+                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            render_full_source_stream(
+                                &full_bytes,
+                                &full_path,
+                                width,
+                                total,
+                                &full_result,
+                            )
+                        }))
+                        .unwrap_or_else(|_| Err("Full syntax highlighting failed".to_owned()));
+                        if full_result
+                            .send(HighlightResult::FullComplete { width, result })
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                })?;
+            let _ = full_tx.send(width);
+            Some(full_tx)
+        } else {
+            None
+        };
         let render_bytes = Arc::clone(&bytes);
         thread::Builder::new()
             .name("ov-highlight-source".to_owned())
@@ -576,7 +680,6 @@ impl SourceView {
                     .grid(false)
                     .header(false)
                     .snip(false);
-                let mut full_width = None;
                 while let Ok(mut request) = request_rx.recv() {
                     while let Ok(newer) = request_rx.try_recv() {
                         request = newer;
@@ -625,22 +728,6 @@ impl SourceView {
                             return;
                         }
                     }
-                    if full_eligible && full_width != Some(request.width) {
-                        full_width = Some(request.width);
-                        let rows = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            render_full_source(&render_bytes, &path, request.width, total)
-                        }))
-                        .unwrap_or_else(|_| Err("Full syntax highlighting failed".to_owned()));
-                        if result_tx
-                            .send(HighlightResult::Full {
-                                width: request.width,
-                                rows,
-                            })
-                            .is_err()
-                        {
-                            return;
-                        }
-                    }
                 }
             })?;
         let mut view = Self {
@@ -665,6 +752,7 @@ impl SourceView {
             cache: HashMap::new(),
             pending: HashSet::new(),
             request: request_tx,
+            full_request,
             result: result_rx,
             epoch: 0,
             error: None,
@@ -1557,15 +1645,30 @@ impl SourceView {
                 }
             };
             let result = match result {
-                HighlightResult::Full { width, rows } => {
+                HighlightResult::FullChunk { chunk, width, rows } => {
+                    if width == self.width {
+                        self.cache.insert(chunk, rows);
+                        self.pending.remove(&chunk);
+                        let end = (self.top + self.viewport()).min(self.visible.len);
+                        changed |= (self.top..end).any(|row| {
+                            self.visible
+                                .line_at(row)
+                                .is_some_and(|line| (line - 1) / CHUNK == chunk)
+                        });
+                    }
+                    continue;
+                }
+                HighlightResult::FullComplete { width, result } => {
                     if width == self.width {
                         self.full_pending = false;
-                        match rows {
-                            Ok(cache) => {
-                                self.cache = cache;
+                        match result {
+                            Ok(()) if self.cache.len() == self.total.div_ceil(CHUNK) => {
                                 self.pending.clear();
                                 self.epoch += 1;
                                 self.fully_cached = true;
+                            }
+                            Ok(()) => {
+                                self.error = Some("Full syntax cache is incomplete".to_owned());
                                 changed = true;
                             }
                             Err(error) => {
@@ -1599,7 +1702,7 @@ impl SourceView {
                 }
             }
         }
-        if !self.fully_cached && self.cache.len() > 16 {
+        if !self.fully_cached && !self.full_pending && self.cache.len() > 16 {
             let center = self
                 .visible
                 .line_at(self.top)
@@ -2102,6 +2205,9 @@ impl SourceView {
             self.pending.clear();
             self.fully_cached = false;
             self.full_pending = self.full_eligible;
+            if let Some(request) = &self.full_request {
+                let _ = request.send(width);
+            }
         }
         self.width = width;
         self.height = height;
@@ -2591,6 +2697,16 @@ mod tests {
         view.resize(60, 20);
         assert!(!view.fully_cached);
         assert!(view.full_pending);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !view.fully_cached && Instant::now() < deadline {
+            view.poll();
+            std::thread::yield_now();
+        }
+        assert!(
+            view.fully_cached,
+            "resized Elisp syntax cache did not arrive"
+        );
+        assert_eq!(view.cache.len(), 300usize.div_ceil(CHUNK));
         std::fs::remove_file(path).unwrap();
     }
 
