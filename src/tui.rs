@@ -94,6 +94,7 @@ enum SearchMode {
 }
 
 const MODELINE_BACKGROUND: &str = "\x1b[48;2;24;24;24m";
+const HEADER_BACKGROUND: &str = "\x1b[48;2;17;17;17m";
 
 pub(super) enum InitialTarget {
     Jump(JumpTarget),
@@ -1027,10 +1028,45 @@ impl App {
     }
 
     fn header_rows(&self) -> usize {
-        usize::from(self.title.is_some()) + usize::from(!self.tree_only)
+        usize::from(!self.tree_only && self.show_breadcrumb())
     }
 
-    fn breadcrumb_segments(&self) -> Vec<(usize, usize, String)> {
+    fn visible_heading(&self, offset: usize) -> bool {
+        let source_line = self
+            .source_line_offsets
+            .partition_point(|&start| start <= offset);
+        let (source_lines, top) = if let Some(preview) = &self.viewport_preview {
+            (&preview.source_lines, preview.top.max(0) as usize)
+        } else {
+            (&self.view.source_lines, self.top)
+        };
+        source_lines
+            .get(
+                top..top
+                    .saturating_add(
+                        self.height
+                            .saturating_sub(2 + self.search_rows() + self.picker_rows.unwrap_or(0)),
+                    )
+                    .min(source_lines.len()),
+            )
+            .is_some_and(|rows| rows.contains(&Some(source_line)))
+    }
+
+    fn show_breadcrumb(&self) -> bool {
+        let mut parent = self
+            .selected_outline_index()
+            .and_then(|index| self.outline[index].parent);
+        while let Some(index) = parent {
+            let item = &self.outline[index];
+            if !self.visible_heading(item.offset) {
+                return true;
+            }
+            parent = item.parent;
+        }
+        false
+    }
+
+    fn selected_outline_index(&self) -> Option<usize> {
         let selected_offset = if self.tree_only {
             self.tree_cache
                 .as_ref()
@@ -1051,19 +1087,16 @@ impl App {
         } else {
             self.heading_at_cursor().map(|heading| heading.offset)
         };
-        let Some(offset) = selected_offset else {
-            return Vec::new();
-        };
-        let Some(index) = self
-            .outline
+        let offset = selected_offset?;
+        self.outline
             .partition_point(|item| item.offset <= offset)
             .checked_sub(1)
             .filter(|index| self.outline[*index].offset == offset)
-        else {
-            return Vec::new();
-        };
+    }
+
+    fn breadcrumb_segments(&self) -> Vec<(usize, usize, String)> {
         let mut indices = Vec::new();
-        let mut next = Some(index);
+        let mut next = self.selected_outline_index();
         while let Some(index) = next {
             indices.push(index);
             next = self.outline[index].parent;
@@ -1097,17 +1130,23 @@ impl App {
     }
 
     fn breadcrumb(&self, columns: usize) -> (String, Vec<HeaderHit>) {
-        breadcrumb_layout(&self.breadcrumb_segments(), columns, self.header_hover)
+        let hidden = self
+            .breadcrumb_segments()
+            .into_iter()
+            .filter(|(offset, _, _)| !self.visible_heading(*offset))
+            .collect::<Vec<_>>();
+        breadcrumb_layout(&hidden, columns, self.header_hover)
     }
 
     fn header_mouse(&mut self, mouse: MouseEvent) -> (bool, bool) {
         if self.tree_only {
             return (false, false);
         }
-        let row = usize::from(self.title.is_some());
+        let row = 0;
         let hit = if mouse.row as usize == row {
-            self.breadcrumb(self.width)
-                .1
+            self.show_breadcrumb()
+                .then(|| self.breadcrumb(self.width).1)
+                .unwrap_or_default()
                 .into_iter()
                 .find(|hit| (hit.start..hit.end).contains(&(mouse.column as usize)))
                 .map(|hit| hit.offset)
@@ -3640,26 +3679,10 @@ impl App {
             )?;
             return output.flush();
         }
-        if let Some(title) = &self.title {
-            let title = clip_ansi(
-                &format!("\x1b[1;38;2;210;180;140m{title}\x1b[0m"),
-                cols as usize,
-            );
-            let padding = (cols as usize).saturating_sub(visible_width(&title));
+        if self.header_rows() > 0 {
             queue!(
                 output,
                 MoveTo(0, 0),
-                Print(format!(
-                    "{MODELINE_BACKGROUND}{title}{MODELINE_BACKGROUND}{}\x1b[0m",
-                    " ".repeat(padding)
-                ))
-            )?;
-        }
-        if !self.tree_only {
-            let breadcrumb_row = u16::from(self.title.is_some());
-            queue!(
-                output,
-                MoveTo(0, breadcrumb_row),
                 Print(self.breadcrumb(cols as usize).0)
             )?;
         }
@@ -3965,13 +3988,13 @@ fn breadcrumb_layout(
             break;
         }
     }
-    let mut out = String::from(MODELINE_BACKGROUND);
+    let mut out = String::from(HEADER_BACKGROUND);
     let mut hits = Vec::with_capacity(shown.len());
     let mut column = 0;
     for (index, (offset, level, label)) in shown.iter().enumerate() {
         if index > 0 {
             out.push_str(SEPARATOR);
-            out.push_str(MODELINE_BACKGROUND);
+            out.push_str(HEADER_BACKGROUND);
             column += 3;
         }
         let start = column;
@@ -3981,7 +4004,7 @@ fn breadcrumb_layout(
         }
         out.push_str(label);
         out.push_str("\x1b[0m");
-        out.push_str(MODELINE_BACKGROUND);
+        out.push_str(HEADER_BACKGROUND);
         column += label_width(label);
         hits.push(HeaderHit {
             start,
@@ -3992,6 +4015,25 @@ fn breadcrumb_layout(
     out.push_str(&" ".repeat(max_width.saturating_sub(column)));
     out.push_str("\x1b[0m");
     (out, hits)
+}
+
+fn opening_title(app: &App) -> Option<String> {
+    let title = app.title.as_ref()?;
+    let Some(first) = app.outline.first().and_then(|item| item.segments.last()) else {
+        return Some(title.clone());
+    };
+    let first = first.1.as_str();
+    let words = |text: &str| {
+        text.split(|ch: char| !ch.is_alphanumeric())
+            .filter(|part| !part.is_empty())
+            .map(str::to_lowercase)
+            .collect::<HashSet<_>>()
+    };
+    let title_words = words(title);
+    let heading_words = words(first);
+    let shared = title_words.intersection(&heading_words).count();
+    let denominator = title_words.len().max(heading_words.len());
+    (denominator == 0 || shared * 4 < denominator * 3).then(|| title.clone())
 }
 
 fn modeline_file_label(path: &str, max_width: usize) -> String {
@@ -5304,10 +5346,11 @@ impl ScreenPresenter {
         header_rows: usize,
         modeline_row: usize,
         which_key: Option<&str>,
+        echo: Option<&str>,
     ) -> io::Result<()> {
         split_frame_rows(frame, &mut self.back, height);
         if height > 0 && self.back[height - 1].is_empty() {
-            self.back[height - 1] = paint_search_prompt("", width).into_bytes();
+            self.back[height - 1] = paint_search_prompt(echo.unwrap_or(""), width).into_bytes();
         }
         if let Some(hint) = which_key {
             if height >= 1 {
@@ -6239,7 +6282,17 @@ fn run_core(
     } else {
         format!("Opened {}", current_path.display())
     }];
+    let mut last_echo_path: Option<PathBuf> = None;
+    let mut echo_title: Option<String> = None;
     loop {
+        if last_echo_path.as_ref() != Some(&current_path) {
+            echo_title = if source_view.is_none() && ViewKind::of(&current_path) == ViewKind::Org {
+                opening_title(&app).map(|title| format!("\x1b[1;38;2;210;180;140m{title}\x1b[0m"))
+            } else {
+                None
+            };
+            last_echo_path = Some(current_path.clone());
+        }
         if let Some(status) = file_picker
             .as_ref()
             .and_then(|picker| picker.status.as_deref())
@@ -6310,6 +6363,7 @@ fn run_core(
                         },
                     ),
                     which_key.as_deref(),
+                    echo_title.as_deref(),
                 )?;
                 last_present = Instant::now();
                 redraw = false;
@@ -6387,6 +6441,9 @@ fn run_core(
         } else {
             event::read()?
         };
+        if matches!(input, Event::Key(_) | Event::Mouse(_)) {
+            echo_title = None;
+        }
         let major = if source_view.is_some() {
             KeyMode::Source
         } else {
@@ -8076,12 +8133,12 @@ mod tests {
         let frame = b"\x1b[1;1Hheader\x1b[2;1Hbody\x1b[3;1Hfooter";
         let mut output = Vec::new();
         presenter
-            .present(&mut output, frame, 10, 3, 1, 2, None)
+            .present(&mut output, frame, 10, 3, 1, 2, None, None)
             .unwrap();
         assert!(output.windows(4).any(|part| part == b"\x1b[2J"));
         output.clear();
         presenter
-            .present(&mut output, frame, 10, 3, 1, 2, None)
+            .present(&mut output, frame, 10, 3, 1, 2, None, None)
             .unwrap();
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
@@ -8094,7 +8151,7 @@ mod tests {
         assert_eq!(rows[2], b"footer");
         output.clear();
         presenter
-            .present(&mut output, frame, 11, 3, 1, 2, None)
+            .present(&mut output, frame, 11, 3, 1, 2, None, None)
             .unwrap();
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
@@ -8107,7 +8164,7 @@ mod tests {
         let frame = b"\x1b[1;1Hheader\x1b[2;1Hmodeline";
         let mut output = Vec::new();
         presenter
-            .present(&mut output, frame, 20, 3, 1, 1, Some("x → f files"))
+            .present(&mut output, frame, 20, 3, 1, 1, Some("x → f files"), None)
             .unwrap();
         assert!(String::from_utf8_lossy(&presenter.front[1]).contains("modeline"));
         assert!(String::from_utf8_lossy(&presenter.front[2]).contains("x → f files"));
@@ -8118,11 +8175,46 @@ mod tests {
         let mut presenter = ScreenPresenter::default();
         let frame = b"\x1b[1;1Hheader\x1b[2;1Hmodeline";
         presenter
-            .present(&mut Vec::new(), frame, 20, 3, 1, 1, None)
+            .present(&mut Vec::new(), frame, 20, 3, 1, 1, None, None)
             .unwrap();
         assert!(String::from_utf8_lossy(&presenter.front[1]).contains("modeline"));
         assert!(!presenter.front[2].is_empty());
         assert!(!String::from_utf8_lossy(&presenter.front[2]).contains("modeline"));
+    }
+
+    #[test]
+    fn opening_title_uses_echo_only_for_distinct_titles() {
+        let distinct = App::new(
+            "#+TITLE: Project review\n* Root decision\n",
+            Path::new("x.org"),
+            80,
+            24,
+        );
+        assert_eq!(
+            super::opening_title(&distinct).as_deref(),
+            Some("Project review")
+        );
+        let repeated = App::new(
+            "#+TITLE: C1221 Provider diagnostic readout\n* TODO C1221 provider diagnostic readout\n",
+            Path::new("x.org"),
+            80,
+            24,
+        );
+        assert_eq!(super::opening_title(&repeated), None);
+        let mut presenter = ScreenPresenter::default();
+        presenter
+            .present(
+                &mut Vec::new(),
+                b"\x1b[1;1Hheader\x1b[2;1Hmodeline",
+                24,
+                3,
+                1,
+                1,
+                None,
+                Some("Project review"),
+            )
+            .unwrap();
+        assert!(String::from_utf8_lossy(&presenter.front[2]).contains("Project review"));
     }
 
     #[test]
@@ -8379,9 +8471,9 @@ mod tests {
         let source = "#+TITLE: Project review\n* Root\n** Child\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
         app.modified_label = Some("09-26 12:00".to_owned());
-        assert_eq!(app.header_rows(), 2);
+        assert_eq!(app.header_rows(), 0);
         app.enter_tree();
-        assert_eq!(app.header_rows(), 1);
+        assert_eq!(app.header_rows(), 0);
         assert_eq!(app.status(), "Tree 1/2");
         let line = strip_ansi(&app.modeline(80));
         assert!(line.starts_with("Tree 1/2  "));
@@ -8389,7 +8481,7 @@ mod tests {
         assert!(!line.contains("line "));
         assert!(!line.contains("09-26 12:00"));
         app.exit_tree();
-        assert_eq!(app.header_rows(), 2);
+        assert_eq!(app.header_rows(), 0);
         assert!(strip_ansi(&app.modeline(80)).contains("09-26 12:00"));
 
         let mut untitled = App::new("* Root\n", Path::new("x.org"), 80, 24);
@@ -9147,7 +9239,7 @@ mod tests {
         let mut app = App::new(&source, Path::new("x.org"), 100, 40);
         app.start_outline_search();
         assert_eq!(app.search_rows(), 18);
-        assert_eq!(app.viewport_height(), 19);
+        assert_eq!(app.viewport_height(), 20);
     }
 
     #[test]
@@ -9819,26 +9911,35 @@ mod tests {
         app.next_heading();
         app.next_heading();
         assert_eq!(app.title.as_deref(), Some("Project review"));
-        assert_eq!(app.header_rows(), 2);
+        assert_eq!(app.header_rows(), 0);
+        assert!(!app.show_breadcrumb());
+        app.top = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(4))
+            .unwrap();
+        assert!(app.show_breadcrumb());
+        assert_eq!(app.header_rows(), 1);
         let (wide, hits) = app.breadcrumb(80);
-        assert_eq!(hits.len(), 3);
-        assert!(strip_ansi(&wide)
-            .contains("Root decision › Very long intermediate phase › Current detailed heading"));
+        assert_eq!(hits.len(), 2);
+        assert!(strip_ansi(&wide).contains("Root decision › Very long intermediate phase"));
+        assert!(!strip_ansi(&wide).contains("Current detailed heading"));
         assert_eq!(super::visible_width(&wide), 80);
         let (narrow, narrow_hits) = app.breadcrumb(24);
         let narrow_text = strip_ansi(&narrow);
         assert_eq!(super::visible_width(&narrow), 24);
         assert!(narrow_text.starts_with("Root"));
         assert!(narrow_text.contains('…'));
-        assert!(narrow_text.contains("Curr"));
-        assert_eq!(narrow_hits.len(), 3);
+        assert!(narrow_text.contains("Very"));
+        assert_eq!(narrow_hits.len(), 2);
         assert!(!narrow_text.contains('\n'));
 
         let origin = app.current_mark().unwrap();
         let (handled, redraw) = app.header_mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: hits[0].start as u16,
-            row: 1,
+            row: 0,
             modifiers: KeyModifiers::NONE,
         });
         assert!(handled && redraw);
