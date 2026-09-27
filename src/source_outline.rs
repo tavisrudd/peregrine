@@ -4,6 +4,9 @@
 use std::path::Path;
 use tree_sitter::{Language, Node, Parser};
 
+mod data;
+mod elisp;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Symbol {
     pub(crate) line: usize,
@@ -21,6 +24,9 @@ fn language(path: &Path) -> Option<Language> {
         "ts" | "mts" | "cts" => Some(tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()),
         "tsx" => Some(tree_sitter_typescript::LANGUAGE_TSX.into()),
         "go" => Some(tree_sitter_go::LANGUAGE.into()),
+        "json" | "jsonc" => Some(tree_sitter_json::LANGUAGE.into()),
+        "toml" => Some(tree_sitter_toml_ng::LANGUAGE.into()),
+        "el" => Some(tree_sitter_elisp::LANGUAGE.into()),
         _ => None,
     }
 }
@@ -126,6 +132,12 @@ pub(crate) fn parse(path: &Path, source: &[u8]) -> Vec<Symbol> {
     let Some(tree) = parser.parse(source, None) else {
         return Vec::new();
     };
+    match path.extension().and_then(|extension| extension.to_str()) {
+        Some("json" | "jsonc") => return data::json(tree.root_node(), source),
+        Some("toml") => return data::toml(tree.root_node(), source),
+        Some("el") => return elisp::outline(tree.root_node(), source),
+        _ => {}
+    }
     let mut result = Vec::new();
     let mut ancestors = Vec::<String>::new();
     let mut cursor = tree.walk();
@@ -300,5 +312,88 @@ mod tests {
             .unwrap_err()
             .contains("ambiguous"));
         assert_eq!(resolve_target(&symbols, "run"), Ok(None));
+    }
+
+    #[test]
+    fn json_outline_uses_container_paths_and_named_array_entries() {
+        let source = br#"{
+  "modules": [
+    {"name": "datalog", "fixtures": {"main": {"hex": "abc"}},
+     "calls": [{"label": "prepare", "input": "long scalar"}]}
+  ]
+}"#;
+        let symbols = parse(Path::new("vectors.json"), source);
+        let labels: Vec<_> = symbols.iter().map(|symbol| symbol.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "modules",
+                "[0] datalog",
+                "fixtures",
+                "main",
+                "calls",
+                "[0] prepare"
+            ]
+        );
+        assert_eq!(
+            resolve_target(&symbols, "symbol:modules/datalog/calls/prepare"),
+            Ok(Some(4))
+        );
+        assert_eq!(symbols[1].end_line, 4);
+    }
+
+    #[test]
+    fn toml_outline_nests_tables_and_exposes_keys() {
+        let source = b"title = \"demo\"\n[package]\nname = \"ov\"\n[package.metadata]\nmode = \"fast\"\n[[package.items]]\nname = \"first\"\nvalue = 2\n";
+        let symbols = parse(Path::new("Cargo.toml"), source);
+        let labels: Vec<_> = symbols.iter().map(|symbol| symbol.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "title",
+                "table package",
+                "name",
+                "table metadata",
+                "mode",
+                "array items · first",
+                "name",
+                "value"
+            ],
+            "{symbols:?}"
+        );
+        assert_eq!(symbols[1].end_line, 8);
+        assert_eq!(
+            resolve_target(&symbols, "symbol:package/metadata/mode"),
+            Ok(Some(5))
+        );
+    }
+
+    #[test]
+    fn toml_quoted_table_key_keeps_its_dot() {
+        let symbols = parse(
+            Path::new("settings.toml"),
+            b"[\"host.name\"]\nvalue = 1\n[\"host.name\".child]\nactive = true\n",
+        );
+        assert_eq!(symbols[0].label, "table host.name");
+        assert_eq!(symbols[2].label, "table child");
+        assert_eq!(symbols[2].depth, 1);
+    }
+
+    #[test]
+    fn elisp_outline_indexes_top_level_and_grouped_definitions() {
+        let source = b"(defcustom ov-theme 'dark \"Theme.\")\n(progn\n  (defun ov-open (file) file)\n  (defvar ov-cache nil))\n(use-package consult :ensure t)\n";
+        let symbols = parse(Path::new("ov.el"), source);
+        let labels: Vec<_> = symbols.iter().map(|symbol| symbol.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "defcustom ov-theme",
+                "defun ov-open",
+                "defvar ov-cache",
+                "use-package consult"
+            ],
+            "{symbols:?}"
+        );
+        assert_eq!(resolve_target(&symbols, "symbol:ov-open"), Ok(Some(3)));
     }
 }

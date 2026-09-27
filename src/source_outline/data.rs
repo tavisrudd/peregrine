@@ -1,0 +1,239 @@
+//! Structural outlines for data files. Keep only navigable containers in JSON;
+//! TOML tables and keys are useful anchors even when their values are scalars.
+
+use super::Symbol;
+use tree_sitter::Node;
+
+fn end_line(node: Node<'_>) -> usize {
+    node.end_position().row + usize::from(node.end_position().column > 0)
+}
+
+fn text<'a>(node: Node<'_>, source: &'a [u8]) -> &'a str {
+    std::str::from_utf8(&source[node.byte_range()]).unwrap_or("")
+}
+
+fn compact(value: &str) -> String {
+    let mut label: String = value.chars().take(72).collect();
+    if value.chars().count() > 72 {
+        label.push('…');
+    }
+    label
+}
+
+fn json_string(node: Node<'_>, source: &[u8]) -> String {
+    serde_json::from_slice::<String>(&source[node.byte_range()])
+        .unwrap_or_else(|_| text(node, source).trim_matches('"').to_owned())
+}
+
+fn push(
+    result: &mut Vec<Symbol>,
+    node: Node<'_>,
+    depth: usize,
+    label: String,
+    parent: &str,
+) -> usize {
+    let qualified = if parent.is_empty() {
+        label.clone()
+    } else {
+        format!("{parent} / {label}")
+    };
+    result.push(Symbol {
+        line: node.start_position().row + 1,
+        end_line: end_line(node),
+        depth,
+        label,
+        qualified,
+    });
+    result.len() - 1
+}
+
+fn object_name(node: Node<'_>, source: &[u8]) -> Option<String> {
+    let mut cursor = node.walk();
+    for pair in node
+        .named_children(&mut cursor)
+        .filter(|child| child.kind() == "pair")
+    {
+        let (Some(key), Some(value)) = (
+            pair.child_by_field_name("key"),
+            pair.child_by_field_name("value"),
+        ) else {
+            continue;
+        };
+        let key = json_string(key, source);
+        if matches!(key.as_str(), "name" | "label" | "id" | "title" | "key")
+            && value.kind() == "string"
+        {
+            return Some(compact(&json_string(value, source)));
+        }
+    }
+    None
+}
+
+fn json_children(
+    node: Node<'_>,
+    source: &[u8],
+    depth: usize,
+    parent: &str,
+    result: &mut Vec<Symbol>,
+) {
+    match node.kind() {
+        "object" => {
+            let mut cursor = node.walk();
+            for pair in node
+                .named_children(&mut cursor)
+                .filter(|child| child.kind() == "pair")
+            {
+                let (Some(key), Some(value)) = (
+                    pair.child_by_field_name("key"),
+                    pair.child_by_field_name("value"),
+                ) else {
+                    continue;
+                };
+                if !matches!(value.kind(), "object" | "array") {
+                    continue;
+                }
+                let label = compact(&json_string(key, source));
+                let index = push(result, pair, depth, label, parent);
+                let qualified = result[index].qualified.clone();
+                json_children(value, source, depth + 1, &qualified, result);
+            }
+        }
+        "array" => {
+            let mut cursor = node.walk();
+            for (number, value) in node.named_children(&mut cursor).enumerate() {
+                if !matches!(value.kind(), "object" | "array") {
+                    continue;
+                }
+                let label = object_name(value, source).map_or_else(
+                    || format!("[{number}]"),
+                    |name| format!("[{number}] {name}"),
+                );
+                let index = push(result, value, depth, label, parent);
+                let qualified = result[index].qualified.clone();
+                json_children(value, source, depth + 1, &qualified, result);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub(super) fn json(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
+    let mut result = Vec::new();
+    if let Some(value) = root.named_child(0) {
+        json_children(value, source, 0, "", &mut result);
+    }
+    result
+}
+
+fn toml_pair(node: Node<'_>, source: &[u8], depth: usize, parent: &str, result: &mut Vec<Symbol>) {
+    let Some(key) = node.named_child(0) else {
+        return;
+    };
+    let label = compact(text(key, source).trim());
+    if !label.is_empty() {
+        push(result, node, depth, label, parent);
+    }
+}
+
+fn table_path(node: Node<'_>, source: &[u8]) -> Vec<String> {
+    fn collect(node: Node<'_>, source: &[u8], path: &mut Vec<String>) {
+        match node.kind() {
+            "bare_key" | "quoted_key" => {
+                path.push(text(node, source).trim_matches(['"', '\'']).to_owned());
+            }
+            "dotted_key" => {
+                let mut cursor = node.walk();
+                for child in node.named_children(&mut cursor) {
+                    collect(child, source, path);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut path = Vec::new();
+    if let Some(key) = node.named_child(0) {
+        collect(key, source, &mut path);
+    }
+    path
+}
+
+fn table_name(node: Node<'_>, source: &[u8]) -> Option<String> {
+    let mut cursor = node.walk();
+    for pair in node
+        .named_children(&mut cursor)
+        .filter(|child| child.kind() == "pair")
+    {
+        let Some(key) = pair.named_child(0) else {
+            continue;
+        };
+        if !matches!(text(key, source), "name" | "id" | "label") {
+            continue;
+        }
+        let Some(value) = pair.named_child(1) else {
+            continue;
+        };
+        if value.kind() == "string" {
+            return Some(compact(text(value, source).trim_matches(['"', '\''])));
+        }
+    }
+    None
+}
+
+pub(super) fn toml(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
+    let mut result = Vec::new();
+    let mut tables: Vec<(Vec<String>, usize)> = Vec::new();
+    let mut cursor = root.walk();
+    for node in root.named_children(&mut cursor) {
+        if node.kind() == "pair" {
+            toml_pair(node, source, 0, "", &mut result);
+            continue;
+        }
+        if !matches!(node.kind(), "table" | "table_array_element") {
+            continue;
+        }
+        let path = table_path(node, source);
+        if path.is_empty() {
+            continue;
+        }
+        let parent = tables
+            .iter()
+            .rev()
+            .find(|(candidate, _)| candidate.len() < path.len() && path.starts_with(candidate));
+        let (depth, parent_name, own_name) = if let Some((candidate, index)) = parent {
+            (
+                result[*index].depth + 1,
+                result[*index].qualified.clone(),
+                path[candidate.len()..].join("."),
+            )
+        } else {
+            (0, String::new(), path.join("."))
+        };
+        let kind = if node.kind() == "table_array_element" {
+            "array"
+        } else {
+            "table"
+        };
+        let mut label = format!("{kind} {own_name}");
+        if node.kind() == "table_array_element" {
+            if let Some(name) = table_name(node, source) {
+                label.push_str(&format!(" · {name}"));
+            }
+        }
+        let index = push(&mut result, node, depth, label, &parent_name);
+        for (ancestor, parent_index) in &tables {
+            if ancestor.len() < path.len() && path.starts_with(ancestor) {
+                result[*parent_index].end_line = result[*parent_index].end_line.max(end_line(node));
+            }
+        }
+        let qualified = result[index].qualified.clone();
+        let mut child_cursor = node.walk();
+        for pair in node
+            .named_children(&mut child_cursor)
+            .filter(|child| child.kind() == "pair")
+        {
+            toml_pair(pair, source, depth + 1, &qualified, &mut result);
+        }
+        tables.push((path, index));
+    }
+    result
+}
