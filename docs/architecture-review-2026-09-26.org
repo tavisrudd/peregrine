@@ -370,6 +370,16 @@ wait asynchronously for LSP while leaving the TUI responsive. Failure or
 timeout advances to the next backend. No backend should be able to block
 the UI thread or an earlier fast result.
 
+Unlike Emacs's usual single-threaded command path, =ov= already has worker
+threads. Reuse that advantage: an xref command takes a cheap source-position
+snapshot on the UI thread, reads any ready local index, and submits =rg= and
+LSP requests to background workers concurrently. Each backend may stream a
+bounded candidate batch; the UI merges current-generation results during its
+normal event loop and presents them on the next frame. Slow backends do not
+hold up input, a faster backend, or candidate navigation. No new thread is
+spawned for every key press; xref uses the bounded worker service and the
+long-lived LSP transport. Worker results never mutate point directly.
+
 Eldoc is opt-in per session or mode, including a possible =M-x lsp-start=
 command. On a point change, use cheap local symbol/signature information
 first if present; when LSP is enabled and ready, issue a debounced
@@ -576,6 +586,14 @@ Long computations yield or split into chunks. An expensive external command
 deadline, cancellation token where possible, bounded output, and a result
 generation. Never parse or syntax-highlight offscreen rows merely to update
 a fold, jump, or modeline count.
+
+Xref and eldoc are ordinary jobs under this scheduler, not a second event
+loop. Explicit =M-.=/=M-k= jobs outrank prefetch but cannot starve visible
+rendering or input. Only results for the originating buffer version and
+request generation may enter a candidate panel or echo area. A background
+LSP broker amortizes server startup across processes; within one =ov=
+process, worker concurrency hides lookup latency without adding work to
+ordinary movement.
 
 The presenter should receive a typed frame of rows, cells/spans, and hit
 regions. It owns the only ANSI encoder and terminal writer. Layout changes
