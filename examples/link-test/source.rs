@@ -12,6 +12,8 @@ impl LinkTarget {
 // Everything below this line exists to exercise source navigation, imenu paths,
 // search, long-line rendering, and the embedded bat view. The first ten lines
 // stay stable because links.org targets line 7 and `source_marker` by name.
+// Follow a source-comment link: [[file:other.org::*Remote target][remote Org heading]].
+// Or stay in source: [[file:source.rs::symbol:protocol/decode][protocol decoder]].
 
 pub mod graph {
     use std::collections::{BTreeMap, BTreeSet, VecDeque};

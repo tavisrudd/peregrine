@@ -41,13 +41,19 @@ and verifies the ID; duplicate IDs are reported as errors.
 In the interactive outline view, `?` lists all keys. Common keys are `j`/`k` and
 Space for movement, `t` for the full heading tree, `z` to narrow the contents
 to a subtree, `w` to widen, `M-t` for heading search, and `/`, `C-s`, or `C-r`
-for text search. From the tree, `z` opens the selected subtree in contents.
+for text search. `r` searches the global mark ring with rendered Org or Markdown
+lines. From the tree, `z` opens the selected subtree in contents.
 Clicking a source file link opens a syntax-highlighted source view inside `ov`;
-arrows, PageUp/PageDown, and the mouse wheel scroll it. `r` searches marked
-source lines, `b` returns to the last mark, and Esc or `q` returns to the Org
-file. Source marks remain available when the same file is reopened. `t` shows
-the full symbol tree; arrows or `j`/`k` select a symbol, and Enter opens it in
-the source view. Alt-click or Alt-Enter still opens a link externally.
+arrows, PageUp/PageDown, and the mouse wheel scroll it. `C-s`, `C-r`, or `/`
+searches source text; `M-t` searches symbols; `r` searches marked lines, and
+`b` returns to the last mark. Source marks remain available when the same file
+is reopened. `t` shows the full symbol tree; arrows or `j`/`k` select a symbol,
+`/`, `C-s`, or `C-r` searches that tree, and Enter opens a symbol in the source
+view. The header shows the current symbol
+hierarchy, and the modeline shows the filename, position, and modification
+time. Org links in source comments render as links and can be clicked to follow.
+Esc or `q` returns to the Org file. In Org view, Alt-click or Alt-Enter opens a
+link externally.
 Markdown headings and fenced blocks retain their raw source line numbers;
 Markdown links to local headings, other files, and source files use the same
 in-app navigation. In source files, `M-t` opens a hierarchical, searchable imenu

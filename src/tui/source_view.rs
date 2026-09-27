@@ -1,6 +1,8 @@
 use super::{
-    clip_ansi, display_path, file_link_bytes, highlight_ranges, paint_hl_line,
-    search_line_in_bytes, visible_width, FileLink, HeadingMatcher,
+    breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, highlight_matches,
+    highlight_ranges, link_hits, next_word_end, paint_hl_line, previous_char_boundary,
+    previous_word_start, render_view, search_line_in_bytes, search_prompt, FileLink,
+    HeadingMatcher, LinkHit,
 };
 use crate::source_outline::{self, Symbol};
 use bat::{
@@ -9,12 +11,14 @@ use bat::{
 };
 use crossterm::{
     cursor::MoveTo,
-    event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
+    event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
     queue,
     style::Print,
 };
+use regex::bytes::RegexBuilder;
 use std::{
     collections::{HashMap, HashSet},
+    fs,
     io::{self, Write},
     path::PathBuf,
     sync::{mpsc, Arc},
@@ -26,6 +30,7 @@ const CHUNK: usize = 128;
 
 struct SymbolPicker {
     query: String,
+    input_cursor: usize,
     matches: Vec<usize>,
     selected: usize,
     original_point: usize,
@@ -40,9 +45,113 @@ pub(super) struct SourceMark {
 
 struct SourceMarkPicker {
     query: String,
+    input_cursor: usize,
     matches: Vec<usize>,
     selected: usize,
     origin: SourceMark,
+}
+
+struct SourceSearch {
+    query: String,
+    input_cursor: usize,
+    matches: Vec<usize>,
+    selected: usize,
+    origin: SourceMark,
+    reverse: bool,
+}
+
+struct SourceTreeSearch {
+    query: String,
+    input_cursor: usize,
+    matches: Vec<usize>,
+    selected: usize,
+    origin_selected: usize,
+    origin_top: usize,
+    reverse: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum QueryEdit {
+    Changed,
+    Moved,
+    Ignored,
+}
+
+fn render_comment_org_links(raw: &str) -> Option<(String, Vec<LinkHit>)> {
+    let link_start = raw.find("[[")?;
+    let before = &raw[..link_start];
+    let trimmed = before.trim_start();
+    if !(before.contains("//")
+        || trimmed.starts_with('#')
+        || trimmed.starts_with("/*")
+        || trimmed.starts_with('*'))
+    {
+        return None;
+    }
+    let source = format!("{raw}\n");
+    let rendered = render_view(&source, 4096, true, &HashSet::new(), true, true);
+    let lines: Vec<_> = rendered.text.lines().map(str::to_owned).collect();
+    let hits = link_hits(&source, &HashSet::new(), true, &lines);
+    if hits.is_empty() {
+        return None;
+    }
+    Some((lines.first()?.clone(), hits))
+}
+
+fn edit_query(query: &mut String, cursor: &mut usize, key: KeyEvent) -> QueryEdit {
+    match (key.modifiers, key.code) {
+        (_, KeyCode::Backspace) => {
+            let start = previous_char_boundary(query, *cursor);
+            if start == *cursor {
+                return QueryEdit::Ignored;
+            }
+            query.replace_range(start..*cursor, "");
+            *cursor = start;
+            QueryEdit::Changed
+        }
+        (KeyModifiers::NONE, KeyCode::Left) => {
+            *cursor = previous_char_boundary(query, *cursor);
+            QueryEdit::Moved
+        }
+        (KeyModifiers::NONE, KeyCode::Right) => {
+            *cursor = query[*cursor..]
+                .char_indices()
+                .nth(1)
+                .map_or(query.len(), |(index, _)| *cursor + index);
+            QueryEdit::Moved
+        }
+        (KeyModifiers::ALT, KeyCode::Char('b')) => {
+            *cursor = char_to_byte(
+                query,
+                previous_word_start(query, query[..*cursor].chars().count()),
+            );
+            QueryEdit::Moved
+        }
+        (KeyModifiers::ALT, KeyCode::Char('f')) => {
+            *cursor = char_to_byte(
+                query,
+                next_word_end(query, query[..*cursor].chars().count()),
+            );
+            QueryEdit::Moved
+        }
+        (KeyModifiers::ALT, KeyCode::Char('d')) => {
+            let end = char_to_byte(
+                query,
+                next_word_end(query, query[..*cursor].chars().count()),
+            );
+            if end == *cursor {
+                return QueryEdit::Ignored;
+            }
+            query.replace_range(*cursor..end, "");
+            QueryEdit::Changed
+        }
+        (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(ch)) => {
+            query.insert(*cursor, ch);
+            *cursor += ch.len_utf8();
+            QueryEdit::Changed
+        }
+        _ => QueryEdit::Ignored,
+    }
 }
 
 struct Request {
@@ -60,6 +169,8 @@ struct ResultChunk {
 
 pub(super) struct SourceView {
     path: PathBuf,
+    path_label: String,
+    modified_label: Option<String>,
     revision: Option<String>,
     pub(super) total: usize,
     top: usize,
@@ -68,8 +179,10 @@ pub(super) struct SourceView {
     pub(super) height: usize,
     source: Arc<Vec<u8>>,
     line_starts: Vec<usize>,
+    link_lines: HashSet<usize>,
     marks: Vec<SourceMark>,
     mark_picker: Option<SourceMarkPicker>,
+    search: Option<SourceSearch>,
     cache: HashMap<usize, Vec<String>>,
     pending: HashSet<usize>,
     request: mpsc::Sender<Request>,
@@ -84,6 +197,13 @@ pub(super) struct SourceView {
     tree_selected: usize,
     tree_top: usize,
     last_tree_click: Option<(Instant, usize)>,
+    tree_search: Option<SourceTreeSearch>,
+    recenter_step: u8,
+    header_hover: Option<usize>,
+    comment_links: HashMap<usize, (String, Vec<LinkHit>)>,
+    visible_links: Vec<LinkHit>,
+    pending_link: Option<(String, bool)>,
+    link_status: Option<String>,
 }
 
 impl SourceView {
@@ -102,9 +222,13 @@ impl SourceView {
     pub(super) fn open(link: &FileLink, width: usize, height: usize) -> io::Result<Self> {
         let bytes = file_link_bytes(link)?;
         let mut line_starts = Vec::new();
+        let mut link_lines = HashSet::new();
         if !bytes.is_empty() {
             line_starts.push(0);
             for (index, byte) in bytes.iter().enumerate() {
+                if *byte == b'[' && bytes.get(index + 1) == Some(&b'[') {
+                    link_lines.insert(line_starts.len());
+                }
                 if *byte == b'\n' && index + 1 < bytes.len() {
                     line_starts.push(index + 1);
                 }
@@ -133,6 +257,15 @@ impl SourceView {
         let viewport = height.saturating_sub(2);
         let top = point.saturating_sub(1).saturating_sub(viewport / 2);
         let path = link.path.clone();
+        let path_label = if let Some(revision) = &link.revision {
+            format!("{}@{revision}", display_path(&path))
+        } else {
+            display_path(&path)
+        };
+        let modified_label = fs::metadata(&path)
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .map(|modified| super::format_modified_label(modified.into(), chrono::Local::now()));
         let bytes = Arc::new(bytes);
         let (outline_tx, outline_rx) = mpsc::channel();
         let outline_bytes = Arc::clone(&bytes);
@@ -186,6 +319,8 @@ impl SourceView {
         });
         let mut view = Self {
             path: link.path.clone(),
+            path_label,
+            modified_label,
             revision: link.revision.clone(),
             total,
             top,
@@ -194,8 +329,10 @@ impl SourceView {
             height,
             source: Arc::clone(&bytes),
             line_starts,
+            link_lines,
             marks: Vec::new(),
             mark_picker: None,
+            search: None,
             cache: HashMap::new(),
             pending: HashSet::new(),
             request: request_tx,
@@ -210,6 +347,13 @@ impl SourceView {
             tree_selected: 0,
             tree_top: 0,
             last_tree_click: None,
+            tree_search: None,
+            recenter_step: 0,
+            header_hover: None,
+            comment_links: HashMap::new(),
+            visible_links: Vec::new(),
+            pending_link: None,
+            link_status: None,
         };
         view.request_visible();
         Ok(view)
@@ -227,8 +371,217 @@ impl SourceView {
         self.ensure_tree_visible();
     }
 
+    fn tree_rows(&self) -> usize {
+        self.height
+            .saturating_sub(2 + usize::from(self.tree_search.is_some()))
+            .max(1)
+    }
+
+    fn start_tree_search(&mut self, reverse: bool) {
+        self.tree_search = Some(SourceTreeSearch {
+            query: String::new(),
+            input_cursor: 0,
+            matches: Vec::new(),
+            selected: 0,
+            origin_selected: self.tree_selected,
+            origin_top: self.tree_top,
+            reverse,
+        });
+        self.ensure_tree_visible();
+    }
+
+    fn refresh_tree_search(&mut self) {
+        let Some(search) = &self.tree_search else {
+            return;
+        };
+        let matcher = HeadingMatcher::new(&search.query);
+        let matches: Vec<_> = if search.query.is_empty() {
+            Vec::new()
+        } else {
+            self.outline
+                .iter()
+                .enumerate()
+                .filter(|(_, symbol)| matcher.matches(&symbol.qualified))
+                .map(|(index, _)| index)
+                .collect()
+        };
+        let selected = if search.reverse {
+            matches
+                .partition_point(|index| *index <= search.origin_selected)
+                .saturating_sub(1)
+        } else {
+            matches
+                .partition_point(|index| *index < search.origin_selected)
+                .min(matches.len().saturating_sub(1))
+        };
+        let search = self.tree_search.as_mut().unwrap();
+        search.matches = matches;
+        search.selected = selected;
+        if let Some(&index) = search.matches.get(selected) {
+            self.tree_selected = index;
+            self.ensure_tree_visible();
+        }
+    }
+
+    fn step_tree_search(&mut self, amount: isize) {
+        if let Some(search) = &mut self.tree_search {
+            if !search.matches.is_empty() {
+                search.selected = (search.selected as isize + amount)
+                    .rem_euclid(search.matches.len() as isize)
+                    as usize;
+                self.tree_selected = search.matches[search.selected];
+                self.ensure_tree_visible();
+            }
+        }
+    }
+
+    fn breadcrumb_segments(&self) -> Vec<(usize, usize, String)> {
+        let selected = if self.tree_only {
+            Some(self.tree_selected)
+        } else {
+            self.outline
+                .iter()
+                .rposition(|symbol| symbol.line <= self.point && self.point <= symbol.end_line)
+        };
+        let Some(selected) = selected else {
+            return Vec::new();
+        };
+        let Some(symbol) = self.outline.get(selected) else {
+            return Vec::new();
+        };
+        let mut segments = vec![(symbol.line, symbol.depth + 1, symbol.label.clone())];
+        let mut depth = symbol.depth;
+        for ancestor in self.outline[..selected].iter().rev() {
+            if ancestor.depth < depth {
+                segments.push((ancestor.line, ancestor.depth + 1, ancestor.label.clone()));
+                depth = ancestor.depth;
+                if depth == 0 {
+                    break;
+                }
+            }
+        }
+        segments.reverse();
+        segments
+    }
+
+    fn current_symbol_index(&self) -> Option<usize> {
+        self.outline
+            .iter()
+            .rposition(|symbol| symbol.line <= self.point && self.point <= symbol.end_line)
+    }
+
+    fn sibling_index(&self, index: usize, forward: bool) -> Option<usize> {
+        let depth = self.outline.get(index)?.depth;
+        if forward {
+            self.outline
+                .iter()
+                .enumerate()
+                .skip(index + 1)
+                .take_while(|(_, symbol)| symbol.depth >= depth)
+                .find(|(_, symbol)| symbol.depth == depth)
+                .map(|(index, _)| index)
+        } else {
+            self.outline[..index]
+                .iter()
+                .enumerate()
+                .rev()
+                .take_while(|(_, symbol)| symbol.depth >= depth)
+                .find(|(_, symbol)| symbol.depth == depth)
+                .map(|(index, _)| index)
+        }
+    }
+
+    fn parent_index(&self, index: usize) -> Option<usize> {
+        let depth = self.outline.get(index)?.depth;
+        self.outline[..index]
+            .iter()
+            .rposition(|symbol| symbol.depth < depth)
+    }
+
+    fn move_symbol(&mut self, forward: bool) {
+        if let Some(next) = self
+            .current_symbol_index()
+            .and_then(|index| self.sibling_index(index, forward))
+        {
+            self.jump_to(self.outline[next].line);
+        }
+    }
+
+    fn up_symbol(&mut self) {
+        if let Some(index) = self.current_symbol_index() {
+            let target = if self.point == self.outline[index].line {
+                self.parent_index(index)
+                    .map(|parent| self.outline[parent].line)
+            } else {
+                Some(self.outline[index].line)
+            };
+            if let Some(target) = target {
+                self.jump_to(target);
+            }
+        }
+    }
+
+    fn recenter(&mut self) {
+        let rows = self.viewport().max(1);
+        let target = match self.recenter_step {
+            0 => rows / 2,
+            1 => 0,
+            _ => rows - 1,
+        };
+        self.top = self
+            .point
+            .saturating_sub(1)
+            .saturating_sub(target)
+            .min(self.total.saturating_sub(rows));
+        self.recenter_step = (self.recenter_step + 1) % 3;
+        self.request_visible();
+    }
+
+    fn recenter_tree(&mut self) {
+        let rows = self.tree_rows();
+        let target = match self.recenter_step {
+            0 => rows / 2,
+            1 => 0,
+            _ => rows - 1,
+        };
+        self.tree_top = self
+            .tree_selected
+            .saturating_sub(target)
+            .min(self.outline.len().saturating_sub(rows));
+        self.recenter_step = (self.recenter_step + 1) % 3;
+    }
+
+    fn header_mouse(&mut self, mouse: crossterm::event::MouseEvent) -> bool {
+        if mouse.kind == MouseEventKind::Moved && mouse.row != 0 {
+            self.header_hover = None;
+            return false;
+        }
+        if mouse.row != 0 {
+            return false;
+        }
+        let hit = breadcrumb_layout(&self.breadcrumb_segments(), self.width, self.header_hover)
+            .1
+            .into_iter()
+            .find(|hit| (hit.start..hit.end).contains(&(mouse.column as usize)))
+            .map(|hit| hit.offset);
+        match mouse.kind {
+            MouseEventKind::Moved => {
+                self.header_hover = hit;
+                true
+            }
+            MouseEventKind::Down(MouseButton::Left) => {
+                if let Some(line) = hit {
+                    self.tree_only = false;
+                    self.jump_to(line);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
     fn ensure_tree_visible(&mut self) {
-        let rows = self.height.saturating_sub(2).max(1);
+        let rows = self.tree_rows();
         if self.tree_selected < self.tree_top {
             self.tree_top = self.tree_selected;
         } else if self.tree_selected >= self.tree_top + rows {
@@ -246,6 +599,24 @@ impl SourceView {
         }
     }
 
+    fn scroll_tree(&mut self, delta: isize) {
+        let rows = self.tree_rows();
+        if self.outline.len() <= rows {
+            self.move_tree(delta);
+            return;
+        }
+        self.tree_top = self
+            .tree_top
+            .saturating_add_signed(delta)
+            .min(self.outline.len().saturating_sub(rows));
+        if !self.outline.is_empty() {
+            self.tree_selected = self.tree_selected.clamp(
+                self.tree_top,
+                (self.tree_top + rows - 1).min(self.outline.len() - 1),
+            );
+        }
+    }
+
     fn accept_tree(&mut self) {
         if let Some(symbol) = self.outline.get(self.tree_selected) {
             let line = symbol.line;
@@ -255,7 +626,7 @@ impl SourceView {
     }
 
     fn picker_rows(&self) -> usize {
-        if self.picker.is_some() || self.mark_picker.is_some() {
+        if self.picker.is_some() || self.mark_picker.is_some() || self.search.is_some() {
             self.height.saturating_sub(3) / 2
         } else {
             0
@@ -319,7 +690,37 @@ impl SourceView {
             .collect()
     }
 
+    fn comment_link_line(&mut self, line: usize) -> Option<(String, Vec<LinkHit>)> {
+        if let Some(cached) = self.comment_links.get(&line) {
+            return Some(cached.clone());
+        }
+        let raw = self.source_line(line);
+        let result = render_comment_org_links(&raw)?;
+        self.comment_links.insert(line, result.clone());
+        Some(result)
+    }
+
+    pub(super) fn take_pending_link(&mut self) -> Option<(String, bool)> {
+        self.pending_link.take()
+    }
+
+    pub(super) fn link_path(&self) -> &std::path::Path {
+        &self.path
+    }
+
+    pub(super) fn set_link_status(&mut self, status: String) {
+        self.link_status = Some(status);
+    }
+
     fn colored_source_line(&self, line: usize) -> String {
+        if self.link_lines.contains(&line) {
+            if let Some((rendered, _)) = self.comment_links.get(&line) {
+                return rendered.clone();
+            }
+            if let Some((rendered, _)) = render_comment_org_links(&self.source_line(line)) {
+                return rendered;
+            }
+        }
         let index = line.saturating_sub(1);
         self.cache
             .get(&(index / CHUNK))
@@ -329,37 +730,123 @@ impl SourceView {
     }
 
     fn visible_mark_chunks(&self) -> Vec<usize> {
-        let Some(picker) = &self.mark_picker else {
-            return Vec::new();
-        };
         let rows = self.picker_rows().saturating_sub(1);
-        let first = picker
-            .selected
-            .saturating_sub(rows / 2)
-            .min(picker.matches.len().saturating_sub(rows));
-        picker.matches[first..]
-            .iter()
-            .take(rows)
-            .map(|&index| self.marks[index].line.saturating_sub(1) / CHUNK)
-            .collect()
+        if let Some(picker) = &self.mark_picker {
+            let first = picker
+                .selected
+                .saturating_sub(rows / 2)
+                .min(picker.matches.len().saturating_sub(rows));
+            picker.matches[first..]
+                .iter()
+                .take(rows)
+                .map(|&index| self.marks[index].line.saturating_sub(1) / CHUNK)
+                .collect()
+        } else if let Some(search) = &self.search {
+            let first = search
+                .selected
+                .saturating_sub(rows / 2)
+                .min(search.matches.len().saturating_sub(rows));
+            search.matches[first..]
+                .iter()
+                .take(rows)
+                .map(|line| line.saturating_sub(1) / CHUNK)
+                .collect()
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn refresh_search(&mut self) {
+        let Some(search) = &self.search else { return };
+        let query = search.query.clone();
+        let origin = search.origin.line;
+        let reverse = search.reverse;
+        let mut matches = Vec::new();
+        if !query.is_empty() {
+            let lower_query = query.to_lowercase();
+            if let Ok(regex) = RegexBuilder::new(&regex::escape(&query))
+                .case_insensitive(true)
+                .build()
+            {
+                for found in regex.find_iter(&self.source) {
+                    let line = self
+                        .line_starts
+                        .partition_point(|start| *start <= found.start());
+                    if self.link_lines.contains(&line)
+                        && !super::strip_ansi(&self.colored_source_line(line))
+                            .to_lowercase()
+                            .contains(&lower_query)
+                    {
+                        continue;
+                    }
+                    if matches.last() != Some(&line) {
+                        matches.push(line);
+                    }
+                }
+            }
+        }
+        let selected = if reverse {
+            matches
+                .partition_point(|line| *line <= origin)
+                .saturating_sub(1)
+        } else {
+            matches
+                .partition_point(|line| *line < origin)
+                .min(matches.len().saturating_sub(1))
+        };
+        let search = self.search.as_mut().unwrap();
+        search.matches = matches;
+        search.selected = selected;
+        self.preview_search();
+    }
+
+    fn preview_search(&mut self) {
+        if let Some(line) = self
+            .search
+            .as_ref()
+            .and_then(|search| search.matches.get(search.selected))
+            .copied()
+        {
+            self.go_to(line);
+        } else {
+            self.request_visible();
+        }
+    }
+
+    fn start_search(&mut self, reverse: bool) {
+        self.search = Some(SourceSearch {
+            query: String::new(),
+            input_cursor: 0,
+            matches: Vec::new(),
+            selected: 0,
+            origin: self.current_mark(),
+            reverse,
+        });
+        self.request_visible();
+    }
+
+    fn step_search(&mut self, amount: isize) {
+        if let Some(search) = &mut self.search {
+            if !search.matches.is_empty() {
+                search.selected = (search.selected as isize + amount)
+                    .rem_euclid(search.matches.len() as isize)
+                    as usize;
+            }
+        }
+        self.preview_search();
     }
 
     fn refresh_mark_picker(&mut self) {
         let Some(picker) = &self.mark_picker else {
             return;
         };
-        let terms: Vec<_> = picker
-            .query
-            .to_lowercase()
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
+        let matcher = HeadingMatcher::new(&picker.query);
         let matches = (0..self.marks.len())
             .rev()
             .filter(|index| {
                 let mark = self.marks[*index];
-                let text = format!("{} {}", mark.line, self.source_line(mark.line)).to_lowercase();
-                terms.iter().all(|term| text.contains(term))
+                let text = format!("{} {}", mark.line, self.source_line(mark.line));
+                matcher.matches(&text)
             })
             .collect();
         let picker = self.mark_picker.as_mut().unwrap();
@@ -383,20 +870,12 @@ impl SourceView {
         let Some(picker) = &mut self.picker else {
             return;
         };
-        let terms: Vec<_> = picker
-            .query
-            .to_lowercase()
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
+        let matcher = HeadingMatcher::new(&picker.query);
         picker.matches = self
             .outline
             .iter()
             .enumerate()
-            .filter(|(_, symbol)| {
-                let haystack = symbol.qualified.to_lowercase();
-                terms.iter().all(|term| haystack.contains(term))
-            })
+            .filter(|(_, symbol)| matcher.matches(&symbol.qualified))
             .map(|(index, _)| index)
             .collect();
         picker.selected = picker.selected.min(picker.matches.len().saturating_sub(1));
@@ -448,6 +927,7 @@ impl SourceView {
             self.refresh_picker();
             if self.tree_only {
                 self.select_current_symbol();
+                self.refresh_tree_search();
             }
             changed = true;
         }
@@ -482,13 +962,105 @@ impl SourceView {
 
     /// Return true when the viewer should close.
     pub(super) fn handle(&mut self, input: Event) -> bool {
+        if let Event::Mouse(mouse) = &input {
+            if self.header_mouse(*mouse) {
+                return false;
+            }
+            if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+                if let Some(hit) = self.visible_links.iter().find(|hit| {
+                    hit.row == mouse.row as usize
+                        && (hit.start..hit.end).contains(&(mouse.column as usize))
+                }) {
+                    self.pending_link = Some((
+                        hit.target.clone(),
+                        mouse.modifiers.contains(KeyModifiers::ALT),
+                    ));
+                    return false;
+                }
+            }
+        }
         if self.tree_only {
+            if self.tree_search.is_some() {
+                match input {
+                    Event::Key(key) if key.kind != KeyEventKind::Release => {
+                        if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l')
+                        {
+                            self.recenter_tree();
+                            return false;
+                        }
+                        if key.code == KeyCode::Esc
+                            || key.modifiers.contains(KeyModifiers::CONTROL)
+                                && key.code == KeyCode::Char('g')
+                        {
+                            let search = self.tree_search.take().unwrap();
+                            self.tree_selected = search.origin_selected;
+                            self.tree_top = search.origin_top;
+                            return false;
+                        }
+                        if key.code == KeyCode::Enter {
+                            self.tree_search = None;
+                            return false;
+                        }
+                        if key.modifiers == KeyModifiers::CONTROL
+                            && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('r'))
+                        {
+                            let reverse = key.code == KeyCode::Char('r');
+                            self.tree_search.as_mut().unwrap().reverse = reverse;
+                            self.step_tree_search(if reverse { -1 } else { 1 });
+                            return false;
+                        }
+                        match key.code {
+                            KeyCode::Up => self.step_tree_search(-1),
+                            KeyCode::Down => self.step_tree_search(1),
+                            KeyCode::Char('p') if key.modifiers == KeyModifiers::CONTROL => {
+                                self.step_tree_search(-1)
+                            }
+                            KeyCode::Char('n') if key.modifiers == KeyModifiers::CONTROL => {
+                                self.step_tree_search(1)
+                            }
+                            _ => {
+                                let search = self.tree_search.as_mut().unwrap();
+                                if edit_query(&mut search.query, &mut search.input_cursor, key)
+                                    == QueryEdit::Changed
+                                {
+                                    self.refresh_tree_search();
+                                }
+                            }
+                        }
+                    }
+                    Event::Mouse(mouse) => match mouse.kind {
+                        MouseEventKind::ScrollUp => self.step_tree_search(-1),
+                        MouseEventKind::ScrollDown => self.step_tree_search(1),
+                        _ => {}
+                    },
+                    Event::Resize(width, height) => self.resize(width as usize, height as usize),
+                    _ => {}
+                }
+                return false;
+            }
             match input {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
+                        self.recenter_tree();
+                        return false;
+                    }
+                    if key.modifiers == KeyModifiers::CONTROL
+                        && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('r'))
+                        || key.modifiers.is_empty() && key.code == KeyCode::Char('/')
+                    {
+                        self.start_tree_search(key.code == KeyCode::Char('r'));
+                        return false;
+                    }
                     if key.modifiers.contains(KeyModifiers::CONTROL)
                         && key.code == KeyCode::Char('g')
-                        || matches!(key.code, KeyCode::Esc | KeyCode::Char('t'))
                     {
+                        self.tree_only = false;
+                        return false;
+                    }
+                    if !(key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT) {
+                        return false;
+                    }
+                    if matches!(key.code, KeyCode::Esc | KeyCode::Char('t')) {
                         self.tree_only = false;
                         return false;
                     }
@@ -499,14 +1071,32 @@ impl SourceView {
                         KeyCode::Down | KeyCode::Char('k') => self.move_tree(1),
                         KeyCode::PageUp => self.move_tree(-page),
                         KeyCode::PageDown | KeyCode::Char(' ') => self.move_tree(page),
+                        KeyCode::Char('l') | KeyCode::Char('n') => {
+                            if let Some(next) = self.sibling_index(self.tree_selected, true) {
+                                self.tree_selected = next;
+                                self.ensure_tree_visible();
+                            }
+                        }
+                        KeyCode::Char('h') | KeyCode::Char('p') => {
+                            if let Some(previous) = self.sibling_index(self.tree_selected, false) {
+                                self.tree_selected = previous;
+                                self.ensure_tree_visible();
+                            }
+                        }
+                        KeyCode::Char('u') => {
+                            if let Some(parent) = self.parent_index(self.tree_selected) {
+                                self.tree_selected = parent;
+                                self.ensure_tree_visible();
+                            }
+                        }
                         KeyCode::Char('g') => self.move_tree(-(self.outline.len() as isize)),
                         KeyCode::Char('G') => self.move_tree(self.outline.len() as isize),
                         _ => {}
                     }
                 }
                 Event::Mouse(mouse) => match mouse.kind {
-                    MouseEventKind::ScrollUp => self.move_tree(-3),
-                    MouseEventKind::ScrollDown => self.move_tree(3),
+                    MouseEventKind::ScrollUp => self.scroll_tree(-3),
+                    MouseEventKind::ScrollDown => self.scroll_tree(3),
                     MouseEventKind::Down(MouseButton::Left)
                         if (1..self.height.saturating_sub(1)).contains(&(mouse.row as usize)) =>
                     {
@@ -531,9 +1121,94 @@ impl SourceView {
             }
             return false;
         }
+        if self.search.is_some() {
+            match input {
+                Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
+                        self.recenter();
+                        return false;
+                    }
+                    if key.code == KeyCode::Esc
+                        || key.modifiers.contains(KeyModifiers::CONTROL)
+                            && key.code == KeyCode::Char('g')
+                    {
+                        let origin = self.search.take().unwrap().origin;
+                        self.restore_mark(origin);
+                        return false;
+                    }
+                    if key.code == KeyCode::Enter {
+                        let search = self.search.take().unwrap();
+                        if !search.matches.is_empty() && self.point != search.origin.line {
+                            self.push_mark(search.origin);
+                        } else if search.matches.is_empty() {
+                            self.restore_mark(search.origin);
+                        }
+                        self.request_visible();
+                        return false;
+                    }
+                    if key.modifiers.contains(KeyModifiers::CONTROL)
+                        && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('r'))
+                    {
+                        let reverse = key.code == KeyCode::Char('r');
+                        let search = self.search.as_mut().unwrap();
+                        search.reverse = reverse;
+                        if !search.matches.is_empty() {
+                            self.step_search(if reverse { -1 } else { 1 });
+                        }
+                        return false;
+                    }
+                    match key.code {
+                        KeyCode::Up => self.step_search(-1),
+                        KeyCode::Down => self.step_search(1),
+                        KeyCode::Char('p') if key.modifiers == KeyModifiers::CONTROL => {
+                            self.step_search(-1)
+                        }
+                        KeyCode::Char('n') if key.modifiers == KeyModifiers::CONTROL => {
+                            self.step_search(1)
+                        }
+                        _ => {
+                            let search = self.search.as_mut().unwrap();
+                            if edit_query(&mut search.query, &mut search.input_cursor, key)
+                                == QueryEdit::Changed
+                            {
+                                self.refresh_search();
+                            }
+                        }
+                    }
+                }
+                Event::Mouse(mouse) => match mouse.kind {
+                    MouseEventKind::ScrollUp => self.step_search(-1),
+                    MouseEventKind::ScrollDown => self.step_search(1),
+                    MouseEventKind::Down(MouseButton::Left) => {
+                        let rows = self.picker_rows().saturating_sub(1);
+                        let start = 1 + self.viewport() + 1;
+                        let search = self.search.as_mut().unwrap();
+                        let first = search
+                            .selected
+                            .saturating_sub(rows / 2)
+                            .min(search.matches.len().saturating_sub(rows));
+                        if (start..start + rows).contains(&(mouse.row as usize)) {
+                            let selected = first + mouse.row as usize - start;
+                            if selected < search.matches.len() {
+                                search.selected = selected;
+                                self.preview_search();
+                            }
+                        }
+                    }
+                    _ => {}
+                },
+                Event::Resize(width, height) => self.resize(width as usize, height as usize),
+                _ => {}
+            }
+            return false;
+        }
         if self.mark_picker.is_some() {
             match input {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
+                        self.recenter();
+                        return false;
+                    }
                     if key.code == KeyCode::Esc
                         || key.modifiers.contains(KeyModifiers::CONTROL)
                             && key.code == KeyCode::Char('g')
@@ -568,21 +1243,15 @@ impl SourceView {
                             picker.selected =
                                 (picker.selected + 1).min(picker.matches.len().saturating_sub(1));
                         }
-                        KeyCode::Backspace => {
-                            picker.query.pop();
-                            picker.selected = 0;
-                            self.refresh_mark_picker();
+                        _ => {
+                            if edit_query(&mut picker.query, &mut picker.input_cursor, key)
+                                == QueryEdit::Changed
+                            {
+                                picker.selected = 0;
+                                self.refresh_mark_picker();
+                            }
                             return false;
                         }
-                        KeyCode::Char(ch)
-                            if key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT =>
-                        {
-                            picker.query.push(ch);
-                            picker.selected = 0;
-                            self.refresh_mark_picker();
-                            return false;
-                        }
-                        _ => return false,
                     }
                     self.preview_mark_picker();
                 }
@@ -621,6 +1290,10 @@ impl SourceView {
                 if key.kind == KeyEventKind::Release {
                     return false;
                 }
+                if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
+                    self.recenter();
+                    return false;
+                }
                 if key.code == KeyCode::Esc
                     || key.modifiers.contains(KeyModifiers::CONTROL)
                         && key.code == KeyCode::Char('g')
@@ -651,6 +1324,7 @@ impl SourceView {
                 if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('t') {
                     let picker = self.picker.as_mut().unwrap();
                     picker.query.clear();
+                    picker.input_cursor = 0;
                     picker.selected = 0;
                     self.refresh_picker();
                     return false;
@@ -669,21 +1343,15 @@ impl SourceView {
                         picker.selected =
                             (picker.selected + 1).min(picker.matches.len().saturating_sub(1))
                     }
-                    KeyCode::Backspace => {
-                        picker.query.pop();
-                        picker.selected = 0;
-                        self.refresh_picker();
+                    _ => {
+                        if edit_query(&mut picker.query, &mut picker.input_cursor, key)
+                            == QueryEdit::Changed
+                        {
+                            picker.selected = 0;
+                            self.refresh_picker();
+                        }
                         return false;
                     }
-                    KeyCode::Char(c)
-                        if key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT =>
-                    {
-                        picker.query.push(c);
-                        picker.selected = 0;
-                        self.refresh_picker();
-                        return false;
-                    }
-                    _ => return false,
                 }
                 self.preview_picker();
             }
@@ -691,9 +1359,30 @@ impl SourceView {
         }
         match input {
             Event::Key(key) if key.kind != KeyEventKind::Release => {
+                if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Enter {
+                    let row = self.point.saturating_sub(1).saturating_sub(self.top) + 1;
+                    if let Some(hit) = self.visible_links.iter().find(|hit| hit.row == row) {
+                        self.pending_link = Some((hit.target.clone(), true));
+                    } else {
+                        self.link_status = Some("No link on selected line".to_owned());
+                    }
+                    return false;
+                }
+                if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
+                    self.recenter();
+                    return false;
+                }
+                if key.modifiers == KeyModifiers::CONTROL
+                    && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('r'))
+                    || key.modifiers.is_empty() && key.code == KeyCode::Char('/')
+                {
+                    self.start_search(key.code == KeyCode::Char('r'));
+                    return false;
+                }
                 if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('t') {
                     self.picker = Some(SymbolPicker {
                         query: String::new(),
+                        input_cursor: 0,
                         matches: Vec::new(),
                         selected: 0,
                         original_point: self.point,
@@ -711,6 +1400,7 @@ impl SourceView {
                     if !self.marks.is_empty() {
                         self.mark_picker = Some(SourceMarkPicker {
                             query: String::new(),
+                            input_cursor: 0,
                             matches: Vec::new(),
                             selected: 0,
                             origin: self.current_mark(),
@@ -725,12 +1415,16 @@ impl SourceView {
                         return false;
                     }
                 }
+                if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('g') {
+                    return true;
+                }
+                if !(key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT) {
+                    return false;
+                }
                 if matches!(
                     key.code,
                     KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('b')
-                ) || key.modifiers.contains(KeyModifiers::CONTROL)
-                    && key.code == KeyCode::Char('g')
-                {
+                ) {
                     return true;
                 }
                 let page = self.height.saturating_sub(3).max(1) as isize;
@@ -741,6 +1435,9 @@ impl SourceView {
                     KeyCode::PageDown | KeyCode::Char(' ') => self.scroll(page),
                     KeyCode::Char('g') => self.jump_to(1),
                     KeyCode::Char('G') => self.jump_to(self.total),
+                    KeyCode::Char('l') | KeyCode::Char('n') => self.move_symbol(true),
+                    KeyCode::Char('h') | KeyCode::Char('p') => self.move_symbol(false),
+                    KeyCode::Char('u') => self.up_symbol(),
                     _ => {}
                 }
             }
@@ -803,25 +1500,12 @@ impl SourceView {
     }
 
     pub(super) fn draw(&mut self, output: &mut impl Write) -> io::Result<()> {
-        let label = display_path(&self.path);
-        let revision = self
-            .revision
-            .as_deref()
-            .map_or(String::new(), |rev| format!(" @ {rev}"));
-        let header = clip_ansi(
-            &format!(
-                "\x1b[48;2;24;26;30m\x1b[38;2;210;180;140m{}{}\x1b[0m",
-                label, revision
-            ),
-            self.width,
-        );
-        let header = format!(
-            "\x1b[48;2;24;26;30m{header}{}\x1b[0m",
-            " ".repeat(self.width.saturating_sub(visible_width(&header)))
-        );
+        self.visible_links.clear();
+        let header =
+            breadcrumb_layout(&self.breadcrumb_segments(), self.width, self.header_hover).0;
         queue!(output, MoveTo(0, 0), Print(header))?;
         if self.tree_only {
-            let rows = self.height.saturating_sub(2);
+            let rows = self.tree_rows();
             if self.outline.is_empty() && rows > 0 {
                 let status = if self.outline_ready {
                     "No symbols found"
@@ -840,6 +1524,21 @@ impl SourceView {
                     "  ".repeat(symbol.depth.min(24)),
                     symbol.label
                 );
+                let text = if let Some(search) = &self.tree_search {
+                    if search.query.is_empty() {
+                        text
+                    } else {
+                        let matcher = HeadingMatcher::new(&search.query);
+                        let plain = super::strip_ansi(&text);
+                        highlight_ranges(
+                            &text,
+                            matcher.ranges(&plain).unwrap_or_default(),
+                            self.tree_top + row == self.tree_selected,
+                        )
+                    }
+                } else {
+                    text
+                };
                 let text = clip_ansi(&text, self.width.saturating_sub(1));
                 let text = if self.tree_top + row == self.tree_selected {
                     paint_hl_line(&text, self.width.saturating_sub(1))
@@ -848,6 +1547,27 @@ impl SourceView {
                 };
                 queue!(output, MoveTo(0, (row + 1) as u16), Print(text))?;
             }
+            if let Some(search) = &self.tree_search {
+                let prompt = format!(
+                    "\x1b[38;2;82;174;223m{}/{} Tree search {}: \x1b[0m{}",
+                    if search.matches.is_empty() {
+                        0
+                    } else {
+                        search.selected + 1
+                    },
+                    search.matches.len(),
+                    if search.reverse { "←" } else { "→" },
+                    search_prompt(
+                        &search.query,
+                        search.query[..search.input_cursor].chars().count(),
+                    )
+                );
+                queue!(
+                    output,
+                    MoveTo(0, (rows + 1) as u16),
+                    Print(clip_ansi(&prompt, self.width))
+                )?;
+            }
             return self.draw_footer(output);
         }
         for row in 0..self.viewport() {
@@ -855,10 +1575,24 @@ impl SourceView {
             if index >= self.total {
                 break;
             }
+            let linked = self
+                .link_lines
+                .contains(&(index + 1))
+                .then(|| self.comment_link_line(index + 1))
+                .flatten();
+            if let Some((_, hits)) = &linked {
+                self.visible_links
+                    .extend(hits.iter().cloned().map(|mut hit| {
+                        hit.row = row + 1;
+                        hit
+                    }));
+            }
             let chunk = index / CHUNK;
             let offset = index % CHUNK;
             let line = self.cache.get(&chunk).and_then(|rows| rows.get(offset));
-            let painted = if let Some(line) = line {
+            let painted = if let Some((linked, _)) = &linked {
+                clip_ansi(linked, self.width.saturating_sub(1))
+            } else if let Some(line) = line {
                 clip_ansi(line, self.width.saturating_sub(1))
             } else if let Some(error) = &self.error {
                 if row == 0 {
@@ -870,6 +1604,15 @@ impl SourceView {
                 "\x1b[38;2;137;140;145mHighlighting…\x1b[0m".to_owned()
             } else {
                 String::new()
+            };
+            let painted = if let Some(search) = &self.search {
+                if !search.query.is_empty() && search.matches.binary_search(&(index + 1)).is_ok() {
+                    highlight_matches(&painted, &search.query, index + 1 == self.point)
+                } else {
+                    painted
+                }
+            } else {
+                painted
             };
             let painted = if index + 1 == self.point {
                 paint_hl_line(&painted, self.width.saturating_sub(1))
@@ -884,7 +1627,10 @@ impl SourceView {
                 "\x1b[38;2;82;174;223m{}/{}  Imenu: \x1b[0m{}",
                 picker.selected.saturating_add(1).min(picker.matches.len()),
                 picker.matches.len(),
-                picker.query
+                search_prompt(
+                    &picker.query,
+                    picker.query[..picker.input_cursor].chars().count()
+                )
             );
             queue!(
                 output,
@@ -908,6 +1654,7 @@ impl SourceView {
                 .selected
                 .saturating_sub(list_rows / 2)
                 .min(picker.matches.len().saturating_sub(list_rows));
+            let matcher = HeadingMatcher::new(&picker.query);
             for row in 0..list_rows {
                 if picker.matches.is_empty() && row == 0 {
                     continue;
@@ -916,8 +1663,10 @@ impl SourceView {
                     let symbol = &self.outline[*index];
                     let selected = picker.matches.get(picker.selected) == Some(index);
                     let bg = if selected { "\x1b[48;2;48;54;67m" } else { "\x1b[49m" };
-                    format!("{bg}\x1b[38;2;125;128;136m{:>5} \x1b[0m{bg}{}\x1b[38;2;82;174;223m{}\x1b[0m",
-                        symbol.line, "  ".repeat(symbol.depth.min(12)), symbol.label)
+                    let plain = format!("{:>5}  {}", symbol.line, symbol.qualified);
+                    let colored = format!("{bg}\x1b[38;2;125;128;136m{:>5}\x1b[0m{bg}  \x1b[38;2;82;174;223m{}\x1b[0m",
+                        symbol.line, symbol.qualified);
+                    highlight_ranges(&colored, matcher.ranges(&plain).unwrap_or_default(), selected)
                 });
                 queue!(
                     output,
@@ -933,7 +1682,10 @@ impl SourceView {
                 "\x1b[38;2;82;174;223m{}/{}  Marks: \x1b[0m{}",
                 if count == 0 { 0 } else { picker.selected + 1 },
                 count,
-                picker.query
+                search_prompt(
+                    &picker.query,
+                    picker.query[..picker.input_cursor].chars().count()
+                )
             );
             queue!(
                 output,
@@ -948,6 +1700,17 @@ impl SourceView {
             let matcher = HeadingMatcher::new(&picker.query);
             for (row, &index) in picker.matches[first..].iter().take(rows).enumerate() {
                 let mark = self.marks[index];
+                if self.link_lines.contains(&mark.line) {
+                    if let Some((_, hits)) = render_comment_org_links(&self.source_line(mark.line))
+                    {
+                        self.visible_links.extend(hits.into_iter().map(|mut hit| {
+                            hit.row = first_row + row + 1;
+                            hit.start += 7;
+                            hit.end += 7;
+                            hit
+                        }));
+                    }
+                }
                 let mut line = self.colored_source_line(mark.line);
                 if line.trim().is_empty() {
                     line = "⟨blank line⟩".to_owned();
@@ -972,21 +1735,87 @@ impl SourceView {
                 )?;
             }
         }
+        if let Some(search) = &self.search {
+            let first_row = 1 + self.viewport();
+            let count = search.matches.len();
+            let prompt = format!(
+                "\x1b[38;2;82;174;223m{}/{}  Isearch {}: \x1b[0m{}",
+                if count == 0 { 0 } else { search.selected + 1 },
+                count,
+                if search.reverse { "←" } else { "→" },
+                search_prompt(
+                    &search.query,
+                    search.query[..search.input_cursor].chars().count()
+                )
+            );
+            queue!(
+                output,
+                MoveTo(0, first_row as u16),
+                Print(clip_ansi(&prompt, self.width))
+            )?;
+            let rows = self.picker_rows().saturating_sub(1);
+            let first = search
+                .selected
+                .saturating_sub(rows / 2)
+                .min(count.saturating_sub(rows));
+            for (row, &line) in search.matches[first..].iter().take(rows).enumerate() {
+                if self.link_lines.contains(&line) {
+                    if let Some((_, hits)) = render_comment_org_links(&self.source_line(line)) {
+                        self.visible_links.extend(hits.into_iter().map(|mut hit| {
+                            hit.row = first_row + row + 1;
+                            hit.start += 7;
+                            hit.end += 7;
+                            hit
+                        }));
+                    }
+                }
+                let colored = format!(
+                    "\x1b[38;2;125;128;136m{:>5}\x1b[0m  {}",
+                    line,
+                    self.colored_source_line(line)
+                );
+                let selected = first + row == search.selected;
+                let colored = highlight_matches(&colored, &search.query, selected);
+                let colored = clip_ansi(&colored, self.width.saturating_sub(1));
+                let colored = if selected {
+                    paint_hl_line(&colored, self.width.saturating_sub(1))
+                } else {
+                    colored
+                };
+                queue!(
+                    output,
+                    MoveTo(0, (first_row + row + 1) as u16),
+                    Print(colored)
+                )?;
+            }
+        }
         self.draw_footer(output)
     }
 
     fn draw_footer(&self, output: &mut impl Write) -> io::Result<()> {
-        let footer = if self.tree_only {
-            format!("\x1b[48;2;35;36;40m\x1b[38;2;160;160;165m {} / {} symbols  t/Esc contents · Enter jump · j/k select\x1b[0m",
-                if self.outline.is_empty() { 0 } else { self.tree_selected + 1 }, self.outline.len())
+        let status = if self.tree_only {
+            format!(
+                "{}/{}",
+                if self.outline.is_empty() {
+                    0
+                } else {
+                    self.tree_selected + 1
+                },
+                self.outline.len()
+            )
         } else {
-            format!("\x1b[48;2;35;36;40m\x1b[38;2;160;160;165m {} / {}  {}  Esc/q back · b mark/back · r marks · t tree · M-t imenu\x1b[0m",
-            self.point, self.total, self.path.file_name().unwrap_or_default().to_string_lossy())
+            format!("{}/{}", self.point, self.total)
         };
-        let footer = clip_ansi(&footer, self.width);
-        let footer = format!(
-            "\x1b[48;2;35;36;40m{footer}{}\x1b[0m",
-            " ".repeat(self.width.saturating_sub(visible_width(&footer)))
+        let status = if let Some(message) = &self.link_status {
+            format!("{status} {message}")
+        } else {
+            status
+        };
+        let footer = super::modeline(
+            &status,
+            &self.path_label,
+            self.modified_label.as_deref().filter(|_| !self.tree_only),
+            self.width,
         );
         queue!(
             output,
@@ -1305,7 +2134,12 @@ mod tests {
         let frame = String::from_utf8(frame).unwrap();
         assert!(frame.contains("fn first"));
         assert!(frame.contains("fn second"));
-        view.handle(key(KeyCode::Down));
+        view.handle(Event::Mouse(crossterm::event::MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 0,
+            row: 2,
+            modifiers: KeyModifiers::NONE,
+        }));
         view.handle(key(KeyCode::Enter));
         assert!(!view.tree_only);
         assert_eq!(view.point, 3);
@@ -1314,6 +2148,28 @@ mod tests {
         view.handle(key(KeyCode::Esc));
         assert!(!view.tree_only);
         assert_eq!(view.point, 3);
+        view.handle(key(KeyCode::Char('t')));
+        assert!(!view.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('g'),
+            KeyModifiers::CONTROL,
+        ))));
+        assert!(!view.tree_only);
+        assert_eq!(view.breadcrumb_segments().len(), 2);
+        view.handle(Event::Key(crossterm::event::KeyEvent::new(
+            KeyCode::Char('t'),
+            KeyModifiers::ALT,
+        )));
+        for ch in "inner".chars() {
+            view.handle(key(KeyCode::Char(ch)));
+        }
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        assert!(String::from_utf8_lossy(&frame).contains("\x1b[48;2;139;0;0m"));
+        view.handle(key(KeyCode::Esc));
+        assert!(view.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('g'),
+            KeyModifiers::CONTROL,
+        ))));
         std::fs::remove_file(path).unwrap();
     }
 
@@ -1348,5 +2204,151 @@ mod tests {
         );
         assert!(view.colored_source_line(150).contains("\x1b[38;2;"));
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_isearch_accepts_and_cancels_with_marks() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-search-{}", std::process::id()))
+            .with_extension("rs");
+        let source = (1..=40)
+            .map(|line| format!("let item_{line} = {line};\n"))
+            .collect::<String>();
+        std::fs::write(&path, source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(10),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let key = |code, modifiers| Event::Key(crossterm::event::KeyEvent::new(code, modifiers));
+        view.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert!(view.search.as_ref().unwrap().matches.is_empty());
+        for ch in "item_20".chars() {
+            view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(view.point, 20);
+        assert_eq!(view.search.as_ref().unwrap().matches, vec![20]);
+        view.handle(key(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(view.search.is_none());
+        assert_eq!(view.marks.last().unwrap().line, 10);
+        view.handle(key(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        for ch in "item_30".chars() {
+            view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(view.point, 30);
+        view.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
+        assert!(view.search.is_none());
+        assert_eq!(view.point, 20);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn org_link_in_source_comment_renders_and_is_clickable() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-comment-link-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(
+            &path,
+            "// See [[file:other.org::*Target][the target]].\nfn main() {}\n",
+        )
+        .unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let (rendered, hits) = view.comment_link_line(1).unwrap();
+        assert!(rendered.contains("\x1b[1;4;38;2;81;175;239m"));
+        assert_eq!(view.colored_source_line(1), rendered);
+        assert_eq!(hits[0].target, "file:other.org::*Target");
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        view.handle(Event::Mouse(crossterm::event::MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: hits[0].start as u16,
+            row: 1,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert_eq!(
+            view.take_pending_link(),
+            Some(("file:other.org::*Target".to_owned(), false))
+        );
+        view.handle(Event::Mouse(crossterm::event::MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: hits[0].start as u16,
+            row: 1,
+            modifiers: KeyModifiers::ALT,
+        }));
+        assert_eq!(
+            view.take_pending_link(),
+            Some(("file:other.org::*Target".to_owned(), true))
+        );
+        view.handle(Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT)));
+        assert_eq!(
+            view.take_pending_link(),
+            Some(("file:other.org::*Target".to_owned(), true))
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_tree_search_stays_in_tree_and_cancel_restores_selection() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-tree-search-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "mod inner {\n fn first() {}\n fn second() {}\n}\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(2),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !view.outline_ready && Instant::now() < deadline {
+            view.poll();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let key = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
+        view.handle(key(KeyCode::Char('t'), KeyModifiers::NONE));
+        let origin = view.tree_selected;
+        view.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert!(view.tree_only && view.tree_search.is_some());
+        for ch in "second".chars() {
+            view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(view.outline[view.tree_selected].line, 3);
+        view.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
+        assert!(view.tree_only && view.tree_search.is_none());
+        assert_eq!(view.tree_selected, origin);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_query_word_edits_match_org_controls() {
+        let mut query = "alpha beta".to_owned();
+        let mut cursor = query.len();
+        assert_eq!(
+            edit_query(
+                &mut query,
+                &mut cursor,
+                KeyEvent::new(KeyCode::Char('b'), KeyModifiers::ALT)
+            ),
+            QueryEdit::Moved
+        );
+        assert_eq!(&query[cursor..], "beta");
+        assert_eq!(
+            edit_query(
+                &mut query,
+                &mut cursor,
+                KeyEvent::new(KeyCode::Char('d'), KeyModifiers::ALT)
+            ),
+            QueryEdit::Changed
+        );
+        assert_eq!(query, "alpha ");
     }
 }

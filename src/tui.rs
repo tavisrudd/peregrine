@@ -208,6 +208,7 @@ struct MarkPicker {
     origin_stage_rx: Option<mpsc::Receiver<App>>,
     candidates: Vec<FileMark>,
     labels: Vec<MarkLabel>,
+    sources: HashMap<(PathBuf, Option<String>), MarkSource>,
     matches: Vec<usize>,
     selected: usize,
     query: String,
@@ -220,6 +221,7 @@ struct MarkLabel {
     location: String,
     line: String,
     context: String,
+    colored: Option<String>,
 }
 
 struct MarkSource {
@@ -352,6 +354,7 @@ impl HeadingMatcher {
     }
 }
 
+#[derive(Clone)]
 struct LinkHit {
     row: usize,
     start: usize,
@@ -1355,13 +1358,17 @@ impl App {
                     -3
                 };
                 let max_top = tree.range_end.saturating_sub(height).max(tree.range_start);
-                tree.top = (tree.top as isize + amount)
-                    .clamp(tree.range_start as isize, max_top as isize)
-                    as usize;
-                tree.cursor = tree.cursor.clamp(
-                    tree.top,
-                    (tree.top + height - 1).min(tree.range_end.saturating_sub(1)),
-                );
+                if max_top == tree.range_start {
+                    tree.move_by(amount, height);
+                } else {
+                    tree.top = (tree.top as isize + amount)
+                        .clamp(tree.range_start as isize, max_top as isize)
+                        as usize;
+                    tree.cursor = tree.cursor.clamp(
+                        tree.top,
+                        (tree.top + height - 1).min(tree.range_end.saturating_sub(1)),
+                    );
+                }
             }
             MouseEventKind::Down(MouseButton::Left)
                 if (body_start..body_start + height).contains(&(mouse.row as usize)) =>
@@ -3302,30 +3309,32 @@ impl App {
     }
 
     fn follow_link(&self, target: &str) -> io::Result<()> {
-        let directory = self
-            .path
-            .parent()
-            .unwrap_or(Path::new("."))
-            .canonicalize()?;
-        let mut directory = directory.to_string_lossy().into_owned();
-        directory.push('/');
-        let expression = format!(
-            "(progn (require 'org) (let ((default-directory {})) (org-link-open-from-string {})))",
-            elisp_string(&directory),
-            elisp_string(&format!("[[{target}]]"))
-        );
-        let result = Command::new("emacsclient")
-            .args(["-n", "--eval", &expression])
-            .output()?;
-        if result.status.success() {
-            Ok(())
-        } else {
-            Err(io::Error::other(
-                String::from_utf8_lossy(&result.stderr).trim().to_owned(),
-            ))
-        }
+        follow_link_from_path(&self.path, target)
     }
+}
 
+fn follow_link_from_path(path: &Path, target: &str) -> io::Result<()> {
+    let directory = path.parent().unwrap_or(Path::new(".")).canonicalize()?;
+    let mut directory = directory.to_string_lossy().into_owned();
+    directory.push('/');
+    let expression = format!(
+        "(progn (require 'org) (let ((default-directory {})) (org-link-open-from-string {})))",
+        elisp_string(&directory),
+        elisp_string(&format!("[[{target}]]"))
+    );
+    let result = Command::new("emacsclient")
+        .args(["-n", "--eval", &expression])
+        .output()?;
+    if result.status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(
+            String::from_utf8_lossy(&result.stderr).trim().to_owned(),
+        ))
+    }
+}
+
+impl App {
     fn draw(&mut self, output: &mut impl Write) -> io::Result<()> {
         let (cols, rows) = terminal::size()?;
         if cols as usize != self.width || rows as usize != self.height {
@@ -5126,6 +5135,64 @@ fn mark_source_line<'a>(source: &'a str, offsets: &[usize], line: usize) -> Opti
         .map(|line| line.trim_end_matches(['\r', '\n']))
 }
 
+fn colored_mark_line(
+    source: &MarkSource,
+    path: &Path,
+    line: usize,
+    width: usize,
+) -> Option<String> {
+    let target = mark_source_line(&source.text, &source.line_offsets, line)?;
+    let mut first = line;
+    if target.trim_start().starts_with('|') {
+        while first > 1
+            && first > line.saturating_sub(256)
+            && mark_source_line(&source.text, &source.line_offsets, first - 1)
+                .is_some_and(|previous| previous.trim_start().starts_with('|'))
+        {
+            first -= 1;
+        }
+    } else {
+        for previous in (line.saturating_sub(256).max(1)..line).rev() {
+            let trimmed =
+                mark_source_line(&source.text, &source.line_offsets, previous)?.trim_start();
+            if trimmed.starts_with("#+end_") || trimmed.eq_ignore_ascii_case(":END:") {
+                break;
+            }
+            if trimmed.starts_with("#+begin_")
+                || trimmed.eq_ignore_ascii_case(":PROPERTIES:")
+                || ViewKind::of(path) == ViewKind::Markdown
+                    && (trimmed.starts_with("```") || trimmed.starts_with("~~~"))
+            {
+                first = previous;
+                break;
+            }
+        }
+    }
+    let start = *source.line_offsets.get(first - 1)?;
+    let end = source
+        .line_offsets
+        .get(line)
+        .copied()
+        .unwrap_or(source.text.len());
+    let mut fragment = source.text.get(start..end)?.to_owned();
+    if ViewKind::of(path) == ViewKind::Markdown && first < line {
+        let opener = mark_source_line(&source.text, &source.line_offsets, first)?.trim_start();
+        if opener.starts_with("```") {
+            fragment.push_str("\n```\n");
+        } else if opener.starts_with("~~~") {
+            fragment.push_str("\n~~~\n");
+        }
+    }
+    let prepared = ViewKind::of(path).prepare(&fragment);
+    let rendered = render_view(&prepared, width.max(20), true, &HashSet::new(), true, true);
+    let local_line = line - first + 1;
+    let row = rendered
+        .source_lines
+        .iter()
+        .position(|candidate| *candidate == Some(local_line))?;
+    rendered.text.lines().nth(row).map(str::to_owned)
+}
+
 fn mark_label(saved: &FileMark, source: &str, offsets: &[usize]) -> MarkLabel {
     let line = mark_source_line(source, offsets, saved.mark.source_line)
         .map(|line| {
@@ -5172,6 +5239,7 @@ fn mark_label(saved: &FileMark, source: &str, offsets: &[usize]) -> MarkLabel {
         ),
         line,
         context,
+        colored: None,
     }
 }
 
@@ -5278,6 +5346,15 @@ impl MarkPicker {
         }));
         let current_offsets = source_line_offsets(current_source);
         let mut source_cache: HashMap<(PathBuf, Option<String>), MarkSource> = HashMap::new();
+        if ViewKind::of(current_path) != ViewKind::Markdown {
+            source_cache.insert(
+                (current_path.to_owned(), current_revision.map(str::to_owned)),
+                MarkSource {
+                    text: current_source.to_owned(),
+                    line_offsets: current_offsets.clone(),
+                },
+            );
+        }
         let labels = candidates
             .iter()
             .map(|saved| {
@@ -5315,6 +5392,7 @@ impl MarkPicker {
             origin_stage_rx,
             candidates,
             labels,
+            sources: source_cache,
             matches,
             selected: 0,
             query: String::new(),
@@ -5373,7 +5451,7 @@ impl MarkPicker {
         }
     }
 
-    fn draw(&self, output: &mut impl Write, app: &App) -> io::Result<()> {
+    fn draw(&mut self, output: &mut impl Write, app: &App) -> io::Result<()> {
         let body_start = app.header_rows();
         let viewport = app.viewport_height();
         let rows = self.rows(app.height);
@@ -5408,6 +5486,13 @@ impl MarkPicker {
                 .all(|index| self.candidates[*index].revision == self.candidates[*first].revision)
         });
         for (screen_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
+            if self.labels[index].colored.is_none() {
+                let saved = &self.candidates[index];
+                let key = (saved.path.clone(), saved.revision.clone());
+                self.labels[index].colored = self.sources.get(&key).and_then(|source| {
+                    colored_mark_line(source, &saved.path, saved.mark.source_line, app.width)
+                });
+            }
             let label = &self.labels[index];
             let (location, line, context) = mark_picker_row_label(
                 &self.candidates[index],
@@ -5416,23 +5501,20 @@ impl MarkPicker {
                 single_file,
                 single_revision,
             );
+            let colored_line = label.colored.as_deref().unwrap_or(&line);
             let show_context = !context.is_empty()
                 && visible_width(&location)
                     + 2
-                    + visible_width(&line)
+                    + visible_width(colored_line)
                     + 3
                     + visible_width(&context)
                     <= app.width.saturating_sub(1);
-            let plain = if show_context {
-                format!("{location}  {line}  · {context}")
-            } else {
-                format!("{location}  {line}")
-            };
             let colored = if show_context {
-                format!("\x1b[38;2;137;140;145m{location}\x1b[0m  {line}\x1b[38;2;137;140;145m  · {context}\x1b[0m")
+                format!("\x1b[38;2;137;140;145m{location}\x1b[0m  {colored_line}\x1b[38;2;137;140;145m  · {context}\x1b[0m")
             } else {
-                format!("\x1b[38;2;137;140;145m{location}\x1b[0m  {line}")
+                format!("\x1b[38;2;137;140;145m{location}\x1b[0m  {colored_line}")
             };
+            let plain = strip_ansi(&colored);
             let ranges = matcher.ranges(&plain).unwrap_or_default();
             let colored = highlight_ranges(&colored, ranges, first + screen_row == self.selected);
             let colored = clip_ansi(&colored, app.width.saturating_sub(1));
@@ -5597,6 +5679,7 @@ pub(super) fn run(
     let mut switched_source: Option<String> = None;
     let mut mark_picker: Option<MarkPicker> = None;
     let mut source_view: Option<SourceView> = None;
+    let mut source_stack: Vec<SourceView> = Vec::new();
     let mut source_marks: HashMap<(PathBuf, Option<String>), Vec<SourceMark>> = HashMap::new();
     let mut pending_url: Option<String> = None;
     loop {
@@ -5618,7 +5701,7 @@ pub(super) fn run(
                     view.draw(&mut frame)?;
                 } else {
                     app.draw(&mut frame)?;
-                    if let Some(picker) = &mark_picker {
+                    if let Some(picker) = &mut mark_picker {
                         picker.draw(&mut frame, &app)?;
                     }
                 }
@@ -5697,11 +5780,163 @@ pub(super) fn run(
         } else {
             event::read()?
         };
-        if let Some(view) = &mut source_view {
-            let close = view.handle(input);
-            if close {
-                source_marks.insert(view.mark_key(), view.take_marks());
-                source_view = None;
+        if source_view.is_some() {
+            if let Some(url) = pending_url.take() {
+                match input {
+                    Event::Key(key)
+                        if key.kind != KeyEventKind::Release
+                            && key.modifiers.is_empty()
+                            && key.code == KeyCode::Char('y') =>
+                    {
+                        let status = match Command::new("xdg-open")
+                            .arg(&url)
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null())
+                            .spawn()
+                        {
+                            Ok(_) => format!("Opened {url}"),
+                            Err(error) => format!("Browser open failed: {error}"),
+                        };
+                        source_view.as_mut().unwrap().set_link_status(status);
+                    }
+                    Event::Key(_) => source_view
+                        .as_mut()
+                        .unwrap()
+                        .set_link_status("Browser link cancelled".to_owned()),
+                    _ => pending_url = Some(url),
+                }
+                redraw = true;
+                continue;
+            }
+            let (close, clicked) = {
+                let view = source_view.as_mut().unwrap();
+                let close = view.handle(input);
+                let clicked = view
+                    .take_pending_link()
+                    .map(|(link, external)| (view.link_path().to_owned(), link, external));
+                (close, clicked)
+            };
+            if let Some((origin, link, external)) = clicked {
+                if external {
+                    let status = match follow_link_from_path(&origin, &link) {
+                        Ok(()) => format!("Opened {link}"),
+                        Err(error) => format!("Link failed: {error}"),
+                    };
+                    source_view.as_mut().unwrap().set_link_status(status);
+                    redraw = true;
+                    continue;
+                }
+                if link.starts_with("http://") || link.starts_with("https://") {
+                    pending_url = Some(link);
+                    source_view
+                        .as_mut()
+                        .unwrap()
+                        .set_link_status("Open link in browser? y/N".to_owned());
+                    redraw = true;
+                    continue;
+                }
+                if let Some(id) = link.strip_prefix("id:") {
+                    let target = InitialTarget::Jump(JumpTarget::Id(id.to_owned()));
+                    let result = resolve_input_path(link_search_root(&origin), Some(&target))
+                        .and_then(|file| {
+                            fs::read_to_string(&file).map(|contents| (file, contents))
+                        });
+                    match result {
+                        Ok((file, contents)) => {
+                            let mut next = App::new(&contents, &file, app.width, app.height);
+                            match next.apply_initial_target(&target) {
+                                Ok(()) => {
+                                    let mut old = source_view.take().unwrap();
+                                    source_marks.insert(old.mark_key(), old.take_marks());
+                                    source_stack.clear();
+                                    let point = app.current_mark();
+                                    global_marks.leave_file(
+                                        &current_path,
+                                        current_revision.as_deref(),
+                                        &mut app.marks,
+                                        point,
+                                    );
+                                    current_path = file;
+                                    current_revision = None;
+                                    switched_source = Some(contents);
+                                    app = next;
+                                    stage_rx = None;
+                                    partial_zoom = false;
+                                    fold_return = None;
+                                }
+                                Err(error) => source_view
+                                    .as_mut()
+                                    .unwrap()
+                                    .set_link_status(format!("Link failed: {error}")),
+                            }
+                        }
+                        Err(error) => source_view
+                            .as_mut()
+                            .unwrap()
+                            .set_link_status(format!("Link failed: {error}")),
+                    }
+                    redraw = true;
+                    continue;
+                }
+                let destination = if link.starts_with("file:") || link.starts_with("file-rev:") {
+                    file_link_target(&origin, &link)
+                } else {
+                    Some(FileLink {
+                        path: origin.clone(),
+                        revision: None,
+                        line: None,
+                        search: Some(link.clone()),
+                    })
+                };
+                if let Some(file) = destination {
+                    if ViewKind::of(&file.path).is_outline() {
+                        match open_org_file_link(&file, app.width, app.height) {
+                            Ok((next, contents, revision)) => {
+                                let mut old = source_view.take().unwrap();
+                                source_marks.insert(old.mark_key(), old.take_marks());
+                                source_stack.clear();
+                                let point = app.current_mark();
+                                global_marks.leave_file(
+                                    &current_path,
+                                    current_revision.as_deref(),
+                                    &mut app.marks,
+                                    point,
+                                );
+                                current_path = file.path;
+                                current_revision = revision;
+                                switched_source = Some(contents);
+                                app = next;
+                                stage_rx = None;
+                                partial_zoom = false;
+                                fold_return = None;
+                            }
+                            Err(error) => source_view
+                                .as_mut()
+                                .unwrap()
+                                .set_link_status(format!("Link failed: {error}")),
+                        }
+                    } else {
+                        match SourceView::open(&file, app.width, app.height) {
+                            Ok(next) => {
+                                source_stack.push(source_view.replace(next).unwrap());
+                            }
+                            Err(error) => source_view
+                                .as_mut()
+                                .unwrap()
+                                .set_link_status(format!("Link failed: {error}")),
+                        }
+                    }
+                } else {
+                    source_view
+                        .as_mut()
+                        .unwrap()
+                        .set_link_status(format!("Cannot follow {link}"));
+                }
+            } else if close {
+                let mut old = source_view.take().unwrap();
+                source_marks.insert(old.mark_key(), old.take_marks());
+                source_view = source_stack.pop();
             }
             redraw = true;
             continue;
@@ -5875,6 +6110,9 @@ pub(super) fn run(
                     }
                 }
                 Event::Resize(width, height) => {
+                    for label in &mut picker.labels {
+                        label.colored = None;
+                    }
                     app.picker_rows = Some(picker.rows(height as usize));
                     app.reflow(width as usize, height as usize);
                     app.center_cursor();
@@ -8466,7 +8704,8 @@ mod tests {
         picker.refresh();
         assert_eq!(picker.matches, vec![0]);
         let mut drawn = Vec::new();
-        picker.draw(&mut drawn, &picker.origin).unwrap();
+        let display = App::new(source, Path::new("same.org"), 80, 24);
+        picker.draw(&mut drawn, &display).unwrap();
         let screen = super::strip_ansi(&String::from_utf8(drawn).unwrap());
         assert!(screen.contains("Second unique line"));
         assert!(screen.contains("· Child"));
@@ -8496,6 +8735,69 @@ mod tests {
         );
         assert_eq!(picker.labels[0].line, "## Child");
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn mark_rows_use_org_and_markdown_render_colors() {
+        for (name, source, line) in [
+            ("sample.org", "* TODO Review\nText with =code=\n", 1),
+            ("sample.md", "# Parent\n## Child\n", 2),
+        ] {
+            let source = super::MarkSource {
+                text: source.to_owned(),
+                line_offsets: super::source_line_offsets(source),
+            };
+            let colored = super::colored_mark_line(&source, Path::new(name), line, 80).unwrap();
+            assert!(colored.contains("\x1b["), "{name} mark should be colored");
+            assert!(
+                colored.contains(if name.ends_with(".md") {
+                    "Child"
+                } else {
+                    "Review"
+                }),
+                "{name} mark should contain its heading"
+            );
+        }
+        for (name, source) in [
+            (
+                "sample.org",
+                "#+begin_src rust\nfn colored() {}\n#+end_src\n",
+            ),
+            ("sample.md", "```rust\nfn colored() {}\n```\n"),
+        ] {
+            let source = super::MarkSource {
+                text: source.to_owned(),
+                line_offsets: super::source_line_offsets(source),
+            };
+            let colored = super::colored_mark_line(&source, Path::new(name), 2, 80).unwrap();
+            assert!(
+                colored.contains("colored"),
+                "{name} code mark should render"
+            );
+            assert!(
+                colored.contains("\x1b["),
+                "{name} code mark should be colored"
+            );
+        }
+    }
+
+    #[test]
+    fn tree_wheel_moves_selection_when_all_headings_fit() {
+        let mut app = App::new(
+            "* First\n* Second\n* Third\n",
+            Path::new("sample.org"),
+            80,
+            24,
+        );
+        app.enter_tree();
+        let before = app.tree_cache.as_ref().unwrap().cursor;
+        assert!(app.tree_mouse(crossterm::event::MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 1,
+            row: 2,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert!(app.tree_cache.as_ref().unwrap().cursor > before);
     }
 
     #[test]

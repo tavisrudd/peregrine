@@ -7,6 +7,7 @@ use tree_sitter::{Language, Node, Parser};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Symbol {
     pub(crate) line: usize,
+    pub(crate) end_line: usize,
     pub(crate) depth: usize,
     pub(crate) label: String,
     pub(crate) qualified: String,
@@ -145,6 +146,7 @@ pub(crate) fn parse(path: &Path, source: &[u8]) -> Vec<Symbol> {
             };
             result.push(Symbol {
                 line: node.start_position().row + 1,
+                end_line: node.end_position().row + 1,
                 depth,
                 label: label.clone(),
                 qualified,
