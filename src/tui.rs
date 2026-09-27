@@ -6068,7 +6068,12 @@ pub(super) fn run(
     target: Option<InitialTarget>,
     zoom: bool,
 ) -> io::Result<()> {
-    run_core(source, path, target, zoom, None)
+    run_core(source, path, target, zoom, None, false)
+}
+
+pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
+    let launcher = directory.join("*Files*.org");
+    run_core("", &launcher, None, false, None, true)
 }
 
 fn run_core(
@@ -6077,6 +6082,7 @@ fn run_core(
     target: Option<InitialTarget>,
     zoom: bool,
     initial_source_view: Option<SourceView>,
+    launch_from_directory: bool,
 ) -> io::Result<()> {
     let started_in_source = initial_source_view.is_some();
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
@@ -6144,6 +6150,9 @@ fn run_core(
         }
         app
     };
+    if launch_from_directory {
+        app.path_label = "*Files*".to_owned();
+    }
     terminal::enable_raw_mode()?;
     let _guard = TerminalGuard;
     let mut output = io::stdout();
@@ -6199,21 +6208,37 @@ fn run_core(
     let mut fold_return: Option<FoldReturn> = None;
     let mut global_marks = GlobalMarkRing::default();
     let mut current_path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    let root_path = current_path.clone();
+    let launcher_path = launch_from_directory.then(|| current_path.clone());
+    let mut root_path = current_path.clone();
     let mut current_revision: Option<String> = None;
     let mut switched_source: Option<String> = None;
     let mut mark_picker: Option<MarkPicker> = None;
-    let mut file_picker: Option<FilePicker> = None;
-    let mut command_palette: Option<CommandPalette> = None;
     let mut source_view: Option<SourceView> = initial_source_view;
+    let mut file_picker = launch_from_directory.then(|| {
+        let picker = FilePicker::from_directory(path.parent().unwrap_or(Path::new(".")));
+        picker.adjust_viewport(&mut app, &mut source_view);
+        picker
+    });
+    let mut command_palette: Option<CommandPalette> = None;
     let mut source_stack: Vec<SourceView> = Vec::new();
     let mut source_returns: Vec<SourceReturn> = Vec::new();
     let mut file_history: Vec<FileMark> = Vec::new();
-    let mut recent_files = vec![root_path.clone()];
+    let mut recent_files = if launch_from_directory {
+        Vec::new()
+    } else {
+        vec![root_path.clone()]
+    };
     let mut keymap = Keymap::document_defaults();
     let mut source_marks: HashMap<(PathBuf, Option<String>), Vec<SourceMark>> = HashMap::new();
     let mut pending_url: Option<String> = None;
-    let mut messages = vec![format!("Opened {}", current_path.display())];
+    let mut messages = vec![if launch_from_directory {
+        format!(
+            "Choose a file in {}",
+            path.parent().unwrap_or(Path::new(".")).display()
+        )
+    } else {
+        format!("Opened {}", current_path.display())
+    }];
     loop {
         if let Some(status) = file_picker
             .as_ref()
@@ -7004,6 +7029,9 @@ fn run_core(
                     if key.code == KeyCode::Esc
                         || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
                     {
+                        if launcher_path.as_deref() == Some(current_path.as_path()) {
+                            return Ok(());
+                        }
                         picker.restore(&mut app, &mut source_view, &mut stage_rx);
                         redraw = true;
                         continue;
@@ -7024,34 +7052,40 @@ fn run_core(
                                 continue;
                             }
                             if let Some(mut origin) = picker.origin.take() {
-                                let saved = file_location(
-                                    &origin.app,
-                                    origin.source_view.as_ref(),
-                                    &current_path,
-                                    current_revision.as_deref(),
-                                );
-                                if current_path == Path::new(file_picker::MESSAGES_PATH) {
-                                    // The virtual buffer has no file location to save.
-                                } else if let Some(view) = &mut origin.source_view {
-                                    let add_point = !view.has_mark_at_point();
-                                    global_marks.leave_source(view, add_point);
+                                let from_launcher =
+                                    launcher_path.as_deref() == Some(current_path.as_path());
+                                if from_launcher {
+                                    root_path = path.clone();
                                 } else {
-                                    let point = origin.app.current_mark();
-                                    let add_point = point.filter(|candidate| {
-                                        !origin.app.marks.iter().any(|mark| {
-                                            mark.source_line == candidate.source_line
-                                                && mark.visual_row == candidate.visual_row
-                                        })
-                                    });
-                                    global_marks.leave_file(
+                                    let saved = file_location(
+                                        &origin.app,
+                                        origin.source_view.as_ref(),
                                         &current_path,
                                         current_revision.as_deref(),
-                                        &mut origin.app.marks,
-                                        add_point,
                                     );
-                                }
-                                if current_path != Path::new(file_picker::MESSAGES_PATH) {
-                                    file_history.push(saved);
+                                    if current_path == Path::new(file_picker::MESSAGES_PATH) {
+                                        // The virtual buffer has no file location to save.
+                                    } else if let Some(view) = &mut origin.source_view {
+                                        let add_point = !view.has_mark_at_point();
+                                        global_marks.leave_source(view, add_point);
+                                    } else {
+                                        let point = origin.app.current_mark();
+                                        let add_point = point.filter(|candidate| {
+                                            !origin.app.marks.iter().any(|mark| {
+                                                mark.source_line == candidate.source_line
+                                                    && mark.visual_row == candidate.visual_row
+                                            })
+                                        });
+                                        global_marks.leave_file(
+                                            &current_path,
+                                            current_revision.as_deref(),
+                                            &mut origin.app.marks,
+                                            add_point,
+                                        );
+                                    }
+                                    if current_path != Path::new(file_picker::MESSAGES_PATH) {
+                                        file_history.push(saved);
+                                    }
                                 }
                                 current_path = path;
                                 current_revision = None;
@@ -7077,7 +7111,9 @@ fn run_core(
                                         view.set_external_picker_rows(None);
                                     }
                                 }
-                                if current_path != Path::new(file_picker::MESSAGES_PATH) {
+                                if !from_launcher
+                                    && current_path != Path::new(file_picker::MESSAGES_PATH)
+                                {
                                     if let Some(view) = &mut source_view {
                                         view.record_link_landing();
                                     } else {
@@ -7980,7 +8016,7 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
         None => {}
     }
     let view = SourceView::open(&link, width as usize, height as usize)?;
-    run_core("", path, None, false, Some(view))
+    run_core("", path, None, false, Some(view), false)
 }
 
 #[cfg(test)]

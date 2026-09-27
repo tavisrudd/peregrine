@@ -57,7 +57,7 @@ impl FilePicker {
         let mut candidates = Vec::new();
         let mut seen = HashSet::new();
         for path in std::iter::once(current).chain(recent.iter().map(PathBuf::as_path)) {
-            if path.starts_with(&root) && seen.insert(path.to_owned()) {
+            if path.is_file() && path.starts_with(&root) && seen.insert(path.to_owned()) {
                 candidates.push(path.to_owned());
             }
         }
@@ -83,6 +83,10 @@ impl FilePicker {
             preview_source: None,
             status: None,
         }
+    }
+
+    pub(super) fn from_directory(directory: &Path) -> Self {
+        Self::new(&directory.join("*Files*.org"), &[])
     }
 
     pub(super) fn marked_buffers(current: &Path, marks: &[PathBuf]) -> Self {

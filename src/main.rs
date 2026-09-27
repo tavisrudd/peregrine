@@ -1585,7 +1585,7 @@ fn is_view_alias(program: &str) -> bool {
 struct Cli {
     /// Org, Markdown, or source file to open
     #[arg(value_name = "FILE")]
-    file: PathBuf,
+    file: Option<PathBuf>,
     /// Render to stdout instead of opening the interactive explorer
     #[arg(long, conflicts_with = "tui")]
     print: bool,
@@ -1681,6 +1681,28 @@ fn resolve_input_path(path: &Path, target: Option<&tui::InitialTarget>) -> io::R
 fn main() {
     let program = env::args().next().unwrap_or_default();
     let args = Cli::parse();
+    let Some(input_file) = args.file.as_ref() else {
+        if args.print
+            || args.plain
+            || args.tree
+            || args.jump.is_some()
+            || args.search.is_some()
+            || args.zoom
+            || args.bench.is_some()
+        {
+            eprintln!("org-view: this option needs a FILE");
+            process::exit(2);
+        }
+        let directory = env::current_dir().unwrap_or_else(|error| {
+            eprintln!("org-view: could not read current directory: {error}");
+            process::exit(1);
+        });
+        if let Err(error) = tui::run_file_picker(&directory) {
+            eprintln!("org-view: {error}");
+            process::exit(1);
+        }
+        return;
+    };
     let width = args
         .width
         .or_else(|| {
@@ -1711,7 +1733,7 @@ fn main() {
         && (args.tui
             || initial_target.is_some()
             || (is_view_alias(&program) && !args.print && !args.plain && args.bench.is_none()));
-    let file = resolve_input_path(&args.file, initial_target.as_ref()).unwrap_or_else(|error| {
+    let file = resolve_input_path(input_file, initial_target.as_ref()).unwrap_or_else(|error| {
         eprintln!("org-view: {error}");
         process::exit(2);
     });
@@ -1881,6 +1903,7 @@ mod tests {
         assert!(is_view_alias("/nix/profile/bin/org-view"));
         assert!(is_view_alias("ov"));
         assert!(!is_view_alias("c-org-preview"));
+        assert!(Cli::try_parse_from(["ov"]).unwrap().file.is_none());
         let args = Cli::try_parse_from(["ov", "example.org", "--bench"]).unwrap();
         assert_eq!(args.bench, Some(1000));
         assert!(Cli::try_parse_from(["ov", "example.org", "--tui", "--plain"]).is_err());

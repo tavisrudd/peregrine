@@ -19,6 +19,7 @@ viewer's runtime path.
 ## Use
 
 ```sh
+ov                         # open the project file picker
 ov document.org
 ov document.org --tree
 ov document.org --jump 'heading: ** Review' --zoom
