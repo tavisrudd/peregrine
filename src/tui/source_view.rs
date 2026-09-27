@@ -1,6 +1,4 @@
-use super::search_ui::{
-    border as search_border, selection_key_direction, wheel_direction, PanelRows, SearchSelection,
-};
+use super::search_ui::{selection_key_direction, wheel_direction, PanelRows, SearchSelection};
 use super::{
     breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, first_visible_match,
     git_show_content, highlight_matches, highlight_ranges, initial_search_selection,
@@ -642,7 +640,7 @@ impl SourceView {
     }
 
     fn handle_picker_mouse(&mut self, mouse: MouseEvent) {
-        let rows = self.picker_rows().saturating_sub(1);
+        let rows = self.picker_rows();
         let results_row = PanelRows::after_viewport(1, self.viewport(), self.height).results;
         let changed = if let Some(picker) = &mut self.mark_picker {
             picker.mouse(mouse.kind, mouse.row as usize, results_row, rows)
@@ -1027,7 +1025,7 @@ impl SourceView {
         if self.picker.is_some() || self.mark_picker.is_some() {
             self.height.saturating_sub(3) / 2
         } else if let Some(search) = &self.search {
-            1 + line_search_result_rows(self.height, &search.query)
+            line_search_result_rows(self.height, &search.query)
         } else {
             0
         }
@@ -1144,7 +1142,7 @@ impl SourceView {
     }
 
     fn visible_mark_chunks(&self) -> Vec<usize> {
-        let rows = self.picker_rows().saturating_sub(1);
+        let rows = self.picker_rows();
         if let Some(picker) = &self.mark_picker {
             let first = first_visible_match(picker.matches.len(), picker.selected, rows);
             picker.matches[first..]
@@ -1997,8 +1995,6 @@ impl SourceView {
                 );
                 queue!(
                     output,
-                    MoveTo(0, panel.border as u16),
-                    Print(search_border(self.width.saturating_sub(1))),
                     MoveTo(0, panel.prompt as u16),
                     Print(paint_search_prompt(&prompt, self.width))
                 )?;
@@ -2069,13 +2065,6 @@ impl SourceView {
             queue!(output, MoveTo(0, (row + 1) as u16), Print(painted))?;
         }
         let panel = PanelRows::after_viewport(1, self.viewport(), self.height);
-        if self.picker.is_some() || self.mark_picker.is_some() || self.search.is_some() {
-            queue!(
-                output,
-                MoveTo(0, panel.border as u16),
-                Print(search_border(self.width.saturating_sub(1)))
-            )?;
-        }
         if let Some(picker) = &self.picker {
             let first_row = panel.results;
             let prompt = format!(
@@ -2092,7 +2081,7 @@ impl SourceView {
                 MoveTo(0, panel.prompt as u16),
                 Print(paint_search_prompt(&prompt, self.width))
             )?;
-            let list_rows = self.picker_rows().saturating_sub(1);
+            let list_rows = self.picker_rows();
             if picker.matches.is_empty() && list_rows > 0 {
                 let status = if self.outline_ready {
                     "No matching symbols"
@@ -2152,7 +2141,7 @@ impl SourceView {
                 MoveTo(0, panel.prompt as u16),
                 Print(paint_search_prompt(&prompt, self.width))
             )?;
-            let rows = self.picker_rows().saturating_sub(1);
+            let rows = self.picker_rows();
             let first = first_visible_match(count, picker.selected, rows);
             let matcher = HeadingMatcher::new(&picker.query);
             for (row, &index) in picker.matches[first..].iter().take(rows).enumerate() {
@@ -2205,7 +2194,7 @@ impl SourceView {
                 MoveTo(0, panel.prompt as u16),
                 Print(paint_search_prompt(&prompt, self.width))
             )?;
-            let rows = self.picker_rows().saturating_sub(1);
+            let rows = self.picker_rows();
             let first = first_visible_match(count, search.selected, rows);
             for (row, &line) in search.matches[first..].iter().take(rows).enumerate() {
                 if self.link_lines.contains(&line) {
@@ -2266,9 +2255,11 @@ impl SourceView {
             output,
             MoveTo(
                 0,
-                self.height
-                    .saturating_sub(if self.minibuffer_active() { 2 } else { 1 })
-                    as u16,
+                if self.minibuffer_active() {
+                    (1 + self.viewport()) as u16
+                } else {
+                    self.height.saturating_sub(1) as u16
+                },
             ),
             Print(footer)
         )?;
@@ -2961,7 +2952,7 @@ mod tests {
         view.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));
         assert_eq!(
             view.picker_rows(),
-            1,
+            0,
             "empty isearch keeps its prompt at the bottom"
         );
         assert!(view.search.as_ref().unwrap().matches.is_empty());
@@ -2970,7 +2961,7 @@ mod tests {
         }
         assert_eq!(
             view.picker_rows(),
-            5,
+            4,
             "matches use the shared search height"
         );
         assert_eq!(view.point, 20);
@@ -2978,7 +2969,7 @@ mod tests {
         for _ in "item_20".chars() {
             view.handle(key(KeyCode::Backspace, KeyModifiers::NONE));
         }
-        assert_eq!(view.picker_rows(), 1);
+        assert_eq!(view.picker_rows(), 0);
         assert_eq!(
             view.point, 10,
             "clearing isearch restores its starting point"
@@ -3018,7 +3009,7 @@ mod tests {
         view.start_search(false);
         assert_eq!(view.point, point);
         assert!(view.point <= view.top + view.viewport());
-        assert_eq!(view.picker_rows(), 1);
+        assert_eq!(view.picker_rows(), 0);
         std::fs::remove_file(path).unwrap();
     }
 

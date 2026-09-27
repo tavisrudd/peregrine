@@ -1,34 +1,30 @@
 //! Shared layout and painting rules for every search and mark picker.
 
-use super::{clip_ansi, paint_background_line, MODELINE_BACKGROUND};
+use super::{clip_ansi, paint_background_line};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 
 pub(super) const PROMPT_STYLE: &str = "\x1b[38;2;169;155;135m";
-const RESULT_BACKGROUND: &str = "\x1b[48;2;12;12;12m";
-const SELECTED_BACKGROUND: &str = "\x1b[48;2;28;28;28m";
+const RESULT_BACKGROUND: &str = "\x1b[48;2;14;14;14m";
+const SELECTED_BACKGROUND: &str = "\x1b[48;2;48;48;48m";
 
 #[derive(Clone, Copy)]
 pub(super) struct PanelRows {
-    pub(super) border: usize,
+    pub(super) modeline: usize,
     pub(super) prompt: usize,
     pub(super) results: usize,
 }
 
 impl PanelRows {
-    pub(super) const FRAME_ROWS: usize = 2;
+    pub(super) const FRAME_ROWS: usize = 1;
 
-    pub(super) fn after_viewport(body_start: usize, viewport: usize, height: usize) -> Self {
-        let border = body_start + viewport;
+    pub(super) fn after_viewport(body_start: usize, viewport: usize, _height: usize) -> Self {
+        let modeline = body_start + viewport;
         Self {
-            border,
-            results: border + 1,
-            prompt: height.saturating_sub(1),
+            modeline,
+            prompt: modeline + 1,
+            results: modeline + 2,
         }
     }
-}
-
-pub(super) fn border(width: usize) -> String {
-    format!("\x1b[38;2;78;78;78m{}\x1b[0m", "─".repeat(width))
 }
 
 pub(super) fn line_result_rows(height: usize, query: &str) -> usize {
@@ -141,7 +137,7 @@ pub(super) trait SearchSelection {
 }
 
 pub(super) fn prompt(text: &str, width: usize) -> String {
-    paint_background_line(&clip_ansi(text, width), width, MODELINE_BACKGROUND)
+    paint_background_line(&clip_ansi(text, width), width, RESULT_BACKGROUND)
 }
 
 pub(super) fn result(text: &str, width: usize, selected: bool) -> String {
@@ -173,18 +169,18 @@ mod tests {
     }
 
     #[test]
-    fn prompt_and_results_have_distinct_neutral_backgrounds() {
-        assert!(prompt("Isearch:", 20).starts_with(MODELINE_BACKGROUND));
+    fn minibuffer_uses_neutral_backgrounds_and_a_selected_row() {
+        assert!(prompt("Isearch:", 20).starts_with(RESULT_BACKGROUND));
         assert!(result("match", 20, false).starts_with(RESULT_BACKGROUND));
         assert!(result("match", 20, true).starts_with(SELECTED_BACKGROUND));
     }
 
     #[test]
-    fn prompt_is_below_modeline_and_results() {
+    fn prompt_and_results_follow_modeline() {
         let panel = PanelRows::after_viewport(1, 14, 20);
-        assert_eq!(panel.border, 15);
-        assert_eq!(panel.results, 16);
-        assert_eq!(panel.prompt, 19);
+        assert_eq!(panel.modeline, 15);
+        assert_eq!(panel.prompt, 16);
+        assert_eq!(panel.results, 17);
     }
 
     #[test]

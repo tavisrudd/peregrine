@@ -1,9 +1,8 @@
 //! Project file completion with bounded preview work.
 
 use super::{
-    clip_ansi, highlight_ranges, paint_search_prompt, paint_search_row, search_border,
-    search_prompt, visible_width, App, FileLink, HeadingMatcher, PanelRows, SourceView,
-    SEARCH_PROMPT_STYLE,
+    clip_ansi, highlight_ranges, paint_search_prompt, paint_search_row, search_prompt,
+    visible_width, App, FileLink, HeadingMatcher, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
 use crate::document::{project_root, ViewKind};
 use crossterm::{cursor::MoveTo, queue, style::Print};
@@ -198,7 +197,7 @@ impl FilePicker {
     pub(super) fn adjust_viewport(&self, app: &mut App, source_view: &mut Option<SourceView>) {
         let rows = self.rows(app.height);
         if let Some(view) = source_view {
-            view.set_external_picker_rows(Some(rows + PanelRows::FRAME_ROWS));
+            view.set_external_picker_rows(Some(rows));
         } else {
             app.picker_rows = Some(rows);
         }
@@ -328,8 +327,6 @@ impl FilePicker {
         );
         queue!(
             output,
-            MoveTo(0, panel.border as u16),
-            Print(search_border(width.saturating_sub(1))),
             MoveTo(0, panel.prompt as u16),
             Print(paint_search_prompt(&prompt, width))
         )?;

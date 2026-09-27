@@ -45,7 +45,7 @@ use command_palette::CommandPalette;
 use file_picker::FilePicker;
 use keymap::{Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution};
 use search_ui::{
-    border as search_border, first_visible_match, initial_selection as initial_search_selection,
+    first_visible_match, initial_selection as initial_search_selection,
     line_result_rows as line_search_result_rows, prompt as paint_search_prompt,
     result as paint_search_row, selected_content as paint_search_selected, wheel_direction,
     PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
@@ -3794,13 +3794,6 @@ impl App {
             }
         }
         let search_panel = PanelRows::after_viewport(body_start, viewport, self.height);
-        if self.search.is_some() || self.tree_search.is_some() {
-            queue!(
-                output,
-                MoveTo(0, search_panel.border as u16),
-                Print(search_border(cols.saturating_sub(1) as usize))
-            )?;
-        }
         if let Some(search) = &self.tree_search {
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}Tree search {}:\x1b[0m {}",
@@ -3874,7 +3867,11 @@ impl App {
             }
         }
         let status = self.modeline(cols as usize);
-        let modeline_row = rows.saturating_sub(if self.minibuffer_active() { 2 } else { 1 });
+        let modeline_row = if self.minibuffer_active() {
+            search_panel.modeline as u16
+        } else {
+            rows.saturating_sub(1)
+        };
         queue!(output, MoveTo(0, modeline_row), Print(status))?;
         output.flush()
     }
@@ -5314,7 +5311,7 @@ impl ScreenPresenter {
         width: usize,
         height: usize,
         header_rows: usize,
-        minibuffer_active: bool,
+        modeline_row: usize,
         which_key: Option<&str>,
     ) -> io::Result<()> {
         split_frame_rows(frame, &mut self.back, height);
@@ -5330,8 +5327,9 @@ impl ScreenPresenter {
             queue!(output, Clear(ClearType::All), Hide)?;
         }
         for (index, row) in self.back.iter().enumerate() {
-            let footer_rows = if minibuffer_active { 2 } else { 1 };
-            let fixed = index < header_rows || index + footer_rows >= height;
+            let fixed = index < header_rows
+                || index == modeline_row
+                || (index == modeline_row + 1 && modeline_row + 1 < height);
             if !full && !fixed && self.front[index] == *row {
                 continue;
             }
@@ -5885,7 +5883,7 @@ impl MarkPicker {
                     height,
                 )?
             };
-            view.set_external_picker_rows(Some(self.rows(height) + PanelRows::FRAME_ROWS));
+            view.set_external_picker_rows(Some(self.rows(height)));
             view.restore_external_mark(saved.source_mark());
             self.preview_index = Some(index);
             Ok(Some(MarkPreview::Source(view)))
@@ -5934,8 +5932,6 @@ impl MarkPicker {
         );
         queue!(
             output,
-            MoveTo(0, panel.border as u16),
-            Print(search_border(width.saturating_sub(1))),
             MoveTo(0, panel.prompt as u16),
             Print(paint_search_prompt(&prompt, width))
         )?;
@@ -6287,7 +6283,17 @@ fn run_core(
                     } else {
                         app.header_rows()
                     },
-                    minibuffer_active,
+                    if minibuffer_active {
+                        source_view.as_ref().map_or_else(
+                            || app.header_rows() + app.viewport_height(),
+                            |view| {
+                                let (_, _, body_start, viewport) = view.panel_geometry();
+                                body_start + viewport
+                            },
+                        )
+                    } else {
+                        app.height.saturating_sub(1)
+                    },
                     which_key.as_deref(),
                 )?;
                 last_present = Instant::now();
@@ -7316,9 +7322,7 @@ fn run_core(
                     app.center_cursor();
                     if let Some(view) = &mut source_view {
                         view.resize(width as usize, height as usize);
-                        view.set_external_picker_rows(Some(
-                            picker.rows(height as usize) + PanelRows::FRAME_ROWS,
-                        ));
+                        view.set_external_picker_rows(Some(picker.rows(height as usize)));
                     }
                 }
                 Event::Mouse(mouse) => {
@@ -8045,12 +8049,12 @@ mod tests {
         let frame = b"\x1b[1;1Hheader\x1b[2;1Hbody\x1b[3;1Hfooter";
         let mut output = Vec::new();
         presenter
-            .present(&mut output, frame, 10, 3, 1, false, None)
+            .present(&mut output, frame, 10, 3, 1, 2, None)
             .unwrap();
         assert!(output.windows(4).any(|part| part == b"\x1b[2J"));
         output.clear();
         presenter
-            .present(&mut output, frame, 10, 3, 1, false, None)
+            .present(&mut output, frame, 10, 3, 1, 2, None)
             .unwrap();
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
@@ -8063,7 +8067,7 @@ mod tests {
         assert_eq!(rows[2], b"footer");
         output.clear();
         presenter
-            .present(&mut output, frame, 11, 3, 1, false, None)
+            .present(&mut output, frame, 11, 3, 1, 2, None)
             .unwrap();
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
@@ -8076,7 +8080,7 @@ mod tests {
         let frame = b"\x1b[1;1Hheader\x1b[2;1Hmodeline";
         let mut output = Vec::new();
         presenter
-            .present(&mut output, frame, 20, 3, 1, true, Some("x → f files"))
+            .present(&mut output, frame, 20, 3, 1, 1, Some("x → f files"))
             .unwrap();
         assert!(String::from_utf8_lossy(&presenter.front[1]).contains("modeline"));
         assert!(String::from_utf8_lossy(&presenter.front[2]).contains("x → f files"));
@@ -9104,7 +9108,7 @@ mod tests {
         let mut app = App::new(&source, Path::new("x.org"), 100, 40);
         app.start_outline_search();
         assert_eq!(app.search_rows(), 18);
-        assert_eq!(app.viewport_height(), 18);
+        assert_eq!(app.viewport_height(), 19);
     }
 
     #[test]
@@ -9377,7 +9381,7 @@ mod tests {
         app.start_search(1);
         assert!(app.search.as_ref().unwrap().matches.is_empty());
         assert_eq!(app.search_rows(), 0);
-        assert_eq!(app.viewport_height(), normal_viewport - 2);
+        assert_eq!(app.viewport_height(), normal_viewport - 1);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert!(!app.search.as_ref().unwrap().matches.is_empty());
         assert!(app.search_rows() > 0);
