@@ -1,0 +1,160 @@
+#+title: Org-view architecture review and migration plan
+#+date: 2026-09-26
+
+* Scope and present shape
+
+This is a review of the full executable, not only =tui.rs=. The Rust source has
+16,293 lines: =tui.rs= 9,458, =tui/source_view.rs= 3,080, and =main.rs= 2,296.
+The remaining modules are =document.rs=, =source_outline.rs=, =latex.rs=, and
+=tui/search_ui.rs=. The existing viewport work is worth preserving: bounded
+initial rendering, local fold previews, delayed background stages, lazy source
+highlighting, and row diffing in =ScreenPresenter=. The retained measurements
+in the two performance review documents are the comparison baseline.
+
+The review uses two design lenses. Ousterhout: a module should hide a
+substantial decision behind a simple interface. BurntSushi: the hot path
+should do bounded work over compact data, with measurements to justify a
+change. These are my application of their ideas, not their review of this
+codebase.
+
+* Findings
+
+1. The central interface is shallow. =ViewKind= in =document.rs= selects Org,
+   Markdown, source, and directory, but =DocumentBackend= only prepares an
+   outline document and renders a static preview for Org and Markdown.
+   =run_core= and =run_source= in =tui.rs= have separate lifecycles. Shared
+   navigation behavior still needs implementation in both =App= and
+   =SourceView=.
+2. =App= combines source storage, source offsets, outline, folded state,
+   rendered and plain views, code highlighting, search, tree, marks, prefetch,
+   and terminal geometry. A change to one feature can invalidate several
+   representations without a type boundary enforcing consistency.
+3. =App::reveal_line_matches= builds =full_view= and =full_plain_lines= on
+   the first search through folded text and scans every rendered row. That
+   command can parse, lay out, and allocate for the entire document even
+   though normal viewport work is bounded.
+4. Source positions are represented in several ways: =RenderOutput=
+   visual-to-source rows, =App= byte and line bases, line offsets, a viewport
+   preview and a full view, and =SourceView= line spans. Global marks crossing
+   fold, zoom, and file boundaries depend on converting between them.
+5. UI behavior and paint are coupled. The event loop, =App= key and mouse
+   handlers, mark picker, link handlers, search helpers, and presenter live in
+   =tui.rs=. Extracting =search_ui.rs= helped paint reuse, but matching and
+   state still reach into both viewers.
+6. The executable root is the library hub. Rendering, CLI, and many tests
+   live in =main.rs=; =tui.rs= imports private helpers from its parent. This
+   makes parsing, layout, and navigation harder to test independently.
+
+* Target boundaries
+
+| Module | Decision it owns | Interface |
+|--------+------------------+-----------|
+| =document= | source bytes, line index, stable positions | =Document=, =SourcePos=, source slices |
+| =backend/org=, =backend/markdown=, =backend/source= | format parse, outline, links | compact outline and link records |
+| =render/layout=, =render/style=, =render/code=, =render/latex= | visual rows and styling | bounded =render_range= with row mapping |
+| =navigation/outline=, =navigation/marks=, =navigation/links= | fold, zoom, marks, targets | commands keyed by source position |
+| =search= | query state, matching, result windows | source matches and visible snippets |
+| =ui/state=, =ui/input=, =ui/panels=, =ui/presenter= | modes, input, frame assembly, terminal diff | one event dispatch and presenter |
+| =cli= | arguments, file discovery, print/TUI choice | executable entry point |
+
+=SourcePos= should identify a document, source byte or line, and optional
+visual subrow. A rendered row is transient and must not be the persistent
+identity of a mark or search result. Backends should produce outline and link
+data without painting a full document. Rendering should take a source range
+and width and return rows with source positions. Search should find source
+matches, then render only visible snippets. =ScreenPresenter= remains the sole
+terminal writer.
+
+Use enums for built-in formats and modes when they keep dispatch explicit.
+A trait is useful at the format boundary; a trait for every helper would
+increase indirection. Keep hot outline, line, and render records contiguous,
+reuse scratch buffers, and avoid a second full rendered copy of the file.
+
+* Migration plan and gates
+
+1. Move rendering and CLI code from =main.rs= into =lib.rs= and =cli.rs=.
+   Keep output parity on existing fixtures and run all Rust tests. This is a
+   mechanical move before redesigning data.
+2. Introduce =Document= and stable =SourcePos=. Move global marks and source
+   line mapping onto this contract. Add cross-format tests for fold, zoom,
+   links, and returning to marks.
+3. Extract shared navigation and search control from =App= and =SourceView=.
+   Route keyboard and mouse through one command handler. Check a matrix of
+   contents, tree, search, and marks for Org, Markdown, and source files.
+4. Put Org, Markdown, and source parsing/rendering behind a bounded backend
+   contract. Replace =full_view= search discovery with source matches and
+   local snippets. Keep parsing/indexing separate from painting.
+5. Separate frame composition, =ScreenPresenter=, and event scheduling.
+   Retain burst scrolling behavior, cancellation of stale work, and the
+   existing first-frame path.
+6. Profile each step with the existing mixed, burst-scroll, and large
+   source-block fixtures. Compare first frame, deep jump, fold/unfold,
+   search in folded text, scroll latency, allocations, and peak RSS against
+   a retained binary. Use =perf record= on regressions before changing the
+   design further.
+
+Each step must compile and be independently reviewable. The outcome is one
+source-position model and one interaction path, with format differences
+confined to backends. Reducing line count alone is not an acceptance gate.
+
+* Red-team review of the plan
+
+** Risk: a generic backend becomes a lowest-common-denominator API
+
+Org syntax spans, Markdown links, and tree-sitter source symbols differ.
+Forcing identical ASTs would either lose information or add a variant maze.
+The common contract should cover only navigation facts (source ranges,
+hierarchy, links) and requested render ranges. Keep format-specific syntax
+records behind each backend. Probe the proposed interface with one Org table,
+one Markdown fenced block, and one source symbol before moving all backends.
+
+** Risk: stable positions are harder than a new type name
+
+A byte offset alone cannot identify a historical revision or preserve the
+visual subrow after wrapping changes. A line number alone shifts across
+edits. =SourcePos= needs document identity including revision, a raw source
+anchor, and a best-effort visual hint. Write round-trip tests for current and
+historical files, zoom, folds, resized wraps, and duplicate text before
+replacing the mark representation. Preserve the existing mark ring until
+those tests pass.
+
+** Risk: source searching changes displayed-search semantics
+
+Today folded-text reveal searches the fully rendered plain view. Moving to
+raw-source matching can miss text produced by rendering, or report hidden
+markup as a match. First define the search contract with examples for Org
+links, folded drawers, Markdown formatting, and Unicode math. Use indexed
+source spans plus a bounded rendered verification step where necessary.
+Compare the old and new result sets before removing =full_view=.
+
+** Risk: a large mechanical move hides behavior changes
+
+Moving 12,000+ lines at once would make review difficult and obscure a
+regression. Start with leaf modules and use small commits: CLI, renderer
+types, link resolution, search matching, then controllers. Do not combine a
+move with an algorithm rewrite. Keep a retained binary and fixture output
+hashes at each transition.
+
+** Risk: traits and heap objects make the hot path slower
+
+A boxed per-line backend object or per-row command would conflict with the
+performance target. Keep backend dispatch outside the per-line loop, use
+borrowed source ranges and contiguous output buffers, and profile allocation
+and cache behavior after introducing each abstraction. The target is a
+deeper interface with less coupling, not maximal polymorphism.
+
+** Risk: async stages revive stale views or starve input
+
+The current implementation has local previews and staged background work.
+Refactoring scheduling separately from state could reintroduce old flicker
+and movement stalls. Put a generation number on document and view work;
+only adopt results for the current generation. Make input processing win
+over stage adoption and test rapid scroll, resize, fold/unfold, and file
+switch sequences in a pseudo terminal.
+
+* First implementation slice
+
+Extract =render= types and functions from =main.rs= without changing their
+algorithms, while retaining a thin compatibility call site. Then move CLI
+parsing to =cli.rs=. This tests whether the dependency direction can be
+reversed cleanly before changing navigation or the hot path.
