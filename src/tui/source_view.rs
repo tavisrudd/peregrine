@@ -1,9 +1,9 @@
 use super::{
-    breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, highlight_matches,
-    highlight_ranges, initial_search_selection, line_search_result_rows, link_hits, next_word_end,
-    paint_hl_line, paint_search_prompt, paint_search_result, paint_search_selected,
-    previous_char_boundary, previous_word_start, render_view, search_line_in_bytes, search_prompt,
-    FileLink, HeadingMatcher, LinkHit, SEARCH_PROMPT_STYLE,
+    breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, first_visible_match,
+    highlight_matches, highlight_ranges, initial_search_selection, line_search_result_rows,
+    link_hits, next_word_end, paint_hl_line, paint_search_prompt, paint_search_row,
+    paint_search_selected, previous_char_boundary, previous_word_start, render_view,
+    search_line_in_bytes, search_prompt, FileLink, HeadingMatcher, LinkHit, SEARCH_PROMPT_STYLE,
 };
 use crate::source_outline::{self, Symbol};
 use bat::{
@@ -735,20 +735,14 @@ impl SourceView {
     fn visible_mark_chunks(&self) -> Vec<usize> {
         let rows = self.picker_rows().saturating_sub(1);
         if let Some(picker) = &self.mark_picker {
-            let first = picker
-                .selected
-                .saturating_sub(rows / 2)
-                .min(picker.matches.len().saturating_sub(rows));
+            let first = first_visible_match(picker.matches.len(), picker.selected, rows);
             picker.matches[first..]
                 .iter()
                 .take(rows)
                 .map(|&index| self.marks[index].line.saturating_sub(1) / CHUNK)
                 .collect()
         } else if let Some(search) = &self.search {
-            let first = search
-                .selected
-                .saturating_sub(rows / 2)
-                .min(search.matches.len().saturating_sub(rows));
+            let first = first_visible_match(search.matches.len(), search.selected, rows);
             search.matches[first..]
                 .iter()
                 .take(rows)
@@ -1188,10 +1182,8 @@ impl SourceView {
                         let rows = self.picker_rows().saturating_sub(1);
                         let start = 1 + self.viewport() + 1;
                         let search = self.search.as_mut().unwrap();
-                        let first = search
-                            .selected
-                            .saturating_sub(rows / 2)
-                            .min(search.matches.len().saturating_sub(rows));
+                        let first =
+                            first_visible_match(search.matches.len(), search.selected, rows);
                         if (start..start + rows).contains(&(mouse.row as usize)) {
                             let selected = first + mouse.row as usize - start;
                             if selected < search.matches.len() {
@@ -1273,10 +1265,8 @@ impl SourceView {
                                 (picker.selected + 1).min(picker.matches.len().saturating_sub(1))
                         }
                         MouseEventKind::Down(MouseButton::Left) => {
-                            let first = picker
-                                .selected
-                                .saturating_sub(rows / 2)
-                                .min(picker.matches.len().saturating_sub(rows));
+                            let first =
+                                first_visible_match(picker.matches.len(), picker.selected, rows);
                             if (start..start + rows).contains(&(mouse.row as usize)) {
                                 picker.selected = first + mouse.row as usize - start;
                             }
@@ -1574,10 +1564,7 @@ impl SourceView {
                 queue!(
                     output,
                     MoveTo(0, (rows + 1) as u16),
-                    Print(paint_search_prompt(
-                        &clip_ansi(&prompt, self.width),
-                        self.width
-                    ))
+                    Print(paint_search_prompt(&prompt, self.width))
                 )?;
             }
             return self.draw_footer(output);
@@ -1651,10 +1638,7 @@ impl SourceView {
             queue!(
                 output,
                 MoveTo(0, first_row as u16),
-                Print(paint_search_prompt(
-                    &clip_ansi(&prompt, self.width),
-                    self.width
-                ))
+                Print(paint_search_prompt(&prompt, self.width))
             )?;
             let list_rows = self.picker_rows().saturating_sub(1);
             if picker.matches.is_empty() && list_rows > 0 {
@@ -1669,10 +1653,7 @@ impl SourceView {
                     Print(format!("\x1b[38;2;125;128;136m{status}\x1b[0m"))
                 )?;
             }
-            let start = picker
-                .selected
-                .saturating_sub(list_rows / 2)
-                .min(picker.matches.len().saturating_sub(list_rows));
+            let start = first_visible_match(picker.matches.len(), picker.selected, list_rows);
             let matcher = HeadingMatcher::new(&picker.query);
             for row in 0..list_rows {
                 if picker.matches.is_empty() && row == 0 {
@@ -1695,14 +1676,10 @@ impl SourceView {
                             selected,
                         )
                     });
-                let text = clip_ansi(&text, self.width.saturating_sub(1));
-                let text = if picker.matches.get(picker.selected) == picker.matches.get(start + row)
-                    && picker.matches.get(start + row).is_some()
-                {
-                    paint_search_selected(&text, self.width.saturating_sub(1))
-                } else {
-                    paint_search_result(&text, self.width.saturating_sub(1))
-                };
+                let selected = picker.matches.get(picker.selected)
+                    == picker.matches.get(start + row)
+                    && picker.matches.get(start + row).is_some();
+                let text = paint_search_row(&text, self.width.saturating_sub(1), selected);
                 queue!(output, MoveTo(0, (first_row + row + 1) as u16), Print(text))?;
             }
         }
@@ -1721,16 +1698,10 @@ impl SourceView {
             queue!(
                 output,
                 MoveTo(0, first_row as u16),
-                Print(paint_search_prompt(
-                    &clip_ansi(&prompt, self.width),
-                    self.width
-                ))
+                Print(paint_search_prompt(&prompt, self.width))
             )?;
             let rows = self.picker_rows().saturating_sub(1);
-            let first = picker
-                .selected
-                .saturating_sub(rows / 2)
-                .min(count.saturating_sub(rows));
+            let first = first_visible_match(count, picker.selected, rows);
             let matcher = HeadingMatcher::new(&picker.query);
             for (row, &index) in picker.matches[first..].iter().take(rows).enumerate() {
                 let mark = self.marks[index];
@@ -1756,12 +1727,11 @@ impl SourceView {
                     matcher.ranges(&plain).unwrap_or_default(),
                     first + row == picker.selected,
                 );
-                let colored = clip_ansi(&colored, self.width.saturating_sub(1));
-                let colored = if first + row == picker.selected {
-                    paint_search_selected(&colored, self.width.saturating_sub(1))
-                } else {
-                    paint_search_result(&colored, self.width.saturating_sub(1))
-                };
+                let colored = paint_search_row(
+                    &colored,
+                    self.width.saturating_sub(1),
+                    first + row == picker.selected,
+                );
                 queue!(
                     output,
                     MoveTo(0, (first_row + row + 1) as u16),
@@ -1785,16 +1755,10 @@ impl SourceView {
             queue!(
                 output,
                 MoveTo(0, first_row as u16),
-                Print(paint_search_prompt(
-                    &clip_ansi(&prompt, self.width),
-                    self.width
-                ))
+                Print(paint_search_prompt(&prompt, self.width))
             )?;
             let rows = self.picker_rows().saturating_sub(1);
-            let first = search
-                .selected
-                .saturating_sub(rows / 2)
-                .min(count.saturating_sub(rows));
+            let first = first_visible_match(count, search.selected, rows);
             for (row, &line) in search.matches[first..].iter().take(rows).enumerate() {
                 if self.link_lines.contains(&line) {
                     if let Some((_, hits)) = render_comment_org_links(&self.source_line(line)) {
@@ -1813,12 +1777,7 @@ impl SourceView {
                 );
                 let selected = first + row == search.selected;
                 let colored = highlight_matches(&colored, &search.query, selected);
-                let colored = clip_ansi(&colored, self.width.saturating_sub(1));
-                let colored = if selected {
-                    paint_search_selected(&colored, self.width.saturating_sub(1))
-                } else {
-                    paint_search_result(&colored, self.width.saturating_sub(1))
-                };
+                let colored = paint_search_row(&colored, self.width.saturating_sub(1), selected);
                 queue!(
                     output,
                     MoveTo(0, (first_row + row + 1) as u16),

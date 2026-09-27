@@ -1,0 +1,75 @@
+//! Shared layout and painting rules for every search and mark picker.
+
+use super::{clip_ansi, paint_background_line, MODELINE_BACKGROUND};
+
+pub(super) const PROMPT_STYLE: &str = "\x1b[38;2;169;155;135m";
+const RESULT_BACKGROUND: &str = "\x1b[48;2;12;12;12m";
+const SELECTED_BACKGROUND: &str = "\x1b[48;2;28;28;28m";
+
+pub(super) fn line_result_rows(height: usize, query: &str) -> usize {
+    if query.is_empty() {
+        0
+    } else {
+        height.saturating_sub(8).min(8)
+    }
+}
+
+pub(super) fn initial_selection(matches: &[usize], origin: usize, reverse: bool) -> usize {
+    if reverse {
+        matches
+            .iter()
+            .rposition(|candidate| *candidate <= origin)
+            .unwrap_or(matches.len().saturating_sub(1))
+    } else {
+        matches
+            .iter()
+            .position(|candidate| *candidate >= origin)
+            .unwrap_or(0)
+    }
+}
+
+pub(super) fn first_visible_match(count: usize, selected: usize, rows: usize) -> usize {
+    selected
+        .saturating_sub(rows / 2)
+        .min(count.saturating_sub(rows))
+}
+
+pub(super) fn prompt(text: &str, width: usize) -> String {
+    paint_background_line(&clip_ansi(text, width), width, MODELINE_BACKGROUND)
+}
+
+pub(super) fn result(text: &str, width: usize, selected: bool) -> String {
+    let text = clip_ansi(text, width);
+    let background = if selected {
+        SELECTED_BACKGROUND
+    } else {
+        RESULT_BACKGROUND
+    };
+    paint_background_line(&text, width, background)
+}
+
+pub(super) fn selected_content(text: &str, width: usize) -> String {
+    paint_background_line(text, width, SELECTED_BACKGROUND)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layout_and_selection_wrap_consistently() {
+        assert_eq!(line_result_rows(24, ""), 0);
+        assert_eq!(line_result_rows(24, "needle"), 8);
+        assert_eq!(line_result_rows(12, "needle"), 4);
+        assert_eq!(initial_selection(&[3, 9, 15], 10, false), 2);
+        assert_eq!(initial_selection(&[3, 9, 15], 2, true), 2);
+        assert_eq!(first_visible_match(18, 12, 8), 8);
+    }
+
+    #[test]
+    fn prompt_and_results_have_distinct_neutral_backgrounds() {
+        assert!(prompt("Isearch:", 20).starts_with(MODELINE_BACKGROUND));
+        assert!(result("match", 20, false).starts_with(RESULT_BACKGROUND));
+        assert!(result("match", 20, true).starts_with(SELECTED_BACKGROUND));
+    }
+}

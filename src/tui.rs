@@ -31,7 +31,14 @@ use std::{
 };
 use unicode_width::UnicodeWidthChar;
 
+mod search_ui;
 mod source_view;
+use search_ui::{
+    first_visible_match, initial_selection as initial_search_selection,
+    line_result_rows as line_search_result_rows, prompt as paint_search_prompt,
+    result as paint_search_row, selected_content as paint_search_selected,
+    PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+};
 use source_view::{SourceMark, SourceView};
 
 const HELP: &[&str] = &[
@@ -69,7 +76,6 @@ enum SearchMode {
     Headings,
 }
 
-const SEARCH_PROMPT_STYLE: &str = "\x1b[38;2;169;155;135m";
 const MODELINE_BACKGROUND: &str = "\x1b[48;2;24;24;24m";
 
 pub(super) enum InitialTarget {
@@ -183,28 +189,6 @@ struct Search {
     direction: i8,
     matches: Vec<usize>,
     selected: usize,
-}
-
-fn line_search_result_rows(height: usize, query: &str) -> usize {
-    if query.is_empty() {
-        0
-    } else {
-        height.saturating_sub(8).min(8)
-    }
-}
-
-fn initial_search_selection(matches: &[usize], origin: usize, reverse: bool) -> usize {
-    if reverse {
-        matches
-            .iter()
-            .rposition(|candidate| *candidate <= origin)
-            .unwrap_or(matches.len().saturating_sub(1))
-    } else {
-        matches
-            .iter()
-            .position(|candidate| *candidate >= origin)
-            .unwrap_or(0)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3293,10 +3277,7 @@ impl App {
                 {
                     let search = self.search.as_ref().unwrap();
                     let rows = self.search_rows();
-                    let first = search
-                        .selected
-                        .saturating_sub(rows / 2)
-                        .min(search.matches.len().saturating_sub(rows));
+                    let first = first_visible_match(search.matches.len(), search.selected, rows);
                     let index = first + y - (body_end + 1);
                     if index < search.matches.len() {
                         let candidate = search.matches[index];
@@ -3513,10 +3494,7 @@ impl App {
             queue!(
                 output,
                 MoveTo(0, (body_start + viewport) as u16),
-                Print(paint_search_prompt(
-                    &clip_ansi(&prompt, cols as usize),
-                    cols as usize
-                ))
+                Print(paint_search_prompt(&prompt, cols as usize))
             )?;
         }
         if let Some(search) = &self.search {
@@ -3540,16 +3518,10 @@ impl App {
             queue!(
                 output,
                 MoveTo(0, (body_start + viewport) as u16),
-                Print(paint_search_prompt(
-                    &clip_ansi(&prompt, cols as usize),
-                    cols as usize
-                ))
+                Print(paint_search_prompt(&prompt, cols as usize))
             )?;
             let rows = self.search_rows();
-            let first = search
-                .selected
-                .saturating_sub(rows / 2)
-                .min(search.matches.len().saturating_sub(rows));
+            let first = first_visible_match(search.matches.len(), search.selected, rows);
             let heading_matcher =
                 (search.mode == SearchMode::Headings).then(|| HeadingMatcher::new(&search.query));
             for (screen_row, index) in (first..search.matches.len()).take(rows).enumerate() {
@@ -3577,12 +3549,7 @@ impl App {
                 } else {
                     highlight_matches(&content, &search.query, current)
                 };
-                let colored = clip_ansi(&colored, cols.saturating_sub(1) as usize);
-                let colored = if current {
-                    paint_search_selected(&colored, cols.saturating_sub(1) as usize)
-                } else {
-                    paint_search_result(&colored, cols.saturating_sub(1) as usize)
-                };
+                let colored = paint_search_row(&colored, cols.saturating_sub(1) as usize, current);
                 queue!(
                     output,
                     MoveTo(0, (body_start + 1 + viewport + screen_row) as u16),
@@ -4077,18 +4044,6 @@ fn colored_outline_path(item: &OutlineItem, max_width: usize) -> String {
 
 fn paint_hl_line(text: &str, width: usize) -> String {
     paint_background_line(text, width, "\x1b[48;2;38;38;38m")
-}
-
-fn paint_search_selected(text: &str, width: usize) -> String {
-    paint_background_line(text, width, "\x1b[48;2;28;28;28m")
-}
-
-fn paint_search_prompt(text: &str, width: usize) -> String {
-    paint_background_line(text, width, MODELINE_BACKGROUND)
-}
-
-fn paint_search_result(text: &str, width: usize) -> String {
-    paint_background_line(text, width, "\x1b[48;2;12;12;12m")
 }
 
 fn paint_background_line(text: &str, width: usize, background: &str) -> String {
@@ -5512,15 +5467,9 @@ impl MarkPicker {
         queue!(
             output,
             MoveTo(0, (body_start + viewport) as u16),
-            Print(paint_search_prompt(
-                &clip_ansi(&prompt, app.width),
-                app.width
-            ))
+            Print(paint_search_prompt(&prompt, app.width))
         )?;
-        let first = self
-            .selected
-            .saturating_sub(rows / 2)
-            .min(self.matches.len().saturating_sub(rows));
+        let first = first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = HeadingMatcher::new(&self.query);
         let single_file = self.matches.first().is_some_and(|first| {
             self.matches
@@ -5564,12 +5513,11 @@ impl MarkPicker {
             let plain = strip_ansi(&colored);
             let ranges = matcher.ranges(&plain).unwrap_or_default();
             let colored = highlight_ranges(&colored, ranges, first + screen_row == self.selected);
-            let colored = clip_ansi(&colored, app.width.saturating_sub(1));
-            let colored = if first + screen_row == self.selected {
-                paint_search_selected(&colored, app.width.saturating_sub(1))
-            } else {
-                paint_search_result(&colored, app.width.saturating_sub(1))
-            };
+            let colored = paint_search_row(
+                &colored,
+                app.width.saturating_sub(1),
+                first + screen_row == self.selected,
+            );
             queue!(
                 output,
                 MoveTo(0, (body_start + viewport + 1 + screen_row) as u16),
@@ -6174,10 +6122,8 @@ pub(super) fn run(
                     } else if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
                         let list_start = app.header_rows() + app.viewport_height() + 1;
                         let rows = picker.rows(app.height);
-                        let first = picker
-                            .selected
-                            .saturating_sub(rows / 2)
-                            .min(picker.matches.len().saturating_sub(rows));
+                        let first =
+                            first_visible_match(picker.matches.len(), picker.selected, rows);
                         let row = mouse.row as usize;
                         if (list_start..list_start + rows).contains(&row) {
                             picker.selected = first + row - list_start;
