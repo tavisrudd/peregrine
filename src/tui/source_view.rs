@@ -19,6 +19,7 @@ use std::{
     path::PathBuf,
     sync::{mpsc, Arc},
     thread,
+    time::{Duration, Instant},
 };
 
 const CHUNK: usize = 128;
@@ -79,6 +80,10 @@ pub(super) struct SourceView {
     outline_result: mpsc::Receiver<Vec<Symbol>>,
     outline_ready: bool,
     picker: Option<SymbolPicker>,
+    tree_only: bool,
+    tree_selected: usize,
+    tree_top: usize,
+    last_tree_click: Option<(Instant, usize)>,
 }
 
 impl SourceView {
@@ -201,6 +206,10 @@ impl SourceView {
             outline_result: outline_rx,
             outline_ready: false,
             picker: None,
+            tree_only: false,
+            tree_selected: 0,
+            tree_top: 0,
+            last_tree_click: None,
         };
         view.request_visible();
         Ok(view)
@@ -208,6 +217,41 @@ impl SourceView {
 
     fn viewport(&self) -> usize {
         self.height.saturating_sub(2 + self.picker_rows())
+    }
+
+    fn select_current_symbol(&mut self) {
+        self.tree_selected = self
+            .outline
+            .partition_point(|symbol| symbol.line <= self.point)
+            .saturating_sub(1);
+        self.ensure_tree_visible();
+    }
+
+    fn ensure_tree_visible(&mut self) {
+        let rows = self.height.saturating_sub(2).max(1);
+        if self.tree_selected < self.tree_top {
+            self.tree_top = self.tree_selected;
+        } else if self.tree_selected >= self.tree_top + rows {
+            self.tree_top = self.tree_selected + 1 - rows;
+        }
+    }
+
+    fn move_tree(&mut self, delta: isize) {
+        if !self.outline.is_empty() {
+            self.tree_selected = self
+                .tree_selected
+                .saturating_add_signed(delta)
+                .min(self.outline.len() - 1);
+            self.ensure_tree_visible();
+        }
+    }
+
+    fn accept_tree(&mut self) {
+        if let Some(symbol) = self.outline.get(self.tree_selected) {
+            let line = symbol.line;
+            self.tree_only = false;
+            self.jump_to(line);
+        }
     }
 
     fn picker_rows(&self) -> usize {
@@ -272,6 +316,31 @@ impl SourceView {
                     ch
                 }
             })
+            .collect()
+    }
+
+    fn colored_source_line(&self, line: usize) -> String {
+        let index = line.saturating_sub(1);
+        self.cache
+            .get(&(index / CHUNK))
+            .and_then(|rows| rows.get(index % CHUNK))
+            .cloned()
+            .unwrap_or_else(|| self.source_line(line))
+    }
+
+    fn visible_mark_chunks(&self) -> Vec<usize> {
+        let Some(picker) = &self.mark_picker else {
+            return Vec::new();
+        };
+        let rows = self.picker_rows().saturating_sub(1);
+        let first = picker
+            .selected
+            .saturating_sub(rows / 2)
+            .min(picker.matches.len().saturating_sub(rows));
+        picker.matches[first..]
+            .iter()
+            .take(rows)
+            .map(|&index| self.marks[index].line.saturating_sub(1) / CHUNK)
             .collect()
     }
 
@@ -352,9 +421,11 @@ impl SourceView {
         let first = self.top / CHUNK;
         let last = (self.top + self.viewport().saturating_sub(1)).min(self.total - 1) / CHUNK;
         let total_chunks = self.total.div_ceil(CHUNK);
+        let mark_chunks = self.visible_mark_chunks();
         let needed: Vec<_> = (first..=last)
             .chain(first.checked_sub(1))
             .chain((last + 1 < total_chunks).then_some(last + 1))
+            .chain(mark_chunks)
             .filter(|chunk| !self.cache.contains_key(chunk))
             .collect();
         if needed.is_empty() || needed.iter().all(|chunk| self.pending.contains(chunk)) {
@@ -375,6 +446,9 @@ impl SourceView {
             self.outline = outline;
             self.outline_ready = true;
             self.refresh_picker();
+            if self.tree_only {
+                self.select_current_symbol();
+            }
             changed = true;
         }
         while let Ok(result) = self.result.try_recv() {
@@ -395,7 +469,9 @@ impl SourceView {
         }
         if self.cache.len() > 16 {
             let center = self.top / CHUNK;
-            self.cache.retain(|chunk, _| chunk.abs_diff(center) < 8);
+            let mark_chunks = self.visible_mark_chunks();
+            self.cache
+                .retain(|chunk, _| chunk.abs_diff(center) < 8 || mark_chunks.contains(chunk));
         }
         changed
     }
@@ -406,6 +482,55 @@ impl SourceView {
 
     /// Return true when the viewer should close.
     pub(super) fn handle(&mut self, input: Event) -> bool {
+        if self.tree_only {
+            match input {
+                Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    if key.modifiers.contains(KeyModifiers::CONTROL)
+                        && key.code == KeyCode::Char('g')
+                        || matches!(key.code, KeyCode::Esc | KeyCode::Char('t'))
+                    {
+                        self.tree_only = false;
+                        return false;
+                    }
+                    let page = self.height.saturating_sub(3).max(1) as isize;
+                    match key.code {
+                        KeyCode::Enter => self.accept_tree(),
+                        KeyCode::Up | KeyCode::Char('j') => self.move_tree(-1),
+                        KeyCode::Down | KeyCode::Char('k') => self.move_tree(1),
+                        KeyCode::PageUp => self.move_tree(-page),
+                        KeyCode::PageDown | KeyCode::Char(' ') => self.move_tree(page),
+                        KeyCode::Char('g') => self.move_tree(-(self.outline.len() as isize)),
+                        KeyCode::Char('G') => self.move_tree(self.outline.len() as isize),
+                        _ => {}
+                    }
+                }
+                Event::Mouse(mouse) => match mouse.kind {
+                    MouseEventKind::ScrollUp => self.move_tree(-3),
+                    MouseEventKind::ScrollDown => self.move_tree(3),
+                    MouseEventKind::Down(MouseButton::Left)
+                        if (1..self.height.saturating_sub(1)).contains(&(mouse.row as usize)) =>
+                    {
+                        let selected = self.tree_top + mouse.row as usize - 1;
+                        if selected < self.outline.len() {
+                            self.tree_selected = selected;
+                            let now = Instant::now();
+                            let double_click = self.last_tree_click.is_some_and(|(when, index)| {
+                                index == selected
+                                    && now.duration_since(when) < Duration::from_millis(400)
+                            });
+                            self.last_tree_click = Some((now, selected));
+                            if double_click {
+                                self.accept_tree();
+                            }
+                        }
+                    }
+                    _ => {}
+                },
+                Event::Resize(width, height) => self.resize(width as usize, height as usize),
+                _ => {}
+            }
+            return false;
+        }
         if self.mark_picker.is_some() {
             match input {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
@@ -577,6 +702,11 @@ impl SourceView {
                     self.refresh_picker();
                     return false;
                 }
+                if key.modifiers.is_empty() && key.code == KeyCode::Char('t') {
+                    self.tree_only = true;
+                    self.select_current_symbol();
+                    return false;
+                }
                 if key.modifiers.is_empty() && key.code == KeyCode::Char('r') {
                     if !self.marks.is_empty() {
                         self.mark_picker = Some(SourceMarkPicker {
@@ -642,7 +772,11 @@ impl SourceView {
         self.width = width;
         self.height = height;
         self.top = self.top.min(self.total.saturating_sub(self.viewport()));
-        self.request_visible();
+        if self.tree_only {
+            self.ensure_tree_visible();
+        } else {
+            self.request_visible();
+        }
     }
 
     pub(super) fn scroll(&mut self, delta: isize) {
@@ -686,6 +820,36 @@ impl SourceView {
             " ".repeat(self.width.saturating_sub(visible_width(&header)))
         );
         queue!(output, MoveTo(0, 0), Print(header))?;
+        if self.tree_only {
+            let rows = self.height.saturating_sub(2);
+            if self.outline.is_empty() && rows > 0 {
+                let status = if self.outline_ready {
+                    "No symbols found"
+                } else {
+                    "Parsing outline…"
+                };
+                queue!(output, MoveTo(0, 1), Print(status))?;
+            }
+            for row in 0..rows {
+                let Some(symbol) = self.outline.get(self.tree_top + row) else {
+                    break;
+                };
+                let text = format!(
+                    "\x1b[38;2;125;128;136m{:>5}\x1b[0m  {}\x1b[38;2;82;174;223m{}\x1b[0m",
+                    symbol.line,
+                    "  ".repeat(symbol.depth.min(24)),
+                    symbol.label
+                );
+                let text = clip_ansi(&text, self.width.saturating_sub(1));
+                let text = if self.tree_top + row == self.tree_selected {
+                    paint_hl_line(&text, self.width.saturating_sub(1))
+                } else {
+                    text
+                };
+                queue!(output, MoveTo(0, (row + 1) as u16), Print(text))?;
+            }
+            return self.draw_footer(output);
+        }
         for row in 0..self.viewport() {
             let index = self.top + row;
             if index >= self.total {
@@ -784,11 +948,11 @@ impl SourceView {
             let matcher = HeadingMatcher::new(&picker.query);
             for (row, &index) in picker.matches[first..].iter().take(rows).enumerate() {
                 let mark = self.marks[index];
-                let mut line = self.source_line(mark.line);
+                let mut line = self.colored_source_line(mark.line);
                 if line.trim().is_empty() {
                     line = "⟨blank line⟩".to_owned();
                 }
-                let plain = format!("{:>5}  {line}", mark.line);
+                let plain = format!("{:>5}  {}", mark.line, super::strip_ansi(&line));
                 let colored = format!("\x1b[38;2;125;128;136m{:>5}\x1b[0m  {line}", mark.line);
                 let colored = highlight_ranges(
                     &colored,
@@ -808,8 +972,17 @@ impl SourceView {
                 )?;
             }
         }
-        let footer = format!("\x1b[48;2;35;36;40m\x1b[38;2;160;160;165m {} / {}  {}  Esc/q back · b mark/back · r marks · M-t imenu\x1b[0m",
-            self.point, self.total, self.path.file_name().unwrap_or_default().to_string_lossy());
+        self.draw_footer(output)
+    }
+
+    fn draw_footer(&self, output: &mut impl Write) -> io::Result<()> {
+        let footer = if self.tree_only {
+            format!("\x1b[48;2;35;36;40m\x1b[38;2;160;160;165m {} / {} symbols  t/Esc contents · Enter jump · j/k select\x1b[0m",
+                if self.outline.is_empty() { 0 } else { self.tree_selected + 1 }, self.outline.len())
+        } else {
+            format!("\x1b[48;2;35;36;40m\x1b[38;2;160;160;165m {} / {}  {}  Esc/q back · b mark/back · r marks · t tree · M-t imenu\x1b[0m",
+            self.point, self.total, self.path.file_name().unwrap_or_default().to_string_lossy())
+        };
         let footer = clip_ansi(&footer, self.width);
         let footer = format!(
             "\x1b[48;2;35;36;40m{footer}{}\x1b[0m",
@@ -1024,6 +1197,15 @@ mod tests {
         }
         assert_eq!(view.mark_picker.as_ref().unwrap().matches, vec![0]);
         assert_eq!(view.point, 10);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while view.waiting() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+            view.poll();
+        }
+        assert!(
+            view.colored_source_line(10).contains("\x1b[38;2;"),
+            "mark results should reuse bat syntax colors"
+        );
         let mut frame = Vec::new();
         view.draw(&mut frame).unwrap();
         assert!(String::from_utf8_lossy(&frame).contains("item_10"));
@@ -1089,6 +1271,82 @@ mod tests {
         }));
         assert_eq!(view.point, 3);
         assert_eq!(view.marks.last().unwrap().line, 2);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_tree_shows_symbols_and_enter_jumps_with_a_mark() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-tree-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(
+            &path,
+            "mod inner {\n    pub fn first() {}\n    pub fn second() {}\n}\n",
+        )
+        .unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(2),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !view.outline_ready && Instant::now() < deadline {
+            view.poll();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(view.outline_ready);
+        let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
+        view.handle(key(KeyCode::Char('t')));
+        assert!(view.tree_only);
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        let frame = String::from_utf8(frame).unwrap();
+        assert!(frame.contains("fn first"));
+        assert!(frame.contains("fn second"));
+        view.handle(key(KeyCode::Down));
+        view.handle(key(KeyCode::Enter));
+        assert!(!view.tree_only);
+        assert_eq!(view.point, 3);
+        assert_eq!(view.marks.last().unwrap().line, 2);
+        view.handle(key(KeyCode::Char('t')));
+        view.handle(key(KeyCode::Esc));
+        assert!(!view.tree_only);
+        assert_eq!(view.point, 3);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn mark_picker_highlights_distant_source_lines_asynchronously() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-mark-colors-{}", std::process::id()))
+            .with_extension("rs");
+        let source = (1..=300)
+            .map(|line| format!("let item_{line} = {line};\n"))
+            .collect::<String>();
+        std::fs::write(&path, source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(150),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
+        view.handle(key(KeyCode::Char('g')));
+        view.handle(key(KeyCode::Char('G')));
+        view.handle(key(KeyCode::Char('r')));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while view.waiting() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+            view.poll();
+        }
+        assert!(
+            view.cache.contains_key(&1),
+            "distant mark chunk should load"
+        );
+        assert!(view.colored_source_line(150).contains("\x1b[38;2;"));
         std::fs::remove_file(path).unwrap();
     }
 }
