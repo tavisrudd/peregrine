@@ -1673,9 +1673,13 @@ fn main() {
         } else if args.zoom && (args.print || args.plain) {
             let symbols = source_outline::parse(&file, &bytes);
             let selection = match initial_target.as_ref() {
-                Some(tui::InitialTarget::Jump(tui::JumpTarget::Heading(query))) => symbols
-                    .iter()
-                    .position(|symbol| symbol.label.to_lowercase().contains(&query.to_lowercase())),
+                Some(tui::InitialTarget::Jump(tui::JumpTarget::Heading(query))) => {
+                    source_outline::resolve_symbol(&symbols, &format!("heading:{query}"))
+                        .unwrap_or_else(|error| {
+                            eprintln!("org-view: {error}");
+                            process::exit(2)
+                        })
+                }
                 Some(tui::InitialTarget::Jump(tui::JumpTarget::Line(line))) => {
                     symbols.iter().rposition(|symbol| symbol.line <= *line)
                 }
@@ -1722,7 +1726,7 @@ fn main() {
             let mut printer = bat::PrettyPrinter::new();
             printer
                 .input(bat::Input::from_bytes(&bytes).name(&file))
-                .line_numbers(true)
+                .line_numbers(false)
                 .header(false);
             if let Err(error) = printer.print() {
                 eprintln!("org-view: {error}");

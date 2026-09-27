@@ -24,6 +24,10 @@ fn language(path: &Path) -> Option<Language> {
     }
 }
 
+pub(crate) fn supports(path: &Path) -> bool {
+    language(path).is_some()
+}
+
 fn declaration(kind: &str) -> bool {
     matches!(
         kind,
@@ -163,6 +167,60 @@ pub(crate) fn parse(path: &Path, source: &[u8]) -> Vec<Symbol> {
     }
 }
 
+/// Resolve `symbol:module/type/function`, `heading:...`, or Org's `*name`
+/// selector against the parsed declaration hierarchy. Plain file searches
+/// remain text searches in the source viewer.
+pub(crate) fn is_structural_target(search: &str) -> bool {
+    search.starts_with("symbol:")
+        || search.starts_with("heading:")
+        || search.starts_with('*')
+        || search.starts_with('#')
+}
+
+pub(crate) fn resolve_symbol(symbols: &[Symbol], search: &str) -> Result<Option<usize>, String> {
+    let anchor = search.strip_prefix('#');
+    let target = anchor.unwrap_or(search);
+    let query = target
+        .strip_prefix("symbol:")
+        .or_else(|| target.strip_prefix("heading:"))
+        .or_else(|| target.strip_prefix('*'))
+        .or(anchor);
+    let Some(query) = query else { return Ok(None) };
+    let parts: Vec<_> = query
+        .trim_start_matches('*')
+        .split('/')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect();
+    if parts.is_empty() {
+        return Err("source symbol target is empty".to_owned());
+    }
+    let mut found = None;
+    for (index, symbol) in symbols.iter().enumerate() {
+        let actual: Vec<_> = symbol.qualified.split(" / ").collect();
+        if parts.len() > actual.len() {
+            continue;
+        }
+        let suffix = &actual[actual.len() - parts.len()..];
+        let matches = parts.iter().zip(suffix).all(|(wanted, actual)| {
+            let name = actual.split_once(' ').map_or(*actual, |(_, name)| name);
+            actual.eq_ignore_ascii_case(wanted) || name.eq_ignore_ascii_case(wanted)
+        });
+        if matches && found.replace(index).is_some() {
+            return Err(format!(
+                "source symbol {query:?} is ambiguous; include its parent path"
+            ));
+        }
+    }
+    found
+        .map(Some)
+        .ok_or_else(|| format!("source symbol {query:?} not found"))
+}
+
+pub(crate) fn resolve_target(symbols: &[Symbol], search: &str) -> Result<Option<usize>, String> {
+    resolve_symbol(symbols, search).map(|index| index.map(|index| symbols[index].line))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,5 +285,18 @@ mod tests {
             go.iter().any(|symbol| symbol.label.contains("Run")),
             "{go:?}"
         );
+    }
+
+    #[test]
+    fn structural_targets_use_hierarchy_and_reject_ambiguous_names() {
+        let source = b"mod a { fn run() {} }\nmod b { fn run() {} }\n";
+        let symbols = parse(Path::new("x.rs"), source);
+        assert_eq!(resolve_target(&symbols, "symbol:a/run"), Ok(Some(1)));
+        assert_eq!(resolve_target(&symbols, "*b/run"), Ok(Some(2)));
+        assert_eq!(resolve_target(&symbols, "#b/run"), Ok(Some(2)));
+        assert!(resolve_target(&symbols, "symbol:run")
+            .unwrap_err()
+            .contains("ambiguous"));
+        assert_eq!(resolve_target(&symbols, "run"), Ok(None));
     }
 }

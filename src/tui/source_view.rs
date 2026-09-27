@@ -1,5 +1,6 @@
 use super::{
-    clip_ansi, display_path, file_link_bytes, search_line_in_bytes, visible_width, FileLink,
+    clip_ansi, display_path, file_link_bytes, paint_hl_line, search_line_in_bytes, visible_width,
+    FileLink,
 };
 use crate::source_outline::{self, Symbol};
 use bat::{
@@ -68,10 +69,21 @@ impl SourceView {
         let bytes = file_link_bytes(link)?;
         let total = bytes.iter().filter(|b| **b == b'\n').count()
             + usize::from(!bytes.is_empty() && !bytes.ends_with(b"\n"));
+        let mut initial_outline = None;
         let point = if let Some(line) = link.line {
             line
         } else if let Some(search) = &link.search {
-            search_line_in_bytes(&bytes, search)?
+            if source_outline::is_structural_target(search) && source_outline::supports(&link.path)
+            {
+                let symbols = source_outline::parse(&link.path, &bytes);
+                let line = source_outline::resolve_target(&symbols, search)
+                    .map_err(io::Error::other)?
+                    .expect("structural target resolves to a source line");
+                initial_outline = Some(symbols);
+                line
+            } else {
+                search_line_in_bytes(&bytes, search)?
+            }
         } else {
             1
         }
@@ -83,15 +95,19 @@ impl SourceView {
         let (outline_tx, outline_rx) = mpsc::channel();
         let outline_bytes = Arc::clone(&bytes);
         let outline_path = path.clone();
-        thread::spawn(move || {
-            let _ = outline_tx.send(source_outline::parse(&outline_path, &outline_bytes));
-        });
+        if let Some(symbols) = initial_outline {
+            let _ = outline_tx.send(symbols);
+        } else {
+            thread::spawn(move || {
+                let _ = outline_tx.send(source_outline::parse(&outline_path, &outline_bytes));
+            });
+        }
         let (request_tx, request_rx) = mpsc::channel::<Request>();
         let (result_tx, result_rx) = mpsc::channel::<ResultChunk>();
         thread::spawn(move || {
             let mut printer = PrettyPrinter::new();
             printer
-                .line_numbers(true)
+                .line_numbers(false)
                 .grid(false)
                 .header(false)
                 .snip(false);
@@ -433,6 +449,11 @@ impl SourceView {
             } else {
                 String::new()
             };
+            let painted = if index + 1 == self.point {
+                paint_hl_line(&painted, self.width.saturating_sub(1))
+            } else {
+                painted
+            };
             queue!(output, MoveTo(0, (row + 1) as u16), Print(painted))?;
         }
         if let Some(picker) = &self.picker {
@@ -511,7 +532,7 @@ mod tests {
         let mut printer = PrettyPrinter::new();
         let mut output = String::new();
         printer
-            .line_numbers(true)
+            .line_numbers(false)
             .grid(false)
             .header(false)
             .snip(false)
@@ -522,8 +543,23 @@ mod tests {
         let rows: Vec<_> = output.lines().collect();
         assert_eq!(rows.len(), 128);
         assert!(output.contains("\x1b[38;2;"), "bat must emit syntax colors");
-        assert!(super::super::strip_ansi(rows[0]).contains("line_129"));
+        assert!(super::super::strip_ansi(rows[0])
+            .trim_start()
+            .starts_with("let line_129"));
         assert!(super::super::strip_ansi(rows[127]).contains("line_256"));
+
+        let fixture = include_str!("../../examples/link-test/source.rs");
+        output.clear();
+        printer
+            .input(Input::from_bytes(fixture.as_bytes()).name("source.rs"))
+            .line_ranges(LineRanges::from(vec![LineRange::new(129, 256)]))
+            .term_width(48);
+        printer.print_with_writer(Some(&mut output)).unwrap();
+        assert_eq!(
+            output.lines().count(),
+            128,
+            "bat rows must match raw source lines"
+        );
     }
 
     #[test]
@@ -558,7 +594,53 @@ mod tests {
         assert!(!view.waiting());
         let mut frame = Vec::new();
         view.draw(&mut frame).unwrap();
-        assert!(String::from_utf8_lossy(&frame).contains("item_200"));
+        let frame = String::from_utf8_lossy(&frame);
+        assert!(frame.contains("item_200"));
+        assert!(frame.contains("\x1b[48;2;42;46;56m"));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_links_resolve_nested_rust_symbols_to_declarations() {
+        let fixture =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/link-test/links.org");
+        let source = std::fs::read_to_string(fixture.with_file_name("source.rs")).unwrap();
+        for (target, declaration) in [
+            ("file:source.rs::*source_marker", "pub fn source_marker"),
+            (
+                "file:source.rs::symbol:graph/algorithms/shortest_route",
+                "pub fn shortest_route",
+            ),
+            ("file:source.rs::symbol:protocol/decode", "pub fn decode"),
+            (
+                "file:source.rs::symbol:tests/frame_round_trip_and_truncation",
+                "fn frame_round_trip_and_truncation",
+            ),
+        ] {
+            let link = super::super::file_link_target(&fixture, target).unwrap();
+            let view = SourceView::open(&link, 80, 24).unwrap();
+            let expected = source
+                .lines()
+                .position(|line| line.contains(declaration))
+                .unwrap()
+                + 1;
+            assert_eq!(view.point, expected, "{target}");
+        }
+    }
+
+    #[test]
+    fn structural_link_skips_earlier_text_mentions() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-symbol-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "// run is mentioned here\nmod api { fn run() {} }\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: Some("symbol:api/run".to_owned()),
+        };
+        assert_eq!(SourceView::open(&link, 80, 24).unwrap().point, 2);
         std::fs::remove_file(path).unwrap();
     }
 

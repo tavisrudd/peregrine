@@ -49,7 +49,11 @@ Markdown headings and fenced blocks retain their raw source line numbers;
 Markdown links to local headings, other files, and source files use the same
 in-app navigation. In source files, `M-t` opens a hierarchical, searchable imenu
 picker. Rust, Python, JavaScript, TypeScript/TSX, and Go have tree-sitter
-outlines; other source files still open with bat highlighting.
+outlines; other source files still open with bat highlighting. Source links can
+target declarations by hierarchy, for example
+`[[file:source.rs::symbol:graph/algorithms/shortest_route][route]]`. A unique
+name also works as `::*shortest_route`; ambiguous names require their parent
+path. The source view hides line numbers and highlights the selected line.
 
 ## Develop
 

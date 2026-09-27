@@ -6401,10 +6401,10 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
         Some(InitialTarget::Search(query)) => link.search = Some(query),
         Some(InitialTarget::Jump(JumpTarget::Heading(query))) => {
             let bytes = fs::read(path)?;
-            link.line = crate::source_outline::parse(path, &bytes)
-                .into_iter()
-                .find(|symbol| symbol.label.to_lowercase().contains(&query.to_lowercase()))
-                .map(|symbol| symbol.line);
+            let symbols = crate::source_outline::parse(path, &bytes);
+            link.line =
+                crate::source_outline::resolve_target(&symbols, &format!("heading:{query}"))
+                    .map_err(io::Error::other)?;
         }
         Some(InitialTarget::Jump(_)) => {
             return Err(io::Error::new(
@@ -8499,6 +8499,9 @@ mod tests {
             "file:~/src/org-view/examples/link-test/other.org::*Remote target",
             "file-rev:c18f65698:historical.org::archived-anchor",
             "file:source.rs::line:7",
+            "file:source.rs::*source_marker",
+            "file:source.rs::symbol:graph/algorithms/shortest_route",
+            "file:source.rs::symbol:protocol/decode",
         ] {
             assert!(links.iter().any(|link| link == target), "missing {target}");
         }
