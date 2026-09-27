@@ -1,6 +1,6 @@
 use super::{
-    clip_ansi, display_path, file_link_bytes, paint_hl_line, search_line_in_bytes, visible_width,
-    FileLink,
+    clip_ansi, display_path, file_link_bytes, highlight_ranges, paint_hl_line,
+    search_line_in_bytes, visible_width, FileLink, HeadingMatcher,
 };
 use crate::source_outline::{self, Symbol};
 use bat::{
@@ -9,7 +9,7 @@ use bat::{
 };
 use crossterm::{
     cursor::MoveTo,
-    event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind},
+    event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
     queue,
     style::Print,
 };
@@ -29,6 +29,19 @@ struct SymbolPicker {
     selected: usize,
     original_point: usize,
     original_top: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct SourceMark {
+    line: usize,
+    screen_offset: usize,
+}
+
+struct SourceMarkPicker {
+    query: String,
+    matches: Vec<usize>,
+    selected: usize,
+    origin: SourceMark,
 }
 
 struct Request {
@@ -52,6 +65,10 @@ pub(super) struct SourceView {
     point: usize,
     width: usize,
     pub(super) height: usize,
+    source: Arc<Vec<u8>>,
+    line_starts: Vec<usize>,
+    marks: Vec<SourceMark>,
+    mark_picker: Option<SourceMarkPicker>,
     cache: HashMap<usize, Vec<String>>,
     pending: HashSet<usize>,
     request: mpsc::Sender<Request>,
@@ -65,10 +82,30 @@ pub(super) struct SourceView {
 }
 
 impl SourceView {
+    pub(super) fn mark_key(&self) -> (PathBuf, Option<String>) {
+        (self.path.clone(), self.revision.clone())
+    }
+
+    pub(super) fn take_marks(&mut self) -> Vec<SourceMark> {
+        std::mem::take(&mut self.marks)
+    }
+
+    pub(super) fn restore_marks(&mut self, marks: Vec<SourceMark>) {
+        self.marks = marks;
+    }
+
     pub(super) fn open(link: &FileLink, width: usize, height: usize) -> io::Result<Self> {
         let bytes = file_link_bytes(link)?;
-        let total = bytes.iter().filter(|b| **b == b'\n').count()
-            + usize::from(!bytes.is_empty() && !bytes.ends_with(b"\n"));
+        let mut line_starts = Vec::new();
+        if !bytes.is_empty() {
+            line_starts.push(0);
+            for (index, byte) in bytes.iter().enumerate() {
+                if *byte == b'\n' && index + 1 < bytes.len() {
+                    line_starts.push(index + 1);
+                }
+            }
+        }
+        let total = line_starts.len();
         let mut initial_outline = None;
         let point = if let Some(line) = link.line {
             line
@@ -104,6 +141,7 @@ impl SourceView {
         }
         let (request_tx, request_rx) = mpsc::channel::<Request>();
         let (result_tx, result_rx) = mpsc::channel::<ResultChunk>();
+        let render_bytes = Arc::clone(&bytes);
         thread::spawn(move || {
             let mut printer = PrettyPrinter::new();
             printer
@@ -120,7 +158,7 @@ impl SourceView {
                     let to = (chunk + 1) * CHUNK;
                     let mut rendered = String::new();
                     printer
-                        .input(Input::from_bytes(&bytes).name(&path))
+                        .input(Input::from_bytes(&render_bytes).name(&path))
                         .line_ranges(LineRanges::from(vec![LineRange::new(from, to)]))
                         .term_width(request.width.max(1));
                     let rows = printer
@@ -149,6 +187,10 @@ impl SourceView {
             point,
             width,
             height,
+            source: Arc::clone(&bytes),
+            line_starts,
+            marks: Vec::new(),
+            mark_picker: None,
             cache: HashMap::new(),
             pending: HashSet::new(),
             request: request_tx,
@@ -169,10 +211,102 @@ impl SourceView {
     }
 
     fn picker_rows(&self) -> usize {
-        if self.picker.is_some() {
+        if self.picker.is_some() || self.mark_picker.is_some() {
             self.height.saturating_sub(3) / 2
         } else {
             0
+        }
+    }
+
+    fn current_mark(&self) -> SourceMark {
+        SourceMark {
+            line: self.point,
+            screen_offset: self.point.saturating_sub(1).saturating_sub(self.top),
+        }
+    }
+
+    fn push_mark(&mut self, mark: SourceMark) {
+        if self.marks.last() != Some(&mark) {
+            self.marks.push(mark);
+            if self.marks.len() > 64 {
+                self.marks.remove(0);
+            }
+        }
+    }
+
+    fn restore_mark(&mut self, mark: SourceMark) {
+        self.point = mark.line.clamp(1, self.total.max(1));
+        self.top = self
+            .point
+            .saturating_sub(1)
+            .saturating_sub(mark.screen_offset)
+            .min(self.total.saturating_sub(self.viewport()));
+        self.request_visible();
+    }
+
+    fn jump_to(&mut self, line: usize) {
+        if line.clamp(1, self.total.max(1)) != self.point {
+            self.push_mark(self.current_mark());
+        }
+        self.go_to(line);
+    }
+
+    fn source_line(&self, line: usize) -> String {
+        let Some(&start) = self.line_starts.get(line.saturating_sub(1)) else {
+            return String::new();
+        };
+        let end = self
+            .line_starts
+            .get(line)
+            .copied()
+            .unwrap_or(self.source.len());
+        String::from_utf8_lossy(&self.source[start..end])
+            .trim_end_matches(['\r', '\n'])
+            .chars()
+            .map(|ch| {
+                if ch == '\t' {
+                    ' '
+                } else if ch.is_control() {
+                    '�'
+                } else {
+                    ch
+                }
+            })
+            .collect()
+    }
+
+    fn refresh_mark_picker(&mut self) {
+        let Some(picker) = &self.mark_picker else {
+            return;
+        };
+        let terms: Vec<_> = picker
+            .query
+            .to_lowercase()
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        let matches = (0..self.marks.len())
+            .rev()
+            .filter(|index| {
+                let mark = self.marks[*index];
+                let text = format!("{} {}", mark.line, self.source_line(mark.line)).to_lowercase();
+                terms.iter().all(|term| text.contains(term))
+            })
+            .collect();
+        let picker = self.mark_picker.as_mut().unwrap();
+        picker.matches = matches;
+        picker.selected = picker.selected.min(picker.matches.len().saturating_sub(1));
+        self.preview_mark_picker();
+    }
+
+    fn preview_mark_picker(&mut self) {
+        let mark = self
+            .mark_picker
+            .as_ref()
+            .and_then(|picker| picker.matches.get(picker.selected))
+            .map(|index| self.marks[*index]);
+        if let Some(mark) = mark {
+            self.restore_mark(mark);
         }
     }
 
@@ -272,6 +406,91 @@ impl SourceView {
 
     /// Return true when the viewer should close.
     pub(super) fn handle(&mut self, input: Event) -> bool {
+        if self.mark_picker.is_some() {
+            match input {
+                Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    if key.code == KeyCode::Esc
+                        || key.modifiers.contains(KeyModifiers::CONTROL)
+                            && key.code == KeyCode::Char('g')
+                    {
+                        let origin = self.mark_picker.take().unwrap().origin;
+                        self.restore_mark(origin);
+                        return false;
+                    }
+                    if key.code == KeyCode::Enter {
+                        let picker = self.mark_picker.take().unwrap();
+                        if let Some(&index) = picker.matches.get(picker.selected) {
+                            let mark = self.marks.remove(index);
+                            self.marks.push(mark);
+                            self.restore_mark(mark);
+                        } else {
+                            self.restore_mark(picker.origin);
+                        }
+                        return false;
+                    }
+                    let picker = self.mark_picker.as_mut().unwrap();
+                    match key.code {
+                        KeyCode::Up | KeyCode::Char('p')
+                            if key.code == KeyCode::Up
+                                || key.modifiers.contains(KeyModifiers::CONTROL) =>
+                        {
+                            picker.selected = picker.selected.saturating_sub(1);
+                        }
+                        KeyCode::Down | KeyCode::Char('n')
+                            if key.code == KeyCode::Down
+                                || key.modifiers.contains(KeyModifiers::CONTROL) =>
+                        {
+                            picker.selected =
+                                (picker.selected + 1).min(picker.matches.len().saturating_sub(1));
+                        }
+                        KeyCode::Backspace => {
+                            picker.query.pop();
+                            picker.selected = 0;
+                            self.refresh_mark_picker();
+                            return false;
+                        }
+                        KeyCode::Char(ch)
+                            if key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT =>
+                        {
+                            picker.query.push(ch);
+                            picker.selected = 0;
+                            self.refresh_mark_picker();
+                            return false;
+                        }
+                        _ => return false,
+                    }
+                    self.preview_mark_picker();
+                }
+                Event::Mouse(mouse) => {
+                    let rows = self.picker_rows().saturating_sub(1);
+                    let start = 1 + self.viewport() + 1;
+                    let picker = self.mark_picker.as_mut().unwrap();
+                    match mouse.kind {
+                        MouseEventKind::ScrollUp => {
+                            picker.selected = picker.selected.saturating_sub(1)
+                        }
+                        MouseEventKind::ScrollDown => {
+                            picker.selected =
+                                (picker.selected + 1).min(picker.matches.len().saturating_sub(1))
+                        }
+                        MouseEventKind::Down(MouseButton::Left) => {
+                            let first = picker
+                                .selected
+                                .saturating_sub(rows / 2)
+                                .min(picker.matches.len().saturating_sub(rows));
+                            if (start..start + rows).contains(&(mouse.row as usize)) {
+                                picker.selected = first + mouse.row as usize - start;
+                            }
+                        }
+                        _ => return false,
+                    }
+                    self.preview_mark_picker();
+                }
+                Event::Resize(width, height) => self.resize(width as usize, height as usize),
+                _ => {}
+            }
+            return false;
+        }
         if self.picker.is_some() {
             if let Event::Key(key) = input {
                 if key.kind == KeyEventKind::Release {
@@ -288,7 +507,19 @@ impl SourceView {
                     return false;
                 }
                 if key.code == KeyCode::Enter {
-                    self.picker = None;
+                    let picker = self.picker.take().unwrap();
+                    if picker.matches.is_empty() {
+                        self.point = picker.original_point;
+                        self.top = picker.original_top;
+                    } else if self.point != picker.original_point {
+                        self.push_mark(SourceMark {
+                            line: picker.original_point,
+                            screen_offset: picker
+                                .original_point
+                                .saturating_sub(1)
+                                .saturating_sub(picker.original_top),
+                        });
+                    }
                     self.go_to(self.point);
                     return false;
                 }
@@ -346,6 +577,24 @@ impl SourceView {
                     self.refresh_picker();
                     return false;
                 }
+                if key.modifiers.is_empty() && key.code == KeyCode::Char('r') {
+                    if !self.marks.is_empty() {
+                        self.mark_picker = Some(SourceMarkPicker {
+                            query: String::new(),
+                            matches: Vec::new(),
+                            selected: 0,
+                            origin: self.current_mark(),
+                        });
+                        self.refresh_mark_picker();
+                    }
+                    return false;
+                }
+                if key.modifiers.is_empty() && key.code == KeyCode::Char('b') {
+                    if let Some(mark) = self.marks.pop() {
+                        self.restore_mark(mark);
+                        return false;
+                    }
+                }
                 if matches!(
                     key.code,
                     KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('b')
@@ -360,14 +609,23 @@ impl SourceView {
                     KeyCode::Down | KeyCode::Char('k') => self.scroll(1),
                     KeyCode::PageUp => self.scroll(-page),
                     KeyCode::PageDown | KeyCode::Char(' ') => self.scroll(page),
-                    KeyCode::Char('g') => self.go_to(1),
-                    KeyCode::Char('G') => self.go_to(self.total),
+                    KeyCode::Char('g') => self.jump_to(1),
+                    KeyCode::Char('G') => self.jump_to(self.total),
                     _ => {}
                 }
             }
             Event::Mouse(mouse) => match mouse.kind {
                 MouseEventKind::ScrollUp => self.scroll(-3),
                 MouseEventKind::ScrollDown => self.scroll(3),
+                MouseEventKind::Down(MouseButton::Left)
+                    if (1..=self.viewport()).contains(&(mouse.row as usize)) =>
+                {
+                    let line = self.top + mouse.row as usize;
+                    if line <= self.total && line != self.point {
+                        self.push_mark(self.current_mark());
+                        self.point = line;
+                    }
+                }
                 _ => {}
             },
             Event::Resize(width, height) => self.resize(width as usize, height as usize),
@@ -504,7 +762,53 @@ impl SourceView {
                 )?;
             }
         }
-        let footer = format!("\x1b[48;2;35;36;40m\x1b[38;2;160;160;165m {} / {}  {}  Esc/q/b back · arrows/PageUp/PageDown scroll · M-t imenu\x1b[0m",
+        if let Some(picker) = &self.mark_picker {
+            let first_row = 1 + self.viewport();
+            let count = picker.matches.len();
+            let prompt = format!(
+                "\x1b[38;2;82;174;223m{}/{}  Marks: \x1b[0m{}",
+                if count == 0 { 0 } else { picker.selected + 1 },
+                count,
+                picker.query
+            );
+            queue!(
+                output,
+                MoveTo(0, first_row as u16),
+                Print(clip_ansi(&prompt, self.width))
+            )?;
+            let rows = self.picker_rows().saturating_sub(1);
+            let first = picker
+                .selected
+                .saturating_sub(rows / 2)
+                .min(count.saturating_sub(rows));
+            let matcher = HeadingMatcher::new(&picker.query);
+            for (row, &index) in picker.matches[first..].iter().take(rows).enumerate() {
+                let mark = self.marks[index];
+                let mut line = self.source_line(mark.line);
+                if line.trim().is_empty() {
+                    line = "⟨blank line⟩".to_owned();
+                }
+                let plain = format!("{:>5}  {line}", mark.line);
+                let colored = format!("\x1b[38;2;125;128;136m{:>5}\x1b[0m  {line}", mark.line);
+                let colored = highlight_ranges(
+                    &colored,
+                    matcher.ranges(&plain).unwrap_or_default(),
+                    first + row == picker.selected,
+                );
+                let colored = clip_ansi(&colored, self.width.saturating_sub(1));
+                let colored = if first + row == picker.selected {
+                    paint_hl_line(&colored, self.width.saturating_sub(1))
+                } else {
+                    colored
+                };
+                queue!(
+                    output,
+                    MoveTo(0, (first_row + row + 1) as u16),
+                    Print(colored)
+                )?;
+            }
+        }
+        let footer = format!("\x1b[48;2;35;36;40m\x1b[38;2;160;160;165m {} / {}  {}  Esc/q back · b mark/back · r marks · M-t imenu\x1b[0m",
             self.point, self.total, self.path.file_name().unwrap_or_default().to_string_lossy());
         let footer = clip_ansi(&footer, self.width);
         let footer = format!(
@@ -687,6 +991,104 @@ mod tests {
             KeyModifiers::NONE,
         )));
         assert_eq!(view.point, 4);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_marks_support_back_and_searchable_ring_preview() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-marks-{}", std::process::id()))
+            .with_extension("rs");
+        let source = (1..=40)
+            .map(|line| format!("let item_{line} = {line};\n"))
+            .collect::<String>();
+        std::fs::write(&path, source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(10),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
+        view.handle(key(KeyCode::Char('g')));
+        view.handle(key(KeyCode::Char('G')));
+        assert_eq!(
+            view.marks.iter().map(|mark| mark.line).collect::<Vec<_>>(),
+            vec![10, 1]
+        );
+        view.handle(key(KeyCode::Char('r')));
+        assert_eq!(view.point, 1);
+        for ch in "item_10".chars() {
+            view.handle(key(KeyCode::Char(ch)));
+        }
+        assert_eq!(view.mark_picker.as_ref().unwrap().matches, vec![0]);
+        assert_eq!(view.point, 10);
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        assert!(String::from_utf8_lossy(&frame).contains("item_10"));
+        view.handle(key(KeyCode::Esc));
+        assert_eq!(view.point, 40);
+        view.handle(key(KeyCode::Char('r')));
+        for ch in "item_10".chars() {
+            view.handle(key(KeyCode::Char(ch)));
+        }
+        view.handle(key(KeyCode::Enter));
+        assert_eq!(view.point, 10);
+        assert_eq!(
+            view.marks.iter().map(|mark| mark.line).collect::<Vec<_>>(),
+            vec![1, 10]
+        );
+        let marks = view.take_marks();
+        let mut reopened = SourceView::open(&link, 80, 12).unwrap();
+        reopened.restore_marks(marks);
+        reopened.handle(key(KeyCode::Char('r')));
+        assert_eq!(reopened.mark_picker.as_ref().unwrap().matches.len(), 2);
+        reopened.handle(key(KeyCode::Esc));
+        view = reopened;
+        view.handle(key(KeyCode::Char('b')));
+        assert_eq!(view.point, 10);
+        view.handle(key(KeyCode::Char('b')));
+        assert_eq!(view.point, 1);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn imenu_accept_and_mouse_selection_push_source_marks() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-mark-input-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "// start\nfn target() {}\nfn later() {}\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while view.outline.is_empty() && std::time::Instant::now() < deadline {
+            view.poll();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        view.handle(Event::Key(crossterm::event::KeyEvent::new(
+            KeyCode::Char('t'),
+            KeyModifiers::ALT,
+        )));
+        view.handle(Event::Key(crossterm::event::KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(view.point, 2);
+        assert_eq!(view.marks.last().unwrap().line, 1);
+        view.handle(Event::Mouse(crossterm::event::MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 1,
+            row: 3,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert_eq!(view.point, 3);
+        assert_eq!(view.marks.last().unwrap().line, 2);
         std::fs::remove_file(path).unwrap();
     }
 }

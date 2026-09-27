@@ -32,7 +32,7 @@ use std::{
 use unicode_width::UnicodeWidthChar;
 
 mod source_view;
-use source_view::SourceView;
+use source_view::{SourceMark, SourceView};
 
 const HELP: &[&str] = &[
     "arrows              scroll one line",
@@ -5597,6 +5597,7 @@ pub(super) fn run(
     let mut switched_source: Option<String> = None;
     let mut mark_picker: Option<MarkPicker> = None;
     let mut source_view: Option<SourceView> = None;
+    let mut source_marks: HashMap<(PathBuf, Option<String>), Vec<SourceMark>> = HashMap::new();
     let mut pending_url: Option<String> = None;
     loop {
         let mut early_event = None;
@@ -5699,6 +5700,7 @@ pub(super) fn run(
         if let Some(view) = &mut source_view {
             let close = view.handle(input);
             if close {
+                source_marks.insert(view.mark_key(), view.take_marks());
                 source_view = None;
             }
             redraw = true;
@@ -6283,7 +6285,14 @@ pub(super) fn run(
                                         }
                                     } else {
                                         match SourceView::open(&file, app.width, app.height) {
-                                            Ok(view) => source_view = Some(view),
+                                            Ok(mut view) => {
+                                                if let Some(marks) =
+                                                    source_marks.remove(&view.mark_key())
+                                                {
+                                                    view.restore_marks(marks);
+                                                }
+                                                source_view = Some(view);
+                                            }
                                             Err(error) => {
                                                 app.link_status =
                                                     Some(format!("Link failed: {error}"))
