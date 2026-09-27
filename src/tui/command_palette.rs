@@ -30,8 +30,20 @@ const ENTRIES: &[Entry] = &[
     Entry {
         name: "consult-buffers",
         binding: "x b",
-        detail: "Switch among marked files and special buffers",
+        detail: "Switch among marked files",
         command: ViewCommand::OpenMarkedBuffer,
+    },
+    Entry {
+        name: "messages",
+        binding: "M-x",
+        detail: "Show recent messages and errors",
+        command: ViewCommand::ShowMessages,
+    },
+    Entry {
+        name: "file-info",
+        binding: "x i",
+        detail: "File path, permissions, modified time, Org ID, and Git history",
+        command: ViewCommand::FileInfo,
     },
     Entry {
         name: "consult-outline",

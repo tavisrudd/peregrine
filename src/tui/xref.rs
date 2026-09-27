@@ -5,6 +5,7 @@ use super::{
     clip_ansi, completion_rows, first_visible_match, paint_search_prompt, paint_search_row,
     previous_char_boundary, search_prompt, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
+use crate::display_home_path;
 use crate::document::project_root;
 use crossterm::{
     cursor::MoveTo,
@@ -460,7 +461,7 @@ impl XrefPicker {
                     .unwrap_or(&candidate.path);
                 format!(
                     "\x1b[38;2;140;140;140m{}:{}\x1b[0m  {}",
-                    file.display(),
+                    display_home_path(file),
                     candidate.line,
                     candidate.snippet
                 )

@@ -1,6 +1,7 @@
 //! Read-only terminal preview and interactive explorer for Org documents.
 
 mod document;
+mod input_safety;
 mod latex;
 mod source_outline;
 mod tui;
@@ -1632,12 +1633,24 @@ fn display_path(path: &Path) -> String {
             return relative.display().to_string();
         }
     }
-    if let Some(home) = env::var_os("HOME") {
-        if let Ok(relative) = absolute.strip_prefix(Path::new(&home)) {
-            return format!("~/{}", relative.display());
+    display_home_path(&absolute)
+}
+
+/// Abbreviate only absolute paths. This is for display; keep the original
+/// `Path` for loading, links, and history.
+fn display_home_path(path: &Path) -> String {
+    if path.is_absolute() {
+        if let Some(home) = env::var_os("HOME") {
+            if let Ok(relative) = path.strip_prefix(Path::new(&home)) {
+                return if relative.as_os_str().is_empty() {
+                    "~".to_owned()
+                } else {
+                    format!("~/{}", relative.display())
+                };
+            }
         }
     }
-    absolute.display().to_string()
+    path.display().to_string()
 }
 
 fn render_document(source: &str, path: &Path, width: usize, color: bool) -> String {
@@ -1735,7 +1748,7 @@ fn resolve_input_path(path: &Path, target: Option<&tui::InitialTarget>) -> io::R
     if !output.status.success() && output.status.code() != Some(1) {
         return Err(io::Error::other(format!(
             "rg failed while searching {}: {}",
-            path.display(),
+            display_home_path(path),
             String::from_utf8_lossy(&output.stderr).trim()
         )));
     }
@@ -1755,7 +1768,7 @@ fn resolve_input_path(path: &Path, target: Option<&tui::InitialTarget>) -> io::R
                 io::ErrorKind::InvalidInput,
                 format!(
                     "Org ID {id:?} occurs in more than one file below {}",
-                    path.display()
+                    display_home_path(path)
                 ),
             ));
         }
@@ -1763,7 +1776,7 @@ fn resolve_input_path(path: &Path, target: Option<&tui::InitialTarget>) -> io::R
     found.ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::NotFound,
-            format!("Org ID {id:?} not found below {}", path.display()),
+            format!("Org ID {id:?} not found below {}", display_home_path(path)),
         )
     })
 }
@@ -1829,10 +1842,11 @@ fn main() {
         process::exit(2);
     });
     if ViewKind::of(&file) == ViewKind::Source {
-        let bytes = fs::read(&file).unwrap_or_else(|error| {
-            eprintln!("{}: {error}", file.display());
+        let mut bytes = fs::read(&file).unwrap_or_else(|error| {
+            eprintln!("{}: {error}", display_home_path(&file));
             process::exit(1);
         });
+        input_safety::sanitize_bytes(&mut bytes);
         if args.tree {
             let symbols = source_outline::parse(&file, &bytes);
             let mut output = io::stdout().lock();
@@ -1917,7 +1931,7 @@ fn main() {
         return;
     }
     let raw_source = fs::read_to_string(&file).unwrap_or_else(|error| {
-        eprintln!("{}: {error}", file.display());
+        eprintln!("{}: {error}", display_home_path(&file));
         process::exit(1);
     });
     let source = document::OutlineDocument::from_source(ViewKind::of(&file), &raw_source, &file);
@@ -1972,7 +1986,8 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        display_path, is_view_alias, render, render_document, render_view, resolve_input_path,
+        display_home_path, display_path, is_view_alias, render, render_document, render_view,
+        resolve_input_path,
         tui::{InitialTarget, JumpTarget},
         visible_width, Cli, ViewKind,
     };
@@ -2187,7 +2202,17 @@ mod tests {
         if let Some(home) = std::env::var_os("HOME") {
             let outside = Path::new(&home).join("not-a-project/case.org");
             assert_eq!(display_path(&outside), "~/not-a-project/case.org");
+            assert_eq!(display_home_path(&outside), "~/not-a-project/case.org");
+            assert_eq!(display_home_path(Path::new(&home)), "~");
         }
+        assert_eq!(
+            display_home_path(Path::new("relative/card.org")),
+            "relative/card.org"
+        );
+        assert_eq!(
+            display_home_path(Path::new("/tmp/card.org")),
+            "/tmp/card.org"
+        );
     }
 
     #[test]

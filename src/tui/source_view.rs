@@ -27,7 +27,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     io::{self, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{mpsc, Arc},
     thread,
     time::{Duration, Instant},
@@ -404,12 +404,13 @@ impl SourceView {
     }
 
     pub(super) fn open(link: &FileLink, width: usize, height: usize) -> io::Result<Self> {
-        let (bytes, delta_rows) = if git_show_location(&link.path).is_some() {
+        let (mut bytes, delta_rows) = if git_show_location(&link.path).is_some() {
             let (plain, colored) = git_show_content(&link.path, width)?;
             (plain, Some(Arc::new(colored)))
         } else {
             (file_link_bytes(link)?, None)
         };
+        crate::input_safety::sanitize_bytes(&mut bytes);
         let mut line_starts = Vec::new();
         let mut link_lines = HashSet::new();
         if !bytes.is_empty() {
@@ -453,6 +454,7 @@ impl SourceView {
         } else {
             display_path(&path)
         };
+        let path_label = crate::input_safety::sanitize_owned(path_label);
         let modified_label = fs::metadata(&path)
             .and_then(|metadata| metadata.modified())
             .ok()
@@ -580,8 +582,13 @@ impl SourceView {
     }
 
     fn viewport(&self) -> usize {
-        self.height
-            .saturating_sub(3 + self.picker_rows() + self.external_picker_rows.unwrap_or(0))
+        let panel_active =
+            self.picker_rows() > 0 || self.external_picker_rows.is_some() || self.search.is_some();
+        self.height.saturating_sub(
+            3 + self.picker_rows()
+                + self.external_picker_rows.unwrap_or(0)
+                + usize::from(panel_active),
+        )
     }
 
     pub(super) fn set_external_picker_rows(&mut self, rows: Option<usize>) {
@@ -748,7 +755,12 @@ impl SourceView {
 
     fn tree_rows(&self) -> usize {
         self.height
-            .saturating_sub(3 + self.external_picker_rows.unwrap_or(0))
+            .saturating_sub(
+                3 + self.external_picker_rows.unwrap_or(0)
+                    + usize::from(
+                        self.tree_search.is_some() || self.external_picker_rows.is_some(),
+                    ),
+            )
             .max(1)
     }
 
@@ -2294,7 +2306,25 @@ impl SourceView {
 }
 
 impl super::ModelineData for SourceView {
-    fn modeline_position(&self) -> String {
+    fn modeline_path(&self) -> &str {
+        &self.path_label
+    }
+}
+
+impl super::PositionData for SourceView {
+    fn position_path(&self) -> &Path {
+        &self.path
+    }
+
+    fn position_key(&self) -> (bool, usize) {
+        if self.tree_only {
+            (true, self.tree_selected)
+        } else {
+            (false, self.point)
+        }
+    }
+
+    fn position_label(&self) -> String {
         if self.tree_only {
             format!(
                 "{}/{}",
@@ -2305,22 +2335,22 @@ impl super::ModelineData for SourceView {
                 },
                 self.outline.len()
             )
-        } else if self.zoom.is_some() {
-            format!(
-                "{}/{}  Zoom {} lines",
-                self.point, self.total, self.visible.len
-            )
         } else {
             format!("{}/{}", self.point, self.total)
         }
     }
 
-    fn modeline_path(&self) -> &str {
-        &self.path_label
+    fn modified_label(&self) -> Option<&str> {
+        self.modified_label.as_deref()
     }
+}
 
-    fn modeline_modified(&self) -> Option<&str> {
-        self.modified_label.as_deref().filter(|_| !self.tree_only)
+impl SourceView {
+    pub(super) fn position_notice_allowed(&self) -> bool {
+        self.search.is_none()
+            && self.tree_search.is_none()
+            && self.picker.is_none()
+            && self.mark_picker.is_none()
     }
 }
 

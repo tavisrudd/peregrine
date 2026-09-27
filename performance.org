@@ -1,0 +1,118 @@
+#+TITLE: Org View performance rules
+
+* Mandate
+:PROPERTIES:
+:ID: org:90ac4b60-1eec-48d0-9d31-92820d9bb1c9
+:END:
+
+Treat =ov= as a read-only game engine. Input, state changes, layout, rendering,
+and terminal presentation are separate phases with explicit ownership and
+invalidation. Work from counted events and measured cost, then use data-driven
+structures: dense records, contiguous arenas, compact indices or offsets, and
+sequential access. Pointer chasing and allocation in the redraw path are
+defects to remove. Preserve low startup latency and responsive input on both a
+phone over SSH and a large local terminal.
+
+This document is the standing performance requirement for this project. The
+Ergodis contributor =PERFORMANCE.md= is the model for its measurement discipline;
+this file states the TUI-specific rules and current migration state.
+
+* Frame and input invariants
+:PROPERTIES:
+:ID: org:ccfd8055-9201-48e2-9394-c2fdc38dc0af
+:END:
+
+1. The interactive frame budget is 8 ms. Input handling gets priority
+   over stale rendering. Resize and fast scrolling update the first event
+   immediately, then coalesce bursts and return to immediate mode after a
+   cooldown.
+2. A frame reads a stable snapshot. A newer viewport, theme, fold state, or
+   selection invalidates work for the old snapshot. Workers carry deadlines;
+   no filesystem, Git, syntax parsing, highlighting, link resolution, or
+   project scan may block the UI thread.
+3. Redraw only dirty regions. Keep the header, modeline, and final echo row
+   intact. The echo row is always the last terminal row; completion candidates
+   stop above it. Repaint fixed rows without clearing them.
+4. Offscreen tables, source blocks, and syntax have near-zero per-frame cost.
+   Prefetch a bounded margin in the scroll direction, cancel stale work, and
+   never let a background result move the current point.
+5. The common redraw path does no allocation, formatting, parsing, or
+   subprocess work after its caches are warm. If a new hot path needs a growable
+   buffer, presize it outside the loop and measure the allocation count.
+6. Replace untrusted terminal controls once when loading or adapting file and
+   metadata input. Preserve byte offsets needed for jumps and links. Never scan
+   whole document text for escape sequences in the frame loop.
+
+* Data layout and cache ownership
+:PROPERTIES:
+:ID: org:8af93afd-5c10-424e-a997-85348445eac7
+:END:
+
+- Store redraw records in dense arrays and pre-allocated arenas wherever
+  practical. Reserve workspace before interaction bursts, reuse it across
+  frames and cache rebuilds, and do not replace an arena just because a skin
+  or terminal size changed. Use offset ranges into a packed byte arena for text
+  and terminal rows. Use narrow integer widths when the range
+  is known. Keep hot fields together and align them deliberately; assert
+  stride and alignment for fixed hot records.
+- Cache rendered rows by all inputs that change their bytes: buffer revision,
+  viewport width and height, zoom and fold state, theme or skin, selected row,
+  and relevant search spans. A change to one input invalidates only its
+  dependent cache.
+- Separate complete fetched records from their presentation. A resize or face
+  change relayouts cached records without metadata or Git I/O. Keep one packed
+  render cache per live configuration, rather than a forest of row strings.
+- Each cache has one owner, a generation, and an explicit invalidation point.
+  Workers return immutable results; the UI installs only results whose
+  generation still matches. A cached frame is read by offsets, not by walking
+  nested objects on every redraw.
+- No raw pointer is used merely for speed. An unavoidable unsafe optimization
+  needs a local safety argument and a measured benefit.
+
+* Measurement and acceptance
+:PROPERTIES:
+:ID: org:ef3118c9-f5b4-4981-9098-607be8ffbc2c
+:END:
+
+1. Write a Fermi estimate first: count the events removed per frame and the
+   predicted cost per event. If measurement disagrees, correct the model.
+2. Profile startup, first frame, point movement, folded and unfolded scroll,
+   page bursts, mouse wheel bursts, search selection, folding near the end of a
+   large file, theme changes, and SIGWINCH. Measure at narrow and wide sizes.
+   Use documents with many long source blocks and wrapping tables.
+3. Retain an exact control binary and interleave control/candidate runs. Check
+   rendered output or interaction traces for parity. Record instructions,
+   cycles, branches, cache misses, allocations, wall latency distribution,
+   frame misses, and peak RSS as applicable. A profile share alone is not a
+   cost estimate.
+4. Report revisions, toolchain, terminal dimensions, corpus hash, commands,
+   and the accepted or rejected variants in a git-visible dated note. Keep
+   bulk traces outside the repository, with a replay recipe. A wash or loss is
+   recorded, not called an improvement.
+5. Never declare a performance floor or hard limit. That judgment belongs to
+   the user.
+
+* Current implementation and debt
+:PROPERTIES:
+:ID: org:0a031d1f-d762-4f8d-bdb7-b202a2e06ba4
+:END:
+
+- =x i= collects complete metadata and recent Git records in a deadline-bound
+  worker. Its render cache is a flat byte arena with row offsets, keyed by
+  screen size and skin. Echo-only updates reuse that cache; SIGWINCH and a skin
+  change rebuild layout from the records without I/O.
+- A release-build microbenchmark of 100,000 warm =x i= presenter calls on
+  2026-09-27 measured 161.5 ns per call. =perf stat= counted 52.6 million
+  cycles, 270.8 million instructions, and 19,242 cache misses for the entire
+  test process. This is an echo-only cache-hit benchmark, not a full redraw or
+  input-latency claim. Reproduce with the ignored
+  =profile_warm_info_presenter= test under =perf stat=.
+- The general document presenter still uses =Vec<Vec<u8>>= row storage and
+  constructs a frame before diffing it. Move it toward a packed row arena and
+  explicit dirty ranges, with retained output parity and a measured gain.
+- Some full-document reflows and syntax paths still allocate or format on
+  visible updates. Treat those as migration work; do not claim that the global
+  allocation-free invariant is already met.
+- Prior measurements and corpora are in =docs/viewport-performance-2026-09-26.md=
+  and =docs/performance-review-2026-09-26.md=. Extend those with new retained
+  controls rather than replacing old observations.

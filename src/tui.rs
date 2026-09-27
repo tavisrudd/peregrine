@@ -1,9 +1,9 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use super::{
-    display_path, document_title, heading_style, render_view, render_view_with_source_highlighting,
-    resolve_input_path, todo_style, visible_source, visible_width, CodeHighlightCache, HeadingRow,
-    RenderOutput,
+    display_home_path, display_path, document_title, heading_style, render_view,
+    render_view_with_source_highlighting, resolve_input_path, todo_style, visible_source,
+    visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
 };
 use crate::document::{git_show_location, markdown_anchor_line, OutlineDocument, ViewKind};
 use bat::{
@@ -38,6 +38,7 @@ use unicode_width::UnicodeWidthChar;
 
 mod async_open;
 mod command_palette;
+mod file_info;
 mod file_picker;
 mod keymap;
 mod search_ui;
@@ -45,6 +46,7 @@ mod source_view;
 mod xref;
 use async_open::OpenJob;
 use command_palette::CommandPalette;
+use file_info::{FileInfo, InfoRenderCache};
 use file_picker::FilePicker;
 use keymap::{Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution};
 use search_ui::{
@@ -994,7 +996,7 @@ impl App {
             path_label: if path == Path::new(file_picker::MESSAGES_PATH) {
                 "*Messages*".to_owned()
             } else {
-                display_path(path)
+                crate::input_safety::sanitize_owned(display_path(path))
             },
             modified_label: std::fs::metadata(path)
                 .and_then(|metadata| metadata.modified())
@@ -2253,9 +2255,14 @@ impl App {
     }
 
     fn viewport_height(&self) -> usize {
+        let panel_active =
+            self.search.is_some() || self.tree_search.is_some() || self.picker_rows.is_some();
         self.height
             .saturating_sub(
-                2 + self.header_rows() + self.search_rows() + self.picker_rows.unwrap_or(0),
+                2 + self.header_rows()
+                    + self.search_rows()
+                    + self.picker_rows.unwrap_or(0)
+                    + usize::from(panel_active),
             )
             .max(1)
     }
@@ -3288,22 +3295,11 @@ impl App {
             .map_or("", |search| search.query.as_str())
     }
 
-    fn modeline_indicator(&self) -> String {
+    fn position_indicator(&self) -> String {
         if self.tree_only {
             let tree = self.tree_cache.as_ref().unwrap();
-            if let Some(search) = &self.tree_search {
-                return format!(
-                    "Tree search {}/{}",
-                    if search.matches.is_empty() {
-                        0
-                    } else {
-                        search.selected + 1
-                    },
-                    search.matches.len()
-                );
-            }
             return format!(
-                "Tree {}/{}",
+                "{}/{}",
                 if tree.range_start == tree.range_end {
                     0
                 } else {
@@ -3311,35 +3307,6 @@ impl App {
                 },
                 tree.range_end - tree.range_start,
             );
-        }
-        if self.viewport_preview.is_some() {
-            return "Updating".to_owned();
-        }
-        if let Some((ready, total)) = self.loading {
-            return format!(
-                "Loading {}/{} KiB",
-                ready.div_ceil(1024),
-                total.div_ceil(1024)
-            );
-        }
-        if let Some(search) = &self.search {
-            return format!(
-                "{}/{} {}",
-                if search.matches.is_empty() {
-                    0
-                } else {
-                    search.selected + 1
-                },
-                search.matches.len(),
-                if search.mode == SearchMode::Headings {
-                    "headings"
-                } else {
-                    "matches"
-                }
-            );
-        }
-        if self.help {
-            return "Help".to_owned();
         }
         format!(
             "{}/{}",
@@ -3825,6 +3792,13 @@ impl App {
                         base
                     }
                 };
+                let content = if self.path == Path::new(file_picker::MESSAGES_PATH)
+                    && content.trim_start().starts_with("ERROR  ")
+                {
+                    format!("\x1b[38;2;190;105;105m{content}\x1b[0m")
+                } else {
+                    content
+                };
                 let line = clip_ansi(&content, cols.saturating_sub(1) as usize);
                 let selected = self
                     .viewport_preview
@@ -4090,55 +4064,55 @@ fn modeline_file_label(path: &str, max_width: usize) -> String {
     if max_width == 0 {
         return String::new();
     }
-    let file = Path::new(path);
-    let basename = file
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or(path);
-    let parent = file
-        .parent()
-        .and_then(Path::file_name)
-        .and_then(|name| name.to_str())
-        .unwrap_or("");
-    if parent.is_empty() {
-        let dated = compact_current_year_prefix(basename);
-        if let Some(dated) = &dated {
-            if label_width(dated) <= max_width {
-                return dated.clone();
-            }
-        }
-        let basename = dated.as_deref().unwrap_or(basename);
-        if let Some(without_suffix) = basename.strip_suffix(".org") {
-            if label_width(without_suffix) <= max_width {
-                return without_suffix.to_owned();
-            }
-        }
-        return shorten_label(basename, max_width);
-    }
-    let compact = format!("{parent}/{basename}");
+    let basename = path.rsplit('/').next().unwrap_or(path);
+    let id_parent = if card_id_token(basename).is_some() {
+        None
+    } else {
+        path.rsplit_once('/')
+            .and_then(|(directory, _)| directory.rsplit('/').find_map(card_id_token))
+    };
+    let prefix = id_parent.map_or(String::new(), |id| format!("{id}/"));
+    let compact = format!("{prefix}{basename}");
     if label_width(&compact) <= max_width {
         return compact;
     }
     let dated = compact_current_year_prefix(basename);
     if let Some(dated) = &dated {
-        let compact = format!("{parent}/{dated}");
+        let compact = format!("{prefix}{dated}");
         if label_width(&compact) <= max_width {
             return compact;
         }
     }
     let basename = dated.as_deref().unwrap_or(basename);
     let basename = basename.strip_suffix(".org").unwrap_or(basename);
-    let compact = format!("{parent}/{basename}");
+    let compact = format!("{prefix}{basename}");
     if label_width(&compact) <= max_width {
         return compact;
     }
-    if max_width < 5 {
-        return shorten_label(basename, max_width);
+    if !prefix.is_empty() && label_width(&prefix) < max_width {
+        return format!(
+            "{prefix}{}",
+            shorten_label(basename, max_width.saturating_sub(label_width(&prefix)))
+        );
     }
-    let parent_width = label_width(parent).min((max_width / 3).max(3));
-    let parent = shorten_label(parent, parent_width);
-    let basename = shorten_label(basename, max_width.saturating_sub(label_width(&parent) + 1));
-    format!("{parent}/{basename}")
+    shorten_label(basename, max_width)
+}
+
+fn card_id_token(text: &str) -> Option<&str> {
+    let bytes = text.as_bytes();
+    for (start, byte) in bytes.iter().enumerate() {
+        if !matches!(byte, b'C' | b'c') || start > 0 && bytes[start - 1].is_ascii_alphanumeric() {
+            continue;
+        }
+        let mut end = start + 1;
+        while end < bytes.len() && bytes[end].is_ascii_digit() {
+            end += 1;
+        }
+        if end - start >= 4 && (end == bytes.len() || !bytes[end].is_ascii_alphanumeric()) {
+            return Some(&text[start..end]);
+        }
+    }
+    None
 }
 
 fn compact_current_year_prefix(basename: &str) -> Option<String> {
@@ -4157,65 +4131,136 @@ fn compact_current_year_prefix(basename: &str) -> Option<String> {
 }
 
 trait ModelineData {
-    fn modeline_position(&self) -> String;
     fn modeline_path(&self) -> &str;
-    fn modeline_modified(&self) -> Option<&str>;
 }
 
 impl ModelineData for App {
-    fn modeline_position(&self) -> String {
-        self.modeline_indicator()
-    }
-
     fn modeline_path(&self) -> &str {
         &self.path_label
     }
+}
 
-    fn modeline_modified(&self) -> Option<&str> {
-        self.modified_label.as_deref().filter(|_| !self.tree_only)
+trait PositionData {
+    fn position_path(&self) -> &Path;
+    fn position_key(&self) -> (bool, usize);
+    fn position_label(&self) -> String;
+    fn modified_label(&self) -> Option<&str>;
+}
+
+struct PositionNotice {
+    label: String,
+    since: Instant,
+}
+
+impl PositionNotice {
+    fn render_into(&self, now: Instant, output: &mut String) -> bool {
+        output.clear();
+        let elapsed = now.saturating_duration_since(self.since).as_millis();
+        let shade = match elapsed {
+            0..600 => 125,
+            600..1200 => 94,
+            1200..1800 => 65,
+            _ => return false,
+        };
+        let _ = std::fmt::Write::write_fmt(
+            output,
+            format_args!("\x1b[38;2;{shade};{shade};{shade}m{}\x1b[0m", self.label),
+        );
+        true
+    }
+
+    fn phase(&self, now: Instant) -> usize {
+        (now.saturating_duration_since(self.since).as_millis() / 600).min(3) as usize
     }
 }
 
-fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
-    const NORMAL: &str = "\x1b[38;2;137;140;145m";
-    const BLUE: &str = "\x1b[38;2;109;145;169m";
-    let position = buffer.modeline_position();
-    let path = buffer.modeline_path();
-    let modified = buffer.modeline_modified();
-    let (lead, rest) = position.split_once(' ').unwrap_or((&position, ""));
-    let left = if rest.is_empty() {
-        format!("{BLUE}{lead}")
-    } else {
-        format!("{BLUE}{lead}{NORMAL} {rest}")
-    };
-    let width = columns.saturating_sub(1);
-    let mut date = modified
-        .filter(|date| width >= date.len() + 18)
-        .unwrap_or("");
-    let (left, file_gap, path, padding) = loop {
-        let date_gap = usize::from(!date.is_empty());
-        let clipped_left = clip_ansi(&left, width.saturating_sub(date.len() + date_gap + 3));
-        let left_width = visible_width(&clipped_left);
-        let file_gap = if path.is_empty() || width <= left_width + date.len() + date_gap + 2 {
-            0
+impl PositionData for App {
+    fn position_path(&self) -> &Path {
+        &self.path
+    }
+
+    fn position_key(&self) -> (bool, usize) {
+        if self.tree_only {
+            (true, self.tree_cache.as_ref().map_or(0, |tree| tree.cursor))
         } else {
-            2
-        };
-        let path_budget = width.saturating_sub(left_width + file_gap + date.len() + date_gap);
-        let file_label = modeline_file_label(path, path_budget);
-        if !date.is_empty() && file_label.contains('…') {
-            date = "";
-            continue;
+            (
+                false,
+                self.view
+                    .source_lines
+                    .get(self.cursor)
+                    .copied()
+                    .flatten()
+                    .map_or(0, |line| line + self.source_line_base),
+            )
         }
-        let padding =
-            width.saturating_sub(left_width + file_gap + visible_width(&file_label) + date.len());
-        break (clipped_left, file_gap, file_label, padding);
-    };
+    }
+
+    fn position_label(&self) -> String {
+        self.position_indicator()
+    }
+
+    fn modified_label(&self) -> Option<&str> {
+        self.modified_label.as_deref()
+    }
+}
+
+fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize) {
+    let path = buffer.modeline_path();
+    let width = columns.saturating_sub(1);
+    let label = modeline_file_label(path, width);
+    let padding = width.saturating_sub(visible_width(&label));
+    (label, padding)
+}
+
+fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
+    let (path, padding) = modeline_parts(buffer, columns);
     format!(
-        "{MODELINE_BACKGROUND}{left}{MODELINE_BACKGROUND}{}\x1b[38;2;153;155;159m{path}\x1b[0m{MODELINE_BACKGROUND}{}\x1b[38;2;112;115;120m{date}\x1b[0m",
-        " ".repeat(file_gap),
+        "{MODELINE_BACKGROUND}\x1b[38;2;153;155;159m{path}\x1b[0m{MODELINE_BACKGROUND}{}\x1b[0m",
         " ".repeat(padding)
     )
+}
+
+fn modeline_filename_hit(
+    buffer: &impl ModelineData,
+    columns: usize,
+    row: usize,
+    column: usize,
+    modeline_row: usize,
+) -> bool {
+    row == modeline_row && column < visible_width(&modeline_parts(buffer, columns).0)
+}
+
+#[cfg(test)]
+fn echo_with_right(left: Option<&str>, right: Option<&str>, columns: usize) -> Option<String> {
+    let mut output = String::new();
+    echo_with_right_into(&mut output, left, right, columns).then_some(output)
+}
+
+fn echo_with_right_into(
+    output: &mut String,
+    left: Option<&str>,
+    right: Option<&str>,
+    columns: usize,
+) -> bool {
+    output.clear();
+    let left = left.unwrap_or("");
+    let right = right.unwrap_or("");
+    if right.is_empty() {
+        output.push_str(left);
+        return !left.is_empty();
+    }
+    let width = columns.saturating_sub(1);
+    let gap = width.saturating_sub(visible_width(left) + visible_width(right));
+    if gap == 0 {
+        output.push_str(left);
+        return !left.is_empty();
+    }
+    output.push_str(left);
+    for _ in 0..gap {
+        output.push(' ');
+    }
+    output.push_str(right);
+    true
 }
 
 fn visible_link_targets(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> Vec<String> {
@@ -4982,7 +5027,7 @@ fn org_file_search_target(source: &str, path: &Path, search: &str) -> io::Result
         Some(InternalLink::Here(target)) => Ok(target),
         Some(InternalLink::IdElsewhere(_)) => Err(io::Error::new(
             io::ErrorKind::NotFound,
-            format!("Org ID {target:?} not found in {}", path.display()),
+            format!("Org ID {target:?} not found in {}", display_home_path(path)),
         )),
         None => Ok(InitialTarget::Jump(JumpTarget::Line(search_line_in_bytes(
             source.as_bytes(),
@@ -5283,6 +5328,10 @@ struct ScreenPresenter {
     back: Vec<Vec<u8>>,
     initialized: bool,
     width: usize,
+    last_info_frame: Option<(u64, usize, usize)>,
+    echo_text: String,
+    echo_row: String,
+    echo_width: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -5407,6 +5456,15 @@ fn restore_fold_point(app: &mut App, saved: FoldReturn) {
 }
 
 impl ScreenPresenter {
+    fn prepare_echo(&mut self, text: &str, width: usize) {
+        if self.echo_text != text || self.echo_width != width {
+            self.echo_text.clear();
+            self.echo_text.push_str(text);
+            search_ui::prompt_into(&mut self.echo_row, text, width);
+            self.echo_width = width;
+        }
+    }
+
     fn present(
         &mut self,
         output: &mut impl Write,
@@ -5418,43 +5476,104 @@ impl ScreenPresenter {
         which_key: Option<&str>,
         echo: Option<&str>,
     ) -> io::Result<()> {
+        self.last_info_frame = None;
         split_frame_rows(frame, &mut self.back, height);
-        if height > 0 && self.back[height - 1].is_empty() {
-            self.back[height - 1] = paint_search_prompt(echo.unwrap_or(""), width).into_bytes();
+        if height > 0 {
+            self.prepare_echo(which_key.or(echo).unwrap_or(""), width);
+            self.back[height - 1].clear();
+            self.back[height - 1].extend_from_slice(self.echo_row.as_bytes());
         }
-        if let Some(hint) = which_key {
-            if height >= 1 {
-                self.back[height - 1] = paint_search_prompt(hint, width).into_bytes();
-            }
-        }
-        let first = !self.initialized;
-        let full = first || self.front.len() != height || self.width != width;
-        output.write_all(b"\x1b[?2026h")?;
-        if first {
-            queue!(output, Clear(ClearType::All), Hide)?;
-        }
-        for (index, row) in self.back.iter().enumerate() {
-            let fixed = index < header_rows
-                || index == modeline_row
-                || (index == modeline_row + 1 && modeline_row + 1 < height);
-            if !full && !fixed && self.front[index] == *row {
-                continue;
-            }
-            queue!(output, MoveTo(0, index as u16), ResetColor)?;
-            output.write_all(row)?;
-            if !fixed {
-                // Paint before erasing any remainder of the old row. Header
-                // and modeline are always rewritten without a clear.
-                queue!(output, ResetColor, Clear(ClearType::UntilNewLine))?;
-            }
-        }
-        output.write_all(b"\x1b[?2026l")?;
-        output.flush()?;
-        std::mem::swap(&mut self.front, &mut self.back);
-        self.initialized = true;
-        self.width = width;
+        paint_prepared_rows(
+            output,
+            &mut self.front,
+            &mut self.initialized,
+            &mut self.width,
+            width,
+            height,
+            header_rows,
+            modeline_row,
+            true,
+            |index| &self.back[index],
+        )
+    }
+
+    fn present_info(
+        &mut self,
+        output: &mut impl Write,
+        cache: &InfoRenderCache,
+        echo: Option<&str>,
+    ) -> io::Result<()> {
+        let width = cache.width();
+        let height = cache.height();
+        self.prepare_echo(echo.unwrap_or(""), width);
+        let key = (cache.epoch(), width, height);
+        let refresh_body = self.last_info_frame != Some(key);
+        paint_prepared_rows(
+            output,
+            &mut self.front,
+            &mut self.initialized,
+            &mut self.width,
+            width,
+            height,
+            1,
+            height.saturating_sub(2),
+            refresh_body,
+            |index| {
+                if index == height.saturating_sub(1) {
+                    self.echo_row.as_bytes()
+                } else {
+                    cache.row(index)
+                }
+            },
+        )?;
+        self.last_info_frame = Some(key);
         Ok(())
     }
+}
+
+fn paint_prepared_rows<'a>(
+    output: &mut impl Write,
+    front: &mut Vec<Vec<u8>>,
+    initialized: &mut bool,
+    stored_width: &mut usize,
+    width: usize,
+    height: usize,
+    header_rows: usize,
+    modeline_row: usize,
+    refresh_body: bool,
+    row_at: impl Fn(usize) -> &'a [u8],
+) -> io::Result<()> {
+    let first = !*initialized;
+    let full = first || front.len() != height || *stored_width != width;
+    front.resize_with(height, Vec::new);
+    front.truncate(height);
+    output.write_all(b"\x1b[?2026h")?;
+    if first {
+        queue!(output, Clear(ClearType::All), Hide)?;
+    }
+    for index in 0..height {
+        let fixed =
+            index < header_rows || index == modeline_row || index == height.saturating_sub(1);
+        if !full && !refresh_body && !fixed {
+            continue;
+        }
+        let row = row_at(index);
+        if !full && !fixed && front[index] == row {
+            continue;
+        }
+        queue!(output, MoveTo(0, index as u16), ResetColor)?;
+        output.write_all(row)?;
+        if !fixed {
+            queue!(output, ResetColor, Clear(ClearType::UntilNewLine))?;
+        }
+        front[index].clear();
+        front[index].extend_from_slice(row);
+    }
+    output.write_all(b"\x1b[?2026l")?;
+    output.flush()?;
+    *initialized = true;
+    *stored_width = width;
+    Ok(())
 }
 
 fn scrolling_input(event: &Event) -> bool {
@@ -5550,7 +5669,7 @@ fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
     } else {
         Err(io::Error::new(
             io::ErrorKind::NotFound,
-            format!("{} does not exist", link.path.display()),
+            format!("{} does not exist", display_home_path(&link.path)),
         ))
     }
 }
@@ -5558,7 +5677,7 @@ fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
 fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<String>)> {
     let (root, sha) = git_show_location(path)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid commit target"))?;
-    let shown = Command::new("timeout")
+    let mut shown = Command::new("timeout")
         .args(["--kill-after=1s", "10s", "git", "-C"])
         .arg(root)
         .args([
@@ -5580,6 +5699,7 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
             String::from_utf8_lossy(&shown.stderr).trim().to_owned(),
         ));
     }
+    crate::input_safety::sanitize_bytes(&mut shown.stdout);
     let mut delta = Command::new("timeout")
         .args([
             "--kill-after=1s",
@@ -6405,6 +6525,8 @@ fn run_core(
     let mut command_palette: Option<CommandPalette> = None;
     let mut xref_picker: Option<XrefPicker> = None;
     let mut pending_source_open: Option<OpenJob> = None;
+    let mut file_info: Option<FileInfo> = None;
+    let mut file_info_size: Option<(usize, usize)> = None;
     let mut source_stack: Vec<SourceView> = Vec::new();
     let mut source_returns: Vec<SourceReturn> = Vec::new();
     let mut file_history: Vec<FileMark> = Vec::new();
@@ -6419,15 +6541,54 @@ fn run_core(
     let mut messages = vec![if launch_from_directory {
         format!(
             "Choose a file in {}",
-            path.parent().unwrap_or(Path::new(".")).display()
+            display_home_path(path.parent().unwrap_or(Path::new(".")))
         )
     } else {
-        format!("Opened {}", current_path.display())
+        format!("Opened {}", display_home_path(&current_path))
     }];
     let mut last_echo_path: Option<PathBuf> = None;
     let mut echo_title: Option<String> = None;
     let mut echo_notice: Option<(String, Option<Instant>)> = None;
+    let mut last_position_key: Option<(PathBuf, bool, usize)> = None;
+    let mut position_notice: Option<PositionNotice> = None;
+    let mut last_position_phase = 3;
+    let mut mtime_notice: Option<PositionNotice> = None;
+    let mut last_mtime_phase = 3;
+    let mut position_echo = String::with_capacity(96);
+    let mut mtime_echo = String::with_capacity(96);
+    let mut echo_line = String::with_capacity(256);
     loop {
+        if let Some(info) = &mut file_info {
+            if info.poll() {
+                if let Some(error) = info.error() {
+                    echo_notice = Some((
+                        format!("File info: {error}"),
+                        Some(Instant::now() + Duration::from_secs(5)),
+                    ));
+                }
+                redraw = true;
+            }
+        }
+        if let Some(notice) = &mtime_notice {
+            let phase = notice.phase(Instant::now());
+            if phase != last_mtime_phase {
+                last_mtime_phase = phase;
+                if phase == 3 {
+                    mtime_notice = None;
+                }
+                redraw = true;
+            }
+        }
+        if let Some(notice) = &position_notice {
+            let phase = notice.phase(Instant::now());
+            if phase != last_position_phase {
+                last_position_phase = phase;
+                if phase == 3 {
+                    position_notice = None;
+                }
+                redraw = true;
+            }
+        }
         if echo_notice
             .as_ref()
             .and_then(|(_, until)| *until)
@@ -6437,9 +6598,17 @@ fn run_core(
             redraw = true;
         }
         if last_echo_path.as_ref() != Some(&current_path) {
+            let current: &dyn PositionData = source_view
+                .as_ref()
+                .map_or(&app as &dyn PositionData, |view| view as &dyn PositionData);
+            mtime_notice = current.modified_label().map(|label| PositionNotice {
+                label: label.to_owned(),
+                since: Instant::now(),
+            });
+            last_mtime_phase = 0;
             if last_echo_path.is_some() && pending_source_open.is_none() {
                 echo_notice = Some((
-                    format!("Opened {}", current_path.display()),
+                    format!("Opened {}", display_home_path(&current_path)),
                     Some(Instant::now() + Duration::from_secs(2)),
                 ));
             }
@@ -6480,6 +6649,40 @@ fn run_core(
         }
         let mut early_event = None;
         if redraw {
+            let panel_active = file_picker.is_some()
+                || mark_picker.is_some()
+                || command_palette.is_some()
+                || xref_picker.is_some()
+                || source_view
+                    .as_ref()
+                    .map_or(app.search.is_some() || app.tree_search.is_some(), |view| {
+                        !view.position_notice_allowed()
+                    });
+            if panel_active {
+                position_notice = None;
+            }
+            let position: &dyn PositionData = source_view
+                .as_ref()
+                .map_or(&app as &dyn PositionData, |view| view as &dyn PositionData);
+            let (tree, line) = position.position_key();
+            let position_changed =
+                last_position_key
+                    .as_ref()
+                    .is_none_or(|(path, old_tree, old_line)| {
+                        path != position.position_path() || *old_tree != tree || *old_line != line
+                    });
+            if position_changed {
+                last_position_key = Some((position.position_path().to_owned(), tree, line));
+                if !panel_active {
+                    position_notice = Some(PositionNotice {
+                        label: position.position_label(),
+                        since: Instant::now(),
+                    });
+                    last_position_phase = 0;
+                } else {
+                    position_notice = None;
+                }
+            }
             if deferred_event.is_none() {
                 if let Some(deadline) = scroll_deadline {
                     let remaining = deadline.saturating_duration_since(Instant::now());
@@ -6492,54 +6695,81 @@ fn run_core(
                 // Build a complete frame before touching the terminal, then
                 // paint only changed body rows. Fixed rows remain intact.
                 let which_key = keymap.which_key();
+                let (screen_width, screen_height) =
+                    file_info_size.unwrap_or((app.width, app.height));
                 frame.clear();
-                if let Some(view) = &mut source_view {
-                    view.draw(&mut frame)?;
-                } else {
-                    app.draw(&mut frame)?;
-                }
-                if let Some(picker) = &mut mark_picker {
-                    picker.draw(&mut frame, &app, source_view.as_ref())?;
-                }
-                if let Some(picker) = &file_picker {
-                    picker.draw(&mut frame, &app, source_view.as_ref())?;
-                }
-                if let Some(palette) = &command_palette {
-                    palette.draw(&mut frame, &app, source_view.as_ref())?;
-                }
-                if let Some(picker) = &xref_picker {
-                    picker.draw(&mut frame, app.width, app.height)?;
-                }
-                presenter.present(
-                    &mut output,
-                    &frame,
-                    app.width,
-                    app.height,
-                    if source_view.is_some() {
-                        1
+                if file_info.is_none() {
+                    if let Some(view) = &mut source_view {
+                        view.draw(&mut frame)?;
                     } else {
-                        app.header_rows()
-                    },
-                    source_view.as_ref().map_or_else(
-                        || app.header_rows() + app.viewport_height(),
-                        |view| {
-                            let (_, _, body_start, viewport) = view.panel_geometry();
-                            body_start + viewport
+                        app.draw(&mut frame)?;
+                    }
+                    if let Some(picker) = &mut mark_picker {
+                        picker.draw(&mut frame, &app, source_view.as_ref())?;
+                    }
+                    if let Some(picker) = &file_picker {
+                        picker.draw(&mut frame, &app, source_view.as_ref())?;
+                    }
+                    if let Some(palette) = &command_palette {
+                        palette.draw(&mut frame, &app, source_view.as_ref())?;
+                    }
+                    if let Some(picker) = &xref_picker {
+                        picker.draw(&mut frame, app.width, app.height)?;
+                    }
+                }
+                let position_visible = position_notice
+                    .as_ref()
+                    .is_some_and(|notice| notice.render_into(Instant::now(), &mut position_echo));
+                let mtime_visible = mtime_notice
+                    .as_ref()
+                    .is_some_and(|notice| notice.render_into(Instant::now(), &mut mtime_echo));
+                let left_echo = echo_notice
+                    .as_ref()
+                    .map(|(message, _)| message.as_str())
+                    .or_else(|| {
+                        file_picker
+                            .as_ref()
+                            .and_then(|picker| picker.status.as_deref())
+                    })
+                    .or_else(|| source_view.as_ref().and_then(SourceView::echo_message))
+                    .or(app.echo_message.as_deref())
+                    .or(echo_title.as_deref())
+                    .or(position_visible.then_some(position_echo.as_str()));
+                let echo_visible = echo_with_right_into(
+                    &mut echo_line,
+                    left_echo,
+                    mtime_visible.then_some(mtime_echo.as_str()),
+                    screen_width,
+                );
+                let echo = echo_visible.then_some(echo_line.as_str());
+                if let Some(info) = &mut file_info {
+                    presenter.present_info(
+                        &mut output,
+                        info.cached_rows(screen_width, screen_height)?,
+                        echo,
+                    )?;
+                } else {
+                    presenter.present(
+                        &mut output,
+                        &frame,
+                        screen_width,
+                        screen_height,
+                        if source_view.is_some() {
+                            1
+                        } else {
+                            app.header_rows()
                         },
-                    ),
-                    which_key.as_deref(),
-                    echo_notice
-                        .as_ref()
-                        .map(|(message, _)| message.as_str())
-                        .or_else(|| {
-                            file_picker
-                                .as_ref()
-                                .and_then(|picker| picker.status.as_deref())
-                        })
-                        .or_else(|| source_view.as_ref().and_then(SourceView::echo_message))
-                        .or(app.echo_message.as_deref())
-                        .or(echo_title.as_deref()),
-                )?;
+                        source_view.as_ref().map_or_else(
+                            || app.header_rows() + app.viewport_height(),
+                            |view| {
+                                let (_, _, body_start, viewport) = view.panel_geometry();
+                                body_start + viewport
+                            },
+                        ),
+                        which_key.as_deref(),
+                        echo,
+                    )?;
+                }
                 last_present = Instant::now();
                 redraw = false;
                 scroll_deadline = None;
@@ -6724,6 +6954,17 @@ fn run_core(
                     continue;
                 }
             }
+            if position_notice.is_some() && !event::poll(Duration::from_millis(100))? {
+                continue;
+            }
+            if mtime_notice.is_some() && !event::poll(Duration::from_millis(100))? {
+                continue;
+            }
+            if file_info.as_ref().is_some_and(FileInfo::waiting)
+                && !event::poll(Duration::from_millis(30))?
+            {
+                continue;
+            }
         }
         let mut input = if let Some(input) = early_event.or_else(|| deferred_event.take()) {
             input
@@ -6745,6 +6986,98 @@ fn run_core(
         }
         if matches!(input, Event::Key(_) | Event::Mouse(_)) {
             echo_title = None;
+        }
+        if file_info.is_some() {
+            match input {
+                Event::Key(key)
+                    if key.kind != KeyEventKind::Release
+                        && key.modifiers.is_empty()
+                        && key.code == KeyCode::Char('s') =>
+                {
+                    if let Some(info) = &mut file_info {
+                        let skin = info.cycle_skin();
+                        echo_notice = Some((
+                            format!("File info skin: {skin}"),
+                            Some(Instant::now() + Duration::from_secs(2)),
+                        ));
+                    }
+                }
+                Event::Key(key)
+                    if key.kind != KeyEventKind::Release
+                        && (key.code == KeyCode::Esc
+                            || key.code == KeyCode::Char('q') && key.modifiers.is_empty()
+                            || key.code == KeyCode::Char('g')
+                                && key.modifiers.contains(KeyModifiers::CONTROL)) =>
+                {
+                    file_info = None
+                }
+                Event::Resize(width, height) => {
+                    file_info_size = Some((width as usize, height as usize));
+                }
+                _ => {}
+            }
+            if file_info.is_none() {
+                if let Some((width, height)) = file_info_size.take() {
+                    if let Some(view) = &mut source_view {
+                        view.resize(width, height);
+                    } else if app.width != width || app.height != height {
+                        app.reflow(width, height);
+                    }
+                }
+            }
+            redraw = true;
+            continue;
+        }
+        if let Event::Mouse(mouse) = input {
+            if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                && file_picker.is_none()
+                && mark_picker.is_none()
+                && command_palette.is_none()
+                && xref_picker.is_none()
+            {
+                let modeline_row = source_view.as_ref().map_or_else(
+                    || app.header_rows() + app.viewport_height(),
+                    |view| {
+                        let (_, _, body_start, viewport) = view.panel_geometry();
+                        body_start + viewport
+                    },
+                );
+                let hit = source_view.as_ref().map_or_else(
+                    || {
+                        modeline_filename_hit(
+                            &app,
+                            app.width,
+                            mouse.row as usize,
+                            mouse.column as usize,
+                            modeline_row,
+                        )
+                    },
+                    |view| {
+                        modeline_filename_hit(
+                            view,
+                            app.width,
+                            mouse.row as usize,
+                            mouse.column as usize,
+                            modeline_row,
+                        )
+                    },
+                );
+                if hit {
+                    file_picker = Some(project_file_picker(
+                        &mut app,
+                        &mut source_view,
+                        if current_path == Path::new(file_picker::MESSAGES_PATH) {
+                            &root_path
+                        } else {
+                            &current_path
+                        },
+                        current_revision.as_deref(),
+                        &recent_files,
+                    ));
+                    redraw = true;
+                    continue;
+                }
+            }
         }
         let major = if source_view.is_some() {
             KeyMode::Source
@@ -6813,6 +7146,18 @@ fn run_core(
                             current_revision.as_deref(),
                             &global_marks,
                         ));
+                        redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::FileInfo) => {
+                        let selected_id = if source_view.is_none() {
+                            app.selected_outline_index()
+                                .and_then(|index| app.outline[index].id.clone())
+                        } else {
+                            None
+                        };
+                        file_info = Some(FileInfo::open(current_path.clone(), selected_id));
+                        file_info_size = Some((app.width, app.height));
                         redraw = true;
                         continue;
                     }
@@ -7370,6 +7715,23 @@ fn run_core(
                                     current_revision.as_deref(),
                                     &global_marks,
                                 ));
+                            } else if command == ViewCommand::ShowMessages {
+                                let picker = FilePicker::messages(&current_path);
+                                picker.adjust_viewport(&mut app, &mut source_view);
+                                file_picker = Some(picker);
+                                deferred_event = Some(Event::Key(KeyEvent::new(
+                                    KeyCode::Enter,
+                                    KeyModifiers::NONE,
+                                )));
+                            } else if command == ViewCommand::FileInfo {
+                                let selected_id = if source_view.is_none() {
+                                    app.selected_outline_index()
+                                        .and_then(|index| app.outline[index].id.clone())
+                                } else {
+                                    None
+                                };
+                                file_info = Some(FileInfo::open(current_path.clone(), selected_id));
+                                file_info_size = Some((app.width, app.height));
                             } else {
                                 deferred_event = palette_event(command);
                             }
@@ -7534,7 +7896,8 @@ fn run_core(
                                         app.record_link_landing();
                                     }
                                 }
-                                messages.push(format!("Opened {}", current_path.display()));
+                                messages
+                                    .push(format!("Opened {}", display_home_path(&current_path)));
                             } else {
                                 picker.restore(&mut app, &mut source_view, &mut stage_rx);
                             }
@@ -8447,32 +8810,17 @@ mod tests {
     use unicode_width::UnicodeWidthChar;
 
     struct ModelineFixture<'a> {
-        position: &'a str,
         path: &'a str,
-        modified: Option<&'a str>,
     }
 
     impl super::ModelineData for ModelineFixture<'_> {
-        fn modeline_position(&self) -> String {
-            self.position.to_owned()
-        }
         fn modeline_path(&self) -> &str {
             self.path
         }
-        fn modeline_modified(&self) -> Option<&str> {
-            self.modified
-        }
     }
 
-    fn test_modeline(position: &str, path: &str, modified: Option<&str>, columns: usize) -> String {
-        super::modeline(
-            &ModelineFixture {
-                position,
-                path,
-                modified,
-            },
-            columns,
-        )
+    fn test_modeline(path: &str, columns: usize) -> String {
+        super::modeline(&ModelineFixture { path }, columns)
     }
 
     #[test]
@@ -8534,25 +8882,25 @@ mod tests {
         let frame = b"\x1b[1;1Hheader\x1b[2;1Hbody\x1b[3;1Hfooter";
         let mut output = Vec::new();
         presenter
-            .present(&mut output, frame, 10, 3, 1, 2, None, None)
+            .present(&mut output, frame, 10, 4, 1, 2, None, None)
             .unwrap();
         assert!(output.windows(4).any(|part| part == b"\x1b[2J"));
         output.clear();
         presenter
-            .present(&mut output, frame, 10, 3, 1, 2, None, None)
+            .present(&mut output, frame, 10, 4, 1, 2, None, None)
             .unwrap();
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
         assert!(output.windows(6).any(|part| part == b"footer"));
         assert!(!output.windows(4).any(|part| part == b"body"));
         let mut rows = Vec::new();
-        split_frame_rows(frame, &mut rows, 3);
+        split_frame_rows(frame, &mut rows, 4);
         assert_eq!(rows[0], b"header");
         assert_eq!(rows[1], b"body");
         assert_eq!(rows[2], b"footer");
         output.clear();
         presenter
-            .present(&mut output, frame, 11, 3, 1, 2, None, None)
+            .present(&mut output, frame, 11, 4, 1, 2, None, None)
             .unwrap();
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
@@ -8581,6 +8929,49 @@ mod tests {
         assert!(String::from_utf8_lossy(&presenter.front[1]).contains("modeline"));
         assert!(!presenter.front[2].is_empty());
         assert!(!String::from_utf8_lossy(&presenter.front[2]).contains("modeline"));
+    }
+
+    #[test]
+    fn search_candidates_reserve_the_last_row_for_echo() {
+        let mut app = app();
+        app.start_outline_search();
+        let panel =
+            super::PanelRows::after_viewport(app.header_rows(), app.viewport_height(), app.height);
+        assert!(panel.results + app.search_rows() <= app.height - 1);
+        let mut presenter = ScreenPresenter::default();
+        presenter
+            .present(
+                &mut Vec::new(),
+                b"\x1b[1;1Hheader\x1b[24;1Hstale candidate",
+                40,
+                24,
+                1,
+                panel.modeline,
+                None,
+                Some("echo stays last"),
+            )
+            .unwrap();
+        assert!(String::from_utf8_lossy(&presenter.front[23]).contains("echo stays last"));
+        assert!(!String::from_utf8_lossy(&presenter.front[23]).contains("stale candidate"));
+    }
+
+    #[test]
+    fn modeline_filename_hit_excludes_padding_and_echo() {
+        let fixture = ModelineFixture {
+            path: "notes/C1222/index.org",
+        };
+        assert!(super::modeline_filename_hit(&fixture, 40, 18, 3, 18));
+        assert!(!super::modeline_filename_hit(&fixture, 40, 18, 30, 18));
+        assert!(!super::modeline_filename_hit(&fixture, 40, 19, 3, 18));
+    }
+
+    #[test]
+    fn echo_places_mtime_at_right_when_it_fits() {
+        let line =
+            super::echo_with_right(Some("Opened note.org"), Some("09-27 14:20"), 40).unwrap();
+        assert_eq!(super::visible_width(&line), 39);
+        assert!(line.starts_with("Opened note.org"));
+        assert!(line.ends_with("09-27 14:20"));
     }
 
     #[test]
@@ -8925,15 +9316,15 @@ mod tests {
         assert_eq!(app.header_rows(), 1);
         app.enter_tree();
         assert_eq!(app.header_rows(), 1);
-        assert_eq!(app.modeline_indicator(), "Tree 1/2");
+        assert_eq!(app.position_indicator(), "1/2");
         let line = strip_ansi(&app.modeline(80));
-        assert!(line.starts_with("Tree 1/2  "));
+        assert!(line.starts_with("x.org"));
         assert!(line.contains("x.org"));
         assert!(!line.contains("line "));
         assert!(!line.contains("09-26 12:00"));
         app.exit_tree();
         assert_eq!(app.header_rows(), 1);
-        assert!(strip_ansi(&app.modeline(80)).contains("09-26 12:00"));
+        assert!(!strip_ansi(&app.modeline(80)).contains("09-26 12:00"));
 
         let mut untitled = App::new("* Root\n", Path::new("x.org"), 80, 24);
         untitled.enter_tree();
@@ -9690,7 +10081,7 @@ mod tests {
         let mut app = App::new(&source, Path::new("x.org"), 100, 40);
         app.start_outline_search();
         assert_eq!(app.search_rows(), 18);
-        assert_eq!(app.viewport_height(), 19);
+        assert_eq!(app.viewport_height(), 18);
     }
 
     #[test]
@@ -9962,7 +10353,7 @@ mod tests {
         app.start_search(1);
         assert!(app.search.as_ref().unwrap().matches.is_empty());
         assert_eq!(app.search_rows(), 0);
-        assert_eq!(app.viewport_height(), normal_viewport);
+        assert_eq!(app.viewport_height(), normal_viewport - 1);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert!(!app.search.as_ref().unwrap().matches.is_empty());
         assert!(app.search_rows() > 0);
@@ -10286,14 +10677,15 @@ mod tests {
 
     #[test]
     fn modeline_is_full_width_and_uses_muted_faces() {
-        let footer = test_modeline("28/50", "notes/example.org", Some("2026-09-26 10:30"), 80);
+        let footer = test_modeline("notes/example.org", 80);
         assert_eq!(super::visible_width(&footer), 79);
         assert!(footer.contains("\x1b[48;2;24;24;24m"));
-        assert!(footer.contains("\x1b[38;2;109;145;169m"));
+        assert!(footer.contains("\x1b[38;2;153;155;159m"));
         assert!(!footer.contains("\x1b[7m"));
         let plain = strip_ansi(&footer);
-        assert!(plain.starts_with("28/50  notes/example.org"));
-        assert!(plain.ends_with("2026-09-26 10:30"));
+        assert!(plain.starts_with("notes/example.org"));
+        assert!(!plain.contains("28/50"));
+        assert!(!plain.contains("2026-09-26 10:30"));
         assert!(!plain.contains('◆'));
         assert!(!plain.contains(" Org "));
         assert_eq!(
@@ -10304,13 +10696,25 @@ mod tests {
             super::modeline_file_label("notes/cards/C1222/index.org", 12),
             "C1222/index"
         );
+        assert_eq!(
+            super::modeline_file_label("notes/C1234/background/index.org", 20),
+            "C1234/index.org"
+        );
+        assert_eq!(
+            super::modeline_file_label("notes/cards/C1222/c1222-plan.org", 20),
+            "c1222-plan.org"
+        );
+        assert_eq!(
+            super::modeline_file_label("notes/team/readme.org", 12),
+            "readme.org"
+        );
     }
 
     #[test]
     fn modeline_compacts_current_year_filename_only_when_needed() {
         let year = Local::now().year();
         let path = format!("notes/{year}-09-25-architecture.org");
-        let compact = "notes/..09-25-architecture.org";
+        let compact = "..09-25-architecture.org";
         assert_eq!(super::modeline_file_label(&path, path.len()), path);
         assert_eq!(super::modeline_file_label(&path, compact.len()), compact);
         let older = format!("{}-09-25-architecture.org", year - 1);
@@ -10318,12 +10722,12 @@ mod tests {
     }
 
     #[test]
-    fn modeline_drops_mtime_before_clipping_filename() {
+    fn modeline_uses_available_width_for_filename_without_mtime() {
         let year = Local::now().year();
         let path = format!("notes/{year}-09-25-architecture-review.org");
-        let line = strip_ansi(&test_modeline("12/30", &path, Some("09-26 12:00"), 50));
+        let line = strip_ansi(&test_modeline(&path, 50));
         assert_eq!(super::visible_width(&line), 49);
-        assert!(line.starts_with(&format!("12/30  {path}")));
+        assert!(line.starts_with(&path));
         assert!(!line.contains("09-26 12:00"));
     }
 

@@ -6,6 +6,7 @@ use super::{
     search_prompt, visible_width, App, FileLink, HeadingMatcher, PanelRows, SourceView,
     SEARCH_PROMPT_STYLE,
 };
+use crate::display_home_path;
 use crate::document::{project_root, OutlineDocument, ViewKind};
 use crossterm::{cursor::MoveTo, queue, style::Print};
 use std::{
@@ -104,7 +105,7 @@ impl FilePicker {
         let root = project_root(current)
             .or_else(|| current.parent().map(Path::to_owned))
             .unwrap_or_else(|| PathBuf::from("."));
-        let mut candidates = vec![PathBuf::from(MESSAGES_PATH)];
+        let mut candidates = Vec::new();
         let mut seen = HashSet::new();
         for path in marks {
             if path.is_file() && seen.insert(path.clone()) {
@@ -130,6 +131,13 @@ impl FilePicker {
             pending_accept: false,
             status: None,
         }
+    }
+
+    pub(super) fn messages(current: &Path) -> Self {
+        let mut picker = Self::marked_buffers(current, &[]);
+        picker.candidates.push(PathBuf::from(MESSAGES_PATH));
+        picker.matches.push(0);
+        picker
     }
 
     pub(super) fn waiting(&self) -> bool {
@@ -230,10 +238,7 @@ impl FilePicker {
         if path == Path::new(MESSAGES_PATH) {
             return "*Messages*".to_owned();
         }
-        path.strip_prefix(&self.root)
-            .unwrap_or(path)
-            .display()
-            .to_string()
+        display_home_path(path.strip_prefix(&self.root).unwrap_or(path))
     }
 
     pub(super) fn adjust_viewport(&self, app: &mut App, source_view: &mut Option<SourceView>) {
@@ -268,7 +273,7 @@ impl FilePicker {
         self.pending_accept = false;
         let width = app.width;
         let height = app.height;
-        let message_text = (path == Path::new(MESSAGES_PATH)).then(|| messages.to_owned());
+        let message_text = (path == Path::new(MESSAGES_PATH)).then(|| message_log_source(messages));
         let worker_path = path.clone();
         self.pending_preview = Some(WorkerJob::spawn("File preview", move |permit| {
             load_preview(permit, worker_path, message_text, width, height)
@@ -277,7 +282,7 @@ impl FilePicker {
         self.status = self
             .requested_path
             .as_ref()
-            .map(|path| format!("Previewing {}…", path.display()));
+            .map(|path| format!("Previewing {}…", display_home_path(path)));
         self.adjust_viewport(app, source_view);
         Ok(())
     }
@@ -297,10 +302,7 @@ impl FilePicker {
             Err(error) => {
                 self.status = Some(format!(
                     "Preview failed for {}: {error}",
-                    requested_path
-                        .as_deref()
-                        .unwrap_or(Path::new("<unknown>"))
-                        .display()
+                    display_home_path(requested_path.as_deref().unwrap_or(Path::new("<unknown>")))
                 ));
                 self.pending_accept = false;
                 self.adjust_viewport(app, source_view);
@@ -468,7 +470,11 @@ fn load_preview(
 ) -> Result<LoadedPreview, String> {
     let (app, source_view, contents) = if let Some(messages) = messages {
         let contents = OutlineDocument::from_source(ViewKind::Org, &messages, &path).into_owned();
-        let app = App::from_document(&contents, &path, width, height);
+        let mut app = App::from_document(&contents, &path, width, height);
+        app.cursor = app.content_range().1.saturating_sub(1);
+        app.top = app
+            .cursor
+            .saturating_sub(app.viewport_height().saturating_sub(1));
         (app, None, Some(contents))
     } else if ViewKind::of(&path).is_outline() {
         let raw = fs::read_to_string(&path).map_err(|error| error.to_string())?;
@@ -496,6 +502,26 @@ fn load_preview(
         source_view,
         contents,
     })
+}
+
+fn message_log_source(messages: &str) -> String {
+    messages
+        .lines()
+        .map(|line| {
+            let lower = line.to_ascii_lowercase();
+            let level = if lower.contains("failed")
+                || lower.contains("error")
+                || lower.starts_with("could not")
+                || lower.starts_with("cannot ")
+            {
+                "ERROR"
+            } else {
+                "INFO "
+            };
+            format!("{level}  {line}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn preview_end(contents: &str) -> usize {
@@ -542,9 +568,13 @@ fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, Str
 
 #[cfg(test)]
 mod tests {
-    use super::{FilePicker, MESSAGES_PATH};
+    use super::{message_log_source, FilePicker};
     use crate::tui::{split_frame_rows, strip_ansi, App, PanelRows};
-    use std::{fs, path::PathBuf, time::SystemTime};
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+        time::SystemTime,
+    };
 
     #[test]
     fn recent_project_files_are_first_and_match_orderless_terms() {
@@ -573,7 +603,7 @@ mod tests {
     }
 
     #[test]
-    fn marked_buffers_include_messages_and_deduplicate_files() {
+    fn marked_buffers_hide_messages_and_deduplicate_files() {
         let unique = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap()
@@ -582,18 +612,27 @@ mod tests {
             std::env::temp_dir().join(format!("ov-buffer-{}-{unique}.org", std::process::id()));
         fs::write(&path, "* Heading\n").unwrap();
         let mut picker = FilePicker::marked_buffers(&path, &[path.clone(), path.clone()]);
-        assert_eq!(picker.match_count(), 2);
-        assert_eq!(
-            picker.selected_path(),
-            Some(std::path::Path::new(MESSAGES_PATH))
-        );
+        assert_eq!(picker.match_count(), 1);
+        assert_eq!(picker.selected_path(), Some(path.as_path()));
         picker.query = "no-such-candidate".to_owned();
         picker.refresh();
         assert_eq!(picker.match_count(), 0);
         picker.query = "messages".to_owned();
         picker.refresh();
-        assert_eq!(picker.match_count(), 1);
+        assert_eq!(picker.match_count(), 0);
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn messages_use_log_levels_and_stay_out_of_buffer_search() {
+        assert_eq!(
+            message_log_source("Opened note.org\nCould not open missing.org\nLink failed: missing"),
+            "INFO   Opened note.org\nERROR  Could not open missing.org\nERROR  Link failed: missing"
+        );
+        let picker = FilePicker::marked_buffers(Path::new("note.org"), &[]);
+        assert_eq!(picker.match_count(), 0);
+        let messages = FilePicker::messages(Path::new("note.org"));
+        assert_eq!(messages.match_count(), 1);
     }
 
     #[test]

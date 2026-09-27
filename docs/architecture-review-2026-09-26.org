@@ -463,17 +463,18 @@ Emacs redisplay is the UI model: the modeline pulls buffer state when a frame
 is rendered, with no eager modeline update on input events. Commands publish
 transient messages to the separate echo area. A message must never be pushed
 into the modeline as a substitute for
-the echo area. Opened-file notices flash briefly and clear on movement;
+the echo area. Position changes briefly appear and fade there, while messages
+take precedence. The echo row stays below every completion panel. Opened-file notices flash briefly and clear on movement;
 errors also go to =*messages*= so their details remain available.
 
 | Element | Content and ownership | Small-terminal rule |
 |---------+-----------------------+---------------------|
 | Header | Current outline ancestry only when the ancestor is no longer visible; clickable segments from the active window | Keep one row; root plus a shortened tail, never wrap |
 | Content | Visible rendered rows, point, selection, links, folds, and zoom | Give content the remaining rows before optional candidate context |
-| Modeline | Buffer identity, position, and modification time; never transient messages | Shorten path, then drop mtime; no key help |
-| Echo area | One terminal row below the modeline for transient messages and opening title; opened-file messages flash and clear on the next movement | Clip at grapheme/cell boundary; never replace typed input with a notice |
-| Minibuffer | Prompt and editable input in the echo-area row when active | Preserve prompt identity and query space; horizontal input scroll if needed |
-| Candidates | Orderless search, file, command, heading, and mark rows below minibuffer | Cap at half-height, keep selected row in view, shorten secondary detail first |
+| Modeline | Buffer identity only; never transient messages, position count, or mtime | Favor filename over directory; no key help |
+| Echo area | Last terminal row for transient messages, opening title, fading position count, and mtime briefly at right on open | Clip at grapheme/cell boundary; messages hide position; never overlap candidates |
+| Minibuffer | Prompt and editable input below modeline, above candidates | Preserve prompt identity and query space; horizontal input scroll if needed |
+| Candidates | Orderless search, file, command, heading, and mark rows between minibuffer and echo | Cap at half-height, keep selected row in view, shorten secondary detail first |
 | Which-key | Pending prefix choices below modeline in the same panel system | Show reachable choices and overflow count; do not obscure input |
 
 The current code already keeps header, modeline, and echo rows during normal

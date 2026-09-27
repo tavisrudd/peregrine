@@ -2,6 +2,7 @@
 
 use super::{clip_ansi, paint_background_line};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
+use unicode_width::UnicodeWidthChar;
 
 pub(super) const PROMPT_STYLE: &str = "\x1b[38;2;194;155;185m";
 const RESULT_BACKGROUND: &str = "\x1b[48;2;14;14;14m";
@@ -144,6 +145,43 @@ pub(super) fn prompt(text: &str, width: usize) -> String {
     paint_background_line(&clip_ansi(text, width), width, RESULT_BACKGROUND)
 }
 
+pub(super) fn prompt_into(out: &mut String, text: &str, width: usize) {
+    out.clear();
+    out.push_str(RESULT_BACKGROUND);
+    let mut chars = text.chars().peekable();
+    let mut cells = 0;
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' && chars.peek() == Some(&'[') {
+            out.push(ch);
+            out.push(chars.next().unwrap());
+            let mut reset = true;
+            for code in chars.by_ref() {
+                out.push(code);
+                if code == 'm' {
+                    break;
+                }
+                reset &= code == '0';
+            }
+            if reset {
+                out.push_str(RESULT_BACKGROUND);
+            }
+            continue;
+        }
+        let size = ch.width().unwrap_or(0);
+        if cells + size > width {
+            break;
+        }
+        out.push(ch);
+        cells += size;
+    }
+    out.push_str("\x1b[0m");
+    out.push_str(RESULT_BACKGROUND);
+    for _ in cells..width {
+        out.push(' ');
+    }
+    out.push_str("\x1b[0m");
+}
+
 pub(super) fn result(text: &str, width: usize, selected: bool) -> String {
     let text = clip_ansi(text, width);
     let background = if selected {
@@ -161,6 +199,22 @@ pub(super) fn selected_content(text: &str, width: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reusable_prompt_buffer_matches_existing_painter() {
+        let mut out = String::with_capacity(128);
+        for text in [
+            "",
+            "Marks: 2/9",
+            "\x1b[38;2;194;155;185mIsearch:\x1b[0m term",
+        ] {
+            prompt_into(&mut out, text, 32);
+            assert_eq!(out, prompt(text, 32));
+            let pointer = out.as_ptr();
+            prompt_into(&mut out, text, 32);
+            assert_eq!(pointer, out.as_ptr());
+        }
+    }
 
     #[test]
     fn layout_and_selection_wrap_consistently() {

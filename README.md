@@ -54,11 +54,14 @@ syntax by default for `emacsclient`.
 fills in the other project files in the background. Type Orderless terms to
 filter paths, move with arrows or `C-n`/`C-p`, and press `RET` to keep the
 previewed file. Opening a file saves the previous location in the global mark
-ring, so `b` returns to it. `x b` switches among files in that ring and the
-in-memory `*Messages*` buffer. `ESC` or `C-g` returns to the original view. `M-x` opens a
+ring, so `b` returns to it. `x b` switches among files in that ring.
+`M-x messages` opens the in-memory error log. `ESC` or `C-g` returns to the original view. `M-x` opens a
 temporary command minibuffer with the same completion keys; its initial
 commands demonstrate project files, outline search, text search, the tree,
 marks, drawers, and recentering.
+`x i` opens temporary file information with the path, permissions, modified
+time, available Org ID, and recent Git commits. `q`, `ESC`, or `C-g` closes it.
+The file facts are fetched once; its layout adapts to terminal resizes.
 Clicking a source file link opens a syntax-highlighted source view inside `ov`;
 arrows, PageUp/PageDown, and the mouse wheel scroll it. `C-s`, `C-r`, or `/`
 searches source text; `M-t` searches symbols; `r` searches marked lines, and
@@ -66,9 +69,10 @@ searches source text; `M-t` searches symbols; `r` searches marked lines, and
 is reopened. `t` shows the full symbol tree; arrows or `j`/`k` select a symbol,
 `/`, `C-s`, or `C-r` searches that tree, and Enter opens a symbol in the source
 view. The header shows the current symbol
-hierarchy, and the modeline shows the filename, position, and modification
-time. Transient open and error messages appear in the echo area below the
-modeline and are recorded in `*messages*`; opened-file messages clear after a
+hierarchy, and the modeline shows the filename. The modified time flashes at
+the far right of the echo area when a file opens. The position appears briefly
+in the echo area when it changes, then fades;
+messages take its place. Transient open and error messages also appear there and are recorded in `*Messages*`; opened-file messages clear after a
 short flash or on the next movement. Org links in source comments render as
 links and can be clicked to follow.
 Esc or `q` returns to the Org file. In Org view, Alt-click or Alt-Enter opens a

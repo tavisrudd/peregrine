@@ -23,7 +23,7 @@ pub(crate) struct OutlineDocument<'a> {
 impl<'a> OutlineDocument<'a> {
     pub(crate) fn from_source(kind: ViewKind, source: &'a str, path: &Path) -> Self {
         Self {
-            text: kind.prepare_with_path(source, path),
+            text: crate::input_safety::sanitize_text(kind.prepare_with_path(source, path)),
         }
     }
 

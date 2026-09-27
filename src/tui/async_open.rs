@@ -1,6 +1,6 @@
 //! Keep fallible source loading and external preview tools off the UI thread.
 
-use super::{FileLink, SourceView};
+use super::{display_home_path, FileLink, SourceView};
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     sync::mpsc::{self, Receiver, TryRecvError},
@@ -59,7 +59,7 @@ impl<T: Send + 'static> WorkerJob<T> {
 
 impl OpenJob {
     pub(super) fn start(link: FileLink, width: usize, height: usize) -> Self {
-        let target = link.path.display().to_string();
+        let target = display_home_path(&link.path);
         Self {
             inner: WorkerJob::spawn("Source preview", move |_| {
                 SourceView::open(&link, width, height).map_err(|error| error.to_string())
