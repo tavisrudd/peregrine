@@ -598,6 +598,7 @@ struct App {
     cursor: usize,
     top: usize,
     marks: Vec<Mark>,
+    link_landing: Option<Mark>,
     source_line_base: usize,
     total_source_lines: usize,
     search: Option<Search>,
@@ -882,6 +883,7 @@ impl App {
             cursor: 0,
             top: 0,
             marks: Vec::new(),
+            link_landing: None,
             source_line_base: 0,
             total_source_lines: source.lines().count(),
             search: None,
@@ -1879,6 +1881,7 @@ impl App {
 
     fn adopt_stage(&mut self, mut next: App) {
         next.marks = self.marks.clone();
+        next.link_landing = self.link_landing;
         let cursor_mark = self.current_mark();
         let source_line = |row: usize| {
             self.view
@@ -2427,6 +2430,38 @@ impl App {
         }
     }
 
+    fn mark_is_current(&self, mark: Mark) -> bool {
+        self.current_mark().is_some_and(|current| {
+            current.source_line == mark.source_line && current.visual_row == mark.visual_row
+        })
+    }
+
+    fn discard_current_mark(&mut self) {
+        if self.marks.last().copied().is_some_and(|mark| {
+            self.link_landing.is_some_and(|landing| {
+                landing.source_line == mark.source_line && landing.visual_row == mark.visual_row
+            }) && self.mark_is_current(mark)
+        }) {
+            self.marks.pop();
+            self.link_landing = None;
+        }
+    }
+
+    fn record_link_landing(&mut self) {
+        if let Some(mark) = self.current_mark() {
+            self.push_mark(mark);
+            self.link_landing = Some(mark);
+        }
+    }
+
+    fn record_link_jump(&mut self, before: Option<Mark>) {
+        let changed = before.is_some_and(|mark| !self.mark_is_current(mark));
+        self.push_mark_if_point_changed(before);
+        if changed {
+            self.record_link_landing();
+        }
+    }
+
     fn jump_with_mark(&mut self, navigate: impl FnOnce(&mut Self)) {
         let before = self.current_mark();
         navigate(self);
@@ -2469,6 +2504,11 @@ impl App {
             self.reveal_mark_ancestors(local_line);
         }
         if let Some(row) = self.row_for_mark(mark) {
+            if self.link_landing.is_some_and(|landing| {
+                landing.source_line == mark.source_line && landing.visual_row == mark.visual_row
+            }) {
+                self.link_landing = None;
+            }
             let (start, end) = self.content_range();
             if row < start || row >= end {
                 self.widen_content();
@@ -4921,6 +4961,20 @@ struct FoldReturn {
     screen_offset: usize,
 }
 
+struct SourceReturn {
+    destination: PathBuf,
+    destination_revision: Option<String>,
+    app: App,
+    current_path: PathBuf,
+    current_revision: Option<String>,
+    switched_source: Option<String>,
+    stage_rx: Option<mpsc::Receiver<App>>,
+    partial_zoom: bool,
+    fold_return: Option<FoldReturn>,
+    view: SourceView,
+    stack: Vec<SourceView>,
+}
+
 fn unfold_on_mark_key(app: &App, saved: Option<FoldReturn>, key: KeyEvent) -> bool {
     if key.kind == KeyEventKind::Release
         || !key.modifiers.is_empty()
@@ -5724,6 +5778,7 @@ pub(super) fn run(
     let mut mark_picker: Option<MarkPicker> = None;
     let mut source_view: Option<SourceView> = None;
     let mut source_stack: Vec<SourceView> = Vec::new();
+    let mut source_returns: Vec<SourceReturn> = Vec::new();
     let mut source_marks: HashMap<(PathBuf, Option<String>), Vec<SourceMark>> = HashMap::new();
     let mut pending_url: Option<String> = None;
     loop {
@@ -5891,23 +5946,20 @@ pub(super) fn run(
                             let mut next = App::new(&contents, &file, app.width, app.height);
                             match next.apply_initial_target(&target) {
                                 Ok(()) => {
-                                    let mut old = source_view.take().unwrap();
-                                    source_marks.insert(old.mark_key(), old.take_marks());
-                                    source_stack.clear();
-                                    let point = app.current_mark();
-                                    global_marks.leave_file(
-                                        &current_path,
-                                        current_revision.as_deref(),
-                                        &mut app.marks,
-                                        point,
-                                    );
-                                    current_path = file;
-                                    current_revision = None;
-                                    switched_source = Some(contents);
-                                    app = next;
-                                    stage_rx = None;
-                                    partial_zoom = false;
-                                    fold_return = None;
+                                    next.record_link_landing();
+                                    source_returns.push(SourceReturn {
+                                        destination: file.clone(),
+                                        destination_revision: None,
+                                        app: std::mem::replace(&mut app, next),
+                                        current_path: std::mem::replace(&mut current_path, file),
+                                        current_revision: current_revision.take(),
+                                        switched_source: switched_source.replace(contents),
+                                        stage_rx: stage_rx.take(),
+                                        partial_zoom: std::mem::replace(&mut partial_zoom, false),
+                                        fold_return: fold_return.take(),
+                                        view: source_view.take().unwrap(),
+                                        stack: std::mem::take(&mut source_stack),
+                                    });
                                 }
                                 Err(error) => source_view
                                     .as_mut()
@@ -5936,24 +5988,24 @@ pub(super) fn run(
                 if let Some(file) = destination {
                     if ViewKind::of(&file.path).is_outline() {
                         match open_org_file_link(&file, app.width, app.height) {
-                            Ok((next, contents, revision)) => {
-                                let mut old = source_view.take().unwrap();
-                                source_marks.insert(old.mark_key(), old.take_marks());
-                                source_stack.clear();
-                                let point = app.current_mark();
-                                global_marks.leave_file(
-                                    &current_path,
-                                    current_revision.as_deref(),
-                                    &mut app.marks,
-                                    point,
-                                );
-                                current_path = file.path;
-                                current_revision = revision;
-                                switched_source = Some(contents);
-                                app = next;
-                                stage_rx = None;
-                                partial_zoom = false;
-                                fold_return = None;
+                            Ok((mut next, contents, revision)) => {
+                                next.record_link_landing();
+                                source_returns.push(SourceReturn {
+                                    destination: file.path.clone(),
+                                    destination_revision: revision.clone(),
+                                    app: std::mem::replace(&mut app, next),
+                                    current_path: std::mem::replace(&mut current_path, file.path),
+                                    current_revision: std::mem::replace(
+                                        &mut current_revision,
+                                        revision,
+                                    ),
+                                    switched_source: switched_source.replace(contents),
+                                    stage_rx: stage_rx.take(),
+                                    partial_zoom: std::mem::replace(&mut partial_zoom, false),
+                                    fold_return: fold_return.take(),
+                                    view: source_view.take().unwrap(),
+                                    stack: std::mem::take(&mut source_stack),
+                                });
                             }
                             Err(error) => source_view
                                 .as_mut()
@@ -5962,8 +6014,17 @@ pub(super) fn run(
                         }
                     } else {
                         match SourceView::open(&file, app.width, app.height) {
-                            Ok(next) => {
-                                source_stack.push(source_view.replace(next).unwrap());
+                            Ok(mut next) => {
+                                if source_view.as_ref().unwrap().mark_key() == next.mark_key() {
+                                    let old = source_view.as_mut().unwrap();
+                                    old.record_link_origin();
+                                    next.inherit_marks(old);
+                                    next.record_link_landing();
+                                    source_view = Some(next);
+                                } else {
+                                    next.record_link_landing();
+                                    source_stack.push(source_view.replace(next).unwrap());
+                                }
                             }
                             Err(error) => source_view
                                 .as_mut()
@@ -6295,6 +6356,38 @@ pub(super) fn run(
                 if key.kind != KeyEventKind::Release
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('b')
+                    && app.search.is_none()
+                    && app.tree_search.is_none()
+                {
+                    app.discard_current_mark();
+                }
+                if key.kind != KeyEventKind::Release
+                    && key.modifiers.is_empty()
+                    && key.code == KeyCode::Char('b')
+                    && app.marks.is_empty()
+                    && app.search.is_none()
+                    && app.tree_search.is_none()
+                    && source_returns.last().is_some_and(|saved| {
+                        saved.destination == current_path
+                            && saved.destination_revision == current_revision
+                    })
+                {
+                    let saved = source_returns.pop().unwrap();
+                    app = saved.app;
+                    current_path = saved.current_path;
+                    current_revision = saved.current_revision;
+                    switched_source = saved.switched_source;
+                    stage_rx = saved.stage_rx;
+                    partial_zoom = saved.partial_zoom;
+                    fold_return = saved.fold_return;
+                    source_view = Some(saved.view);
+                    source_stack = saved.stack;
+                    redraw = true;
+                    continue;
+                }
+                if key.kind != KeyEventKind::Release
+                    && key.modifiers.is_empty()
+                    && key.code == KeyCode::Char('b')
                     && app.marks.is_empty()
                     && app.search.is_none()
                     && app.tree_search.is_none()
@@ -6464,7 +6557,7 @@ pub(super) fn run(
                                 app.reveal_link_target(&target);
                                 match app.apply_initial_target(&target) {
                                     Ok(()) => {
-                                        app.push_mark_if_point_changed(before);
+                                        app.record_link_jump(before);
                                         app.link_status = None;
                                     }
                                     Err(error) => {
@@ -6495,6 +6588,7 @@ pub(super) fn run(
                                                     &mut app.marks,
                                                     point,
                                                 );
+                                                next.record_link_landing();
                                                 current_path = file;
                                                 current_revision = None;
                                                 switched_source = Some(contents);
@@ -6531,7 +6625,7 @@ pub(super) fn run(
                                                     && revision == current_revision
                                                 {
                                                     next.marks = std::mem::take(&mut app.marks);
-                                                    next.push_mark_if_point_changed(point);
+                                                    next.record_link_jump(point);
                                                 } else {
                                                     global_marks.leave_file(
                                                         &current_path,
@@ -6539,6 +6633,7 @@ pub(super) fn run(
                                                         &mut app.marks,
                                                         point,
                                                     );
+                                                    next.record_link_landing();
                                                 }
                                                 current_path = file.path;
                                                 current_revision = revision;
@@ -6556,11 +6651,15 @@ pub(super) fn run(
                                     } else {
                                         match SourceView::open(&file, app.width, app.height) {
                                             Ok(mut view) => {
+                                                if let Some(mark) = app.current_mark() {
+                                                    app.push_mark(mark);
+                                                }
                                                 if let Some(marks) =
                                                     source_marks.remove(&view.mark_key())
                                                 {
                                                     view.restore_marks(marks);
                                                 }
+                                                view.record_link_landing();
                                                 source_view = Some(view);
                                             }
                                             Err(error) => {
@@ -7873,6 +7972,41 @@ mod tests {
         }
         assert_eq!(app.search.as_ref().unwrap().matches.len(), 1);
         assert_eq!(app.cursor - app.top, app.viewport_height() / 2);
+    }
+
+    #[test]
+    fn link_marks_keep_both_ends_and_skip_current_landing() {
+        let source = "* Origin\n[[* Target][go]]\n* Target\nbody\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 16);
+        app.cursor = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(2))
+            .unwrap();
+        let origin = app.current_mark().unwrap();
+        app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Target".into())))
+            .unwrap();
+        app.record_link_jump(Some(origin));
+        assert_eq!(app.marks.len(), 2);
+        assert_eq!(app.marks[0].source_line, 2);
+        assert_eq!(app.marks[1].source_line, 3);
+        app.discard_current_mark();
+        assert!(app.pop_mark());
+        assert_eq!(app.current_mark().unwrap().source_line, 2);
+
+        app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Target".into())))
+            .unwrap();
+        let origin = app.mark_for_line(2, 0, 0);
+        app.record_link_jump(origin);
+        app.cursor = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(4))
+            .unwrap();
+        assert!(app.pop_mark());
+        assert_eq!(app.current_mark().unwrap().source_line, 3);
     }
 
     #[test]

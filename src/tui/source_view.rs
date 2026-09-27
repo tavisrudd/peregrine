@@ -219,6 +219,7 @@ pub(super) struct SourceView {
     line_starts: Vec<usize>,
     link_lines: HashSet<usize>,
     marks: Vec<SourceMark>,
+    link_landing: Option<SourceMark>,
     mark_picker: Option<SourceMarkPicker>,
     search: Option<SourceSearch>,
     cache: HashMap<usize, Vec<String>>,
@@ -369,6 +370,7 @@ impl SourceView {
             line_starts,
             link_lines,
             marks: Vec::new(),
+            link_landing: None,
             mark_picker: None,
             search: None,
             cache: HashMap::new(),
@@ -692,6 +694,21 @@ impl SourceView {
                 self.marks.remove(0);
             }
         }
+    }
+
+    pub(super) fn record_link_landing(&mut self) {
+        let mark = self.current_mark();
+        self.push_mark(mark);
+        self.link_landing = Some(mark);
+    }
+
+    pub(super) fn record_link_origin(&mut self) {
+        self.push_mark(self.current_mark());
+    }
+
+    pub(super) fn inherit_marks(&mut self, previous: &mut Self) {
+        self.marks = std::mem::take(&mut previous.marks);
+        self.link_landing = previous.link_landing.take();
     }
 
     fn restore_mark(&mut self, mark: SourceMark) {
@@ -1442,7 +1459,21 @@ impl SourceView {
                     return false;
                 }
                 if key.modifiers.is_empty() && key.code == KeyCode::Char('b') {
+                    if self.marks.last().is_some_and(|mark| {
+                        self.link_landing
+                            .is_some_and(|landing| landing.line == mark.line)
+                            && mark.line == self.point
+                    }) {
+                        self.marks.pop();
+                        self.link_landing = None;
+                    }
                     if let Some(mark) = self.marks.pop() {
+                        if self
+                            .link_landing
+                            .is_some_and(|landing| landing.line == mark.line)
+                        {
+                            self.link_landing = None;
+                        }
                         self.restore_mark(mark);
                         return false;
                     }
@@ -2105,6 +2136,40 @@ mod tests {
         assert_eq!(view.point, 10);
         view.handle(key(KeyCode::Char('b')));
         assert_eq!(view.point, 1);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_link_marks_skip_landing_only_while_still_there() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-link-marks-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "fn a() {}\nfn b() {}\nfn c() {}\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let key = || {
+            Event::Key(crossterm::event::KeyEvent::new(
+                KeyCode::Char('b'),
+                KeyModifiers::NONE,
+            ))
+        };
+        view.record_link_origin();
+        view.go_to(2);
+        view.record_link_landing();
+        assert_eq!(view.marks.len(), 2);
+        view.handle(key());
+        assert_eq!(view.point, 1);
+        view.record_link_origin();
+        view.go_to(2);
+        view.record_link_landing();
+        view.go_to(3);
+        view.handle(key());
+        assert_eq!(view.point, 2);
         std::fs::remove_file(path).unwrap();
     }
 
