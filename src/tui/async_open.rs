@@ -12,6 +12,7 @@ const OPEN_DEADLINE: Duration = Duration::from_secs(15);
 
 pub(super) struct OpenJob {
     inner: WorkerJob<SourceView>,
+    target: String,
 }
 
 /// Only worker closures receive this capability. Blocking loaders can require
@@ -58,15 +59,31 @@ impl<T: Send + 'static> WorkerJob<T> {
 
 impl OpenJob {
     pub(super) fn start(link: FileLink, width: usize, height: usize) -> Self {
+        let target = link.path.display().to_string();
         Self {
             inner: WorkerJob::spawn("Source preview", move |_| {
                 SourceView::open(&link, width, height).map_err(|error| error.to_string())
             }),
+            target,
         }
     }
 
+    pub(super) fn opening_status(&self) -> String {
+        format!("Opening {}…", self.target)
+    }
+
+    pub(super) fn opened_status(&self) -> String {
+        format!("Opened {}", self.target)
+    }
+
+    pub(super) fn cancelled_status(&self) -> String {
+        format!("Cancelled opening {}", self.target)
+    }
+
     pub(super) fn poll(&self) -> Option<Result<SourceView, String>> {
-        self.inner.poll()
+        self.inner.poll().map(|result| {
+            result.map_err(|error| format!("Could not open {}: {error}", self.target))
+        })
     }
 }
 
@@ -87,7 +104,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(2);
         loop {
             if let Some(result) = job.poll() {
-                assert!(result.is_err());
+                assert!(matches!(result, Err(error) if error.contains("ov-async-open-test.rs")));
                 break;
             }
             assert!(Instant::now() < deadline, "open worker stopped responding");

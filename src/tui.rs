@@ -5456,6 +5456,11 @@ fn scrolling_input(event: &Event) -> bool {
     }
 }
 
+fn cancels_pending_open(input: &Event) -> bool {
+    matches!(input, Event::Key(key) if key.code == KeyCode::Esc
+        || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g'))
+}
+
 fn link_search_root(path: &Path) -> &Path {
     path.ancestors()
         .find(|candidate| {
@@ -6483,6 +6488,7 @@ fn run_core(
         if early_event.is_none() && deferred_event.is_none() {
             if let Some(job) = &pending_source_open {
                 if let Some(opened) = job.poll() {
+                    let opened_status = job.opened_status();
                     pending_source_open = None;
                     app.link_status = None;
                     match opened {
@@ -6527,13 +6533,19 @@ fn run_core(
                                 global_marks.source_landing(&next);
                                 source_view = Some(next);
                             }
+                            if let Some(view) = &mut source_view {
+                                view.set_link_status(opened_status);
+                            }
                         }
-                        Err(error) => app.link_status = Some(format!("Link failed: {error}")),
+                        Err(error) => {
+                            if let Some(view) = &mut source_view {
+                                view.set_link_status(error);
+                            } else {
+                                app.link_status = Some(error);
+                            }
+                        }
                     }
                     redraw = true;
-                    continue;
-                }
-                if !event::poll(Duration::from_millis(16))? {
                     continue;
                 }
             }
@@ -6554,6 +6566,9 @@ fn run_core(
                     redraw = true;
                     continue;
                 }
+            }
+            if pending_source_open.is_some() && !event::poll(Duration::from_millis(16))? {
+                continue;
             }
             if let Some(picker) = &mut xref_picker {
                 if picker.poll() {
@@ -6638,7 +6653,7 @@ fn run_core(
             {
                 continue;
             }
-            if file_picker.as_ref().is_some_and(FilePicker::scanning)
+            if file_picker.as_ref().is_some_and(FilePicker::waiting)
                 && !event::poll(Duration::from_millis(30))?
             {
                 continue;
@@ -6649,9 +6664,15 @@ fn run_core(
         } else {
             event::read()?
         };
-        if pending_source_open.is_some() && matches!(input, Event::Key(_) | Event::Mouse(_)) {
-            pending_source_open = None;
-            app.link_status = None;
+        if pending_source_open.is_some() && cancels_pending_open(&input) {
+            let cancelled = pending_source_open.take().unwrap().cancelled_status();
+            if let Some(view) = &mut source_view {
+                view.set_link_status(cancelled);
+            } else {
+                app.link_status = Some(cancelled);
+            }
+            redraw = true;
+            continue;
         }
         if matches!(input, Event::Key(_) | Event::Mouse(_)) {
             echo_title = None;
@@ -7182,8 +7203,12 @@ fn run_core(
                                 .set_link_status(format!("Link failed: {error}")),
                         }
                     } else {
-                        pending_source_open = Some(OpenJob::start(file, app.width, app.height));
-                        app.link_status = Some("Opening source…".to_owned());
+                        let job = OpenJob::start(file, app.width, app.height);
+                        source_view
+                            .as_mut()
+                            .unwrap()
+                            .set_link_status(job.opening_status());
+                        pending_source_open = Some(job);
                         redraw = true;
                         continue;
                     }
@@ -8193,9 +8218,9 @@ fn run_core(
                                             }
                                         }
                                     } else {
-                                        pending_source_open =
-                                            Some(OpenJob::start(file, app.width, app.height));
-                                        app.link_status = Some("Opening source…".to_owned());
+                                        let job = OpenJob::start(file, app.width, app.height);
+                                        app.link_status = Some(job.opening_status());
+                                        pending_source_open = Some(job);
                                         redraw = true;
                                         continue;
                                     }
@@ -8347,6 +8372,24 @@ mod tests {
         time::{Duration, Instant},
     };
     use unicode_width::UnicodeWidthChar;
+
+    #[test]
+    fn pending_source_open_ignores_incidental_input() {
+        assert!(!super::cancels_pending_open(&crossterm::event::Event::Key(
+            KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE),
+        )));
+        assert!(!super::cancels_pending_open(
+            &crossterm::event::Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Moved,
+                column: 3,
+                row: 4,
+                modifiers: KeyModifiers::NONE,
+            },)
+        ));
+        assert!(super::cancels_pending_open(&crossterm::event::Event::Key(
+            KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
+        )));
+    }
 
     #[test]
     fn line_search_layout_and_initial_match_are_shared() {

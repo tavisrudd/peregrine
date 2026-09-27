@@ -15,7 +15,6 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     sync::mpsc,
-    thread,
 };
 use unicode_width::UnicodeWidthChar;
 
@@ -43,7 +42,7 @@ pub(super) struct FilePicker {
     pub(super) selected: usize,
     pub(super) query: String,
     pub(super) input_cursor: usize,
-    scan_rx: Option<mpsc::Receiver<Result<Vec<PathBuf>, String>>>,
+    scan_job: Option<WorkerJob<Vec<PathBuf>>>,
     pub(super) origin: Option<PickerOrigin>,
     preview_path: Option<PathBuf>,
     preview_source: Option<OutlineDocument<'static>>,
@@ -73,11 +72,9 @@ impl FilePicker {
             }
         }
         let matches = (0..candidates.len()).collect();
-        let (tx, rx) = mpsc::channel();
         let scan_root = root.clone();
-        thread::spawn(move || {
-            let result = scan_project(&scan_root);
-            let _ = tx.send(result);
+        let scan_job = WorkerJob::spawn("Project scan", move |permit| {
+            scan_project(permit, &scan_root)
         });
         Self {
             kind: PickerKind::ProjectFiles,
@@ -88,7 +85,7 @@ impl FilePicker {
             selected: 0,
             query: String::new(),
             input_cursor: 0,
-            scan_rx: Some(rx),
+            scan_job: Some(scan_job),
             origin: None,
             preview_path: None,
             preview_source: None,
@@ -124,7 +121,7 @@ impl FilePicker {
             selected: 0,
             query: String::new(),
             input_cursor: 0,
-            scan_rx: None,
+            scan_job: None,
             origin: None,
             preview_path: None,
             preview_source: None,
@@ -135,20 +132,18 @@ impl FilePicker {
         }
     }
 
-    pub(super) fn scanning(&self) -> bool {
-        self.scan_rx.is_some()
+    pub(super) fn waiting(&self) -> bool {
+        self.scan_job.is_some() || self.pending_preview.is_some()
     }
 
     pub(super) fn poll_scan(&mut self) -> bool {
-        let Some(rx) = &self.scan_rx else {
+        let Some(job) = &self.scan_job else {
             return false;
         };
-        let result = match rx.try_recv() {
-            Ok(result) => result,
-            Err(mpsc::TryRecvError::Empty) => return false,
-            Err(mpsc::TryRecvError::Disconnected) => Err("project scan stopped".to_owned()),
+        let Some(result) = job.poll() else {
+            return false;
         };
-        self.scan_rx = None;
+        self.scan_job = None;
         match result {
             Ok(paths) => {
                 let selected_path = self.selected_path().map(Path::to_owned);
@@ -504,12 +499,24 @@ fn preview_end(contents: &str) -> usize {
     contents[..end].rfind('\n').map_or(end, |index| index + 1)
 }
 
-fn scan_project(root: &Path) -> Result<Vec<PathBuf>, String> {
-    let output = Command::new("rg")
-        .args(["--files", "--null", "--hidden", "-g", "!.git/**"])
+fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, String> {
+    let output = Command::new("timeout")
+        .args([
+            "--kill-after=1s",
+            "10s",
+            "rg",
+            "--files",
+            "--null",
+            "--hidden",
+            "-g",
+            "!.git/**",
+        ])
         .current_dir(root)
         .output()
         .map_err(|error| format!("Could not list project files: {error}"))?;
+    if output.status.code() == Some(124) {
+        return Err("Project scan timed out".to_owned());
+    }
     if !output.status.success() && output.status.code() != Some(1) {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }
