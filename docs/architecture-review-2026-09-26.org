@@ -55,6 +55,8 @@ codebase.
 | =navigation/outline=, =navigation/marks=, =navigation/links= | fold, zoom, marks, targets | commands keyed by source position |
 | =search= | query state, matching, result windows | source matches and visible snippets |
 | =ui/state=, =ui/input=, =ui/panels=, =ui/presenter= | modes, input, frame assembly, terminal diff | one event dispatch and presenter |
+| =commands= and =keymap= | named actions and mode-local bindings | command invocation with typed arguments |
+| =extension= | user configuration, script callbacks, reload | bounded host API at command/event boundaries |
 | =cli= | arguments, file discovery, print/TUI choice | executable entry point |
 
 =SourcePos= should identify a document, source byte or line, and optional
@@ -70,6 +72,37 @@ A trait is useful at the format boundary; a trait for every helper would
 increase indirection. Keep hot outline, line, and render records contiguous,
 reuse scratch buffers, and avoid a second full rendered copy of the file.
 
+* Long-term interactive model
+
+The intended direction is a fast, read-only TTY workspace with Emacs-like
+customization. A =Buffer= owns an open document and its parse/index state;
+a =Window= owns a view of a buffer with point, scroll, fold, and zoom state;
+a =Frame= owns the terminal layout, minibuffer, and presenter. Multiple
+windows may show the same buffer without copying or reparsing its source.
+The read-only rule applies to loaded files: commands may change view state,
+key bindings, and user configuration, but ordinary extension commands must
+not write the files being viewed.
+
+Input should resolve through layered keymaps (global, major mode, minor
+mode, transient minibuffer/search mode) to a named command. Keyboard and
+mouse actions should invoke the same commands with typed arguments. A
+command returns state changes and invalidation hints; the renderer then
+repaints affected rows. Modes should own behavior and presentation rules,
+not duplicate an event loop or a document renderer. The minibuffer should
+provide input, completion, history, and messages as a normal UI component,
+with searches and pickers using it rather than separate prompts.
+
+An extension language can register commands, bindings, modes, completion
+sources, and hooks. Keep parsing, layout, scrolling, and terminal diffing in
+native Rust. Call extensions at explicit command or lifecycle boundaries,
+never once per visible character or row. Pass stable IDs and small borrowed
+or copied results through a versioned host API, rather than exposing =App=
+or parser internals. A user should be able to reload configuration without
+restarting; a failed callback should leave the current buffer and frame
+usable. Choose the language only after a small prototype measures startup,
+reload, memory, and callback cost; the architecture does not require that
+choice now.
+
 * Migration plan and gates
 
 1. Move rendering and CLI code from =main.rs= into =lib.rs= and =cli.rs=.
@@ -79,19 +112,26 @@ reuse scratch buffers, and avoid a second full rendered copy of the file.
    line mapping onto this contract. Add cross-format tests for fold, zoom,
    links, and returning to marks.
 3. Extract shared navigation and search control from =App= and =SourceView=.
-   Route keyboard and mouse through one command handler. Check a matrix of
-   contents, tree, search, and marks for Org, Markdown, and source files.
+   Add a named command registry and layered keymaps, then route keyboard and
+   mouse through one command handler. Check a matrix of contents, tree,
+   search, and marks for Org, Markdown, and source files. Keep existing
+   bindings as defaults.
 4. Put Org, Markdown, and source parsing/rendering behind a bounded backend
    contract. Replace =full_view= search discovery with source matches and
    local snippets. Keep parsing/indexing separate from painting.
 5. Separate frame composition, =ScreenPresenter=, and event scheduling.
    Retain burst scrolling behavior, cancellation of stale work, and the
-   existing first-frame path.
+   existing first-frame path. Introduce =Buffer=, =Window=, and =Frame=
+   ownership as the need for multiple views arises; do not make one large
+   all-at-once state migration.
 6. Profile each step with the existing mixed, burst-scroll, and large
    source-block fixtures. Compare first frame, deep jump, fold/unfold,
    search in folded text, scroll latency, allocations, and peak RSS against
    a retained binary. Use =perf record= on regressions before changing the
    design further.
+7. Prototype one scripted command, one custom binding, one mode hook, and
+   minibuffer completion against the stable command API. Measure startup,
+   hotkey dispatch, reload, and memory before choosing an extension language.
 
 Each step must compile and be independently reviewable. The outcome is one
 source-position model and one interaction path, with format differences
@@ -151,6 +191,24 @@ and movement stalls. Put a generation number on document and view work;
 only adopt results for the current generation. Make input processing win
 over stage adoption and test rapid scroll, resize, fold/unfold, and file
 switch sequences in a pseudo terminal.
+
+** Risk: extension architecture dictates the core before it is stable
+
+A script-facing API frozen too early would expose current =App= details and
+make the refactor harder. First stabilize document identity, commands, and
+window state with Rust-only implementations. Prototype the extension host
+against that narrow API; version it only after the same command works from
+keyboard, mouse, and script. The first extension should customize behavior,
+not replace the renderer.
+
+** Risk: callbacks create input lag or write through a read-only viewer
+
+Arbitrary script callbacks on every row or key repeat could add jank, and a
+general file API would weaken the read-only promise. Invoke hooks only at
+explicit events, budget their work, and keep rendering independent of them.
+Expose document reads and view-state changes, with no loaded-file write
+operation in the host API. A callback error must report in the minibuffer
+and leave the event loop responsive.
 
 * First implementation slice
 
