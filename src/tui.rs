@@ -22,7 +22,7 @@ use regex::{Regex, RegexBuilder};
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    io::{self, BufRead, BufReader, IsTerminal, Seek, SeekFrom, Write},
+    io::{self, IsTerminal, Write},
     path::{Component, Path, PathBuf},
     process::{Command, Stdio},
     sync::mpsc,
@@ -207,13 +207,30 @@ struct MarkPicker {
     origin: App,
     origin_stage_rx: Option<mpsc::Receiver<App>>,
     candidates: Vec<FileMark>,
-    labels: Vec<String>,
+    labels: Vec<MarkLabel>,
     matches: Vec<usize>,
     selected: usize,
     query: String,
     input_cursor: usize,
     preview_source: Option<String>,
     preview_index: Option<usize>,
+}
+
+struct MarkLabel {
+    location: String,
+    line: String,
+    context: String,
+}
+
+struct MarkSource {
+    text: String,
+    line_offsets: Vec<usize>,
+}
+
+impl MarkLabel {
+    fn searchable(&self) -> String {
+        format!("{}  {}  {}", self.location, self.line, self.context)
+    }
 }
 
 impl GlobalMarkRing {
@@ -5101,54 +5118,70 @@ fn open_org_file_link(
     Ok((app, source, revision))
 }
 
-fn mark_label(
-    saved: &FileMark,
-    current_path: &Path,
-    current_revision: Option<&str>,
-    current_source: &str,
-) -> String {
-    let heading = saved.mark.heading_offset.and_then(|offset| {
-        if saved.path == current_path && saved.revision.as_deref() == current_revision {
-            current_source
-                .get(offset..)?
-                .lines()
-                .next()
-                .map(str::to_owned)
-        } else {
-            let mut file = fs::File::open(&saved.path).ok()?;
-            file.seek(SeekFrom::Start(offset as u64)).ok()?;
-            let mut line = String::new();
-            BufReader::new(file).read_line(&mut line).ok()?;
-            Some(line)
-        }
-    });
-    let heading = heading
-        .as_deref()
+fn mark_source_line<'a>(source: &'a str, offsets: &[usize], line: usize) -> Option<&'a str> {
+    let start = *offsets.get(line.checked_sub(1)?)?;
+    let end = offsets.get(line).copied().unwrap_or(source.len());
+    source
+        .get(start..end)
+        .map(|line| line.trim_end_matches(['\r', '\n']))
+}
+
+fn mark_label(saved: &FileMark, source: &str, offsets: &[usize]) -> MarkLabel {
+    let line = mark_source_line(source, offsets, saved.mark.source_line)
+        .map(|line| {
+            line.trim_end()
+                .chars()
+                .map(|ch| {
+                    if ch == '\t' {
+                        ' '
+                    } else if ch.is_control() {
+                        '�'
+                    } else {
+                        ch
+                    }
+                })
+                .collect::<String>()
+        })
+        .filter(|line| !line.is_empty())
+        .unwrap_or_else(|| "⟨blank line⟩".to_owned());
+    let context = saved
+        .mark
+        .heading_offset
+        .and_then(|_| {
+            saved
+                .mark
+                .source_line
+                .checked_sub(saved.mark.line_in_heading)
+        })
+        .filter(|heading_line| *heading_line != saved.mark.source_line)
+        .and_then(|heading_line| mark_source_line(source, offsets, heading_line))
+        .map(|heading| heading.trim().trim_start_matches(['*', '#']).trim())
+        .filter(|heading| !heading.is_empty() && *heading != line.trim())
         .unwrap_or("")
-        .trim()
-        .trim_start_matches('*')
-        .trim();
+        .to_owned();
     let revision = saved
         .revision
         .as_deref()
         .map_or(String::new(), |revision| format!("@{revision}"));
-    format!(
-        "{}{}:{}  {}",
-        display_path(&saved.path),
-        revision,
-        saved.mark.source_line,
-        heading
-    )
+    MarkLabel {
+        location: format!(
+            "{}{}:{}",
+            display_path(&saved.path),
+            revision,
+            saved.mark.source_line
+        ),
+        line,
+        context,
+    }
 }
 
 fn mark_picker_row_label(
     saved: &FileMark,
-    label: &str,
+    label: &MarkLabel,
     width: usize,
     single_file: bool,
     single_revision: bool,
-) -> (String, String) {
-    let (location, heading) = label.split_once("  ").unwrap_or((label, ""));
+) -> (String, String, String) {
     if single_file {
         let revision = if single_revision {
             String::new()
@@ -5160,21 +5193,30 @@ fn mark_picker_row_label(
         };
         return (
             format!("{revision}{}", saved.mark.source_line),
-            heading.to_owned(),
+            label.line.clone(),
+            label.context.clone(),
         );
     }
-    if visible_width(label) <= width {
-        return (location.to_owned(), heading.to_owned());
+    if visible_width(&label.location) + 2 + visible_width(&label.line) <= width {
+        return (
+            label.location.clone(),
+            label.line.clone(),
+            label.context.clone(),
+        );
     }
     let revision = saved
         .revision
         .as_deref()
         .map_or(String::new(), |revision| format!("@{revision}"));
     let suffix = format!("{revision}:{}", saved.mark.source_line);
-    let heading_budget = visible_width(heading).min(width / 2);
-    let path_budget = width.saturating_sub(heading_budget + 2 + visible_width(&suffix));
+    let line_budget = visible_width(&label.line).min(width * 2 / 3);
+    let path_budget = width.saturating_sub(line_budget + 2 + visible_width(&suffix));
     let path = modeline_file_label(&display_path(&saved.path), path_budget);
-    (format!("{path}{suffix}"), heading.to_owned())
+    (
+        format!("{path}{suffix}"),
+        label.line.clone(),
+        label.context.clone(),
+    )
 }
 
 fn preview_mark(saved: &FileMark, source: &str, width: usize, height: usize, rows: usize) -> App {
@@ -5234,9 +5276,37 @@ impl MarkPicker {
             revision: current_revision.map(str::to_owned),
             mark,
         }));
+        let current_offsets = source_line_offsets(current_source);
+        let mut source_cache: HashMap<(PathBuf, Option<String>), MarkSource> = HashMap::new();
         let labels = candidates
             .iter()
-            .map(|saved| mark_label(saved, current_path, current_revision, current_source))
+            .map(|saved| {
+                if saved.path == current_path
+                    && saved.revision.as_deref() == current_revision
+                    && ViewKind::of(&saved.path) != ViewKind::Markdown
+                {
+                    mark_label(saved, current_source, &current_offsets)
+                } else {
+                    let key = (saved.path.clone(), saved.revision.clone());
+                    let source = source_cache.entry(key).or_insert_with(|| {
+                        let link = FileLink {
+                            path: saved.path.clone(),
+                            revision: saved.revision.clone(),
+                            line: None,
+                            search: None,
+                        };
+                        let text = file_link_bytes(&link)
+                            .ok()
+                            .and_then(|bytes| String::from_utf8(bytes).ok())
+                            .unwrap_or_default();
+                        MarkSource {
+                            line_offsets: source_line_offsets(&text),
+                            text,
+                        }
+                    });
+                    mark_label(saved, &source.text, &source.line_offsets)
+                }
+            })
             .collect();
         let matches = (0..candidates.len()).rev().collect();
         let preview_index = candidates.len().checked_sub(1);
@@ -5262,7 +5332,7 @@ impl MarkPicker {
         let matcher = HeadingMatcher::new(&self.query);
         self.matches = (0..self.candidates.len())
             .rev()
-            .filter(|index| matcher.matches(&self.labels[*index]))
+            .filter(|index| matcher.matches(&self.labels[*index].searchable()))
             .collect();
         self.selected = 0;
     }
@@ -5339,19 +5409,31 @@ impl MarkPicker {
         });
         for (screen_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             let label = &self.labels[index];
-            let (location, heading) = mark_picker_row_label(
+            let (location, line, context) = mark_picker_row_label(
                 &self.candidates[index],
                 label,
                 app.width.saturating_sub(1),
                 single_file,
                 single_revision,
             );
-            let colored = format!(
-                "\x1b[38;2;137;140;145m{location}\x1b[0m  \x1b[38;2;197;123;219m{heading}\x1b[0m"
-            );
-            let ranges = matcher
-                .ranges(&format!("{location}  {heading}"))
-                .unwrap_or_default();
+            let show_context = !context.is_empty()
+                && visible_width(&location)
+                    + 2
+                    + visible_width(&line)
+                    + 3
+                    + visible_width(&context)
+                    <= app.width.saturating_sub(1);
+            let plain = if show_context {
+                format!("{location}  {line}  · {context}")
+            } else {
+                format!("{location}  {line}")
+            };
+            let colored = if show_context {
+                format!("\x1b[38;2;137;140;145m{location}\x1b[0m  {line}\x1b[38;2;137;140;145m  · {context}\x1b[0m")
+            } else {
+                format!("\x1b[38;2;137;140;145m{location}\x1b[0m  {line}")
+            };
+            let ranges = matcher.ranges(&plain).unwrap_or_default();
             let colored = highlight_ranges(&colored, ranges, first + screen_row == self.selected);
             let colored = clip_ansi(&colored, app.width.saturating_sub(1));
             let colored = if first + screen_row == self.selected {
@@ -8310,6 +8392,7 @@ mod tests {
             source,
         );
         assert_eq!(picker.matches, vec![2, 1, 0]);
+        assert_eq!(picker.labels[1].line, "* Second");
         picker.query = "Second".to_owned();
         picker.refresh();
         assert_eq!(picker.matches, vec![1]);
@@ -8342,14 +8425,68 @@ mod tests {
             revision: None,
             mark: app.current_mark().unwrap(),
         };
-        let label = format!("{}:1  Target", saved.path.display());
-        let (location, heading) = super::mark_picker_row_label(&saved, &label, 28, true, true);
+        let label = super::mark_label(&saved, source, &super::source_line_offsets(source));
+        let (location, line, context) =
+            super::mark_picker_row_label(&saved, &label, 28, true, true);
         assert_eq!(location, "1");
-        assert_eq!(heading, "Target");
-        let (location, heading) = super::mark_picker_row_label(&saved, &label, 28, false, false);
+        assert_eq!(line, "* Target");
+        assert!(context.is_empty());
+        let (location, line, _) = super::mark_picker_row_label(&saved, &label, 28, false, false);
         assert!(location.ends_with(":1"));
         assert!(!location.contains("/tmp/very/long/"));
-        assert_eq!(heading, "Target");
+        assert_eq!(line, "* Target");
+    }
+
+    #[test]
+    fn mark_picker_shows_marked_body_line_and_searches_it() {
+        let source = "* Parent\n** Child\nFirst body line\nSecond unique line\n";
+        let mut app = App::new(source, Path::new("same.org"), 80, 24);
+        let mark = app.mark_for_line(4, 0, 2).unwrap();
+        app.marks.push(mark);
+        let mut picker = super::MarkPicker::new(
+            app,
+            None,
+            &super::GlobalMarkRing::default(),
+            Path::new("same.org"),
+            None,
+            source,
+        );
+        assert_eq!(picker.labels[0].line, "Second unique line");
+        assert_eq!(picker.labels[0].context, "Child");
+        picker.query = "unique".to_owned();
+        picker.refresh();
+        assert_eq!(picker.matches, vec![0]);
+        let mut drawn = Vec::new();
+        picker.draw(&mut drawn, &picker.origin).unwrap();
+        let screen = super::strip_ansi(&String::from_utf8(drawn).unwrap());
+        assert!(screen.contains("Second unique line"));
+        assert!(screen.contains("· Child"));
+        picker.preview_index = None;
+        let preview = picker
+            .preview(Path::new("same.org"), None, source, 80, 24)
+            .unwrap()
+            .unwrap();
+        assert_eq!(preview.current_mark().unwrap().source_line, 4);
+    }
+
+    #[test]
+    fn mark_picker_uses_raw_markdown_line_instead_of_projected_heading() {
+        let path = std::env::temp_dir().join(format!("ov-mark-{}.md", std::process::id()));
+        let raw = "# Parent\n## Child\nBody under child\n";
+        std::fs::write(&path, raw).unwrap();
+        let source = ViewKind::Markdown.prepare(raw).into_owned();
+        let mut app = App::new(&source, &path, 80, 24);
+        app.marks.push(app.mark_for_line(2, 0, 1).unwrap());
+        let picker = super::MarkPicker::new(
+            app,
+            None,
+            &super::GlobalMarkRing::default(),
+            &path,
+            None,
+            &source,
+        );
+        assert_eq!(picker.labels[0].line, "## Child");
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
