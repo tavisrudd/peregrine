@@ -69,6 +69,8 @@ enum SearchMode {
     Headings,
 }
 
+const SEARCH_PROMPT_STYLE: &str = "\x1b[38;2;169;155;135m";
+
 pub(super) enum InitialTarget {
     Jump(JumpTarget),
     Search(String),
@@ -3495,7 +3497,7 @@ impl App {
         }
         if let Some(search) = &self.tree_search {
             let prompt = format!(
-                "\x1b[1;38;2;81;175;239mTree search {}:\x1b[0m {}",
+                "{SEARCH_PROMPT_STYLE}Tree search {}:\x1b[0m {}",
                 if search.direction >= 0 { "→" } else { "←" },
                 search_prompt(&search.query, search.query.chars().count())
             );
@@ -3523,7 +3525,7 @@ impl App {
                 format!("Isearch {}", if search.direction >= 0 { "→" } else { "←" })
             };
             let prompt = format!(
-                "\x1b[1;38;2;81;175;239m{name}:\x1b[0m {}",
+                "{SEARCH_PROMPT_STYLE}{name}:\x1b[0m {}",
                 search_prompt(&search.query, search.input_cursor)
             );
             queue!(
@@ -5487,7 +5489,7 @@ impl MarkPicker {
         let viewport = app.viewport_height();
         let rows = self.rows(app.height);
         let prompt = format!(
-            "\x1b[1;38;2;81;175;239m{}/{}  Marks:\x1b[0m {}",
+            "{SEARCH_PROMPT_STYLE}{}/{}  Marks:\x1b[0m {}",
             if self.matches.is_empty() {
                 0
             } else {

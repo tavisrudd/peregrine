@@ -3,7 +3,7 @@ use super::{
     highlight_ranges, initial_search_selection, line_search_result_rows, link_hits, next_word_end,
     paint_hl_line, paint_search_prompt, paint_search_result, previous_char_boundary,
     previous_word_start, render_view, search_line_in_bytes, search_prompt, FileLink,
-    HeadingMatcher, LinkHit,
+    HeadingMatcher, LinkHit, SEARCH_PROMPT_STYLE,
 };
 use crate::source_outline::{self, Symbol};
 use bat::{
@@ -1554,7 +1554,7 @@ impl SourceView {
             }
             if let Some(search) = &self.tree_search {
                 let prompt = format!(
-                    "\x1b[38;2;82;174;223m{}/{} Tree search {}: \x1b[0m{}",
+                    "{SEARCH_PROMPT_STYLE}{}/{} Tree search {}: \x1b[0m{}",
                     if search.matches.is_empty() {
                         0
                     } else {
@@ -1632,7 +1632,7 @@ impl SourceView {
         if let Some(picker) = &self.picker {
             let first_row = 1 + self.viewport();
             let prompt = format!(
-                "\x1b[38;2;82;174;223m{}/{}  Imenu: \x1b[0m{}",
+                "{SEARCH_PROMPT_STYLE}{}/{}  Imenu: \x1b[0m{}",
                 picker.selected.saturating_add(1).min(picker.matches.len()),
                 picker.matches.len(),
                 search_prompt(
@@ -1702,7 +1702,7 @@ impl SourceView {
             let first_row = 1 + self.viewport();
             let count = picker.matches.len();
             let prompt = format!(
-                "\x1b[38;2;82;174;223m{}/{}  Marks: \x1b[0m{}",
+                "{SEARCH_PROMPT_STYLE}{}/{}  Marks: \x1b[0m{}",
                 if count == 0 { 0 } else { picker.selected + 1 },
                 count,
                 search_prompt(
@@ -1765,7 +1765,7 @@ impl SourceView {
             let first_row = 1 + self.viewport();
             let count = search.matches.len();
             let prompt = format!(
-                "\x1b[38;2;82;174;223m{}/{}  Isearch {}: \x1b[0m{}",
+                "{SEARCH_PROMPT_STYLE}{}/{}  Isearch {}: \x1b[0m{}",
                 if count == 0 { 0 } else { search.selected + 1 },
                 count,
                 if search.reverse { "←" } else { "→" },
