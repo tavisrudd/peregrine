@@ -1,3 +1,4 @@
+use super::search_ui::SearchSelection;
 use super::{
     breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, first_visible_match,
     highlight_matches, highlight_ranges, initial_search_selection, line_search_result_rows,
@@ -69,6 +70,42 @@ struct SourceTreeSearch {
     origin_selected: usize,
     origin_top: usize,
     reverse: bool,
+}
+
+impl SearchSelection for SymbolPicker {
+    fn match_count(&self) -> usize {
+        self.matches.len()
+    }
+    fn selected_index(&self) -> usize {
+        self.selected
+    }
+    fn select_index(&mut self, index: usize) {
+        self.selected = index;
+    }
+}
+
+impl SearchSelection for SourceMarkPicker {
+    fn match_count(&self) -> usize {
+        self.matches.len()
+    }
+    fn selected_index(&self) -> usize {
+        self.selected
+    }
+    fn select_index(&mut self, index: usize) {
+        self.selected = index;
+    }
+}
+
+impl SearchSelection for SourceSearch {
+    fn match_count(&self) -> usize {
+        self.matches.len()
+    }
+    fn selected_index(&self) -> usize {
+        self.selected
+    }
+    fn select_index(&mut self, index: usize) {
+        self.selected = index;
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1175,25 +1212,18 @@ impl SourceView {
                         }
                     }
                 }
-                Event::Mouse(mouse) => match mouse.kind {
-                    MouseEventKind::ScrollUp => self.step_search(-1),
-                    MouseEventKind::ScrollDown => self.step_search(1),
-                    MouseEventKind::Down(MouseButton::Left) => {
-                        let rows = self.picker_rows().saturating_sub(1);
-                        let start = 1 + self.viewport() + 1;
-                        let search = self.search.as_mut().unwrap();
-                        let first =
-                            first_visible_match(search.matches.len(), search.selected, rows);
-                        if (start..start + rows).contains(&(mouse.row as usize)) {
-                            let selected = first + mouse.row as usize - start;
-                            if selected < search.matches.len() {
-                                search.selected = selected;
-                                self.preview_search();
-                            }
-                        }
+                Event::Mouse(mouse) => {
+                    let rows = self.picker_rows().saturating_sub(1);
+                    let prompt_row = 1 + self.viewport();
+                    if self.search.as_mut().unwrap().mouse(
+                        mouse.kind,
+                        mouse.row as usize,
+                        prompt_row,
+                        rows,
+                    ) {
+                        self.preview_search();
                     }
-                    _ => {}
-                },
+                }
                 Event::Resize(width, height) => self.resize(width as usize, height as usize),
                 _ => {}
             }
@@ -1254,26 +1284,15 @@ impl SourceView {
                 }
                 Event::Mouse(mouse) => {
                     let rows = self.picker_rows().saturating_sub(1);
-                    let start = 1 + self.viewport() + 1;
-                    let picker = self.mark_picker.as_mut().unwrap();
-                    match mouse.kind {
-                        MouseEventKind::ScrollUp => {
-                            picker.selected = picker.selected.saturating_sub(1)
-                        }
-                        MouseEventKind::ScrollDown => {
-                            picker.selected =
-                                (picker.selected + 1).min(picker.matches.len().saturating_sub(1))
-                        }
-                        MouseEventKind::Down(MouseButton::Left) => {
-                            let first =
-                                first_visible_match(picker.matches.len(), picker.selected, rows);
-                            if (start..start + rows).contains(&(mouse.row as usize)) {
-                                picker.selected = first + mouse.row as usize - start;
-                            }
-                        }
-                        _ => return false,
+                    let prompt_row = 1 + self.viewport();
+                    if self.mark_picker.as_mut().unwrap().mouse(
+                        mouse.kind,
+                        mouse.row as usize,
+                        prompt_row,
+                        rows,
+                    ) {
+                        self.preview_mark_picker();
                     }
-                    self.preview_mark_picker();
                 }
                 Event::Resize(width, height) => self.resize(width as usize, height as usize),
                 _ => {}
@@ -1349,6 +1368,19 @@ impl SourceView {
                     }
                 }
                 self.preview_picker();
+            } else if let Event::Mouse(mouse) = input {
+                let rows = self.picker_rows().saturating_sub(1);
+                let prompt_row = 1 + self.viewport();
+                if self.picker.as_mut().unwrap().mouse(
+                    mouse.kind,
+                    mouse.row as usize,
+                    prompt_row,
+                    rows,
+                ) {
+                    self.preview_picker();
+                }
+            } else if let Event::Resize(width, height) = input {
+                self.resize(width as usize, height as usize);
             }
             return false;
         }
@@ -2096,6 +2128,47 @@ mod tests {
         }));
         assert_eq!(view.point, 3);
         assert_eq!(view.marks.last().unwrap().line, 2);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn imenu_mouse_wheel_and_click_select_visible_results() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-imenu-mouse-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "fn first() {}\nfn second() {}\nfn third() {}\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !view.outline_ready && Instant::now() < deadline {
+            view.poll();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        view.handle(Event::Key(crossterm::event::KeyEvent::new(
+            KeyCode::Char('t'),
+            KeyModifiers::ALT,
+        )));
+        assert_eq!(view.picker.as_ref().unwrap().matches.len(), 3);
+        let mouse = |kind, row| {
+            Event::Mouse(crossterm::event::MouseEvent {
+                kind,
+                column: 2,
+                row,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        view.handle(mouse(MouseEventKind::ScrollDown, 8));
+        assert_eq!(view.picker.as_ref().unwrap().selected, 1);
+        assert_eq!(view.point, 2);
+        let first_result = (1 + view.viewport() + 1) as u16;
+        view.handle(mouse(MouseEventKind::Down(MouseButton::Left), first_result));
+        assert_eq!(view.picker.as_ref().unwrap().selected, 0);
+        assert_eq!(view.point, 1);
         std::fs::remove_file(path).unwrap();
     }
 

@@ -1,6 +1,7 @@
 //! Shared layout and painting rules for every search and mark picker.
 
 use super::{clip_ansi, paint_background_line, MODELINE_BACKGROUND};
+use crossterm::event::{MouseButton, MouseEventKind};
 
 pub(super) const PROMPT_STYLE: &str = "\x1b[38;2;169;155;135m";
 const RESULT_BACKGROUND: &str = "\x1b[48;2;12;12;12m";
@@ -32,6 +33,51 @@ pub(super) fn first_visible_match(count: usize, selected: usize, rows: usize) ->
     selected
         .saturating_sub(rows / 2)
         .min(count.saturating_sub(rows))
+}
+
+pub(super) fn mouse_selection(
+    kind: MouseEventKind,
+    row: usize,
+    prompt_row: usize,
+    rows: usize,
+    count: usize,
+    selected: usize,
+) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    match kind {
+        MouseEventKind::ScrollUp => Some(selected.saturating_sub(1)),
+        MouseEventKind::ScrollDown => Some((selected + 1).min(count - 1)),
+        MouseEventKind::Down(MouseButton::Left)
+            if (prompt_row + 1..prompt_row + 1 + rows).contains(&row) =>
+        {
+            let first = first_visible_match(count, selected, rows);
+            (first + row - prompt_row - 1 < count).then_some(first + row - prompt_row - 1)
+        }
+        _ => None,
+    }
+}
+
+pub(super) trait SearchSelection {
+    fn match_count(&self) -> usize;
+    fn selected_index(&self) -> usize;
+    fn select_index(&mut self, index: usize);
+
+    fn mouse(&mut self, kind: MouseEventKind, row: usize, prompt_row: usize, rows: usize) -> bool {
+        let Some(index) = mouse_selection(
+            kind,
+            row,
+            prompt_row,
+            rows,
+            self.match_count(),
+            self.selected_index(),
+        ) else {
+            return false;
+        };
+        self.select_index(index);
+        true
+    }
 }
 
 pub(super) fn prompt(text: &str, width: usize) -> String {
@@ -71,5 +117,25 @@ mod tests {
         assert!(prompt("Isearch:", 20).starts_with(MODELINE_BACKGROUND));
         assert!(result("match", 20, false).starts_with(RESULT_BACKGROUND));
         assert!(result("match", 20, true).starts_with(SELECTED_BACKGROUND));
+    }
+
+    #[test]
+    fn mouse_rows_match_visible_picker_rows() {
+        assert_eq!(
+            mouse_selection(MouseEventKind::ScrollDown, 0, 10, 5, 9, 4),
+            Some(5)
+        );
+        assert_eq!(
+            mouse_selection(MouseEventKind::ScrollUp, 0, 10, 5, 9, 4),
+            Some(3)
+        );
+        assert_eq!(
+            mouse_selection(MouseEventKind::Down(MouseButton::Left), 11, 10, 5, 9, 6),
+            Some(4)
+        );
+        assert_eq!(
+            mouse_selection(MouseEventKind::Down(MouseButton::Left), 10, 10, 5, 9, 6),
+            None
+        );
     }
 }

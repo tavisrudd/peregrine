@@ -36,7 +36,7 @@ mod source_view;
 use search_ui::{
     first_visible_match, initial_selection as initial_search_selection,
     line_result_rows as line_search_result_rows, prompt as paint_search_prompt,
-    result as paint_search_row, selected_content as paint_search_selected,
+    result as paint_search_row, selected_content as paint_search_selected, SearchSelection,
     PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
 use source_view::{SourceMark, SourceView};
@@ -224,6 +224,30 @@ struct MarkPicker {
     input_cursor: usize,
     preview_source: Option<String>,
     preview_index: Option<usize>,
+}
+
+impl SearchSelection for Search {
+    fn match_count(&self) -> usize {
+        self.matches.len()
+    }
+    fn selected_index(&self) -> usize {
+        self.selected
+    }
+    fn select_index(&mut self, index: usize) {
+        self.selected = index;
+    }
+}
+
+impl SearchSelection for MarkPicker {
+    fn match_count(&self) -> usize {
+        self.matches.len()
+    }
+    fn selected_index(&self) -> usize {
+        self.selected
+    }
+    fn select_index(&mut self, index: usize) {
+        self.selected = index;
+    }
 }
 
 struct MarkLabel {
@@ -3221,8 +3245,19 @@ impl App {
                 } else {
                     -3
                 };
-                if y > body_end && self.search.is_some() {
-                    self.move_search_match(amount);
+                if y >= body_end && self.search.is_some() {
+                    let rows = self.search_rows();
+                    if self
+                        .search
+                        .as_mut()
+                        .unwrap()
+                        .mouse(mouse.kind, y, body_end, rows)
+                    {
+                        let search = self.search.as_ref().unwrap();
+                        let candidate = search.matches[search.selected];
+                        let mode = search.mode;
+                        self.preview_search_candidate(mode, candidate);
+                    }
                 } else {
                     let (start, end) = self.content_range();
                     let max_top = end.saturating_sub(viewport).max(start);
@@ -3275,14 +3310,16 @@ impl App {
                     }
                 } else if self.search.is_some() && y > body_end && y < self.height.saturating_sub(1)
                 {
-                    let search = self.search.as_ref().unwrap();
                     let rows = self.search_rows();
-                    let first = first_visible_match(search.matches.len(), search.selected, rows);
-                    let index = first + y - (body_end + 1);
-                    if index < search.matches.len() {
-                        let candidate = search.matches[index];
+                    if self
+                        .search
+                        .as_mut()
+                        .unwrap()
+                        .mouse(mouse.kind, y, body_end, rows)
+                    {
+                        let search = self.search.as_ref().unwrap();
+                        let candidate = search.matches[search.selected];
                         let mode = search.mode;
-                        self.search.as_mut().unwrap().selected = index;
                         self.preview_search_candidate(mode, candidate);
                     }
                 }
@@ -6113,23 +6150,13 @@ pub(super) fn run(
                     app.center_cursor();
                 }
                 Event::Mouse(mouse) => {
-                    if mouse.kind == MouseEventKind::ScrollDown {
-                        picker.step(1);
-                        refresh_preview = true;
-                    } else if mouse.kind == MouseEventKind::ScrollUp {
-                        picker.step(-1);
-                        refresh_preview = true;
-                    } else if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
-                        let list_start = app.header_rows() + app.viewport_height() + 1;
-                        let rows = picker.rows(app.height);
-                        let first =
-                            first_visible_match(picker.matches.len(), picker.selected, rows);
-                        let row = mouse.row as usize;
-                        if (list_start..list_start + rows).contains(&row) {
-                            picker.selected = first + row - list_start;
-                            refresh_preview = true;
-                        }
-                    }
+                    let prompt_row = app.header_rows() + app.viewport_height();
+                    refresh_preview = picker.mouse(
+                        mouse.kind,
+                        mouse.row as usize,
+                        prompt_row,
+                        picker.rows(app.height),
+                    );
                 }
                 _ => {}
             }
@@ -6696,10 +6723,11 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
 #[cfg(test)]
 mod tests {
     use super::{
-        clip_outline_path, colored_outline_path, elisp_string, highlight_matches,
-        initial_search_selection, line_search_result_rows, match_ranges, modeline, paint_hl_line,
-        parse_jump, print_tree, print_zoomed_contents, split_frame_rows, stage_ends, strip_ansi,
-        App, HeadingMatcher, InitialTarget, JumpTarget, ScreenPresenter, SearchMode, ViewKind,
+        clip_outline_path, colored_outline_path, elisp_string, first_visible_match,
+        highlight_matches, initial_search_selection, line_search_result_rows, match_ranges,
+        modeline, paint_hl_line, parse_jump, print_tree, print_zoomed_contents, split_frame_rows,
+        stage_ends, strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget, ScreenPresenter,
+        SearchMode, ViewKind,
     };
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -8208,20 +8236,8 @@ mod tests {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         let body_end = app.header_rows() + app.viewport_height();
-        let first = app
-            .search
-            .as_ref()
-            .unwrap()
-            .selected
-            .saturating_sub(app.search_rows() / 2)
-            .min(
-                app.search
-                    .as_ref()
-                    .unwrap()
-                    .matches
-                    .len()
-                    .saturating_sub(app.search_rows()),
-            );
+        let search = app.search.as_ref().unwrap();
+        let first = first_visible_match(search.matches.len(), search.selected, app.search_rows());
         app.mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 5,
@@ -8235,7 +8251,7 @@ mod tests {
             row: (body_end + 2) as u16,
             modifiers: KeyModifiers::NONE,
         });
-        assert_eq!(app.search.as_ref().unwrap().selected, first + 4);
+        assert_eq!(app.search.as_ref().unwrap().selected, first + 2);
     }
 
     #[test]
