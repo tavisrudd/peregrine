@@ -1,4 +1,6 @@
-use super::search_ui::{border as search_border, PanelRows, SearchSelection};
+use super::search_ui::{
+    border as search_border, selection_key_direction, wheel_direction, PanelRows, SearchSelection,
+};
 use super::{
     breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, first_visible_match,
     highlight_matches, highlight_ranges, initial_search_selection, line_search_result_rows,
@@ -13,7 +15,10 @@ use bat::{
 };
 use crossterm::{
     cursor::MoveTo,
-    event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
+    event::{
+        Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent,
+        MouseEventKind,
+    },
     queue,
     style::Print,
 };
@@ -190,6 +195,18 @@ impl SearchSelection for SourceMarkPicker {
 }
 
 impl SearchSelection for SourceSearch {
+    fn match_count(&self) -> usize {
+        self.matches.len()
+    }
+    fn selected_index(&self) -> usize {
+        self.selected
+    }
+    fn select_index(&mut self, index: usize) {
+        self.selected = index;
+    }
+}
+
+impl SearchSelection for SourceTreeSearch {
     fn match_count(&self) -> usize {
         self.matches.len()
     }
@@ -509,6 +526,39 @@ impl SourceView {
         )
     }
 
+    fn scroll_content_from_mouse(&mut self, mouse: MouseEvent) {
+        if (1..=self.viewport()).contains(&(mouse.row as usize)) {
+            if let Some(direction) = wheel_direction(mouse.kind) {
+                self.scroll(direction * 3);
+            }
+        }
+    }
+
+    fn handle_picker_mouse(&mut self, mouse: MouseEvent) {
+        let rows = self.picker_rows().saturating_sub(1);
+        let prompt_row = PanelRows::after_viewport(1, self.viewport()).prompt;
+        let changed = if let Some(picker) = &mut self.mark_picker {
+            picker.mouse(mouse.kind, mouse.row as usize, prompt_row, rows)
+        } else if let Some(picker) = &mut self.picker {
+            picker.mouse(mouse.kind, mouse.row as usize, prompt_row, rows)
+        } else if let Some(search) = &mut self.search {
+            search.mouse(mouse.kind, mouse.row as usize, prompt_row, rows)
+        } else {
+            false
+        };
+        if changed {
+            if self.mark_picker.is_some() {
+                self.preview_mark_picker();
+            } else if self.picker.is_some() {
+                self.preview_picker();
+            } else {
+                self.preview_search();
+            }
+        } else {
+            self.scroll_content_from_mouse(mouse);
+        }
+    }
+
     fn visible_row(&self) -> usize {
         self.visible.row_of(self.point).unwrap_or(0)
     }
@@ -653,10 +703,7 @@ impl SourceView {
 
     fn step_tree_search(&mut self, amount: isize) {
         if let Some(search) = &mut self.tree_search {
-            if !search.matches.is_empty() {
-                search.selected = (search.selected as isize + amount)
-                    .rem_euclid(search.matches.len() as isize)
-                    as usize;
+            if search.step(amount, true) {
                 self.tree_selected = search.matches[search.selected];
                 self.ensure_tree_visible();
             }
@@ -1095,11 +1142,7 @@ impl SourceView {
 
     fn step_search(&mut self, amount: isize) {
         if let Some(search) = &mut self.search {
-            if !search.matches.is_empty() {
-                search.selected = (search.selected as isize + amount)
-                    .rem_euclid(search.matches.len() as isize)
-                    as usize;
-            }
+            search.step(amount, true);
         }
         self.preview_search();
     }
@@ -1303,30 +1346,22 @@ impl SourceView {
                             self.step_tree_search(if reverse { -1 } else { 1 });
                             return false;
                         }
-                        match key.code {
-                            KeyCode::Up => self.step_tree_search(-1),
-                            KeyCode::Down => self.step_tree_search(1),
-                            KeyCode::Char('p') if key.modifiers == KeyModifiers::CONTROL => {
-                                self.step_tree_search(-1)
-                            }
-                            KeyCode::Char('n') if key.modifiers == KeyModifiers::CONTROL => {
-                                self.step_tree_search(1)
-                            }
-                            _ => {
-                                let search = self.tree_search.as_mut().unwrap();
-                                if edit_query(&mut search.query, &mut search.input_cursor, key)
-                                    == QueryEdit::Changed
-                                {
-                                    self.refresh_tree_search();
-                                }
+                        if let Some(direction) = selection_key_direction(key) {
+                            self.step_tree_search(direction);
+                        } else {
+                            let search = self.tree_search.as_mut().unwrap();
+                            if edit_query(&mut search.query, &mut search.input_cursor, key)
+                                == QueryEdit::Changed
+                            {
+                                self.refresh_tree_search();
                             }
                         }
                     }
-                    Event::Mouse(mouse) => match mouse.kind {
-                        MouseEventKind::ScrollUp => self.step_tree_search(-1),
-                        MouseEventKind::ScrollDown => self.step_tree_search(1),
-                        _ => {}
-                    },
+                    Event::Mouse(mouse) => {
+                        if let Some(direction) = wheel_direction(mouse.kind) {
+                            self.step_tree_search(direction);
+                        }
+                    }
                     Event::Resize(width, height) => self.resize(width as usize, height as usize),
                     _ => {}
                 }
@@ -1403,8 +1438,9 @@ impl SourceView {
                     }
                 }
                 Event::Mouse(mouse) => match mouse.kind {
-                    MouseEventKind::ScrollUp => self.scroll_tree(-3),
-                    MouseEventKind::ScrollDown => self.scroll_tree(3),
+                    MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                        self.scroll_tree(wheel_direction(mouse.kind).unwrap() * 3)
+                    }
                     MouseEventKind::Down(MouseButton::Left)
                         if (1..self.height.saturating_sub(1)).contains(&(mouse.row as usize)) =>
                     {
@@ -1465,37 +1501,18 @@ impl SourceView {
                         }
                         return false;
                     }
-                    match key.code {
-                        KeyCode::Up => self.step_search(-1),
-                        KeyCode::Down => self.step_search(1),
-                        KeyCode::Char('p') if key.modifiers == KeyModifiers::CONTROL => {
-                            self.step_search(-1)
-                        }
-                        KeyCode::Char('n') if key.modifiers == KeyModifiers::CONTROL => {
-                            self.step_search(1)
-                        }
-                        _ => {
-                            let search = self.search.as_mut().unwrap();
-                            if edit_query(&mut search.query, &mut search.input_cursor, key)
-                                == QueryEdit::Changed
-                            {
-                                self.refresh_search();
-                            }
+                    if let Some(direction) = selection_key_direction(key) {
+                        self.step_search(direction);
+                    } else {
+                        let search = self.search.as_mut().unwrap();
+                        if edit_query(&mut search.query, &mut search.input_cursor, key)
+                            == QueryEdit::Changed
+                        {
+                            self.refresh_search();
                         }
                     }
                 }
-                Event::Mouse(mouse) => {
-                    let rows = self.picker_rows().saturating_sub(1);
-                    let prompt_row = PanelRows::after_viewport(1, self.viewport()).prompt;
-                    if self.search.as_mut().unwrap().mouse(
-                        mouse.kind,
-                        mouse.row as usize,
-                        prompt_row,
-                        rows,
-                    ) {
-                        self.preview_search();
-                    }
-                }
+                Event::Mouse(mouse) => self.handle_picker_mouse(mouse),
                 Event::Resize(width, height) => self.resize(width as usize, height as usize),
                 _ => {}
             }
@@ -1527,45 +1544,20 @@ impl SourceView {
                         }
                         return false;
                     }
-                    let picker = self.mark_picker.as_mut().unwrap();
-                    match key.code {
-                        KeyCode::Up | KeyCode::Char('p')
-                            if key.code == KeyCode::Up
-                                || key.modifiers.contains(KeyModifiers::CONTROL) =>
-                        {
-                            picker.selected = picker.selected.saturating_sub(1);
-                        }
-                        KeyCode::Down | KeyCode::Char('n')
-                            if key.code == KeyCode::Down
-                                || key.modifiers.contains(KeyModifiers::CONTROL) =>
-                        {
-                            picker.selected =
-                                (picker.selected + 1).min(picker.matches.len().saturating_sub(1));
-                        }
-                        _ => {
-                            if edit_query(&mut picker.query, &mut picker.input_cursor, key)
-                                == QueryEdit::Changed
-                            {
-                                picker.selected = 0;
-                                self.refresh_mark_picker();
-                            }
-                            return false;
-                        }
-                    }
-                    self.preview_mark_picker();
-                }
-                Event::Mouse(mouse) => {
-                    let rows = self.picker_rows().saturating_sub(1);
-                    let prompt_row = PanelRows::after_viewport(1, self.viewport()).prompt;
-                    if self.mark_picker.as_mut().unwrap().mouse(
-                        mouse.kind,
-                        mouse.row as usize,
-                        prompt_row,
-                        rows,
-                    ) {
+                    if let Some(direction) = selection_key_direction(key) {
+                        self.mark_picker.as_mut().unwrap().step(direction, false);
                         self.preview_mark_picker();
+                    } else {
+                        let picker = self.mark_picker.as_mut().unwrap();
+                        if edit_query(&mut picker.query, &mut picker.input_cursor, key)
+                            == QueryEdit::Changed
+                        {
+                            picker.selected = 0;
+                            self.refresh_mark_picker();
+                        }
                     }
                 }
+                Event::Mouse(mouse) => self.handle_picker_mouse(mouse),
                 Event::Resize(width, height) => self.resize(width as usize, height as usize),
                 _ => {}
             }
@@ -1616,42 +1608,20 @@ impl SourceView {
                     self.refresh_picker();
                     return false;
                 }
-                let picker = self.picker.as_mut().unwrap();
-                match key.code {
-                    KeyCode::Up => picker.selected = picker.selected.saturating_sub(1),
-                    KeyCode::Down => {
-                        picker.selected =
-                            (picker.selected + 1).min(picker.matches.len().saturating_sub(1))
-                    }
-                    KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                        picker.selected = picker.selected.saturating_sub(1)
-                    }
-                    KeyCode::Char('n') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                        picker.selected =
-                            (picker.selected + 1).min(picker.matches.len().saturating_sub(1))
-                    }
-                    _ => {
-                        if edit_query(&mut picker.query, &mut picker.input_cursor, key)
-                            == QueryEdit::Changed
-                        {
-                            picker.selected = 0;
-                            self.refresh_picker();
-                        }
-                        return false;
-                    }
-                }
-                self.preview_picker();
-            } else if let Event::Mouse(mouse) = input {
-                let rows = self.picker_rows().saturating_sub(1);
-                let prompt_row = PanelRows::after_viewport(1, self.viewport()).prompt;
-                if self.picker.as_mut().unwrap().mouse(
-                    mouse.kind,
-                    mouse.row as usize,
-                    prompt_row,
-                    rows,
-                ) {
+                if let Some(direction) = selection_key_direction(key) {
+                    self.picker.as_mut().unwrap().step(direction, false);
                     self.preview_picker();
+                } else {
+                    let picker = self.picker.as_mut().unwrap();
+                    if edit_query(&mut picker.query, &mut picker.input_cursor, key)
+                        == QueryEdit::Changed
+                    {
+                        picker.selected = 0;
+                        self.refresh_picker();
+                    }
                 }
+            } else if let Event::Mouse(mouse) = input {
+                self.handle_picker_mouse(mouse);
             } else if let Event::Resize(width, height) = input {
                 self.resize(width as usize, height as usize);
             }
@@ -1781,8 +1751,9 @@ impl SourceView {
                 }
             }
             Event::Mouse(mouse) => match mouse.kind {
-                MouseEventKind::ScrollUp => self.scroll(-3),
-                MouseEventKind::ScrollDown => self.scroll(3),
+                MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                    self.scroll(wheel_direction(mouse.kind).unwrap() * 3)
+                }
                 MouseEventKind::Down(MouseButton::Left)
                     if (1..=self.viewport()).contains(&(mouse.row as usize)) =>
                 {
@@ -2204,6 +2175,61 @@ impl SourceView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_mark_picker_routes_wheel_by_pane_and_follows_display_order() {
+        let path = std::env::temp_dir().join(format!("ov-mark-wheel-{}.rs", std::process::id()));
+        let contents = (1..=60)
+            .map(|line| format!("// line {line}\n"))
+            .collect::<String>();
+        std::fs::write(&path, contents).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(30),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 16).unwrap();
+        view.marks = vec![
+            SourceMark {
+                line: 5,
+                screen_offset: 0,
+            },
+            SourceMark {
+                line: 20,
+                screen_offset: 0,
+            },
+            SourceMark {
+                line: 30,
+                screen_offset: 0,
+            },
+        ];
+        view.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('r'),
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(view.mark_picker.as_ref().unwrap().selected, 0);
+        let mouse = |row, kind| {
+            Event::Mouse(MouseEvent {
+                kind,
+                column: 0,
+                row,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        let point = view.point;
+        view.handle(mouse(2, MouseEventKind::ScrollDown));
+        assert_eq!(view.mark_picker.as_ref().unwrap().selected, 0);
+        assert_eq!(view.point, point + 3);
+        let result_row = PanelRows::after_viewport(1, view.viewport()).results as u16;
+        view.handle(mouse(result_row, MouseEventKind::ScrollDown));
+        assert_eq!(view.mark_picker.as_ref().unwrap().selected, 1);
+        assert_eq!(view.point, 20);
+        view.handle(mouse(result_row, MouseEventKind::ScrollUp));
+        assert_eq!(view.mark_picker.as_ref().unwrap().selected, 0);
+        assert_eq!(view.point, 30);
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn visible_lines_skip_nested_folds_without_allocating_per_line() {

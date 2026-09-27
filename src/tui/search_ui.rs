@@ -1,7 +1,7 @@
 //! Shared layout and painting rules for every search and mark picker.
 
 use super::{clip_ansi, paint_background_line, MODELINE_BACKGROUND};
-use crossterm::event::{MouseButton, MouseEventKind};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 
 pub(super) const PROMPT_STYLE: &str = "\x1b[38;2;169;155;135m";
 const RESULT_BACKGROUND: &str = "\x1b[48;2;12;12;12m";
@@ -59,6 +59,24 @@ pub(super) fn first_visible_match(count: usize, selected: usize, rows: usize) ->
         .min(count.saturating_sub(rows))
 }
 
+pub(super) fn wheel_direction(kind: MouseEventKind) -> Option<isize> {
+    match kind {
+        MouseEventKind::ScrollUp => Some(-1),
+        MouseEventKind::ScrollDown => Some(1),
+        _ => None,
+    }
+}
+
+pub(super) fn selection_key_direction(key: KeyEvent) -> Option<isize> {
+    match key.code {
+        KeyCode::Up => Some(-1),
+        KeyCode::Down => Some(1),
+        KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL) => Some(-1),
+        KeyCode::Char('n') if key.modifiers.contains(KeyModifiers::CONTROL) => Some(1),
+        _ => None,
+    }
+}
+
 pub(super) fn mouse_selection(
     kind: MouseEventKind,
     row: usize,
@@ -70,12 +88,14 @@ pub(super) fn mouse_selection(
     if count == 0 {
         return None;
     }
+    let results = prompt_row + 1..prompt_row + 1 + rows;
     match kind {
-        MouseEventKind::ScrollUp => Some(selected.saturating_sub(1)),
-        MouseEventKind::ScrollDown => Some((selected + 1).min(count - 1)),
-        MouseEventKind::Down(MouseButton::Left)
-            if (prompt_row + 1..prompt_row + 1 + rows).contains(&row) =>
-        {
+        MouseEventKind::ScrollUp | MouseEventKind::ScrollDown if results.contains(&row) => Some(
+            selected
+                .saturating_add_signed(wheel_direction(kind)?)
+                .min(count - 1),
+        ),
+        MouseEventKind::Down(MouseButton::Left) if results.contains(&row) => {
             let first = first_visible_match(count, selected, rows);
             (first + row - prompt_row - 1 < count).then_some(first + row - prompt_row - 1)
         }
@@ -87,6 +107,22 @@ pub(super) trait SearchSelection {
     fn match_count(&self) -> usize;
     fn selected_index(&self) -> usize;
     fn select_index(&mut self, index: usize);
+
+    fn step(&mut self, amount: isize, wrap: bool) -> bool {
+        let count = self.match_count();
+        if count == 0 {
+            return false;
+        }
+        let next = if wrap {
+            (self.selected_index() as isize + amount).rem_euclid(count as isize) as usize
+        } else {
+            self.selected_index()
+                .saturating_add_signed(amount)
+                .min(count - 1)
+        };
+        self.select_index(next);
+        true
+    }
 
     fn mouse(&mut self, kind: MouseEventKind, row: usize, prompt_row: usize, rows: usize) -> bool {
         let Some(index) = mouse_selection(
@@ -146,12 +182,16 @@ mod tests {
     #[test]
     fn mouse_rows_match_visible_picker_rows() {
         assert_eq!(
-            mouse_selection(MouseEventKind::ScrollDown, 0, 10, 5, 9, 4),
+            mouse_selection(MouseEventKind::ScrollDown, 11, 10, 5, 9, 4),
             Some(5)
         );
         assert_eq!(
-            mouse_selection(MouseEventKind::ScrollUp, 0, 10, 5, 9, 4),
+            mouse_selection(MouseEventKind::ScrollUp, 11, 10, 5, 9, 4),
             Some(3)
+        );
+        assert_eq!(
+            mouse_selection(MouseEventKind::ScrollDown, 5, 10, 5, 9, 4),
+            None
         );
         assert_eq!(
             mouse_selection(MouseEventKind::Down(MouseButton::Left), 11, 10, 5, 9, 6),
@@ -161,5 +201,40 @@ mod tests {
             mouse_selection(MouseEventKind::Down(MouseButton::Left), 10, 10, 5, 9, 6),
             None
         );
+    }
+
+    #[test]
+    fn navigation_direction_and_bounds_are_shared() {
+        struct Selection {
+            selected: usize,
+            count: usize,
+        }
+        impl SearchSelection for Selection {
+            fn match_count(&self) -> usize {
+                self.count
+            }
+            fn selected_index(&self) -> usize {
+                self.selected
+            }
+            fn select_index(&mut self, index: usize) {
+                self.selected = index;
+            }
+        }
+        let mut selection = Selection {
+            selected: 0,
+            count: 3,
+        };
+        assert_eq!(wheel_direction(MouseEventKind::ScrollDown), Some(1));
+        assert_eq!(wheel_direction(MouseEventKind::ScrollUp), Some(-1));
+        assert_eq!(
+            selection_key_direction(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+            Some(1)
+        );
+        selection.step(1, false);
+        assert_eq!(selection.selected, 1);
+        selection.step(10, false);
+        assert_eq!(selection.selected, 2);
+        selection.step(1, true);
+        assert_eq!(selection.selected, 0);
     }
 }

@@ -36,8 +36,8 @@ mod source_view;
 use search_ui::{
     border as search_border, first_visible_match, initial_selection as initial_search_selection,
     line_result_rows as line_search_result_rows, prompt as paint_search_prompt,
-    result as paint_search_row, selected_content as paint_search_selected, PanelRows,
-    SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+    result as paint_search_row, selected_content as paint_search_selected, wheel_direction,
+    PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
 use source_view::{SourceMark, SourceView};
 
@@ -1387,11 +1387,7 @@ impl App {
         match mouse.kind {
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 self.tree_last_click = None;
-                let amount = if mouse.kind == MouseEventKind::ScrollDown {
-                    3
-                } else {
-                    -3
-                };
+                let amount = wheel_direction(mouse.kind).unwrap() * 3;
                 let max_top = tree.range_end.saturating_sub(height).max(tree.range_start);
                 if max_top == tree.range_start {
                     tree.move_by(amount, height);
@@ -3281,11 +3277,7 @@ impl App {
             }
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 self.link_status = None;
-                let amount = if mouse.kind == MouseEventKind::ScrollDown {
-                    3
-                } else {
-                    -3
-                };
+                let amount = wheel_direction(mouse.kind).unwrap() * 3;
                 if y >= body_end && self.search.is_some() {
                     let rows = self.search_rows();
                     if self
@@ -6230,6 +6222,9 @@ pub(super) fn run(
                         prompt_row,
                         picker.rows(app.height),
                     );
+                    if !refresh_preview && wheel_direction(mouse.kind).is_some() {
+                        app.mouse(mouse);
+                    }
                 }
                 _ => {}
             }
