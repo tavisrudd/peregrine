@@ -9,9 +9,7 @@ use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use std::{
     borrow::Cow,
     collections::HashMap,
-    io::Write,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -217,19 +215,6 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
     if let Some(path) = path {
         let mut resolved = HashMap::new();
         let commit_root = project_root(path);
-        let commit_candidates: Vec<String> = code_spans
-            .iter()
-            .map(|(_, _, label)| label)
-            .filter(|label| {
-                (7..=40).contains(&label.len())
-                    && label.bytes().all(|byte| byte.is_ascii_hexdigit())
-            })
-            .cloned()
-            .collect();
-        let commits = commit_root
-            .as_deref()
-            .map(|root| existing_commits(root, &commit_candidates))
-            .unwrap_or_default();
         for (start, end, label) in code_spans {
             let line_index = line_at(start);
             if line_index >= lines.len()
@@ -243,7 +228,10 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
                 markdown_code_file_target(path, commit_root.as_deref(), &label).or_else(|| {
                     commit_root
                         .as_ref()
-                        .filter(|_| commits.contains(&label))
+                        .filter(|_| {
+                            (7..=40).contains(&label.len())
+                                && label.bytes().all(|byte| byte.is_ascii_hexdigit())
+                        })
                         .map(|root| git_show_virtual_path(root, &label))
                 })
             });
@@ -321,43 +309,6 @@ pub(crate) fn project_root(path: &Path) -> Option<PathBuf> {
         }
         ancestor = ancestor.parent()?;
     }
-}
-
-fn existing_commits(root: &Path, candidates: &[String]) -> std::collections::HashSet<String> {
-    let unique: std::collections::BTreeSet<_> = candidates.iter().collect();
-    if unique.is_empty() {
-        return Default::default();
-    }
-    let mut child = match Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(["cat-file", "--batch-check=%(objecttype)"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        Ok(child) => child,
-        Err(_) => return Default::default(),
-    };
-    if let Some(mut input) = child.stdin.take() {
-        for sha in &unique {
-            if writeln!(input, "{sha}^{{commit}}").is_err() {
-                return Default::default();
-            }
-        }
-    }
-    let Ok(output) = child.wait_with_output() else {
-        return Default::default();
-    };
-    if !output.status.success() {
-        return Default::default();
-    }
-    unique
-        .into_iter()
-        .zip(String::from_utf8_lossy(&output.stdout).lines())
-        .filter_map(|(sha, kind)| (kind == "commit").then(|| sha.clone()))
-        .collect()
 }
 
 fn markdown_code_file_target(
@@ -557,13 +508,13 @@ mod tests {
             .output()
             .unwrap();
         let sha = String::from_utf8(output.stdout).unwrap().trim().to_owned();
-        let source = format!("`{sha}` and `{sha}` and `deadbee`\n");
+        let source = format!("`{sha}` and `{sha}` and `not-a-sha`\n");
         let view = ViewKind::Markdown
             .prepare_with_path(&source, &root.join("note.md"))
             .into_owned();
         assert_eq!(view.matches("[[file:").count(), 2);
         assert!(view.contains(&format!("org-view-commit/{sha}")));
-        assert!(view.contains("`deadbee`"));
+        assert!(view.contains("`not-a-sha`"));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

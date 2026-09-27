@@ -36,12 +36,14 @@ use std::{
 };
 use unicode_width::UnicodeWidthChar;
 
+mod async_open;
 mod command_palette;
 mod file_picker;
 mod keymap;
 mod search_ui;
 mod source_view;
 mod xref;
+use async_open::OpenJob;
 use command_palette::CommandPalette;
 use file_picker::FilePicker;
 use keymap::{Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution};
@@ -5511,8 +5513,8 @@ fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
 fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<String>)> {
     let (root, sha) = git_show_location(path)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid commit target"))?;
-    let shown = Command::new("git")
-        .arg("-C")
+    let shown = Command::new("timeout")
+        .args(["--kill-after=1s", "10s", "git", "-C"])
         .arg(root)
         .args([
             "show",
@@ -5522,13 +5524,26 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
             sha,
         ])
         .output()?;
+    if shown.status.code() == Some(124) {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "git show exceeded its 10s deadline",
+        ));
+    }
     if !shown.status.success() {
         return Err(io::Error::other(
             String::from_utf8_lossy(&shown.stderr).trim().to_owned(),
         ));
     }
-    let mut delta = Command::new("delta")
-        .args(["--paging=never", "--width", &width.max(20).to_string()])
+    let mut delta = Command::new("timeout")
+        .args([
+            "--kill-after=1s",
+            "10s",
+            "delta",
+            "--paging=never",
+            "--width",
+            &width.max(20).to_string(),
+        ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -5544,14 +5559,21 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
         input.write_all(&shown.stdout)
     });
     let rendered = delta.wait_with_output()?;
-    writer
+    let write_result = writer
         .join()
-        .map_err(|_| io::Error::other("delta input worker panicked"))??;
+        .map_err(|_| io::Error::other("delta input worker panicked"))?;
+    if rendered.status.code() == Some(124) {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "delta exceeded its 10s deadline",
+        ));
+    }
     if !rendered.status.success() {
         return Err(io::Error::other(
             String::from_utf8_lossy(&rendered.stderr).trim().to_owned(),
         ));
     }
+    write_result?;
     let colored: Vec<String> = String::from_utf8_lossy(&rendered.stdout)
         .lines()
         .map(str::to_owned)
@@ -6318,6 +6340,7 @@ fn run_core(
     });
     let mut command_palette: Option<CommandPalette> = None;
     let mut xref_picker: Option<XrefPicker> = None;
+    let mut pending_source_open: Option<OpenJob> = None;
     let mut source_stack: Vec<SourceView> = Vec::new();
     let mut source_returns: Vec<SourceReturn> = Vec::new();
     let mut file_history: Vec<FileMark> = Vec::new();
@@ -6429,6 +6452,46 @@ fn run_core(
             }
         }
         if early_event.is_none() && deferred_event.is_none() {
+            if let Some(job) = &pending_source_open {
+                if let Some(opened) = job.poll() {
+                    pending_source_open = None;
+                    app.link_status = None;
+                    match opened {
+                        Ok(mut next) => {
+                            next.resize(app.width, app.height);
+                            file_history.push(file_location(
+                                &app,
+                                source_view.as_ref(),
+                                &current_path,
+                                current_revision.as_deref(),
+                            ));
+                            if let Some(current) = &mut source_view {
+                                global_marks.leave_source(current, true);
+                                next.record_link_landing();
+                                global_marks.source_landing(&next);
+                                source_stack.push(source_view.replace(next).unwrap());
+                            } else {
+                                let point = app.current_mark();
+                                global_marks.leave_file(
+                                    &current_path,
+                                    current_revision.as_deref(),
+                                    &mut app.marks,
+                                    point,
+                                );
+                                next.record_link_landing();
+                                global_marks.source_landing(&next);
+                                source_view = Some(next);
+                            }
+                        }
+                        Err(error) => app.link_status = Some(format!("Link failed: {error}")),
+                    }
+                    redraw = true;
+                    continue;
+                }
+                if !event::poll(Duration::from_millis(16))? {
+                    continue;
+                }
+            }
             if let Some(picker) = &mut file_picker {
                 if picker.poll_scan() {
                     picker.adjust_viewport(&mut app, &mut source_view);
@@ -6530,6 +6593,10 @@ fn run_core(
         } else {
             event::read()?
         };
+        if pending_source_open.is_some() && matches!(input, Event::Key(_) | Event::Mouse(_)) {
+            pending_source_open = None;
+            app.link_status = None;
+        }
         if matches!(input, Event::Key(_) | Event::Mouse(_)) {
             echo_title = None;
         }
@@ -7041,6 +7108,12 @@ fn run_core(
                                 .set_link_status(format!("Link failed: {error}")),
                         }
                     } else {
+                        if git_show_location(&file.path).is_some() {
+                            pending_source_open = Some(OpenJob::start(file, app.width, app.height));
+                            app.link_status = Some("Opening commit preview…".to_owned());
+                            redraw = true;
+                            continue;
+                        }
                         match SourceView::open(&file, app.width, app.height) {
                             Ok(mut next) => {
                                 if source_view.as_ref().unwrap().mark_key() != next.mark_key() {
@@ -8052,6 +8125,14 @@ fn run_core(
                                             }
                                         }
                                     } else {
+                                        if git_show_location(&file.path).is_some() {
+                                            pending_source_open =
+                                                Some(OpenJob::start(file, app.width, app.height));
+                                            app.link_status =
+                                                Some("Opening commit preview…".to_owned());
+                                            redraw = true;
+                                            continue;
+                                        }
                                         match SourceView::open(&file, app.width, app.height) {
                                             Ok(mut view) => {
                                                 file_history.push(file_location(
