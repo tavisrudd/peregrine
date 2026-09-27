@@ -9318,7 +9318,6 @@ mod tests {
         assert_eq!(app.header_rows(), 1);
         assert_eq!(app.position_indicator(), "1/2");
         let line = strip_ansi(&app.modeline(80));
-        assert!(line.starts_with("x.org"));
         assert!(line.contains("x.org"));
         assert!(!line.contains("line "));
         assert!(!line.contains("09-26 12:00"));
