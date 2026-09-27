@@ -1,8 +1,8 @@
 use super::{
     breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, highlight_matches,
-    highlight_ranges, link_hits, next_word_end, paint_hl_line, previous_char_boundary,
-    previous_word_start, render_view, search_line_in_bytes, search_prompt, FileLink,
-    HeadingMatcher, LinkHit,
+    highlight_ranges, link_hits, next_word_end, paint_hl_line, paint_search_prompt,
+    paint_search_result, previous_char_boundary, previous_word_start, render_view,
+    search_line_in_bytes, search_prompt, FileLink, HeadingMatcher, LinkHit,
 };
 use crate::source_outline::{self, Symbol};
 use bat::{
@@ -1565,7 +1565,10 @@ impl SourceView {
                 queue!(
                     output,
                     MoveTo(0, (rows + 1) as u16),
-                    Print(clip_ansi(&prompt, self.width))
+                    Print(paint_search_prompt(
+                        &clip_ansi(&prompt, self.width),
+                        self.width
+                    ))
                 )?;
             }
             return self.draw_footer(output);
@@ -1635,7 +1638,10 @@ impl SourceView {
             queue!(
                 output,
                 MoveTo(0, first_row as u16),
-                Print(clip_ansi(&prompt, self.width))
+                Print(paint_search_prompt(
+                    &clip_ansi(&prompt, self.width),
+                    self.width
+                ))
             )?;
             let list_rows = self.picker_rows().saturating_sub(1);
             if picker.matches.is_empty() && list_rows > 0 {
@@ -1659,20 +1665,32 @@ impl SourceView {
                 if picker.matches.is_empty() && row == 0 {
                     continue;
                 }
-                let text = picker.matches.get(start + row).map_or(String::new(), |index| {
-                    let symbol = &self.outline[*index];
-                    let selected = picker.matches.get(picker.selected) == Some(index);
-                    let bg = if selected { "\x1b[48;2;48;54;67m" } else { "\x1b[49m" };
-                    let plain = format!("{:>5}  {}", symbol.line, symbol.qualified);
-                    let colored = format!("{bg}\x1b[38;2;125;128;136m{:>5}\x1b[0m{bg}  \x1b[38;2;82;174;223m{}\x1b[0m",
-                        symbol.line, symbol.qualified);
-                    highlight_ranges(&colored, matcher.ranges(&plain).unwrap_or_default(), selected)
-                });
-                queue!(
-                    output,
-                    MoveTo(0, (first_row + row + 1) as u16),
-                    Print(clip_ansi(&text, self.width))
-                )?;
+                let text = picker
+                    .matches
+                    .get(start + row)
+                    .map_or(String::new(), |index| {
+                        let symbol = &self.outline[*index];
+                        let selected = picker.matches.get(picker.selected) == Some(index);
+                        let plain = format!("{:>5}  {}", symbol.line, symbol.qualified);
+                        let colored = format!(
+                            "\x1b[38;2;125;128;136m{:>5}\x1b[0m  \x1b[38;2;82;174;223m{}\x1b[0m",
+                            symbol.line, symbol.qualified
+                        );
+                        highlight_ranges(
+                            &colored,
+                            matcher.ranges(&plain).unwrap_or_default(),
+                            selected,
+                        )
+                    });
+                let text = clip_ansi(&text, self.width.saturating_sub(1));
+                let text = if picker.matches.get(picker.selected) == picker.matches.get(start + row)
+                    && picker.matches.get(start + row).is_some()
+                {
+                    paint_hl_line(&text, self.width.saturating_sub(1))
+                } else {
+                    paint_search_result(&text, self.width.saturating_sub(1))
+                };
+                queue!(output, MoveTo(0, (first_row + row + 1) as u16), Print(text))?;
             }
         }
         if let Some(picker) = &self.mark_picker {
@@ -1690,7 +1708,10 @@ impl SourceView {
             queue!(
                 output,
                 MoveTo(0, first_row as u16),
-                Print(clip_ansi(&prompt, self.width))
+                Print(paint_search_prompt(
+                    &clip_ansi(&prompt, self.width),
+                    self.width
+                ))
             )?;
             let rows = self.picker_rows().saturating_sub(1);
             let first = picker
@@ -1726,7 +1747,7 @@ impl SourceView {
                 let colored = if first + row == picker.selected {
                     paint_hl_line(&colored, self.width.saturating_sub(1))
                 } else {
-                    colored
+                    paint_search_result(&colored, self.width.saturating_sub(1))
                 };
                 queue!(
                     output,
@@ -1751,7 +1772,10 @@ impl SourceView {
             queue!(
                 output,
                 MoveTo(0, first_row as u16),
-                Print(clip_ansi(&prompt, self.width))
+                Print(paint_search_prompt(
+                    &clip_ansi(&prompt, self.width),
+                    self.width
+                ))
             )?;
             let rows = self.picker_rows().saturating_sub(1);
             let first = search
@@ -1780,7 +1804,7 @@ impl SourceView {
                 let colored = if selected {
                     paint_hl_line(&colored, self.width.saturating_sub(1))
                 } else {
-                    colored
+                    paint_search_result(&colored, self.width.saturating_sub(1))
                 };
                 queue!(
                     output,

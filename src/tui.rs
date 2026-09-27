@@ -3488,7 +3488,10 @@ impl App {
             queue!(
                 output,
                 MoveTo(0, (body_start + viewport) as u16),
-                Print(clip_ansi(&prompt, cols as usize))
+                Print(paint_search_prompt(
+                    &clip_ansi(&prompt, cols as usize),
+                    cols as usize
+                ))
             )?;
         }
         if let Some(search) = &self.search {
@@ -3512,7 +3515,10 @@ impl App {
             queue!(
                 output,
                 MoveTo(0, (body_start + viewport) as u16),
-                Print(clip_ansi(&prompt, cols as usize))
+                Print(paint_search_prompt(
+                    &clip_ansi(&prompt, cols as usize),
+                    cols as usize
+                ))
             )?;
             let rows = self.search_rows();
             let first = search
@@ -3550,7 +3556,7 @@ impl App {
                 let colored = if current {
                     paint_hl_line(&colored, cols.saturating_sub(1) as usize)
                 } else {
-                    colored
+                    paint_search_result(&colored, cols.saturating_sub(1) as usize)
                 };
                 queue!(
                     output,
@@ -4047,8 +4053,19 @@ fn colored_outline_path(item: &OutlineItem, max_width: usize) -> String {
 }
 
 fn paint_hl_line(text: &str, width: usize) -> String {
-    const BACKGROUND: &str = "\x1b[48;2;42;46;56m";
-    let mut out = String::from(BACKGROUND);
+    paint_background_line(text, width, "\x1b[48;2;42;46;56m")
+}
+
+fn paint_search_prompt(text: &str, width: usize) -> String {
+    paint_background_line(text, width, "\x1b[48;2;35;39;48m")
+}
+
+fn paint_search_result(text: &str, width: usize) -> String {
+    paint_background_line(text, width, "\x1b[48;2;24;29;37m")
+}
+
+fn paint_background_line(text: &str, width: usize, background: &str) -> String {
+    let mut out = String::from(background);
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
         out.push(ch);
@@ -4063,7 +4080,7 @@ fn paint_hl_line(text: &str, width: usize) -> String {
                 code.push(digit);
             }
             if code.is_empty() || code == "0" {
-                out.push_str(BACKGROUND);
+                out.push_str(background);
             }
         }
     }
@@ -5468,7 +5485,10 @@ impl MarkPicker {
         queue!(
             output,
             MoveTo(0, (body_start + viewport) as u16),
-            Print(clip_ansi(&prompt, app.width))
+            Print(paint_search_prompt(
+                &clip_ansi(&prompt, app.width),
+                app.width
+            ))
         )?;
         let first = self
             .selected
@@ -5521,7 +5541,7 @@ impl MarkPicker {
             let colored = if first + screen_row == self.selected {
                 paint_hl_line(&colored, app.width.saturating_sub(1))
             } else {
-                colored
+                paint_search_result(&colored, app.width.saturating_sub(1))
             };
             queue!(
                 output,
