@@ -122,4 +122,21 @@ mod tests {
         };
         assert!(matches!(job.poll(), Some(Err(error)) if error.contains("timed out")));
     }
+
+    #[test]
+    fn open_deadline_names_the_target() {
+        let (_send, result) = mpsc::channel();
+        let job = OpenJob {
+            inner: WorkerJob {
+                result,
+                started: Instant::now() - OPEN_DEADLINE,
+                label: "Source preview",
+            },
+            target: "src/example.rs".to_owned(),
+        };
+        assert_eq!(job.opening_status(), "Opening src/example.rs…");
+        assert!(
+            matches!(job.poll(), Some(Err(error)) if error.contains("src/example.rs") && error.contains("timed out"))
+        );
+    }
 }

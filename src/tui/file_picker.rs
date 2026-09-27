@@ -274,7 +274,11 @@ impl FilePicker {
             load_preview(permit, worker_path, message_text, width, height)
         }));
         self.requested_path = Some(path);
-        self.status = None;
+        self.status = self
+            .requested_path
+            .as_ref()
+            .map(|path| format!("Previewing {}…", path.display()));
+        self.adjust_viewport(app, source_view);
         Ok(())
     }
 
@@ -286,12 +290,18 @@ impl FilePicker {
     ) -> Option<bool> {
         let result = self.pending_preview.as_ref()?.poll()?;
         self.pending_preview = None;
-        self.requested_path = None;
+        let requested_path = self.requested_path.take();
         let loaded = match result {
             Ok(loaded) if self.selected_path() == Some(loaded.path.as_path()) => loaded,
             Ok(_) => return Some(false),
             Err(error) => {
-                self.status = Some(format!("Preview failed: {error}"));
+                self.status = Some(format!(
+                    "Preview failed for {}: {error}",
+                    requested_path
+                        .as_deref()
+                        .unwrap_or(Path::new("<unknown>"))
+                        .display()
+                ));
                 self.pending_accept = false;
                 self.adjust_viewport(app, source_view);
                 return Some(false);
