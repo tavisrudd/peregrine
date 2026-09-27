@@ -15,12 +15,16 @@ use orgize::{
 use std::ffi::OsString;
 use std::io::{self, IsTerminal, Write};
 use std::os::unix::ffi::OsStringExt;
-use std::sync::OnceLock;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc, Arc, Once, OnceLock,
+};
 use std::{
     collections::HashSet,
     env, fs,
     path::{Path, PathBuf},
     process::{self, Command},
+    thread,
     time::Instant,
 };
 use syntect::{
@@ -686,6 +690,22 @@ fn theme_set() -> &'static ThemeSet {
     THEMES.get_or_init(ThemeSet::load_defaults)
 }
 
+fn install_worker_panic_hook() {
+    static INSTALLED: Once = Once::new();
+    INSTALLED.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            if std::thread::current()
+                .name()
+                .is_some_and(|name| name.starts_with("ov-highlight-"))
+            {
+                return;
+            }
+            previous(info);
+        }));
+    });
+}
+
 fn syntax_extension(language: &str) -> &str {
     match language {
         "sh" | "bash" | "shell" | "zsh" => "sh",
@@ -808,10 +828,13 @@ impl CodeBlock {
 
 struct CodeHighlightCache {
     rows: Vec<String>,
-    next_byte: usize,
     indent: String,
-    block: CodeBlock,
+    qualifier: String,
+    render_width: usize,
     span: CodeBlockSpan,
+    result: Option<mpsc::Receiver<Result<Vec<String>, String>>>,
+    cancelled: Arc<AtomicBool>,
+    finished: bool,
 }
 
 impl CodeHighlightCache {
@@ -825,7 +848,7 @@ impl CodeHighlightCache {
         let block = CodeBlock::new(
             "src",
             qualifier,
-            Some(qualifier),
+            None,
             render_width.saturating_sub(span.indent),
             true,
         );
@@ -833,33 +856,100 @@ impl CodeHighlightCache {
         let rows = vec![format!("{indent}{}", block.border(true, true))];
         Self {
             rows,
-            next_byte: span.start_byte + header_len,
             indent,
-            block,
+            qualifier: qualifier.to_owned(),
+            render_width: render_width.saturating_sub(span.indent),
             span,
+            result: None,
+            cancelled: Arc::new(AtomicBool::new(false)),
+            finished: false,
         }
     }
 
     fn line(&mut self, source: &str, row: usize) -> Option<&str> {
-        while self.rows.len() <= row && self.next_byte < self.span.end_byte {
-            let rest = &source[self.next_byte..self.span.end_byte];
-            let raw_len = rest.find('\n').map_or(rest.len(), |index| index + 1);
-            let line = rest[..raw_len].trim_end_matches(['\r', '\n']);
-            if line.trim().eq_ignore_ascii_case(&self.block.end_marker) {
-                self.rows
-                    .push(format!("{}{}", self.indent, self.block.border(false, true)));
+        if self.result.is_none() && !self.finished && row >= self.rows.len() {
+            let (tx, rx) = mpsc::channel();
+            let raw = source[self.span.start_byte..self.span.end_byte].to_owned();
+            let qualifier = self.qualifier.clone();
+            let indent = self.indent.clone();
+            let width = self.render_width;
+            let cancelled = Arc::clone(&self.cancelled);
+            let started = thread::Builder::new()
+                .name("ov-highlight-block".to_owned())
+                .spawn(move || {
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let mut block =
+                            CodeBlock::new("src", &qualifier, Some(&qualifier), width, true);
+                        let mut rows = vec![format!("{indent}{}", block.border(true, true))];
+                        let header_len = raw.find('\n').map_or(raw.len(), |index| index + 1);
+                        let mut next_byte = header_len;
+                        while next_byte < raw.len() && !cancelled.load(Ordering::Relaxed) {
+                            let rest = &raw[next_byte..];
+                            let raw_len = rest.find('\n').map_or(rest.len(), |index| index + 1);
+                            let line = rest[..raw_len].trim_end_matches(['\r', '\n']);
+                            if line.trim().eq_ignore_ascii_case(&block.end_marker) {
+                                rows.push(format!("{indent}{}", block.border(false, true)));
+                            } else {
+                                rows.extend(
+                                    block
+                                        .content(line, true)
+                                        .into_iter()
+                                        .map(|visual| format!("{indent}{visual}")),
+                                );
+                            }
+                            next_byte += raw_len;
+                        }
+                        rows
+                    }))
+                    .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned());
+                    if !cancelled.load(Ordering::Relaxed) {
+                        let _ = tx.send(result);
+                    }
+                });
+            if started.is_ok() {
+                self.result = Some(rx);
             } else {
-                self.rows.extend(
-                    self.block
-                        .content(line, true)
-                        .into_iter()
-                        .map(|visual| format!("{}{visual}", self.indent)),
-                );
+                self.finished = true;
             }
-            self.next_byte += raw_len;
         }
+        self.poll();
         debug_assert!(self.rows.len() <= self.span.end_row - self.span.start_row);
         self.rows.get(row).map(String::as_str)
+    }
+
+    fn poll(&mut self) -> bool {
+        let Some(receiver) = &self.result else {
+            return false;
+        };
+        match receiver.try_recv() {
+            Ok(Ok(rows)) => {
+                self.rows = rows;
+                self.result = None;
+                self.finished = true;
+                true
+            }
+            Ok(Err(_)) => {
+                self.result = None;
+                self.finished = true;
+                false
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.result = None;
+                self.finished = true;
+                false
+            }
+            Err(mpsc::TryRecvError::Empty) => false,
+        }
+    }
+
+    fn waiting(&self) -> bool {
+        self.result.is_some()
+    }
+}
+
+impl Drop for CodeHighlightCache {
+    fn drop(&mut self) {
+        self.cancelled.store(true, Ordering::Relaxed);
     }
 }
 
@@ -1679,6 +1769,7 @@ fn resolve_input_path(path: &Path, target: Option<&tui::InitialTarget>) -> io::R
 }
 
 fn main() {
+    install_worker_panic_hook();
     let program = env::args().next().unwrap_or_default();
     let args = Cli::parse();
     let Some(input_file) = args.file.as_ref() else {
@@ -1891,6 +1982,14 @@ mod tests {
     use std::collections::HashSet;
     use std::fs;
     use std::path::Path;
+
+    #[test]
+    fn javascript_org_source_block_highlights_without_regex_panic() {
+        let source = "#+begin_src js\nexport const x = 1;\nfunction hello(name) { return `Hi ${name}`; }\n#+end_src\n";
+        let output = render(source, 80, true);
+        assert!(output.contains("hello"));
+        assert!(output.contains("\x1b[38;2;"));
+    }
 
     #[test]
     fn terminal_width_counts_wide_and_combining_characters() {

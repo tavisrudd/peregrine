@@ -608,6 +608,20 @@ impl TreeOutline {
 }
 
 impl ViewportPreview {
+    fn poll_code_highlighting(&mut self) -> bool {
+        self.highlighted_code
+            .iter_mut()
+            .filter_map(Option::as_mut)
+            .fold(false, |changed, cache| cache.poll() || changed)
+    }
+
+    fn waiting_for_code_highlighting(&self) -> bool {
+        self.highlighted_code
+            .iter()
+            .filter_map(Option::as_ref)
+            .any(CodeHighlightCache::waiting)
+    }
+
     fn highlighted_code_line(&mut self, source: &str, row: usize) -> Option<&str> {
         let index = self
             .code_blocks
@@ -2326,6 +2340,30 @@ impl App {
         self.highlighted_code[index]
             .as_mut()?
             .line(&self.source, row - block.start_row)
+    }
+
+    fn poll_code_highlighting(&mut self) -> bool {
+        let current = self
+            .highlighted_code
+            .iter_mut()
+            .filter_map(Option::as_mut)
+            .fold(false, |changed, cache| cache.poll() || changed);
+        let preview = self
+            .viewport_preview
+            .as_mut()
+            .is_some_and(ViewportPreview::poll_code_highlighting);
+        current || preview
+    }
+
+    fn waiting_for_code_highlighting(&self) -> bool {
+        self.highlighted_code
+            .iter()
+            .filter_map(Option::as_ref)
+            .any(CodeHighlightCache::waiting)
+            || self
+                .viewport_preview
+                .as_ref()
+                .is_some_and(ViewportPreview::waiting_for_code_highlighting)
     }
 
     // Prepare a single nearby row only while the event queue is empty. The
@@ -6425,6 +6463,15 @@ fn run_core(
                 redraw = false;
                 continue;
             }
+            if source_view.is_none() && !event::poll(Duration::ZERO)? {
+                if app.poll_code_highlighting() {
+                    redraw = true;
+                    continue;
+                }
+                if app.waiting_for_code_highlighting() && !event::poll(Duration::from_millis(16))? {
+                    continue;
+                }
+            }
             if source_view.is_none()
                 && stage_rx.is_none()
                 && !event::poll(Duration::ZERO)?
@@ -8091,7 +8138,11 @@ mod tests {
     use crossterm::event::{
         KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
     };
-    use std::{collections::HashSet, path::Path};
+    use std::{
+        collections::HashSet,
+        path::Path,
+        time::{Duration, Instant},
+    };
     use unicode_width::UnicodeWidthChar;
 
     #[test]
@@ -8279,13 +8330,13 @@ mod tests {
         let expected = super::render_view(&source, 69, true, &Default::default(), true, false);
         let expected: Vec<_> = expected.text.lines().collect();
         let first = app.view.code_blocks[0];
-        assert_eq!(
-            app.highlighted_code_line(first.start_row + 1),
-            Some(expected[first.start_row + 1])
-        );
-        assert!(
-            app.highlighted_code[0].as_ref().unwrap().rows.len() < first.end_row - first.start_row
-        );
+        app.highlighted_code_line(first.start_row + 1);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app.waiting_for_code_highlighting() && Instant::now() < deadline {
+            app.poll_code_highlighting();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(!app.waiting_for_code_highlighting());
         for (row, line) in expected
             .iter()
             .enumerate()
@@ -8298,6 +8349,13 @@ mod tests {
         assert!(app.highlighted_code[1].is_none());
 
         let second = app.view.code_blocks[1];
+        app.highlighted_code_line(second.start_row + 1);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app.waiting_for_code_highlighting() && Instant::now() < deadline {
+            app.poll_code_highlighting();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(!app.waiting_for_code_highlighting());
         for (row, line) in expected
             .iter()
             .enumerate()
@@ -8310,6 +8368,13 @@ mod tests {
         let mut preview = app.prepare_viewport_preview(false, &Default::default(), Some(2));
         assert_eq!(preview.code_blocks.len(), 2);
         assert!(preview.highlighted_code.iter().all(Option::is_none));
+        preview.highlighted_code_line(&source, preview.code_blocks[0].start_row + 1);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while preview.waiting_for_code_highlighting() && Instant::now() < deadline {
+            preview.poll_code_highlighting();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(!preview.waiting_for_code_highlighting());
         for (row, line) in expected
             .iter()
             .enumerate()
@@ -8318,10 +8383,6 @@ mod tests {
         {
             assert_eq!(preview.highlighted_code_line(&source, row), Some(*line));
         }
-        assert!(
-            preview.highlighted_code[0].as_ref().unwrap().rows.len()
-                < preview.code_blocks[0].end_row - preview.code_blocks[0].start_row
-        );
         assert!(preview.highlighted_code[1].is_none());
 
         let deep_row = app
@@ -8339,6 +8400,12 @@ mod tests {
             .iter()
             .position(|line| *line == Some(190))
             .unwrap();
+        deep_preview.highlighted_code_line(&source, local_row);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while deep_preview.waiting_for_code_highlighting() && Instant::now() < deadline {
+            deep_preview.poll_code_highlighting();
+            std::thread::sleep(Duration::from_millis(1));
+        }
         assert_eq!(
             deep_preview.highlighted_code_line(&source, local_row),
             Some(expected[deep_row])

@@ -471,58 +471,65 @@ impl SourceView {
         let (request_tx, request_rx) = mpsc::channel::<Request>();
         let (result_tx, result_rx) = mpsc::channel::<ResultChunk>();
         let render_bytes = Arc::clone(&bytes);
-        thread::spawn(move || {
-            let mut printer = PrettyPrinter::new();
-            printer
-                .line_numbers(false)
-                .grid(false)
-                .header(false)
-                .snip(false);
-            while let Ok(mut request) = request_rx.recv() {
-                while let Ok(newer) = request_rx.try_recv() {
-                    request = newer;
-                }
-                for chunk in request.chunks {
-                    let from = chunk * CHUNK + 1;
-                    let to = (chunk + 1) * CHUNK;
-                    if let Some(rows) = &delta_rows {
-                        let rows = rows.iter().skip(from - 1).take(CHUNK).cloned().collect();
+        thread::Builder::new()
+            .name("ov-highlight-source".to_owned())
+            .spawn(move || {
+                let mut printer = PrettyPrinter::new();
+                printer
+                    .line_numbers(false)
+                    .grid(false)
+                    .header(false)
+                    .snip(false);
+                while let Ok(mut request) = request_rx.recv() {
+                    while let Ok(newer) = request_rx.try_recv() {
+                        request = newer;
+                    }
+                    for chunk in request.chunks {
+                        let from = chunk * CHUNK + 1;
+                        let to = (chunk + 1) * CHUNK;
+                        if let Some(rows) = &delta_rows {
+                            let rows = rows.iter().skip(from - 1).take(CHUNK).cloned().collect();
+                            if result_tx
+                                .send(ResultChunk {
+                                    chunk,
+                                    width: request.width,
+                                    epoch: request.epoch,
+                                    rows: Ok(rows),
+                                })
+                                .is_err()
+                            {
+                                return;
+                            }
+                            continue;
+                        }
+                        let rows = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            let mut rendered = String::new();
+                            printer
+                                .input(Input::from_bytes(&render_bytes).name(&path))
+                                .line_ranges(LineRanges::from(vec![LineRange::new(from, to)]))
+                                .term_width(request.width.max(1));
+                            printer
+                                .print_with_writer(Some(&mut rendered))
+                                .map(|_| rendered.lines().map(str::to_owned).collect())
+                                .map_err(|error| error.to_string())
+                        }))
+                        .unwrap_or_else(|_| {
+                            Err("Syntax highlighting failed; showing plain text".to_owned())
+                        });
                         if result_tx
                             .send(ResultChunk {
                                 chunk,
                                 width: request.width,
                                 epoch: request.epoch,
-                                rows: Ok(rows),
+                                rows,
                             })
                             .is_err()
                         {
                             return;
                         }
-                        continue;
-                    }
-                    let mut rendered = String::new();
-                    printer
-                        .input(Input::from_bytes(&render_bytes).name(&path))
-                        .line_ranges(LineRanges::from(vec![LineRange::new(from, to)]))
-                        .term_width(request.width.max(1));
-                    let rows = printer
-                        .print_with_writer(Some(&mut rendered))
-                        .map(|_| rendered.lines().map(str::to_owned).collect())
-                        .map_err(|error| error.to_string());
-                    if result_tx
-                        .send(ResultChunk {
-                            chunk,
-                            width: request.width,
-                            epoch: request.epoch,
-                            rows,
-                        })
-                        .is_err()
-                    {
-                        return;
                     }
                 }
-            }
-        });
+            })?;
         let mut view = Self {
             path: link.path.clone(),
             path_label,
@@ -1127,7 +1134,7 @@ impl SourceView {
     }
 
     pub(super) fn link_status(&self) -> Option<&str> {
-        self.link_status.as_deref()
+        self.link_status.as_deref().or(self.error.as_deref())
     }
 
     fn colored_source_line(&self, line: usize) -> String {
@@ -1372,7 +1379,25 @@ impl SourceView {
             }
             changed = true;
         }
-        while let Ok(result) = self.result.try_recv() {
+        loop {
+            let result = match self.result.try_recv() {
+                Ok(result) => result,
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    if !self.pending.is_empty() {
+                        self.error =
+                            Some("Syntax highlighting stopped; showing plain text".to_owned());
+                        for chunk in self.pending.drain().collect::<Vec<_>>() {
+                            let first = chunk * CHUNK + 1;
+                            let last = (first + CHUNK).min(self.total + 1);
+                            let rows = (first..last).map(|line| self.source_line(line)).collect();
+                            self.cache.insert(chunk, rows);
+                        }
+                        changed = true;
+                    }
+                    break;
+                }
+            };
             if result.epoch != self.epoch || result.width != self.width {
                 continue;
             }
@@ -1384,6 +1409,12 @@ impl SourceView {
                 }
                 Err(error) => {
                     self.error = Some(error);
+                    let first = result.chunk * CHUNK + 1;
+                    let last = (first + CHUNK).min(self.total + 1);
+                    self.cache.insert(
+                        result.chunk,
+                        (first..last).map(|line| self.source_line(line)).collect(),
+                    );
                     changed = true;
                 }
             }
@@ -2274,6 +2305,53 @@ impl SourceView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mjs_highlighting_handles_javascript_grammar() {
+        let source = b"export const x = 1;\nfunction hello(name) { return `Hi ${name}`; }\n";
+        let mut rendered = String::new();
+        let mut printer = PrettyPrinter::new();
+        printer
+            .line_numbers(false)
+            .grid(false)
+            .header(false)
+            .snip(false);
+        printer
+            .input(Input::from_bytes(source).name(&PathBuf::from("sample.mjs")))
+            .term_width(80)
+            .print_with_writer(Some(&mut rendered))
+            .unwrap();
+        assert!(rendered.contains("hello"));
+    }
+
+    #[test]
+    fn highlighting_failure_keeps_plain_source_visible() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-fallback-{}", std::process::id()))
+            .with_extension("mjs");
+        std::fs::write(&path, "export const answer = 42;\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let (tx, rx) = mpsc::channel();
+        view.result = rx;
+        view.pending.insert(0);
+        tx.send(ResultChunk {
+            chunk: 0,
+            width: view.width,
+            epoch: view.epoch,
+            rows: Err("Syntax highlighting failed".to_owned()),
+        })
+        .unwrap();
+        assert!(view.poll());
+        assert_eq!(view.cache[&0][0], "export const answer = 42;");
+        assert_eq!(view.link_status(), Some("Syntax highlighting failed"));
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn imenu_header_shows_only_scrolled_off_symbols() {
