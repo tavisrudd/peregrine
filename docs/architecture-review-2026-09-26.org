@@ -459,13 +459,19 @@ References: [[https://www.gnu.org/software/emacs/manual/html_node/emacs/Xref.htm
 The following is my proposed contract for the existing single-window UI, not
 a signed-off theme or a pixel specification. It makes each element's job
 explicit so a backend cannot silently place a prompt or error elsewhere.
+Emacs redisplay is the UI model: the modeline pulls buffer state when a frame
+is rendered, with no eager modeline update on input events. Commands publish
+transient messages to the separate echo area. A message must never be pushed
+into the modeline as a substitute for
+the echo area. Opened-file notices flash briefly and clear on movement;
+errors also go to =*messages*= so their details remain available.
 
 | Element | Content and ownership | Small-terminal rule |
 |---------+-----------------------+---------------------|
 | Header | Current outline ancestry only when the ancestor is no longer visible; clickable segments from the active window | Keep one row; root plus a shortened tail, never wrap |
 | Content | Visible rendered rows, point, selection, links, folds, and zoom | Give content the remaining rows before optional candidate context |
-| Modeline | Buffer identity, position, and brief status | Shorten path, then drop mtime; no key help |
-| Echo area | One persistent terminal row below modeline; shows notice/title while idle and becomes minibuffer input when active | Clip at grapheme/cell boundary; never replace typed input with a notice |
+| Modeline | Buffer identity, position, and modification time; never transient messages | Shorten path, then drop mtime; no key help |
+| Echo area | One terminal row below the modeline for transient messages and opening title; opened-file messages flash and clear on the next movement | Clip at grapheme/cell boundary; never replace typed input with a notice |
 | Minibuffer | Prompt and editable input in the echo-area row when active | Preserve prompt identity and query space; horizontal input scroll if needed |
 | Candidates | Orderless search, file, command, heading, and mark rows below minibuffer | Cap at half-height, keep selected row in view, shorten secondary detail first |
 | Which-key | Pending prefix choices below modeline in the same panel system | Show reachable choices and overflow count; do not obscure input |
@@ -846,7 +852,7 @@ ownership. Limit queue length and drop superseded requests.
 Suppressing a worker panic without a journal loses evidence; sending every
 failure to the echo area can bury prompts and make the UI flicker. Keep a
 typed, bounded =*messages*= history, a single relevant echo notice, and a
-local picker status row. Test repeated failures, stale failures, small
+local picker message row. Test repeated failures, stale failures, small
 terminals, and active typing. Preserve terminal restoration on fatal I/O.
 
 ** Risk: a broad extension API freezes incidental implementation details

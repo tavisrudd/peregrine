@@ -363,7 +363,7 @@ pub(super) struct SourceView {
     comment_links: HashMap<usize, (String, Vec<LinkHit>)>,
     visible_links: Vec<LinkHit>,
     pending_link: Option<(String, bool)>,
-    link_status: Option<String>,
+    echo_message: Option<String>,
 }
 
 impl SourceView {
@@ -573,7 +573,7 @@ impl SourceView {
             comment_links: HashMap::new(),
             visible_links: Vec::new(),
             pending_link: None,
-            link_status: None,
+            echo_message: None,
         };
         view.request_visible();
         Ok(view)
@@ -1144,12 +1144,16 @@ impl SourceView {
         self.pending_link = Some((target, false));
     }
 
-    pub(super) fn set_link_status(&mut self, status: String) {
-        self.link_status = Some(status);
+    pub(super) fn set_echo_message(&mut self, status: String) {
+        self.echo_message = Some(status);
     }
 
-    pub(super) fn link_status(&self) -> Option<&str> {
-        self.link_status.as_deref().or(self.error.as_deref())
+    pub(super) fn clear_echo_message(&mut self) {
+        self.echo_message = None;
+    }
+
+    pub(super) fn echo_message(&self) -> Option<&str> {
+        self.echo_message.as_deref().or(self.error.as_deref())
     }
 
     fn colored_source_line(&self, line: usize) -> String {
@@ -2278,7 +2282,20 @@ impl SourceView {
     }
 
     fn draw_footer(&self, output: &mut impl Write) -> io::Result<()> {
-        let status = if self.tree_only {
+        let footer = super::modeline(self, self.width);
+        let (_, _, body_start, viewport) = self.panel_geometry();
+        queue!(
+            output,
+            MoveTo(0, (body_start + viewport) as u16),
+            Print(footer)
+        )?;
+        Ok(())
+    }
+}
+
+impl super::ModelineData for SourceView {
+    fn modeline_position(&self) -> String {
+        if self.tree_only {
             format!(
                 "{}/{}",
                 if self.outline.is_empty() {
@@ -2295,25 +2312,15 @@ impl SourceView {
             )
         } else {
             format!("{}/{}", self.point, self.total)
-        };
-        let status = if let Some(message) = &self.link_status {
-            format!("{status} {message}")
-        } else {
-            status
-        };
-        let footer = super::modeline(
-            &status,
-            &self.path_label,
-            self.modified_label.as_deref().filter(|_| !self.tree_only),
-            self.width,
-        );
-        let (_, _, body_start, viewport) = self.panel_geometry();
-        queue!(
-            output,
-            MoveTo(0, (body_start + viewport) as u16),
-            Print(footer)
-        )?;
-        Ok(())
+        }
+    }
+
+    fn modeline_path(&self) -> &str {
+        &self.path_label
+    }
+
+    fn modeline_modified(&self) -> Option<&str> {
+        self.modified_label.as_deref().filter(|_| !self.tree_only)
     }
 }
 
@@ -2364,7 +2371,7 @@ mod tests {
         .unwrap();
         assert!(view.poll());
         assert_eq!(view.cache[&0][0], "export const answer = 42;");
-        assert_eq!(view.link_status(), Some("Syntax highlighting failed"));
+        assert_eq!(view.echo_message(), Some("Syntax highlighting failed"));
         std::fs::remove_file(path).unwrap();
     }
 

@@ -67,7 +67,10 @@ is reopened. `t` shows the full symbol tree; arrows or `j`/`k` select a symbol,
 `/`, `C-s`, or `C-r` searches that tree, and Enter opens a symbol in the source
 view. The header shows the current symbol
 hierarchy, and the modeline shows the filename, position, and modification
-time. Org links in source comments render as links and can be clicked to follow.
+time. Transient open and error messages appear in the echo area below the
+modeline and are recorded in `*messages*`; opened-file messages clear after a
+short flash or on the next movement. Org links in source comments render as
+links and can be clicked to follow.
 Esc or `q` returns to the Org file. In Org view, Alt-click or Alt-Enter opens a
 link externally.
 Markdown headings and fenced blocks retain their raw source line numbers;

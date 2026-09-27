@@ -723,7 +723,7 @@ struct App {
     lines: Vec<String>,
     plain_lines: Vec<String>,
     links: Vec<LinkHit>,
-    link_status: Option<String>,
+    echo_message: Option<String>,
     header_hover: Option<usize>,
     cursor: usize,
     point_column: Option<(usize, usize)>,
@@ -1023,7 +1023,7 @@ impl App {
             lines: Vec::new(),
             plain_lines: Vec::new(),
             links: Vec::new(),
-            link_status: None,
+            echo_message: None,
             header_hover: None,
             cursor: 0,
             point_column: None,
@@ -1187,7 +1187,7 @@ impl App {
                 let changed = self.header_hover != hit;
                 self.header_hover = hit;
                 if let Some(offset) = hit {
-                    self.link_status = self
+                    self.echo_message = self
                         .outline
                         .iter()
                         .find(|item| item.offset == offset)
@@ -1202,7 +1202,7 @@ impl App {
                     return (false, false);
                 };
                 self.header_hover = Some(offset);
-                self.link_status = None;
+                self.echo_message = None;
                 if self.tree_only {
                     let height = self.viewport_height();
                     if let Some(tree) = self.tree_cache.as_mut() {
@@ -2135,7 +2135,7 @@ impl App {
         next.tree_last_click = self.tree_last_click;
         next.show_drawers = self.show_drawers;
         next.help = self.help;
-        next.link_status = self.link_status.clone();
+        next.echo_message = self.echo_message.clone();
         next.header_hover = self.header_hover;
         next.recenter_step = self.recenter_step;
         if needs_reflow {
@@ -3288,10 +3288,7 @@ impl App {
             .map_or("", |search| search.query.as_str())
     }
 
-    fn status(&self) -> String {
-        if let Some(link_status) = &self.link_status {
-            return link_status.clone();
-        }
+    fn modeline_indicator(&self) -> String {
         if self.tree_only {
             let tree = self.tree_cache.as_ref().unwrap();
             if let Some(search) = &self.tree_search {
@@ -3361,12 +3358,7 @@ impl App {
     }
 
     fn modeline(&self, columns: usize) -> String {
-        modeline(
-            &self.status(),
-            &self.path_label,
-            self.modified_label.as_deref().filter(|_| !self.tree_only),
-            columns,
-        )
+        modeline(self, columns)
     }
 
     fn key(&mut self, key: KeyEvent) -> bool {
@@ -3381,7 +3373,7 @@ impl App {
             return false;
         }
         self.recenter_step = 0;
-        self.link_status = None;
+        self.echo_message = None;
         if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('/') {
             return true;
         }
@@ -3526,12 +3518,12 @@ impl App {
         match mouse.kind {
             MouseEventKind::Moved => {
                 let next = link;
-                let changed = self.link_status != next;
-                self.link_status = next;
+                let changed = self.echo_message != next;
+                self.echo_message = next;
                 return changed;
             }
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
-                self.link_status = None;
+                self.echo_message = None;
                 let amount = wheel_direction(mouse.kind).unwrap() * 3;
                 if y >= body_end && self.search.is_some() {
                     let rows = self.search_rows();
@@ -3559,13 +3551,13 @@ impl App {
             }
             MouseEventKind::Down(MouseButton::Left) => {
                 if let Some(target) = link {
-                    self.link_status = Some(match self.follow_link(&target) {
+                    self.echo_message = Some(match self.follow_link(&target) {
                         Ok(()) => format!("Opened {target}"),
                         Err(error) => format!("Link failed: {error}"),
                     });
                     return true;
                 }
-                self.link_status = None;
+                self.echo_message = None;
                 if (body_start..body_end).contains(&y) {
                     let row = self.top + y - body_start;
                     if row < self.content_range().1 {
@@ -4164,10 +4156,33 @@ fn compact_current_year_prefix(basename: &str) -> Option<String> {
     Some(format!("..{}", &basename[5..]))
 }
 
-fn modeline(status: &str, path: &str, modified: Option<&str>, columns: usize) -> String {
+trait ModelineData {
+    fn modeline_position(&self) -> String;
+    fn modeline_path(&self) -> &str;
+    fn modeline_modified(&self) -> Option<&str>;
+}
+
+impl ModelineData for App {
+    fn modeline_position(&self) -> String {
+        self.modeline_indicator()
+    }
+
+    fn modeline_path(&self) -> &str {
+        &self.path_label
+    }
+
+    fn modeline_modified(&self) -> Option<&str> {
+        self.modified_label.as_deref().filter(|_| !self.tree_only)
+    }
+}
+
+fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
     const NORMAL: &str = "\x1b[38;2;137;140;145m";
     const BLUE: &str = "\x1b[38;2;109;145;169m";
-    let (lead, rest) = status.split_once(' ').unwrap_or((status, ""));
+    let position = buffer.modeline_position();
+    let path = buffer.modeline_path();
+    let modified = buffer.modeline_modified();
+    let (lead, rest) = position.split_once(' ').unwrap_or((&position, ""));
     let left = if rest.is_empty() {
         format!("{BLUE}{lead}")
     } else {
@@ -5461,6 +5476,21 @@ fn cancels_pending_open(input: &Event) -> bool {
         || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g'))
 }
 
+fn clears_echo(input: &Event) -> bool {
+    match input {
+        Event::Key(key) => key.kind != KeyEventKind::Release,
+        Event::Mouse(mouse) => matches!(
+            mouse.kind,
+            MouseEventKind::ScrollUp
+                | MouseEventKind::ScrollDown
+                | MouseEventKind::Moved
+                | MouseEventKind::Down(_)
+                | MouseEventKind::Drag(_)
+        ),
+        _ => false,
+    }
+}
+
 fn link_search_root(path: &Path) -> &Path {
     path.ancestors()
         .find(|candidate| {
@@ -6396,8 +6426,23 @@ fn run_core(
     }];
     let mut last_echo_path: Option<PathBuf> = None;
     let mut echo_title: Option<String> = None;
+    let mut echo_notice: Option<(String, Option<Instant>)> = None;
     loop {
+        if echo_notice
+            .as_ref()
+            .and_then(|(_, until)| *until)
+            .is_some_and(|until| Instant::now() >= until)
+        {
+            echo_notice = None;
+            redraw = true;
+        }
         if last_echo_path.as_ref() != Some(&current_path) {
+            if last_echo_path.is_some() && pending_source_open.is_none() {
+                echo_notice = Some((
+                    format!("Opened {}", current_path.display()),
+                    Some(Instant::now() + Duration::from_secs(2)),
+                ));
+            }
             echo_title = if source_view.is_none() && ViewKind::of(&current_path) == ViewKind::Org {
                 opening_title(&app).map(|title| format!("\x1b[1;38;2;210;180;140m{title}\x1b[0m"))
             } else {
@@ -6405,11 +6450,16 @@ fn run_core(
             };
             last_echo_path = Some(current_path.clone());
         }
-        if let Some(status) = file_picker
+        if let Some(status) = echo_notice
             .as_ref()
-            .and_then(|picker| picker.status.as_deref())
-            .or_else(|| source_view.as_ref().and_then(SourceView::link_status))
-            .or(app.link_status.as_deref())
+            .map(|(message, _)| message.as_str())
+            .or_else(|| {
+                file_picker
+                    .as_ref()
+                    .and_then(|picker| picker.status.as_deref())
+            })
+            .or_else(|| source_view.as_ref().and_then(SourceView::echo_message))
+            .or(app.echo_message.as_deref())
         {
             if messages.last().map(String::as_str) != Some(status) {
                 messages.push(status.to_owned());
@@ -6478,7 +6528,17 @@ fn run_core(
                         },
                     ),
                     which_key.as_deref(),
-                    echo_title.as_deref(),
+                    echo_notice
+                        .as_ref()
+                        .map(|(message, _)| message.as_str())
+                        .or_else(|| {
+                            file_picker
+                                .as_ref()
+                                .and_then(|picker| picker.status.as_deref())
+                        })
+                        .or_else(|| source_view.as_ref().and_then(SourceView::echo_message))
+                        .or(app.echo_message.as_deref())
+                        .or(echo_title.as_deref()),
                 )?;
                 last_present = Instant::now();
                 redraw = false;
@@ -6490,7 +6550,7 @@ fn run_core(
                 if let Some(opened) = job.poll() {
                     let opened_status = job.opened_status();
                     pending_source_open = None;
-                    app.link_status = None;
+                    app.echo_message = None;
                     match opened {
                         Ok(mut next) => {
                             next.resize(app.width, app.height);
@@ -6533,16 +6593,14 @@ fn run_core(
                                 global_marks.source_landing(&next);
                                 source_view = Some(next);
                             }
-                            if let Some(view) = &mut source_view {
-                                view.set_link_status(opened_status);
-                            }
+                            echo_notice = Some((
+                                opened_status,
+                                Some(Instant::now() + Duration::from_secs(2)),
+                            ));
                         }
                         Err(error) => {
-                            if let Some(view) = &mut source_view {
-                                view.set_link_status(error);
-                            } else {
-                                app.link_status = Some(error);
-                            }
+                            echo_notice =
+                                Some((error, Some(Instant::now() + Duration::from_secs(5))));
                         }
                     }
                     redraw = true;
@@ -6624,7 +6682,7 @@ fn run_core(
                             app.viewport_preview = None;
                         }
                         app.loading = None;
-                        app.link_status = Some("Could not finish loading this file".to_owned());
+                        app.echo_message = Some("Could not finish loading this file".to_owned());
                         redraw = true;
                         continue;
                     }
@@ -6659,18 +6717,29 @@ fn run_core(
                 continue;
             }
         }
+        if early_event.is_none() && deferred_event.is_none() {
+            if let Some((_, Some(until))) = &echo_notice {
+                let remaining = until.saturating_duration_since(Instant::now());
+                if remaining.is_zero() || !event::poll(remaining.min(Duration::from_millis(100)))? {
+                    continue;
+                }
+            }
+        }
         let mut input = if let Some(input) = early_event.or_else(|| deferred_event.take()) {
             input
         } else {
             event::read()?
         };
+        if echo_notice
+            .as_ref()
+            .is_some_and(|(_, until)| until.is_some())
+            && clears_echo(&input)
+        {
+            echo_notice = None;
+        }
         if pending_source_open.is_some() && cancels_pending_open(&input) {
             let cancelled = pending_source_open.take().unwrap().cancelled_status();
-            if let Some(view) = &mut source_view {
-                view.set_link_status(cancelled);
-            } else {
-                app.link_status = Some(cancelled);
-            }
+            echo_notice = Some((cancelled, Some(Instant::now() + Duration::from_secs(2))));
             redraw = true;
             continue;
         }
@@ -6760,7 +6829,7 @@ fn run_core(
                             view.set_external_picker_rows(Some(picker.rows(app.height)));
                             xref_picker = Some(picker);
                         } else {
-                            app.link_status =
+                            app.echo_message =
                                 Some("Definition search needs a source buffer".to_owned());
                         }
                         redraw = true;
@@ -6783,9 +6852,9 @@ fn run_core(
                                 Err(error) => format!("Editor open failed: {error}"),
                             };
                         if let Some(view) = &mut source_view {
-                            view.set_link_status(status);
+                            view.set_echo_message(status);
                         } else {
-                            app.link_status = Some(status);
+                            app.echo_message = Some(status);
                         }
                         redraw = true;
                         continue;
@@ -6823,11 +6892,11 @@ fn run_core(
                                 Err(error) => {
                                     file_history.push(saved);
                                     if let Some(view) = &mut source_view {
-                                        view.set_link_status(format!(
+                                        view.set_echo_message(format!(
                                             "Could not reopen file: {error}"
                                         ));
                                     } else {
-                                        app.link_status =
+                                        app.echo_message =
                                             Some(format!("Could not reopen file: {error}"));
                                     }
                                 }
@@ -6857,11 +6926,11 @@ fn run_core(
                                 Err(error) => {
                                     file_history.push(saved);
                                     if let Some(view) = &mut source_view {
-                                        view.set_link_status(format!(
+                                        view.set_echo_message(format!(
                                             "Could not reopen file: {error}"
                                         ));
                                     } else {
-                                        app.link_status =
+                                        app.echo_message =
                                             Some(format!("Could not reopen file: {error}"));
                                     }
                                 }
@@ -6941,7 +7010,7 @@ fn run_core(
                     let view = source_view.as_mut().unwrap();
                     global_marks.leave_source(view, false);
                     if global_marks.earlier_files.is_empty() {
-                        view.set_link_status("Mark ring is empty".to_owned());
+                        view.set_echo_message("Mark ring is empty".to_owned());
                     } else {
                         let (path, revision) = view.mark_key();
                         let saved = global_marks.earlier_files.last().unwrap().clone();
@@ -7020,7 +7089,9 @@ fn run_core(
                                 Ok(None) => {}
                                 Err(error) => {
                                     global_marks.push(saved);
-                                    view.set_link_status(format!("Could not reopen mark: {error}"));
+                                    view.set_echo_message(format!(
+                                        "Could not reopen mark: {error}"
+                                    ));
                                 }
                             }
                         } else {
@@ -7043,7 +7114,9 @@ fn run_core(
                                 }
                                 Err(error) => {
                                     global_marks.push(saved);
-                                    view.set_link_status(format!("Could not reopen mark: {error}"));
+                                    view.set_echo_message(format!(
+                                        "Could not reopen mark: {error}"
+                                    ));
                                 }
                             }
                         }
@@ -7069,12 +7142,12 @@ fn run_core(
                             Ok(_) => format!("Opened {url}"),
                             Err(error) => format!("Browser open failed: {error}"),
                         };
-                        source_view.as_mut().unwrap().set_link_status(status);
+                        source_view.as_mut().unwrap().set_echo_message(status);
                     }
                     Event::Key(_) => source_view
                         .as_mut()
                         .unwrap()
-                        .set_link_status("Browser link cancelled".to_owned()),
+                        .set_echo_message("Browser link cancelled".to_owned()),
                     _ => pending_url = Some(url),
                 }
                 redraw = true;
@@ -7094,7 +7167,7 @@ fn run_core(
                         Ok(()) => format!("Opened {link}"),
                         Err(error) => format!("Link failed: {error}"),
                     };
-                    source_view.as_mut().unwrap().set_link_status(status);
+                    source_view.as_mut().unwrap().set_echo_message(status);
                     redraw = true;
                     continue;
                 }
@@ -7103,7 +7176,7 @@ fn run_core(
                     source_view
                         .as_mut()
                         .unwrap()
-                        .set_link_status("Open link in browser? y/N".to_owned());
+                        .set_echo_message("Open link in browser? y/N".to_owned());
                     redraw = true;
                     continue;
                 }
@@ -7147,13 +7220,13 @@ fn run_core(
                                 Err(error) => source_view
                                     .as_mut()
                                     .unwrap()
-                                    .set_link_status(format!("Link failed: {error}")),
+                                    .set_echo_message(format!("Link failed: {error}")),
                             }
                         }
                         Err(error) => source_view
                             .as_mut()
                             .unwrap()
-                            .set_link_status(format!("Link failed: {error}")),
+                            .set_echo_message(format!("Link failed: {error}")),
                     }
                     redraw = true;
                     continue;
@@ -7200,14 +7273,13 @@ fn run_core(
                             Err(error) => source_view
                                 .as_mut()
                                 .unwrap()
-                                .set_link_status(format!("Link failed: {error}")),
+                                .set_echo_message(format!("Link failed: {error}")),
                         }
                     } else {
                         let job = OpenJob::start(file, app.width, app.height);
-                        source_view
-                            .as_mut()
-                            .unwrap()
-                            .set_link_status(job.opening_status());
+                        source_view.as_mut().unwrap().clear_echo_message();
+                        app.echo_message = None;
+                        echo_notice = Some((job.opening_status(), None));
                         pending_source_open = Some(job);
                         redraw = true;
                         continue;
@@ -7216,7 +7288,7 @@ fn run_core(
                     source_view
                         .as_mut()
                         .unwrap()
-                        .set_link_status(format!("Cannot follow {link}"));
+                        .set_echo_message(format!("Cannot follow {link}"));
                 }
             } else if close {
                 let mut old = source_view.take().unwrap();
@@ -7243,7 +7315,7 @@ fn run_core(
                         && key.modifiers.is_empty()
                         && key.code == KeyCode::Char('y') =>
                 {
-                    app.link_status = Some(
+                    app.echo_message = Some(
                         match Command::new("xdg-open")
                             .arg(&url)
                             .stdin(Stdio::null())
@@ -7256,7 +7328,7 @@ fn run_core(
                         },
                     );
                 }
-                Event::Key(_) => app.link_status = None,
+                Event::Key(_) => app.echo_message = None,
                 _ => {
                     pending_url = Some(url);
                 }
@@ -7549,7 +7621,7 @@ fn run_core(
                     if key.code == KeyCode::Enter {
                         if let Some(&index) = picker.matches.get(picker.selected) {
                             if picker.preview_index != Some(index) {
-                                app.link_status =
+                                app.echo_message =
                                     Some("Selected mark could not be previewed".to_owned());
                                 mark_picker = Some(picker);
                                 redraw = true;
@@ -7742,7 +7814,7 @@ fn run_core(
                         app.picker_rows = Some(picker.rows(app.height));
                         app.center_cursor();
                     }
-                    Err(error) => app.link_status = Some(format!("Mark preview failed: {error}")),
+                    Err(error) => app.echo_message = Some(format!("Mark preview failed: {error}")),
                 }
             }
             mark_picker = Some(picker);
@@ -7759,7 +7831,7 @@ fn run_core(
             {
                 let count = global_marks.earlier_files.len() + app.marks.len();
                 if count == 0 {
-                    app.link_status = Some("Mark ring is empty".to_owned());
+                    app.echo_message = Some("Mark ring is empty".to_owned());
                 } else {
                     let saved = app
                         .marks
@@ -7782,7 +7854,7 @@ fn run_core(
                     if (saved.path != current_path || saved.revision != current_revision)
                         && owned.is_none()
                     {
-                        app.link_status = Some("Could not open latest mark".to_owned());
+                        app.echo_message = Some("Could not open latest mark".to_owned());
                     } else {
                         let preview = preview_mark(
                             &saved,
@@ -7838,7 +7910,7 @@ fn run_core(
                         .iter()
                         .find(|hit| hit.row == app.cursor)
                         .map(|hit| hit.target.clone());
-                    app.link_status = Some(if let Some(target) = target {
+                    app.echo_message = Some(if let Some(target) = target {
                         match app.follow_link(&target) {
                             Ok(()) => format!("Opened {target}"),
                             Err(error) => format!("Link failed: {error}"),
@@ -7930,7 +8002,7 @@ fn run_core(
                             }
                             Err(error) => {
                                 global_marks.push(saved);
-                                app.link_status = Some(format!("Could not reopen mark: {error}"));
+                                app.echo_message = Some(format!("Could not reopen mark: {error}"));
                             }
                         }
                         redraw = true;
@@ -7962,13 +8034,13 @@ fn run_core(
                                     redraw = true;
                                 } else {
                                     global_marks.earlier_files.push(saved);
-                                    app.link_status =
+                                    app.echo_message =
                                         Some("Could not restore mark in file".to_owned());
                                     redraw = true;
                                 }
                             }
                             Err(error) => {
-                                app.link_status = Some(format!("Could not reopen mark: {error}"));
+                                app.echo_message = Some(format!("Could not reopen mark: {error}"));
                                 global_marks.earlier_files.push(saved);
                                 redraw = true;
                             }
@@ -8079,7 +8151,7 @@ fn run_core(
                 {
                     if let Some(link) = app.link_at(mouse) {
                         if mouse.modifiers.contains(KeyModifiers::ALT) {
-                            app.link_status = Some(match app.follow_link(&link) {
+                            app.echo_message = Some(match app.follow_link(&link) {
                                 Ok(()) => format!("Opened {link}"),
                                 Err(error) => format!("Link failed: {error}"),
                             });
@@ -8108,10 +8180,10 @@ fn run_core(
                                 match app.apply_initial_target(&target) {
                                     Ok(()) => {
                                         app.record_link_jump(before);
-                                        app.link_status = None;
+                                        app.echo_message = None;
                                     }
                                     Err(error) => {
-                                        app.link_status = Some(format!("Link failed: {error}"))
+                                        app.echo_message = Some(format!("Link failed: {error}"))
                                     }
                                 }
                                 redraw = true;
@@ -8161,20 +8233,20 @@ fn run_core(
                                                 fold_return = None;
                                             }
                                             Err(error) => {
-                                                app.link_status =
+                                                app.echo_message =
                                                     Some(format!("Link failed: {error}"))
                                             }
                                         }
                                     }
                                     Err(error) => {
-                                        app.link_status = Some(format!("Link failed: {error}"))
+                                        app.echo_message = Some(format!("Link failed: {error}"))
                                     }
                                 }
                                 redraw = true;
                                 continue;
                             }
                             Err(error) => {
-                                app.link_status = Some(format!("Link failed: {error}"));
+                                app.echo_message = Some(format!("Link failed: {error}"));
                                 redraw = true;
                                 continue;
                             }
@@ -8213,13 +8285,14 @@ fn run_core(
                                                 fold_return = None;
                                             }
                                             Err(error) => {
-                                                app.link_status =
+                                                app.echo_message =
                                                     Some(format!("Link failed: {error}"))
                                             }
                                         }
                                     } else {
                                         let job = OpenJob::start(file, app.width, app.height);
-                                        app.link_status = Some(job.opening_status());
+                                        app.echo_message = None;
+                                        echo_notice = Some((job.opening_status(), None));
                                         pending_source_open = Some(job);
                                         redraw = true;
                                         continue;
@@ -8228,9 +8301,9 @@ fn run_core(
                                     || link.starts_with("http://")
                                 {
                                     pending_url = Some(link);
-                                    app.link_status = Some("Open link in browser? y/N".to_owned());
+                                    app.echo_message = Some("Open link in browser? y/N".to_owned());
                                 } else {
-                                    app.link_status =
+                                    app.echo_message =
                                         Some("Alt-click to open link externally".to_owned());
                                 }
                                 redraw = true;
@@ -8358,9 +8431,9 @@ mod tests {
     use super::{
         clip_outline_path, colored_outline_path, elisp_string, first_visible_match,
         highlight_matches, initial_search_selection, line_search_result_rows, match_ranges,
-        modeline, paint_hl_line, parse_jump, print_tree, print_zoomed_contents, split_frame_rows,
-        stage_ends, strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget, ScreenPresenter,
-        SearchMode, ViewKind,
+        paint_hl_line, parse_jump, print_tree, print_zoomed_contents, split_frame_rows, stage_ends,
+        strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget, ScreenPresenter, SearchMode,
+        ViewKind,
     };
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -8372,6 +8445,35 @@ mod tests {
         time::{Duration, Instant},
     };
     use unicode_width::UnicodeWidthChar;
+
+    struct ModelineFixture<'a> {
+        position: &'a str,
+        path: &'a str,
+        modified: Option<&'a str>,
+    }
+
+    impl super::ModelineData for ModelineFixture<'_> {
+        fn modeline_position(&self) -> String {
+            self.position.to_owned()
+        }
+        fn modeline_path(&self) -> &str {
+            self.path
+        }
+        fn modeline_modified(&self) -> Option<&str> {
+            self.modified
+        }
+    }
+
+    fn test_modeline(position: &str, path: &str, modified: Option<&str>, columns: usize) -> String {
+        super::modeline(
+            &ModelineFixture {
+                position,
+                path,
+                modified,
+            },
+            columns,
+        )
+    }
 
     #[test]
     fn pending_source_open_ignores_incidental_input() {
@@ -8479,6 +8581,39 @@ mod tests {
         assert!(String::from_utf8_lossy(&presenter.front[1]).contains("modeline"));
         assert!(!presenter.front[2].is_empty());
         assert!(!String::from_utf8_lossy(&presenter.front[2]).contains("modeline"));
+    }
+
+    #[test]
+    fn open_notice_is_in_echo_row_and_navigation_clears_it() {
+        let mut app = App::new("* Heading\n", Path::new("note.org"), 40, 3);
+        app.echo_message = Some("Could not open file".to_owned());
+        assert!(!strip_ansi(&app.modeline(40)).contains("Could not open"));
+        let mut presenter = ScreenPresenter::default();
+        presenter
+            .present(
+                &mut Vec::new(),
+                b"\x1b[1;1Hheader\x1b[2;1Hmodeline",
+                40,
+                3,
+                1,
+                1,
+                None,
+                Some("Opened notes/example.org"),
+            )
+            .unwrap();
+        assert!(!String::from_utf8_lossy(&presenter.front[1]).contains("Opened"));
+        assert!(String::from_utf8_lossy(&presenter.front[2]).contains("Opened notes/example.org"));
+        assert!(super::clears_echo(&crossterm::event::Event::Key(
+            KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE,)
+        )));
+        assert!(super::clears_echo(&crossterm::event::Event::Mouse(
+            MouseEvent {
+                kind: MouseEventKind::Moved,
+                column: 0,
+                row: 0,
+                modifiers: KeyModifiers::NONE,
+            }
+        )));
     }
 
     #[test]
@@ -8790,7 +8925,7 @@ mod tests {
         assert_eq!(app.header_rows(), 1);
         app.enter_tree();
         assert_eq!(app.header_rows(), 1);
-        assert_eq!(app.status(), "Tree 1/2");
+        assert_eq!(app.modeline_indicator(), "Tree 1/2");
         let line = strip_ansi(&app.modeline(80));
         assert!(line.starts_with("Tree 1/2  "));
         assert!(line.contains("x.org"));
@@ -9990,7 +10125,11 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         };
         assert!(app.mouse(event));
-        assert!(app.status().contains("file:shown.org"));
+        assert!(app
+            .echo_message
+            .as_deref()
+            .unwrap_or("")
+            .contains("file:shown.org"));
         app.folded.insert(app.outline[0].offset);
         app.reflow(80, 24);
         assert!(app.links.is_empty());
@@ -10147,7 +10286,7 @@ mod tests {
 
     #[test]
     fn modeline_is_full_width_and_uses_muted_faces() {
-        let footer = modeline("28/50", "notes/example.org", Some("2026-09-26 10:30"), 80);
+        let footer = test_modeline("28/50", "notes/example.org", Some("2026-09-26 10:30"), 80);
         assert_eq!(super::visible_width(&footer), 79);
         assert!(footer.contains("\x1b[48;2;24;24;24m"));
         assert!(footer.contains("\x1b[38;2;109;145;169m"));
@@ -10182,7 +10321,7 @@ mod tests {
     fn modeline_drops_mtime_before_clipping_filename() {
         let year = Local::now().year();
         let path = format!("notes/{year}-09-25-architecture-review.org");
-        let line = strip_ansi(&modeline("12/30", &path, Some("09-26 12:00"), 50));
+        let line = strip_ansi(&test_modeline("12/30", &path, Some("09-26 12:00"), 50));
         assert_eq!(super::visible_width(&line), 49);
         assert!(line.starts_with(&format!("12/30  {path}")));
         assert!(!line.contains("09-26 12:00"));
