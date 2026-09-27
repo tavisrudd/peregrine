@@ -6,7 +6,13 @@
 //! tree-sitter outline and bat renderer, selected by `ViewKind` in the CLI.
 
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
-use std::{borrow::Cow, collections::HashMap, path::Path};
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    io::Write,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ViewKind {
@@ -45,6 +51,13 @@ impl ViewKind {
     pub(crate) fn prepare<'a>(self, source: &'a str) -> Cow<'a, str> {
         self.outline_backend()
             .map_or(Cow::Borrowed(source), |backend| backend.prepare(source))
+    }
+
+    pub(crate) fn prepare_with_path<'a>(self, source: &'a str, path: &Path) -> Cow<'a, str> {
+        match self {
+            Self::Markdown => Cow::Owned(markdown_outline_source_with_path(source, Some(path))),
+            _ => self.prepare(source),
+        }
     }
 
     pub(crate) fn render_preview(
@@ -96,6 +109,10 @@ impl DocumentBackend for MarkdownBackend {
 }
 
 fn markdown_outline_source(source: &str) -> String {
+    markdown_outline_source_with_path(source, None)
+}
+
+fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> String {
     let raw_lines: Vec<_> = source.split_inclusive('\n').collect();
     let mut lines: Vec<String> = raw_lines
         .iter()
@@ -116,6 +133,7 @@ fn markdown_outline_source(source: &str) -> String {
     let mut heading: Option<(usize, usize, String, Option<String>)> = None;
     let mut link: Option<(usize, usize, String, String)> = None;
     let mut links = Vec::new();
+    let mut code_spans = Vec::new();
     let mut fence: Option<(usize, String)> = None;
     let mut fenced_lines = vec![false; lines.len()];
     let mut heading_lines = vec![false; lines.len()];
@@ -138,6 +156,9 @@ fn markdown_outline_source(source: &str) -> String {
                     dest_url.into_string(),
                     String::new(),
                 ));
+            }
+            Event::Code(text) if heading.is_none() && link.is_none() => {
+                code_spans.push((range.start, range.end, text.into_string()));
             }
             Event::Text(text) | Event::Code(text) if heading.is_some() => {
                 heading.as_mut().unwrap().2.push_str(&text);
@@ -193,6 +214,44 @@ fn markdown_outline_source(source: &str) -> String {
             heading_targets.insert(id.to_owned(), title.clone());
         }
     }
+    if let Some(path) = path {
+        let mut resolved = HashMap::new();
+        let commit_root = project_root(path);
+        let commit_candidates: Vec<String> = code_spans
+            .iter()
+            .map(|(_, _, label)| label)
+            .filter(|label| {
+                (7..=40).contains(&label.len())
+                    && label.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+            .cloned()
+            .collect();
+        let commits = commit_root
+            .as_deref()
+            .map(|root| existing_commits(root, &commit_candidates))
+            .unwrap_or_default();
+        for (start, end, label) in code_spans {
+            let line_index = line_at(start);
+            if line_index >= lines.len()
+                || line_at(end.saturating_sub(1)) != line_index
+                || fenced_lines[line_index]
+                || label.contains(char::is_whitespace)
+            {
+                continue;
+            }
+            let target = resolved.entry(label.clone()).or_insert_with(|| {
+                markdown_code_file_target(path, commit_root.as_deref(), &label).or_else(|| {
+                    commit_root
+                        .as_ref()
+                        .filter(|_| commits.contains(&label))
+                        .map(|root| git_show_virtual_path(root, &label))
+                })
+            });
+            if let Some(target) = target {
+                links.push((start, end, format!("file:{}", target.display()), label));
+            }
+        }
+    }
     links.sort_unstable_by_key(|link| std::cmp::Reverse(link.0));
     for (start, end, destination, label) in links {
         let line_index = line_at(start);
@@ -236,6 +295,96 @@ fn markdown_outline_source(source: &str) -> String {
         }
     }
     prepared
+}
+
+pub(crate) fn git_show_virtual_path(root: &Path, sha: &str) -> PathBuf {
+    root.join(".git").join("org-view-commit").join(sha)
+}
+
+pub(crate) fn git_show_location(path: &Path) -> Option<(&Path, &str)> {
+    let sha = path.file_name()?.to_str()?;
+    if !(7..=40).contains(&sha.len())
+        || !sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+        || path.parent()?.file_name()? != "org-view-commit"
+        || path.parent()?.parent()?.file_name()? != ".git"
+    {
+        return None;
+    }
+    Some((path.parent()?.parent()?.parent()?, sha))
+}
+
+fn project_root(path: &Path) -> Option<PathBuf> {
+    let mut ancestor = path.parent()?;
+    loop {
+        if ancestor.join(".git").exists() {
+            return Some(ancestor.to_owned());
+        }
+        ancestor = ancestor.parent()?;
+    }
+}
+
+fn existing_commits(root: &Path, candidates: &[String]) -> std::collections::HashSet<String> {
+    let unique: std::collections::BTreeSet<_> = candidates.iter().collect();
+    if unique.is_empty() {
+        return Default::default();
+    }
+    let mut child = match Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["cat-file", "--batch-check=%(objecttype)"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(_) => return Default::default(),
+    };
+    if let Some(mut input) = child.stdin.take() {
+        for sha in &unique {
+            if writeln!(input, "{sha}^{{commit}}").is_err() {
+                return Default::default();
+            }
+        }
+    }
+    let Ok(output) = child.wait_with_output() else {
+        return Default::default();
+    };
+    if !output.status.success() {
+        return Default::default();
+    }
+    unique
+        .into_iter()
+        .zip(String::from_utf8_lossy(&output.stdout).lines())
+        .filter_map(|(sha, kind)| (kind == "commit").then(|| sha.clone()))
+        .collect()
+}
+
+fn markdown_code_file_target(
+    current: &Path,
+    root: Option<&Path>,
+    label: &str,
+) -> Option<std::path::PathBuf> {
+    let clean = label.trim_matches('`');
+    if clean.is_empty() || clean.contains("::") || clean.contains('[') || clean.contains(']') {
+        return None;
+    }
+    let candidate = if let Some(rest) = clean.strip_prefix("~/") {
+        std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)?
+            .join(rest)
+    } else if Path::new(clean).is_absolute() {
+        std::path::PathBuf::from(clean)
+    } else {
+        let parent = current.parent().unwrap_or(Path::new("."));
+        let beside = parent.join(clean);
+        if beside.is_file() {
+            beside
+        } else {
+            root?.join(clean)
+        }
+    };
+    candidate.is_file().then_some(candidate)
 }
 
 fn markdown_slug(title: &str) -> String {
@@ -345,5 +494,76 @@ mod tests {
             super::markdown_anchor_line("# Remote Heading\n", "#remote-heading"),
             Some(1)
         );
+    }
+
+    #[test]
+    fn markdown_backticks_link_only_existing_files() {
+        let root = std::env::temp_dir().join(format!("ov-md-links-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let note = root.join("note.md");
+        std::fs::write(root.join("source.rs"), "fn main() {}\n").unwrap();
+        let source = "`source.rs` and `missing.rs` and `let x = 1`\n```rust\n`source.rs`\n```\n";
+        let view = ViewKind::Markdown
+            .prepare_with_path(source, &note)
+            .into_owned();
+        assert_eq!(view.matches("[[file:").count(), 1);
+        assert!(view.contains("[source.rs]]"));
+        assert!(view.contains("`missing.rs`"));
+        assert!(view.contains("`let x = 1`"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn markdown_backtick_commit_resolves_once_to_embedded_target() {
+        use std::process::Command;
+        let root = std::env::temp_dir().join(format!("ov-md-commit-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(["init", "-q"])
+            .status()
+            .unwrap()
+            .success());
+        std::fs::write(root.join("note.md"), "test\n").unwrap();
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(["add", "note.md"])
+            .status()
+            .unwrap()
+            .success());
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args([
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-qm",
+                "sample"
+            ])
+            .status()
+            .unwrap()
+            .success());
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(["rev-parse", "--short", "HEAD"])
+            .output()
+            .unwrap();
+        let sha = String::from_utf8(output.stdout).unwrap().trim().to_owned();
+        let source = format!("`{sha}` and `{sha}` and `deadbee`\n");
+        let view = ViewKind::Markdown
+            .prepare_with_path(&source, &root.join("note.md"))
+            .into_owned();
+        assert_eq!(view.matches("[[file:").count(), 2);
+        assert!(view.contains(&format!("org-view-commit/{sha}")));
+        assert!(view.contains("`deadbee`"));
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

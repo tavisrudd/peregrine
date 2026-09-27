@@ -15,9 +15,9 @@
             version = "0.1.0";
             src = self;
             cargoLock.lockFile = ./Cargo.lock;
-            nativeBuildInputs = [ pkgs.makeWrapper pkgs.git pkgs.ripgrep ];
+            nativeBuildInputs = [ pkgs.makeWrapper pkgs.git pkgs.ripgrep pkgs.delta ];
             postInstall = ''
-              wrapProgram "$out/bin/org-view" --prefix PATH : "${pkgs.lib.makeBinPath [ pkgs.ripgrep pkgs.git pkgs.xdg-utils ]}"
+              wrapProgram "$out/bin/org-view" --prefix PATH : "${pkgs.lib.makeBinPath [ pkgs.ripgrep pkgs.git pkgs.delta pkgs.xdg-utils ]}"
               ln -s org-view "$out/bin/ov"
               ln -s org-view "$out/bin/c-org-preview"
             '';

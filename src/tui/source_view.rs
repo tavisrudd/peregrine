@@ -3,11 +3,13 @@ use super::search_ui::{
 };
 use super::{
     breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, first_visible_match,
-    highlight_matches, highlight_ranges, initial_search_selection, line_search_result_rows,
-    link_hits, next_word_end, paint_hl_line, paint_search_prompt, paint_search_row,
-    paint_search_selected, previous_char_boundary, previous_word_start, render_view,
-    search_line_in_bytes, search_prompt, FileLink, HeadingMatcher, LinkHit, SEARCH_PROMPT_STYLE,
+    git_show_content, highlight_matches, highlight_ranges, initial_search_selection,
+    line_search_result_rows, link_hits, next_word_end, paint_hl_line, paint_search_prompt,
+    paint_search_row, paint_search_selected, previous_char_boundary, previous_word_start,
+    render_view, search_line_in_bytes, search_prompt, FileLink, HeadingMatcher, LinkHit,
+    SEARCH_PROMPT_STYLE,
 };
+use crate::document::git_show_location;
 use crate::source_outline::{self, Symbol};
 use bat::{
     line_range::{LineRange, LineRanges},
@@ -139,8 +141,8 @@ struct SymbolPicker {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct SourceMark {
-    line: usize,
-    screen_offset: usize,
+    pub(super) line: usize,
+    pub(super) screen_offset: usize,
 }
 
 struct SourceMarkPicker {
@@ -331,6 +333,7 @@ pub(super) struct SourceView {
     marks: Vec<SourceMark>,
     link_landing: Option<SourceMark>,
     mark_picker: Option<SourceMarkPicker>,
+    external_picker_rows: Option<usize>,
     search: Option<SourceSearch>,
     cache: HashMap<usize, Vec<String>>,
     pending: HashSet<usize>,
@@ -364,6 +367,13 @@ impl SourceView {
         (self.path.clone(), self.revision.clone())
     }
 
+    pub(super) fn accepts_global_mark_keys(&self) -> bool {
+        self.search.is_none()
+            && self.picker.is_none()
+            && self.tree_search.is_none()
+            && self.mark_picker.is_none()
+    }
+
     pub(super) fn take_marks(&mut self) -> Vec<SourceMark> {
         std::mem::take(&mut self.marks)
     }
@@ -373,7 +383,12 @@ impl SourceView {
     }
 
     pub(super) fn open(link: &FileLink, width: usize, height: usize) -> io::Result<Self> {
-        let bytes = file_link_bytes(link)?;
+        let (bytes, delta_rows) = if git_show_location(&link.path).is_some() {
+            let (plain, colored) = git_show_content(&link.path, width)?;
+            (plain, Some(Arc::new(colored)))
+        } else {
+            (file_link_bytes(link)?, None)
+        };
         let mut line_starts = Vec::new();
         let mut link_lines = HashSet::new();
         if !bytes.is_empty() {
@@ -410,7 +425,9 @@ impl SourceView {
         let viewport = height.saturating_sub(2);
         let top = point.saturating_sub(1).saturating_sub(viewport / 2);
         let path = link.path.clone();
-        let path_label = if let Some(revision) = &link.revision {
+        let path_label = if let Some((_, sha)) = git_show_location(&path) {
+            format!("commit {sha}")
+        } else if let Some(revision) = &link.revision {
             format!("{}@{revision}", display_path(&path))
         } else {
             display_path(&path)
@@ -447,6 +464,21 @@ impl SourceView {
                 for chunk in request.chunks {
                     let from = chunk * CHUNK + 1;
                     let to = (chunk + 1) * CHUNK;
+                    if let Some(rows) = &delta_rows {
+                        let rows = rows.iter().skip(from - 1).take(CHUNK).cloned().collect();
+                        if result_tx
+                            .send(ResultChunk {
+                                chunk,
+                                width: request.width,
+                                epoch: request.epoch,
+                                rows: Ok(rows),
+                            })
+                            .is_err()
+                        {
+                            return;
+                        }
+                        continue;
+                    }
                     let mut rendered = String::new();
                     printer
                         .input(Input::from_bytes(&render_bytes).name(&path))
@@ -486,6 +518,7 @@ impl SourceView {
             marks: Vec::new(),
             link_landing: None,
             mark_picker: None,
+            external_picker_rows: None,
             search: None,
             cache: HashMap::new(),
             pending: HashSet::new(),
@@ -520,10 +553,31 @@ impl SourceView {
     fn viewport(&self) -> usize {
         self.height.saturating_sub(
             2 + self.picker_rows()
+                + self.external_picker_rows.unwrap_or(0)
                 + usize::from(
                     self.picker.is_some() || self.mark_picker.is_some() || self.search.is_some(),
                 ),
         )
+    }
+
+    pub(super) fn set_external_picker_rows(&mut self, rows: Option<usize>) {
+        self.external_picker_rows = rows;
+        self.top = self
+            .top
+            .min(self.visible.len.saturating_sub(self.viewport()));
+        self.request_visible();
+    }
+
+    pub(super) fn panel_geometry(&self) -> (usize, usize, usize, usize) {
+        (self.width, self.height, 1, self.viewport())
+    }
+
+    pub(super) fn mark(&self) -> SourceMark {
+        self.current_mark()
+    }
+
+    pub(super) fn restore_external_mark(&mut self, mark: SourceMark) {
+        self.restore_mark(mark);
     }
 
     fn scroll_content_from_mouse(&mut self, mouse: MouseEvent) {
@@ -947,11 +1001,6 @@ impl SourceView {
 
     pub(super) fn record_link_origin(&mut self) {
         self.push_mark(self.current_mark());
-    }
-
-    pub(super) fn inherit_marks(&mut self, previous: &mut Self) {
-        self.marks = std::mem::take(&mut previous.marks);
-        self.link_landing = previous.link_landing.take();
     }
 
     fn restore_mark(&mut self, mark: SourceMark) {

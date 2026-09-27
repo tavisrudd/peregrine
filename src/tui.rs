@@ -5,7 +5,11 @@ use super::{
     resolve_input_path, todo_style, visible_source, visible_width, CodeHighlightCache, HeadingRow,
     RenderOutput,
 };
-use crate::document::{markdown_anchor_line, ViewKind};
+use crate::document::{git_show_location, markdown_anchor_line, ViewKind};
+use bat::{
+    line_range::{LineRange, LineRanges},
+    Input, PrettyPrinter,
+};
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
@@ -207,6 +211,29 @@ struct FileMark {
     mark: Mark,
 }
 
+impl FileMark {
+    fn source(path: &Path, revision: Option<&str>, mark: SourceMark) -> Self {
+        Self {
+            path: path.to_owned(),
+            revision: revision.map(str::to_owned),
+            mark: Mark {
+                heading_offset: None,
+                line_in_heading: 0,
+                source_line: mark.line,
+                visual_row: 0,
+                screen_offset: mark.screen_offset,
+            },
+        }
+    }
+
+    fn source_mark(&self) -> SourceMark {
+        SourceMark {
+            line: self.mark.source_line,
+            screen_offset: self.mark.screen_offset,
+        }
+    }
+}
+
 #[derive(Default)]
 struct GlobalMarkRing {
     earlier_files: Vec<FileMark>,
@@ -214,6 +241,7 @@ struct GlobalMarkRing {
 
 struct MarkPicker {
     origin: App,
+    origin_source_view: Option<SourceView>,
     origin_stage_rx: Option<mpsc::Receiver<App>>,
     candidates: Vec<FileMark>,
     labels: Vec<MarkLabel>,
@@ -224,6 +252,12 @@ struct MarkPicker {
     input_cursor: usize,
     preview_source: Option<String>,
     preview_index: Option<usize>,
+    source_views: HashMap<(PathBuf, Option<String>), SourceView>,
+}
+
+enum MarkPreview {
+    Outline(App),
+    Source(SourceView),
 }
 
 impl SearchSelection for Search {
@@ -260,6 +294,7 @@ struct MarkLabel {
 struct MarkSource {
     text: String,
     line_offsets: Vec<usize>,
+    colored_rows: Option<Vec<String>>,
 }
 
 impl MarkLabel {
@@ -269,6 +304,46 @@ impl MarkLabel {
 }
 
 impl GlobalMarkRing {
+    fn push(&mut self, mark: FileMark) {
+        if self.earlier_files.last().is_some_and(|last| {
+            last.path == mark.path
+                && last.revision == mark.revision
+                && last.mark.source_line == mark.mark.source_line
+                && last.mark.visual_row == mark.mark.visual_row
+        }) {
+            return;
+        }
+        self.earlier_files.push(mark);
+        let excess = self.earlier_files.len().saturating_sub(64);
+        self.earlier_files.drain(..excess);
+    }
+
+    fn leave_source(&mut self, view: &mut SourceView, include_point: bool) {
+        let (path, revision) = view.mark_key();
+        for mark in view.take_marks() {
+            self.push(FileMark::source(&path, revision.as_deref(), mark));
+        }
+        if include_point {
+            self.push(FileMark::source(&path, revision.as_deref(), view.mark()));
+        }
+    }
+
+    fn source_landing(&mut self, view: &SourceView) {
+        let (path, revision) = view.mark_key();
+        let mark = FileMark::source(&path, revision.as_deref(), view.mark());
+        self.push(mark);
+    }
+
+    fn discard_current_at(&mut self, path: &Path, revision: Option<&str>, line: usize) {
+        if self.earlier_files.last().is_some_and(|last| {
+            last.path == path
+                && last.revision.as_deref() == revision
+                && last.mark.source_line == line
+        }) {
+            self.earlier_files.pop();
+        }
+    }
+
     fn leave_file(
         &mut self,
         path: &Path,
@@ -276,21 +351,20 @@ impl GlobalMarkRing {
         marks: &mut Vec<Mark>,
         point: Option<Mark>,
     ) {
-        self.earlier_files
-            .extend(marks.drain(..).map(|mark| FileMark {
-                path: path.to_owned(),
-                revision: revision.map(str::to_owned),
-                mark,
-            }));
-        if let Some(mark) = point {
-            self.earlier_files.push(FileMark {
+        for mark in marks.drain(..) {
+            self.push(FileMark {
                 path: path.to_owned(),
                 revision: revision.map(str::to_owned),
                 mark,
             });
         }
-        let excess = self.earlier_files.len().saturating_sub(64);
-        self.earlier_files.drain(..excess);
+        if let Some(mark) = point {
+            self.push(FileMark {
+                path: path.to_owned(),
+                revision: revision.map(str::to_owned),
+                mark,
+            });
+        }
     }
 
     fn take(&mut self) -> Option<FileMark> {
@@ -5169,7 +5243,9 @@ fn historical_file_exists(path: &Path, revision: &str) -> bool {
 }
 
 fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
-    if link.path.is_file() {
+    if git_show_location(&link.path).is_some() {
+        git_show_content(&link.path, 120).map(|(plain, _)| plain)
+    } else if link.path.is_file() {
         fs::read(&link.path)
     } else if let Some(revision) = &link.revision {
         historical_file_bytes(&link.path, revision)
@@ -5181,6 +5257,52 @@ fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
     }
 }
 
+fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<String>)> {
+    let (root, sha) = git_show_location(path)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid commit target"))?;
+    let shown = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args([
+            "show",
+            "--no-ext-diff",
+            "--format=fuller",
+            "--color=never",
+            sha,
+        ])
+        .output()?;
+    if !shown.status.success() {
+        return Err(io::Error::other(
+            String::from_utf8_lossy(&shown.stderr).trim().to_owned(),
+        ));
+    }
+    let mut delta = Command::new("delta")
+        .args(["--paging=never", "--width", &width.max(20).to_string()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    if let Some(mut input) = delta.stdin.take() {
+        input.write_all(&shown.stdout)?;
+    }
+    let rendered = delta.wait_with_output()?;
+    if !rendered.status.success() {
+        return Err(io::Error::other(
+            String::from_utf8_lossy(&rendered.stderr).trim().to_owned(),
+        ));
+    }
+    let colored: Vec<String> = String::from_utf8_lossy(&rendered.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let mut plain = String::new();
+    for row in &colored {
+        plain.push_str(&strip_ansi(row));
+        plain.push('\n');
+    }
+    Ok((plain.into_bytes(), colored))
+}
+
 fn file_mark_source(mark: &FileMark) -> io::Result<String> {
     let link = FileLink {
         path: mark.path.clone(),
@@ -5190,7 +5312,9 @@ fn file_mark_source(mark: &FileMark) -> io::Result<String> {
     };
     let source = String::from_utf8(file_link_bytes(&link)?)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    Ok(ViewKind::of(&mark.path).prepare(&source).into_owned())
+    Ok(ViewKind::of(&mark.path)
+        .prepare_with_path(&source, &mark.path)
+        .into_owned())
 }
 
 fn open_org_file_link(
@@ -5200,7 +5324,9 @@ fn open_org_file_link(
 ) -> io::Result<(App, String, Option<String>)> {
     let raw_source = String::from_utf8(file_link_bytes(link)?)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    let source = ViewKind::of(&link.path).prepare(&raw_source).into_owned();
+    let source = ViewKind::of(&link.path)
+        .prepare_with_path(&raw_source, &link.path)
+        .into_owned();
     let revision = (!link.path.is_file())
         .then(|| link.revision.clone())
         .flatten();
@@ -5233,6 +5359,27 @@ fn colored_mark_line(
     line: usize,
     width: usize,
 ) -> Option<String> {
+    if ViewKind::of(path) == ViewKind::Source {
+        if git_show_location(path).is_some() {
+            return source
+                .colored_rows
+                .as_ref()?
+                .get(line.checked_sub(1)?)
+                .cloned();
+        }
+        let mut printer = PrettyPrinter::new();
+        printer
+            .line_numbers(false)
+            .grid(false)
+            .header(false)
+            .snip(false)
+            .input(Input::from_bytes(source.text.as_bytes()).name(path))
+            .line_ranges(LineRanges::from(vec![LineRange::new(line, line)]))
+            .term_width(width.max(1));
+        let mut rendered = String::new();
+        printer.print_with_writer(Some(&mut rendered)).ok()?;
+        return rendered.lines().next().map(str::to_owned);
+    }
     let target = mark_source_line(&source.text, &source.line_offsets, line)?;
     let mut first = line;
     if target.trim_start().starts_with('|') {
@@ -5424,6 +5571,7 @@ fn spawn_full_mark_view(
 impl MarkPicker {
     fn new(
         origin: App,
+        origin_source_view: Option<SourceView>,
         origin_stage_rx: Option<mpsc::Receiver<App>>,
         global: &GlobalMarkRing,
         current_path: &Path,
@@ -5438,12 +5586,13 @@ impl MarkPicker {
         }));
         let current_offsets = source_line_offsets(current_source);
         let mut source_cache: HashMap<(PathBuf, Option<String>), MarkSource> = HashMap::new();
-        if ViewKind::of(current_path) != ViewKind::Markdown {
+        if ViewKind::of(current_path) == ViewKind::Org {
             source_cache.insert(
                 (current_path.to_owned(), current_revision.map(str::to_owned)),
                 MarkSource {
                     text: current_source.to_owned(),
                     line_offsets: current_offsets.clone(),
+                    colored_rows: None,
                 },
             );
         }
@@ -5452,7 +5601,7 @@ impl MarkPicker {
             .map(|saved| {
                 if saved.path == current_path
                     && saved.revision.as_deref() == current_revision
-                    && ViewKind::of(&saved.path) != ViewKind::Markdown
+                    && ViewKind::of(&saved.path) == ViewKind::Org
                 {
                     mark_label(saved, current_source, &current_offsets)
                 } else {
@@ -5464,13 +5613,28 @@ impl MarkPicker {
                             line: None,
                             search: None,
                         };
-                        let text = file_link_bytes(&link)
-                            .ok()
-                            .and_then(|bytes| String::from_utf8(bytes).ok())
-                            .unwrap_or_default();
+                        let (text, colored_rows) = if git_show_location(&saved.path).is_some() {
+                            git_show_content(&saved.path, origin.width)
+                                .ok()
+                                .map_or_else(
+                                    || (String::new(), None),
+                                    |(bytes, rows)| {
+                                        (String::from_utf8(bytes).unwrap_or_default(), Some(rows))
+                                    },
+                                )
+                        } else {
+                            (
+                                file_link_bytes(&link)
+                                    .ok()
+                                    .and_then(|bytes| String::from_utf8(bytes).ok())
+                                    .unwrap_or_default(),
+                                None,
+                            )
+                        };
                         MarkSource {
                             line_offsets: source_line_offsets(&text),
                             text,
+                            colored_rows,
                         }
                     });
                     mark_label(saved, &source.text, &source.line_offsets)
@@ -5481,6 +5645,7 @@ impl MarkPicker {
         let preview_index = candidates.len().checked_sub(1);
         Self {
             origin,
+            origin_source_view,
             origin_stage_rx,
             candidates,
             labels,
@@ -5491,6 +5656,7 @@ impl MarkPicker {
             input_cursor: 0,
             preview_source: None,
             preview_index,
+            source_views: HashMap::new(),
         }
     }
 
@@ -5521,7 +5687,7 @@ impl MarkPicker {
         current_source: &str,
         width: usize,
         height: usize,
-    ) -> io::Result<Option<App>> {
+    ) -> io::Result<Option<MarkPreview>> {
         let Some(&index) = self.matches.get(self.selected) else {
             return Ok(None);
         };
@@ -5529,24 +5695,59 @@ impl MarkPicker {
             return Ok(None);
         }
         let saved = &self.candidates[index];
-        if saved.path == current_path && saved.revision.as_deref() == current_revision {
+        if ViewKind::of(&saved.path) == ViewKind::Source {
+            self.preview_source = None;
+            let key = (saved.path.clone(), saved.revision.clone());
+            let mut view = if let Some(view) = self.source_views.remove(&key) {
+                view
+            } else {
+                SourceView::open(
+                    &FileLink {
+                        path: saved.path.clone(),
+                        revision: saved.revision.clone(),
+                        line: None,
+                        search: None,
+                    },
+                    width,
+                    height,
+                )?
+            };
+            view.set_external_picker_rows(Some(self.rows(height) + PanelRows::FRAME_ROWS));
+            view.restore_external_mark(saved.source_mark());
+            self.preview_index = Some(index);
+            Ok(Some(MarkPreview::Source(view)))
+        } else if saved.path == current_path && saved.revision.as_deref() == current_revision {
             self.preview_source = None;
             let app = preview_mark(saved, current_source, width, height, self.rows(height));
             self.preview_index = Some(index);
-            Ok(Some(app))
+            Ok(Some(MarkPreview::Outline(app)))
         } else {
             let source = file_mark_source(saved)?;
             let app = preview_mark(saved, &source, width, height, self.rows(height));
             self.preview_source = Some(source);
             self.preview_index = Some(index);
-            Ok(Some(app))
+            Ok(Some(MarkPreview::Outline(app)))
         }
     }
 
-    fn draw(&mut self, output: &mut impl Write, app: &App) -> io::Result<()> {
-        let body_start = app.header_rows();
-        let viewport = app.viewport_height();
-        let rows = self.rows(app.height);
+    fn draw(
+        &mut self,
+        output: &mut impl Write,
+        app: &App,
+        source_view: Option<&SourceView>,
+    ) -> io::Result<()> {
+        let (width, height, body_start, viewport) = source_view.map_or_else(
+            || {
+                (
+                    app.width,
+                    app.height,
+                    app.header_rows(),
+                    app.viewport_height(),
+                )
+            },
+            SourceView::panel_geometry,
+        );
+        let rows = self.rows(height);
         let panel = PanelRows::after_viewport(body_start, viewport);
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}/{}  Marks:\x1b[0m {}",
@@ -5561,9 +5762,9 @@ impl MarkPicker {
         queue!(
             output,
             MoveTo(0, panel.border as u16),
-            Print(search_border(app.width.saturating_sub(1))),
+            Print(search_border(width.saturating_sub(1))),
             MoveTo(0, panel.prompt as u16),
-            Print(paint_search_prompt(&prompt, app.width))
+            Print(paint_search_prompt(&prompt, width))
         )?;
         let first = first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = HeadingMatcher::new(&self.query);
@@ -5582,14 +5783,14 @@ impl MarkPicker {
                 let saved = &self.candidates[index];
                 let key = (saved.path.clone(), saved.revision.clone());
                 self.labels[index].colored = self.sources.get(&key).and_then(|source| {
-                    colored_mark_line(source, &saved.path, saved.mark.source_line, app.width)
+                    colored_mark_line(source, &saved.path, saved.mark.source_line, width)
                 });
             }
             let label = &self.labels[index];
             let (location, line, context) = mark_picker_row_label(
                 &self.candidates[index],
                 label,
-                app.width.saturating_sub(1),
+                width.saturating_sub(1),
                 single_file,
                 single_revision,
             );
@@ -5600,7 +5801,7 @@ impl MarkPicker {
                     + visible_width(colored_line)
                     + 3
                     + visible_width(&context)
-                    <= app.width.saturating_sub(1);
+                    <= width.saturating_sub(1);
             let colored = if show_context {
                 format!("\x1b[38;2;137;140;145m{location}\x1b[0m  {colored_line}\x1b[38;2;137;140;145m  · {context}\x1b[0m")
             } else {
@@ -5611,7 +5812,7 @@ impl MarkPicker {
             let colored = highlight_ranges(&colored, ranges, first + screen_row == self.selected);
             let colored = paint_search_row(
                 &colored,
-                app.width.saturating_sub(1),
+                width.saturating_sub(1),
                 first + screen_row == self.selected,
             );
             queue!(
@@ -5651,6 +5852,17 @@ pub(super) fn run(
     target: Option<InitialTarget>,
     zoom: bool,
 ) -> io::Result<()> {
+    run_core(source, path, target, zoom, None)
+}
+
+fn run_core(
+    source: &str,
+    path: &Path,
+    target: Option<InitialTarget>,
+    zoom: bool,
+    initial_source_view: Option<SourceView>,
+) -> io::Result<()> {
+    let started_in_source = initial_source_view.is_some();
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -5769,7 +5981,7 @@ pub(super) fn run(
     let mut current_revision: Option<String> = None;
     let mut switched_source: Option<String> = None;
     let mut mark_picker: Option<MarkPicker> = None;
-    let mut source_view: Option<SourceView> = None;
+    let mut source_view: Option<SourceView> = initial_source_view;
     let mut source_stack: Vec<SourceView> = Vec::new();
     let mut source_returns: Vec<SourceReturn> = Vec::new();
     let mut source_marks: HashMap<(PathBuf, Option<String>), Vec<SourceMark>> = HashMap::new();
@@ -5793,9 +6005,9 @@ pub(super) fn run(
                     view.draw(&mut frame)?;
                 } else {
                     app.draw(&mut frame)?;
-                    if let Some(picker) = &mut mark_picker {
-                        picker.draw(&mut frame, &app)?;
-                    }
+                }
+                if let Some(picker) = &mut mark_picker {
+                    picker.draw(&mut frame, &app, source_view.as_ref())?;
                 }
                 presenter.present(
                     &mut output,
@@ -5872,7 +6084,117 @@ pub(super) fn run(
         } else {
             event::read()?
         };
-        if source_view.is_some() {
+        if source_view.is_some() && mark_picker.is_none() {
+            if let Event::Key(key) = input {
+                if source_view.as_ref().unwrap().accepts_global_mark_keys()
+                    && key.kind != KeyEventKind::Release
+                    && key.modifiers.is_empty()
+                    && key.code == KeyCode::Char('r')
+                {
+                    let view = source_view.as_mut().unwrap();
+                    global_marks.leave_source(view, false);
+                    if global_marks.earlier_files.is_empty() {
+                        view.set_link_status("Mark ring is empty".to_owned());
+                    } else {
+                        let (path, revision) = view.mark_key();
+                        let saved = global_marks.earlier_files.last().unwrap().clone();
+                        let origin_view = source_view.take().unwrap();
+                        let (width, height) = (app.width, app.height);
+                        let origin =
+                            std::mem::replace(&mut app, App::new("", &path, width, height));
+                        let mut picker = MarkPicker::new(
+                            origin,
+                            Some(origin_view),
+                            stage_rx.take(),
+                            &global_marks,
+                            &path,
+                            revision.as_deref(),
+                            "",
+                        );
+                        picker.preview_index = None;
+                        match picker.preview(&path, revision.as_deref(), "", app.width, app.height)
+                        {
+                            Ok(Some(MarkPreview::Source(next))) => source_view = Some(next),
+                            Ok(Some(MarkPreview::Outline(next))) => app = next,
+                            Ok(None) | Err(_) => {
+                                source_view = picker.origin_source_view.take();
+                                app = picker.origin;
+                                redraw = true;
+                                continue;
+                            }
+                        }
+                        picker.preview_source = (ViewKind::of(&saved.path) != ViewKind::Source)
+                            .then(|| file_mark_source(&saved).ok())
+                            .flatten();
+                        mark_picker = Some(picker);
+                    }
+                    redraw = true;
+                    continue;
+                }
+                if source_view.as_ref().unwrap().accepts_global_mark_keys()
+                    && key.kind != KeyEventKind::Release
+                    && key.modifiers.is_empty()
+                    && key.code == KeyCode::Char('b')
+                {
+                    let view = source_view.as_mut().unwrap();
+                    let (path, revision) = view.mark_key();
+                    global_marks.leave_source(view, false);
+                    global_marks.discard_current_at(&path, revision.as_deref(), view.mark().line);
+                    if let Some(saved) = global_marks.take() {
+                        if ViewKind::of(&saved.path) == ViewKind::Source {
+                            let same = saved.path == path && saved.revision == revision;
+                            let next = if same {
+                                view.restore_external_mark(saved.source_mark());
+                                Ok(None)
+                            } else {
+                                SourceView::open(
+                                    &FileLink {
+                                        path: saved.path.clone(),
+                                        revision: saved.revision.clone(),
+                                        line: None,
+                                        search: None,
+                                    },
+                                    app.width,
+                                    app.height,
+                                )
+                                .map(|mut next| {
+                                    next.restore_external_mark(saved.source_mark());
+                                    Some(next)
+                                })
+                            };
+                            match next {
+                                Ok(Some(next)) => source_view = Some(next),
+                                Ok(None) => {}
+                                Err(error) => {
+                                    global_marks.push(saved);
+                                    view.set_link_status(format!("Could not reopen mark: {error}"));
+                                }
+                            }
+                        } else {
+                            match file_mark_source(&saved) {
+                                Ok(contents) => {
+                                    let mut next =
+                                        App::new(&contents, &saved.path, app.width, app.height);
+                                    next.marks.push(saved.mark);
+                                    next.pop_mark();
+                                    current_path = saved.path;
+                                    current_revision = saved.revision;
+                                    switched_source = Some(contents);
+                                    app = next;
+                                    source_view = None;
+                                    stage_rx = None;
+                                }
+                                Err(error) => {
+                                    global_marks.push(saved);
+                                    view.set_link_status(format!("Could not reopen mark: {error}"));
+                                }
+                            }
+                        }
+                    }
+                    redraw = true;
+                    continue;
+                }
+            }
             if let Some(url) = pending_url.take() {
                 match input {
                     Event::Key(key)
@@ -5939,6 +6261,7 @@ pub(super) fn run(
                             let mut next = App::new(&contents, &file, app.width, app.height);
                             match next.apply_initial_target(&target) {
                                 Ok(()) => {
+                                    global_marks.leave_source(source_view.as_mut().unwrap(), true);
                                     next.record_link_landing();
                                     source_returns.push(SourceReturn {
                                         destination: file.clone(),
@@ -5982,6 +6305,7 @@ pub(super) fn run(
                     if ViewKind::of(&file.path).is_outline() {
                         match open_org_file_link(&file, app.width, app.height) {
                             Ok((mut next, contents, revision)) => {
+                                global_marks.leave_source(source_view.as_mut().unwrap(), true);
                                 next.record_link_landing();
                                 source_returns.push(SourceReturn {
                                     destination: file.path.clone(),
@@ -6008,16 +6332,15 @@ pub(super) fn run(
                     } else {
                         match SourceView::open(&file, app.width, app.height) {
                             Ok(mut next) => {
+                                global_marks.leave_source(source_view.as_mut().unwrap(), true);
                                 if source_view.as_ref().unwrap().mark_key() == next.mark_key() {
-                                    let old = source_view.as_mut().unwrap();
-                                    old.record_link_origin();
-                                    next.inherit_marks(old);
                                     next.record_link_landing();
                                     source_view = Some(next);
                                 } else {
                                     next.record_link_landing();
                                     source_stack.push(source_view.replace(next).unwrap());
                                 }
+                                global_marks.source_landing(source_view.as_ref().unwrap());
                             }
                             Err(error) => source_view
                                 .as_mut()
@@ -6035,6 +6358,9 @@ pub(super) fn run(
                 let mut old = source_view.take().unwrap();
                 source_marks.insert(old.mark_key(), old.take_marks());
                 source_view = source_stack.pop();
+                if started_in_source && source_view.is_none() && switched_source.is_none() {
+                    return Ok(());
+                }
             }
             redraw = true;
             continue;
@@ -6082,6 +6408,7 @@ pub(super) fn run(
                         || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
                     {
                         app = picker.origin;
+                        source_view = picker.origin_source_view;
                         stage_rx = picker.origin_stage_rx;
                         redraw = true;
                         continue;
@@ -6099,17 +6426,31 @@ pub(super) fn run(
                             promote_mark(&mut ordered, index);
                             let selected = ordered.pop().unwrap();
                             global_marks.earlier_files = ordered;
-                            app.marks.clear();
-                            app.marks.push(selected.mark);
-                            if selected.path != current_path
-                                || selected.revision != current_revision
+                            if ViewKind::of(&selected.path) != ViewKind::Source {
+                                app.marks.clear();
+                                app.marks.push(selected.mark);
+                            }
+                            if ViewKind::of(&selected.path) != ViewKind::Source
+                                && (selected.path != current_path
+                                    || selected.revision != current_revision)
                             {
                                 switched_source = picker.preview_source.take();
                             }
+                            let selected_source_mark = selected.source_mark();
                             current_path = selected.path;
                             current_revision = (!current_path.is_file())
                                 .then_some(selected.revision)
                                 .flatten();
+                            if let Some(view) = &mut source_view {
+                                view.set_external_picker_rows(None);
+                                view.restore_external_mark(selected_source_mark);
+                                app = picker.origin;
+                                stage_rx = picker.origin_stage_rx;
+                                partial_zoom = false;
+                                fold_return = None;
+                                redraw = true;
+                                continue;
+                            }
                             app.picker_rows = None;
                             app.center_cursor();
                             let full_source = switched_source.as_deref().unwrap_or(source);
@@ -6130,6 +6471,7 @@ pub(super) fn run(
                             continue;
                         }
                         app = picker.origin;
+                        source_view = picker.origin_source_view;
                         stage_rx = picker.origin_stage_rx;
                         redraw = true;
                         continue;
@@ -6214,9 +6556,21 @@ pub(super) fn run(
                     app.picker_rows = Some(picker.rows(height as usize));
                     app.reflow(width as usize, height as usize);
                     app.center_cursor();
+                    if let Some(view) = &mut source_view {
+                        view.resize(width as usize, height as usize);
+                        view.set_external_picker_rows(Some(
+                            picker.rows(height as usize) + PanelRows::FRAME_ROWS,
+                        ));
+                    }
                 }
                 Event::Mouse(mouse) => {
-                    let prompt_row = app.header_rows() + app.viewport_height() + 1;
+                    let prompt_row = source_view.as_ref().map_or_else(
+                        || app.header_rows() + app.viewport_height() + 1,
+                        |view| {
+                            let (_, _, body, viewport) = view.panel_geometry();
+                            body + viewport + 1
+                        },
+                    );
                     refresh_preview = picker.mouse(
                         mouse.kind,
                         mouse.row as usize,
@@ -6224,7 +6578,11 @@ pub(super) fn run(
                         picker.rows(app.height),
                     );
                     if !refresh_preview && wheel_direction(mouse.kind).is_some() {
-                        app.mouse(mouse);
+                        if let Some(view) = &mut source_view {
+                            view.handle(Event::Mouse(mouse));
+                        } else {
+                            app.mouse(mouse);
+                        }
                     }
                 }
                 _ => {}
@@ -6238,7 +6596,17 @@ pub(super) fn run(
                     app.width,
                     app.height,
                 ) {
-                    Ok(Some(next)) => app = next,
+                    Ok(Some(MarkPreview::Outline(next))) => {
+                        if let Some(view) = source_view.take() {
+                            picker.source_views.insert(view.mark_key(), view);
+                        }
+                        app = next;
+                    }
+                    Ok(Some(MarkPreview::Source(next))) => {
+                        if let Some(view) = source_view.replace(next) {
+                            picker.source_views.insert(view.mark_key(), view);
+                        }
+                    }
                     Ok(None) => {
                         app.picker_rows = Some(picker.rows(app.height));
                         app.center_cursor();
@@ -6295,6 +6663,7 @@ pub(super) fn run(
                         let origin = std::mem::replace(&mut app, preview);
                         let mut picker = MarkPicker::new(
                             origin,
+                            None,
                             stage_rx.take(),
                             &global_marks,
                             &current_path,
@@ -6363,6 +6732,7 @@ pub(super) fn run(
                     && app.marks.is_empty()
                     && app.search.is_none()
                     && app.tree_search.is_none()
+                    && global_marks.earlier_files.is_empty()
                     && source_returns.last().is_some_and(|saved| {
                         saved.destination == current_path
                             && saved.destination_revision == current_revision
@@ -6390,6 +6760,51 @@ pub(super) fn run(
                     && !global_marks.earlier_files.is_empty()
                 {
                     let saved = global_marks.take().unwrap();
+                    if ViewKind::of(&saved.path) == ViewKind::Source {
+                        if source_returns.last().is_some_and(|previous| {
+                            previous.destination == current_path
+                                && previous.view.mark_key().0 == saved.path
+                        }) {
+                            let previous = source_returns.pop().unwrap();
+                            app = previous.app;
+                            current_path = previous.current_path;
+                            current_revision = previous.current_revision;
+                            switched_source = previous.switched_source;
+                            stage_rx = previous.stage_rx;
+                            partial_zoom = previous.partial_zoom;
+                            fold_return = previous.fold_return;
+                            source_stack = previous.stack;
+                            let mut view = previous.view;
+                            view.restore_external_mark(saved.source_mark());
+                            source_view = Some(view);
+                            redraw = true;
+                            continue;
+                        }
+                        let file = FileLink {
+                            path: saved.path.clone(),
+                            revision: saved.revision.clone(),
+                            line: None,
+                            search: None,
+                        };
+                        match SourceView::open(&file, app.width, app.height) {
+                            Ok(mut view) => {
+                                view.restore_external_mark(saved.source_mark());
+                                global_marks.leave_file(
+                                    &current_path,
+                                    current_revision.as_deref(),
+                                    &mut app.marks,
+                                    None,
+                                );
+                                source_view = Some(view);
+                            }
+                            Err(error) => {
+                                global_marks.push(saved);
+                                app.link_status = Some(format!("Could not reopen mark: {error}"));
+                            }
+                        }
+                        redraw = true;
+                        continue;
+                    }
                     if saved.path == current_path && saved.revision == current_revision {
                         app.marks.push(saved.mark);
                         redraw = app.pop_mark();
@@ -6647,15 +7062,20 @@ pub(super) fn run(
                                     } else {
                                         match SourceView::open(&file, app.width, app.height) {
                                             Ok(mut view) => {
-                                                if let Some(mark) = app.current_mark() {
-                                                    app.push_mark(mark);
-                                                }
+                                                let point = app.current_mark();
+                                                global_marks.leave_file(
+                                                    &current_path,
+                                                    current_revision.as_deref(),
+                                                    &mut app.marks,
+                                                    point,
+                                                );
                                                 if let Some(marks) =
                                                     source_marks.remove(&view.mark_key())
                                                 {
                                                     view.restore_marks(marks);
                                                 }
                                                 view.record_link_landing();
+                                                global_marks.source_landing(&view);
                                                 source_view = Some(view);
                                             }
                                             Err(error) => {
@@ -6763,7 +7183,7 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
             "source viewer needs a terminal",
         ));
     }
-    let (mut width, mut height) = terminal::size()?;
+    let (width, height) = terminal::size()?;
     let mut link = FileLink {
         path: path.to_owned(),
         revision: None,
@@ -6788,43 +7208,8 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
         }
         None => {}
     }
-    let mut view = SourceView::open(&link, width as usize, height as usize)?;
-    terminal::enable_raw_mode()?;
-    let _guard = TerminalGuard;
-    let mut output = io::stdout();
-    execute!(
-        output,
-        EnterAlternateScreen,
-        EnableMouseCapture,
-        Print("\x1b[?1003h"),
-        Hide
-    )?;
-    let mut presenter = ScreenPresenter::default();
-    let mut frame = Vec::with_capacity(16 * 1024);
-    let mut redraw = true;
-    loop {
-        if redraw {
-            frame.clear();
-            view.draw(&mut frame)?;
-            presenter.present(&mut output, &frame, width as usize, height as usize, 1)?;
-            redraw = false;
-        }
-        if view.poll() {
-            redraw = true;
-        }
-        if event::poll(Duration::from_millis(16))? {
-            let input = event::read()?;
-            if let Event::Resize(new_width, new_height) = input {
-                width = new_width;
-                height = new_height;
-            }
-            if view.handle(input) {
-                break;
-            }
-            redraw = true;
-        }
-    }
-    Ok(())
+    let view = SourceView::open(&link, width as usize, height as usize)?;
+    run_core("", path, None, false, Some(view))
 }
 
 #[cfg(test)]
@@ -8777,7 +9162,7 @@ mod tests {
         first.marks.push(return_to_first.mark);
         assert!(first.pop_mark());
         assert_eq!(first.current_mark(), first_point);
-        assert_eq!(ring.take().unwrap().path, Path::new("a.org"));
+        assert!(ring.take().is_none());
     }
 
     #[test]
@@ -8792,6 +9177,7 @@ mod tests {
         app.marks = vec![first, second, third];
         let mut picker = super::MarkPicker::new(
             app,
+            None,
             None,
             &super::GlobalMarkRing::default(),
             Path::new("a.org"),
@@ -8853,6 +9239,7 @@ mod tests {
         let mut picker = super::MarkPicker::new(
             app,
             None,
+            None,
             &super::GlobalMarkRing::default(),
             Path::new("same.org"),
             None,
@@ -8865,7 +9252,7 @@ mod tests {
         assert_eq!(picker.matches, vec![0]);
         let mut drawn = Vec::new();
         let display = App::new(source, Path::new("same.org"), 80, 24);
-        picker.draw(&mut drawn, &display).unwrap();
+        picker.draw(&mut drawn, &display, None).unwrap();
         let screen = super::strip_ansi(&String::from_utf8(drawn).unwrap());
         assert!(screen.contains("Second unique line"));
         assert!(screen.contains("· Child"));
@@ -8874,7 +9261,9 @@ mod tests {
             .preview(Path::new("same.org"), None, source, 80, 24)
             .unwrap()
             .unwrap();
-        assert_eq!(preview.current_mark().unwrap().source_line, 4);
+        assert!(
+            matches!(preview, super::MarkPreview::Outline(app) if app.current_mark().unwrap().source_line == 4)
+        );
     }
 
     #[test]
@@ -8888,6 +9277,7 @@ mod tests {
         let picker = super::MarkPicker::new(
             app,
             None,
+            None,
             &super::GlobalMarkRing::default(),
             &path,
             None,
@@ -8895,6 +9285,91 @@ mod tests {
         );
         assert_eq!(picker.labels[0].line, "## Child");
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn shared_mark_ring_keeps_source_and_outline_marks() {
+        let path = std::env::temp_dir().join(format!("ov-source-mark-{}.rs", std::process::id()));
+        std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
+        let link = super::FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(2),
+            search: None,
+        };
+        let mut source = super::SourceView::open(&link, 80, 24).unwrap();
+        let mut ring = super::GlobalMarkRing::default();
+        let outline = App::new("* Origin\n", Path::new("origin.org"), 80, 24);
+        ring.leave_file(
+            Path::new("origin.org"),
+            None,
+            &mut Vec::new(),
+            outline.current_mark(),
+        );
+        ring.source_landing(&source);
+        assert_eq!(ring.earlier_files.len(), 2);
+        let mut picker = super::MarkPicker::new(outline, None, None, &ring, &path, None, "");
+        assert_eq!(picker.matches, vec![1, 0]);
+        picker.preview_index = None;
+        assert!(
+            matches!(picker.preview(&path, None, "", 80, 24).unwrap(), Some(super::MarkPreview::Source(view)) if view.mark().line == 2)
+        );
+        ring.leave_source(&mut source, false);
+        ring.discard_current_at(&path, None, 2);
+        assert_eq!(ring.take().unwrap().path, Path::new("origin.org"));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn commit_target_renders_git_show_through_delta() {
+        use std::process::Command;
+        let root = std::env::temp_dir().join(format!("ov-git-show-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(["init", "-q"])
+            .status()
+            .unwrap()
+            .success());
+        std::fs::write(root.join("example.txt"), "before\n").unwrap();
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(["add", "example.txt"])
+            .status()
+            .unwrap()
+            .success());
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args([
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-qm",
+                "preview fixture"
+            ])
+            .status()
+            .unwrap()
+            .success());
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(["rev-parse", "--short", "HEAD"])
+            .output()
+            .unwrap();
+        let sha = String::from_utf8(output.stdout).unwrap().trim().to_owned();
+        let path = crate::document::git_show_virtual_path(&root, &sha);
+        let (plain, colored) = super::git_show_content(&path, 80).unwrap();
+        assert!(String::from_utf8_lossy(&plain).contains("preview fixture"));
+        assert!(colored.iter().any(|line| line.contains("example.txt")));
+        assert!(colored.iter().any(|line| line.contains("\x1b[")));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -8906,6 +9381,7 @@ mod tests {
             let source = super::MarkSource {
                 text: source.to_owned(),
                 line_offsets: super::source_line_offsets(source),
+                colored_rows: None,
             };
             let colored = super::colored_mark_line(&source, Path::new(name), line, 80).unwrap();
             assert!(colored.contains("\x1b["), "{name} mark should be colored");
@@ -8928,6 +9404,7 @@ mod tests {
             let source = super::MarkSource {
                 text: source.to_owned(),
                 line_offsets: super::source_line_offsets(source),
+                colored_rows: None,
             };
             let colored = super::colored_mark_line(&source, Path::new(name), 2, 80).unwrap();
             assert!(

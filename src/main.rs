@@ -1741,7 +1741,9 @@ fn main() {
         eprintln!("{}: {error}", file.display());
         process::exit(1);
     });
-    let source = ViewKind::of(&file).prepare(&raw_source).into_owned();
+    let source = ViewKind::of(&file)
+        .prepare_with_path(&raw_source, &file)
+        .into_owned();
     if print_view {
         let color = args.print && !args.plain && io::stdout().is_terminal();
         let result = if args.tree {
