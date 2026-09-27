@@ -116,3 +116,6 @@ this file states the TUI-specific rules and current migration state.
 - Prior measurements and corpora are in =docs/viewport-performance-2026-09-26.md=
   and =docs/performance-review-2026-09-26.md=. Extend those with new retained
   controls rather than replacing old observations.
+- The Elisp scroll and TSV rendering diagnosis is recorded in
+  =docs/source-scroll-profile-2026-09-27.org=, including the limits of its
+  exploratory profile.

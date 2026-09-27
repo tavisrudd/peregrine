@@ -639,6 +639,10 @@ fn visible_width(text: &str) -> usize {
                     break;
                 }
             }
+        } else if ch == '\t' {
+            count += 8 - count % 8;
+        } else if ch == '\r' {
+            continue;
         } else {
             count += ch.width().unwrap_or(0);
         }
@@ -2008,6 +2012,8 @@ mod tests {
     fn terminal_width_counts_wide_and_combining_characters() {
         assert_eq!(visible_width("A界e\u{301}"), 4);
         assert_eq!(visible_width("\x1b[1m界\x1b[0m"), 2);
+        assert_eq!(visible_width("a\tb"), 9);
+        assert_eq!(visible_width("a\r"), 1);
     }
 
     #[test]

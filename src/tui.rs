@@ -4555,6 +4555,21 @@ fn clip_ansi(text: &str, max_width: usize) -> String {
             }
             continue;
         }
+        if ch == '\t' {
+            let spaces = (8 - used % 8).min(max_width.saturating_sub(used));
+            out.extend(std::iter::repeat_n(' ', spaces));
+            used += spaces;
+            if used == max_width {
+                break;
+            }
+            continue;
+        }
+        if ch == '\r' {
+            continue;
+        }
+        if ch == '\n' {
+            break;
+        }
         let width = ch.width().unwrap_or(0);
         if used + width > max_width {
             break;
@@ -8887,6 +8902,16 @@ mod tests {
 
     fn test_modeline(path: &str, columns: usize) -> String {
         super::modeline(&ModelineFixture { path }, columns)
+    }
+
+    #[test]
+    fn clipping_tsv_row_expands_tabs_before_terminal_output() {
+        let source = "\x1b[32mround\torder\tbackend\tvery-long-value\r\x1b[0m";
+        let clipped = super::clip_ansi(source, 24);
+        assert!(!clipped.contains('\t'));
+        assert!(!clipped.contains('\r'));
+        assert!(super::visible_width(&clipped) <= 24);
+        assert!(clipped.contains("round   order"));
     }
 
     #[test]

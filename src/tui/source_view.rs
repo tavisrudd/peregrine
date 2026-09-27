@@ -320,6 +320,90 @@ struct ResultChunk {
     rows: Result<Vec<String>, String>,
 }
 
+enum HighlightResult {
+    Chunk(ResultChunk),
+    Full {
+        width: usize,
+        rows: Result<HashMap<usize, Vec<String>>, String>,
+    },
+}
+
+fn render_full_source(
+    source: &[u8],
+    path: &Path,
+    width: usize,
+    total: usize,
+) -> Result<HashMap<usize, Vec<String>>, String> {
+    let mut printer = PrettyPrinter::new();
+    printer
+        .line_numbers(false)
+        .grid(false)
+        .header(false)
+        .snip(false)
+        .input(Input::from_bytes(source).name(path))
+        .term_width(width.max(1));
+    let mut rendered = String::new();
+    printer
+        .print_with_writer(Some(&mut rendered))
+        .map_err(|error| error.to_string())?;
+    let mut chunks = HashMap::with_capacity(total.div_ceil(CHUNK));
+    let mut count = 0;
+    for (line, row) in rendered.lines().enumerate() {
+        chunks
+            .entry(line / CHUNK)
+            .or_insert_with(|| Vec::with_capacity(CHUNK))
+            .push(row.to_owned());
+        count += 1;
+    }
+    if count != total {
+        return Err(format!(
+            "Full source highlight returned {count} rows for {total} source lines"
+        ));
+    }
+    Ok(chunks)
+}
+
+struct PreparedOutline {
+    symbols: Vec<Symbol>,
+    parents: Vec<usize>,
+    at_line: Vec<usize>,
+}
+
+fn prepare_outline(symbols: Vec<Symbol>, total: usize) -> PreparedOutline {
+    let mut parents = vec![usize::MAX; symbols.len()];
+    let mut at_line = vec![usize::MAX; total.saturating_add(1)];
+    let mut stack: Vec<usize> = Vec::new();
+    let mut next = 0;
+    for line in 1..=total {
+        while let Some(symbol) = symbols.get(next).filter(|symbol| symbol.line <= line) {
+            while stack.last().is_some_and(|index| {
+                symbols[*index].depth >= symbol.depth || symbols[*index].end_line < line
+            }) {
+                stack.pop();
+            }
+            if let Some(parent) = stack.last() {
+                parents[next] = *parent;
+            }
+            stack.push(next);
+            next += 1;
+        }
+        while stack
+            .last()
+            .is_some_and(|index| symbols[*index].end_line < line)
+        {
+            stack.pop();
+        }
+        if let Some(index) = stack.last() {
+            at_line[line] = *index;
+        }
+    }
+    PreparedOutline {
+        symbols,
+        parents,
+        at_line,
+    }
+}
+
 pub(super) struct SourceView {
     path: PathBuf,
     path_label: String,
@@ -342,11 +426,16 @@ pub(super) struct SourceView {
     cache: HashMap<usize, Vec<String>>,
     pending: HashSet<usize>,
     request: mpsc::Sender<Request>,
-    result: mpsc::Receiver<ResultChunk>,
+    result: mpsc::Receiver<HighlightResult>,
     epoch: u64,
     error: Option<String>,
+    full_eligible: bool,
+    full_pending: bool,
+    fully_cached: bool,
     outline: Vec<Symbol>,
-    outline_result: mpsc::Receiver<Vec<Symbol>>,
+    outline_parents: Vec<usize>,
+    outline_at_line: Vec<usize>,
+    outline_result: mpsc::Receiver<PreparedOutline>,
     outline_ready: bool,
     folded: HashSet<usize>,
     fold_markers: HashSet<usize>,
@@ -464,14 +553,19 @@ impl SourceView {
         let outline_bytes = Arc::clone(&bytes);
         let outline_path = path.clone();
         if let Some(symbols) = initial_outline {
-            let _ = outline_tx.send(symbols);
+            let _ = outline_tx.send(prepare_outline(symbols, total));
         } else {
             thread::spawn(move || {
-                let _ = outline_tx.send(source_outline::parse(&outline_path, &outline_bytes));
+                let symbols = source_outline::parse(&outline_path, &outline_bytes);
+                let _ = outline_tx.send(prepare_outline(symbols, total));
             });
         }
+        let full_eligible = path.extension().is_some_and(|extension| extension == "el")
+            && bytes.len() <= 512 * 1024
+            && total > CHUNK
+            && delta_rows.is_none();
         let (request_tx, request_rx) = mpsc::channel::<Request>();
-        let (result_tx, result_rx) = mpsc::channel::<ResultChunk>();
+        let (result_tx, result_rx) = mpsc::channel::<HighlightResult>();
         let render_bytes = Arc::clone(&bytes);
         thread::Builder::new()
             .name("ov-highlight-source".to_owned())
@@ -482,22 +576,23 @@ impl SourceView {
                     .grid(false)
                     .header(false)
                     .snip(false);
+                let mut full_width = None;
                 while let Ok(mut request) = request_rx.recv() {
                     while let Ok(newer) = request_rx.try_recv() {
                         request = newer;
                     }
-                    for chunk in request.chunks {
+                    for &chunk in &request.chunks {
                         let from = chunk * CHUNK + 1;
                         let to = (chunk + 1) * CHUNK;
                         if let Some(rows) = &delta_rows {
                             let rows = rows.iter().skip(from - 1).take(CHUNK).cloned().collect();
                             if result_tx
-                                .send(ResultChunk {
+                                .send(HighlightResult::Chunk(ResultChunk {
                                     chunk,
                                     width: request.width,
                                     epoch: request.epoch,
                                     rows: Ok(rows),
-                                })
+                                }))
                                 .is_err()
                             {
                                 return;
@@ -519,10 +614,26 @@ impl SourceView {
                             Err("Syntax highlighting failed; showing plain text".to_owned())
                         });
                         if result_tx
-                            .send(ResultChunk {
+                            .send(HighlightResult::Chunk(ResultChunk {
                                 chunk,
                                 width: request.width,
                                 epoch: request.epoch,
+                                rows,
+                            }))
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                    if full_eligible && full_width != Some(request.width) {
+                        full_width = Some(request.width);
+                        let rows = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            render_full_source(&render_bytes, &path, request.width, total)
+                        }))
+                        .unwrap_or_else(|_| Err("Full syntax highlighting failed".to_owned()));
+                        if result_tx
+                            .send(HighlightResult::Full {
+                                width: request.width,
                                 rows,
                             })
                             .is_err()
@@ -557,7 +668,12 @@ impl SourceView {
             result: result_rx,
             epoch: 0,
             error: None,
+            full_eligible,
+            full_pending: full_eligible,
+            fully_cached: false,
             outline: Vec::new(),
+            outline_parents: Vec::new(),
+            outline_at_line: Vec::new(),
             outline_result: outline_rx,
             outline_ready: false,
             folded: HashSet::new(),
@@ -819,59 +935,53 @@ impl SourceView {
         }
     }
 
-    fn breadcrumb_segments(&self) -> Vec<(usize, usize, String)> {
+    fn breadcrumb_indices(&self) -> Vec<usize> {
         let selected = if self.tree_only {
-            Some(self.tree_selected)
-        } else {
             self.outline
-                .iter()
-                .rposition(|symbol| symbol.line <= self.point && self.point <= symbol.end_line)
+                .get(self.tree_selected)
+                .map(|_| self.tree_selected)
+        } else {
+            self.current_symbol_index()
         };
-        let Some(selected) = selected else {
-            return Vec::new();
-        };
-        let Some(symbol) = self.outline.get(selected) else {
-            return Vec::new();
-        };
-        let mut segments = vec![(symbol.line, symbol.depth + 1, symbol.label.clone())];
-        let mut depth = symbol.depth;
-        for ancestor in self.outline[..selected].iter().rev() {
-            if ancestor.depth < depth {
-                segments.push((ancestor.line, ancestor.depth + 1, ancestor.label.clone()));
-                depth = ancestor.depth;
-                if depth == 0 {
-                    break;
-                }
-            }
+        let mut indices = Vec::new();
+        let mut index = selected;
+        while let Some(current) = index {
+            indices.push(current);
+            index = self
+                .outline_parents
+                .get(current)
+                .copied()
+                .filter(|parent| *parent != usize::MAX);
         }
-        segments.reverse();
-        segments
+        indices.reverse();
+        indices
     }
 
     fn header_breadcrumb_segments(&self) -> Vec<(usize, usize, String)> {
-        self.breadcrumb_segments()
+        self.breadcrumb_indices()
             .into_iter()
-            .filter(|(line, _, _)| {
+            .filter(|index| {
+                let line = self.outline[*index].line;
                 if self.tree_only {
-                    self.outline
-                        .iter()
-                        .position(|symbol| symbol.line == *line)
-                        .is_none_or(|row| {
-                            row < self.tree_top || row >= self.tree_top + self.tree_rows()
-                        })
+                    *index < self.tree_top || *index >= self.tree_top + self.tree_rows()
                 } else {
                     self.visible
-                        .row_of(*line)
+                        .row_of(line)
                         .is_none_or(|row| row < self.top || row >= self.top + self.viewport())
                 }
+            })
+            .map(|index| {
+                let symbol = &self.outline[index];
+                (symbol.line, symbol.depth + 1, symbol.label.clone())
             })
             .collect()
     }
 
     fn current_symbol_index(&self) -> Option<usize> {
-        self.outline
-            .iter()
-            .rposition(|symbol| symbol.line <= self.point && self.point <= symbol.end_line)
+        self.outline_at_line
+            .get(self.point)
+            .copied()
+            .filter(|index| *index != usize::MAX)
     }
 
     fn sibling_index(&self, index: usize, forward: bool) -> Option<usize> {
@@ -1124,6 +1234,18 @@ impl SourceView {
                 }
             })
             .collect()
+    }
+
+    fn source_line_text(&self, line: usize) -> std::borrow::Cow<'_, str> {
+        let Some(&start) = self.line_starts.get(line.saturating_sub(1)) else {
+            return std::borrow::Cow::Borrowed("");
+        };
+        let end = self
+            .line_starts
+            .get(line)
+            .copied()
+            .unwrap_or(self.source.len());
+        String::from_utf8_lossy(&self.source[start..end])
     }
 
     fn comment_link_line(&mut self, line: usize) -> Option<(String, Vec<LinkHit>)> {
@@ -1403,7 +1525,9 @@ impl SourceView {
     pub(super) fn poll(&mut self) -> bool {
         let mut changed = false;
         if let Ok(outline) = self.outline_result.try_recv() {
-            self.outline = outline;
+            self.outline = outline.symbols;
+            self.outline_parents = outline.parents;
+            self.outline_at_line = outline.at_line;
             self.outline_ready = true;
             self.rebuild_visibility(self.visible_row().saturating_sub(self.top));
             self.refresh_picker();
@@ -1432,6 +1556,28 @@ impl SourceView {
                     break;
                 }
             };
+            let result = match result {
+                HighlightResult::Full { width, rows } => {
+                    if width == self.width {
+                        self.full_pending = false;
+                        match rows {
+                            Ok(cache) => {
+                                self.cache = cache;
+                                self.pending.clear();
+                                self.epoch += 1;
+                                self.fully_cached = true;
+                                changed = true;
+                            }
+                            Err(error) => {
+                                self.error = Some(error);
+                                changed = true;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                HighlightResult::Chunk(result) => result,
+            };
             if result.epoch != self.epoch || result.width != self.width {
                 continue;
             }
@@ -1453,7 +1599,7 @@ impl SourceView {
                 }
             }
         }
-        if self.cache.len() > 16 {
+        if !self.fully_cached && self.cache.len() > 16 {
             let center = self
                 .visible
                 .line_at(self.top)
@@ -1476,7 +1622,7 @@ impl SourceView {
     }
 
     pub(super) fn waiting(&self) -> bool {
-        !self.pending.is_empty()
+        !self.pending.is_empty() || self.full_pending
     }
 
     /// Return true when the viewer should close.
@@ -1954,6 +2100,8 @@ impl SourceView {
         if self.width != width {
             self.cache.clear();
             self.pending.clear();
+            self.fully_cached = false;
+            self.full_pending = self.full_eligible;
         }
         self.width = width;
         self.height = height;
@@ -2108,16 +2256,12 @@ impl SourceView {
                 clip_ansi(linked, self.width.saturating_sub(1))
             } else if let Some(line) = line {
                 clip_ansi(line, self.width.saturating_sub(1))
-            } else if let Some(error) = &self.error {
-                if row == 0 {
-                    format!("\x1b[31m{error}\x1b[0m")
-                } else {
-                    String::new()
-                }
-            } else if row == 0 && self.external_picker_rows.is_none() {
-                "\x1b[38;2;137;140;145mHighlighting…\x1b[0m".to_owned()
             } else {
-                String::new()
+                clip_ansi(
+                    self.source_line_text(line_number)
+                        .trim_end_matches(['\r', '\n']),
+                    self.width.saturating_sub(1),
+                )
             };
             let painted = if self.fold_markers.contains(&line_number) {
                 format!(
@@ -2404,16 +2548,79 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         view.result = rx;
         view.pending.insert(0);
-        tx.send(ResultChunk {
+        tx.send(HighlightResult::Chunk(ResultChunk {
             chunk: 0,
             width: view.width,
             epoch: view.epoch,
             rows: Err("Syntax highlighting failed".to_owned()),
-        })
+        }))
         .unwrap();
         assert!(view.poll());
         assert_eq!(view.cache[&0][0], "export const answer = 42;");
         assert_eq!(view.echo_message(), Some("Syntax highlighting failed"));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn elisp_shows_plain_rows_then_installs_one_background_full_cache() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-elisp-full-cache-{}", std::process::id()))
+            .with_extension("el");
+        let source = (0..300)
+            .map(|index| format!("(defun sample-{index} () {index})\n"))
+            .collect::<String>();
+        std::fs::write(&path, source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 20).unwrap();
+        view.cache.clear();
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        assert!(String::from_utf8_lossy(&frame).contains("sample-0"));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !view.fully_cached && Instant::now() < deadline {
+            view.poll();
+            std::thread::yield_now();
+        }
+        assert!(view.fully_cached, "full Elisp syntax cache did not arrive");
+        assert_eq!(view.cache.len(), 300usize.div_ceil(CHUNK));
+        view.resize(60, 20);
+        assert!(!view.fully_cached);
+        assert!(view.full_pending);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn wide_tsv_rows_never_emit_terminal_tabs_or_carriage_returns() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-wide-tsv-{}", std::process::id()))
+            .with_extension("tsv");
+        let source = format!(
+            "first\tsecond\tthird\r\n1\t{}\t3\r\n4\t5\t6\r\n",
+            "long".repeat(60)
+        );
+        std::fs::write(&path, source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !view.cache.contains_key(&0) && Instant::now() < deadline {
+            view.poll();
+            std::thread::yield_now();
+        }
+        assert_eq!(view.cache.get(&0).map(Vec::len), Some(3));
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        assert!(!frame.contains(&b'\t'));
+        assert!(!frame.contains(&b'\r'));
         std::fs::remove_file(path).unwrap();
     }
 
@@ -3058,7 +3265,7 @@ mod tests {
             KeyModifiers::CONTROL,
         ))));
         assert!(!view.tree_only);
-        assert_eq!(view.breadcrumb_segments().len(), 2);
+        assert_eq!(view.breadcrumb_indices().len(), 2);
         view.handle(Event::Key(crossterm::event::KeyEvent::new(
             KeyCode::Char('t'),
             KeyModifiers::ALT,

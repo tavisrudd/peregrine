@@ -1,0 +1,38 @@
+#+TITLE: Source scrolling and TSV rendering, 2026-09-27
+
+* Corpus and observation
+
+The local =~/.emacs.d/init.el= was 3,934 lines and 144,165 bytes, SHA-256
+=c11de04cb88068916932b4c525e0289ee2da21014dd10725a9eeb61eab4fdb44=.
+Fast PageDown sequences previously showed blank content until syntax highlighting
+finished. A 100-column TUI view of a wide TSV under =ergodis-private/evidence/=
+also showed tabs spilling text into following terminal rows.
+
+* Exploratory measurements
+
+- A five-second =perf record -g -F 99 -p <ov-pid>= during 160 PageDown events
+  collected 95 samples. All named hot samples were on =ov-highlight-source=;
+  Oniguruma's =match_at= alone accounted for 32.96%. The UI thread did not
+  appear among the named hot samples.
+- =bat --color=always --style=plain --paging=never= took 0.28 s user time for
+  =init.el= and 0.11 s for a 129,728-byte Rust source file in the same project.
+  This supports the observation that Elisp syntax rules cost more for similar
+  input size.
+- After a complete Elisp render was cached, a second five-second sampled
+  PageUp/PageDown run collected six samples, all on the UI thread. Event count
+  and starting position differed, so this is a direction check, not a latency
+  ratio or a controlled before/after result.
+
+* Changes and limits
+
+Uncached source rows now draw plain text immediately and gain color when a
+worker result arrives. For Elisp files up to 512 KiB, the worker sends the
+first visible chunk, renders the whole file once, and installs a width-keyed
+cache. Resize invalidates that cache and rebuilds it in the worker. The
+outline worker prepares parent and line indexes; header breadcrumbs use those
+indexes without scanning the outline during redraw. TSV tabs expand to spaces
+when a row is clipped, and carriage returns are not sent to the terminal.
+
+The 8 ms frame target still needs a retained PTY latency distribution under
+paced wheel and key input. The TUI's general row builder still allocates, and
+source highlighting still uses bat/syntect as a background dependency.
