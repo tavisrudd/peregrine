@@ -56,13 +56,34 @@ generated or non-file buffers.
 
 * Scope and present shape
 
-This is a review of the full executable, not only =tui.rs=. The Rust source has
-16,293 lines: =tui.rs= 9,458, =tui/source_view.rs= 3,080, and =main.rs= 2,296.
-The remaining modules are =document.rs=, =source_outline.rs=, =latex.rs=, and
-=tui/search_ui.rs=. The existing viewport work is worth preserving: bounded
-initial rendering, local fold previews, delayed background stages, lazy source
-highlighting, and row diffing in =ScreenPresenter=. The retained measurements
-in the two performance review documents are the comparison baseline.
+This is a review of the full executable, not only =tui.rs=. At the 2026-09-27
+recheck, =tui.rs= has 10,520 lines, =tui/source_view.rs= 3,232, and =main.rs=
+2,418. The source tree also has =document.rs=, =source_outline.rs= with
+=data.rs= and =elisp.rs= children, =latex.rs=, and TUI modules for keymaps,
+search UI, file finding, and the command palette. Recent additions have
+improved behavior but have not yet changed the two-controller architecture.
+The existing viewport work is worth preserving: bounded initial rendering,
+local fold previews, delayed background stages, lazy source highlighting,
+and row diffing in =ScreenPresenter=. The retained measurements in the two
+performance review documents are the comparison baseline.
+
+The recent JSON, TOML, and Elisp outline addition is a useful boundary test.
+=source_outline::parse= dispatches by grammar and returns the same compact
+=Symbol= records used by source tree, =M-t=, folding, and structural jumps.
+JSON omits scalar payloads and names array objects by a semantic field;
+TOML exposes tables and keys; Elisp exposes named forms. This reuse is good.
+The format-specific traversal is separate, but grammar selection, parsing,
+and target matching still sit in one module. The interactive controller
+still treats all three as =SourceView=, which owns its own search, tree,
+fold, and rendering behavior apart from Org/Markdown =App=.
+
+The present keymap has named built-in commands, scoped maps, a =kbd= parser,
+prefix handling, and which-key text. Search UI shares picker geometry,
+mouse direction, and neutral backgrounds. =x f=, =x b=, and =M-x= use a
+minibuffer panel below the modeline. These are real pieces to keep, while
+command registration, extension callbacks, and one common event path remain
+proposals. The current =*messages*= buffer is assembled from status strings;
+it is not yet an error/event journal with typed severity or provenance.
 
 The review uses two design lenses. Ousterhout: a module should hide a
 substantial decision behind a simple interface. BurntSushi: the hot path
@@ -110,7 +131,10 @@ codebase.
 | =navigation/outline=, =navigation/marks=, =navigation/links= | fold, zoom, marks, targets | commands keyed by source position |
 | =state_store= | durable selections, bookmarks, links, and history | keyed records and atomic updates |
 | =search= | query state, matching, result windows | source matches and visible snippets |
-| =ui/state=, =ui/input=, =ui/panels=, =ui/presenter= | modes, input, frame assembly, terminal diff | one event dispatch and presenter |
+| =ui/state=, =ui/input=, =ui/layout=, =ui/panels=, =ui/presenter= | modes, input, rectangles/hit regions, frame assembly, terminal diff | one event dispatch and presenter |
+| =ui/faces= and =ui/theme= | semantic style names, inheritance, terminal color mapping | face IDs and swappable theme |
+| =runtime= | input priority, bounded jobs, generation/cancellation, frame deadlines | typed requests and results |
+| =diagnostics= | structured errors, echo notices, =*messages*= | severity, provenance, fallback |
 | =commands= and =keymap= | named actions and mode-local bindings | command invocation with typed arguments |
 | =extension= | user configuration, script callbacks, reload | bounded host API at command/event boundaries |
 | =cli= | arguments, file discovery, print/TUI choice | executable entry point |
@@ -303,6 +327,187 @@ a later point or file change. Loaded source files stay read-only; LSP
 workspace edits and code actions that write files are outside this viewer
 contract.
 
+* Visual and interaction contract
+
+The following is my proposed contract for the existing single-window UI, not
+a signed-off theme or a pixel specification. It makes each element's job
+explicit so a backend cannot silently place a prompt or error elsewhere.
+
+| Element | Content and ownership | Small-terminal rule |
+|---------+-----------------------+---------------------|
+| Header | Current outline ancestry only when the ancestor is no longer visible; clickable segments from the active window | Keep one row; root plus a shortened tail, never wrap |
+| Content | Visible rendered rows, point, selection, links, folds, and zoom | Give content the remaining rows before optional candidate context |
+| Modeline | Buffer identity, position, and brief status | Shorten path, then drop mtime; no key help |
+| Echo area | One transient notice or title after open; always present below modeline | Clip at grapheme/cell boundary; never take the query's input row |
+| Minibuffer | Prompt and editable input below modeline when active | Preserve prompt identity and query space; horizontal input scroll if needed |
+| Candidates | Orderless search, file, command, heading, and mark rows below minibuffer | Cap at half-height, keep selected row in view, shorten secondary detail first |
+| Which-key | Pending prefix choices below modeline in the same panel system | Show reachable choices and overflow count; do not obscure input |
+
+The current code already keeps header, modeline, and echo rows during normal
+row-diff painting, and =search_ui.rs= shares several picker rules. It also
+has separate =App::draw= and =SourceView::draw= paths, hard-coded ANSI colors,
+and panel geometry calculated by callers. The target is a layout pass that
+allocates rows once, produces a typed =FrameLayout=, and lets every pane
+paint only within its assigned rectangle. A frame composer resolves which
+transient panel is active; viewers supply content rows and hit regions. A
+prompt is never repurposed for a preview error. Candidate rows must remain
+visually distinct from content and point highlighting without blue-tinted
+backgrounds. The content highlight and selected candidate highlight are
+separate faces.
+
+Use named faces for header, title, breadcrumb, body, muted text, point,
+selection, link, visited link, Org keywords, TODO states, code, table border,
+modeline, echo, minibuffer prompt/input, candidate, selected candidate,
+match fragment, warning, and error. Renderers emit semantic spans with face
+IDs, not embedded ANSI strings. Theme resolution maps a face to terminal
+color/style capabilities at paint time; a runtime theme switch invalidates
+the visible frame once. Preserve source highlighting beneath point and
+search overlays through a defined composition order. A missing face inherits
+from a named parent. ANSI output remains confined to the presenter.
+
+Mouse and keyboard commands should receive the same hit-tested target:
+buffer source position, rendered span, outline node, link, or panel row.
+Hit testing must use the exact =FrameLayout= and row mapping used for paint.
+For a narrow terminal or a terminal without mouse/CSI-u, every action
+remains reachable by an Emacs-style key sequence. Do not make correctness
+depend on hover. These are proposed boundaries; exact face values and panel
+placement beyond the current Emacs-style order need visual review on phone
+SSH and wide tmux/Kitty sessions.
+
+* Format and extension API after the recent outline work
+
+The new source outlines show why one format API should expose semantic
+navigation records rather than syntax-tree nodes. Proposed native backend
+operations are =classify=, =parse_outline=, =resolve_target=,
+=links_in_range=, =regions_in_range=, =render_range=, and optional
+=search_candidates=. Each operation takes an immutable =DocumentSnapshot=
+and returns source offsets or stable node IDs with bounded display labels.
+Outline records include source start/end, depth, kind, label, parent ID, and
+fold extent. JSON containers, TOML tables, Elisp definitions, Rust symbols,
+Org headings, and Markdown headings all fit that contract without sharing
+an AST. Target resolution is format-owned; its result is a source position
+or an explicit missing/ambiguous error, not a rendered row. An unsupported
+operation reports capability absence so the UI can omit commands and hints.
+
+One parser pass should produce compact outline and link/region indexes where
+the format makes that cheap. Do not force scalar JSON fields or every syntax
+node into the outline: the =vectors.json= example demonstrates why semantic
+filtering matters. Keep parser-specific structures behind the backend and
+use contiguous IDs/ranges in navigation. Source grammars may parse on a
+worker after first frame; structural =--jump= and =--zoom --print= need a
+bounded direct path to the requested section. The current synchronous
+source structural jump is a baseline to measure, not an assumed final API.
+
+The scripting host should expose the same commands, =Buffer=, =Window=,
+=Frame=, =SourcePos=, =Selection=, =OutlineNode=, =Face=, =Theme=,
+=Mode=, =Keymap=, =CompletionSource=, and typed =Event= handles. It should
+permit registering named commands, mode-local and region-local maps,
+completion sources, faces, themes, and lifecycle hooks. =kbd("C-x b")=
+must create the same logical key sequence whether the terminal delivered
+legacy escapes or CSI-u. Read APIs return bounded text slices and metadata;
+mutations operate on view/session/state-store objects, not viewed files.
+Scripts should not receive live parser nodes, render-row pointers, raw
+terminal writers, or direct access to the event queue. The host validates
+handles against a document generation and rejects stale ones with a typed
+error. A callback can request an invalidation, message, or asynchronous
+job, but cannot run during per-cell paint.
+
+The extension language remains undecided. A prototype should prove command
+definition, =kbd= and contextual map registration, mode activation, theme
+swap, minibuffer completion, reload, and error containment. Measure cold
+start, first input, key dispatch, memory, and reload against no extensions.
+The default configuration must not require evaluating a user script before
+the first usable frame.
+
+* Runtime, work scheduling, and terminal updates
+
+Present implementation: one foreground event loop owns =App=, optional
+=SourceView=, active pickers, keymap, frame bytes, and =ScreenPresenter=.
+Background threads parse source outlines, highlight 128-line source chunks,
+scan project files, prepare delayed Org stages, and highlight Org source
+blocks. Source highlighting catches worker panics and falls back to plain
+text. =ScreenPresenter= builds a complete back frame, uses synchronized
+terminal update markers, diffs body rows, and rewrites fixed header/modeline/
+echo rows. Resize events are coalesced over a short quiet window, and burst
+scrolling targets approximately 60 frames per second. These mechanisms are
+valuable, but worker ownership, cancellation, and error reporting are spread
+across controllers.
+
+My proposed execution model has one UI owner thread and a bounded worker
+service. The UI thread alone mutates =Frame=, =Window=, active buffer view
+state, and terminal output. Workers receive immutable snapshots and requests
+tagged with buffer ID, source version, view generation, width, and priority.
+Results are data, never callbacks that mutate UI state. The foreground loop
+processes input first, applies a bounded number of current results, then
+composes and presents one frame. A worker may be cancelled cooperatively;
+generation checks reject any late result after scroll, fold, zoom, resize,
+query edit, file switch, or theme change. Cancellation is an optimization;
+generation rejection is the correctness rule. Avoid unbounded thread
+creation and unbounded channels for per-block or per-scroll work. The exact
+worker count and queue policy should follow profiles on large mixed files.
+
+Priorities should be visible viewport, near-viewport in the likely scroll
+direction, active completion/search result, then offscreen prefetch. Parsing
+an outline and calculating total counts may finish later if a raw visible
+frame can be shown first. Reserve input processing time under sustained
+worker output; do not adopt a whole-document stage between two key repeats.
+Long computations yield or split into chunks. An expensive external command
+(=rg=, =git show=, =delta=, future LSP) runs off the UI thread with a
+deadline, cancellation token where possible, bounded output, and a result
+generation. Never parse or syntax-highlight offscreen rows merely to update
+a fold, jump, or modeline count.
+
+The presenter should receive a typed frame of rows, cells/spans, and hit
+regions. It owns the only ANSI encoder and terminal writer. Layout changes
+invalidate affected rectangles; body rows diff against the prior committed
+frame. Header, modeline, echo, and active minibuffer rows are always
+rewritten and never cleared before replacement. Synchronized update markers
+bracket writes where supported; a fallback still emits a complete coherent
+frame. Terminal capability detection selects truecolor/256/basic faces,
+mouse and CSI-u decoding, and safe behavior when synchronized updates are
+unsupported. The renderer must not assume a particular terminal size.
+
+First resize and first scroll input should change the view immediately.
+Rapid series may coalesce to the most recent geometry or scroll position,
+presenting at about 60 Hz while input continues, then return to immediate
+updates after a quiet interval. Never discard the final event. Resize must
+recompute geometry, wrap mapping, hit regions, and cursor placement as one
+generation. Point travels with scrolling and stays anchored to source, not
+to a transient visual row. A fast jump near the end of a large file should
+render its visible range and modest prefetch window without walking from
+the start through all rendered rows.
+
+* Errors, messages, and recovery
+
+Errors need two independent paths: a typed record for diagnosis and a short
+user-facing notice. Proposed =UiError= fields are operation, buffer/path
+when relevant, severity, concise message, optional cause chain, retry or
+fallback action, and generation. The message journal backs =*messages*=;
+the echo area shows only the latest relevant one-line notice. A picker may
+show a local status row below its input; it must never overwrite typed query
+text or move the cursor unexpectedly. Repeated identical worker failures
+should be coalesced, with an occurrence count in the journal. Stale errors
+from an abandoned request should not replace a newer prompt or result.
+
+| Failure | Visible result | Recovery |
+|---------+----------------+----------|
+| Source syntax grammar or highlighter panics | Brief notice; plain source remains readable | Disable that highlighter for the buffer/version and retain navigation |
+| Format parse fails | Local outline unavailable notice, source text still visible | Retry on reload; report exact parser/offset in =*messages*= |
+| Link target missing or ambiguous | Keep origin point and current frame; show target and reason | Offer candidate selection or external handoff when applicable |
+| Project scan, external command, or LSP fails | Picker/result status row and journal entry | Keep prior candidates; permit retry |
+| Script callback fails or times out | Cancel that invocation; show short notice | Disable/reload offending hook without exiting viewer |
+| Terminal output or input fails | Restore terminal modes if possible and exit with diagnostic on stderr | Do not leave raw mode active |
+
+The current source worker already catches highlighting panics and shows
+plain text, and the file picker has a test proving preview errors occupy a
+row separate from input. Extend that behavior to every worker. A panic hook
+may suppress worker noise only when the failure is captured and journaled;
+it must never silently hide a broken subsystem. CLI =--print= and =--tree=
+need concise stderr diagnostics and nonzero exit status, with no ANSI TUI
+frame. The top-level TUI should contain extension and worker failures, not
+try to continue after corrupted UI invariants. Terminal restoration belongs
+to one guard used on every exit path, including panic and interrupt.
+
 * Migration plan and gates
 
 1. Move rendering and CLI code from =main.rs= into =lib.rs= and =cli.rs=.
@@ -313,32 +518,40 @@ contract.
    links, character movement, mouse placement, and returning to marks. Define a serialized anchor separately
    from the fast in-memory position.
 3. Extract shared navigation and search control from =App= and =SourceView=.
-   Add a named command registry and layered keymaps, then route keyboard and
-   mouse through one command handler. Check a matrix of contents, tree,
-   search, and marks for Org, Markdown, and source files. Keep existing
-   bindings as defaults.
+   Evolve the present named-command/keymap code into a registry and route
+   keyboard and mouse through one handler. Check a matrix of contents, tree,
+   search, and marks for Org, Markdown, Rust, JSON, TOML, and Elisp. Keep
+   existing bindings as defaults.
 4. Put Org, Markdown, and source parsing/rendering behind a bounded backend
    contract. Replace =full_view= search discovery with source matches and
    local snippets. Keep parsing/indexing separate from painting.
-5. Separate frame composition, =ScreenPresenter=, and event scheduling.
-   Retain burst scrolling behavior, cancellation of stale work, and the
-   existing first-frame path. Introduce =Buffer=, =Window=, and =Frame=
-   ownership as the need for multiple views arises; do not make one large
-   all-at-once state migration.
-6. Profile each step with the existing mixed, burst-scroll, and large
+5. Extract frame geometry, panel ownership, semantic faces, and hit regions
+   from both draw paths. Keep the header/content/modeline/echo/minibuffer
+   visual contract and compare narrow and wide terminal screenshots. Then
+   separate frame composition, =ScreenPresenter=, and event scheduling.
+   Retain burst scrolling, stale-work rejection, and the existing first-frame
+   path. Introduce =Buffer=, =Window=, and =Frame= ownership as the need for
+   multiple views arises; do not make one large all-at-once migration.
+6. Introduce bounded job requests and typed diagnostics at the existing
+   source outline, highlighting, file scan, and delayed Org stage boundaries.
+   Keep successful fallback content visible on parser/highlighter failures.
+   Test that an error never overwrites an active minibuffer input, and that a
+   stale worker result or error cannot repaint a newer file or search.
+7. Profile each step with the existing mixed, burst-scroll, and large
    source-block fixtures. Compare first frame, deep jump, fold/unfold,
    search in folded text, scroll latency, allocations, and peak RSS against
    a retained binary. Use =perf record= on regressions before changing the
    design further. Include cold process startup and time to first usable
    input for file, directory, and deep jump entry points.
-7. Prototype one scripted command, one custom binding, one mode hook, and
-   minibuffer completion against the stable command API. Measure startup,
-   hotkey dispatch, reload, and memory before choosing an extension language.
-8. Add the state store behind its own interface. Start with bookmarks and
+8. Prototype one scripted command, one custom binding, one region-local map,
+   one face/theme override, one mode hook, and minibuffer completion against
+   the stable command API. Measure startup, hotkey dispatch, reload, and
+   memory before choosing an extension language.
+9. Add the state store behind its own interface. Start with bookmarks and
    selections, then user links and visit history. Test recovery after a
    moved file, a changed file, and a missing target; test that state writes
    never touch loaded source files.
-9. Proposed directory slice: add discovery on the shared command, keymap, minibuffer,
+10. Proposed directory slice: add discovery on the shared command, keymap, minibuffer,
    and presenter paths. Begin with fuzzy path/name filtering and directory
    focus; then add =rg= content search, git facets, history, and saved
    multi-selection. Benchmark a large tree and rapid query edits for first
@@ -463,9 +676,49 @@ older work, cap candidate batches, and prioritize input and visible rows.
 Profile a large tree with ignored directories and rapid typing before adding
 more filter facets.
 
+** Risk: a semantic face layer changes wrapping and corrupts mouse targets
+
+ANSI strings currently carry styling through layout. Replacing them with
+spans can change cell measurement, clipping, and overlay order. Preserve
+visible text and source-to-cell mapping as the first gate, then change face
+resolution. Golden terminal-cell fixtures should cover wide glyphs, combining
+marks, tabs, links, math, wrapped tables, and source blocks at narrow and wide
+widths. Mouse hit tests must use the same committed frame geometry.
+
+** Risk: a generic job scheduler delays the first frame
+
+A queue abstraction could add locking and allocations to a path that is
+currently cheap, and a worker pool may starve visible work behind an older
+outline parse. Start by wrapping existing job messages with generation and
+priority; preserve the direct visible render. Measure time to first frame,
+first responsive key, deep jump, and long scrolling before changing thread
+ownership. Limit queue length and drop superseded requests.
+
+** Risk: errors become either invisible or visually disruptive
+
+Suppressing a worker panic without a journal loses evidence; sending every
+failure to the echo area can bury prompts and make the UI flicker. Keep a
+typed, bounded =*messages*= history, a single relevant echo notice, and a
+local picker status row. Test repeated failures, stale failures, small
+terminals, and active typing. Preserve terminal restoration on fatal I/O.
+
+** Risk: a broad extension API freezes incidental implementation details
+
+The current =Symbol= labels and =App= offsets are not stable public objects.
+Use opaque handles and versioned snapshots; expose source ranges and semantic
+facts, not parser nodes or presenter buffers. A tiny prototype should fail
+cleanly on stale handles and prove that reload cannot mutate loaded files.
+Keep faces, commands, and completion registration separate so a simple theme
+change does not require a heavyweight script runtime.
+
 * First implementation slice
 
-Extract =render= types and functions from =main.rs= without changing their
-algorithms, while retaining a thin compatibility call site. Then move CLI
-parsing to =cli.rs=. This tests whether the dependency direction can be
-reversed cleanly before changing navigation or the hot path.
+First record a compact behavior matrix and screenshots for the current
+header, modeline, echo, minibuffer, and candidate panels on a narrow SSH
+terminal and a wide tmux/Kitty terminal. Include Org, Markdown, Rust,
+JSON, TOML, and Elisp outlines; normal, folded, search, error, and resize
+states. This is a review fixture, not a redesign. Then extract =render=
+types and functions from =main.rs= without changing their algorithms,
+retaining a thin compatibility call site. Move CLI parsing to =cli.rs= in a
+separate commit. These small moves test whether dependency direction can be
+reversed before changing navigation, threading, or the hot path.
