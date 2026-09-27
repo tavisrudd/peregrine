@@ -4061,7 +4061,7 @@ fn paint_search_prompt(text: &str, width: usize) -> String {
 }
 
 fn paint_search_result(text: &str, width: usize) -> String {
-    paint_background_line(text, width, "\x1b[48;2;24;29;37m")
+    paint_background_line(text, width, "\x1b[48;2;12;15;20m")
 }
 
 fn paint_background_line(text: &str, width: usize, background: &str) -> String {
