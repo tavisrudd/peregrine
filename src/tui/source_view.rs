@@ -1152,17 +1152,21 @@ impl SourceView {
             return;
         };
         let matcher = HeadingMatcher::new(&picker.query);
-        let matches = (0..self.marks.len())
-            .rev()
+        let selected_mark = picker.matches.get(picker.selected).copied();
+        let mut matches: Vec<_> = (0..self.marks.len())
             .filter(|index| {
                 let mark = self.marks[*index];
                 let text = format!("{} {}", mark.line, self.source_line(mark.line));
                 matcher.matches(&text)
             })
             .collect();
+        matches.sort_by_key(|index| (self.marks[*index].line, std::cmp::Reverse(*index)));
+        let selected = selected_mark
+            .and_then(|mark| matches.iter().position(|index| *index == mark))
+            .unwrap_or(0);
         let picker = self.mark_picker.as_mut().unwrap();
         picker.matches = matches;
-        picker.selected = picker.selected.min(picker.matches.len().saturating_sub(1));
+        picker.selected = selected;
         self.preview_mark_picker();
     }
 
@@ -2186,11 +2190,15 @@ mod tests {
         let link = FileLink {
             path: path.clone(),
             revision: None,
-            line: Some(30),
+            line: Some(5),
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 16).unwrap();
         view.marks = vec![
+            SourceMark {
+                line: 30,
+                screen_offset: 0,
+            },
             SourceMark {
                 line: 5,
                 screen_offset: 0,
@@ -2199,16 +2207,13 @@ mod tests {
                 line: 20,
                 screen_offset: 0,
             },
-            SourceMark {
-                line: 30,
-                screen_offset: 0,
-            },
         ];
         view.handle(Event::Key(KeyEvent::new(
             KeyCode::Char('r'),
             KeyModifiers::NONE,
         )));
         assert_eq!(view.mark_picker.as_ref().unwrap().selected, 0);
+        assert_eq!(view.mark_picker.as_ref().unwrap().matches, vec![1, 2, 0]);
         let mouse = |row, kind| {
             Event::Mouse(MouseEvent {
                 kind,
@@ -2227,7 +2232,7 @@ mod tests {
         assert_eq!(view.point, 20);
         view.handle(mouse(result_row, MouseEventKind::ScrollUp));
         assert_eq!(view.mark_picker.as_ref().unwrap().selected, 0);
-        assert_eq!(view.point, 30);
+        assert_eq!(view.point, 5);
         std::fs::remove_file(path).unwrap();
     }
 

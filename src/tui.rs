@@ -1858,8 +1858,9 @@ impl App {
             return false;
         };
         match mouse.kind {
-            MouseEventKind::ScrollDown => preview.scroll_by(3, height),
-            MouseEventKind::ScrollUp => preview.scroll_by(-3, height),
+            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+                preview.scroll_by(wheel_direction(mouse.kind).unwrap() * 3, height)
+            }
             MouseEventKind::Down(MouseButton::Left)
                 if (body_start..body_start + height).contains(&(mouse.row as usize)) =>
             {
