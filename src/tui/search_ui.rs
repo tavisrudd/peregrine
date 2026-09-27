@@ -17,12 +17,12 @@ pub(super) struct PanelRows {
 impl PanelRows {
     pub(super) const FRAME_ROWS: usize = 2;
 
-    pub(super) fn after_viewport(body_start: usize, viewport: usize) -> Self {
+    pub(super) fn after_viewport(body_start: usize, viewport: usize, height: usize) -> Self {
         let border = body_start + viewport;
         Self {
             border,
-            prompt: border + 1,
-            results: border + 2,
+            results: border + 1,
+            prompt: height.saturating_sub(1),
         }
     }
 }
@@ -80,7 +80,7 @@ pub(super) fn selection_key_direction(key: KeyEvent) -> Option<isize> {
 pub(super) fn mouse_selection(
     kind: MouseEventKind,
     row: usize,
-    prompt_row: usize,
+    results_row: usize,
     rows: usize,
     count: usize,
     selected: usize,
@@ -88,7 +88,7 @@ pub(super) fn mouse_selection(
     if count == 0 {
         return None;
     }
-    let results = prompt_row + 1..prompt_row + 1 + rows;
+    let results = results_row..results_row + rows;
     match kind {
         MouseEventKind::ScrollUp | MouseEventKind::ScrollDown if results.contains(&row) => Some(
             selected
@@ -97,7 +97,7 @@ pub(super) fn mouse_selection(
         ),
         MouseEventKind::Down(MouseButton::Left) if results.contains(&row) => {
             let first = first_visible_match(count, selected, rows);
-            (first + row - prompt_row - 1 < count).then_some(first + row - prompt_row - 1)
+            (first + row - results_row < count).then_some(first + row - results_row)
         }
         _ => None,
     }
@@ -124,11 +124,11 @@ pub(super) trait SearchSelection {
         true
     }
 
-    fn mouse(&mut self, kind: MouseEventKind, row: usize, prompt_row: usize, rows: usize) -> bool {
+    fn mouse(&mut self, kind: MouseEventKind, row: usize, results_row: usize, rows: usize) -> bool {
         let Some(index) = mouse_selection(
             kind,
             row,
-            prompt_row,
+            results_row,
             rows,
             self.match_count(),
             self.selected_index(),
@@ -180,6 +180,14 @@ mod tests {
     }
 
     #[test]
+    fn prompt_is_below_modeline_and_results() {
+        let panel = PanelRows::after_viewport(1, 14, 20);
+        assert_eq!(panel.border, 15);
+        assert_eq!(panel.results, 16);
+        assert_eq!(panel.prompt, 19);
+    }
+
+    #[test]
     fn mouse_rows_match_visible_picker_rows() {
         assert_eq!(
             mouse_selection(MouseEventKind::ScrollDown, 11, 10, 5, 9, 4),
@@ -195,10 +203,10 @@ mod tests {
         );
         assert_eq!(
             mouse_selection(MouseEventKind::Down(MouseButton::Left), 11, 10, 5, 9, 6),
-            Some(4)
+            Some(5)
         );
         assert_eq!(
-            mouse_selection(MouseEventKind::Down(MouseButton::Left), 10, 10, 5, 9, 6),
+            mouse_selection(MouseEventKind::Down(MouseButton::Left), 9, 10, 5, 9, 6),
             None
         );
     }

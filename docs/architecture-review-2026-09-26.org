@@ -18,6 +18,21 @@ passages. The architecture below should be judged against that workflow.
 The aspiration is the best of Emacs's navigation and extensibility, with much
 faster startup and viewport work, while keeping the viewed files mostly
 read-only.
+The user also runs =ov= on a phone over SSH and in tmux/Kitty on a 32-inch
+display. Layout, completion panels, breadcrumbs, and hints need to adapt to
+both narrow and wide terminals. Keyboard navigation must remain complete when
+mouse reporting is unavailable; optional terminal input features should have
+clear fallbacks. The terminal grid, not a desktop-sized window, is the layout
+constraint. Viewport and panel sizes should scale up and down with the
+available rows and columns instead of merely clipping a fixed desktop layout.
+On narrow screens, prompts should preserve query space, candidate rows should
+retain the identifying filename or command, and secondary descriptions may
+drop away. On wide screens, the same components can show more context without
+changing command semantics or key bindings.
+Single-character prefix keys are deliberate for phone tapping: common actions
+should be reachable through short sequential keys, with discoverable hints,
+instead of requiring modifier chords on a mobile keyboard. Modifier bindings
+remain available for desktop use and Emacs familiarity.
 The user expects to flag exact locations for feedback more often than edit.
 =M-RET= is the explicit editor handoff, with line and column passed to a
 configurable editor; Emacs is the user's choice. Keybinding definitions and

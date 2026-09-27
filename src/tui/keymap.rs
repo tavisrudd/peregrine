@@ -31,6 +31,7 @@ pub(super) enum Command {
     End,
     EditInEditor,
     OpenProjectFile,
+    OpenMarkedBuffer,
     ExecuteCommand,
     SearchHeadings,
     IsearchForward,
@@ -117,6 +118,7 @@ impl Keymap {
         map.bind_kbd("g e", Command::End).unwrap();
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
         map.bind_kbd("x f", Command::OpenProjectFile).unwrap();
+        map.bind_kbd("x b", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("M-x", Command::ExecuteCommand).unwrap();
         map
     }
@@ -265,6 +267,7 @@ impl Command {
             Self::End => "end",
             Self::EditInEditor => "open editor",
             Self::OpenProjectFile => "project file",
+            Self::OpenMarkedBuffer => "marked buffers",
             Self::ExecuteCommand => "execute command",
             Self::SearchHeadings => "headings",
             Self::IsearchForward => "search text",

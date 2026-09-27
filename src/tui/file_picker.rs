@@ -2,7 +2,8 @@
 
 use super::{
     clip_ansi, highlight_ranges, paint_search_prompt, paint_search_row, search_border,
-    search_prompt, App, FileLink, HeadingMatcher, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
+    search_prompt, visible_width, App, FileLink, HeadingMatcher, PanelRows, SourceView,
+    SEARCH_PROMPT_STYLE,
 };
 use crate::document::{project_root, ViewKind};
 use crossterm::{cursor::MoveTo, queue, style::Print};
@@ -15,8 +16,16 @@ use std::{
     sync::mpsc,
     thread,
 };
+use unicode_width::UnicodeWidthChar;
 
 const PREVIEW_BYTES: usize = 64 * 1024;
+pub(super) const MESSAGES_PATH: &str = "*Messages*.org";
+
+#[derive(Clone, Copy)]
+enum PickerKind {
+    ProjectFiles,
+    MarkedBuffers,
+}
 
 pub(super) struct PickerOrigin {
     pub(super) app: App,
@@ -25,6 +34,7 @@ pub(super) struct PickerOrigin {
 }
 
 pub(super) struct FilePicker {
+    kind: PickerKind,
     root: PathBuf,
     original_path: PathBuf,
     candidates: Vec<PathBuf>,
@@ -59,6 +69,7 @@ impl FilePicker {
             let _ = tx.send(result);
         });
         Self {
+            kind: PickerKind::ProjectFiles,
             root,
             original_path: current.to_owned(),
             candidates,
@@ -67,6 +78,35 @@ impl FilePicker {
             query: String::new(),
             input_cursor: 0,
             scan_rx: Some(rx),
+            origin: None,
+            preview_path: None,
+            preview_source: None,
+            status: None,
+        }
+    }
+
+    pub(super) fn marked_buffers(current: &Path, marks: &[PathBuf]) -> Self {
+        let root = project_root(current)
+            .or_else(|| current.parent().map(Path::to_owned))
+            .unwrap_or_else(|| PathBuf::from("."));
+        let mut candidates = vec![PathBuf::from(MESSAGES_PATH)];
+        let mut seen = HashSet::new();
+        for path in marks {
+            if path.is_file() && seen.insert(path.clone()) {
+                candidates.push(path.clone());
+            }
+        }
+        let matches = (0..candidates.len()).collect();
+        Self {
+            kind: PickerKind::MarkedBuffers,
+            root,
+            original_path: current.to_owned(),
+            candidates,
+            matches,
+            selected: 0,
+            query: String::new(),
+            input_cursor: 0,
+            scan_rx: None,
             origin: None,
             preview_path: None,
             preview_source: None,
@@ -146,6 +186,9 @@ impl FilePicker {
     }
 
     fn label(&self, path: &Path) -> String {
+        if path == Path::new(MESSAGES_PATH) {
+            return "*Messages*".to_owned();
+        }
         path.strip_prefix(&self.root)
             .unwrap_or(path)
             .display()
@@ -166,6 +209,7 @@ impl FilePicker {
         app: &mut App,
         source_view: &mut Option<SourceView>,
         stage_rx: &mut Option<mpsc::Receiver<App>>,
+        messages: &str,
     ) -> io::Result<()> {
         let Some(path) = self.selected_path().map(Path::to_owned) else {
             return Ok(());
@@ -177,7 +221,13 @@ impl FilePicker {
         if self.preview_path.as_deref() == Some(&path) {
             return Ok(());
         }
-        let (next_app, next_source, contents) = if ViewKind::of(&path).is_outline() {
+        let (next_app, next_source, contents) = if path == Path::new(MESSAGES_PATH) {
+            (
+                App::new(messages, &path, app.width, app.height),
+                None,
+                Some(messages.to_owned()),
+            )
+        } else if ViewKind::of(&path).is_outline() {
             let contents = fs::read_to_string(&path)?;
             let end = preview_end(&contents);
             let next = App::new(&contents[..end], &path, app.width, app.height);
@@ -253,12 +303,21 @@ impl FilePicker {
             SourceView::panel_geometry,
         );
         let rows = self.rows(height);
-        let panel = PanelRows::after_viewport(body_start, viewport);
+        let panel = PanelRows::after_viewport(body_start, viewport, height);
         let name = self.root.file_name().unwrap_or_default().to_string_lossy();
-        let state = if self.scanning() { "  scanning…" } else { "" };
+        let scope = match (self.kind, width < 64) {
+            (PickerKind::ProjectFiles, true) => "Files".to_owned(),
+            (PickerKind::ProjectFiles, false) => format!("Project files ({name})"),
+            (PickerKind::MarkedBuffers, _) => "Buffers".to_owned(),
+        };
+        let state = if self.scanning() && width >= 64 {
+            "  scanning…"
+        } else {
+            ""
+        };
         let message = self.status.as_deref().unwrap_or(state);
         let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}/{}  Project files ({name}):\x1b[0m {}  {message}",
+            "{SEARCH_PROMPT_STYLE}{}/{}  {scope}:\x1b[0m {}  {message}",
             if self.matches.is_empty() {
                 0
             } else {
@@ -277,7 +336,8 @@ impl FilePicker {
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = HeadingMatcher::new(&self.query);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
-            let label = self.label(&self.candidates[index]);
+            let full_label = self.label(&self.candidates[index]);
+            let label = compact_path_label(&full_label, width.saturating_sub(1));
             let highlighted = highlight_ranges(
                 &label,
                 matcher.ranges(&label).unwrap_or_default(),
@@ -296,6 +356,24 @@ impl FilePicker {
         }
         Ok(())
     }
+}
+
+fn compact_path_label(label: &str, width: usize) -> String {
+    if visible_width(label) <= width {
+        return label.to_owned();
+    }
+    let mut used = 1;
+    let mut chars = Vec::new();
+    for ch in label.chars().rev() {
+        let size = ch.width().unwrap_or(0);
+        if used + size > width {
+            break;
+        }
+        chars.push(ch);
+        used += size;
+    }
+    let tail: String = chars.into_iter().rev().collect();
+    format!("…{tail}")
 }
 
 fn preview_end(contents: &str) -> usize {
@@ -330,7 +408,7 @@ fn scan_project(root: &Path) -> Result<Vec<PathBuf>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::FilePicker;
+    use super::{FilePicker, MESSAGES_PATH};
     use std::{fs, path::PathBuf, time::SystemTime};
 
     #[test]
@@ -357,5 +435,29 @@ mod tests {
         assert_eq!(picker.match_count(), 1);
         assert_eq!(picker.selected_path(), Some(recent.as_path()));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn marked_buffers_include_messages_and_deduplicate_files() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path =
+            std::env::temp_dir().join(format!("ov-buffer-{}-{unique}.org", std::process::id()));
+        fs::write(&path, "* Heading\n").unwrap();
+        let mut picker = FilePicker::marked_buffers(&path, &[path.clone(), path.clone()]);
+        assert_eq!(picker.match_count(), 2);
+        assert_eq!(
+            picker.selected_path(),
+            Some(std::path::Path::new(MESSAGES_PATH))
+        );
+        picker.query = "no-such-candidate".to_owned();
+        picker.refresh();
+        assert_eq!(picker.match_count(), 0);
+        picker.query = "messages".to_owned();
+        picker.refresh();
+        assert_eq!(picker.match_count(), 1);
+        fs::remove_file(path).unwrap();
     }
 }

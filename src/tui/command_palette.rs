@@ -22,6 +22,12 @@ const ENTRIES: &[Entry] = &[
         command: ViewCommand::OpenProjectFile,
     },
     Entry {
+        name: "consult-buffers",
+        binding: "x b",
+        detail: "Switch among marked files and special buffers",
+        command: ViewCommand::OpenMarkedBuffer,
+    },
+    Entry {
         name: "consult-outline",
         binding: "M-t",
         detail: "Search headings or symbols",
@@ -145,7 +151,7 @@ impl CommandPalette {
             SourceView::panel_geometry,
         );
         let rows = self.rows(height);
-        let panel = PanelRows::after_viewport(body_start, viewport);
+        let panel = PanelRows::after_viewport(body_start, viewport, height);
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}/{}  M-x:\x1b[0m {}",
             if self.matches.is_empty() {
@@ -167,11 +173,23 @@ impl CommandPalette {
         let matcher = HeadingMatcher::new(&self.query);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             let entry = &ENTRIES[index];
-            let plain = format!("{:<5}  {:<22}  {}", entry.binding, entry.name, entry.detail);
-            let label = format!(
-                "\x1b[38;2;169;155;135m{:<5}\x1b[0m  {:<22}  \x1b[38;2;137;140;145m{}\x1b[0m",
-                entry.binding, entry.name, entry.detail
-            );
+            let (plain, label) = if width < 56 {
+                (
+                    format!("{:<5}  {}", entry.binding, entry.name),
+                    format!(
+                        "\x1b[38;2;169;155;135m{:<5}\x1b[0m  {}",
+                        entry.binding, entry.name
+                    ),
+                )
+            } else {
+                (
+                    format!("{:<5}  {:<22}  {}", entry.binding, entry.name, entry.detail),
+                    format!(
+                        "\x1b[38;2;169;155;135m{:<5}\x1b[0m  {:<22}  \x1b[38;2;137;140;145m{}\x1b[0m",
+                        entry.binding, entry.name, entry.detail
+                    ),
+                )
+            };
             let highlighted = highlight_ranges(
                 &label,
                 matcher.ranges(&plain).unwrap_or_default(),

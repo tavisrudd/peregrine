@@ -340,6 +340,7 @@ pub(super) struct SourceView {
     link_landing: Option<SourceMark>,
     mark_picker: Option<SourceMarkPicker>,
     external_picker_rows: Option<usize>,
+    transient_minibuffer: bool,
     search: Option<SourceSearch>,
     cache: HashMap<usize, Vec<String>>,
     pending: HashSet<usize>,
@@ -543,6 +544,7 @@ impl SourceView {
             link_landing: None,
             mark_picker: None,
             external_picker_rows: None,
+            transient_minibuffer: false,
             search: None,
             cache: HashMap::new(),
             pending: HashSet::new(),
@@ -578,10 +580,27 @@ impl SourceView {
         self.height.saturating_sub(
             2 + self.picker_rows()
                 + self.external_picker_rows.unwrap_or(0)
+                + usize::from(self.transient_minibuffer)
                 + usize::from(
                     self.picker.is_some() || self.mark_picker.is_some() || self.search.is_some(),
                 ),
         )
+    }
+
+    pub(super) fn minibuffer_active(&self) -> bool {
+        self.tree_search.is_some()
+            || self.picker.is_some()
+            || self.mark_picker.is_some()
+            || self.search.is_some()
+            || self.external_picker_rows.is_some()
+            || self.transient_minibuffer
+    }
+
+    pub(super) fn set_transient_minibuffer(&mut self, visible: bool) {
+        if self.transient_minibuffer != visible {
+            self.transient_minibuffer = visible;
+            self.request_visible();
+        }
     }
 
     pub(super) fn set_external_picker_rows(&mut self, rows: Option<usize>) {
@@ -598,6 +617,10 @@ impl SourceView {
 
     pub(super) fn mark(&self) -> SourceMark {
         self.current_mark()
+    }
+
+    pub(super) fn has_mark_at_point(&self) -> bool {
+        self.marks.iter().any(|mark| mark.line == self.point)
     }
 
     pub(super) fn editor_column(&self) -> usize {
@@ -620,13 +643,13 @@ impl SourceView {
 
     fn handle_picker_mouse(&mut self, mouse: MouseEvent) {
         let rows = self.picker_rows().saturating_sub(1);
-        let prompt_row = PanelRows::after_viewport(1, self.viewport()).prompt;
+        let results_row = PanelRows::after_viewport(1, self.viewport(), self.height).results;
         let changed = if let Some(picker) = &mut self.mark_picker {
-            picker.mouse(mouse.kind, mouse.row as usize, prompt_row, rows)
+            picker.mouse(mouse.kind, mouse.row as usize, results_row, rows)
         } else if let Some(picker) = &mut self.picker {
-            picker.mouse(mouse.kind, mouse.row as usize, prompt_row, rows)
+            picker.mouse(mouse.kind, mouse.row as usize, results_row, rows)
         } else if let Some(search) = &mut self.search {
-            search.mouse(mouse.kind, mouse.row as usize, prompt_row, rows)
+            search.mouse(mouse.kind, mouse.row as usize, results_row, rows)
         } else {
             false
         };
@@ -735,7 +758,10 @@ impl SourceView {
 
     fn tree_rows(&self) -> usize {
         self.height
-            .saturating_sub(2 + PanelRows::FRAME_ROWS * usize::from(self.tree_search.is_some()))
+            .saturating_sub(
+                2 + PanelRows::FRAME_ROWS * usize::from(self.tree_search.is_some())
+                    + usize::from(self.transient_minibuffer),
+            )
             .max(1)
     }
 
@@ -1094,6 +1120,10 @@ impl SourceView {
 
     pub(super) fn set_link_status(&mut self, status: String) {
         self.link_status = Some(status);
+    }
+
+    pub(super) fn link_status(&self) -> Option<&str> {
+        self.link_status.as_deref()
     }
 
     fn colored_source_line(&self, line: usize) -> String {
@@ -1950,7 +1980,7 @@ impl SourceView {
                 queue!(output, MoveTo(0, (row + 1) as u16), Print(text))?;
             }
             if let Some(search) = &self.tree_search {
-                let panel = PanelRows::after_viewport(1, rows);
+                let panel = PanelRows::after_viewport(1, rows, self.height);
                 let prompt = format!(
                     "{SEARCH_PROMPT_STYLE}{}/{} Tree search {}: \x1b[0m{}",
                     if search.matches.is_empty() {
@@ -2038,7 +2068,7 @@ impl SourceView {
             };
             queue!(output, MoveTo(0, (row + 1) as u16), Print(painted))?;
         }
-        let panel = PanelRows::after_viewport(1, self.viewport());
+        let panel = PanelRows::after_viewport(1, self.viewport(), self.height);
         if self.picker.is_some() || self.mark_picker.is_some() || self.search.is_some() {
             queue!(
                 output,
@@ -2047,7 +2077,7 @@ impl SourceView {
             )?;
         }
         if let Some(picker) = &self.picker {
-            let first_row = panel.prompt;
+            let first_row = panel.results;
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{}/{}  Imenu: \x1b[0m{}",
                 picker.selected.saturating_add(1).min(picker.matches.len()),
@@ -2059,7 +2089,7 @@ impl SourceView {
             );
             queue!(
                 output,
-                MoveTo(0, first_row as u16),
+                MoveTo(0, panel.prompt as u16),
                 Print(paint_search_prompt(&prompt, self.width))
             )?;
             let list_rows = self.picker_rows().saturating_sub(1);
@@ -2071,7 +2101,7 @@ impl SourceView {
                 };
                 queue!(
                     output,
-                    MoveTo(0, (first_row + 1) as u16),
+                    MoveTo(0, first_row as u16),
                     Print(format!("\x1b[38;2;125;128;136m{status}\x1b[0m"))
                 )?;
             }
@@ -2102,11 +2132,11 @@ impl SourceView {
                     == picker.matches.get(start + row)
                     && picker.matches.get(start + row).is_some();
                 let text = paint_search_row(&text, self.width.saturating_sub(1), selected);
-                queue!(output, MoveTo(0, (first_row + row + 1) as u16), Print(text))?;
+                queue!(output, MoveTo(0, (first_row + row) as u16), Print(text))?;
             }
         }
         if let Some(picker) = &self.mark_picker {
-            let first_row = panel.prompt;
+            let first_row = panel.results;
             let count = picker.matches.len();
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{}/{}  Marks: \x1b[0m{}",
@@ -2119,7 +2149,7 @@ impl SourceView {
             );
             queue!(
                 output,
-                MoveTo(0, first_row as u16),
+                MoveTo(0, panel.prompt as u16),
                 Print(paint_search_prompt(&prompt, self.width))
             )?;
             let rows = self.picker_rows().saturating_sub(1);
@@ -2131,7 +2161,7 @@ impl SourceView {
                     if let Some((_, hits)) = render_comment_org_links(&self.source_line(mark.line))
                     {
                         self.visible_links.extend(hits.into_iter().map(|mut hit| {
-                            hit.row = first_row + row + 1;
+                            hit.row = first_row + row;
                             hit.start += 7;
                             hit.end += 7;
                             hit
@@ -2154,15 +2184,11 @@ impl SourceView {
                     self.width.saturating_sub(1),
                     first + row == picker.selected,
                 );
-                queue!(
-                    output,
-                    MoveTo(0, (first_row + row + 1) as u16),
-                    Print(colored)
-                )?;
+                queue!(output, MoveTo(0, (first_row + row) as u16), Print(colored))?;
             }
         }
         if let Some(search) = &self.search {
-            let first_row = panel.prompt;
+            let first_row = panel.results;
             let count = search.matches.len();
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{}/{}  Isearch {}: \x1b[0m{}",
@@ -2176,7 +2202,7 @@ impl SourceView {
             );
             queue!(
                 output,
-                MoveTo(0, first_row as u16),
+                MoveTo(0, panel.prompt as u16),
                 Print(paint_search_prompt(&prompt, self.width))
             )?;
             let rows = self.picker_rows().saturating_sub(1);
@@ -2185,7 +2211,7 @@ impl SourceView {
                 if self.link_lines.contains(&line) {
                     if let Some((_, hits)) = render_comment_org_links(&self.source_line(line)) {
                         self.visible_links.extend(hits.into_iter().map(|mut hit| {
-                            hit.row = first_row + row + 1;
+                            hit.row = first_row + row;
                             hit.start += 7;
                             hit.end += 7;
                             hit
@@ -2200,11 +2226,7 @@ impl SourceView {
                 let selected = first + row == search.selected;
                 let colored = highlight_matches(&colored, &search.query, selected);
                 let colored = paint_search_row(&colored, self.width.saturating_sub(1), selected);
-                queue!(
-                    output,
-                    MoveTo(0, (first_row + row + 1) as u16),
-                    Print(colored)
-                )?;
+                queue!(output, MoveTo(0, (first_row + row) as u16), Print(colored))?;
             }
         }
         self.draw_footer(output)
@@ -2242,7 +2264,12 @@ impl SourceView {
         );
         queue!(
             output,
-            MoveTo(0, self.height.saturating_sub(1) as u16),
+            MoveTo(
+                0,
+                self.height
+                    .saturating_sub(if self.minibuffer_active() { 2 } else { 1 })
+                    as u16,
+            ),
             Print(footer)
         )?;
         Ok(())
@@ -2299,7 +2326,7 @@ mod tests {
         view.handle(mouse(2, MouseEventKind::ScrollDown));
         assert_eq!(view.mark_picker.as_ref().unwrap().selected, 0);
         assert_eq!(view.point, point + 3);
-        let result_row = PanelRows::after_viewport(1, view.viewport()).results as u16;
+        let result_row = PanelRows::after_viewport(1, view.viewport(), view.height).results as u16;
         view.handle(mouse(result_row, MouseEventKind::ScrollDown));
         assert_eq!(view.mark_picker.as_ref().unwrap().selected, 1);
         assert_eq!(view.point, 20);
@@ -2803,7 +2830,8 @@ mod tests {
         view.handle(mouse(MouseEventKind::ScrollDown, 8));
         assert_eq!(view.picker.as_ref().unwrap().selected, 1);
         assert_eq!(view.point, 2);
-        let first_result = PanelRows::after_viewport(1, view.viewport()).results as u16;
+        let first_result =
+            PanelRows::after_viewport(1, view.viewport(), view.height).results as u16;
         view.handle(mouse(MouseEventKind::Down(MouseButton::Left), first_result));
         assert_eq!(view.picker.as_ref().unwrap().selected, 0);
         assert_eq!(view.point, 1);

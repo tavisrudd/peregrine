@@ -61,6 +61,7 @@ const HELP: &[&str] = &[
     "q                   close current file; quit at original file",
     "x q                 quit all files",
     "x f                 find a project file with live preview",
+    "x b                 switch among marked files",
     "M-x                 search and run a command",
     "b                   undo immediate fold / pop mark ring",
     "r                   search global mark ring",
@@ -724,6 +725,7 @@ struct App {
     tree_cache: Option<TreeOutline>,
     tree_search: Option<TreeSearch>,
     picker_rows: Option<usize>,
+    transient_minibuffer: bool,
     tree_last_click: Option<(usize, Instant)>,
     narrowed_to: Option<usize>,
     narrow_range: Option<(usize, usize)>,
@@ -960,7 +962,11 @@ impl App {
             source_line_offsets: line_offsets,
             source_blocks,
             path: path.to_owned(),
-            path_label: display_path(path),
+            path_label: if path == Path::new(file_picker::MESSAGES_PATH) {
+                "*Messages*".to_owned()
+            } else {
+                display_path(path)
+            },
             modified_label: std::fs::metadata(path)
                 .and_then(|metadata| metadata.modified())
                 .ok()
@@ -1010,6 +1016,7 @@ impl App {
             tree_cache: None,
             tree_search: None,
             picker_rows: None,
+            transient_minibuffer: false,
             tree_last_click: None,
             narrowed_to: None,
             narrow_range: None,
@@ -2187,9 +2194,17 @@ impl App {
                     + PanelRows::FRAME_ROWS
                         * usize::from(self.search.is_some() || self.tree_search.is_some())
                     + self.picker_rows.unwrap_or(0)
-                    + PanelRows::FRAME_ROWS * usize::from(self.picker_rows.is_some()),
+                    + PanelRows::FRAME_ROWS * usize::from(self.picker_rows.is_some())
+                    + usize::from(self.transient_minibuffer),
             )
             .max(1)
+    }
+
+    fn minibuffer_active(&self) -> bool {
+        self.search.is_some()
+            || self.tree_search.is_some()
+            || self.picker_rows.is_some()
+            || self.transient_minibuffer
     }
 
     fn search_rows(&self) -> usize {
@@ -3778,7 +3793,7 @@ impl App {
                 )?;
             }
         }
-        let search_panel = PanelRows::after_viewport(body_start, viewport);
+        let search_panel = PanelRows::after_viewport(body_start, viewport, self.height);
         if self.search.is_some() || self.tree_search.is_some() {
             queue!(
                 output,
@@ -3859,7 +3874,8 @@ impl App {
             }
         }
         let status = self.modeline(cols as usize);
-        queue!(output, MoveTo(0, rows - 1), Print(status))?;
+        let modeline_row = rows.saturating_sub(if self.minibuffer_active() { 2 } else { 1 });
+        queue!(output, MoveTo(0, modeline_row), Print(status))?;
         output.flush()
     }
 }
@@ -5298,8 +5314,15 @@ impl ScreenPresenter {
         width: usize,
         height: usize,
         header_rows: usize,
+        minibuffer_active: bool,
+        which_key: Option<&str>,
     ) -> io::Result<()> {
         split_frame_rows(frame, &mut self.back, height);
+        if let Some(hint) = which_key {
+            if height >= 1 {
+                self.back[height - 1] = paint_search_prompt(hint, width).into_bytes();
+            }
+        }
         let first = !self.initialized;
         let full = first || self.front.len() != height || self.width != width;
         output.write_all(b"\x1b[?2026h")?;
@@ -5307,7 +5330,8 @@ impl ScreenPresenter {
             queue!(output, Clear(ClearType::All), Hide)?;
         }
         for (index, row) in self.back.iter().enumerate() {
-            let fixed = index < header_rows || index + 1 == height;
+            let footer_rows = if minibuffer_active { 2 } else { 1 };
+            let fixed = index < header_rows || index + footer_rows >= height;
             if !full && !fixed && self.front[index] == *row {
                 continue;
             }
@@ -5897,7 +5921,7 @@ impl MarkPicker {
             SourceView::panel_geometry,
         );
         let rows = self.rows(height);
-        let panel = PanelRows::after_viewport(body_start, viewport);
+        let panel = PanelRows::after_viewport(body_start, viewport, height);
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}/{}  Marks:\x1b[0m {}",
             if self.matches.is_empty() {
@@ -6005,6 +6029,25 @@ fn project_file_picker(
     let current = file_location(app, source_view.as_ref(), current_path, current_revision);
     let recent: Vec<_> = recent_files.iter().rev().cloned().collect();
     let picker = FilePicker::new(&current.path, &recent);
+    picker.adjust_viewport(app, source_view);
+    picker
+}
+
+fn marked_buffer_picker(
+    app: &mut App,
+    source_view: &mut Option<SourceView>,
+    current_path: &Path,
+    current_revision: Option<&str>,
+    global_marks: &GlobalMarkRing,
+) -> FilePicker {
+    let current = file_location(app, source_view.as_ref(), current_path, current_revision);
+    let paths: Vec<_> = global_marks
+        .earlier_files
+        .iter()
+        .rev()
+        .map(|mark| mark.path.clone())
+        .collect();
+    let picker = FilePicker::marked_buffers(&current.path, &paths);
     picker.adjust_viewport(app, source_view);
     picker
 }
@@ -6173,7 +6216,17 @@ fn run_core(
     let mut keymap = Keymap::document_defaults();
     let mut source_marks: HashMap<(PathBuf, Option<String>), Vec<SourceMark>> = HashMap::new();
     let mut pending_url: Option<String> = None;
+    let mut messages = vec![format!("Opened {}", current_path.display())];
     loop {
+        if let Some(status) = source_view
+            .as_ref()
+            .and_then(SourceView::link_status)
+            .or(app.link_status.as_deref())
+        {
+            if messages.last().map(String::as_str) != Some(status) {
+                messages.push(status.to_owned());
+            }
+        }
         if file_picker.is_none() && mark_picker.is_none() && command_palette.is_none() {
             let active = file_location(
                 &app,
@@ -6200,6 +6253,11 @@ fn run_core(
             if early_event.is_none() {
                 // Build a complete frame before touching the terminal, then
                 // paint only changed body rows. Fixed rows remain intact.
+                let which_key = keymap.which_key();
+                app.transient_minibuffer = which_key.is_some();
+                if let Some(view) = &mut source_view {
+                    view.set_transient_minibuffer(which_key.is_some());
+                }
                 frame.clear();
                 if let Some(view) = &mut source_view {
                     view.draw(&mut frame)?;
@@ -6215,14 +6273,10 @@ fn run_core(
                 if let Some(palette) = &command_palette {
                     palette.draw(&mut frame, &app, source_view.as_ref())?;
                 }
-                let which_key = keymap.which_key();
-                if let Some(hint) = which_key {
-                    queue!(
-                        frame,
-                        MoveTo(0, app.height.saturating_sub(2) as u16),
-                        Print(paint_search_prompt(&hint, app.width))
-                    )?;
-                }
+                let minibuffer_active = source_view
+                    .as_ref()
+                    .map_or_else(|| app.minibuffer_active(), SourceView::minibuffer_active)
+                    || which_key.is_some();
                 presenter.present(
                     &mut output,
                     &frame,
@@ -6233,6 +6287,8 @@ fn run_core(
                     } else {
                         app.header_rows()
                     },
+                    minibuffer_active,
+                    which_key.as_deref(),
                 )?;
                 last_present = Instant::now();
                 redraw = false;
@@ -6356,9 +6412,24 @@ fn run_core(
                         file_picker = Some(project_file_picker(
                             &mut app,
                             &mut source_view,
-                            &current_path,
+                            if current_path == Path::new(file_picker::MESSAGES_PATH) {
+                                &root_path
+                            } else {
+                                &current_path
+                            },
                             current_revision.as_deref(),
                             &recent_files,
+                        ));
+                        redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::OpenMarkedBuffer) => {
+                        file_picker = Some(marked_buffer_picker(
+                            &mut app,
+                            &mut source_view,
+                            &current_path,
+                            current_revision.as_deref(),
+                            &global_marks,
                         ));
                         redraw = true;
                         continue;
@@ -6854,9 +6925,21 @@ fn run_core(
                                 file_picker = Some(project_file_picker(
                                     &mut app,
                                     &mut source_view,
-                                    &current_path,
+                                    if current_path == Path::new(file_picker::MESSAGES_PATH) {
+                                        &root_path
+                                    } else {
+                                        &current_path
+                                    },
                                     current_revision.as_deref(),
                                     &recent_files,
+                                ));
+                            } else if command == ViewCommand::OpenMarkedBuffer {
+                                file_picker = Some(marked_buffer_picker(
+                                    &mut app,
+                                    &mut source_view,
+                                    &current_path,
+                                    current_revision.as_deref(),
+                                    &global_marks,
                                 ));
                             } else {
                                 deferred_event = palette_event(command);
@@ -6886,11 +6969,11 @@ fn run_core(
                             (start, viewport)
                         },
                     );
-                    let panel = PanelRows::after_viewport(body_start, viewport);
+                    let panel = PanelRows::after_viewport(body_start, viewport, app.height);
                     if let Some(selected) = search_ui::mouse_selection(
                         mouse.kind,
                         mouse.row as usize,
-                        panel.prompt,
+                        panel.results,
                         palette.rows(app.height),
                         palette.match_count(),
                         palette.selected,
@@ -6932,22 +7015,47 @@ fn run_core(
                     if key.code == KeyCode::Enter {
                         let selected = picker.selected_path().map(Path::to_owned);
                         if let Some(path) = selected {
-                            if let Err(error) =
-                                picker.preview(&mut app, &mut source_view, &mut stage_rx)
-                            {
+                            if let Err(error) = picker.preview(
+                                &mut app,
+                                &mut source_view,
+                                &mut stage_rx,
+                                &messages.join("\n"),
+                            ) {
                                 picker.status = Some(format!("Preview failed: {error}"));
                                 file_picker = Some(picker);
                                 redraw = true;
                                 continue;
                             }
-                            if let Some(origin) = picker.origin.take() {
+                            if let Some(mut origin) = picker.origin.take() {
                                 let saved = file_location(
                                     &origin.app,
                                     origin.source_view.as_ref(),
                                     &current_path,
                                     current_revision.as_deref(),
                                 );
-                                file_history.push(saved);
+                                if current_path == Path::new(file_picker::MESSAGES_PATH) {
+                                    // The virtual buffer has no file location to save.
+                                } else if let Some(view) = &mut origin.source_view {
+                                    let add_point = !view.has_mark_at_point();
+                                    global_marks.leave_source(view, add_point);
+                                } else {
+                                    let point = origin.app.current_mark();
+                                    let add_point = point.filter(|candidate| {
+                                        !origin.app.marks.iter().any(|mark| {
+                                            mark.source_line == candidate.source_line
+                                                && mark.visual_row == candidate.visual_row
+                                        })
+                                    });
+                                    global_marks.leave_file(
+                                        &current_path,
+                                        current_revision.as_deref(),
+                                        &mut origin.app.marks,
+                                        add_point,
+                                    );
+                                }
+                                if current_path != Path::new(file_picker::MESSAGES_PATH) {
+                                    file_history.push(saved);
+                                }
                                 current_path = path;
                                 current_revision = None;
                                 source_stack.clear();
@@ -6972,6 +7080,14 @@ fn run_core(
                                         view.set_external_picker_rows(None);
                                     }
                                 }
+                                if current_path != Path::new(file_picker::MESSAGES_PATH) {
+                                    if let Some(view) = &mut source_view {
+                                        view.record_link_landing();
+                                    } else {
+                                        app.record_link_landing();
+                                    }
+                                }
+                                messages.push(format!("Opened {}", current_path.display()));
                             } else {
                                 picker.restore(&mut app, &mut source_view, &mut stage_rx);
                             }
@@ -7002,11 +7118,11 @@ fn run_core(
                             (start, viewport)
                         },
                     );
-                    let panel = PanelRows::after_viewport(body_start, viewport);
+                    let panel = PanelRows::after_viewport(body_start, viewport, app.height);
                     if let Some(selected) = search_ui::mouse_selection(
                         mouse.kind,
                         mouse.row as usize,
-                        panel.prompt,
+                        panel.results,
                         picker.rows(app.height),
                         picker.match_count(),
                         picker.selected,
@@ -7028,7 +7144,12 @@ fn run_core(
                 _ => {}
             }
             if changed {
-                if let Err(error) = picker.preview(&mut app, &mut source_view, &mut stage_rx) {
+                if let Err(error) = picker.preview(
+                    &mut app,
+                    &mut source_view,
+                    &mut stage_rx,
+                    &messages.join("\n"),
+                ) {
                     picker.status = Some(format!("Preview failed: {error}"));
                 }
                 picker.adjust_viewport(&mut app, &mut source_view);
@@ -7923,10 +8044,14 @@ mod tests {
         let mut presenter = ScreenPresenter::default();
         let frame = b"\x1b[1;1Hheader\x1b[2;1Hbody\x1b[3;1Hfooter";
         let mut output = Vec::new();
-        presenter.present(&mut output, frame, 10, 3, 1).unwrap();
+        presenter
+            .present(&mut output, frame, 10, 3, 1, false, None)
+            .unwrap();
         assert!(output.windows(4).any(|part| part == b"\x1b[2J"));
         output.clear();
-        presenter.present(&mut output, frame, 10, 3, 1).unwrap();
+        presenter
+            .present(&mut output, frame, 10, 3, 1, false, None)
+            .unwrap();
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
         assert!(output.windows(6).any(|part| part == b"footer"));
@@ -7937,10 +8062,24 @@ mod tests {
         assert_eq!(rows[1], b"body");
         assert_eq!(rows[2], b"footer");
         output.clear();
-        presenter.present(&mut output, frame, 11, 3, 1).unwrap();
+        presenter
+            .present(&mut output, frame, 11, 3, 1, false, None)
+            .unwrap();
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
         assert!(output.windows(6).any(|part| part == b"footer"));
+    }
+
+    #[test]
+    fn which_key_uses_minibuffer_below_modeline() {
+        let mut presenter = ScreenPresenter::default();
+        let frame = b"\x1b[1;1Hheader\x1b[2;1Hmodeline";
+        let mut output = Vec::new();
+        presenter
+            .present(&mut output, frame, 20, 3, 1, true, Some("x → f files"))
+            .unwrap();
+        assert!(String::from_utf8_lossy(&presenter.front[1]).contains("modeline"));
+        assert!(String::from_utf8_lossy(&presenter.front[2]).contains("x → f files"));
     }
 
     #[test]
@@ -9440,14 +9579,14 @@ mod tests {
         app.mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 5,
-            row: (body_end + 3) as u16,
+            row: (body_end + 2) as u16,
             modifiers: KeyModifiers::NONE,
         });
         assert_eq!(app.search.as_ref().unwrap().selected, first + 1);
         app.mouse(MouseEvent {
             kind: MouseEventKind::ScrollDown,
             column: 5,
-            row: (body_end + 3) as u16,
+            row: (body_end + 2) as u16,
             modifiers: KeyModifiers::NONE,
         });
         assert_eq!(app.search.as_ref().unwrap().selected, first + 2);
