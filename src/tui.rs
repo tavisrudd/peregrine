@@ -5533,10 +5533,20 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    if let Some(mut input) = delta.stdin.take() {
-        input.write_all(&shown.stdout)?;
-    }
+    // Drain delta's output while feeding its input. A large commit can fill
+    // delta's stdout pipe before we finish writing stdin, deadlocking the UI.
+    let input = delta
+        .stdin
+        .take()
+        .ok_or_else(|| io::Error::other("delta did not provide stdin"))?;
+    let writer = std::thread::spawn(move || {
+        let mut input = input;
+        input.write_all(&shown.stdout)
+    });
     let rendered = delta.wait_with_output()?;
+    writer
+        .join()
+        .map_err(|_| io::Error::other("delta input worker panicked"))??;
     if !rendered.status.success() {
         return Err(io::Error::other(
             String::from_utf8_lossy(&rendered.stderr).trim().to_owned(),
@@ -10470,7 +10480,10 @@ mod tests {
             .status()
             .unwrap()
             .success());
-        std::fs::write(root.join("example.txt"), "before\n").unwrap();
+        let large = (0..2_000)
+            .map(|line| format!("record {line:04} {}\n", "x".repeat(64)))
+            .collect::<String>();
+        std::fs::write(root.join("example.txt"), large).unwrap();
         assert!(Command::new("git")
             .arg("-C")
             .arg(&root)
@@ -10505,6 +10518,7 @@ mod tests {
         let path = crate::document::git_show_virtual_path(&root, &sha);
         let (plain, colored) = super::git_show_content(&path, 80).unwrap();
         assert!(String::from_utf8_lossy(&plain).contains("preview fixture"));
+        assert!(String::from_utf8_lossy(&plain).contains("record 1999"));
         assert!(colored.iter().any(|line| line.contains("example.txt")));
         assert!(colored.iter().any(|line| line.contains("\x1b[")));
         std::fs::remove_dir_all(root).unwrap();
