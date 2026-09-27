@@ -1,9 +1,9 @@
 use super::{
     breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, highlight_matches,
     highlight_ranges, initial_search_selection, line_search_result_rows, link_hits, next_word_end,
-    paint_hl_line, paint_search_prompt, paint_search_result, previous_char_boundary,
-    previous_word_start, render_view, search_line_in_bytes, search_prompt, FileLink,
-    HeadingMatcher, LinkHit, SEARCH_PROMPT_STYLE,
+    paint_hl_line, paint_search_prompt, paint_search_result, paint_search_selected,
+    previous_char_boundary, previous_word_start, render_view, search_line_in_bytes, search_prompt,
+    FileLink, HeadingMatcher, LinkHit, SEARCH_PROMPT_STYLE,
 };
 use crate::source_outline::{self, Symbol};
 use bat::{
@@ -1546,7 +1546,11 @@ impl SourceView {
                 };
                 let text = clip_ansi(&text, self.width.saturating_sub(1));
                 let text = if self.tree_top + row == self.tree_selected {
-                    paint_hl_line(&text, self.width.saturating_sub(1))
+                    if self.tree_search.is_some() {
+                        paint_search_selected(&text, self.width.saturating_sub(1))
+                    } else {
+                        paint_hl_line(&text, self.width.saturating_sub(1))
+                    }
                 } else {
                     text
                 };
@@ -1623,7 +1627,11 @@ impl SourceView {
                 painted
             };
             let painted = if index + 1 == self.point {
-                paint_hl_line(&painted, self.width.saturating_sub(1))
+                if self.search.is_some() {
+                    paint_search_selected(&painted, self.width.saturating_sub(1))
+                } else {
+                    paint_hl_line(&painted, self.width.saturating_sub(1))
+                }
             } else {
                 painted
             };
@@ -1691,7 +1699,7 @@ impl SourceView {
                 let text = if picker.matches.get(picker.selected) == picker.matches.get(start + row)
                     && picker.matches.get(start + row).is_some()
                 {
-                    paint_hl_line(&text, self.width.saturating_sub(1))
+                    paint_search_selected(&text, self.width.saturating_sub(1))
                 } else {
                     paint_search_result(&text, self.width.saturating_sub(1))
                 };
@@ -1750,7 +1758,7 @@ impl SourceView {
                 );
                 let colored = clip_ansi(&colored, self.width.saturating_sub(1));
                 let colored = if first + row == picker.selected {
-                    paint_hl_line(&colored, self.width.saturating_sub(1))
+                    paint_search_selected(&colored, self.width.saturating_sub(1))
                 } else {
                     paint_search_result(&colored, self.width.saturating_sub(1))
                 };
@@ -1807,7 +1815,7 @@ impl SourceView {
                 let colored = highlight_matches(&colored, &search.query, selected);
                 let colored = clip_ansi(&colored, self.width.saturating_sub(1));
                 let colored = if selected {
-                    paint_hl_line(&colored, self.width.saturating_sub(1))
+                    paint_search_selected(&colored, self.width.saturating_sub(1))
                 } else {
                     paint_search_result(&colored, self.width.saturating_sub(1))
                 };
@@ -1931,7 +1939,7 @@ mod tests {
         view.draw(&mut frame).unwrap();
         let frame = String::from_utf8_lossy(&frame);
         assert!(frame.contains("item_200"));
-        assert!(frame.contains("\x1b[48;2;42;46;56m"));
+        assert!(frame.contains("\x1b[48;2;38;38;38m"));
         std::fs::remove_file(path).unwrap();
     }
 

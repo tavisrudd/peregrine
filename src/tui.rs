@@ -70,7 +70,7 @@ enum SearchMode {
 }
 
 const SEARCH_PROMPT_STYLE: &str = "\x1b[38;2;169;155;135m";
-const MODELINE_BACKGROUND: &str = "\x1b[48;2;24;26;30m";
+const MODELINE_BACKGROUND: &str = "\x1b[48;2;24;24;24m";
 
 pub(super) enum InitialTarget {
     Jump(JumpTarget),
@@ -3376,7 +3376,7 @@ impl App {
                 output,
                 MoveTo(0, 0),
                 Print(format!(
-                    "\x1b[48;2;24;26;30m{title}\x1b[48;2;24;26;30m{}\x1b[0m",
+                    "{MODELINE_BACKGROUND}{title}{MODELINE_BACKGROUND}{}\x1b[0m",
                     " ".repeat(padding)
                 ))
             )?;
@@ -3430,7 +3430,11 @@ impl App {
                 };
                 let line = clip_ansi(&content, cols.saturating_sub(1) as usize);
                 let line = if row == tree.cursor {
-                    paint_hl_line(&line, cols.saturating_sub(1) as usize)
+                    if self.tree_search.is_some() {
+                        paint_search_selected(&line, cols.saturating_sub(1) as usize)
+                    } else {
+                        paint_hl_line(&line, cols.saturating_sub(1) as usize)
+                    }
                 } else {
                     line
                 };
@@ -3485,7 +3489,11 @@ impl App {
                         preview.top + screen_row as isize == preview.cursor as isize
                     });
                 let line = if selected {
-                    paint_hl_line(&line, cols.saturating_sub(1) as usize)
+                    if self.search.is_some() {
+                        paint_search_selected(&line, cols.saturating_sub(1) as usize)
+                    } else {
+                        paint_hl_line(&line, cols.saturating_sub(1) as usize)
+                    }
                 } else {
                     line
                 };
@@ -3571,7 +3579,7 @@ impl App {
                 };
                 let colored = clip_ansi(&colored, cols.saturating_sub(1) as usize);
                 let colored = if current {
-                    paint_hl_line(&colored, cols.saturating_sub(1) as usize)
+                    paint_search_selected(&colored, cols.saturating_sub(1) as usize)
                 } else {
                     paint_search_result(&colored, cols.saturating_sub(1) as usize)
                 };
@@ -3639,7 +3647,6 @@ fn breadcrumb_layout(
     max_width: usize,
     hover: Option<usize>,
 ) -> (String, Vec<HeaderHit>) {
-    const BACKGROUND: &str = "\x1b[48;2;24;26;30m";
     const SEPARATOR: &str = "\x1b[38;2;105;108;113m › \x1b[0m";
     let mut shown = segments.to_vec();
     let width = |entries: &[(usize, usize, String)]| {
@@ -3686,13 +3693,13 @@ fn breadcrumb_layout(
             break;
         }
     }
-    let mut out = String::from(BACKGROUND);
+    let mut out = String::from(MODELINE_BACKGROUND);
     let mut hits = Vec::with_capacity(shown.len());
     let mut column = 0;
     for (index, (offset, level, label)) in shown.iter().enumerate() {
         if index > 0 {
             out.push_str(SEPARATOR);
-            out.push_str(BACKGROUND);
+            out.push_str(MODELINE_BACKGROUND);
             column += 3;
         }
         let start = column;
@@ -3702,7 +3709,7 @@ fn breadcrumb_layout(
         }
         out.push_str(label);
         out.push_str("\x1b[0m");
-        out.push_str(BACKGROUND);
+        out.push_str(MODELINE_BACKGROUND);
         column += label_width(label);
         hits.push(HeaderHit {
             start,
@@ -4069,7 +4076,11 @@ fn colored_outline_path(item: &OutlineItem, max_width: usize) -> String {
 }
 
 fn paint_hl_line(text: &str, width: usize) -> String {
-    paint_background_line(text, width, "\x1b[48;2;42;46;56m")
+    paint_background_line(text, width, "\x1b[48;2;38;38;38m")
+}
+
+fn paint_search_selected(text: &str, width: usize) -> String {
+    paint_background_line(text, width, "\x1b[48;2;28;28;28m")
 }
 
 fn paint_search_prompt(text: &str, width: usize) -> String {
@@ -4077,7 +4088,7 @@ fn paint_search_prompt(text: &str, width: usize) -> String {
 }
 
 fn paint_search_result(text: &str, width: usize) -> String {
-    paint_background_line(text, width, "\x1b[48;2;12;15;20m")
+    paint_background_line(text, width, "\x1b[48;2;12;12;12m")
 }
 
 fn paint_background_line(text: &str, width: usize, background: &str) -> String {
@@ -4178,7 +4189,7 @@ fn highlight_ranges(text: &str, mut ranges: Vec<(usize, usize)>, selected: bool)
     let overlay = if selected {
         "\x1b[48;2;139;0;0m\x1b[38;2;255;255;255m"
     } else {
-        "\x1b[48;2;0;0;139m\x1b[38;2;255;255;255m"
+        "\x1b[48;2;54;54;54m\x1b[38;2;255;255;255m"
     };
     let mut out = String::new();
     let mut chars = text.chars().peekable();
@@ -5555,7 +5566,7 @@ impl MarkPicker {
             let colored = highlight_ranges(&colored, ranges, first + screen_row == self.selected);
             let colored = clip_ansi(&colored, app.width.saturating_sub(1));
             let colored = if first + screen_row == self.selected {
-                paint_hl_line(&colored, app.width.saturating_sub(1))
+                paint_search_selected(&colored, app.width.saturating_sub(1))
             } else {
                 paint_search_result(&colored, app.width.saturating_sub(1))
             };
@@ -8129,7 +8140,7 @@ mod tests {
         assert!(result.contains("\x1b[0m\x1b[1m"));
         assert!(result.contains("\x1b[48;2;139;0;0m\x1b[38;2;255;255;255mbread"));
         let repeated = highlight_matches("banana banana", "banana", false);
-        assert_eq!(repeated.matches("\x1b[48;2;0;0;139m").count(), 2);
+        assert_eq!(repeated.matches("\x1b[48;2;54;54;54m").count(), 2);
     }
 
     #[test]
@@ -8194,7 +8205,7 @@ mod tests {
         assert_eq!(strip_ansi(&path), "Parent / Child");
         assert_eq!(app.outline[1].keyword.as_deref(), Some("DONE"));
         let line = paint_hl_line("\x1b[1;38;2;81;175;239mTitle\x1b[0m", 12);
-        assert!(line.contains("\x1b[0m\x1b[48;2;42;46;56m"));
+        assert!(line.contains("\x1b[0m\x1b[48;2;38;38;38m"));
         assert_eq!(strip_ansi(&line).len(), 12);
     }
 
@@ -8388,7 +8399,7 @@ mod tests {
     fn modeline_is_full_width_and_uses_muted_faces() {
         let footer = modeline("28/50", "notes/example.org", Some("2026-09-26 10:30"), 80);
         assert_eq!(super::visible_width(&footer), 79);
-        assert!(footer.contains("\x1b[48;2;24;26;30m"));
+        assert!(footer.contains("\x1b[48;2;24;24;24m"));
         assert!(footer.contains("\x1b[38;2;109;145;169m"));
         assert!(!footer.contains("\x1b[7m"));
         let plain = strip_ansi(&footer);
