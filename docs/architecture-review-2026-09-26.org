@@ -1,6 +1,11 @@
 #+title: Org-view architecture review and migration plan
 #+date: 2026-09-26
 
+This is my code review and proposed plan. It records user direction where
+stated explicitly. The user has not signed off on the architecture choices,
+feature suggestions, or implementation order below. They remain my
+recommendations for review, not approved product requirements.
+
 * Scope and present shape
 
 This is a review of the full executable, not only =tui.rs=. The Rust source has
@@ -123,13 +128,21 @@ choice now.
 
 * Directory and file finding
 
+User direction: incorporate some ideas from Broot and =~/src/fzfx= for
+directory names and file filtering/finding; keep the current Emacs-like TTY
+layout broadly intact, use one window now, and leave room for splits later.
+
+The specific features, query syntax, module boundaries, and implementation
+order below are my proposals for discussion. They are not decisions made by
+the user or requirements imported wholesale from Broot or =fzfx=.
+
 Keep directory browsing in the same frame and minibuffer, using the content
 area for a tree or candidate list and the existing bottom preview pattern.
 A directory selection identifies a path; opening a readable file creates
 or reuses a document buffer. Entering a directory changes the search root
 while preserving a way to return to the prior root.
 
-Useful ideas from [[https://dystroy.org/broot/navigation/][Broot navigation]] and
+Candidates I would explore from [[https://dystroy.org/broot/navigation/][Broot navigation]] and
 [[https://dystroy.org/broot/tree_view/][its tree view]] are live fuzzy path/name filtering, visible parent context,
 and responsive search that discards stale work. =fzfx= adds file, directory,
 and mixed candidate modes; =fd= discovery, =rg= content search,
@@ -182,7 +195,7 @@ added through =Frame= later.
    selections, then user links and visit history. Test recovery after a
    moved file, a changed file, and a missing target; test that state writes
    never touch loaded source files.
-9. Add directory/file discovery on the shared command, keymap, minibuffer,
+9. Proposed directory slice: add discovery on the shared command, keymap, minibuffer,
    and presenter paths. Begin with fuzzy path/name filtering and directory
    focus; then add =rg= content search, git facets, history, and saved
    multi-selection. Benchmark a large tree and rapid query edits for first
