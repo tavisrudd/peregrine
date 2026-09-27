@@ -251,7 +251,10 @@ impl FilePicker {
                 Some(messages.to_owned()),
             )
         } else if ViewKind::of(&path).is_outline() {
-            let contents = fs::read_to_string(&path)?;
+            let raw = fs::read_to_string(&path)?;
+            let contents = ViewKind::of(&path)
+                .prepare_with_path(&raw, &path)
+                .into_owned();
             let end = preview_end(&contents);
             let next = App::new(&contents[..end], &path, app.width, app.height);
             (next, None, Some(contents))
@@ -493,6 +496,36 @@ mod tests {
         picker.refresh();
         assert_eq!(picker.match_count(), 1);
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn markdown_preview_and_acceptance_keep_the_shared_outline() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-md-picker-{unique}"));
+        fs::create_dir_all(&root).unwrap();
+        let origin = root.join("origin.org");
+        let markdown = root.join("target.md");
+        fs::write(&origin, "* Origin\n").unwrap();
+        fs::write(&markdown, "# Parent\nIntro\n## Child\nBody\n").unwrap();
+        let mut picker = FilePicker::marked_buffers(&origin, &[markdown.clone()]);
+        picker.query = "target.md".to_owned();
+        picker.refresh();
+        let mut app = App::new("* Origin\n", &origin, 80, 24);
+        let mut source_view = None;
+        let mut stage_rx = None;
+        picker
+            .preview(&mut app, &mut source_view, &mut stage_rx, "")
+            .unwrap();
+        assert_eq!(app.outline.len(), 2);
+        assert_eq!(app.outline[1].path, "Parent / Child");
+        assert!(picker
+            .take_preview_source()
+            .unwrap()
+            .starts_with("* Parent\n"));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
