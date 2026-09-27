@@ -53,6 +53,7 @@ codebase.
 | =backend/org=, =backend/markdown=, =backend/source= | format parse, outline, links | compact outline and link records |
 | =render/layout=, =render/style=, =render/code=, =render/latex= | visual rows and styling | bounded =render_range= with row mapping |
 | =navigation/outline=, =navigation/marks=, =navigation/links= | fold, zoom, marks, targets | commands keyed by source position |
+| =state_store= | durable selections, bookmarks, links, and history | keyed records and atomic updates |
 | =search= | query state, matching, result windows | source matches and visible snippets |
 | =ui/state=, =ui/input=, =ui/panels=, =ui/presenter= | modes, input, frame assembly, terminal diff | one event dispatch and presenter |
 | =commands= and =keymap= | named actions and mode-local bindings | command invocation with typed arguments |
@@ -75,13 +76,25 @@ reuse scratch buffers, and avoid a second full rendered copy of the file.
 * Long-term interactive model
 
 The intended direction is a fast, read-only TTY workspace with Emacs-like
-customization. A =Buffer= owns an open document and its parse/index state;
+customization. It is not an editor. A =Buffer= owns an open document and its parse/index state;
 a =Window= owns a view of a buffer with point, scroll, fold, and zoom state;
 a =Frame= owns the terminal layout, minibuffer, and presenter. Multiple
 windows may show the same buffer without copying or reparsing its source.
-The read-only rule applies to loaded files: commands may change view state,
-key bindings, and user configuration, but ordinary extension commands must
-not write the files being viewed.
+The read-only rule applies to loaded files. Commands may change view state,
+key bindings, user configuration, and =ov='s own persistent state, but they
+must not write the files being viewed.
+
+Persistent selections, bookmarks, user-created links, and visit history are
+first-class features, not edits to source documents. A separate =state_store=
+owns them. Its records refer to stable document identities and source anchors;
+they do not retain rendered row numbers. For Org, prefer an Org ID when one
+exists. Otherwise retain a path/revision, source position, and nearby text
+to help resolve a moved target. The store should report an unresolved target
+clearly rather than silently landing on a different passage. A selection
+can span two source anchors; a user-created link can connect two saved
+targets across files. The in-memory navigation history can be richer than
+the durable visit history, with retention and privacy controls kept at the
+store boundary.
 
 Input should resolve through layered keymaps (global, major mode, minor
 mode, transient minibuffer/search mode) to a named command. Keyboard and
@@ -93,7 +106,7 @@ provide input, completion, history, and messages as a normal UI component,
 with searches and pickers using it rather than separate prompts.
 
 An extension language can register commands, bindings, modes, completion
-sources, and hooks. Keep parsing, layout, scrolling, and terminal diffing in
+sources, and hooks, and use the state-store API for user data. Keep parsing, layout, scrolling, and terminal diffing in
 native Rust. Call extensions at explicit command or lifecycle boundaries,
 never once per visible character or row. Pass stable IDs and small borrowed
 or copied results through a versioned host API, rather than exposing =App=
@@ -110,7 +123,8 @@ choice now.
    mechanical move before redesigning data.
 2. Introduce =Document= and stable =SourcePos=. Move global marks and source
    line mapping onto this contract. Add cross-format tests for fold, zoom,
-   links, and returning to marks.
+   links, and returning to marks. Define a serialized anchor separately
+   from the fast in-memory position.
 3. Extract shared navigation and search control from =App= and =SourceView=.
    Add a named command registry and layered keymaps, then route keyboard and
    mouse through one command handler. Check a matrix of contents, tree,
@@ -132,6 +146,10 @@ choice now.
 7. Prototype one scripted command, one custom binding, one mode hook, and
    minibuffer completion against the stable command API. Measure startup,
    hotkey dispatch, reload, and memory before choosing an extension language.
+8. Add the state store behind its own interface. Start with bookmarks and
+   selections, then user links and visit history. Test recovery after a
+   moved file, a changed file, and a missing target; test that state writes
+   never touch loaded source files.
 
 Each step must compile and be independently reviewable. The outcome is one
 source-position model and one interaction path, with format differences
@@ -206,9 +224,18 @@ not replace the renderer.
 Arbitrary script callbacks on every row or key repeat could add jank, and a
 general file API would weaken the read-only promise. Invoke hooks only at
 explicit events, budget their work, and keep rendering independent of them.
-Expose document reads and view-state changes, with no loaded-file write
-operation in the host API. A callback error must report in the minibuffer
-and leave the event loop responsive.
+Expose document reads, view-state changes, and narrowly scoped state-store
+updates, with no loaded-file write operation in the host API. A callback
+error must report in the minibuffer and leave the event loop responsive.
+
+** Risk: durable anchors become stale or point at the wrong text
+
+Files can move or change, and historical revisions can disappear. A saved
+line number or heading text alone is insufficient. Store several resolution
+clues in priority order, verify the candidate against nearby source text,
+and show unresolved or ambiguous records in the minibuffer. Version the
+record format and migrate it explicitly. A stale bookmark must never cause
+a source file write or an automatic jump to an unverified location.
 
 * First implementation slice
 
