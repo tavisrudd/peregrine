@@ -113,6 +113,7 @@ enum SearchMode {
 }
 
 const HEADER_BACKGROUND: &str = "\x1b[48;2;17;17;17m";
+const WHICH_KEY_DELAY: Duration = Duration::from_millis(500);
 
 pub(super) enum InitialTarget {
     Jump(JumpTarget),
@@ -6786,9 +6787,17 @@ fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
     if git_show_location(&link.path).is_some() {
         git_show_content(&link.path, 120).map(|(plain, _)| plain)
     } else if link.path.is_file() {
-        fs::read(&link.path)
+        crate::input_safety::read_text_bytes(&link.path)
     } else if let Some(revision) = &link.revision {
-        historical_file_bytes(&link.path, revision)
+        let bytes = historical_file_bytes(&link.path, revision)?;
+        if crate::input_safety::looks_binary(&bytes) {
+            Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{} is a binary file", display_home_path(&link.path)),
+            ))
+        } else {
+            Ok(bytes)
+        }
     } else {
         Err(io::Error::new(
             io::ErrorKind::NotFound,
@@ -7748,8 +7757,15 @@ fn run_core(
     let mut position_echo = String::with_capacity(96);
     let mut mtime_echo = String::with_capacity(96);
     let mut echo_line = String::with_capacity(256);
+    let mut which_key_due: Option<Instant> = None;
+    let mut which_key_visible = false;
     loop {
         let now = Instant::now();
+        if which_key_due.is_some_and(|due| now >= due) {
+            which_key_due = None;
+            which_key_visible = true;
+            redraw = true;
+        }
         if source_view.as_mut().map_or_else(
             || app.expire_link_flash(now),
             |view| view.expire_link_flash(now),
@@ -7915,7 +7931,9 @@ fn run_core(
             if early_event.is_none() {
                 // Build a complete frame before touching the terminal, then
                 // paint only changed body rows. Fixed rows remain intact.
-                let which_key = (!menu_active).then(|| keymap.which_key()).flatten();
+                let which_key = (!menu_active && which_key_visible)
+                    .then(|| keymap.which_key())
+                    .flatten();
                 let (screen_width, screen_height) =
                     file_info_size.unwrap_or((app.width, app.height));
                 frame.clear();
@@ -8305,6 +8323,11 @@ fn run_core(
             }
         }
         if early_event.is_none() && deferred_event.is_none() {
+            if let Some(due) = which_key_due {
+                if !event::poll(due.saturating_duration_since(Instant::now()))? {
+                    continue;
+                }
+            }
             if let Some((_, Some(until))) = &echo_notice {
                 let remaining = until.saturating_duration_since(Instant::now());
                 if remaining.is_zero()
@@ -8548,7 +8571,11 @@ fn run_core(
         let mut picker_command = None;
         if let Event::Key(key) = input {
             if key.kind != KeyEventKind::Release {
-                match keymap.feed(key) {
+                let resolution = keymap.feed(key);
+                which_key_visible = false;
+                which_key_due = matches!(resolution, KeyResolution::Prefix)
+                    .then(|| Instant::now() + WHICH_KEY_DELAY);
+                match resolution {
                     KeyResolution::Prefix | KeyResolution::Undefined => {
                         redraw = true;
                         continue;

@@ -56,7 +56,11 @@ it falls back to `FZFX_EDITOR`, then `EDITOR`, then `emacsclient --no-wait`.
 The line and column argument follows fzfx's editor conventions, with Emacs
 syntax by default for `emacsclient`.
 `x f` opens a project file picker. Recently viewed files appear first; `rg`
-fills in the other project files in the background. Type Orderless terms to
+fills in the other project files in the background, honoring Git ignore rules.
+A project-root `.fzfxinclude` can list additional ignored files or directories
+to include, one path per line; blank lines and `#` comments are skipped.
+Generated caches such as `__pycache__` and `.pyc` are excluded, and binary
+files cannot enter the preview. Type Orderless terms to
 filter paths, move with arrows or `C-n`/`C-p`, and press `RET` to keep the
 previewed file. Within `x f`, `C-l` moves to the parent directory, `M-o` moves
 one directory toward the selected file, and `C-o` starts a new search in the

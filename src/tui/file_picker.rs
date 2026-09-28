@@ -11,7 +11,6 @@ use crate::document::{project_root, OutlineDocument, ViewKind};
 use crossterm::{cursor::MoveTo, queue, style::Print};
 use std::{
     collections::HashSet,
-    fs,
     io::{self, Write},
     path::{Path, PathBuf},
     process::Command,
@@ -20,7 +19,33 @@ use std::{
 use unicode_width::UnicodeWidthChar;
 
 const PREVIEW_BYTES: usize = 64 * 1024;
+const JUNK_DIRECTORIES: &[&str] = &[
+    ".git",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".venv",
+    "venv",
+    ".tox",
+    "node_modules",
+    "target",
+    ".next",
+];
+const JUNK_EXTENSIONS: &[&str] = &[
+    "pyc", "pyo", "elc", "class", "o", "a", "so", "dylib", "dll", "beam",
+];
 pub(super) const MESSAGES_PATH: &str = "*Messages*.org";
+
+fn known_junk(path: &Path) -> bool {
+    path.components().any(|part| {
+        JUNK_DIRECTORIES
+            .iter()
+            .any(|directory| part.as_os_str() == *directory)
+    }) || path
+        .extension()
+        .is_some_and(|extension| JUNK_EXTENSIONS.iter().any(|junk| extension == *junk))
+}
 
 #[derive(Clone, Copy)]
 enum PickerKind {
@@ -68,7 +93,11 @@ impl FilePicker {
         let mut candidates = Vec::new();
         let mut seen = HashSet::new();
         for path in std::iter::once(current).chain(recent.iter().map(PathBuf::as_path)) {
-            if path.is_file() && path.starts_with(&root) && seen.insert(path.to_owned()) {
+            if path.is_file()
+                && path.starts_with(&root)
+                && !known_junk(path)
+                && seen.insert(path.to_owned())
+            {
                 candidates.push(path.to_owned());
             }
         }
@@ -108,7 +137,7 @@ impl FilePicker {
         let mut candidates = Vec::new();
         let mut seen = HashSet::new();
         for path in marks {
-            if path.is_file() && seen.insert(path.clone()) {
+            if path.is_file() && !known_junk(path) && seen.insert(path.clone()) {
                 candidates.push(path.clone());
             }
         }
@@ -584,7 +613,10 @@ fn load_preview(
             .saturating_sub(app.viewport_height().saturating_sub(1));
         (app, None, Some(contents))
     } else if ViewKind::of(&path).is_outline() {
-        let raw = fs::read_to_string(&path).map_err(|error| error.to_string())?;
+        let raw = String::from_utf8(
+            crate::input_safety::read_text_bytes(&path).map_err(|error| error.to_string())?,
+        )
+        .map_err(|error| error.to_string())?;
         let contents = OutlineDocument::from_source(ViewKind::of(&path), &raw, &path).into_owned();
         let end = preview_end(&contents);
         let app = App::from_document(&contents.section(0..end), &path, width, height);
@@ -644,18 +676,54 @@ fn preview_end(contents: &str) -> usize {
 }
 
 fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, String> {
-    let output = Command::new("timeout")
+    let mut files = rg_files(root, &[], false)?;
+    let include_file = root.join(".fzfxinclude");
+    if include_file.is_file() {
+        let source = std::fs::read_to_string(&include_file)
+            .map_err(|error| format!("Could not read {}: {error}", include_file.display()))?;
+        let include_paths: Vec<PathBuf> = source
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(PathBuf::from)
+            .filter(|path| root.join(path).exists())
+            .collect();
+        if !include_paths.is_empty() {
+            files.extend(rg_files(root, &include_paths, true)?);
+        }
+    }
+    files.retain(|path| !known_junk(path));
+    files.sort();
+    files.dedup();
+    Ok(files)
+}
+
+fn rg_files(root: &Path, paths: &[PathBuf], no_ignore: bool) -> Result<Vec<PathBuf>, String> {
+    let mut command = Command::new("timeout");
+    command
         .args([
             "--kill-after=1s",
             "10s",
             "rg",
+            "--no-config",
             "--files",
             "--null",
             "--hidden",
-            "-g",
-            "!.git/**",
         ])
-        .current_dir(root)
+        .current_dir(root);
+    if no_ignore {
+        command.args(["--no-ignore", "-L"]);
+    }
+    for directory in JUNK_DIRECTORIES {
+        command.arg("-g").arg(format!("!**/{directory}/**"));
+    }
+    for extension in JUNK_EXTENSIONS {
+        command.arg("-g").arg(format!("!**/*.{extension}"));
+    }
+    if !paths.is_empty() {
+        command.arg("--").args(paths);
+    }
+    let output = command
         .output()
         .map_err(|error| format!("Could not list project files: {error}"))?;
     if output.status.code() == Some(124) {
@@ -664,13 +732,12 @@ fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, Str
     if !output.status.success() && output.status.code() != Some(1) {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }
-    let mut files: Vec<PathBuf> = output
+    let files: Vec<PathBuf> = output
         .stdout
         .split(|byte| *byte == 0)
         .filter(|entry| !entry.is_empty())
         .map(|entry| root.join(String::from_utf8_lossy(entry).as_ref()))
         .collect();
-    files.sort();
     Ok(files)
 }
 
@@ -821,6 +888,90 @@ mod tests {
         let mut rows = Vec::new();
         split_frame_rows(&frame, &mut rows, 12);
         assert!(String::from_utf8_lossy(&rows[1]).contains("\x1b[38;2;"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn project_scan_honors_gitignore_includes_and_generated_cache_exclusions() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-ignore-scan-{unique}"));
+        fs::create_dir_all(root.join(".git")).unwrap();
+        fs::create_dir_all(root.join("__pycache__")).unwrap();
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::create_dir_all(root.join("notes")).unwrap();
+        fs::write(root.join(".gitignore"), "ignored.py\nnotes/\n").unwrap();
+        fs::write(
+            root.join(".fzfxinclude"),
+            "# Include project notes\nnotes\n",
+        )
+        .unwrap();
+        fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
+        fs::write(root.join("notes/plan.org"), "* Plan\n").unwrap();
+        fs::write(root.join("notes/cache.pyc"), b"\0bytecode").unwrap();
+        fs::write(root.join("ignored.py"), "print('ignored')\n").unwrap();
+        fs::write(root.join("cache.pyc"), b"\0bytecode").unwrap();
+        fs::write(root.join("__pycache__/module.pyc"), b"\0bytecode").unwrap();
+        let mut picker = FilePicker::from_directory(&root);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !picker.poll_scan() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("src/main.rs")));
+        assert!(picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("notes/plan.org")));
+        assert!(!picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("ignored.py")));
+        assert!(!picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("cache.pyc")));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn binary_preview_keeps_the_current_view_and_reports_an_error() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-binary-preview-{unique}"));
+        fs::create_dir_all(&root).unwrap();
+        let origin = root.join("origin.org");
+        let binary = root.join("blob.dat");
+        fs::write(&origin, "* Origin\n").unwrap();
+        fs::write(&binary, b"header\n\0\x1b[2Jcorrupt").unwrap();
+        let mut picker = FilePicker::marked_buffers(&origin, &[binary]);
+        let mut app = App::new("* Origin\n", &origin, 80, 24);
+        let mut source_view = None;
+        let mut stage_rx = None;
+        picker
+            .preview(&mut app, &mut source_view, &mut stage_rx, "")
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while picker
+            .poll_preview(&mut app, &mut source_view, &mut stage_rx)
+            .is_none()
+        {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(source_view.is_none());
+        assert_eq!(app.path, origin);
+        assert!(picker
+            .status
+            .as_deref()
+            .is_some_and(|status| status.contains("binary file")));
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -1,7 +1,54 @@
 //! Neutralize terminal controls once at the input boundary. Keep byte offsets
 //! stable so links, outlines, and search locations still refer to source bytes.
 
-use std::borrow::Cow;
+use std::{
+    borrow::Cow,
+    fs::File,
+    io::{self, Read},
+    path::Path,
+};
+
+const TEXT_SAMPLE_BYTES: usize = 8 * 1024;
+
+pub(crate) fn looks_binary(bytes: &[u8]) -> bool {
+    let sample = &bytes[..bytes.len().min(TEXT_SAMPLE_BYTES)];
+    if sample.contains(&0)
+        || std::str::from_utf8(sample)
+            .err()
+            .is_some_and(|error| error.error_len().is_some())
+    {
+        return true;
+    }
+    let controls = sample
+        .iter()
+        .filter(|byte| {
+            (**byte < 0x20 && !matches!(**byte, b'\n' | b'\r' | b'\t')) || **byte == 0x7f
+        })
+        .count();
+    controls >= 4 && controls * 100 >= sample.len()
+}
+
+pub(crate) fn read_text_bytes(path: &Path) -> io::Result<Vec<u8>> {
+    let mut file = File::open(path)?;
+    let mut sample = [0_u8; TEXT_SAMPLE_BYTES];
+    let sampled = file.read(&mut sample)?;
+    if looks_binary(&sample[..sampled]) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{} is a binary file", path.display()),
+        ));
+    }
+    let mut bytes = Vec::with_capacity(sampled);
+    bytes.extend_from_slice(&sample[..sampled]);
+    file.read_to_end(&mut bytes)?;
+    if looks_binary(&bytes) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{} is a binary file", path.display()),
+        ));
+    }
+    Ok(bytes)
+}
 
 fn unsafe_control(bytes: &[u8], index: usize) -> usize {
     let byte = bytes[index];
@@ -69,5 +116,23 @@ mod tests {
             sanitize_text(Cow::Borrowed("plain\ntext")),
             Cow::Borrowed(_)
         ));
+    }
+
+    #[test]
+    fn binary_detection_rejects_bytecode_and_accepts_source() {
+        assert!(looks_binary(b"\xa7\r\r\n\0\0\0\0python bytecode"));
+        assert!(looks_binary(b"\xff\xfeinvalid utf8"));
+        assert!(!looks_binary(b"fn main() { println!(\"hello\"); }\n"));
+        assert!(!looks_binary("α = 1\n".as_bytes()));
+    }
+
+    #[test]
+    fn file_reader_rejects_binary_before_returning_bytes() {
+        let path = std::env::temp_dir().join(format!("ov-binary-input-{}.dat", std::process::id()));
+        std::fs::write(&path, b"source-looking header\n\0binary payload").unwrap();
+        let error = read_text_bytes(&path).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(error.to_string().contains("binary file"));
+        std::fs::remove_file(path).unwrap();
     }
 }
