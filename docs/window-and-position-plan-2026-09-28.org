@@ -395,6 +395,14 @@ owners with one-way messages:
    builds an immutable complete frame. One terminal writer owns the output
    stream and diffs against its last completed image.
 
+Cursor, selection, search pulse, modeline, and echo changes update logical
+state and publish bounded invalidations. The compositor resolves those
+states over retained syntax-colored content in a defined layer order, then
+produces one final cell image. A pulse changes only its target cells' final
+style; it never replaces their underlying text or syntax result. Neither a
+logical layer nor a window renderer emits ANSI or maintains a competing
+terminal diff. The terminal writer sends only the compositor's final diff.
+
 Use bounded, latest-wins channels for resize, hover, scroll preview, and
 frame requests. Never put an unbounded queue, a shared render mutex, a
 blocking receive, or a terminal write on the input or interaction path.
@@ -597,7 +605,7 @@ distributed protocol merely to imitate a multiplexer.
 | Priority | Apply to ov | Evidence gate |
 |----------+-------------+---------------|
 | Now | Wake on input, completed jobs, and real timers; sleep otherwise. Keep the input owner free of render and terminal-drain waits. | Idle CPU near zero; input p99 with a saturated render worker and slow TTY. |
-| Now | Retain complete styled pane surfaces and mark only affected panes/rows dirty. Search pulse, modeline, and echo are separate layers. | No blank/uncolored intermediate frame; bytes and rows emitted per action. |
+| Now | Retain complete styled pane surfaces. Cursor, pulse, modeline, and echo publish logical invalidations; the compositor resolves them into one final cell image and diff. | No blank/uncolored intermediate frame; bytes and rows emitted per action. |
 | Now | Give active pane preparation priority, then compose one complete frame. Bound queues and discard stale generations. | Active-pane p99 under a slow inactive pane and a blocked writer. |
 | Next | Share parsed source and syntax state across panes; keep viewport, zoom, cursor, and search presentation per window. | Memory growth from one to five panes and cold split latency. |
 | Measure first | Optimize text scanning, width lookup, and ANSI emission only where profiles show a cost. | CPU samples plus end-to-end runs over SSH/tmux on phone and desktop sizes. |
