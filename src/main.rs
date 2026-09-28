@@ -963,7 +963,9 @@ fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
             }
             out.push(current);
             current = prefix.clone();
-            current.push_str(&active_style);
+            current.push_str(
+                &active_style.replace("\x1b[1;4;38;2;81;175;239m", "\x1b[4;1;38;2;81;175;239m"),
+            );
         }
         if !current.trim().is_empty() {
             current.push(' ');

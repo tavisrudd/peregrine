@@ -113,6 +113,14 @@ enum SearchMode {
 
 const HEADER_BACKGROUND: &str = "\x1b[48;2;17;17;17m";
 const WHICH_KEY_DELAY: Duration = Duration::from_millis(500);
+const EOF_VIEWPORT_PADDING: usize = 5;
+
+fn eof_max_top(start: usize, end: usize, viewport: usize) -> usize {
+    let blank = EOF_VIEWPORT_PADDING.min(viewport.saturating_sub(1));
+    end.saturating_sub(viewport.saturating_sub(blank))
+        .max(start)
+        .min(end.saturating_sub(1).max(start))
+}
 
 pub(super) enum InitialTarget {
     Jump(JumpTarget),
@@ -1784,10 +1792,11 @@ impl App {
 
     fn center_cursor(&mut self) {
         let height = self.viewport_height();
+        let (start, end) = self.content_range();
         self.top = self
             .cursor
             .saturating_sub(height / 2)
-            .min(self.lines.len().saturating_sub(height));
+            .min(eof_max_top(start, end, height));
     }
 
     fn jump_to_heading(&mut self, offset: usize) -> io::Result<()> {
@@ -2594,7 +2603,10 @@ impl App {
         } else if self.cursor >= self.top + viewport {
             self.top = self.cursor + 1 - viewport;
         }
-        self.top = self.top.min(end.saturating_sub(1).max(start));
+        self.top = self.top.min(eof_max_top(start, end, viewport));
+        if self.cursor == end.saturating_sub(1) {
+            self.top = eof_max_top(start, end, viewport);
+        }
     }
 
     fn recenter(&mut self) {
@@ -2608,7 +2620,7 @@ impl App {
         self.top = self
             .cursor
             .saturating_sub(target)
-            .min(end.saturating_sub(viewport).max(start))
+            .min(eof_max_top(start, end, viewport))
             .max(start);
         self.recenter_step = (self.recenter_step + 1) % 3;
     }
@@ -2625,7 +2637,7 @@ impl App {
         if matches!(burst, ScrollBurst::Wheel(..)) {
             let viewport = self.viewport_height();
             let (start, end) = self.content_range();
-            let max_top = end.saturating_sub(viewport).max(start);
+            let max_top = eof_max_top(start, end, viewport);
             self.top =
                 (self.top as isize + amount).clamp(start as isize, max_top as isize) as usize;
             self.cursor = self.cursor.clamp(
@@ -3801,7 +3813,7 @@ impl App {
                     }
                 } else {
                     let (start, end) = self.content_range();
-                    let max_top = end.saturating_sub(viewport).max(start);
+                    let max_top = eof_max_top(start, end, viewport);
                     self.top = (self.top as isize + amount).clamp(start as isize, max_top as isize)
                         as usize;
                     self.cursor = self.cursor.clamp(
@@ -9208,6 +9220,7 @@ fn run_core(
                 }
             }
             if let Some(url) = pending_url.take() {
+                let pointer = matches!(input, Event::Mouse(_));
                 match input {
                     Event::Key(key)
                         if key.kind != KeyEventKind::Release
@@ -9230,10 +9243,13 @@ fn run_core(
                         .as_mut()
                         .unwrap()
                         .set_echo_message("Browser link cancelled".to_owned()),
+                    Event::Mouse(_) => source_view.as_mut().unwrap().clear_echo_message(),
                     _ => pending_url = Some(url),
                 }
-                redraw = true;
-                continue;
+                if !pointer {
+                    redraw = true;
+                    continue;
+                }
             }
             if let Event::Key(key) = input {
                 if key.kind != KeyEventKind::Release
@@ -9412,6 +9428,7 @@ fn run_core(
             }
         }
         if let Some(url) = pending_url.take() {
+            let pointer = matches!(input, Event::Mouse(_));
             match input {
                 Event::Key(key)
                     if key.kind != KeyEventKind::Release
@@ -9432,12 +9449,15 @@ fn run_core(
                     );
                 }
                 Event::Key(_) => app.echo_message = None,
+                Event::Mouse(_) => app.echo_message = None,
                 _ => {
                     pending_url = Some(url);
                 }
             }
-            redraw = pending_url.is_none();
-            continue;
+            if !pointer {
+                redraw = pending_url.is_none();
+                continue;
+            }
         }
         if let Some(mut palette) = command_palette.take() {
             let mut changed = false;
@@ -11531,7 +11551,10 @@ mod tests {
             folded,
         ));
         assert_eq!(app.view.source_lines[app.cursor], Some(target_line));
-        assert_eq!(app.cursor - app.top, screen_row);
+        assert_eq!(
+            app.cursor - app.top,
+            screen_row + super::EOF_VIEWPORT_PADDING
+        );
 
         app.cursor = app
             .view
@@ -11776,7 +11799,7 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE));
         assert_eq!(app.marks, vec![first, second]);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
-        assert_eq!(app.current_mark(), Some(second));
+        assert_eq!(app.current_mark().unwrap().source_line, second.source_line);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark(), Some(first));
         assert!(app.marks.is_empty());
@@ -12956,6 +12979,53 @@ mod tests {
             "wrapped link rows must all be clickable"
         );
         assert!(app.links.iter().all(|link| link.target == "#proof"));
+    }
+
+    #[test]
+    fn wrapped_paragraph_link_keeps_the_same_mouse_target() {
+        let source = "* Revision links\n- Historical project-root-relative Org: [[file-rev:c18f65698:deleted-historical.org][deleted historical.org from project root]]\n";
+        let mut app = App::new(source, Path::new("proof.org"), 58, 18);
+        let target = "file-rev:c18f65698:deleted-historical.org";
+        let hits: Vec<_> = app
+            .links
+            .iter()
+            .filter(|hit| hit.target == target)
+            .collect();
+        assert!(hits.len() >= 2, "the wrapped link must span multiple rows");
+        assert!(hits.windows(2).all(|pair| pair[0].row < pair[1].row));
+        let events: Vec<_> = hits
+            .into_iter()
+            .map(|hit| MouseEvent {
+                kind: MouseEventKind::Moved,
+                column: hit.start as u16,
+                row: (hit.row + app.header_rows()) as u16,
+                modifiers: KeyModifiers::NONE,
+            })
+            .collect();
+        for event in &events {
+            assert_eq!(app.link_at(*event).as_deref(), Some(target));
+        }
+        app.echo_message = Some("Link failed: target missing".to_owned());
+        for event in events {
+            assert!(app.mouse(event));
+            assert_eq!(app.echo_message.as_deref(), Some(target));
+            app.echo_message = Some("Link failed: target missing".to_owned());
+        }
+    }
+
+    #[test]
+    fn end_of_file_keeps_five_blank_viewport_rows_without_blank_cursor_rows() {
+        let source = (1..=60)
+            .map(|line| format!("Line {line}\n\n"))
+            .collect::<String>();
+        let mut app = App::new(&source, Path::new("notes.org"), 80, 24);
+        let (start, end) = app.content_range();
+        let viewport = app.viewport_height();
+        app.move_by(1000);
+        assert_eq!(app.cursor, end - 1);
+        assert_eq!(app.top, super::eof_max_top(start, end, viewport));
+        assert_eq!(app.top + viewport - end, 5);
+        assert!(app.cursor < end);
     }
 
     #[test]

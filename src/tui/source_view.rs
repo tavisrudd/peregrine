@@ -976,7 +976,7 @@ impl SourceView {
         self.external_picker_rows = rows;
         self.top = self
             .top
-            .min(self.visible.len.saturating_sub(self.viewport()));
+            .min(super::eof_max_top(0, self.visible.len, self.viewport()));
         self.request_visible();
     }
 
@@ -1060,7 +1060,7 @@ impl SourceView {
         self.top = self
             .visible_row()
             .saturating_sub(screen_offset)
-            .min(self.visible.len.saturating_sub(self.viewport()));
+            .min(super::eof_max_top(0, self.visible.len, self.viewport()));
         self.request_visible();
     }
 
@@ -1345,7 +1345,7 @@ impl SourceView {
         self.top = self
             .visible_row()
             .saturating_sub(target)
-            .min(self.visible.len.saturating_sub(rows));
+            .min(super::eof_max_top(0, self.visible.len, rows));
         self.recenter_step = (self.recenter_step + 1) % 3;
         self.request_visible();
     }
@@ -1523,7 +1523,7 @@ impl SourceView {
         self.top = self
             .visible_row()
             .saturating_sub(mark.screen_offset)
-            .min(self.visible.len.saturating_sub(self.viewport()));
+            .min(super::eof_max_top(0, self.visible.len, self.viewport()));
         self.request_visible();
     }
 
@@ -2604,7 +2604,7 @@ impl SourceView {
         self.height = height;
         self.top = self
             .top
-            .min(self.visible.len.saturating_sub(self.viewport()));
+            .min(super::eof_max_top(0, self.visible.len, self.viewport()));
         if self.tree_only {
             self.ensure_tree_visible();
         } else {
@@ -2618,9 +2618,12 @@ impl SourceView {
         self.top = self
             .top
             .saturating_add_signed(delta)
-            .min(self.visible.len.saturating_sub(self.viewport()));
+            .min(super::eof_max_top(0, self.visible.len, self.viewport()));
         let point_row = super::step_point(point_row, delta, 0, self.visible.len);
         self.point = self.visible.line_at(point_row).unwrap_or(1);
+        if point_row == self.visible.len.saturating_sub(1) {
+            self.top = super::eof_max_top(0, self.visible.len, self.viewport());
+        }
         self.request_visible();
     }
 
@@ -2630,7 +2633,7 @@ impl SourceView {
         self.top = self
             .visible_row()
             .saturating_sub(self.viewport() / 2)
-            .min(self.visible.len.saturating_sub(self.viewport()));
+            .min(super::eof_max_top(0, self.visible.len, self.viewport()));
         self.request_visible();
     }
 
