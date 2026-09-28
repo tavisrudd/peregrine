@@ -75,4 +75,6 @@ On wide terminals, show the tree in a left window and the contents view in a
 right window. Moving the tree selection should move the contents view to the
 corresponding node in parallel. Keep the layout adaptive when the terminal
 becomes narrow or is resized. Use this as the first practical test of the
-multi-window model and its per-window viewport and focus rules.
+multi-window model and its per-window viewport and focus rules. On narrower
+terminals with enough vertical room, stack the contents window below the tree
+instead of hiding it. Fall back to one window when neither split is usable.
