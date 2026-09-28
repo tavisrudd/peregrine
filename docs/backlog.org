@@ -57,3 +57,12 @@ In source modes, show the current symbol's outline parents in the header even
 when their declarations are visible in the viewport. Source structure is less
 apparent than Org and Markdown heading structure; keep their current rule of
 hiding breadcrumbs when the parents are already visible.
+
+* TODO Color source tree nodes by language syntax
+:PROPERTIES:
+:ID:       org:33ddf3a9-67ab-453d-91a6-a990cd3c1859
+:END:
+Give source outline nodes language-appropriate syntax faces, as Org tree nodes
+already have. Start with Rust: distinguish declarations such as =enum=,
+=struct=, =impl=, =const=, and =fn= from their symbol names. Preserve the
+selected-row face and search-match overlays so they remain readable.
