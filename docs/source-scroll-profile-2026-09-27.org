@@ -89,3 +89,14 @@ unlike the in-memory scroll harness; they still do not include tmux or SSH.
 Potential follow-ups are to coalesce queued scroll input to the latest
 viewport and to use a terminal body scroll region to paint only newly exposed
 rows, with a full-row fallback for wraps and overlays.
+
+The first follow-up now batches up to 256 queued, identical-direction arrow,
+page, or wheel events in the ordinary document pane. It applies their combined
+movement once, so source syntax prefetch and viewport updates are not requested
+for every intermediate position. A different input event ends the batch and
+is processed next in its original order. Search and picker panes retain their
+per-event selection behavior. A 40×20 tmux smoke test sent ten PageDown
+events together into the Rust fixture and reached line 171; a unit test checks
+that batched and sequential Org movement end at the same cursor and viewport
+for each of the three input kinds in both directions. Terminal body scrolling
+remains an experiment, not an implemented change.

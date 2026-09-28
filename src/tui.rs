@@ -2502,6 +2502,24 @@ impl App {
         self.ensure_visible();
     }
 
+    fn apply_scroll_burst(&mut self, burst: ScrollBurst, count: usize) {
+        if matches!(burst, ScrollBurst::Wheel(..)) {
+            self.echo_message = None;
+            self.recenter_step = 0;
+            let viewport = self.viewport_height();
+            let (start, end) = self.content_range();
+            let max_top = end.saturating_sub(viewport).max(start);
+            self.top = (self.top as isize + burst.amount(count, viewport))
+                .clamp(start as isize, max_top as isize) as usize;
+            self.cursor = self.cursor.clamp(
+                self.top,
+                (self.top + viewport - 1).min(end.saturating_sub(1)),
+            );
+        } else {
+            self.move_by(burst.amount(count, self.viewport_height()));
+        }
+    }
+
     fn heading_at_cursor(&self) -> Option<&HeadingRow> {
         self.view.headings.get(
             self.view
@@ -5678,6 +5696,55 @@ fn frame_wait(deadline: Option<Instant>, now: Instant) -> Duration {
     deadline.map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ScrollBurst {
+    Line(isize),
+    Page(isize),
+    Wheel(isize, u16),
+}
+
+impl ScrollBurst {
+    fn from_event(event: &Event) -> Option<Self> {
+        match event {
+            Event::Key(key) if key.kind != KeyEventKind::Release && key.modifiers.is_empty() => {
+                match key.code {
+                    KeyCode::Up => Some(Self::Line(-1)),
+                    KeyCode::Down => Some(Self::Line(1)),
+                    KeyCode::PageUp => Some(Self::Page(-1)),
+                    KeyCode::PageDown => Some(Self::Page(1)),
+                    _ => None,
+                }
+            }
+            Event::Mouse(mouse) if mouse.modifiers.is_empty() => {
+                wheel_direction(mouse.kind).map(|direction| Self::Wheel(direction, mouse.row))
+            }
+            _ => None,
+        }
+    }
+
+    fn amount(self, count: usize, page: usize) -> isize {
+        let (direction, step) = match self {
+            Self::Line(direction) => (direction, 1),
+            Self::Page(direction) => (direction, page),
+            Self::Wheel(direction, _) => (direction, 3),
+        };
+        direction * step as isize * count as isize
+    }
+}
+
+fn collect_scroll_burst(first: ScrollBurst, deferred: &mut Option<Event>) -> io::Result<usize> {
+    let mut count = 1;
+    while count < 256 && deferred.is_none() && event::poll(Duration::ZERO)? {
+        let next = event::read()?;
+        if ScrollBurst::from_event(&next) == Some(first) {
+            count += 1;
+        } else {
+            *deferred = Some(next);
+        }
+    }
+    Ok(count)
+}
+
 fn cancels_pending_open(input: &Event) -> bool {
     matches!(input, Event::Key(key) if key.code == KeyCode::Esc
         || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g'))
@@ -7428,6 +7495,49 @@ fn run_core(
                 }
             }
         }
+        if file_picker.is_none()
+            && mark_picker.is_none()
+            && command_palette.is_none()
+            && xref_picker.is_none()
+            && deferred_event.is_none()
+        {
+            if let Some(burst) = ScrollBurst::from_event(&input) {
+                let body = source_view.as_ref().map_or_else(
+                    || {
+                        !app.help
+                            && !app.tree_only
+                            && app.search.is_none()
+                            && app.tree_search.is_none()
+                            && app.viewport_preview.is_none()
+                            && (app.header_rows()..app.header_rows() + app.viewport_height())
+                                .contains(&match burst {
+                                    ScrollBurst::Wheel(_, row) => row as usize,
+                                    _ => app.header_rows(),
+                                })
+                    },
+                    |view| {
+                        let (_, _, body_start, viewport) = view.panel_geometry();
+                        view.input_mode().is_none()
+                            && (body_start..body_start + viewport).contains(&match burst {
+                                ScrollBurst::Wheel(_, row) => row as usize,
+                                _ => body_start,
+                            })
+                    },
+                );
+                if body {
+                    let count = collect_scroll_burst(burst, &mut deferred_event)?;
+                    if count > 1 {
+                        if let Some(view) = &mut source_view {
+                            view.apply_scroll_burst(burst, count);
+                        } else {
+                            app.apply_scroll_burst(burst, count);
+                        }
+                        redraw = true;
+                        continue;
+                    }
+                }
+            }
+        }
         if let Some(mut picker) = xref_picker.take() {
             if let Event::Resize(width, height) = &input {
                 app.width = *width as usize;
@@ -8899,7 +9009,7 @@ mod tests {
         frame_wait, highlight_matches, initial_search_selection, line_search_result_rows,
         match_ranges, paint_hl_line, parse_jump, print_tree, print_zoomed_contents,
         split_frame_rows, stage_ends, strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget,
-        ScreenPresenter, SearchMode, ViewKind,
+        ScreenPresenter, ScrollBurst, SearchMode, ViewKind,
     };
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -8928,6 +9038,51 @@ mod tests {
             frame_wait(Some(now + frame_interval(40)), now + Duration::from_secs(1)),
             Duration::ZERO
         );
+    }
+
+    #[test]
+    fn same_direction_scroll_burst_matches_sequential_document_movement() {
+        let source = (0..120)
+            .map(|index| format!("* Heading {index}\nBody {index}\n"))
+            .collect::<String>();
+        for burst in [
+            ScrollBurst::Line(1),
+            ScrollBurst::Page(1),
+            ScrollBurst::Wheel(1, 2),
+            ScrollBurst::Line(-1),
+            ScrollBurst::Page(-1),
+            ScrollBurst::Wheel(-1, 2),
+        ] {
+            let mut sequential = App::new(&source, Path::new("x.org"), 40, 20);
+            let mut combined = App::new(&source, Path::new("x.org"), 40, 20);
+            sequential.move_by(80);
+            combined.move_by(80);
+            for _ in 0..8 {
+                match burst {
+                    ScrollBurst::Line(direction) => sequential.move_by(direction),
+                    ScrollBurst::Page(direction) => {
+                        sequential.move_by(direction * sequential.viewport_height() as isize)
+                    }
+                    ScrollBurst::Wheel(direction, _) => {
+                        sequential.mouse(MouseEvent {
+                            kind: if direction > 0 {
+                                MouseEventKind::ScrollDown
+                            } else {
+                                MouseEventKind::ScrollUp
+                            },
+                            column: 0,
+                            row: 2,
+                            modifiers: KeyModifiers::NONE,
+                        });
+                    }
+                }
+            }
+            combined.apply_scroll_burst(burst, 8);
+            assert_eq!(
+                (combined.cursor, combined.top),
+                (sequential.cursor, sequential.top)
+            );
+        }
     }
 
     struct ModelineFixture<'a> {
