@@ -1,9 +1,7 @@
 //! Width-aware presentation of already fetched file facts. No filesystem or subprocess work.
 
 use super::{model::GitEntry, FileInfo};
-use crate::tui::{
-    clip_ansi, frame_move, paint_background_line, visible_width, MODELINE_BACKGROUND,
-};
+use crate::tui::{clip_ansi, faces, frame_move, paint_background_line, visible_width};
 use crossterm::{cursor::MoveTo, queue, style::Print};
 use std::io::{self, Write};
 use unicode_width::UnicodeWidthChar;
@@ -115,7 +113,7 @@ impl InfoSkin {
 
     fn modeline_bg(self) -> &'static str {
         match self {
-            Self::Neutral => MODELINE_BACKGROUND,
+            Self::Neutral => faces::MODELINE_BAR.ansi,
             Self::Warm => "\x1b[48;2;37;31;29m",
         }
     }

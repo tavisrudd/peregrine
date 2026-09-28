@@ -132,9 +132,66 @@ struct HeadingRow {
 struct RenderOutput {
     text: String,
     headings: Vec<HeadingRow>,
+    source_first_lines: Vec<Option<usize>>,
     source_lines: Vec<Option<usize>>,
     code_blocks: Vec<CodeBlockSpan>,
 }
+
+impl RenderOutput {
+    fn row_contains_line(&self, row: usize, line: usize) -> bool {
+        self.source_first_lines
+            .get(row)
+            .copied()
+            .flatten()
+            .zip(self.source_lines.get(row).copied().flatten())
+            .is_some_and(|(first, last)| first <= line && line <= last)
+    }
+
+    fn row_for_line(&self, line: usize) -> Option<usize> {
+        (0..self.source_lines.len()).find(|row| self.row_contains_line(*row, line))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ParagraphLayout {
+    fill_column: usize,
+    markdown: bool,
+}
+
+impl ParagraphLayout {
+    fn for_path(path: &Path) -> Self {
+        let columns = FILL_COLUMNS.get().copied().unwrap_or_default();
+        let kind = ViewKind::of(path);
+        Self {
+            fill_column: match kind {
+                ViewKind::Markdown => columns.markdown,
+                _ => columns.org,
+            },
+            markdown: kind == ViewKind::Markdown,
+        }
+    }
+
+    fn width(self, available: usize) -> usize {
+        self.fill_column.min(available)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct FillColumns {
+    org: usize,
+    markdown: usize,
+}
+
+impl Default for FillColumns {
+    fn default() -> Self {
+        Self {
+            org: 80,
+            markdown: 80,
+        }
+    }
+}
+
+static FILL_COLUMNS: OnceLock<FillColumns> = OnceLock::new();
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -538,6 +595,25 @@ fn prettify_list_bullet(line: String, color: bool) -> String {
     format!("{}{} {}", " ".repeat(indent), bullet, rest)
 }
 
+fn looks_like_numbered_list(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
+    digits > 0
+        && matches!(
+            trimmed.as_bytes().get(digits..digits + 2),
+            Some(b". " | b") ")
+        )
+}
+
+fn explicit_paragraph_break(line: &str, markdown: bool) -> usize {
+    if markdown {
+        let backslashes = line.bytes().rev().take_while(|byte| *byte == b'\\').count();
+        usize::from(backslashes % 2 == 1)
+    } else {
+        usize::from(line.ends_with("\\\\")) * 2
+    }
+}
+
 const DRAWER_COLOR: &str = "\x1b[38;2;98;104;110m";
 const PROPERTY_KEY_COLOR: &str = "\x1b[38;2;85;85;85m";
 const PROPERTY_VALUE_COLOR: &str = "\x1b[38;2;126;126;135m";
@@ -667,23 +743,47 @@ fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
     let prefix = " ".repeat((indent + hanging).min(width / 3));
     let mut out = Vec::new();
     let mut current = " ".repeat(indent);
+    let mut active_style = String::new();
     for word in line.split_whitespace() {
         let separator = usize::from(!current.trim().is_empty());
         if visible_width(&current) + visible_width(word) + separator > width
             && !current.trim().is_empty()
         {
+            if !active_style.is_empty() {
+                current.push_str("\x1b[0m");
+            }
             out.push(current);
             current = prefix.clone();
+            current.push_str(&active_style);
         }
         if !current.trim().is_empty() {
             current.push(' ');
         }
         current.push_str(word);
+        update_active_sgr(&mut active_style, word);
     }
     if !current.trim().is_empty() {
+        if !active_style.is_empty() {
+            current.push_str("\x1b[0m");
+        }
         out.push(current);
     }
     out
+}
+
+fn update_active_sgr(active: &mut String, text: &str) {
+    let mut rest = text;
+    while let Some(start) = rest.find("\x1b[") {
+        let sequence = &rest[start..];
+        let Some(end) = sequence.find('m') else { break };
+        let code = &sequence[..=end];
+        if code == "\x1b[0m" || code == "\x1b[m" {
+            active.clear();
+        } else {
+            active.push_str(code);
+        }
+        rest = &sequence[end + 1..];
+    }
 }
 
 fn visible_width(text: &str) -> usize {
@@ -730,13 +830,51 @@ fn push_formatted(
     count
 }
 
-fn flush_paragraph(out: &mut String, paragraph: &mut String, width: usize) -> usize {
-    if !paragraph.is_empty() {
-        let count = push_formatted(out, paragraph, width, false, false, "");
-        paragraph.clear();
-        return count;
+#[derive(Default)]
+struct Paragraph {
+    text: String,
+    word_sources: Vec<usize>,
+}
+
+impl Paragraph {
+    fn append(&mut self, text: &str, source_line: usize, indent: usize) {
+        if self.text.is_empty() {
+            self.text.push_str(&" ".repeat(indent));
+        } else {
+            self.text.push(' ');
+        }
+        self.text.push_str(text.trim());
+        self.word_sources.extend(std::iter::repeat_n(
+            source_line,
+            text.split_whitespace().count(),
+        ));
     }
-    0
+
+    fn flush(
+        &mut self,
+        out: &mut String,
+        source_first_lines: &mut Vec<Option<usize>>,
+        source_lines: &mut Vec<Option<usize>>,
+        width: usize,
+    ) -> usize {
+        if self.text.is_empty() {
+            return 0;
+        }
+        let mut word_index = 0;
+        let mut count = 0;
+        for line in wrap_line(&self.text, width, false) {
+            let first_word = word_index;
+            word_index += line.split_whitespace().count();
+            source_first_lines.push(self.word_sources.get(first_word).copied());
+            source_lines.push(self.word_sources.get(word_index.saturating_sub(1)).copied());
+            out.push_str(&line);
+            out.push('\n');
+            count += 1;
+        }
+        self.text.clear();
+        self.word_sources.clear();
+        count
+    }
 }
 
 const FRAME_COLOR: &str = "\x1b[38;2;98;104;110m";
@@ -1357,18 +1495,30 @@ fn render_view(
     width: usize,
     color: bool,
     folded: &HashSet<usize>,
-    preserve_source_lines: bool,
     show_drawers: bool,
 ) -> RenderOutput {
-    render_view_with_source_highlighting(
+    render_view_with_layout(
         source,
         width,
         color,
         folded,
-        preserve_source_lines,
         show_drawers,
-        true,
+        ParagraphLayout {
+            fill_column: 80,
+            markdown: false,
+        },
     )
+}
+
+fn render_view_with_layout(
+    source: &str,
+    width: usize,
+    color: bool,
+    folded: &HashSet<usize>,
+    show_drawers: bool,
+    layout: ParagraphLayout,
+) -> RenderOutput {
+    render_view_with_source_highlighting(source, width, color, folded, show_drawers, true, layout)
 }
 
 fn render_view_with_source_highlighting(
@@ -1376,15 +1526,16 @@ fn render_view_with_source_highlighting(
     width: usize,
     color: bool,
     folded: &HashSet<usize>,
-    preserve_source_lines: bool,
     show_drawers: bool,
     highlight_source_blocks: bool,
+    layout: ParagraphLayout,
 ) -> RenderOutput {
     let (excluded, headings, inline, drawers, latex_environments) =
         visible_source(source, folded, show_drawers);
     let table_widths = table_layouts(source, &excluded, &inline, &headings, width);
     let mut out = String::new();
     let mut rendered_headings = Vec::new();
+    let mut source_first_lines = Vec::new();
     let mut source_lines = Vec::new();
     let mut code_blocks: Vec<CodeBlockSpan> = Vec::new();
     let mut active_code_span: Option<usize> = None;
@@ -1400,8 +1551,8 @@ fn render_view_with_source_highlighting(
     let mut table_group_cursor = 0;
     let mut heading_cursor = 0;
     let mut code: Option<CodeBlock> = None;
-    let mut paragraph = String::new();
-    let mut paragraph_start = None;
+    let mut paragraph = Paragraph::default();
+    let fill_width = layout.width(width);
     let mut current_level = 0;
     for (source_index, raw) in source.split_inclusive('\n').enumerate() {
         let source_line = source_index + 1;
@@ -1410,8 +1561,12 @@ fn render_view_with_source_highlighting(
         let hidden = excluded_overlaps(&excluded, &mut excluded_cursor, offset, line_end);
         if hidden {
             in_table = false;
-            let count = flush_paragraph(&mut out, &mut paragraph, width);
-            source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
+            let count = paragraph.flush(
+                &mut out,
+                &mut source_first_lines,
+                &mut source_lines,
+                fill_width,
+            );
             row += count;
             offset = line_end;
             continue;
@@ -1424,11 +1579,16 @@ fn render_view_with_source_highlighting(
             if table_row_cursor == group.end_row {
                 table_group_cursor += 1;
             }
-            let count = flush_paragraph(&mut out, &mut paragraph, width);
-            source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
+            let count = paragraph.flush(
+                &mut out,
+                &mut source_first_lines,
+                &mut source_lines,
+                fill_width,
+            );
             row += count;
             if !in_table && last_visible_was_table && !out.ends_with("\n\n") {
                 out.push('\n');
+                source_first_lines.push(None);
                 source_lines.push(None);
                 row += 1;
             }
@@ -1450,6 +1610,7 @@ fn render_view_with_source_highlighting(
                 }
                 out.push_str(&visual);
                 out.push('\n');
+                source_first_lines.push(Some(source_line));
                 source_lines.push(Some(source_line));
                 row += 1;
             }
@@ -1460,8 +1621,12 @@ fn render_view_with_source_highlighting(
         let trimmed = line.trim_start();
         if starts_ascii_ci(trimmed, "#+begin_") || code.is_some() {
             last_visible_was_table = false;
-            let count = flush_paragraph(&mut out, &mut paragraph, width);
-            source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
+            let count = paragraph.flush(
+                &mut out,
+                &mut source_first_lines,
+                &mut source_lines,
+                fill_width,
+            );
             row += count;
             blank_count = 0;
             let indent = " ".repeat(current_level + 1);
@@ -1511,6 +1676,7 @@ fn render_view_with_source_highlighting(
                 out.push_str(&indent);
                 out.push_str(&visual);
                 out.push('\n');
+                source_first_lines.push(Some(source_line));
                 source_lines.push(Some(source_line));
                 row += 1;
             }
@@ -1559,6 +1725,7 @@ fn render_view_with_source_highlighting(
         let in_latex = latex_environments
             .get(latex_cursor)
             .is_some_and(|range| range.0 <= offset && offset < range.1);
+        let break_marker = explicit_paragraph_break(line, layout.markdown);
         let (text, preserve) = if let Some(heading) = heading {
             let level = heading.level;
             let title = headings.title(heading);
@@ -1626,11 +1793,19 @@ fn render_view_with_source_highlighting(
         } else if starts_ascii_ci(trimmed, "#+results:") {
             (line.to_owned(), false)
         } else if line.starts_with("#+") {
+            let count = paragraph.flush(
+                &mut out,
+                &mut source_first_lines,
+                &mut source_lines,
+                fill_width,
+            );
+            row += count;
             offset = line_end;
             continue;
         } else {
+            let body_line = &line[..line.len() - break_marker];
             (
-                prettify_list_bullet(inline_text(line, offset, &inline, color), color),
+                prettify_list_bullet(inline_text(body_line, offset, &inline, color), color),
                 false,
             )
         };
@@ -1642,37 +1817,52 @@ fn render_view_with_source_highlighting(
             style = "\x1b[38;2;255;211;155m";
         }
         if text.trim().is_empty() {
-            let count = flush_paragraph(&mut out, &mut paragraph, width);
-            source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
+            let count = paragraph.flush(
+                &mut out,
+                &mut source_first_lines,
+                &mut source_lines,
+                fill_width,
+            );
             row += count;
             blank_count += 1;
             if blank_count <= 1 && !out.is_empty() {
                 out.push('\n');
+                source_first_lines.push(Some(source_line));
                 source_lines.push(Some(source_line));
                 row += 1;
             }
         } else {
             last_visible_was_table = false;
             blank_count = 0;
-            let normal_paragraph = !preserve_source_lines
-                && style.is_empty()
+            let normal_paragraph = style.is_empty()
                 && !preserve
+                && drawer.is_none()
                 && !text.starts_with(' ')
                 && !text.starts_with("– ")
                 && !text.starts_with("➤ ")
                 && !text.starts_with("• ")
-                && !text.starts_with('|');
+                && !text.starts_with('|')
+                && !text.starts_with('>')
+                && !text.starts_with("---")
+                && !looks_like_numbered_list(line);
             if normal_paragraph {
-                if paragraph.is_empty() {
-                    paragraph_start = Some(source_line);
-                    paragraph.push_str(&" ".repeat(current_level + 1));
-                } else {
-                    paragraph.push(' ');
+                paragraph.append(&text, source_line, current_level + 1);
+                if break_marker > 0 || layout.markdown && line.ends_with("  ") {
+                    let count = paragraph.flush(
+                        &mut out,
+                        &mut source_first_lines,
+                        &mut source_lines,
+                        fill_width,
+                    );
+                    row += count;
                 }
-                paragraph.push_str(text.trim());
             } else {
-                let count = flush_paragraph(&mut out, &mut paragraph, width);
-                source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
+                let count = paragraph.flush(
+                    &mut out,
+                    &mut source_first_lines,
+                    &mut source_lines,
+                    fill_width,
+                );
                 row += count;
                 if let Some(heading) = heading {
                     rendered_headings.push(HeadingRow {
@@ -1687,32 +1877,45 @@ fn render_view_with_source_highlighting(
                 } else {
                     " ".repeat(current_level + 1) + &text
                 };
-                let count = push_formatted(&mut out, &indented, width, preserve, color, style);
+                let line_width = if is_heading || drawer.is_some() || in_latex {
+                    width
+                } else {
+                    fill_width
+                };
+                let count = push_formatted(&mut out, &indented, line_width, preserve, color, style);
+                source_first_lines.extend(std::iter::repeat_n(Some(source_line), count));
                 source_lines.extend(std::iter::repeat_n(Some(source_line), count));
                 row += count;
             }
         }
         offset = line_end;
     }
-    let count = flush_paragraph(&mut out, &mut paragraph, width);
-    source_lines.extend(std::iter::repeat_n(paragraph_start.take(), count));
+    paragraph.flush(
+        &mut out,
+        &mut source_first_lines,
+        &mut source_lines,
+        fill_width,
+    );
     if let Some(index) = active_code_span {
         code_blocks[index].end_row = row;
         code_blocks[index].end_byte = source.len();
     }
     let text = out.trim_end_matches('\n').to_owned() + "\n";
+    source_first_lines.resize(text.lines().count(), None);
+    source_first_lines.truncate(text.lines().count());
     source_lines.resize(text.lines().count(), None);
     source_lines.truncate(text.lines().count());
     RenderOutput {
         text,
         headings: rendered_headings,
+        source_first_lines,
         source_lines,
         code_blocks,
     }
 }
 
 fn render(source: &str, width: usize, color: bool) -> String {
-    render_view(source, width, color, &HashSet::new(), false, false).text
+    render_view(source, width, color, &HashSet::new(), false).text
 }
 
 fn document_title(source: &str) -> Option<String> {
@@ -1771,17 +1974,23 @@ fn display_home_path(path: &Path) -> String {
 fn render_document(source: &str, path: &Path, width: usize, color: bool) -> String {
     let title = document_title(source);
     let filename = display_path(path);
+    let body = render_view_with_layout(
+        source,
+        width,
+        color,
+        &HashSet::new(),
+        false,
+        ParagraphLayout::for_path(path),
+    )
+    .text;
     match (color, title) {
         (true, Some(title)) => format!(
             "\x1b[1;38;2;197;123;219m{title}\x1b[0m\n\x1b[2m{filename}\x1b[0m\n\n{}",
-            render(source, width, true)
+            body
         ),
-        (false, Some(title)) => format!("{title}\n{filename}\n\n{}", render(source, width, false)),
-        (true, None) => format!(
-            "\x1b[2m{filename}\x1b[0m\n\n{}",
-            render(source, width, true)
-        ),
-        (false, None) => format!("{filename}\n\n{}", render(source, width, false)),
+        (false, Some(title)) => format!("{title}\n{filename}\n\n{body}"),
+        (true, None) => format!("\x1b[2m{filename}\x1b[0m\n\n{}", body),
+        (false, None) => format!("{filename}\n\n{body}"),
     }
 }
 
@@ -1828,9 +2037,25 @@ struct Cli {
     /// Static preview width in terminal columns
     #[arg(long, value_name = "COLUMNS")]
     width: Option<usize>,
+    /// Preferred paragraph width for Org and Markdown (capped at the viewport)
+    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column)]
+    fill_column: Option<usize>,
+    /// Org paragraph width, overriding --fill-column
+    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column)]
+    org_fill_column: Option<usize>,
+    /// Markdown paragraph width, overriding --fill-column
+    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column)]
+    markdown_fill_column: Option<usize>,
     /// Time N plain renders (default: 1000)
     #[arg(long, value_name = "N", num_args = 0..=1, default_missing_value = "1000", conflicts_with = "tui")]
     bench: Option<usize>,
+}
+
+fn parse_fill_column(value: &str) -> Result<usize, String> {
+    let column = value.parse::<usize>().map_err(|error| error.to_string())?;
+    (column >= 20)
+        .then_some(column)
+        .ok_or_else(|| "fill column must be at least 20".to_owned())
 }
 
 fn resolve_input_path(path: &Path, target: Option<&tui::InitialTarget>) -> io::Result<PathBuf> {
@@ -1900,6 +2125,11 @@ fn main() {
     install_worker_panic_hook();
     let program = env::args().next().unwrap_or_default();
     let args = Cli::parse();
+    let default_fill = args.fill_column.unwrap_or(80);
+    let _ = FILL_COLUMNS.set(FillColumns {
+        org: args.org_fill_column.unwrap_or(default_fill),
+        markdown: args.markdown_fill_column.unwrap_or(default_fill),
+    });
     let Some(input_file) = args.file.as_ref() else {
         if args.print
             || args.plain
@@ -2102,9 +2332,9 @@ fn main() {
 mod tests {
     use super::{
         display_home_path, display_path, is_view_alias, render, render_document, render_view,
-        resolve_input_path,
+        render_view_with_layout, resolve_input_path,
         tui::{InitialTarget, JumpTarget},
-        visible_width, Cli, ViewKind,
+        visible_width, Cli, ParagraphLayout, ViewKind,
     };
     use clap::Parser;
     use std::collections::HashSet;
@@ -2173,6 +2403,20 @@ mod tests {
         );
         assert!(Cli::try_parse_from(["ov", "example.org", "--zoom"]).is_err());
         assert!(Cli::try_parse_from(["ov", "example.org", "--tree", "--tui"]).is_err());
+        let fill = Cli::try_parse_from([
+            "ov",
+            "example.md",
+            "--fill-column",
+            "90",
+            "--markdown-fill-column",
+            "72",
+        ])
+        .unwrap();
+        assert_eq!(
+            (fill.fill_column, fill.markdown_fill_column),
+            (Some(90), Some(72))
+        );
+        assert!(Cli::try_parse_from(["ov", "example.org", "--org-fill-column", "19"]).is_err());
     }
 
     #[test]
@@ -2225,7 +2469,7 @@ mod tests {
     #[test]
     fn comment_heading_and_lines_use_muted_org_color() {
         let source = "* COMMENT buffer local variables\n# Local Variables:\n# org-babel-python-command: python3\n# End:\n";
-        let preview = render_view(source, 80, true, &HashSet::new(), false, true).text;
+        let preview = render_view(source, 80, true, &HashSet::new(), true).text;
         assert!(preview.contains("\x1b[38;2;96;101;111mCOMMENT"));
         assert!(preview.contains("\x1b[38;2;96;101;111m  # Local Variables:"));
         assert!(preview.contains("\x1b[38;2;96;101;111m  # End:"));
@@ -2239,7 +2483,7 @@ mod tests {
         assert!(!hidden.contains("private note"));
         assert!(!hidden.contains("Also secret"));
         assert!(hidden.contains("Visible"));
-        let shown = render_view(source, 80, false, &HashSet::new(), false, true).text;
+        let shown = render_view(source, 80, false, &HashSet::new(), true).text;
         assert!(shown.contains("COMMENT private note"));
         assert!(shown.contains("Also secret"));
     }
@@ -2344,7 +2588,7 @@ mod tests {
     fn folding_hides_only_the_selected_outline_subtree() {
         let source = "* First\nFirst body.\n** Child\nChild body.\n* Second\nSecond body.\n";
         let folded = HashSet::from([0]);
-        let view = render_view(source, 76, false, &folded, false, false);
+        let view = render_view(source, 76, false, &folded, false);
         assert!(view.text.contains("◉ First ⤷"));
         assert!(!view.text.contains("First body."));
         assert!(!view.text.contains("Child body."));
@@ -2357,7 +2601,7 @@ mod tests {
     #[test]
     fn interactive_rows_keep_source_lines_through_wrapping_and_hidden_metadata() {
         let source = "* Parent\n#+title: hidden\nA long line with enough words to wrap across several display rows.\n** Child\nBody.\n\n";
-        let view = render_view(source, 24, false, &HashSet::new(), true, false);
+        let view = render_view(source, 24, false, &HashSet::new(), false);
         let rows: Vec<_> = view.text.lines().collect();
         assert_eq!(view.source_lines.len(), rows.len());
         let child = view
@@ -2376,9 +2620,65 @@ mod tests {
     }
 
     #[test]
+    fn org_paragraphs_reflow_independently_of_source_line_breaks() {
+        let broken = "* Note\nA paragraph starts\nwith these words and continues across a source line boundary before it ends.\n";
+        let joined = "* Note\nA paragraph starts with these words and continues across a source line boundary before it ends.\n";
+        let layout = ParagraphLayout {
+            fill_column: 42,
+            markdown: false,
+        };
+        let render =
+            |source| render_view_with_layout(source, 120, false, &HashSet::new(), false, layout);
+        let broken = render(broken);
+        let joined = render(joined);
+        assert_eq!(broken.text, joined.text);
+        assert_eq!(broken.row_for_line(2), broken.row_for_line(3));
+        assert!(broken.row_for_line(3).is_some());
+        assert!(broken
+            .text
+            .lines()
+            .skip(1)
+            .all(|line| super::visible_width(line) <= 42));
+    }
+
+    #[test]
+    fn markdown_soft_breaks_reflow_but_hard_breaks_remain() {
+        use crate::document::{OutlineDocument, ViewKind};
+        let layout = ParagraphLayout {
+            fill_column: 36,
+            markdown: true,
+        };
+        let soft_source = OutlineDocument::from_source(
+            ViewKind::Markdown,
+            "# Note\nFirst line with words\ncontinued on the next line.\n",
+            Path::new("note.md"),
+        );
+        let soft =
+            render_view_with_layout(&soft_source, 100, false, &HashSet::new(), false, layout);
+        assert!(soft.text.contains("First line with words continued"));
+        let hard_source = OutlineDocument::from_source(
+            ViewKind::Markdown,
+            "# Note\nFirst line with words  \ncontinued on the next line.\n",
+            Path::new("note.md"),
+        );
+        let hard =
+            render_view_with_layout(&hard_source, 100, false, &HashSet::new(), false, layout);
+        assert!(hard.text.contains("First line with words\n"));
+        assert!(hard.text.contains("continued on the next line."));
+    }
+
+    #[test]
+    fn reflow_carries_inline_face_across_rows() {
+        let rows = super::wrap_line("\x1b[31mone two three four\x1b[0m", 9, false);
+        assert!(rows.len() > 1);
+        assert!(rows[0].ends_with("\x1b[0m"));
+        assert!(rows[1].starts_with("\x1b[31m"));
+    }
+
+    #[test]
     fn babel_blocks_have_a_frame_highlighting_and_correct_source_rows() {
         let source = "* Example\n#+begin_src sh\necho 'hello' && true\n#+end_src\n";
-        let view = render_view(source, 40, true, &HashSet::new(), true, false);
+        let view = render_view(source, 40, true, &HashSet::new(), false);
         assert!(view.text.contains("╭─ sh "));
         assert!(view.text.contains("╰────"));
         assert!(view.text.contains("echo"));
@@ -2391,7 +2691,7 @@ mod tests {
     fn source_blocks_use_the_available_width_and_mark_actual_wraps() {
         let long = "abcdefghijklmnopqrstuvwxyz".repeat(4);
         let source = format!("* Example\n#+begin_src sh\necho {long}\n#+end_src\n");
-        let wide = render_view(&source, 160, false, &HashSet::new(), true, false);
+        let wide = render_view(&source, 160, false, &HashSet::new(), false);
         assert_eq!(
             wide.source_lines
                 .iter()
@@ -2402,7 +2702,7 @@ mod tests {
         assert!(!wide.text.contains('↳'));
         assert!(wide.text.lines().all(|line| visible_width(line) <= 160));
 
-        let narrow = render_view(&source, 50, false, &HashSet::new(), true, false);
+        let narrow = render_view(&source, 50, false, &HashSet::new(), false);
         assert!(
             narrow
                 .source_lines
@@ -2418,7 +2718,7 @@ mod tests {
     #[test]
     fn results_other_blocks_and_timestamps_keep_org_faces_and_source_rows() {
         let source = "* Example\n<2026-09-25 Fri> [2026-09-25 Fri]\n#+RESULTS:\n: value\n#+begin_example\n| literal | table |\n#+end_example\n#+begin_quote\nquoted text\n#+end_quote\n#+begin_export html\n<b>html</b>\n#+end_export\n";
-        let view = render_view(source, 80, true, &HashSet::new(), true, false);
+        let view = render_view(source, 80, true, &HashSet::new(), false);
         assert!(view.text.contains("\x1b[38;2;30;144;255m<2026-09-25 Fri>"));
         assert!(view.text.contains("\x1b[38;2;30;144;255m[2026-09-25 Fri]"));
         assert!(view.text.contains("\x1b[38;2;126;126;135m  #+RESULTS:"));
@@ -2435,7 +2735,7 @@ mod tests {
     #[test]
     fn latex_fragments_and_environments_keep_source_positions() {
         let source = "* Math\nInline $x^2+y^2=z^2$ and \\(a+b\\).\n\\begin{align}\na &= b + c \\\\\n\\end{align}\n";
-        let view = render_view(source, 80, true, &HashSet::new(), true, false);
+        let view = render_view(source, 80, true, &HashSet::new(), false);
         assert!(view.text.contains("\x1b[38;2;188;143;203mx²+y²=z²"));
         assert!(view.text.contains("\x1b[38;2;188;143;203ma+b"));
         assert!(view.text.contains("\x1b[38;2;188;143;203m  ╭─ align"));
@@ -2446,7 +2746,7 @@ mod tests {
     #[test]
     fn dollar_math_renders_even_when_org_parser_only_finds_nested_commands() {
         let source = "* Math\n$x\\in\\mathbb{R}$ and ~ $literal$ ~\n";
-        let view = render_view(source, 80, false, &HashSet::new(), true, false);
+        let view = render_view(source, 80, false, &HashSet::new(), false);
         assert!(view.text.contains("x∈ℝ"));
     }
 
@@ -2474,7 +2774,7 @@ mod tests {
     #[test]
     fn wide_table_wraps_cells_with_a_continuation_sigil_and_keeps_source_lines() {
         let source = "* Risk\n| Risk | Disposition |\n|------+-------------|\n| Browser smoke accepts an old package merely because its JS file exists | Require fresh smoke on each platform. |\n";
-        let view = render_view(source, 60, false, &HashSet::new(), true, false);
+        let view = render_view(source, 60, false, &HashSet::new(), false);
         let table_rows: Vec<_> = view
             .text
             .lines()
@@ -2495,7 +2795,7 @@ mod tests {
     #[test]
     fn wrapped_table_preserves_inline_emphasis_on_continuation_rows() {
         let source = "* Notes\n| First | Second |\n|-------+--------|\n| A very long *bold phrase across a wrapped cell* | =code= stays styled |\n";
-        let view = render_view(source, 42, true, &HashSet::new(), true, false);
+        let view = render_view(source, 42, true, &HashSet::new(), false);
         assert!(view.text.contains("\x1b[1m"));
         assert!(view.text.contains("\x1b[38;2;123;194;117mcode"));
         assert!(view.text.lines().any(|line| line.contains("↳")));
@@ -2534,8 +2834,8 @@ mod tests {
     #[test]
     fn drawers_reveal_comment_meta() {
         let source = "* COMMENT meta\n:PROPERTIES:\n:SECRET: hidden\n:END:\n* Card\n:PROPERTIES:\n:ID: visible-on-demand\n:END:\nBody\n";
-        let normal = render_view(source, 80, false, &HashSet::new(), true, false).text;
-        let shown = render_view(source, 80, false, &HashSet::new(), true, true).text;
+        let normal = render_view(source, 80, false, &HashSet::new(), false).text;
+        let shown = render_view(source, 80, false, &HashSet::new(), true).text;
         assert!(!normal.contains("visible-on-demand"));
         assert!(shown.contains("visible-on-demand"));
         assert!(!normal.contains("hidden"));
@@ -2545,7 +2845,7 @@ mod tests {
     #[test]
     fn shown_drawers_use_org_faces_for_delimiters_keys_values_and_dates() {
         let source = "* Card\n:PROPERTIES:\n:ID:       org:abc\n:ADDED:    [2026-09-25 Fri 13:57]\n:END:\n:LOGBOOK:\n- State \"DONE\" from [2019-12-17 Tue 15:06]\nCLOCK: [2026-09-25 Fri 13:57]\n:END:\n";
-        let shown = render_view(source, 80, true, &HashSet::new(), true, true).text;
+        let shown = render_view(source, 80, true, &HashSet::new(), true).text;
         assert!(shown.contains("\x1b[38;2;98;104;110m:PROPERTIES:\x1b[0m"));
         assert!(shown.contains("\x1b[38;2;85;85;85m:ID:\x1b[0m"));
         assert!(shown.contains("\x1b[38;2;126;126;135m       org:abc"));
@@ -2553,27 +2853,27 @@ mod tests {
         assert!(shown.contains("\x1b[38;2;98;104;110m:END:\x1b[0m"));
         assert!(shown.contains("\x1b[38;2;177;180;183m- State \"DONE\" from "));
         assert!(shown.contains("\x1b[38;2;177;180;183mCLOCK:\x1b[0m"));
-        let plain = render_view(source, 80, false, &HashSet::new(), true, true).text;
+        let plain = render_view(source, 80, false, &HashSet::new(), true).text;
         assert!(!plain.contains("\x1b["));
     }
 
     #[test]
     fn org_link_targets_are_colored_in_text_and_literal_blocks() {
         let source = "* Notes\nJump to <<anchor>>.\n#+begin_src sh\necho yes # (ref:sample_day)\n#+end_src\n";
-        let shown = render_view(source, 100, true, &HashSet::new(), true, false).text;
+        let shown = render_view(source, 100, true, &HashSet::new(), false).text;
         assert!(shown.contains("\x1b[38;2;198;164;108m<<anchor>>"));
         assert!(shown.contains("\x1b[38;2;198;164;108m(ref:sample_day)"));
-        let plain = render_view(source, 100, false, &HashSet::new(), true, false).text;
+        let plain = render_view(source, 100, false, &HashSet::new(), false).text;
         assert!(!plain.contains("\x1b["));
     }
 
     #[test]
     fn property_drawer_link_uses_normal_link_face_and_description() {
         let source = "* Root\n:PROPERTIES:\n:ORIGINAL: [[id:org:sample][Sample]]\n:END:\n";
-        let shown = render_view(source, 100, true, &HashSet::new(), true, true).text;
+        let shown = render_view(source, 100, true, &HashSet::new(), true).text;
         assert!(shown.contains("\x1b[1;4;38;2;81;175;239mSample\x1b[0m"));
         assert!(shown.contains("(<id:org:sample>)"));
-        let hidden = render_view(source, 100, true, &HashSet::new(), true, false).text;
+        let hidden = render_view(source, 100, true, &HashSet::new(), false).text;
         assert!(!hidden.contains("Sample"));
     }
 }

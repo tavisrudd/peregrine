@@ -39,6 +39,11 @@ depth. `--zoom --print` renders only the matching subtree. When given a
 directory and an ID target, the CLI uses `rg` to find the owning `.org` file
 and verifies the ID; duplicate IDs are reported as errors.
 
+Org and Markdown paragraphs reflow to 80 columns by default, capped at the
+available screen width. `--fill-column N` changes both modes;
+`--org-fill-column N` and `--markdown-fill-column N` override one mode. Source
+blocks and tables keep their own viewport-based layout.
+
 In the interactive outline view, `?` lists all keys. Common keys are `j`/`k` and
 Space for movement, `t` for the full heading tree, `z` to narrow the contents
 to a subtree, `w` to widen, `M-t` for heading search, and `/`, `C-s`, or `C-r`

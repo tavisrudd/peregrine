@@ -1,0 +1,15 @@
+#+TITLE: org-view follow-ups
+
+* TODO Style Markdown inline code
+:PROPERTIES:
+:ID:       org:2560a3dc-2019-4c3d-9986-0b9b63c52ccb
+:END:
+Render backtick code spans with a distinct face in Markdown while preserving
+source links, search highlights, and click targets.
+
+* TODO Allow buffer-local paragraph fill overrides
+:PROPERTIES:
+:ID:       org:9e893932-a4c1-479e-989d-889639d419b4
+:END:
+Keep Org and Markdown mode defaults, then let an individual buffer override
+its fill column without changing other buffers or windows.

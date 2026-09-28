@@ -2,8 +2,8 @@
 
 use super::{
     display_home_path, display_path, document_title, heading_style, render_view,
-    render_view_with_source_highlighting, resolve_input_path, todo_style, visible_source,
-    visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
+    render_view_with_layout, render_view_with_source_highlighting, resolve_input_path, todo_style,
+    visible_source, visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
 };
 use crate::document::{git_show_location, markdown_anchor_line, OutlineDocument, ViewKind};
 use bat::{
@@ -110,7 +110,6 @@ enum SearchMode {
     Headings,
 }
 
-const MODELINE_BACKGROUND: &str = "\x1b[48;2;24;24;24m";
 const HEADER_BACKGROUND: &str = "\x1b[48;2;17;17;17m";
 
 pub(super) enum InitialTarget {
@@ -769,6 +768,7 @@ struct App {
     search: Option<Search>,
     help: bool,
     show_drawers: bool,
+    paragraph_layout: crate::ParagraphLayout,
     width: usize,
     height: usize,
     recenter_step: u8,
@@ -958,7 +958,6 @@ fn build_tree_outline(
         true,
         &HashSet::new(),
         true,
-        true,
     );
     let rendered_lines: Vec<_> = rendered.text.lines().collect();
     let mut lines = Vec::with_capacity(outline.len());
@@ -1043,6 +1042,7 @@ impl App {
             view: RenderOutput {
                 text: String::new(),
                 headings: Vec::new(),
+                source_first_lines: Vec::new(),
                 source_lines: Vec::new(),
                 code_blocks: Vec::new(),
             },
@@ -1050,6 +1050,7 @@ impl App {
             full_view: RenderOutput {
                 text: String::new(),
                 headings: Vec::new(),
+                source_first_lines: Vec::new(),
                 source_lines: Vec::new(),
                 code_blocks: Vec::new(),
             },
@@ -1071,6 +1072,7 @@ impl App {
             search: None,
             help: false,
             show_drawers,
+            paragraph_layout: crate::ParagraphLayout::for_path(path),
             width,
             height,
             recenter_step: 0,
@@ -1679,12 +1681,7 @@ impl App {
                 }
                 let offset =
                     found.ok_or_else(|| invalid(format!("raw line {line} is outside the file")))?;
-                if let Some(row) = self
-                    .view
-                    .source_lines
-                    .iter()
-                    .position(|value| *value == Some(*line))
-                {
+                if let Some(row) = self.view.row_for_line(*line) {
                     self.cursor = row;
                 } else {
                     let (_, headings, _, _, _) =
@@ -1795,7 +1792,7 @@ impl App {
             return;
         }
         self.reveal_mark_ancestors(*line);
-        if !self.view.source_lines.contains(&Some(*line)) && !self.show_drawers {
+        if self.view.row_for_line(*line).is_none() && !self.show_drawers {
             self.show_drawers = true;
             self.outline = outline_items(&self.source, true);
             self.reflow(self.width, self.height);
@@ -1901,9 +1898,9 @@ impl App {
             self.width.saturating_sub(1).max(20),
             true,
             &local_folds,
-            true,
             show_drawers,
             false,
+            self.paragraph_layout,
         );
         let local_line = anchor_line - first_line + 1;
         let selected = rendered
@@ -2188,6 +2185,7 @@ impl App {
         });
         next.tree_last_click = self.tree_last_click;
         next.show_drawers = self.show_drawers;
+        next.paragraph_layout = self.paragraph_layout;
         next.help = self.help;
         next.echo_message = self.echo_message.clone();
         next.header_hover = self.header_hover;
@@ -2357,9 +2355,9 @@ impl App {
             render_width,
             true,
             &self.folded,
-            true,
             self.show_drawers,
             false,
+            self.paragraph_layout,
         );
         self.highlighted_code.clear();
         self.highlighted_code
@@ -2509,13 +2507,13 @@ impl App {
             return;
         }
         if self.full_plain_lines.is_empty() {
-            self.full_view = render_view(
+            self.full_view = render_view_with_layout(
                 &self.source,
                 self.width.saturating_sub(1).max(20),
                 false,
                 &HashSet::new(),
-                true,
                 self.show_drawers,
+                self.paragraph_layout,
             );
             self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
         }
@@ -2748,12 +2746,10 @@ impl App {
         let first_possible_row = heading_index
             .checked_sub(1)
             .map_or(0, |index| self.view.headings[index].row);
-        let mut row = self.view.source_lines[first_possible_row..]
-            .iter()
-            .position(|line| *line == Some(local_line))?
-            + first_possible_row;
+        let mut row = (first_possible_row..self.view.source_lines.len())
+            .find(|row| self.view.row_contains_line(*row, local_line))?;
         for _ in 0..mark.visual_row {
-            if self.view.source_lines.get(row + 1) != Some(&Some(local_line)) {
+            if !self.view.row_contains_line(row + 1, local_line) {
                 break;
             }
             row += 1;
@@ -2820,11 +2816,11 @@ impl App {
                 })
                 .flatten();
             let mut start = self.cursor;
-            while start > 0 && self.view.source_lines[start - 1] == Some(local_line) {
+            while start > 0 && self.view.row_contains_line(start - 1, local_line) {
                 start -= 1;
             }
             let mut end = self.cursor;
-            while self.view.source_lines.get(end) == Some(&Some(local_line)) {
+            while self.view.row_contains_line(end, local_line) {
                 end += 1;
             }
             let rows = &self.plain_lines[start..end];
@@ -4565,15 +4561,62 @@ impl PositionData for App {
 fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize) {
     let path = buffer.modeline_path();
     let width = columns.saturating_sub(1);
-    let label = modeline_file_label(path, width);
+    let glyph = modeline_file_glyph(path);
+    let glyph_width = visible_width(glyph) + 1;
+    let show_glyph = width >= glyph_width + 4;
+    let label = modeline_file_label(
+        path,
+        width.saturating_sub(if show_glyph { glyph_width } else { 0 }),
+    );
+    let styled_label = if let Some((directory, basename)) = label.rsplit_once('/') {
+        format!(
+            "{}{directory}/{}{basename}",
+            faces::MODELINE_DIRECTORY.ansi,
+            faces::MODELINE_FILENAME.ansi
+        )
+    } else {
+        format!("{}{label}", faces::MODELINE_FILENAME.ansi)
+    };
+    let label = if show_glyph {
+        format!("{}{glyph} {styled_label}", faces::MODELINE_ICON.ansi)
+    } else {
+        styled_label
+    };
     let padding = width.saturating_sub(visible_width(&label));
     (label, padding)
+}
+
+fn modeline_file_glyph(path: &str) -> &'static str {
+    if path == "*Messages*" {
+        return "󰍩";
+    }
+    match Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "org" | "org_archive" => "",
+        "md" | "markdown" => "",
+        "rs" => "",
+        "py" => "",
+        "js" | "mjs" | "jsx" => "",
+        "ts" | "tsx" => "",
+        "json" => "",
+        "toml" => "",
+        "el" => "",
+        _ => "",
+    }
 }
 
 fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
     let (path, padding) = modeline_parts(buffer, columns);
     format!(
-        "{MODELINE_BACKGROUND}\x1b[38;2;153;155;159m{path}\x1b[0m{MODELINE_BACKGROUND}{}\x1b[0m",
+        "{}{path}\x1b[0m{}{}{}\x1b[0m",
+        faces::MODELINE_BAR.ansi,
+        faces::MODELINE_BAR.ansi,
+        faces::MODELINE_DIRECTORY.ansi,
         " ".repeat(padding)
     )
 }
@@ -5525,7 +5568,7 @@ pub(super) fn print_tree(
 
 pub(super) fn print_zoomed_contents(
     source: &str,
-    _path: &Path,
+    path: &Path,
     width: usize,
     target: Option<InitialTarget>,
     color: bool,
@@ -5534,9 +5577,13 @@ pub(super) fn print_zoomed_contents(
         target.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "--zoom needs --jump"))?;
     let section = zoom_source_section(source, &target)?;
     let render_width = width.saturating_sub(1).max(20);
-    let mut output = render_view(section, render_width, color, &HashSet::new(), true, false).text;
+    let layout = crate::ParagraphLayout::for_path(path);
+    let mut output =
+        render_view_with_layout(section, render_width, color, &HashSet::new(), false, layout).text;
     if output.trim().is_empty() {
-        output = render_view(section, render_width, color, &HashSet::new(), true, true).text;
+        output =
+            render_view_with_layout(section, render_width, color, &HashSet::new(), true, layout)
+                .text;
     }
     Ok(output)
 }
@@ -6271,15 +6318,10 @@ fn restore_fold_point(app: &mut App, saved: FoldReturn) {
         let max_top = preview.lines.len().saturating_sub(app.viewport_height()) as isize;
         preview.top = (preview.cursor as isize - screen_offset as isize).clamp(0, max_top);
         app.viewport_preview = Some(preview);
-    } else if let Some(mut row) = app
-        .view
-        .source_lines
-        .iter()
-        .position(|line| line.is_some_and(|line| line >= local_line))
-    {
-        if app.view.source_lines[row] == Some(local_line) {
+    } else if let Some(mut row) = app.view.row_for_line(local_line) {
+        if app.view.row_contains_line(row, local_line) {
             for _ in 0..saved.visual_row {
-                if app.view.source_lines.get(row + 1) != Some(&Some(local_line)) {
+                if !app.view.row_contains_line(row + 1, local_line) {
                     break;
                 }
                 row += 1;
@@ -6947,12 +6989,16 @@ fn colored_mark_line(
         }
     }
     let prepared = ViewKind::of(path).prepare(&fragment);
-    let rendered = render_view(&prepared, width.max(20), true, &HashSet::new(), true, true);
+    let rendered = render_view_with_layout(
+        &prepared,
+        width.max(20),
+        true,
+        &HashSet::new(),
+        true,
+        crate::ParagraphLayout::for_path(path),
+    );
     let local_line = line - first + 1;
-    let row = rendered
-        .source_lines
-        .iter()
-        .position(|candidate| *candidate == Some(local_line))?;
+    let row = rendered.row_for_line(local_line)?;
     rendered.text.lines().nth(row).map(str::to_owned)
 }
 
@@ -10528,7 +10574,7 @@ mod tests {
         assert_eq!(app.view.code_blocks.len(), 2);
         assert!(app.highlighted_code.iter().all(Option::is_none));
 
-        let expected = super::render_view(&source, 69, true, &Default::default(), true, false);
+        let expected = super::render_view(&source, 69, true, &Default::default(), false);
         let expected: Vec<_> = expected.text.lines().collect();
         let first = app.view.code_blocks[0];
         app.highlighted_code_line(first.start_row + 1);
@@ -11503,7 +11549,7 @@ mod tests {
         let source = format!(
             "* COMMENT hidden\nHidden body.\n* First\n:PROPERTIES:\n:ID: abc\n:END:\n{}",
             (0..30)
-                .map(|index| format!("Line {index}.\n"))
+                .map(|index| format!(" Line {index}.\n"))
                 .collect::<String>()
         );
         let mut app = App::new(&source, Path::new("x.org"), 80, 10);
@@ -11566,7 +11612,7 @@ mod tests {
     fn space_pages_down_without_folding() {
         let source = format!(
             "* Root\n{}",
-            (0..40).map(|n| format!("Line {n}.\n")).collect::<String>()
+            (0..40).map(|n| format!(" Line {n}.\n")).collect::<String>()
         );
         let mut app = App::new(&source, Path::new("x.org"), 80, 12);
         let page = app.viewport_height();
@@ -11790,7 +11836,7 @@ mod tests {
     fn isearch_centers_selected_content_even_near_file_end() {
         let mut source = "* Notes\n".to_owned();
         for index in 0..30 {
-            source.push_str(&format!("ordinary line {index}\n"));
+            source.push_str(&format!(" ordinary line {index}\n"));
         }
         source.push_str("final needle\n");
         let mut app = App::new(&source, Path::new("x.org"), 100, 30);
@@ -12009,7 +12055,7 @@ mod tests {
     #[test]
     fn line_search_reaches_results_on_both_sides_of_origin() {
         let mut app = App::new(
-            "* Root\nneedle one\nneedle two\nneedle three\nneedle four\n",
+            "* Root\n needle one\n needle two\n needle three\n needle four\n",
             Path::new("x.org"),
             80,
             24,
@@ -12045,6 +12091,20 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
         assert_eq!(lines(&app), [2, 3, 4, 5]);
         assert_eq!(app.view.source_lines[app.cursor], Some(3));
+    }
+
+    #[test]
+    fn raw_line_jump_finds_a_line_folded_into_a_reflowed_paragraph() {
+        let source = "* Root\nA short opening\ncontinued by the next source line.\n";
+        let mut app = App::new(source, Path::new("x.org"), 120, 24);
+        let row = app.view.row_for_line(2).unwrap();
+        assert_eq!(app.view.row_for_line(3), Some(row));
+        app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(2)))
+            .unwrap();
+        assert_eq!(app.cursor, row);
+        app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(3)))
+            .unwrap();
+        assert_eq!(app.cursor, row);
     }
 
     #[test]
@@ -12437,14 +12497,15 @@ mod tests {
     }
 
     #[test]
-    fn modeline_is_full_width_and_uses_muted_faces() {
+    fn modeline_is_full_width_and_distinguishes_path_faces() {
         let footer = test_modeline("notes/example.org", 80);
         assert_eq!(super::visible_width(&footer), 79);
-        assert!(footer.contains("\x1b[48;2;24;24;24m"));
-        assert!(footer.contains("\x1b[38;2;153;155;159m"));
+        assert!(footer.contains("\x1b[48;2;81;175;239m"));
+        assert!(footer.contains("\x1b[53m"));
+        assert!(footer.contains("\x1b[38;2;53;81;106mnotes/\x1b[1;38;2;17;28;39mexample.org"));
         assert!(!footer.contains("\x1b[7m"));
         let plain = strip_ansi(&footer);
-        assert!(plain.starts_with("notes/example.org"));
+        assert!(plain.starts_with(" notes/example.org"));
         assert!(!plain.contains("28/50"));
         assert!(!plain.contains("2026-09-26 10:30"));
         assert!(!plain.contains('◆'));
@@ -12488,8 +12549,17 @@ mod tests {
         let path = format!("notes/{year}-09-25-architecture-review.org");
         let line = strip_ansi(&test_modeline(&path, 50));
         assert_eq!(super::visible_width(&line), 49);
-        assert!(line.starts_with(&path));
+        assert!(line.starts_with(&format!(" {path}")));
         assert!(!line.contains("09-26 12:00"));
+    }
+
+    #[test]
+    fn modeline_glyphs_follow_file_type_and_yield_to_narrow_paths() {
+        assert_eq!(super::modeline_file_glyph("src/main.rs"), "");
+        assert_eq!(super::modeline_file_glyph("README.md"), "");
+        assert_eq!(super::modeline_file_glyph("notes/card.org"), "");
+        let narrow = strip_ansi(&test_modeline("x.rs", 5));
+        assert!(!narrow.contains(''));
     }
 
     #[test]
@@ -12574,7 +12644,7 @@ mod tests {
         ] {
             let mut source = String::from(heading);
             for index in 0..40 {
-                source.push_str(&format!("Body line {index}\n"));
+                source.push_str(&format!(" Body line {index}\n"));
             }
             let mut app = App::new(&source, Path::new(path), 80, 12);
             assert_eq!(app.header_rows(), 1);

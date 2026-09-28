@@ -9,6 +9,34 @@ pub(super) struct FaceSpec {
     pub ansi: &'static str,
 }
 
+pub(super) const MODELINE_BAR: FaceSpec = FaceSpec {
+    fg: [17, 28, 39],
+    bg: Some([81, 175, 239]),
+    attrs: 4, // overline
+    ansi: "\x1b[48;2;81;175;239m\x1b[53m",
+};
+
+pub(super) const MODELINE_DIRECTORY: FaceSpec = FaceSpec {
+    fg: [53, 81, 106],
+    bg: None,
+    attrs: 0,
+    ansi: "\x1b[38;2;53;81;106m",
+};
+
+pub(super) const MODELINE_FILENAME: FaceSpec = FaceSpec {
+    fg: [17, 28, 39],
+    bg: None,
+    attrs: 1,
+    ansi: "\x1b[1;38;2;17;28;39m",
+};
+
+pub(super) const MODELINE_ICON: FaceSpec = FaceSpec {
+    fg: [17, 28, 39],
+    bg: None,
+    attrs: 0,
+    ansi: "\x1b[38;2;17;28;39m",
+};
+
 pub(super) const SEARCH_MATCH: FaceSpec = FaceSpec {
     fg: [223, 223, 223],
     bg: Some([56, 122, 167]),
