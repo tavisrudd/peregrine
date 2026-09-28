@@ -435,6 +435,48 @@ separate pass per overlay kind. Folding, hiding, and inserted display text
 change geometry: handle them in the source-to-display mapping and re-layout
 the affected viewport, rather than treating them as color overlays.
 
+*** Source comparison: overlays and redraw in other editors
+
+Emacs stores buffer overlays in an interval tree
+([[https://github.com/emacs-mirror/emacs/blob/master/src/buffer.c][buffer.c]]). Its redisplay iterator builds glyph rows for a window and stops
+where an overlay or another display property changes
+([[https://github.com/emacs-mirror/emacs/blob/master/src/xdisp.c][xdisp.c]]). At a face stop it queries the tree, sorts overlapping overlays,
+and merges their face attributes ([[https://github.com/emacs-mirror/emacs/blob/master/src/xfaces.c][xfaces.c]]). It caches current and desired glyph rows,
+but an overlay modification disables =try_window_id='s insert/delete reuse
+path. The semantic model is useful; per-boundary tree queries and a broad
+reuse bailout are not requirements for ov.
+
+Helix is the closest TTY precedent. Its [[https://github.com/helix-editor/helix/blob/master/helix-term/src/ui/document.rs][document renderer]] advances syntax and
+overlay event cursors while it draws visible graphemes, patching overlay
+style over syntax style. [[https://github.com/helix-editor/helix/blob/master/helix-core/src/syntax.rs][OverlayHighlighter]] keeps one cursor per highlight
+stream and finds the next start/end event. This supports our single visible
+paint sweep. ov must additionally seek each stream to the first visible
+range, so a deep jump does not replay all earlier match events.
+
+Neovim's [[https://neovim.io/doc/user/api.html#nvim_set_decoration_provider()][decoration provider]] exposes callbacks for the window and range currently
+being redrawn; ephemeral extmarks exist only for that redraw. This is a good
+extension API boundary: an extension can supply bounded, window-scoped spans
+for a requested range without populating the entire buffer. The provider
+must run under a budget or on prepared data, since arbitrary callbacks on
+the ov paint path would violate the input deadline.
+
+Xi's [[https://github.com/xi-editor/xi-editor/blob/master/rust/core-lib/src/view.rs][view]] keeps a frontend line-cache shadow with separate text, style, and
+cursor validity. It copies valid lines, updates cursor-only lines, and
+re-encodes text/style only where invalid. Its [[https://github.com/xi-editor/xi-editor/blob/master/docs/docs/rope_science_11.md][syntax-cache design]] argues for
+visible-first work and background progress. ov can use the separate
+validity/dirty bits and viewport-first scheduling without adopting Xi's
+editor or core/frontend protocol.
+
+Zed's [[https://github.com/zed-industries/zed/blob/main/crates/editor/src/element.rs][editor element]] gathers visible display rows and handles background
+highlight ranges in a paint stage separate from text. That suits a GPU
+renderer with quads. On a TTY, ov should resolve the same logical layers
+into final cells during the one dirty-region sweep, then emit dirty runs.
+Benchmark span-cursor, boundary-event, and interval-query variants under
+many matches, nested ranges, deep jumps, and 1–5 windows before fixing the
+overlay index representation. The invariant is one visible cell paint per
+dirty window region; the best way to find the next overlay boundary remains
+a measured choice.
+
 Use bounded, latest-wins channels for resize, hover, scroll preview, and
 frame requests. Never put an unbounded queue, a shared render mutex, a
 blocking receive, or a terminal write on the input or interaction path.
