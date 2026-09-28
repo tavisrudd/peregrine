@@ -169,6 +169,18 @@ struct WindowRef {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum FocusTarget {
+    Window(WindowRef),
+    Minibuffer(FrameId),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ModelineStyle {
+    Active,
+    Inactive,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Axis {
     Rows,
     Columns,
@@ -193,21 +205,46 @@ struct WindowRects {
     modeline: Rect,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct MapId(u32);
+
+/// Map definitions are shared; each window owns its activation and prefix state.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct WindowKeymaps {
+    major: MapId,
+    minors: Vec<MapId>,
+    contextual: Vec<MapId>,
+    pending_prefix: Vec<u32>,
+}
+
+impl Default for WindowKeymaps {
+    fn default() -> Self {
+        Self {
+            major: MapId(0),
+            minors: Vec::new(),
+            contextual: Vec::new(),
+            pending_prefix: Vec::new(),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct WindowState {
     buffer: BufferId,
     point: SourcePos,
     viewport: ViewportState,
     goal_column: usize,
+    keymaps: WindowKeymaps,
     previous_views: Vec<SavedView>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct SavedView {
     buffer: BufferId,
     point: SourcePos,
     viewport: ViewportState,
     goal_column: usize,
+    keymaps: WindowKeymaps,
 }
 
 impl SavedView {
@@ -222,6 +259,7 @@ impl SavedView {
                 zoom_root: None,
             },
             goal_column: 0,
+            keymaps: WindowKeymaps::default(),
         }
     }
 }
@@ -233,6 +271,7 @@ impl WindowState {
             point: self.point,
             viewport: self.viewport,
             goal_column: self.goal_column,
+            keymaps: self.keymaps.clone(),
         }
     }
 
@@ -241,6 +280,7 @@ impl WindowState {
         self.point = view.point;
         self.viewport = view.viewport;
         self.goal_column = view.goal_column;
+        self.keymaps = view.keymaps;
     }
 
     fn show(&mut self, buffer: BufferId, point: SourcePos) {
@@ -254,6 +294,7 @@ impl WindowState {
         self.viewport.start = point;
         self.viewport.zoom_root = None;
         self.goal_column = 0;
+        self.keymaps = WindowKeymaps::default();
     }
 
     fn show_saved(&mut self, buffer: BufferId) -> bool {
@@ -287,6 +328,7 @@ struct FrameModel {
     width: usize,
     height: usize,
     minibuffer_rows: usize,
+    minibuffer_keymaps: WindowKeymaps,
 }
 
 impl FrameModel {
@@ -316,6 +358,7 @@ impl FrameModel {
                     zoom_root: None,
                 },
                 goal_column: 0,
+                keymaps: WindowKeymaps::default(),
                 previous_views: Vec::new(),
             }],
             root: 0,
@@ -323,6 +366,7 @@ impl FrameModel {
             width,
             height,
             minibuffer_rows: 1,
+            minibuffer_keymaps: WindowKeymaps::default(),
         }
     }
 
@@ -331,6 +375,18 @@ impl FrameModel {
             frame: self.id,
             window: self.selected,
         }
+    }
+
+    fn select_window(&mut self, window: WindowId) -> bool {
+        if !self
+            .nodes
+            .iter()
+            .any(|node| matches!(node, Node::Leaf(id) if *id == window))
+        {
+            return false;
+        }
+        self.selected = window;
+        true
     }
 
     fn split_selected(&mut self, axis: Axis) -> Option<WindowId> {
@@ -618,7 +674,7 @@ impl FrameModel {
 struct SessionModel {
     open_buffers: Vec<BufferId>,
     frames: Vec<FrameModel>,
-    selected: FrameId,
+    focus: FocusTarget,
 }
 
 impl SessionModel {
@@ -636,7 +692,10 @@ impl SessionModel {
                 width,
                 height,
             )],
-            selected: FrameId(0),
+            focus: FocusTarget::Window(WindowRef {
+                frame: FrameId(0),
+                window: WindowId(0),
+            }),
         }
     }
 
@@ -657,7 +716,73 @@ impl SessionModel {
     }
 
     fn selected_window(&self) -> WindowRef {
-        self.frames[self.selected.0].selected_window()
+        self.frames[self.focused_frame().0].selected_window()
+    }
+
+    fn focused_frame(&self) -> FrameId {
+        match self.focus {
+            FocusTarget::Window(reference) => reference.frame,
+            FocusTarget::Minibuffer(frame) => frame,
+        }
+    }
+
+    fn clear_old_prefix(&mut self) {
+        match self.focus {
+            FocusTarget::Window(reference) => self.frames[reference.frame.0].windows
+                [reference.window.0]
+                .keymaps
+                .pending_prefix
+                .clear(),
+            FocusTarget::Minibuffer(frame) => self.frames[frame.0]
+                .minibuffer_keymaps
+                .pending_prefix
+                .clear(),
+        }
+    }
+
+    fn focus_window(&mut self, reference: WindowRef) -> bool {
+        let Some(frame) = self.frames.get(reference.frame.0) else {
+            return false;
+        };
+        if !frame
+            .nodes
+            .iter()
+            .any(|node| matches!(node, Node::Leaf(id) if *id == reference.window))
+        {
+            return false;
+        }
+        if self.focus != FocusTarget::Window(reference) {
+            self.clear_old_prefix();
+        }
+        self.frames[reference.frame.0].select_window(reference.window);
+        self.focus = FocusTarget::Window(reference);
+        true
+    }
+
+    fn focus_minibuffer(&mut self, frame: FrameId) -> bool {
+        if frame.0 >= self.frames.len() {
+            return false;
+        }
+        if self.focus != FocusTarget::Minibuffer(frame) {
+            self.clear_old_prefix();
+        }
+        self.focus = FocusTarget::Minibuffer(frame);
+        true
+    }
+
+    fn select_frame(&mut self, frame: FrameId) -> bool {
+        let Some(target) = self.frames.get(frame.0).map(FrameModel::selected_window) else {
+            return false;
+        };
+        self.focus_window(target)
+    }
+
+    fn modeline_style(&self, reference: WindowRef) -> ModelineStyle {
+        if self.focus == FocusTarget::Window(reference) {
+            ModelineStyle::Active
+        } else {
+            ModelineStyle::Inactive
+        }
     }
 
     fn window(&self, reference: WindowRef) -> Option<&WindowState> {
@@ -667,7 +792,8 @@ impl SessionModel {
 
     /// Bury affects only the selected window. Other windows may keep the buffer visible.
     fn bury_selected(&mut self) -> bool {
-        let frame = &mut self.frames[self.selected.0];
+        let frame_id = self.focused_frame();
+        let frame = &mut self.frames[frame_id.0];
         let window = &mut frame.windows[frame.selected.0];
         let buried = window.buffer;
         if buried == BufferId::LAUNCHER {
@@ -676,7 +802,7 @@ impl SessionModel {
         let fallback = window
             .previous_views
             .iter()
-            .copied()
+            .cloned()
             .find(|view| view.buffer != buried && self.open_buffers.contains(&view.buffer))
             .unwrap_or_else(|| SavedView::at_start(BufferId::LAUNCHER));
         let old = window.snapshot();
@@ -701,7 +827,7 @@ impl SessionModel {
                     let fallback = window
                         .previous_views
                         .iter()
-                        .copied()
+                        .cloned()
                         .find(|view| self.open_buffers.contains(&view.buffer))
                         .unwrap_or_else(|| SavedView::at_start(BufferId::LAUNCHER));
                     window
@@ -913,7 +1039,7 @@ mod tests {
         assert_eq!(session.frames[0].minibuffer().y, 27);
         assert_eq!(session.frames[other.0].minibuffer().y, 12);
         assert_eq!(session.frames[0].windows[0].viewport.start, origin);
-        session.selected = other;
+        assert!(session.select_frame(other));
         let selected = session.selected_window();
         assert_eq!(
             selected,
@@ -954,6 +1080,8 @@ mod tests {
         session.frames[0].windows[0].viewport.start = first_start;
         session.frames[0].windows[0].viewport.zoom_root = Some(zoom_root);
         session.frames[0].windows[0].viewport.horizontal_offset = 4;
+        session.frames[0].windows[0].keymaps.major = MapId(10);
+        session.frames[0].windows[0].keymaps.minors.push(MapId(20));
 
         assert!(session.bury_selected());
         assert_eq!(session.frames[0].windows[0].buffer, second);
@@ -974,6 +1102,8 @@ mod tests {
             Some(zoom_root)
         );
         assert_eq!(session.frames[0].windows[0].viewport.horizontal_offset, 4);
+        assert_eq!(session.frames[0].windows[0].keymaps.major, MapId(10));
+        assert_eq!(session.frames[0].windows[0].keymaps.minors, vec![MapId(20)]);
         assert_eq!(
             session.frames[0].windows[sibling.0].viewport.zoom_root,
             None
@@ -999,5 +1129,108 @@ mod tests {
                     .iter()
                     .any(|view| view.buffer == first)));
         assert!(!session.close_buffer(first));
+    }
+
+    #[test]
+    fn active_maps_and_prefixes_are_window_local() {
+        let buffer = BufferId(1);
+        let point = SourcePos::start(buffer);
+        let mut session = SessionModel::new(buffer, point, 80, 24);
+        let sibling = session.frames[0].split_selected(Axis::Columns).unwrap();
+        let other_frame = session.create_frame(buffer, point, 40, 16);
+
+        let first = &mut session.frames[0].windows[0].keymaps;
+        first.major = MapId(1);
+        first.minors.push(MapId(2));
+        first.contextual.push(MapId(3));
+        first.pending_prefix.push(u32::from('x'));
+        let sibling_ref = WindowRef {
+            frame: FrameId(0),
+            window: sibling,
+        };
+        assert!(session.focus_window(sibling_ref));
+        assert!(session.frames[0].windows[0]
+            .keymaps
+            .pending_prefix
+            .is_empty());
+        assert_eq!(session.frames[0].windows[0].keymaps.major, MapId(1));
+        assert_eq!(session.frames[0].windows[0].keymaps.minors, vec![MapId(2)]);
+        assert_eq!(session.frames[0].windows[sibling.0].keymaps.major, MapId(0));
+
+        session.frames[0].windows[sibling.0].keymaps.major = MapId(4);
+        session.frames[0].windows[sibling.0]
+            .keymaps
+            .pending_prefix
+            .push(u32::from('g'));
+        assert!(session.select_frame(other_frame));
+        assert!(session.frames[0].windows[sibling.0]
+            .keymaps
+            .pending_prefix
+            .is_empty());
+        assert_eq!(
+            session.frames[other_frame.0].windows[0].keymaps.major,
+            MapId(0)
+        );
+        assert_eq!(session.frames[0].windows[sibling.0].keymaps.major, MapId(4));
+        assert_eq!(
+            session.frames[0].windows[0].keymaps.contextual,
+            vec![MapId(3)]
+        );
+    }
+
+    #[test]
+    fn focus_controls_modeline_faces_and_minibuffer_keeps_window_selection() {
+        let buffer = BufferId(1);
+        let point = SourcePos::start(buffer);
+        let mut session = SessionModel::new(buffer, point, 80, 24);
+        let sibling = session.frames[0].split_selected(Axis::Columns).unwrap();
+        let other_frame = session.create_frame(buffer, point, 40, 16);
+        let first = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(0),
+        };
+        let second = WindowRef {
+            frame: FrameId(0),
+            window: sibling,
+        };
+        let elsewhere = WindowRef {
+            frame: other_frame,
+            window: WindowId(0),
+        };
+        assert_eq!(session.modeline_style(first), ModelineStyle::Active);
+        assert_eq!(session.modeline_style(second), ModelineStyle::Inactive);
+        assert_eq!(session.modeline_style(elsewhere), ModelineStyle::Inactive);
+
+        assert!(session.focus_window(second));
+        assert_eq!(session.selected_window(), second);
+        assert_eq!(session.modeline_style(first), ModelineStyle::Inactive);
+        assert_eq!(session.modeline_style(second), ModelineStyle::Active);
+        session.frames[0].windows[sibling.0]
+            .keymaps
+            .pending_prefix
+            .push(u32::from('x'));
+        assert!(session.focus_minibuffer(FrameId(0)));
+        assert_eq!(session.focus, FocusTarget::Minibuffer(FrameId(0)));
+        assert_eq!(session.selected_window(), second);
+        assert_eq!(session.modeline_style(second), ModelineStyle::Inactive);
+        assert!(session.frames[0].windows[sibling.0]
+            .keymaps
+            .pending_prefix
+            .is_empty());
+        session.frames[0]
+            .minibuffer_keymaps
+            .pending_prefix
+            .push(u32::from('g'));
+        assert!(session.focus_window(second));
+        assert!(session.frames[0]
+            .minibuffer_keymaps
+            .pending_prefix
+            .is_empty());
+        assert_eq!(session.modeline_style(second), ModelineStyle::Active);
+
+        assert!(session.focus_window(elsewhere));
+        assert_eq!(session.modeline_style(second), ModelineStyle::Inactive);
+        assert_eq!(session.modeline_style(elsewhere), ModelineStyle::Active);
+        assert_eq!(session.frames[0].selected_window(), second);
     }
 }

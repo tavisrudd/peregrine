@@ -11,8 +11,10 @@ splits, including nesting and resizing; one header and modeline per window;
 one minibuffer/echo area at the bottom of the frame; and a separate viewport
 for each window, even when two windows show the same buffer. Future Emacs-style
 frames are separate containers of window trees, each with its own selection,
-geometry, minibuffer, echo area, and presenter. This is a design requirement,
-not a request to expose frame creation in the current TUI.
+geometry, minibuffer, echo area, and presenter. Keymap activation is per
+window; keyboard focus is an explicit window or minibuffer target. Active and
+inactive modelines reflect that focus. These are design requirements, not a
+request to expose frame creation in the current TUI.
 
 This plan narrows the broader buffer/window/frame proposal in
 =docs/architecture-review-2026-09-26.org=. It also supersedes that document's
@@ -70,13 +72,13 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 | One header/modeline row | =ScreenPresenter::present= and =paint_prepared_rows= receive one =header_rows= and one =modeline_row= | Every leaf owns header/body/modeline rects; presenter receives complete composed rows or dirty rects. |
 | One bottom panel steals viewer height | =viewport_height=, =panel_geometry=, =PanelRows::after_viewport= and picker =adjust_viewport= subtract completion rows from the active viewer | Frame reserves minibuffer/completion rows once; root window tree uses the remainder. |
 | Mouse coordinates start at (0,0) | link hits, tree clicks, wheel ranges and modeline filename hits use absolute =mouse.row/column= | Route event by rectangle, convert to local coordinates, then hit-test visible source runs. |
-| One key target | event loop sends key to optional =source_view= or =app=; =DisplayMode= is global | Frame-global minibuffer may capture keys; otherwise selected window and its buffer/context maps receive them. |
+| One key target | event loop sends key to optional =source_view= or =app=; =DisplayMode= is global | Resolve against =FocusTarget=: the focused window's maps or its frame minibuffer's maps receive keys. |
 | One scroll burst target | =WheelRamp=, =PageRamp= and event coalescing live in =run_core= | Keep input pacing frame-global but bind a burst to its target window and reset on target change. |
 | One width for all rendering | render/reflow and source-highlight requests use viewer width | Cache by buffer generation, projection and width; split/resize cancel stale jobs for only affected panes. |
 | One status/position notice | =last_position_key= keys path/tree/line; echo title/mtime and breadcrumbs follow =current_path= | Header/modeline data derive per leaf; echo notices are frame-local and identify source window. Position includes =FrameId= + =WindowId= + =SourcePos=. |
 | One navigation/restoration viewport | marks and fold returns save screen offset; source/file stacks save whole viewers | Marks use source positions; window history saves buffer assignment and window-local viewport separately. Global mark ring stays global. |
 | One popup replaces content | file/mark pickers retain whole =App= or =SourceView= origins | Minibuffer UI is frame-owned; previews target the selected window or a deliberate preview window without replacing unrelated leaves. |
-| One hardware cursor/pointer state | terminal cursor and pointer shape are set globally | Hardware cursor belongs to selected window or minibuffer; nonselected points may get a dim software indicator. |
+| One hardware cursor/pointer state | terminal cursor and pointer shape are set globally | Hardware cursor belongs to the focused window or minibuffer; nonfocused points may get a dim software indicator. |
 | Resize mutates one viewer | several event-mode branches call viewer =resize/reflow= directly | One frame layout pass computes all rects, then invalidates only leaves whose body dimensions changed. |
 | Static print uses interactive geometry | =--print= shares renderer helpers but has no split state | Keep print an independent one-buffer projection; do not require a frame to render it. |
 | One loaded viewer is the navigation destination | file-open, link, xref, and back paths replace =app= or =source_view= in =run_core= | Resolve a target to =BufferId= + =SourcePos= first; a display policy then chooses the receiving window. Avoid a hidden "current file" singleton. |
@@ -85,10 +87,14 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 | One face palette is baked into rendered strings | document and source renderers produce ANSI-styled rows | Share theme definitions globally, but key styled caches by theme generation and avoid retaining terminal-specific escapes as source data. |
 | One selected window is enough for all input | =run_core= owns the active viewer and mouse events have no frame identity | Input first selects a =FrameId= or its display surface, then a window inside that frame. A key event never silently targets another frame. |
 | One terminal owns the application | size, cursor, pointer shape, and diff writer assume one terminal | Keep terminal capabilities, cursor, pointer shape, and presenter with a display surface. A frame references that surface; future GUI/TTY frontends do not alter buffer or window identity. |
+| One =Keymap= owns bindings, active scopes, and pending prefix | =src/tui/keymap.rs= keeps =bindings=, =active=, and =pending= in one object created in =run_core= | Split shared definitions from window-local active map stack and prefix state. The frame minibuffer gets its own activation state. Resolve against the focused target. |
+| Selected window implies keyboard focus | =run_core= has one active viewer and one minibuffer path | Each frame retains a selected content window; the session has one =FocusTarget= pointing to a window or a frame's minibuffer. Changing focus clears the old target's pending prefix. |
+| One modeline style fits every pane | current presenter renders one global modeline | The focused content window uses the theme's active modeline face; all other content windows use its inactive face. With minibuffer focus, content modelines are inactive. |
 
 These are deliberately frame-local: dimensions, output pacing, selected
 window ID, minibuffer/echo area, and the final screen diff. The buffer
-registry, global mark ring, and selected frame ID belong to the session.
+registry, global mark ring, shared keymap definitions, and focus target belong
+to the session.
 A process-global *active document*, point, scroll top, header, modeline,
 presenter, terminal size, or background-work generation would be a design
 error. Project identity can be shared by buffers, but a window's currently
@@ -131,13 +137,15 @@ and column within its body. Header and modeline clicks use separate hit maps.
 * Frame, buffer, and window ownership
 
 #+begin_src rust
-Session { buffers, frames, selected_frame_id, global_mark_ring }
+Session { buffers, frames, focus_target, keymap_definitions, global_mark_ring }
 Buffer  { id, immutable_source, line_index, parse_and_syntax_caches, generation }
 Frame   { id, display_surface, root_split_node, selected_window_id,
-          minibuffer, echo_area, presenter }
-Window  { id, frame_id, buffer_id, point, goal_column, viewport, folds, search_state }
+          minibuffer, minibuffer_keymap_state, echo_area, presenter }
+Window  { id, frame_id, buffer_id, point, goal_column, viewport, folds,
+          search_state, keymap_state }
 Viewport { start_source_pos, horizontal_offset, zoom_root }
 Node    = Leaf(WindowId) | Split { axis, ratio, first, second }
+FocusTarget = Window(WindowRef) | Minibuffer(FrameId)
 #+end_src
 
 The buffer is shared; leaves in the same or different frames may display it
@@ -184,6 +192,34 @@ mouse input is routed by its originating surface. Switching or resizing one
 frame leaves every other frame's window tree and viewport intact. Frame-local
 minibuffer prompts and echo notices cannot overwrite another frame's rows.
 
+** Focus, keymaps, and modelines
+
+Selection and focus are distinct. Every frame remembers its selected content
+window. The session's single keyboard focus points to a content =WindowRef=
+or to one frame's minibuffer. While a minibuffer is focused, its frame's
+selected content window remains the origin for =M-x=, =x f=, and other
+commands. Mouse selection changes both the frame's selected window and
+keyboard focus; switching frames restores that frame's selected window.
+
+Keymap *definitions* and parsed =kbd= chords are shared, immutable data.
+Each content window owns its active major/minor/context map stack, local
+overrides, and pending prefix. Two windows on the same buffer can therefore
+have different minor or contextual maps. Buffer type supplies the default
+major map when a window displays it, but the active stack is window-local.
+Context maps are resolved lazily at that window's source point. Each frame's
+minibuffer has independent active maps and prefix state. Changing focus clears
+the old target's unfinished prefix so a later key cannot complete it in a
+different context. =which-key= reads only the focused target's prefix/map
+state. Saved per-window views restore their mode activation when revisited.
+
+The composer receives focus identity and assigns semantic
+=mode-line-active= or =mode-line-inactive= faces to each leaf. Theme data
+defines the colors; the renderer does not choose hard-coded colors or infer
+active state from text. Only the focused content window gets the active face.
+If focus is in the minibuffer, all content modelines are inactive while the
+frame still remembers its selected content window. The spike models this
+policy without painting a live screen.
+
 The frame reserves bottom rows for the minibuffer and echo area before laying
 out the root split tree. Every visible leaf gets its own rectangle with a
 header at the top, body in the middle, and modeline at the bottom. The
@@ -222,11 +258,11 @@ instead of creating an invisible new pane.
    minibuffer first, then renders its split tree. Its presenter diffs the
    complete frame; it no longer assumes one process-global header or
    modeline row. The initial one-frame TTY path is the first client.
-4. Wire split-below, split-right, select-other-window, resize, and delete
-   commands through the existing named-command/keymap layer. Choose default
-   key bindings separately; the model must not bake them in. Mouse focus and
-   wheel events target the window under the pointer. Keys target the selected
-   window unless a minibuffer mode owns them.
+4. Split =Keymap= into shared binding definitions and per-window activation /
+   prefix state. Wire split-below, split-right, focus-other-window, resize,
+   and delete through named commands. Choose default bindings separately;
+   the model must not bake them in. Mouse focus and wheel events target the
+   window under the pointer. Keys target the focused window or minibuffer.
 5. Migrate pickers, isearch, heading search, tree mode, xref, marks, and link
    following to =WindowRef= + =SourcePos=. Opening a file affects the selected
    window of the selected frame by default; later display-buffer policies can
@@ -258,6 +294,10 @@ Each step keeps =ov --print= independent of interactive window state.
   Test a split and a second frame showing one buffer: bury changes one leaf;
   full close replaces all remaining views. Revisit a buried buffer with its
   point and window-local zoom intact.
+- One window's search, tree, contextual maps, or unfinished prefix must not
+  leak into another window showing the same buffer. Focus changes clear the
+  old prefix. Minibuffer focus leaves the origin selected but makes all
+  content modelines inactive. Active/inactive faces must be theme entries.
 - Preserve the 8 ms interactive frame target. Measure first paint, repeated
   30/60 fps redraw, split, resize, and scrolling at phone and desktop sizes
   against a large file with many blocks and wrapped tables. Layout cost
@@ -273,7 +313,9 @@ point and viewport, two frames sharing one buffer but retaining independent
 window trees and minibuffers, nested row/column splits, resize on both axes,
 per-leaf header/body/modeline rectangles, and temporary small-screen
 suspension. It tests window-local bury, all-frame full close, and restoration
-of zoom from a saved view. It also tests recursive minimum sizes and reuses a
+of zoom and active maps from a saved view. It tests explicit focus changes,
+per-window map stacks/prefixes, minibuffer focus, and active/inactive modeline
+roles. It also tests recursive minimum sizes and reuses a
 caller-owned layout vector so ordinary layout need not allocate each frame.
 Run =cargo test --release window_model_spike=.
 
