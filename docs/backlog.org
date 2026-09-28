@@ -66,3 +66,13 @@ Give source outline nodes language-appropriate syntax faces, as Org tree nodes
 already have. Start with Rust: distinguish declarations such as =enum=,
 =struct=, =impl=, =const=, and =fn= from their symbol names. Preserve the
 selected-row face and search-match overlays so they remain readable.
+
+* TODO Show tree and contents side by side on wide screens
+:PROPERTIES:
+:ID:       org:9e074114-1759-46cd-8e60-235b4d668bb0
+:END:
+On wide terminals, show the tree in a left window and the contents view in a
+right window. Moving the tree selection should move the contents view to the
+corresponding node in parallel. Keep the layout adaptive when the terminal
+becomes narrow or is resized. Use this as the first practical test of the
+multi-window model and its per-window viewport and focus rules.
