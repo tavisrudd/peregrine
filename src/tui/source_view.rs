@@ -34,6 +34,7 @@ use std::{
 };
 
 const CHUNK: usize = 128;
+const HEADER_SCROLL_HOLD: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, Debug)]
 struct LineSpan {
@@ -518,6 +519,9 @@ pub(super) struct SourceView {
     tree_search: Option<SourceTreeSearch>,
     recenter_step: u8,
     header_hover: Option<usize>,
+    header_segments: Vec<(usize, usize, String)>,
+    header_ready: bool,
+    header_pending: Option<Instant>,
     comment_links: HashMap<usize, (String, Vec<LinkHit>)>,
     visible_links: Vec<LinkHit>,
     pending_link: Option<(String, bool)>,
@@ -778,6 +782,9 @@ impl SourceView {
             tree_search: None,
             recenter_step: 0,
             header_hover: None,
+            header_segments: Vec::new(),
+            header_ready: false,
+            header_pending: None,
             comment_links: HashMap::new(),
             visible_links: Vec::new(),
             pending_link: None,
@@ -1067,6 +1074,26 @@ impl SourceView {
             .collect()
     }
 
+    fn refresh_header(&mut self, now: Instant) -> bool {
+        let next = self.header_breadcrumb_segments();
+        if self.header_ready && next == self.header_segments {
+            self.header_pending = None;
+            return false;
+        }
+        let disappearing =
+            next.len() < self.header_segments.len() && self.header_segments.starts_with(&next);
+        if disappearing && !self.tree_only {
+            let deadline = *self.header_pending.get_or_insert(now + HEADER_SCROLL_HOLD);
+            if now < deadline {
+                return false;
+            }
+        }
+        self.header_segments = next;
+        self.header_ready = true;
+        self.header_pending = None;
+        true
+    }
+
     fn current_symbol_index(&self) -> Option<usize> {
         self.outline_at_line
             .get(self.point)
@@ -1176,15 +1203,11 @@ impl SourceView {
         if mouse.row != 0 {
             return false;
         }
-        let hit = breadcrumb_layout(
-            &self.header_breadcrumb_segments(),
-            self.width,
-            self.header_hover,
-        )
-        .1
-        .into_iter()
-        .find(|hit| (hit.start..hit.end).contains(&(mouse.column as usize)))
-        .map(|hit| hit.offset);
+        let hit = breadcrumb_layout(&self.header_segments, self.width, self.header_hover)
+            .1
+            .into_iter()
+            .find(|hit| (hit.start..hit.end).contains(&(mouse.column as usize)))
+            .map(|hit| hit.offset);
         match mouse.kind {
             MouseEventKind::Moved => {
                 self.header_hover = hit;
@@ -1723,11 +1746,17 @@ impl SourceView {
                     || mark_chunks.contains(chunk)
             });
         }
+        if self
+            .header_pending
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            changed |= self.refresh_header(Instant::now());
+        }
         changed
     }
 
     pub(super) fn waiting(&self) -> bool {
-        !self.pending.is_empty() || self.full_pending
+        !self.pending.is_empty() || self.full_pending || self.header_pending.is_some()
     }
 
     /// Return true when the viewer should close.
@@ -2249,12 +2278,8 @@ impl SourceView {
 
     pub(super) fn draw(&mut self, output: &mut impl Write) -> io::Result<()> {
         self.visible_links.clear();
-        let header = breadcrumb_layout(
-            &self.header_breadcrumb_segments(),
-            self.width,
-            self.header_hover,
-        )
-        .0;
+        self.refresh_header(Instant::now());
+        let header = breadcrumb_layout(&self.header_segments, self.width, self.header_hover).0;
         queue!(output, MoveTo(0, 0), Print(header))?;
         if self.tree_only {
             let rows = self.tree_rows();
@@ -2742,6 +2767,56 @@ mod tests {
         assert!(view.fully_cached, "full Rust syntax cache did not arrive");
         assert_eq!(view.cache.len(), 300usize.div_ceil(CHUNK));
         assert!(view.colored_source_line(290).contains("\x1b["));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_header_holds_disappearance_but_changes_heading_immediately() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-header-hold-{}", std::process::id()))
+            .with_extension("rs");
+        let mut source = String::from("fn alpha() {\n");
+        for index in 0..80 {
+            source.push_str(&format!("    let _alpha_{index} = {index};\n"));
+        }
+        source.push_str("}\n\nfn beta() {\n");
+        for index in 0..80 {
+            source.push_str(&format!("    let _beta_{index} = {index};\n"));
+        }
+        source.push_str("}\n");
+        std::fs::write(&path, source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(50),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !view.outline_ready && Instant::now() < deadline {
+            view.poll();
+            std::thread::yield_now();
+        }
+        assert!(view.outline_ready);
+        let now = Instant::now();
+        assert!(view.refresh_header(now));
+        assert!(view.header_segments[0].2.contains("alpha"));
+
+        view.go_to(84); // beta's heading is visible, so the breadcrumb would vanish.
+        assert!(!view.refresh_header(now + Duration::from_millis(10)));
+        assert!(view.header_segments[0].2.contains("alpha"));
+
+        view.go_to(120); // beta's heading has moved off screen.
+        assert!(view.refresh_header(now + Duration::from_millis(20)));
+        assert!(view.header_segments[0].2.contains("beta"));
+        assert!(view.header_pending.is_none());
+
+        view.go_to(84);
+        assert!(!view.refresh_header(now + Duration::from_millis(30)));
+        assert!(!view.refresh_header(now + Duration::from_millis(529)));
+        assert!(view.header_segments[0].2.contains("beta"));
+        assert!(view.refresh_header(now + Duration::from_millis(530)));
+        assert!(view.header_segments.is_empty());
         std::fs::remove_file(path).unwrap();
     }
 
