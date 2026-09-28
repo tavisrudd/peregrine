@@ -60,8 +60,8 @@ use xref::{Action as XrefAction, XrefPicker};
 
 const HELP: &[&str] = &[
     "arrows              scroll one line",
-    "Space / PageDown    scroll a page",
-    "PageUp              scroll back a page",
+    "Space               scroll a page",
+    "PageUp / PageDown   scroll half a page",
     "C-l                 center / top / bottom current line",
     "g s / g e           start / end (push mark)",
     "q                   close current file; quit at original file",
@@ -1546,8 +1546,9 @@ impl App {
             KeyCode::Char('l') | KeyCode::Char('n') => tree.move_sibling(true, height),
             KeyCode::Char('h') | KeyCode::Char('p') => tree.move_sibling(false, height),
             KeyCode::Char('u') => tree.move_parent(height),
-            KeyCode::PageDown | KeyCode::Char(' ') => tree.move_by(height as isize, height),
-            KeyCode::PageUp => tree.move_by(-(height as isize), height),
+            KeyCode::PageDown => tree.move_by(half_page(height) as isize, height),
+            KeyCode::PageUp => tree.move_by(-(half_page(height) as isize), height),
+            KeyCode::Char(' ') => tree.move_by(height as isize, height),
             KeyCode::Char('g') | KeyCode::Home => {
                 tree.cursor = tree.range_start;
                 tree.top = tree.range_start;
@@ -1573,7 +1574,7 @@ impl App {
         match mouse.kind {
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 self.tree_last_click = None;
-                let amount = wheel_direction(mouse.kind).unwrap() * 3;
+                let amount = wheel_direction(mouse.kind).unwrap();
                 let max_top = tree.range_end.saturating_sub(height).max(tree.range_start);
                 if max_top == tree.range_start {
                     tree.move_by(amount, height);
@@ -2004,8 +2005,9 @@ impl App {
         match key.code {
             KeyCode::Char('k') | KeyCode::Down => preview.move_by(1, height),
             KeyCode::Char('j') | KeyCode::Up => preview.move_by(-1, height),
-            KeyCode::PageDown | KeyCode::Char(' ') => preview.move_by(height as isize, height),
-            KeyCode::PageUp => preview.move_by(-(height as isize), height),
+            KeyCode::PageDown => preview.move_by(half_page(height) as isize, height),
+            KeyCode::PageUp => preview.move_by(-(half_page(height) as isize), height),
+            KeyCode::Char(' ') => preview.move_by(height as isize, height),
             KeyCode::Tab | KeyCode::Char(']') => {
                 if let Some(row) = preview
                     .headings
@@ -2046,7 +2048,7 @@ impl App {
         };
         match mouse.kind {
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
-                preview.scroll_by(wheel_direction(mouse.kind).unwrap() * 3, height)
+                preview.scroll_by(wheel_direction(mouse.kind).unwrap(), height)
             }
             MouseEventKind::Down(MouseButton::Left)
                 if (body_start..body_start + height).contains(&(mouse.row as usize)) =>
@@ -3169,8 +3171,10 @@ impl App {
                 }
                 KeyCode::Down | KeyCode::Tab => self.move_search_match(1),
                 KeyCode::Up | KeyCode::BackTab => self.move_search_match(-1),
-                KeyCode::PageDown => self.move_search_match(self.search_rows() as isize),
-                KeyCode::PageUp => self.move_search_match(-(self.search_rows() as isize)),
+                KeyCode::PageDown => self.move_search_match(half_page(self.search_rows()) as isize),
+                KeyCode::PageUp => {
+                    self.move_search_match(-(half_page(self.search_rows()) as isize))
+                }
                 KeyCode::Left | KeyCode::Home => {
                     let search = self.search.as_mut().unwrap();
                     search.input_cursor = if key.code == KeyCode::Home {
@@ -3422,8 +3426,9 @@ impl App {
             }
             KeyCode::Down => self.move_by(1),
             KeyCode::Up => self.move_by(-1),
-            KeyCode::PageDown | KeyCode::Char(' ') => self.move_by(self.viewport_height() as isize),
-            KeyCode::PageUp => self.move_by(-(self.viewport_height() as isize)),
+            KeyCode::PageDown => self.move_by(half_page(self.viewport_height()) as isize),
+            KeyCode::PageUp => self.move_by(-(half_page(self.viewport_height()) as isize)),
+            KeyCode::Char(' ') => self.move_by(self.viewport_height() as isize),
             KeyCode::Char('g') | KeyCode::Home => {
                 let target = self.content_range().0;
                 if self.cursor != target {
@@ -3509,7 +3514,7 @@ impl App {
             }
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 self.echo_message = None;
-                let amount = wheel_direction(mouse.kind).unwrap() * 3;
+                let amount = wheel_direction(mouse.kind).unwrap();
                 if y >= body_end && self.search.is_some() {
                     let rows = self.search_rows();
                     if self
@@ -5696,6 +5701,10 @@ fn frame_wait(deadline: Option<Instant>, now: Instant) -> Duration {
     deadline.map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
 }
 
+fn half_page(rows: usize) -> usize {
+    rows.div_ceil(2).max(1)
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ScrollBurst {
     Line(isize),
@@ -5725,40 +5734,86 @@ impl ScrollBurst {
     fn amount(self, count: usize, page: usize) -> isize {
         let (direction, step) = match self {
             Self::Line(direction) => (direction, 1),
-            Self::Page(direction) => (direction, page),
-            Self::Wheel(direction, _) => (direction, 3),
+            Self::Page(direction) => (direction, half_page(page)),
+            Self::Wheel(direction, _) => (direction, 1),
         };
         direction * step as isize * count as isize
     }
+
+    fn wheel_direction(self) -> Option<isize> {
+        match self {
+            Self::Wheel(direction, _) => Some(direction),
+            _ => None,
+        }
+    }
 }
 
-const ARROW_TAIL_IDLE: Duration = Duration::from_millis(75);
+const WHEEL_TAIL_IDLE: Duration = Duration::from_millis(75);
 
 #[derive(Default)]
-struct ArrowRamp {
+struct PageRamp {
+    last_at: Option<Instant>,
+    direction: isize,
+    streak: usize,
+}
+
+impl PageRamp {
+    fn push(&mut self, direction: isize, count: usize, viewport: usize, now: Instant) -> isize {
+        let fast = self.direction == direction
+            && self.last_at.is_some_and(|last| {
+                now.saturating_duration_since(last) / count as u32 <= Duration::from_millis(80)
+            });
+        if !fast {
+            self.streak = 0;
+        }
+        let mut amount = 0;
+        for _ in 0..count {
+            self.streak = self.streak.saturating_add(1);
+            let step = match self.streak {
+                1..=3 => half_page(viewport),
+                4 => (viewport * 3).div_ceil(4).max(1),
+                _ => viewport.max(1),
+            };
+            amount += direction * step as isize;
+        }
+        self.direction = direction;
+        self.last_at = Some(now);
+        amount
+    }
+
+    fn reset(&mut self) {
+        self.last_at = None;
+        self.direction = 0;
+        self.streak = 0;
+    }
+}
+
+#[derive(Default)]
+struct WheelRamp {
     last_at: Option<Instant>,
     direction: isize,
     speed: usize,
-    tail: Option<isize>,
+    tail_speed: usize,
+    tail_at: Option<Instant>,
 }
 
-impl ArrowRamp {
+impl WheelRamp {
     fn push(&mut self, direction: isize, count: usize, now: Instant) -> isize {
         let gap = self
             .last_at
             .filter(|_| self.direction == direction)
             .map(|last| now.saturating_duration_since(last) / count as u32);
         let target = match gap {
-            Some(gap) if gap <= Duration::from_millis(25) => 4,
-            Some(gap) if gap <= Duration::from_millis(45) => 3,
-            Some(gap) if gap <= ARROW_TAIL_IDLE => 2,
-            _ if count > 1 => 3,
+            Some(gap) if gap <= Duration::from_millis(15) => 4,
+            Some(gap) if gap <= Duration::from_millis(30) => 3,
+            Some(gap) if gap <= Duration::from_millis(55) => 2,
+            _ if count > 1 => 2,
             _ => 1,
         };
-        let mut amount = self.tail.take().unwrap_or(0);
-        if self.direction != direction || gap.is_none_or(|gap| gap > ARROW_TAIL_IDLE) {
+        if self.direction != direction || gap.is_none_or(|gap| gap > WHEEL_TAIL_IDLE) {
             self.speed = 1;
         }
+        let mut amount = 0;
         for tick in 0..count {
             if tick > 0 || gap.is_some() {
                 self.speed = if self.speed < target {
@@ -5767,54 +5822,48 @@ impl ArrowRamp {
                     target
                 };
             }
-            if self.speed > 1 {
-                amount += direction * (self.speed as isize - 1);
-                self.tail = Some(direction);
-            } else {
-                amount += direction;
-            }
-            if tick + 1 < count {
-                amount += self.tail.take().unwrap_or(0);
-            }
+            amount += direction * self.speed as isize;
         }
         self.direction = direction;
         self.last_at = Some(now);
+        self.tail_speed = self.speed.saturating_sub(1);
+        self.tail_at = (self.tail_speed > 0).then_some(now + WHEEL_TAIL_IDLE);
         amount
     }
 
     fn tail_due(&self) -> Option<Instant> {
-        self.tail.and(self.last_at).map(|at| at + ARROW_TAIL_IDLE)
+        self.tail_at
     }
 
     fn take_due(&mut self, now: Instant) -> Option<isize> {
-        if self.tail_due().is_some_and(|due| now >= due) {
-            self.reset()
-        } else {
-            None
-        }
+        self.tail_at.filter(|&due| now >= due)?;
+        let amount = self.direction * self.tail_speed as isize;
+        self.tail_speed -= 1;
+        self.tail_at = (self.tail_speed > 0).then_some(now + Duration::from_millis(25));
+        Some(amount)
     }
 
-    fn reset(&mut self) -> Option<isize> {
-        let tail = self.tail.take();
+    fn reset(&mut self) {
         self.last_at = None;
         self.direction = 0;
         self.speed = 0;
-        tail
+        self.tail_speed = 0;
+        self.tail_at = None;
     }
 }
 
-fn apply_arrow_delta(app: &mut App, source_view: &mut Option<SourceView>, amount: isize) {
+fn apply_wheel_delta(app: &mut App, source_view: &mut Option<SourceView>, amount: isize) {
     if amount == 0 {
         return;
     }
     if let Some(view) = source_view {
         view.scroll(amount);
     } else {
-        app.apply_scroll_burst(ScrollBurst::Line(amount.signum()), amount);
+        app.apply_scroll_burst(ScrollBurst::Wheel(amount.signum(), 0), amount);
     }
 }
 
-fn poll_before_arrow_tail(wait: Duration, ramp: &ArrowRamp) -> io::Result<bool> {
+fn poll_before_scroll_tail(wait: Duration, ramp: &WheelRamp) -> io::Result<bool> {
     let wait = ramp.tail_due().map_or(wait, |due| {
         wait.min(due.saturating_duration_since(Instant::now()))
     });
@@ -6748,7 +6797,8 @@ fn run_core(
     let mut frame = Vec::with_capacity(16 * 1024);
     let mut presenter = ScreenPresenter::default();
     let mut frame_deadline: Option<Instant> = None;
-    let mut arrow_ramp = ArrowRamp::default();
+    let mut wheel_ramp = WheelRamp::default();
+    let mut page_ramp = PageRamp::default();
     let mut last_resize_input: Option<Instant> = None;
     let mut deferred_event: Option<Event> = None;
     let mut fold_return: Option<FoldReturn> = None;
@@ -6801,8 +6851,8 @@ fn run_core(
     let mut mtime_echo = String::with_capacity(96);
     let mut echo_line = String::with_capacity(256);
     loop {
-        if let Some(amount) = arrow_ramp.take_due(Instant::now()) {
-            apply_arrow_delta(&mut app, &mut source_view, amount);
+        if let Some(amount) = wheel_ramp.take_due(Instant::now()) {
+            apply_wheel_delta(&mut app, &mut source_view, amount);
             redraw = true;
         }
         if let Some(info) = &mut file_info {
@@ -7198,7 +7248,7 @@ fn run_core(
                 input_burst += 1;
             }
             if stage_rx.is_some()
-                && !poll_before_arrow_tail(Duration::from_millis(40), &arrow_ramp)?
+                && !poll_before_scroll_tail(Duration::from_millis(40), &wheel_ramp)?
             {
                 redraw = false;
                 continue;
@@ -7229,21 +7279,21 @@ fn run_core(
             if let Some((_, Some(until))) = &echo_notice {
                 let remaining = until.saturating_duration_since(Instant::now());
                 if remaining.is_zero()
-                    || !poll_before_arrow_tail(
+                    || !poll_before_scroll_tail(
                         remaining.min(Duration::from_millis(100)),
-                        &arrow_ramp,
+                        &wheel_ramp,
                     )?
                 {
                     continue;
                 }
             }
             if let Some(notice) = &position_notice {
-                if !poll_before_arrow_tail(notice.until_next_phase(Instant::now()), &arrow_ramp)? {
+                if !poll_before_scroll_tail(notice.until_next_phase(Instant::now()), &wheel_ramp)? {
                     continue;
                 }
             }
             if mtime_notice.is_some()
-                && !poll_before_arrow_tail(Duration::from_millis(100), &arrow_ramp)?
+                && !poll_before_scroll_tail(Duration::from_millis(100), &wheel_ramp)?
             {
                 continue;
             }
@@ -7256,18 +7306,20 @@ fn run_core(
         let mut input = if let Some(input) = early_event.or_else(|| deferred_event.take()) {
             input
         } else {
-            if let Some(due) = arrow_ramp.tail_due() {
+            if let Some(due) = wheel_ramp.tail_due() {
                 if !event::poll(due.saturating_duration_since(Instant::now()))? {
                     continue;
                 }
             }
             event::read()?
         };
-        if !matches!(ScrollBurst::from_event(&input), Some(ScrollBurst::Line(_))) {
-            if let Some(amount) = arrow_ramp.reset() {
-                apply_arrow_delta(&mut app, &mut source_view, amount);
-                redraw = true;
-            }
+        let input_wheel_direction =
+            ScrollBurst::from_event(&input).and_then(ScrollBurst::wheel_direction);
+        if !matches!(ScrollBurst::from_event(&input), Some(ScrollBurst::Page(_))) {
+            page_ramp.reset();
+        }
+        if input_wheel_direction.is_none() {
+            wheel_ramp.reset();
         }
         let pending_redraw = redraw;
         if echo_notice
@@ -7640,13 +7692,19 @@ fn run_core(
                 );
                 if body {
                     let count = collect_scroll_burst(burst, &mut deferred_event)?;
-                    if count > 1 || matches!(burst, ScrollBurst::Line(_)) {
+                    if count > 1
+                        || burst.wheel_direction().is_some()
+                        || matches!(burst, ScrollBurst::Page(_))
+                    {
                         let page = source_view
                             .as_ref()
                             .map_or_else(|| app.viewport_height(), SourceView::viewport);
                         let amount = match burst {
-                            ScrollBurst::Line(direction) => {
-                                arrow_ramp.push(direction, count, Instant::now())
+                            ScrollBurst::Wheel(direction, _) => {
+                                wheel_ramp.push(direction, count, Instant::now())
+                            }
+                            ScrollBurst::Page(direction) => {
+                                page_ramp.push(direction, count, page, Instant::now())
                             }
                             _ => burst.amount(count, page),
                         };
@@ -8407,11 +8465,11 @@ fn run_core(
                             refresh_preview = true;
                         }
                         (_, KeyCode::PageDown) => {
-                            picker.step(picker.rows(app.height) as isize);
+                            picker.step(half_page(picker.rows(app.height)) as isize);
                             refresh_preview = true;
                         }
                         (_, KeyCode::PageUp) => {
-                            picker.step(-(picker.rows(app.height) as isize));
+                            picker.step(-(half_page(picker.rows(app.height)) as isize));
                             refresh_preview = true;
                         }
                         (_, KeyCode::Backspace) => {
@@ -9129,10 +9187,11 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
 mod tests {
     use super::{
         clip_outline_path, colored_outline_path, elisp_string, first_visible_match, frame_interval,
-        frame_wait, highlight_matches, initial_search_selection, line_search_result_rows,
-        match_ranges, paint_hl_line, parse_jump, print_tree, print_zoomed_contents,
-        split_frame_rows, stage_ends, strip_ansi, App, ArrowRamp, HeadingMatcher, InitialTarget,
-        JumpTarget, ScreenPresenter, ScrollBurst, SearchMode, ViewKind,
+        frame_wait, half_page, highlight_matches, initial_search_selection,
+        line_search_result_rows, match_ranges, paint_hl_line, parse_jump, print_tree,
+        print_zoomed_contents, split_frame_rows, stage_ends, strip_ansi, App, HeadingMatcher,
+        InitialTarget, JumpTarget, PageRamp, ScreenPresenter, ScrollBurst, SearchMode, ViewKind,
+        WheelRamp,
     };
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -9164,21 +9223,45 @@ mod tests {
     }
 
     #[test]
-    fn arrow_rate_ramps_up_and_ends_with_one_row() {
+    fn arrow_keys_are_one_row_per_event_and_pages_ramp_only_after_repeats() {
+        assert_eq!(ScrollBurst::Line(1).amount(8, 17), 8);
+        assert_eq!(ScrollBurst::Line(-1).amount(8, 17), -8);
         let now = Instant::now();
-        let mut ramp = ArrowRamp::default();
+        let mut ramp = PageRamp::default();
+        for tick in 0..3 {
+            assert_eq!(
+                ramp.push(1, 1, 17, now + Duration::from_millis(tick * 40)),
+                9
+            );
+        }
+        assert_eq!(ramp.push(1, 1, 17, now + Duration::from_millis(120)), 13);
+        assert_eq!(ramp.push(1, 1, 17, now + Duration::from_millis(160)), 17);
+        assert_eq!(ramp.push(-1, 1, 17, now + Duration::from_millis(200)), -9);
+        assert_eq!(ramp.push(-1, 1, 17, now + Duration::from_millis(400)), -9);
+    }
+
+    #[test]
+    fn trackpad_single_tick_moves_one_row_and_fast_ticks_ramp() {
+        let now = Instant::now();
+        let mut ramp = WheelRamp::default();
         assert_eq!(ramp.push(1, 1, now), 1);
-        assert_eq!(ramp.tail_due(), None);
-        assert_eq!(ramp.push(1, 1, now + Duration::from_millis(40)), 1);
-        assert_eq!(ramp.push(1, 1, now + Duration::from_millis(80)), 3);
+        assert_eq!(ramp.push(1, 1, now + Duration::from_millis(40)), 2);
+        assert_eq!(ramp.push(1, 1, now + Duration::from_millis(80)), 2);
         assert_eq!(ramp.take_due(now + Duration::from_millis(154)), None);
         assert_eq!(ramp.take_due(now + Duration::from_millis(155)), Some(1));
-        assert_eq!(ramp.push(1, 1, now + Duration::from_millis(240)), 1);
-        assert_eq!(ramp.tail_due(), None);
-        assert_eq!(ramp.push(-1, 1, now + Duration::from_millis(280)), -1);
-
+        assert_eq!(ramp.take_due(now + Duration::from_millis(180)), None);
+        let mut fast = WheelRamp::default();
+        assert_eq!(fast.push(1, 1, now), 1);
+        assert_eq!(fast.push(1, 1, now + Duration::from_millis(10)), 2);
+        assert_eq!(fast.push(1, 1, now + Duration::from_millis(20)), 3);
+        assert_eq!(fast.push(1, 1, now + Duration::from_millis(30)), 4);
+        assert_eq!(fast.take_due(now + Duration::from_millis(105)), Some(3));
+        assert_eq!(fast.take_due(now + Duration::from_millis(130)), Some(2));
+        assert_eq!(fast.take_due(now + Duration::from_millis(155)), Some(1));
+        assert_eq!(fast.take_due(now + Duration::from_millis(180)), None);
+        assert_eq!(ScrollBurst::Wheel(-1, 2).amount(1, 20), -1);
         let total_for_gap = |gap_ms: u64| {
-            let mut ramp = ArrowRamp::default();
+            let mut ramp = WheelRamp::default();
             let total = (0..12_u64)
                 .map(|tick| ramp.push(1, 1, now + Duration::from_millis(tick * gap_ms)))
                 .sum::<isize>();
@@ -9209,9 +9292,8 @@ mod tests {
             for _ in 0..8 {
                 match burst {
                     ScrollBurst::Line(direction) => sequential.move_by(direction),
-                    ScrollBurst::Page(direction) => {
-                        sequential.move_by(direction * sequential.viewport_height() as isize)
-                    }
+                    ScrollBurst::Page(direction) => sequential
+                        .move_by(direction * half_page(sequential.viewport_height()) as isize),
                     ScrollBurst::Wheel(direction, _) => {
                         sequential.mouse(MouseEvent {
                             kind: if direction > 0 {
@@ -11013,15 +11095,15 @@ mod tests {
             row: (app.header_rows() + 1) as u16,
             modifiers: KeyModifiers::NONE,
         }));
-        assert_eq!(app.top, 3);
-        assert_eq!(app.cursor, 3);
+        assert_eq!(app.top, 1);
+        assert_eq!(app.cursor, 1);
         app.mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 1,
             row: (app.header_rows() + 1) as u16,
             modifiers: KeyModifiers::NONE,
         });
-        assert_eq!(app.cursor, 4);
+        assert_eq!(app.cursor, 2);
         app.start_search(1);
         for ch in "item".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
@@ -11059,8 +11141,8 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         }));
         let tree = app.tree_cache.as_ref().unwrap();
-        assert_eq!(tree.top, 3);
-        assert_eq!(tree.cursor, 3);
+        assert_eq!(tree.top, 1);
+        assert_eq!(tree.cursor, 1);
     }
 
     #[test]

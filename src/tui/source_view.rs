@@ -1,7 +1,7 @@
 use super::search_ui::{selection_key_direction, wheel_direction, PanelRows, SearchSelection};
 use super::{
     breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, first_visible_match,
-    git_show_content, highlight_matches, highlight_ranges, initial_search_selection,
+    git_show_content, half_page, highlight_matches, highlight_ranges, initial_search_selection,
     line_search_result_rows, link_hits, next_word_end, paint_hl_line, paint_search_prompt,
     paint_search_row, paint_search_selected, previous_char_boundary, previous_word_start,
     render_view, search_line_in_bytes, search_prompt, FileLink, HeadingMatcher, LinkHit,
@@ -846,7 +846,7 @@ impl SourceView {
     fn scroll_content_from_mouse(&mut self, mouse: MouseEvent) {
         if (1..=self.viewport()).contains(&(mouse.row as usize)) {
             if let Some(direction) = wheel_direction(mouse.kind) {
-                self.scroll(direction * 3);
+                self.scroll(direction);
             }
         }
     }
@@ -1874,8 +1874,9 @@ impl SourceView {
                         }
                         KeyCode::Up | KeyCode::Char('j') => self.move_tree(-1),
                         KeyCode::Down | KeyCode::Char('k') => self.move_tree(1),
-                        KeyCode::PageUp => self.move_tree(-page),
-                        KeyCode::PageDown | KeyCode::Char(' ') => self.move_tree(page),
+                        KeyCode::PageUp => self.move_tree(-(half_page(page as usize) as isize)),
+                        KeyCode::PageDown => self.move_tree(half_page(page as usize) as isize),
+                        KeyCode::Char(' ') => self.move_tree(page),
                         KeyCode::Char('l') | KeyCode::Char('n') => {
                             if let Some(next) = self.sibling_index(self.tree_selected, true) {
                                 self.tree_selected = next;
@@ -1901,7 +1902,7 @@ impl SourceView {
                 }
                 Event::Mouse(mouse) => match mouse.kind {
                     MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
-                        self.scroll_tree(wheel_direction(mouse.kind).unwrap() * 3)
+                        self.scroll_tree(wheel_direction(mouse.kind).unwrap())
                     }
                     MouseEventKind::Down(MouseButton::Left)
                         if (1..self.height.saturating_sub(1)).contains(&(mouse.row as usize)) =>
@@ -2184,8 +2185,9 @@ impl SourceView {
                     }
                     KeyCode::Up | KeyCode::Char('j') => self.scroll(-1),
                     KeyCode::Down | KeyCode::Char('k') => self.scroll(1),
-                    KeyCode::PageUp => self.scroll(-page),
-                    KeyCode::PageDown | KeyCode::Char(' ') => self.scroll(page),
+                    KeyCode::PageUp => self.scroll(-(half_page(page as usize) as isize)),
+                    KeyCode::PageDown => self.scroll(half_page(page as usize) as isize),
+                    KeyCode::Char(' ') => self.scroll(page),
                     KeyCode::Char('g') => {
                         if let Some(line) = self.visible.line_at(0) {
                             self.jump_to(line);
@@ -2205,7 +2207,7 @@ impl SourceView {
             }
             Event::Mouse(mouse) => match mouse.kind {
                 MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
-                    self.scroll(wheel_direction(mouse.kind).unwrap() * 3)
+                    self.scroll(wheel_direction(mouse.kind).unwrap())
                 }
                 MouseEventKind::Down(MouseButton::Left)
                     if (1..=self.viewport()).contains(&(mouse.row as usize)) =>
@@ -2927,7 +2929,7 @@ mod tests {
         let point = view.point;
         view.handle(mouse(2, MouseEventKind::ScrollDown));
         assert_eq!(view.mark_picker.as_ref().unwrap().selected, 0);
-        assert_eq!(view.point, point + 3);
+        assert_eq!(view.point, point + 1);
         let result_row = PanelRows::after_viewport(1, view.viewport(), view.height).results as u16;
         view.handle(mouse(result_row, MouseEventKind::ScrollDown));
         assert_eq!(view.mark_picker.as_ref().unwrap().selected, 1);

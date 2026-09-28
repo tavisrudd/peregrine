@@ -2,8 +2,9 @@
 //! over ripgrep, with a candidate panel shared by source buffers.
 
 use super::{
-    clip_ansi, completion_rows, first_visible_match, paint_search_prompt, paint_search_row,
-    previous_char_boundary, search_prompt, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
+    clip_ansi, completion_rows, first_visible_match, half_page, paint_search_prompt,
+    paint_search_row, previous_char_boundary, search_prompt, PanelRows, SourceView,
+    SEARCH_PROMPT_STYLE,
 };
 use crate::display_home_path;
 use crate::document::project_root;
@@ -367,11 +368,11 @@ impl XrefPicker {
                         self.selected = (self.selected + 1).min(self.results.len() - 1);
                     }
                     KeyCode::PageUp if !self.results.is_empty() => {
-                        self.selected = self.selected.saturating_sub(self.rows(height));
+                        self.selected = self.selected.saturating_sub(half_page(self.rows(height)));
                     }
                     KeyCode::PageDown if !self.results.is_empty() => {
-                        self.selected =
-                            (self.selected + self.rows(height)).min(self.results.len() - 1);
+                        self.selected = (self.selected + half_page(self.rows(height)))
+                            .min(self.results.len() - 1);
                     }
                     KeyCode::Left => {
                         self.cursor = previous_char_boundary(&self.query, self.cursor);
