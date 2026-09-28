@@ -158,10 +158,12 @@ impl Keymap {
         let mut map = Self::default();
         map.bind_kbd("q", Command::CloseFile).unwrap();
         map.bind_kbd("x q", Command::Quit).unwrap();
+        map.bind_kbd("M--", Command::Quit).unwrap();
         map.bind_kbd("g s", Command::Start).unwrap();
         map.bind_kbd("g e", Command::End).unwrap();
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
         map.bind_kbd("x f", Command::OpenProjectFile).unwrap();
+        map.bind_kbd("C-x C-f", Command::OpenProjectFile).unwrap();
         map.bind_kbd("x b", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("x i", Command::FileInfo).unwrap();
         map.bind_kbd("M-x", Command::Execute).unwrap();
@@ -477,6 +479,23 @@ mod tests {
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE)),
             Resolution::Command(Command::Start)
+        );
+    }
+
+    #[test]
+    fn direct_and_prefixed_file_commands_match() {
+        let mut map = Keymap::document_defaults();
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::ALT)),
+            Resolution::Command(Command::Quit)
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL)),
+            Resolution::Prefix
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)),
+            Resolution::Command(Command::OpenProjectFile)
         );
     }
 

@@ -78,6 +78,29 @@ pub(super) fn selection_key_direction(key: KeyEvent) -> Option<isize> {
     }
 }
 
+pub(super) fn selection_key_wrap(key: KeyEvent) -> bool {
+    matches!(key.code, KeyCode::Up | KeyCode::Down)
+        && key
+            .modifiers
+            .intersects(KeyModifiers::ALT | KeyModifiers::META)
+}
+
+pub(super) fn stepped_index(
+    selected: usize,
+    count: usize,
+    amount: isize,
+    wrap: bool,
+) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    Some(if wrap {
+        (selected as isize + amount).rem_euclid(count as isize) as usize
+    } else {
+        selected.saturating_add_signed(amount).min(count - 1)
+    })
+}
+
 pub(super) fn mouse_selection(
     kind: MouseEventKind,
     row: usize,
@@ -110,17 +133,13 @@ pub(super) trait SearchSelection {
     fn select_index(&mut self, index: usize);
 
     fn step(&mut self, amount: isize, wrap: bool) -> bool {
-        let count = self.match_count();
-        if count == 0 {
+        let Some(next) = stepped_index(self.selected_index(), self.match_count(), amount, wrap)
+        else {
+            return false;
+        };
+        if next == self.selected_index() {
             return false;
         }
-        let next = if wrap {
-            (self.selected_index() as isize + amount).rem_euclid(count as isize) as usize
-        } else {
-            self.selected_index()
-                .saturating_add_signed(amount)
-                .min(count - 1)
-        };
         self.select_index(next);
         true
     }
@@ -294,11 +313,23 @@ mod tests {
             selection_key_direction(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
             Some(1)
         );
+        assert!(selection_key_wrap(KeyEvent::new(
+            KeyCode::Down,
+            KeyModifiers::ALT
+        )));
+        assert!(!selection_key_wrap(KeyEvent::new(
+            KeyCode::Down,
+            KeyModifiers::NONE
+        )));
         selection.step(1, false);
         assert_eq!(selection.selected, 1);
         selection.step(10, false);
         assert_eq!(selection.selected, 2);
         selection.step(1, true);
         assert_eq!(selection.selected, 0);
+        selection.step(-1, false);
+        assert_eq!(selection.selected, 0);
+        selection.step(-1, true);
+        assert_eq!(selection.selected, 2);
     }
 }

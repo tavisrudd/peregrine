@@ -2,7 +2,9 @@ use super::async_open::WorkerPermit;
 mod cell_row;
 mod typed_syntax;
 use super::keymap::typed_char;
-use super::search_ui::{selection_key_direction, wheel_direction, PanelRows, SearchSelection};
+use super::search_ui::{
+    selection_key_direction, selection_key_wrap, wheel_direction, PanelRows, SearchSelection,
+};
 use super::{
     breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, first_visible_match,
     git_show_content, half_page, highlight_matches, highlight_ranges, initial_search_selection,
@@ -1075,9 +1077,9 @@ impl SourceView {
         }
     }
 
-    fn step_tree_search(&mut self, amount: isize) {
+    fn step_tree_search(&mut self, amount: isize, wrap: bool) {
         if let Some(search) = &mut self.tree_search {
-            if search.step(amount, true) {
+            if search.step(amount, wrap) {
                 self.tree_selected = search.matches[search.selected];
                 self.ensure_tree_visible();
             }
@@ -1621,9 +1623,11 @@ impl SourceView {
         self.request_visible();
     }
 
-    fn step_search(&mut self, amount: isize) {
+    fn step_search(&mut self, amount: isize, wrap: bool) {
         if let Some(search) = &mut self.search {
-            search.step(amount, true);
+            if !search.step(amount, wrap) {
+                return;
+            }
         }
         self.preview_search();
     }
@@ -1972,11 +1976,11 @@ impl SourceView {
                         {
                             let reverse = key.code == KeyCode::Char('r');
                             self.tree_search.as_mut().unwrap().reverse = reverse;
-                            self.step_tree_search(if reverse { -1 } else { 1 });
+                            self.step_tree_search(if reverse { -1 } else { 1 }, false);
                             return false;
                         }
                         if let Some(direction) = selection_key_direction(key) {
-                            self.step_tree_search(direction);
+                            self.step_tree_search(direction, selection_key_wrap(key));
                         } else {
                             let search = self.tree_search.as_mut().unwrap();
                             if edit_query(&mut search.query, &mut search.input_cursor, key)
@@ -1988,7 +1992,7 @@ impl SourceView {
                     }
                     Event::Mouse(mouse) => {
                         if let Some(direction) = wheel_direction(mouse.kind) {
-                            self.step_tree_search(direction);
+                            self.step_tree_search(direction, false);
                         }
                     }
                     Event::Resize(width, height) => self.resize(width as usize, height as usize),
@@ -2127,12 +2131,12 @@ impl SourceView {
                         let search = self.search.as_mut().unwrap();
                         search.reverse = reverse;
                         if !search.matches.is_empty() {
-                            self.step_search(if reverse { -1 } else { 1 });
+                            self.step_search(if reverse { -1 } else { 1 }, false);
                         }
                         return false;
                     }
                     if let Some(direction) = selection_key_direction(key) {
-                        self.step_search(direction);
+                        self.step_search(direction, selection_key_wrap(key));
                     } else {
                         let search = self.search.as_mut().unwrap();
                         if edit_query(&mut search.query, &mut search.input_cursor, key)
@@ -2175,7 +2179,10 @@ impl SourceView {
                         return false;
                     }
                     if let Some(direction) = selection_key_direction(key) {
-                        self.mark_picker.as_mut().unwrap().step(direction, false);
+                        self.mark_picker
+                            .as_mut()
+                            .unwrap()
+                            .step(direction, selection_key_wrap(key));
                         self.preview_mark_picker();
                     } else {
                         let picker = self.mark_picker.as_mut().unwrap();
@@ -2239,7 +2246,10 @@ impl SourceView {
                     return false;
                 }
                 if let Some(direction) = selection_key_direction(key) {
-                    self.picker.as_mut().unwrap().step(direction, false);
+                    self.picker
+                        .as_mut()
+                        .unwrap()
+                        .step(direction, selection_key_wrap(key));
                     self.preview_picker();
                 } else {
                     let picker = self.picker.as_mut().unwrap();

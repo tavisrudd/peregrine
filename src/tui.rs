@@ -58,8 +58,8 @@ use resize_events::coalesce_ready_resizes;
 use search_ui::{
     completion_rows, first_visible_match, initial_selection as initial_search_selection,
     line_result_rows as line_search_result_rows, prompt as paint_search_prompt,
-    result as paint_search_row, selected_content as paint_search_selected, wheel_direction,
-    PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+    result as paint_search_row, selected_content as paint_search_selected, stepped_index,
+    wheel_direction, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
 use source_view::{SourceMark, SourceView};
 use xref::{Action as XrefAction, XrefPicker};
@@ -71,8 +71,8 @@ const HELP: &[&str] = &[
     "C-l                 center / top / bottom current line",
     "g s / g e           start / end (push mark)",
     "q                   close current file; quit at original file",
-    "x q                 quit all files",
-    "x f                 find a project file with live preview",
+    "x q / M--           quit all files",
+    "x f / C-x C-f       find a project file with live preview",
     "x b                 switch among marked files",
     "M-x                 search and run a command",
     "M-.                 find source definition with project search",
@@ -91,7 +91,7 @@ const HELP: &[&str] = &[
     "Left / Right        fold / expand current entry",
     "M-t                 search headings; press again to clear and restore origin",
     "/, C-s, C-r         incremental search with matching lines below",
-    "Search: arrows, C-n/p, C-s/r select; RET accepts",
+    "Search: arrows, C-n/p, C-s/r select; M-Up/Down wrap; RET accepts",
     "Search: M-b/f move by word; M-d deletes the next word",
     "Mouse: wheel scrolls; click selects; hover/click opens links",
     "d                   show / hide drawers and COMMENT entries",
@@ -1415,22 +1415,25 @@ impl App {
         }
     }
 
-    fn tree_search_step(&mut self, amount: isize) {
+    fn tree_search_step(&mut self, amount: isize, wrap: bool) {
         let height = self.viewport_height();
         let Some(search) = self.tree_search.as_mut() else {
             return;
         };
-        if search.matches.is_empty() {
+        let Some(next) = stepped_index(search.selected, search.matches.len(), amount, wrap) else {
             return;
-        }
-        search.selected =
-            (search.selected as isize + amount).rem_euclid(search.matches.len() as isize) as usize;
+        };
+        search.selected = next;
         let tree = self.tree_cache.as_mut().unwrap();
         tree.cursor = search.matches[search.selected];
         tree.top = tree.cursor.saturating_sub(height / 2);
     }
 
     fn tree_search_key(&mut self, key: KeyEvent) -> bool {
+        if search_ui::selection_key_wrap(key) {
+            self.tree_search_step(search_ui::selection_key_direction(key).unwrap(), true);
+            return false;
+        }
         match (key.modifiers, key.code) {
             (_, KeyCode::Esc) | (KeyModifiers::CONTROL, KeyCode::Char('g')) => {
                 if let Some(search) = self.tree_search.take() {
@@ -1444,17 +1447,17 @@ impl App {
             }
             (KeyModifiers::CONTROL, KeyCode::Char('s')) => {
                 self.tree_search.as_mut().unwrap().direction = 1;
-                self.tree_search_step(1);
+                self.tree_search_step(1, false);
             }
             (KeyModifiers::CONTROL, KeyCode::Char('r')) => {
                 self.tree_search.as_mut().unwrap().direction = -1;
-                self.tree_search_step(-1);
+                self.tree_search_step(-1, false);
             }
             (_, KeyCode::Down) | (KeyModifiers::CONTROL, KeyCode::Char('n')) => {
-                self.tree_search_step(1)
+                self.tree_search_step(1, false)
             }
             (_, KeyCode::Up) | (KeyModifiers::CONTROL, KeyCode::Char('p')) => {
-                self.tree_search_step(-1)
+                self.tree_search_step(-1, false)
             }
             (_, KeyCode::Backspace) => {
                 self.tree_search.as_mut().unwrap().query.pop();
@@ -3157,7 +3160,14 @@ impl App {
 
     fn edit_search(&mut self, key: KeyEvent) {
         let mut changed = false;
-        if key.modifiers.contains(KeyModifiers::ALT) {
+        if key
+            .modifiers
+            .intersects(KeyModifiers::ALT | KeyModifiers::META)
+        {
+            if search_ui::selection_key_wrap(key) {
+                self.move_search_match(search_ui::selection_key_direction(key).unwrap(), true);
+                return;
+            }
             let search = self.search.as_mut().unwrap();
             match key.code {
                 KeyCode::Char('b') => {
@@ -3181,14 +3191,14 @@ impl App {
             match key.code {
                 KeyCode::Char('s') => {
                     self.search.as_mut().unwrap().direction = 1;
-                    self.move_search_match(1);
+                    self.move_search_match(1, false);
                 }
                 KeyCode::Char('r') => {
                     self.search.as_mut().unwrap().direction = -1;
-                    self.move_search_match(-1);
+                    self.move_search_match(-1, false);
                 }
-                KeyCode::Char('n') => self.move_search_match(1),
-                KeyCode::Char('p') => self.move_search_match(-1),
+                KeyCode::Char('n') => self.move_search_match(1, false),
+                KeyCode::Char('p') => self.move_search_match(-1, false),
                 KeyCode::Char('a') => self.search.as_mut().unwrap().input_cursor = 0,
                 KeyCode::Char('e') => {
                     let search = self.search.as_mut().unwrap();
@@ -3246,11 +3256,13 @@ impl App {
                         self.ensure_visible();
                     }
                 }
-                KeyCode::Down | KeyCode::Tab => self.move_search_match(1),
-                KeyCode::Up | KeyCode::BackTab => self.move_search_match(-1),
-                KeyCode::PageDown => self.move_search_match(half_page(self.search_rows()) as isize),
+                KeyCode::Down | KeyCode::Tab => self.move_search_match(1, false),
+                KeyCode::Up | KeyCode::BackTab => self.move_search_match(-1, false),
+                KeyCode::PageDown => {
+                    self.move_search_match(half_page(self.search_rows()) as isize, false)
+                }
                 KeyCode::PageUp => {
-                    self.move_search_match(-(half_page(self.search_rows()) as isize))
+                    self.move_search_match(-(half_page(self.search_rows()) as isize), false)
                 }
                 KeyCode::Left | KeyCode::Home => {
                     let search = self.search.as_mut().unwrap();
@@ -3360,15 +3372,17 @@ impl App {
         self.top = self.cursor.saturating_sub(self.viewport_height() / 2);
     }
 
-    fn move_search_match(&mut self, amount: isize) {
+    fn move_search_match(&mut self, amount: isize, wrap: bool) {
         let Some(search) = &mut self.search else {
             return;
         };
-        if search.matches.is_empty() {
+        let Some(next) = stepped_index(search.selected, search.matches.len(), amount, wrap) else {
+            return;
+        };
+        if next == search.selected {
             return;
         }
-        search.selected =
-            (search.selected as isize + amount).rem_euclid(search.matches.len() as isize) as usize;
+        search.selected = next;
         let candidate = search.matches[search.selected];
         let mode = search.mode;
         self.preview_search_candidate(mode, candidate);
@@ -6957,10 +6971,9 @@ impl MarkPicker {
         self.selected = 0;
     }
 
-    fn step(&mut self, amount: isize) {
-        if !self.matches.is_empty() {
-            self.selected =
-                (self.selected as isize + amount).rem_euclid(self.matches.len() as isize) as usize;
+    fn step(&mut self, amount: isize, wrap: bool) {
+        if let Some(next) = stepped_index(self.selected, self.matches.len(), amount, wrap) {
+            self.selected = next;
         }
     }
 
@@ -9026,20 +9039,20 @@ fn run_core(
                     match (key.modifiers, key.code) {
                         (_, KeyCode::Down | KeyCode::Tab)
                         | (KeyModifiers::CONTROL, KeyCode::Char('n')) => {
-                            picker.step(1);
+                            picker.step(1, search_ui::selection_key_wrap(key));
                             refresh_preview = true;
                         }
                         (_, KeyCode::Up | KeyCode::BackTab)
                         | (KeyModifiers::CONTROL, KeyCode::Char('p')) => {
-                            picker.step(-1);
+                            picker.step(-1, search_ui::selection_key_wrap(key));
                             refresh_preview = true;
                         }
                         (_, KeyCode::PageDown) => {
-                            picker.step(half_page(picker.rows(app.height)) as isize);
+                            picker.step(half_page(picker.rows(app.height)) as isize, false);
                             refresh_preview = true;
                         }
                         (_, KeyCode::PageUp) => {
-                            picker.step(-(half_page(picker.rows(app.height)) as isize));
+                            picker.step(-(half_page(picker.rows(app.height)) as isize), false);
                             refresh_preview = true;
                         }
                         (_, KeyCode::Backspace) => {
