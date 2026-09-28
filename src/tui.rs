@@ -5910,6 +5910,7 @@ fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
 struct RelatedMap {
     repos: Vec<PathBuf>,
     paths: Vec<(PathBuf, PathBuf)>,
+    alt_root: Option<PathBuf>,
 }
 
 fn link_repo_roots(current: &Path) -> Vec<PathBuf> {
@@ -5966,6 +5967,16 @@ fn related_map(current: &Path, roots: &[PathBuf]) -> RelatedMap {
         let contents = std::fs::read_to_string(file).unwrap_or_default();
         for line in contents.lines().map(str::trim) {
             if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some(path) = line
+                .strip_prefix("alt-root:")
+                .and_then(|value| map_path(directory, value))
+                .filter(|path| path.is_dir())
+            {
+                if map.alt_root.is_none() {
+                    map.alt_root = Some(path);
+                }
                 continue;
             }
             if let Some(path) = line

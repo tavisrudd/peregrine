@@ -108,9 +108,12 @@ relative to the map file unless absolute or prefixed with `~/`:
 ```text
 repo ../../other-project
 map /Users/tavis => /home/tavis
+alt-root: ../../main-project
 ```
 
 The original path is tried first; each mapping is a path-prefix rewrite.
+`alt-root:` sets the initial `x f` search root for files under the map file's
+directory. `C-l` then moves upward from that root.
 
 ## Develop
 

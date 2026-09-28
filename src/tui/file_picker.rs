@@ -3,8 +3,8 @@
 use super::async_open::{WorkerJob, WorkerPermit};
 use super::{
     clip_ansi, completion_rows, faces, file_type_glyph, highlight_ranges, paint_search_prompt,
-    paint_search_row, search_prompt, visible_width, App, FileLink, HeadingMatcher, PanelRows,
-    SourceView, SEARCH_PROMPT_STYLE,
+    paint_search_row, related_map, search_prompt, visible_width, App, FileLink, HeadingMatcher,
+    PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
 use crate::display_home_path;
 use crate::document::{project_root, OutlineDocument, ViewKind};
@@ -87,7 +87,10 @@ struct LoadedPreview {
 
 impl FilePicker {
     pub(super) fn new(current: &Path, recent: &[PathBuf]) -> Self {
-        let root = project_root(current)
+        let project = project_root(current);
+        let root = related_map(current, &super::link_repo_roots(current))
+            .alt_root
+            .or(project)
             .or_else(|| current.parent().map(Path::to_owned))
             .unwrap_or_else(|| PathBuf::from("."));
         let mut candidates = Vec::new();
@@ -735,7 +738,12 @@ fn rg_files(root: &Path, paths: &[PathBuf], no_ignore: bool) -> Result<Vec<PathB
     if output.status.code() == Some(124) {
         return Err("Project scan timed out".to_owned());
     }
-    if !output.status.success() && output.status.code() != Some(1) {
+    let missing_paths_only = output.status.code() == Some(2)
+        && !output.stderr.is_empty()
+        && String::from_utf8_lossy(&output.stderr)
+            .lines()
+            .all(|line| line.ends_with(": No such file or directory (os error 2)"));
+    if !output.status.success() && output.status.code() != Some(1) && !missing_paths_only {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }
     let files: Vec<PathBuf> = output
@@ -780,6 +788,53 @@ mod tests {
         picker.refresh();
         assert_eq!(picker.match_count(), 1);
         assert_eq!(picker.selected_path(), Some(recent.as_path()));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn related_map_alt_root_sets_initial_project_picker_root() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-alt-root-{unique}"));
+        let notes = root.join(".claude/notes");
+        fs::create_dir_all(notes.join("review")).unwrap();
+        fs::create_dir_all(notes.join(".git")).unwrap();
+        fs::create_dir_all(root.join(".git")).unwrap();
+        fs::write(notes.join(".ov-related-map"), "alt-root: ../..\n").unwrap();
+        let current = notes.join("review/review.org");
+        fs::write(&current, "* Review\n").unwrap();
+        let picker = FilePicker::new(&current, &[]);
+        assert_eq!(picker.root, root);
+        assert_eq!(picker.selected_path(), Some(current.as_path()));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn included_directory_keeps_files_when_a_symlink_target_is_missing() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-broken-include-{unique}"));
+        fs::create_dir_all(root.join(".claude/notes")).unwrap();
+        fs::write(root.join(".fzfxinclude"), "notes\n").unwrap();
+        fs::write(root.join(".claude/notes/review.org"), "* Review\n").unwrap();
+        std::os::unix::fs::symlink(".claude/notes", root.join("notes")).unwrap();
+        std::os::unix::fs::symlink("missing", root.join(".claude/notes/broken")).unwrap();
+        let mut picker = FilePicker::from_directory(&root);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !picker.poll_scan() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(picker.status.is_none(), "{:?}", picker.status);
+        assert!(picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("notes/review.org")));
         fs::remove_dir_all(root).unwrap();
     }
 
