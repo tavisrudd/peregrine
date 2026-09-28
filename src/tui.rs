@@ -5129,11 +5129,10 @@ fn link_target_needle(target: &str) -> Option<String> {
     if target.starts_with("<<") && target.ends_with(">>") {
         return Some(target.to_owned());
     }
-    if target.starts_with("line:")
-        || target.parse::<usize>().is_ok()
-        || target.starts_with("id:")
-        || target.starts_with('#')
-    {
+    if let Some(anchor) = target.strip_prefix('#') {
+        return (!anchor.is_empty()).then(|| anchor.to_owned());
+    }
+    if target.starts_with("line:") || target.parse::<usize>().is_ok() || target.starts_with("id:") {
         return None;
     }
     Some(target.trim_start_matches('*').trim().to_owned()).filter(|value| !value.is_empty())
@@ -5779,17 +5778,20 @@ fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<I
         }));
     }
     if let Some(id) = target.strip_prefix('#') {
-        let section = property_source_section(source, ":custom_id:", id)?.ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("custom ID {id:?} not found"),
-            )
-        })?;
-        let line = source[..section.as_ptr() as usize - source.as_ptr() as usize]
-            .bytes()
-            .filter(|byte| *byte == b'\n')
-            .count()
-            + 1;
+        let line = if let Some(section) = property_source_section(source, ":custom_id:", id)? {
+            source[..section.as_ptr() as usize - source.as_ptr() as usize]
+                .bytes()
+                .filter(|byte| *byte == b'\n')
+                .count()
+                + 1
+        } else {
+            anchor_source_line(source, id).map_err(|_| {
+                io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("custom ID or anchor {id:?} not found"),
+                )
+            })?
+        };
         return Ok(Some(InternalLink::Here(InitialTarget::Jump(
             JumpTarget::Line(line),
         ))));
@@ -5828,13 +5830,13 @@ fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<I
             JumpTarget::Line(line),
         ))));
     }
-    if target.contains(':') || target.contains('/') {
-        return Ok(None);
-    }
     if let Ok(line) = anchor_source_line(source, target) {
         return Ok(Some(InternalLink::Here(InitialTarget::Jump(
             JumpTarget::Line(line),
         ))));
+    }
+    if target.contains(':') || target.contains('/') {
+        return Ok(None);
     }
     let heading = outline_items(source, true)
         .into_iter()
@@ -13101,6 +13103,34 @@ mod tests {
             Some(super::InternalLink::IdElsewhere(_))
         ));
         assert!(super::internal_link(source, Path::new("a.org"), "#missing").is_err());
+    }
+
+    #[test]
+    fn pandoc_named_targets_resolve_above_links_with_colons() {
+        let source = "<<prop:deep-holes-conic>>\n*Proposition 16\nText.\n\n*Corollary 17\nProof: [[#prop:deep-holes-conic][16]].\n";
+        for link in [
+            "#prop:deep-holes-conic",
+            "prop:deep-holes-conic",
+            "file:a.org::#prop:deep-holes-conic",
+        ] {
+            let Some(super::InternalLink::Here(target)) =
+                super::internal_link(source, Path::new("a.org"), link).unwrap()
+            else {
+                panic!("named target did not resolve: {link}");
+            };
+            let mut app = App::new(source, Path::new("a.org"), 80, 24);
+            app.apply_initial_target(&target).unwrap();
+            assert!(
+                app.plain_lines[app.cursor].contains("<<prop:deep-holes-conic>>"),
+                "{link}"
+            );
+            app.pulse_link_target(link);
+            assert_eq!(
+                app.link_flash.as_ref().unwrap().needle,
+                "<<prop:deep-holes-conic>>",
+                "{link}"
+            );
+        }
     }
 
     #[test]
