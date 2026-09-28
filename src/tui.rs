@@ -43,6 +43,8 @@ mod file_picker;
 mod keymap;
 mod search_ui;
 mod source_view;
+#[cfg(test)]
+mod window_model_spike;
 mod xref;
 use async_open::OpenJob;
 use command_palette::CommandPalette;
