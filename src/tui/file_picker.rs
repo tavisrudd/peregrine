@@ -144,6 +144,10 @@ impl FilePicker {
         self.scan_job.is_some() || self.pending_preview.is_some()
     }
 
+    pub(super) fn is_project_files(&self) -> bool {
+        matches!(self.kind, PickerKind::ProjectFiles)
+    }
+
     pub(super) fn poll_scan(&mut self) -> bool {
         let Some(job) = &self.scan_job else {
             return false;
@@ -203,6 +207,74 @@ impl FilePicker {
             .map(|index| self.candidates[*index].as_path())
     }
 
+    pub(super) fn parent_directory(&mut self) -> bool {
+        if !matches!(self.kind, PickerKind::ProjectFiles) {
+            return false;
+        }
+        let Some(parent) = self.root.parent().map(Path::to_owned) else {
+            return false;
+        };
+        self.change_root(parent)
+    }
+
+    pub(super) fn selected_child_directory(&mut self) -> bool {
+        if !matches!(self.kind, PickerKind::ProjectFiles) {
+            return false;
+        }
+        let Some(first) = self
+            .selected_path()
+            .and_then(|path| path.strip_prefix(&self.root).ok())
+            .and_then(|relative| {
+                let mut components = relative.components();
+                let first = components.next()?;
+                components.next().map(|_| first)
+            })
+        else {
+            return false;
+        };
+        self.change_root(self.root.join(first))
+    }
+
+    pub(super) fn selected_directory(&mut self) -> bool {
+        if !matches!(self.kind, PickerKind::ProjectFiles) {
+            return false;
+        }
+        let Some(directory) = self
+            .selected_path()
+            .and_then(Path::parent)
+            .map(Path::to_owned)
+        else {
+            return false;
+        };
+        self.change_root(directory)
+    }
+
+    fn change_root(&mut self, root: PathBuf) -> bool {
+        if root == self.root || root.as_os_str().is_empty() {
+            return false;
+        }
+        let selected_path = self.selected_path().map(Path::to_owned);
+        self.root = root;
+        self.candidates.retain(|path| path.starts_with(&self.root));
+        self.query.clear();
+        self.input_cursor = 0;
+        self.refresh();
+        if let Some(path) = selected_path {
+            if let Some(selected) = self
+                .matches
+                .iter()
+                .position(|index| self.candidates[*index] == path)
+            {
+                self.selected = selected;
+            }
+        }
+        let scan_root = self.root.clone();
+        self.scan_job = Some(WorkerJob::spawn("Project scan", move |permit| {
+            scan_project(permit, &scan_root)
+        }));
+        true
+    }
+
     pub(super) fn ready_for(&self, path: &Path) -> bool {
         self.preview_path.as_deref() == Some(path)
     }
@@ -220,12 +292,13 @@ impl FilePicker {
         self.selected = 0;
     }
 
-    pub(super) fn step(&mut self, direction: isize) {
+    pub(super) fn step(&mut self, direction: isize, wrap: bool) {
         self.status = None;
         self.pending_accept = false;
-        if !self.matches.is_empty() {
-            self.selected = (self.selected as isize + direction)
-                .rem_euclid(self.matches.len() as isize) as usize;
+        if let Some(next) =
+            super::search_ui::stepped_index(self.selected, self.matches.len(), direction, wrap)
+        {
+            self.selected = next;
         }
     }
 
@@ -386,8 +459,11 @@ impl FilePicker {
         let panel = PanelRows::after_viewport(body_start, viewport, height);
         let name = self.root.file_name().unwrap_or_default().to_string_lossy();
         let scope = match (self.kind, width < 64) {
-            (PickerKind::ProjectFiles, true) => "Files".to_owned(),
-            (PickerKind::ProjectFiles, false) => format!("Project files ({name})"),
+            (PickerKind::ProjectFiles, true) => format!("Find file ({name})"),
+            (PickerKind::ProjectFiles, false) => format!(
+                "Find file {}",
+                compact_path_label(&display_home_path(&self.root), width / 3)
+            ),
             (PickerKind::MarkedBuffers, _) => "Buffers".to_owned(),
         };
         let prompt = format!(
@@ -843,5 +919,32 @@ mod tests {
         assert!(styled.contains("\x1b[38;2;181;181;181mmiddle/"));
         assert!(styled.contains("\x1b[38;2;199;199;199mnear/"));
         assert!(styled.ends_with("\x1b[0mfile.rs"));
+    }
+
+    #[test]
+    fn find_file_scope_moves_by_parent_child_and_selected_directory() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-file-scope-{unique}"));
+        fs::create_dir_all(root.join(".git")).unwrap();
+        let file = root.join("outer/inner/example.md");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "# Example\n").unwrap();
+        let mut picker = FilePicker::new(&file, &[]);
+        assert_eq!(picker.root, root);
+        picker.query = "example".to_owned();
+        picker.refresh();
+        assert!(picker.selected_child_directory());
+        assert_eq!(picker.root, root.join("outer"));
+        assert!(picker.query.is_empty());
+        assert_eq!(picker.selected_path(), Some(file.as_path()));
+        assert!(picker.selected_directory());
+        assert_eq!(picker.root, root.join("outer/inner"));
+        assert!(!picker.selected_child_directory());
+        assert!(picker.parent_directory());
+        assert_eq!(picker.root, root.join("outer"));
+        fs::remove_dir_all(root).unwrap();
     }
 }

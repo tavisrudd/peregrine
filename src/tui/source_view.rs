@@ -291,6 +291,17 @@ pub(super) fn edit_query(query: &mut String, cursor: &mut usize, key: KeyEvent) 
             *cursor = start;
             QueryEdit::Changed
         }
+        (KeyModifiers::NONE, KeyCode::Delete) => {
+            if *cursor == query.len() {
+                return QueryEdit::Ignored;
+            }
+            let end = query[*cursor..]
+                .char_indices()
+                .nth(1)
+                .map_or(query.len(), |(index, _)| *cursor + index);
+            query.replace_range(*cursor..end, "");
+            QueryEdit::Changed
+        }
         (KeyModifiers::NONE, KeyCode::Left) => {
             *cursor = previous_char_boundary(query, *cursor);
             QueryEdit::Moved
@@ -301,6 +312,52 @@ pub(super) fn edit_query(query: &mut String, cursor: &mut usize, key: KeyEvent) 
                 .nth(1)
                 .map_or(query.len(), |(index, _)| *cursor + index);
             QueryEdit::Moved
+        }
+        (KeyModifiers::CONTROL, KeyCode::Char('a')) => {
+            *cursor = 0;
+            QueryEdit::Moved
+        }
+        (KeyModifiers::CONTROL, KeyCode::Char('e')) => {
+            *cursor = query.len();
+            QueryEdit::Moved
+        }
+        (KeyModifiers::CONTROL, KeyCode::Char('b')) => {
+            *cursor = previous_char_boundary(query, *cursor);
+            QueryEdit::Moved
+        }
+        (KeyModifiers::CONTROL, KeyCode::Char('f')) => {
+            *cursor = query[*cursor..]
+                .char_indices()
+                .nth(1)
+                .map_or(query.len(), |(index, _)| *cursor + index);
+            QueryEdit::Moved
+        }
+        (KeyModifiers::CONTROL, KeyCode::Char('k')) => {
+            if *cursor == query.len() {
+                return QueryEdit::Ignored;
+            }
+            query.truncate(*cursor);
+            QueryEdit::Changed
+        }
+        (KeyModifiers::CONTROL, KeyCode::Char('u')) => {
+            if query.is_empty() {
+                return QueryEdit::Ignored;
+            }
+            query.clear();
+            *cursor = 0;
+            QueryEdit::Changed
+        }
+        (KeyModifiers::CONTROL, KeyCode::Char('w')) => {
+            let start = char_to_byte(
+                query,
+                previous_word_start(query, query[..*cursor].chars().count()),
+            );
+            if start == *cursor {
+                return QueryEdit::Ignored;
+            }
+            query.replace_range(start..*cursor, "");
+            *cursor = start;
+            QueryEdit::Changed
         }
         (KeyModifiers::ALT, KeyCode::Char('b')) => {
             *cursor = char_to_byte(
@@ -4286,5 +4343,32 @@ mod tests {
             QueryEdit::Changed
         );
         assert_eq!((query.as_str(), cursor), ("one Two", 7));
+        assert_eq!(
+            edit_query(
+                &mut query,
+                &mut cursor,
+                KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL)
+            ),
+            QueryEdit::Moved
+        );
+        assert_eq!(cursor, 0);
+        assert_eq!(
+            edit_query(
+                &mut query,
+                &mut cursor,
+                KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)
+            ),
+            QueryEdit::Moved
+        );
+        assert_eq!(cursor, 1);
+        assert_eq!(
+            edit_query(
+                &mut query,
+                &mut cursor,
+                KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL)
+            ),
+            QueryEdit::Changed
+        );
+        assert_eq!(query, "o");
     }
 }

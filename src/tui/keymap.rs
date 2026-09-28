@@ -1,4 +1,6 @@
-//! Named commands and multi-key bindings shared by document views.
+//! Named commands and multi-key bindings for document and menu modes.
+//! A menu's local minor map precedes the shared minibuffer map, so its
+//! bindings can override editing defaults without copying the whole map.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::HashMap;
@@ -78,10 +80,35 @@ pub(super) enum Command {
     FindDefinition,
     SearchHeadings,
     IsearchForward,
+    IsearchReverse,
     ToggleTree,
     ShowMarks,
     ToggleDrawers,
     Recenter,
+    MenuNext,
+    MenuPrevious,
+    MenuNextWrap,
+    MenuPreviousWrap,
+    MenuAccept,
+    MenuCancel,
+    InputStart,
+    InputEnd,
+    InputBackwardChar,
+    InputForwardChar,
+    InputBackwardWord,
+    InputForwardWord,
+    InputDeleteWord,
+    InputCapitalizeWord,
+    InputLowercaseWord,
+    InputUppercaseWord,
+    InputKillLine,
+    InputKillAll,
+    InputKillBackwardWord,
+    InputDeleteBackward,
+    InputDeleteForward,
+    FindFileParentDirectory,
+    FindFileChildDirectory,
+    FindFileAnchorDirectory,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -104,7 +131,8 @@ pub(super) enum Mode {
     HeadingSearch,
     TreeSearch,
     MarkSearch,
-    FileSearch,
+    FindFile,
+    BufferSearch,
     CommandPalette,
     Xref,
     Minibuffer,
@@ -165,9 +193,82 @@ impl Keymap {
         map.bind_kbd("x f", Command::OpenProjectFile).unwrap();
         map.bind_kbd("C-x C-f", Command::OpenProjectFile).unwrap();
         map.bind_kbd("x b", Command::OpenMarkedBuffer).unwrap();
+        map.bind_kbd("C-x b", Command::OpenMarkedBuffer).unwrap();
+        map.bind_kbd("<f7> m", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("x i", Command::FileInfo).unwrap();
         map.bind_kbd("M-x", Command::Execute).unwrap();
         map.bind_kbd_in(Scope::Global, "M-.", Command::FindDefinition)
+            .unwrap();
+        for mode in [Mode::Org, Mode::Markdown, Mode::Source] {
+            map.bind_kbd_in(Scope::Major(mode), "M-t", Command::SearchHeadings)
+                .unwrap();
+        }
+        for mode in [
+            Mode::Isearch,
+            Mode::HeadingSearch,
+            Mode::TreeSearch,
+            Mode::MarkSearch,
+            Mode::FindFile,
+            Mode::BufferSearch,
+            Mode::CommandPalette,
+            Mode::Xref,
+        ] {
+            let scope = Scope::Minor(mode);
+            for (key, command) in [
+                ("<down>", Command::MenuNext),
+                ("C-n", Command::MenuNext),
+                ("<up>", Command::MenuPrevious),
+                ("C-p", Command::MenuPrevious),
+                ("M-<down>", Command::MenuNextWrap),
+                ("M-<up>", Command::MenuPreviousWrap),
+                ("RET", Command::MenuAccept),
+                ("ESC", Command::MenuCancel),
+                ("C-g", Command::MenuCancel),
+            ] {
+                map.bind_kbd_in(scope, key, command).unwrap();
+            }
+        }
+        for mode in [Mode::Isearch, Mode::HeadingSearch, Mode::TreeSearch] {
+            let scope = Scope::Minor(mode);
+            map.bind_kbd_in(scope, "C-s", Command::IsearchForward)
+                .unwrap();
+            map.bind_kbd_in(scope, "C-r", Command::IsearchReverse)
+                .unwrap();
+        }
+        map.bind_kbd_in(
+            Scope::Minor(Mode::HeadingSearch),
+            "M-t",
+            Command::SearchHeadings,
+        )
+        .unwrap();
+        let input = Scope::Minor(Mode::Minibuffer);
+        for (key, command) in [
+            ("C-a", Command::InputStart),
+            ("C-e", Command::InputEnd),
+            ("C-b", Command::InputBackwardChar),
+            ("C-f", Command::InputForwardChar),
+            ("M-b", Command::InputBackwardWord),
+            ("M-f", Command::InputForwardWord),
+            ("M-d", Command::InputDeleteWord),
+            ("M-c", Command::InputCapitalizeWord),
+            ("M-l", Command::InputLowercaseWord),
+            ("M-u", Command::InputUppercaseWord),
+            ("C-k", Command::InputKillLine),
+            ("C-u", Command::InputKillAll),
+            ("C-w", Command::InputKillBackwardWord),
+            ("DEL", Command::InputDeleteBackward),
+            ("C-d", Command::InputDeleteForward),
+            ("<left>", Command::InputBackwardChar),
+            ("<right>", Command::InputForwardChar),
+        ] {
+            map.bind_kbd_in(input, key, command).unwrap();
+        }
+        let file = Scope::Minor(Mode::FindFile);
+        map.bind_kbd_in(file, "C-l", Command::FindFileParentDirectory)
+            .unwrap();
+        map.bind_kbd_in(file, "M-o", Command::FindFileChildDirectory)
+            .unwrap();
+        map.bind_kbd_in(file, "C-o", Command::FindFileAnchorDirectory)
             .unwrap();
         map
     }
@@ -293,18 +394,7 @@ impl Keymap {
 
 impl Mode {
     fn is_text_input(self) -> bool {
-        matches!(
-            self,
-            Self::Isearch
-                | Self::HeadingSearch
-                | Self::TreeSearch
-                | Self::MarkSearch
-                | Self::FileSearch
-                | Self::CommandPalette
-                | Self::Xref
-                | Self::Minibuffer
-                | Self::Help
-        )
+        matches!(self, Self::Minibuffer | Self::Help)
     }
 }
 
@@ -324,10 +414,35 @@ impl Command {
             Self::FindDefinition => "find definition",
             Self::SearchHeadings => "headings",
             Self::IsearchForward => "search text",
+            Self::IsearchReverse => "reverse search",
             Self::ToggleTree => "tree",
             Self::ShowMarks => "marks",
             Self::ToggleDrawers => "drawers",
             Self::Recenter => "recenter",
+            Self::MenuNext => "next result",
+            Self::MenuPrevious => "previous result",
+            Self::MenuNextWrap => "next, wrapping",
+            Self::MenuPreviousWrap => "previous, wrapping",
+            Self::MenuAccept => "accept",
+            Self::MenuCancel => "cancel",
+            Self::InputStart => "start of input",
+            Self::InputEnd => "end of input",
+            Self::InputBackwardChar => "backward character",
+            Self::InputForwardChar => "forward character",
+            Self::InputBackwardWord => "backward word",
+            Self::InputForwardWord => "forward word",
+            Self::InputDeleteWord => "delete word",
+            Self::InputCapitalizeWord => "capitalize word",
+            Self::InputLowercaseWord => "lowercase word",
+            Self::InputUppercaseWord => "uppercase word",
+            Self::InputKillLine => "kill line",
+            Self::InputKillAll => "clear input",
+            Self::InputKillBackwardWord => "delete previous word",
+            Self::InputDeleteBackward => "delete backward",
+            Self::InputDeleteForward => "delete forward",
+            Self::FindFileParentDirectory => "parent directory",
+            Self::FindFileChildDirectory => "selected child directory",
+            Self::FindFileAnchorDirectory => "selected file directory",
         }
     }
 }
@@ -549,7 +664,7 @@ mod tests {
             map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
             Resolution::Command(Command::End)
         );
-        map.set_modes(Mode::Source, &[Mode::Isearch], &[]);
+        map.set_modes(Mode::Source, &[Mode::Minibuffer, Mode::Isearch], &[]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
             Resolution::Unbound
@@ -571,5 +686,78 @@ mod tests {
             map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
             Resolution::Unbound
         );
+    }
+
+    #[test]
+    fn find_file_map_overrides_shared_minibuffer_bindings() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(Mode::Org, &[Mode::Minibuffer, Mode::FindFile], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL)),
+            Resolution::Command(Command::FindFileParentDirectory)
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::ALT)),
+            Resolution::Command(Command::InputBackwardWord)
+        );
+        map.bind_kbd_in(
+            Scope::Minor(Mode::FindFile),
+            "M-b",
+            Command::FindFileAnchorDirectory,
+        )
+        .unwrap();
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::ALT)),
+            Resolution::Command(Command::FindFileAnchorDirectory)
+        );
+    }
+
+    #[test]
+    fn each_search_menu_inherits_the_same_editing_map() {
+        let mut map = Keymap::document_defaults();
+        for mode in [
+            Mode::Isearch,
+            Mode::HeadingSearch,
+            Mode::TreeSearch,
+            Mode::MarkSearch,
+            Mode::FindFile,
+            Mode::BufferSearch,
+            Mode::CommandPalette,
+            Mode::Xref,
+        ] {
+            map.set_modes(Mode::Org, &[Mode::Minibuffer, mode], &[]);
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL)),
+                Resolution::Command(Command::InputStart)
+            );
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::ALT)),
+                Resolution::Command(Command::InputDeleteWord)
+            );
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+                Resolution::Command(Command::MenuNext)
+            );
+        }
+    }
+
+    #[test]
+    fn buffer_picker_aliases_share_one_command() {
+        for binding in ["x b", "C-x b", "<f7> m"] {
+            let mut map = Keymap::document_defaults();
+            map.set_modes(Mode::Org, &[], &[]);
+            let keys = kbd(binding).unwrap();
+            for key in &keys[..keys.len() - 1] {
+                assert_eq!(
+                    map.feed(KeyEvent::new(key.code, key.modifiers)),
+                    Resolution::Prefix
+                );
+            }
+            let last = keys.last().unwrap();
+            assert_eq!(
+                map.feed(KeyEvent::new(last.code, last.modifiers)),
+                Resolution::Command(Command::OpenMarkedBuffer)
+            );
+        }
     }
 }

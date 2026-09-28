@@ -13,3 +13,38 @@ source links, search highlights, and click targets.
 :END:
 Keep Org and Markdown mode defaults, then let an individual buffer override
 its fill column without changing other buffers or windows.
+
+* TODO Keep mark previews styled during scrolling
+:PROPERTIES:
+:ID:       org:f3cca7e4-4312-4e57-a904-764b2d34db4a
+:END:
+Remove the unstyled first paint of source files when opening the mark ring
+with =r= and when =q= walks back through source-file history. Org and Markdown
+do not show this flash. In particular, scrolling marks into an =.mjs= file
+must not leave its preview unstyled. Keep first-viewport styling and later
+worker updates composited.
+Review the shared open/restore path first; the format-specific behavior suggests
+duplicated paths or inconsistent first-viewport APIs.
+
+* TODO Highlight shell and Python in YAML block scalars
+:PROPERTIES:
+:ID:       org:ca67c33d-c572-41cf-aa44-b55e7a1a4978
+:END:
+For YAML =|= strings, use cheap shell and Python heuristics and syntax-color the
+block while preserving its indentation and raw source positions. Fall back to
+plain text when neither language is clear.
+
+* DONE Add buffer picker bindings under F7 and C-x
+:PROPERTIES:
+:ID:       org:4b15aa2e-8318-44e5-99f7-9466d14f7c5b
+:END:
+Bind =<f7> m= and =C-x b= to the same open-buffer command as =x b=. The F7
+binding starts a prefix map for later commands.
+
+* TODO Move point before scrolling on arrow keys
+:PROPERTIES:
+:ID:       org:54da488d-2e36-4343-9df7-b5a2edf1206f
+:END:
+Up and Down should move the selected cursor line within the visible viewport.
+Only scroll the viewport when point reaches its edge. Apply consistently to
+Org, Markdown, and source buffers without changing menu selection behavior.

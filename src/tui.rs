@@ -7447,11 +7447,33 @@ fn palette_event(command: ViewCommand) -> Option<Event> {
     let (code, modifiers) = match command {
         ViewCommand::SearchHeadings => (KeyCode::Char('t'), KeyModifiers::ALT),
         ViewCommand::IsearchForward => (KeyCode::Char('s'), KeyModifiers::CONTROL),
+        ViewCommand::IsearchReverse => (KeyCode::Char('r'), KeyModifiers::CONTROL),
         ViewCommand::ToggleTree => (KeyCode::Char('t'), KeyModifiers::NONE),
         ViewCommand::ShowMarks => (KeyCode::Char('r'), KeyModifiers::NONE),
         ViewCommand::ToggleDrawers => (KeyCode::Char('d'), KeyModifiers::NONE),
         ViewCommand::Recenter => (KeyCode::Char('l'), KeyModifiers::CONTROL),
         ViewCommand::FindDefinition => (KeyCode::Char('.'), KeyModifiers::ALT),
+        ViewCommand::MenuNext => (KeyCode::Down, KeyModifiers::NONE),
+        ViewCommand::MenuPrevious => (KeyCode::Up, KeyModifiers::NONE),
+        ViewCommand::MenuNextWrap => (KeyCode::Down, KeyModifiers::ALT),
+        ViewCommand::MenuPreviousWrap => (KeyCode::Up, KeyModifiers::ALT),
+        ViewCommand::MenuAccept => (KeyCode::Enter, KeyModifiers::NONE),
+        ViewCommand::MenuCancel => (KeyCode::Esc, KeyModifiers::NONE),
+        ViewCommand::InputStart => (KeyCode::Char('a'), KeyModifiers::CONTROL),
+        ViewCommand::InputEnd => (KeyCode::Char('e'), KeyModifiers::CONTROL),
+        ViewCommand::InputBackwardChar => (KeyCode::Char('b'), KeyModifiers::CONTROL),
+        ViewCommand::InputForwardChar => (KeyCode::Char('f'), KeyModifiers::CONTROL),
+        ViewCommand::InputBackwardWord => (KeyCode::Char('b'), KeyModifiers::ALT),
+        ViewCommand::InputForwardWord => (KeyCode::Char('f'), KeyModifiers::ALT),
+        ViewCommand::InputDeleteWord => (KeyCode::Char('d'), KeyModifiers::ALT),
+        ViewCommand::InputCapitalizeWord => (KeyCode::Char('c'), KeyModifiers::ALT),
+        ViewCommand::InputLowercaseWord => (KeyCode::Char('l'), KeyModifiers::ALT),
+        ViewCommand::InputUppercaseWord => (KeyCode::Char('u'), KeyModifiers::ALT),
+        ViewCommand::InputKillLine => (KeyCode::Char('k'), KeyModifiers::CONTROL),
+        ViewCommand::InputKillAll => (KeyCode::Char('u'), KeyModifiers::CONTROL),
+        ViewCommand::InputKillBackwardWord => (KeyCode::Char('w'), KeyModifiers::CONTROL),
+        ViewCommand::InputDeleteBackward => (KeyCode::Backspace, KeyModifiers::NONE),
+        ViewCommand::InputDeleteForward => (KeyCode::Delete, KeyModifiers::NONE),
         _ => return None,
     };
     Some(Event::Key(KeyEvent::new(code, modifiers)))
@@ -8305,8 +8327,12 @@ fn run_core(
             Some(KeyMode::CommandPalette)
         } else if xref_picker.is_some() {
             Some(KeyMode::Xref)
-        } else if file_picker.is_some() {
-            Some(KeyMode::FileSearch)
+        } else if let Some(picker) = &file_picker {
+            Some(if picker.is_project_files() {
+                KeyMode::FindFile
+            } else {
+                KeyMode::BufferSearch
+            })
         } else if mark_picker.is_some() {
             Some(KeyMode::MarkSearch)
         } else if let Some(view) = &source_view {
@@ -8326,7 +8352,25 @@ fn run_core(
         } else {
             None
         };
-        keymap.set_modes(major, &minor.into_iter().collect::<Vec<_>>(), &[]);
+        let minors: Vec<_> = minor.map_or_else(Vec::new, |mode| {
+            if matches!(
+                mode,
+                KeyMode::Isearch
+                    | KeyMode::HeadingSearch
+                    | KeyMode::TreeSearch
+                    | KeyMode::MarkSearch
+                    | KeyMode::FindFile
+                    | KeyMode::BufferSearch
+                    | KeyMode::CommandPalette
+                    | KeyMode::Xref
+            ) {
+                vec![KeyMode::Minibuffer, mode]
+            } else {
+                vec![mode]
+            }
+        });
+        keymap.set_modes(major, &minors, &[]);
+        let mut picker_command = None;
         if let Event::Key(key) = input {
             if key.kind != KeyEventKind::Release {
                 match keymap.feed(key) {
@@ -8392,6 +8436,11 @@ fn run_core(
                         redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(
+                        command @ (ViewCommand::FindFileParentDirectory
+                        | ViewCommand::FindFileChildDirectory
+                        | ViewCommand::FindFileAnchorDirectory),
+                    ) => picker_command = Some(command),
                     KeyResolution::Command(ViewCommand::EditInEditor) => {
                         let location = file_location(
                             &app,
@@ -9015,7 +9064,7 @@ fn run_core(
                         }
                     }
                     if let Some(direction) = search_ui::selection_key_direction(key) {
-                        palette.step(direction);
+                        palette.step(direction, search_ui::selection_key_wrap(key));
                         changed = true;
                     } else if source_view::edit_query(
                         &mut palette.query,
@@ -9068,6 +9117,28 @@ fn run_core(
             continue;
         }
         if let Some(mut picker) = file_picker.take() {
+            if let Some(command) = picker_command {
+                let changed = match command {
+                    ViewCommand::FindFileParentDirectory => picker.parent_directory(),
+                    ViewCommand::FindFileChildDirectory => picker.selected_child_directory(),
+                    ViewCommand::FindFileAnchorDirectory => picker.selected_directory(),
+                    _ => false,
+                };
+                if changed {
+                    if let Err(error) = picker.preview(
+                        &mut app,
+                        &mut source_view,
+                        &mut stage_rx,
+                        &messages.join("\n"),
+                    ) {
+                        picker.status = Some(format!("Preview failed: {error}"));
+                    }
+                    picker.adjust_viewport(&mut app, &mut source_view);
+                }
+                file_picker = Some(picker);
+                redraw = true;
+                continue;
+            }
             let mut changed = false;
             match input {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
@@ -9183,7 +9254,7 @@ fn run_core(
                         continue;
                     }
                     if let Some(direction) = search_ui::selection_key_direction(key) {
-                        picker.step(direction);
+                        picker.step(direction, search_ui::selection_key_wrap(key));
                         changed = true;
                     } else if source_view::edit_query(
                         &mut picker.query,

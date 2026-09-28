@@ -605,6 +605,17 @@ fn looks_like_numbered_list(line: &str) -> bool {
         )
 }
 
+fn markdown_list_marker(line: &str) -> Option<(usize, usize)> {
+    let indent = line.bytes().take_while(|byte| *byte == b' ').count();
+    let rest = &line[indent..];
+    if rest.starts_with("- ") || rest.starts_with("+ ") || rest.starts_with("* ") {
+        return Some((indent, indent + 2));
+    }
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    (digits > 0 && matches!(rest.as_bytes().get(digits..digits + 2), Some(b". " | b") ")))
+        .then_some((indent, indent + digits + 2))
+}
+
 fn explicit_paragraph_break(line: &str, markdown: bool) -> usize {
     if markdown {
         let backslashes = line.bytes().rev().take_while(|byte| *byte == b'\\').count();
@@ -732,13 +743,24 @@ fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
         return vec![line.to_owned()];
     }
     let indent = line.chars().take_while(|c| *c == ' ').count();
+    let trimmed = line.trim_start();
     let hanging = if ["– ", "➤ ", "• "]
         .iter()
-        .any(|marker| line.trim_start().starts_with(marker))
+        .any(|marker| trimmed.starts_with(marker))
     {
         2
     } else {
-        0
+        let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
+        if digits > 0
+            && matches!(
+                trimmed.as_bytes().get(digits..digits + 2),
+                Some(b". " | b") ")
+            )
+        {
+            digits + 2
+        } else {
+            0
+        }
     };
     let prefix = " ".repeat((indent + hanging).min(width / 3));
     let mut out = Vec::new();
@@ -834,6 +856,7 @@ fn push_formatted(
 struct Paragraph {
     text: String,
     word_sources: Vec<usize>,
+    list_continuation_indent: Option<usize>,
 }
 
 impl Paragraph {
@@ -873,6 +896,7 @@ impl Paragraph {
         }
         self.text.clear();
         self.word_sources.clear();
+        self.list_continuation_indent = None;
         count
     }
 }
@@ -1834,6 +1858,22 @@ fn render_view_with_source_highlighting(
         } else {
             last_visible_was_table = false;
             blank_count = 0;
+            let list_marker = layout
+                .markdown
+                .then(|| markdown_list_marker(line))
+                .flatten();
+            let list_continuation = layout.markdown
+                && list_marker.is_none()
+                && !preserve
+                && style.is_empty()
+                && drawer.is_none()
+                && !text.starts_with('|')
+                && !text.starts_with('>')
+                && !text.starts_with("---")
+                && paragraph.list_continuation_indent.is_some_and(|needed| {
+                    let leading = line.bytes().take_while(|byte| *byte == b' ').count();
+                    leading == 0 || leading >= needed
+                });
             let normal_paragraph = style.is_empty()
                 && !preserve
                 && drawer.is_none()
@@ -1845,7 +1885,44 @@ fn render_view_with_source_highlighting(
                 && !text.starts_with('>')
                 && !text.starts_with("---")
                 && !looks_like_numbered_list(line);
-            if normal_paragraph {
+            if let Some((source_indent, continuation_indent)) = list_marker
+                .filter(|_| !preserve && style.is_empty() && drawer.is_none() && !is_heading)
+            {
+                row += paragraph.flush(
+                    &mut out,
+                    &mut source_first_lines,
+                    &mut source_lines,
+                    fill_width,
+                );
+                paragraph.append(&text, source_line, current_level + 1 + source_indent);
+                paragraph.list_continuation_indent = Some(continuation_indent);
+                if break_marker > 0 || line.ends_with("  ") {
+                    row += paragraph.flush(
+                        &mut out,
+                        &mut source_first_lines,
+                        &mut source_lines,
+                        fill_width,
+                    );
+                }
+            } else if list_continuation {
+                paragraph.append(&text, source_line, 0);
+                if break_marker > 0 || line.ends_with("  ") {
+                    row += paragraph.flush(
+                        &mut out,
+                        &mut source_first_lines,
+                        &mut source_lines,
+                        fill_width,
+                    );
+                }
+            } else if normal_paragraph {
+                if paragraph.list_continuation_indent.is_some() {
+                    row += paragraph.flush(
+                        &mut out,
+                        &mut source_first_lines,
+                        &mut source_lines,
+                        fill_width,
+                    );
+                }
                 paragraph.append(&text, source_line, current_level + 1);
                 if break_marker > 0 || layout.markdown && line.ends_with("  ") {
                     let count = paragraph.flush(
@@ -2665,6 +2742,31 @@ mod tests {
             render_view_with_layout(&hard_source, 100, false, &HashSet::new(), false, layout);
         assert!(hard.text.contains("First line with words\n"));
         assert!(hard.text.contains("continued on the next line."));
+    }
+
+    #[test]
+    fn markdown_list_items_reflow_across_source_line_breaks() {
+        use crate::document::{OutlineDocument, ViewKind};
+        let layout = ParagraphLayout {
+            fill_column: 48,
+            markdown: true,
+        };
+        let broken = "# Note\n- QEC: complete flattened memory DEM, 120 detectors, 1953 error\n  instructions, 502 native matching edges. Noise 0.001 at four circuit\nsites recorded by the module spike.\n- Recovery: actual counted repair contract.\n";
+        let joined = "# Note\n- QEC: complete flattened memory DEM, 120 detectors, 1953 error instructions, 502 native matching edges. Noise 0.001 at four circuit sites recorded by the module spike.\n- Recovery: actual counted repair contract.\n";
+        let render = |text| {
+            let document =
+                OutlineDocument::from_source(ViewKind::Markdown, text, Path::new("note.md"));
+            render_view_with_layout(&document, 100, false, &HashSet::new(), false, layout)
+        };
+        let broken = render(broken);
+        let joined = render(joined);
+        assert_eq!(broken.text, joined.text);
+        assert!(broken.row_for_line(4).is_some());
+        assert!(broken
+            .text
+            .lines()
+            .all(|line| super::visible_width(line) <= 48));
+        assert!(broken.text.contains("\n    "));
     }
 
     #[test]

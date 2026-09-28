@@ -128,10 +128,11 @@ impl CommandPalette {
         self.selected = 0;
     }
 
-    pub(super) fn step(&mut self, direction: isize) {
-        if !self.matches.is_empty() {
-            self.selected = (self.selected as isize + direction)
-                .rem_euclid(self.matches.len() as isize) as usize;
+    pub(super) fn step(&mut self, direction: isize, wrap: bool) {
+        if let Some(next) =
+            super::search_ui::stepped_index(self.selected, self.matches.len(), direction, wrap)
+        {
+            self.selected = next;
         }
     }
 
