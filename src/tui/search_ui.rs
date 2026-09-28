@@ -91,6 +91,23 @@ pub(super) fn switch_line_match_direction(
     rotate_line_matches(matches, origin, selected, !was_reverse)
 }
 
+pub(super) fn rebase_line_matches(
+    matches: &mut [usize],
+    selected: usize,
+    wrap_start: usize,
+    reverse: bool,
+) -> (usize, usize) {
+    if matches.is_empty() || selected < wrap_start {
+        return (selected, wrap_start);
+    }
+    let selected_line = matches[selected];
+    if !reverse {
+        matches.rotate_left(wrap_start);
+    }
+    let selected = matches.binary_search(&selected_line).unwrap();
+    rotate_line_matches(matches, selected_line, selected, reverse)
+}
+
 pub(super) fn contains_rotated_match(matches: &[usize], wrap_start: usize, line: usize) -> bool {
     let split = wrap_start.min(matches.len());
     matches[..split].binary_search(&line).is_ok() || matches[split..].binary_search(&line).is_ok()
@@ -414,5 +431,9 @@ mod tests {
             switch_line_match_direction(&mut matches, 7, selected, wrap_start, false);
         assert_eq!(matches, [2, 5, 9, 12]);
         assert_eq!((selected, wrap_start), (2, 2));
+        let mut matches = vec![9, 12, 2, 5];
+        let (selected, wrap_start) = rebase_line_matches(&mut matches, 2, 2, false);
+        assert_eq!(matches, [2, 5, 9, 12]);
+        assert_eq!((selected, wrap_start), (0, 4));
     }
 }

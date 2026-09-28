@@ -17,9 +17,11 @@ const FACES: [Face; 1] = [Face {
 const SELECTED_BG: u16 = 1;
 const SEARCH_SELECTED_BG: u16 = 2;
 const MATCH_BG: u16 = 3;
+const SELECTED_MATCH_BG: u16 = 4;
 const PULSE_BG: u16 = 5;
 const WHITE: u16 = 1;
 const MATCH_FG: u16 = u16::MAX;
+const SELECTED_MATCH_FG: u16 = u16::MAX - 1;
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct RowEffects<'a> {
@@ -127,8 +129,16 @@ impl CellRowScratch {
                             start: index as u32,
                             end: (index + self.needle.len()) as u32,
                             style: StylePatch {
-                                fg: MATCH_FG,
-                                bg: MATCH_BG,
+                                fg: if selected {
+                                    SELECTED_MATCH_FG
+                                } else {
+                                    MATCH_FG
+                                },
+                                bg: if selected {
+                                    SELECTED_MATCH_BG
+                                } else {
+                                    MATCH_BG
+                                },
                                 mask: StylePatch::COLORS,
                                 ..StylePatch::default()
                             },
@@ -236,6 +246,10 @@ fn encode_row(
                 let [r, g, b] = faces::SEARCH_MATCH.fg;
                 use std::fmt::Write as _;
                 let _ = write!(output, "\x1b[38;2;{r};{g};{b}m");
+            } else if cell.fg == SELECTED_MATCH_FG {
+                let [r, g, b] = faces::SEARCH_CURRENT_MATCH.fg;
+                use std::fmt::Write as _;
+                let _ = write!(output, "\x1b[38;2;{r};{g};{b}m");
             } else if cell.fg == WHITE {
                 output.push_str("\x1b[38;2;255;255;255m");
             } else if let Some([r, g, b]) = colors
@@ -257,6 +271,11 @@ fn encode_row(
                 SEARCH_SELECTED_BG => output.push_str("\x1b[48;2;48;48;48m"),
                 MATCH_BG => {
                     let [r, g, b] = faces::SEARCH_MATCH.bg.unwrap();
+                    use std::fmt::Write as _;
+                    let _ = write!(output, "\x1b[48;2;{r};{g};{b}m");
+                }
+                SELECTED_MATCH_BG => {
+                    let [r, g, b] = faces::SEARCH_CURRENT_MATCH.bg.unwrap();
                     use std::fmt::Write as _;
                     let _ = write!(output, "\x1b[48;2;{r};{g};{b}m");
                 }
@@ -317,7 +336,7 @@ mod tests {
                 None,
             )
             .unwrap();
-        assert_eq!(output.matches("\x1b[48;2;34;65;77m").count(), 2);
+        assert_eq!(output.matches("\x1b[48;2;139;0;0m").count(), 2);
         assert!(output.contains("\x1b[48;2;48;48;48m"));
         assert_eq!(crate::tui::strip_ansi(output), "apple apple   ");
     }

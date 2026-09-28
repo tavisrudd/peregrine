@@ -3,15 +3,17 @@ mod cell_row;
 mod typed_syntax;
 use super::keymap::typed_char;
 use super::search_ui::{
-    contains_rotated_match, line_indicator, rotate_line_matches, selection_key_direction,
-    selection_key_wrap, switch_line_match_direction, wheel_direction, PanelRows, SearchSelection,
+    contains_rotated_match, line_indicator, rebase_line_matches, rotate_line_matches,
+    selection_key_direction, selection_key_wrap, switch_line_match_direction, wheel_direction,
+    PanelRows, SearchSelection,
 };
 use super::{
-    breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, first_visible_match,
-    git_show_content, half_page, highlight_matches, highlight_ranges, initial_search_selection,
-    line_search_result_rows, link_hits, next_word_end, paint_hl_line, paint_search_prompt,
-    paint_search_row, paint_search_selected, previous_char_boundary, previous_word_start,
-    render_view, search_line_in_bytes, search_prompt, FileLink, HeadingMatcher, LinkHit,
+    breadcrumb_layout, change_next_word_case, char_to_byte, clip_ansi, complete_search_word,
+    display_path, file_link_bytes, first_visible_match, git_show_content, half_page,
+    highlight_matches, highlight_ranges, initial_search_selection, line_search_result_rows,
+    link_hits, next_word_end, paint_hl_line, paint_search_prompt, paint_search_row,
+    paint_search_selected, previous_char_boundary, previous_word_start, render_view,
+    search_line_in_bytes, search_prompt, FileLink, HeadingMatcher, LinkHit, WordCase,
     SEARCH_PROMPT_STYLE,
 };
 use crate::document::git_show_location;
@@ -168,7 +170,23 @@ struct SourceSearch {
     selected: usize,
     wrap_start: usize,
     origin: SourceMark,
+    anchor_line: usize,
     reverse: bool,
+}
+
+impl SourceSearch {
+    fn rebase_if_wrapped(&mut self) {
+        if self.matches.is_empty() || self.selected < self.wrap_start {
+            return;
+        }
+        self.anchor_line = self.matches[self.selected];
+        (self.selected, self.wrap_start) = rebase_line_matches(
+            &mut self.matches,
+            self.selected,
+            self.wrap_start,
+            self.reverse,
+        );
+    }
 }
 
 struct SourceTreeSearch {
@@ -307,6 +325,19 @@ pub(super) fn edit_query(query: &mut String, cursor: &mut usize, key: KeyEvent) 
                 return QueryEdit::Ignored;
             }
             query.replace_range(*cursor..end, "");
+            QueryEdit::Changed
+        }
+        (KeyModifiers::ALT, KeyCode::Char('c' | 'l' | 'u')) => {
+            let case = match key.code {
+                KeyCode::Char('c') => WordCase::Capitalize,
+                KeyCode::Char('l') => WordCase::Lower,
+                _ => WordCase::Upper,
+            };
+            let Some(chars) = change_next_word_case(query, query[..*cursor].chars().count(), case)
+            else {
+                return QueryEdit::Ignored;
+            };
+            *cursor = char_to_byte(query, chars);
             QueryEdit::Changed
         }
         (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(_)) => {
@@ -925,6 +956,7 @@ impl SourceView {
             } else if self.picker.is_some() {
                 self.preview_picker();
             } else {
+                self.search.as_mut().unwrap().rebase_if_wrapped();
                 self.preview_search();
             }
         } else {
@@ -1543,7 +1575,7 @@ impl SourceView {
     fn refresh_search(&mut self) {
         let Some(search) = &self.search else { return };
         let query = search.query.clone();
-        let origin = search.origin.line;
+        let origin = search.anchor_line;
         let reverse = search.reverse;
         let mut matches = Vec::new();
         if !query.is_empty() {
@@ -1588,6 +1620,7 @@ impl SourceView {
             search.matches = matches;
             search.selected = selected;
             search.wrap_start = wrap_start;
+            search.rebase_if_wrapped();
             search.origin
         };
         if query.is_empty() {
@@ -1611,13 +1644,15 @@ impl SourceView {
     }
 
     fn start_search(&mut self, reverse: bool) {
+        let origin = self.current_mark();
         self.search = Some(SourceSearch {
             query: String::new(),
             input_cursor: 0,
             matches: Vec::new(),
             selected: 0,
             wrap_start: 0,
-            origin: self.current_mark(),
+            origin,
+            anchor_line: origin.line,
             reverse,
         });
         if self.visible_row() >= self.top + self.viewport() {
@@ -1633,6 +1668,7 @@ impl SourceView {
             if !search.step(amount, wrap) {
                 return;
             }
+            search.rebase_if_wrapped();
         }
         self.preview_search();
     }
@@ -1647,15 +1683,34 @@ impl SourceView {
             }
             return;
         }
+        search.anchor_line = search
+            .matches
+            .get(search.selected)
+            .copied()
+            .unwrap_or(search.anchor_line);
         (search.selected, search.wrap_start) = switch_line_match_direction(
             &mut search.matches,
-            search.origin.line,
+            search.anchor_line,
             search.selected,
             search.wrap_start,
             search.reverse,
         );
         search.reverse = reverse;
         self.preview_search();
+    }
+
+    fn complete_selected_search_word(&mut self) {
+        let Some(search) = &self.search else { return };
+        let Some(&line) = search.matches.get(search.selected) else {
+            return;
+        };
+        let content = super::strip_ansi(&self.colored_source_line(line));
+        let search = self.search.as_mut().unwrap();
+        let cursor = search.query[..search.input_cursor].chars().count();
+        if let Some(cursor) = complete_search_word(&mut search.query, cursor, &content) {
+            search.input_cursor = char_to_byte(&search.query, cursor);
+            self.refresh_search();
+        }
     }
 
     fn refresh_mark_picker(&mut self) {
@@ -2157,6 +2212,10 @@ impl SourceView {
                         self.switch_search_direction(reverse);
                         return false;
                     }
+                    if key.modifiers.is_empty() && key.code == KeyCode::Tab {
+                        self.complete_selected_search_word();
+                        return false;
+                    }
                     if let Some(direction) = selection_key_direction(key) {
                         self.step_search(direction, selection_key_wrap(key));
                     } else {
@@ -2457,14 +2516,13 @@ impl SourceView {
 
     pub(super) fn scroll(&mut self, delta: isize) {
         self.hovered_link = None;
-        let previous = self.top;
+        let point_row = self.visible_row();
         self.top = self
             .top
             .saturating_add_signed(delta)
             .min(self.visible.len.saturating_sub(self.viewport()));
-        let point_row = self
-            .visible_row()
-            .saturating_add_signed(self.top as isize - previous as isize)
+        let point_row = point_row
+            .saturating_add_signed(delta)
             .min(self.visible.len.saturating_sub(1));
         self.point = self.visible.line_at(point_row).unwrap_or(1);
         self.request_visible();
@@ -2672,7 +2730,7 @@ impl SourceView {
                 if !search.query.is_empty()
                     && contains_rotated_match(&search.matches, search.wrap_start, index + 1)
                 {
-                    highlight_matches(&painted, &search.query, false)
+                    highlight_matches(&painted, &search.query, index + 1 == self.point)
                 } else {
                     painted
                 }
@@ -2873,9 +2931,9 @@ impl SourceView {
                         line,
                         self.total,
                         if search.reverse {
-                            line > search.origin.line
+                            line > search.anchor_line
                         } else {
-                            line < search.origin.line
+                            line < search.anchor_line
                         }
                     )
                 );
@@ -4051,10 +4109,47 @@ mod tests {
             view.step_search(1, false);
         }
         assert_eq!(view.point, 2);
+        assert_eq!(view.search.as_ref().unwrap().matches, [2, 3, 4, 5]);
+        assert_eq!(view.search.as_ref().unwrap().wrap_start, 4);
         view.step_search(1, false);
-        assert_eq!(view.point, 2);
+        assert_eq!(view.point, 3);
         view.switch_search_direction(true);
         assert_eq!(view.search.as_ref().unwrap().matches, [2, 3, 4, 5]);
+        assert_eq!(view.point, 3);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn arrow_keys_move_point_after_isearch_when_file_fits_viewport() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-short-search-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "fn first() {}\nfn target() {}\nfn last() {}\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 24).unwrap();
+        let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
+        view.handle(key(KeyCode::Down));
+        assert_eq!(view.point, 2);
+        view.handle(key(KeyCode::Up));
+        assert_eq!(view.point, 1);
+        view.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('s'),
+            KeyModifiers::CONTROL,
+        )));
+        for ch in "target".chars() {
+            view.handle(key(KeyCode::Char(ch)));
+        }
+        assert_eq!(view.point, 2);
+        view.handle(key(KeyCode::Enter));
+        assert!(view.search.is_none());
+        view.handle(key(KeyCode::Down));
+        assert_eq!(view.point, 3);
+        view.handle(key(KeyCode::Up));
         assert_eq!(view.point, 2);
         std::fs::remove_file(path).unwrap();
     }
@@ -4182,5 +4277,16 @@ mod tests {
             QueryEdit::Changed
         );
         assert_eq!(query, "alpha ");
+        query = "one tWo".to_owned();
+        cursor = 4;
+        assert_eq!(
+            edit_query(
+                &mut query,
+                &mut cursor,
+                KeyEvent::new(KeyCode::Char('c'), KeyModifiers::ALT)
+            ),
+            QueryEdit::Changed
+        );
+        assert_eq!((query.as_str(), cursor), ("one Two", 7));
     }
 }
