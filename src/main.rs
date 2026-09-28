@@ -493,6 +493,28 @@ const ORG_TARGET_COLOR: &str = "\x1b[38;2;198;164;108m";
 const ORG_ANCHOR_STYLE: &str = "\x1b[1;38;2;198;164;108m";
 const ORG_ANCHOR_GLYPH: &str = "🔖";
 
+fn math_ranges(source: &str) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut cursor = 0;
+    while cursor < source.len() {
+        let next = [
+            source[cursor..].find("\\(").map(|at| (cursor + at, "\\)")),
+            source[cursor..].find("\\[").map(|at| (cursor + at, "\\]")),
+        ]
+        .into_iter()
+        .flatten()
+        .min_by_key(|(at, _)| *at);
+        let Some((start, close)) = next else { break };
+        let body = start + 2;
+        let end = source[body..]
+            .find(close)
+            .map_or(source.len(), |relative| body + relative + close.len());
+        ranges.push((start, end));
+        cursor = end;
+    }
+    ranges
+}
+
 fn append_anchor(out: &mut String, color: bool, parent_style: &str) {
     if color {
         out.push_str(ORG_ANCHOR_STYLE);
@@ -603,8 +625,10 @@ fn inline_text(
         };
         let end = start + 2 + relative_end + 2;
         if !line_spans.iter().any(|(span_start, span_end, kind)| {
-            matches!(kind, SyntaxKind::CODE | SyntaxKind::VERBATIM)
-                && *span_start < offset + end
+            matches!(
+                kind,
+                SyntaxKind::CODE | SyntaxKind::VERBATIM | SyntaxKind::LATEX_FRAGMENT
+            ) && *span_start < offset + end
                 && *span_end > offset + start
         }) {
             line_spans.retain(|(span_start, span_end, _)| {
@@ -657,13 +681,13 @@ fn org_text_with_display_math(
     spans: &[InlineSpan],
     color: bool,
     labels: &HashMap<String, String>,
-    in_math: &mut bool,
+    in_math: &mut Option<&'static str>,
 ) -> String {
     let mut output = String::new();
     let mut cursor = 0;
     while cursor < line.len() {
-        if *in_math {
-            let end = line[cursor..].find("\\]").map(|index| cursor + index);
+        if let Some(close) = *in_math {
+            let end = line[cursor..].find(close).map(|index| cursor + index);
             let segment_end = end.unwrap_or(line.len());
             if color {
                 output.push_str(ORG_LATEX_COLOR);
@@ -678,13 +702,23 @@ fn org_text_with_display_math(
             }
             cursor = segment_end;
             if end.is_some() {
-                cursor += 2;
-                *in_math = false;
+                cursor += close.len();
+                *in_math = None;
             } else {
                 break;
             }
-        } else if let Some(relative) = line[cursor..].find("\\[") {
-            let start = cursor + relative;
+        } else if let Some((start, close)) = [
+            line[cursor..]
+                .find("\\(")
+                .map(|index| (cursor + index, "\\)")),
+            line[cursor..]
+                .find("\\[")
+                .map(|index| (cursor + index, "\\]")),
+        ]
+        .into_iter()
+        .flatten()
+        .min_by_key(|(start, _)| *start)
+        {
             output.push_str(&inline_text(
                 &line[cursor..start],
                 offset + cursor,
@@ -693,7 +727,7 @@ fn org_text_with_display_math(
                 labels,
             ));
             cursor = start + 2;
-            *in_math = true;
+            *in_math = Some(close);
         } else {
             output.push_str(&inline_text(
                 &line[cursor..],
@@ -1603,6 +1637,15 @@ fn table_layouts(
         };
         let available = if centered { center_width } else { render_width };
         fit_table_widths(widths, available.saturating_sub(indent));
+        if centered {
+            let budget = available
+                .saturating_sub(indent)
+                .saturating_sub(3 * widths.len() + 1);
+            let used = widths.iter().sum::<usize>();
+            if let Some(last) = widths.last_mut() {
+                *last += budget.saturating_sub(used);
+            }
+        }
         let width_start = layouts.widths.len();
         let width_len = widths.len();
         layouts.widths.extend_from_slice(widths);
@@ -1854,7 +1897,13 @@ fn render_view_with_source_highlighting(
     let labels = custom_id_labels(source, &headings);
     let fill_width = layout.width(width);
     let table_widths = table_layouts(
-        source, &excluded, &inline, &labels, &headings, width, fill_width,
+        source,
+        &excluded,
+        &inline,
+        &labels,
+        &headings,
+        width,
+        width.saturating_mul(8) / 10,
     );
     let mut out = String::new();
     let mut rendered_headings = Vec::new();
@@ -1876,7 +1925,7 @@ fn render_view_with_source_highlighting(
     let mut code: Option<CodeBlock> = None;
     let mut paragraph = Paragraph::default();
     let mut current_level = 0;
-    let mut in_display_math = false;
+    let mut in_display_math = None;
     let mut in_center = false;
     for (source_index, raw) in source.split_inclusive('\n').enumerate() {
         let source_line = source_index + 1;
@@ -3292,7 +3341,8 @@ mod tests {
             .lines()
             .find(|line| line.contains("Cubic"))
             .unwrap();
-        assert!(table.starts_with(&" ".repeat(30)));
+        assert!(table.starts_with(&" ".repeat(16)));
+        assert_eq!(visible_width(table), 144);
         assert!(table.contains('│'));
         assert!(!table.contains("| Cubic"));
         assert!(table.contains("\x1b[1;4;38;2;81;175;239mProof"));
@@ -3455,6 +3505,14 @@ mod tests {
         assert!(shown.contains("\x1b[38;2;198;164;108m(ref:sample_day)"));
         let plain = render_view(source, 100, false, &HashSet::new(), false).text;
         assert!(!plain.contains("\x1b["));
+    }
+
+    #[test]
+    fn nested_math_brackets_are_not_org_links() {
+        let source = "* Lemma\n\\(R_{Z,\\mathrm{src}}^{\\mathrm{red}}\n=\\mathbf C[[X_d,\\sigma']]_{\\mathrm{gr}}[\\sigma^0]\\) is the ring.\nSee [[#proof][the proof]].\n";
+        let shown = render_view(source, 100, true, &HashSet::new(), false).text;
+        assert!(!shown.contains("\x1b[1;4;38;2;81;175;239mX_d"));
+        assert!(shown.contains("\x1b[1;4;38;2;81;175;239mthe proof"));
     }
 
     #[test]

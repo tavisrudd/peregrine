@@ -4721,11 +4721,18 @@ fn visible_link_occurrences<'a>(
     show_drawers: bool,
 ) -> Vec<VisibleLink<'a>> {
     let (excluded, _, spans, _, _) = visible_source(source, folded, show_drawers);
-    let literals: Vec<_> = spans
+    let mut literals: Vec<_> = spans
         .into_iter()
-        .filter(|(_, _, kind)| matches!(kind, SyntaxKind::CODE | SyntaxKind::VERBATIM))
+        .filter(|(_, _, kind)| {
+            matches!(
+                kind,
+                SyntaxKind::CODE | SyntaxKind::VERBATIM | SyntaxKind::LATEX_FRAGMENT
+            )
+        })
         .map(|(start, end, _)| (start, end))
         .collect();
+    literals.extend(super::math_ranges(source));
+    literals.sort_unstable_by_key(|(start, _)| *start);
     let mut excluded_cursor = 0;
     let mut literal_cursor = 0;
     let mut targets = Vec::new();
@@ -12930,6 +12937,14 @@ mod tests {
         let app = App::new(source, Path::new("proof.org"), 80, 18);
         assert_eq!(app.links.len(), 1);
         assert_eq!(app.links[0].target, "#real");
+    }
+
+    #[test]
+    fn nested_math_brackets_do_not_shift_link_hover_targets() {
+        let source = "* Lemma\n\\(R_{Z,\\mathrm{src}}^{\\mathrm{red}}\n=\\mathbf C[[X_d,\\sigma']]_{\\mathrm{gr}}[\\sigma^0]\\) is the ring.\nSee [[#proof][the proof]].\n";
+        let app = App::new(source, Path::new("proof.org"), 100, 18);
+        assert_eq!(app.links.len(), 1);
+        assert_eq!(app.links[0].target, "#proof");
     }
 
     #[test]

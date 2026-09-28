@@ -316,7 +316,13 @@ fn script(value: &str, upper: bool) -> String {
                 .and_then(|i| to.chars().nth(i))
         })
         .collect();
-    translated.unwrap_or_else(|| format!("{}({value})", if upper { '^' } else { '_' }))
+    translated.unwrap_or_else(|| {
+        if upper {
+            format!("⁽{value}⁾")
+        } else {
+            format!("₍{value}₎")
+        }
+    })
 }
 
 fn accent(value: &str, mark: char) -> String {
@@ -439,14 +445,15 @@ mod tests {
         assert_eq!(fragment("$\\mathbb{R}\\to\\infty$"), "ℝ→∞");
         assert_eq!(
             fragment("\\(\\PP^2+\\P_C(V)+H^{\\star 3}\\)"),
-            "ℙ²+ℙ_(C)(V)+H^(⋆ 3)"
+            "ℙ²+ℙ₍C₎(V)+H⁽⋆ 3⁾"
         );
     }
 
     #[test]
     fn unknown_and_unrepresentable_math_remains_readable() {
-        assert_eq!(fragment("$x^{abc}+\\unknown{x}$"), "x^(abc)+\\unknown{x}");
-        assert_eq!(fragment("$x_{ij}$"), "x_(ij)");
+        assert_eq!(fragment("$x^{abc}+\\unknown{x}$"), "x⁽abc⁾+\\unknown{x}");
+        assert_eq!(fragment("$x_{ij}$"), "x₍ij₎");
+        assert!(fragment(r"\[\sum_{d\in F}a_d\]").contains("∑₍d∈F₎"));
     }
 
     #[test]
