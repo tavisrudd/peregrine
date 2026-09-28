@@ -5,7 +5,7 @@ use super::{
     line_search_result_rows, link_hits, next_word_end, paint_hl_line, paint_search_prompt,
     paint_search_row, paint_search_selected, previous_char_boundary, previous_word_start,
     render_view, search_line_in_bytes, search_prompt, FileLink, HeadingMatcher, LinkHit,
-    ScrollBurst, SEARCH_PROMPT_STYLE,
+    SEARCH_PROMPT_STYLE,
 };
 use crate::document::git_show_location;
 use crate::source_outline::{self, Symbol};
@@ -794,7 +794,7 @@ impl SourceView {
         Ok(view)
     }
 
-    fn viewport(&self) -> usize {
+    pub(super) fn viewport(&self) -> usize {
         let external_menu = self.external_picker_rows.is_some();
         let panel_active = self.picker_rows() > 0 || external_menu || self.search.is_some();
         self.height.saturating_sub(
@@ -2264,10 +2264,6 @@ impl SourceView {
             .min(self.visible.len.saturating_sub(1));
         self.point = self.visible.line_at(point_row).unwrap_or(1);
         self.request_visible();
-    }
-
-    pub(super) fn apply_scroll_burst(&mut self, burst: ScrollBurst, count: usize) {
-        self.scroll(burst.amount(count, self.viewport()));
     }
 
     pub(super) fn go_to(&mut self, line: usize) {

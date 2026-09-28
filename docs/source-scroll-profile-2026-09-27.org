@@ -100,3 +100,12 @@ events together into the Rust fixture and reached line 171; a unit test checks
 that batched and sequential Org movement end at the same cursor and viewport
 for each of the three input kinds in both directions. Terminal body scrolling
 remains an experiment, not an implemented change.
+
+Repeated arrow keys now use a short rate-sensitive step ramp in ordinary
+document content. Isolated or slow ticks move one row. A 40 ms interval climbs
+to three rows per tick; a 20 ms interval climbs to four. Slowing input lowers
+the step immediately. The ramp reserves at most one row and flushes it after
+75 ms without another arrow event, so its final paint moves one row and it
+does not continue scrolling beyond that. A 40×20 PTY trace with twelve arrows
+40 ms apart showed positions =2, 3, 6, …, 33= on input paints and =34= on the
+final paint 75 ms later. Page and wheel step sizes remain unchanged.

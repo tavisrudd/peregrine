@@ -2502,21 +2502,21 @@ impl App {
         self.ensure_visible();
     }
 
-    fn apply_scroll_burst(&mut self, burst: ScrollBurst, count: usize) {
+    fn apply_scroll_burst(&mut self, burst: ScrollBurst, amount: isize) {
+        self.echo_message = None;
+        self.recenter_step = 0;
         if matches!(burst, ScrollBurst::Wheel(..)) {
-            self.echo_message = None;
-            self.recenter_step = 0;
             let viewport = self.viewport_height();
             let (start, end) = self.content_range();
             let max_top = end.saturating_sub(viewport).max(start);
-            self.top = (self.top as isize + burst.amount(count, viewport))
-                .clamp(start as isize, max_top as isize) as usize;
+            self.top =
+                (self.top as isize + amount).clamp(start as isize, max_top as isize) as usize;
             self.cursor = self.cursor.clamp(
                 self.top,
                 (self.top + viewport - 1).min(end.saturating_sub(1)),
             );
         } else {
-            self.move_by(burst.amount(count, self.viewport_height()));
+            self.move_by(amount);
         }
     }
 
@@ -5732,6 +5732,95 @@ impl ScrollBurst {
     }
 }
 
+const ARROW_TAIL_IDLE: Duration = Duration::from_millis(75);
+
+#[derive(Default)]
+struct ArrowRamp {
+    last_at: Option<Instant>,
+    direction: isize,
+    speed: usize,
+    tail: Option<isize>,
+}
+
+impl ArrowRamp {
+    fn push(&mut self, direction: isize, count: usize, now: Instant) -> isize {
+        let gap = self
+            .last_at
+            .filter(|_| self.direction == direction)
+            .map(|last| now.saturating_duration_since(last) / count as u32);
+        let target = match gap {
+            Some(gap) if gap <= Duration::from_millis(25) => 4,
+            Some(gap) if gap <= Duration::from_millis(45) => 3,
+            Some(gap) if gap <= ARROW_TAIL_IDLE => 2,
+            _ if count > 1 => 3,
+            _ => 1,
+        };
+        let mut amount = self.tail.take().unwrap_or(0);
+        if self.direction != direction || gap.is_none_or(|gap| gap > ARROW_TAIL_IDLE) {
+            self.speed = 1;
+        }
+        for tick in 0..count {
+            if tick > 0 || gap.is_some() {
+                self.speed = if self.speed < target {
+                    self.speed + 1
+                } else {
+                    target
+                };
+            }
+            if self.speed > 1 {
+                amount += direction * (self.speed as isize - 1);
+                self.tail = Some(direction);
+            } else {
+                amount += direction;
+            }
+            if tick + 1 < count {
+                amount += self.tail.take().unwrap_or(0);
+            }
+        }
+        self.direction = direction;
+        self.last_at = Some(now);
+        amount
+    }
+
+    fn tail_due(&self) -> Option<Instant> {
+        self.tail.and(self.last_at).map(|at| at + ARROW_TAIL_IDLE)
+    }
+
+    fn take_due(&mut self, now: Instant) -> Option<isize> {
+        if self.tail_due().is_some_and(|due| now >= due) {
+            self.reset()
+        } else {
+            None
+        }
+    }
+
+    fn reset(&mut self) -> Option<isize> {
+        let tail = self.tail.take();
+        self.last_at = None;
+        self.direction = 0;
+        self.speed = 0;
+        tail
+    }
+}
+
+fn apply_arrow_delta(app: &mut App, source_view: &mut Option<SourceView>, amount: isize) {
+    if amount == 0 {
+        return;
+    }
+    if let Some(view) = source_view {
+        view.scroll(amount);
+    } else {
+        app.apply_scroll_burst(ScrollBurst::Line(amount.signum()), amount);
+    }
+}
+
+fn poll_before_arrow_tail(wait: Duration, ramp: &ArrowRamp) -> io::Result<bool> {
+    let wait = ramp.tail_due().map_or(wait, |due| {
+        wait.min(due.saturating_duration_since(Instant::now()))
+    });
+    event::poll(wait)
+}
+
 fn collect_scroll_burst(first: ScrollBurst, deferred: &mut Option<Event>) -> io::Result<usize> {
     let mut count = 1;
     while count < 256 && deferred.is_none() && event::poll(Duration::ZERO)? {
@@ -6659,6 +6748,7 @@ fn run_core(
     let mut frame = Vec::with_capacity(16 * 1024);
     let mut presenter = ScreenPresenter::default();
     let mut frame_deadline: Option<Instant> = None;
+    let mut arrow_ramp = ArrowRamp::default();
     let mut last_resize_input: Option<Instant> = None;
     let mut deferred_event: Option<Event> = None;
     let mut fold_return: Option<FoldReturn> = None;
@@ -6711,6 +6801,10 @@ fn run_core(
     let mut mtime_echo = String::with_capacity(96);
     let mut echo_line = String::with_capacity(256);
     loop {
+        if let Some(amount) = arrow_ramp.take_due(Instant::now()) {
+            apply_arrow_delta(&mut app, &mut source_view, amount);
+            redraw = true;
+        }
         if let Some(info) = &mut file_info {
             if info.poll() {
                 if let Some(error) = info.error() {
@@ -7103,7 +7197,9 @@ fn run_core(
             } else if input_ready {
                 input_burst += 1;
             }
-            if stage_rx.is_some() && !event::poll(Duration::from_millis(40))? {
+            if stage_rx.is_some()
+                && !poll_before_arrow_tail(Duration::from_millis(40), &arrow_ramp)?
+            {
                 redraw = false;
                 continue;
             }
@@ -7132,16 +7228,23 @@ fn run_core(
         if early_event.is_none() && deferred_event.is_none() {
             if let Some((_, Some(until))) = &echo_notice {
                 let remaining = until.saturating_duration_since(Instant::now());
-                if remaining.is_zero() || !event::poll(remaining.min(Duration::from_millis(100)))? {
+                if remaining.is_zero()
+                    || !poll_before_arrow_tail(
+                        remaining.min(Duration::from_millis(100)),
+                        &arrow_ramp,
+                    )?
+                {
                     continue;
                 }
             }
             if let Some(notice) = &position_notice {
-                if !event::poll(notice.until_next_phase(Instant::now()))? {
+                if !poll_before_arrow_tail(notice.until_next_phase(Instant::now()), &arrow_ramp)? {
                     continue;
                 }
             }
-            if mtime_notice.is_some() && !event::poll(Duration::from_millis(100))? {
+            if mtime_notice.is_some()
+                && !poll_before_arrow_tail(Duration::from_millis(100), &arrow_ramp)?
+            {
                 continue;
             }
             if file_info.as_ref().is_some_and(FileInfo::waiting)
@@ -7153,8 +7256,19 @@ fn run_core(
         let mut input = if let Some(input) = early_event.or_else(|| deferred_event.take()) {
             input
         } else {
+            if let Some(due) = arrow_ramp.tail_due() {
+                if !event::poll(due.saturating_duration_since(Instant::now()))? {
+                    continue;
+                }
+            }
             event::read()?
         };
+        if !matches!(ScrollBurst::from_event(&input), Some(ScrollBurst::Line(_))) {
+            if let Some(amount) = arrow_ramp.reset() {
+                apply_arrow_delta(&mut app, &mut source_view, amount);
+                redraw = true;
+            }
+        }
         let pending_redraw = redraw;
         if echo_notice
             .as_ref()
@@ -7526,11 +7640,20 @@ fn run_core(
                 );
                 if body {
                     let count = collect_scroll_burst(burst, &mut deferred_event)?;
-                    if count > 1 {
+                    if count > 1 || matches!(burst, ScrollBurst::Line(_)) {
+                        let page = source_view
+                            .as_ref()
+                            .map_or_else(|| app.viewport_height(), SourceView::viewport);
+                        let amount = match burst {
+                            ScrollBurst::Line(direction) => {
+                                arrow_ramp.push(direction, count, Instant::now())
+                            }
+                            _ => burst.amount(count, page),
+                        };
                         if let Some(view) = &mut source_view {
-                            view.apply_scroll_burst(burst, count);
+                            view.scroll(amount);
                         } else {
-                            app.apply_scroll_burst(burst, count);
+                            app.apply_scroll_burst(burst, amount);
                         }
                         redraw = true;
                         continue;
@@ -9008,8 +9131,8 @@ mod tests {
         clip_outline_path, colored_outline_path, elisp_string, first_visible_match, frame_interval,
         frame_wait, highlight_matches, initial_search_selection, line_search_result_rows,
         match_ranges, paint_hl_line, parse_jump, print_tree, print_zoomed_contents,
-        split_frame_rows, stage_ends, strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget,
-        ScreenPresenter, ScrollBurst, SearchMode, ViewKind,
+        split_frame_rows, stage_ends, strip_ansi, App, ArrowRamp, HeadingMatcher, InitialTarget,
+        JumpTarget, ScreenPresenter, ScrollBurst, SearchMode, ViewKind,
     };
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -9038,6 +9161,32 @@ mod tests {
             frame_wait(Some(now + frame_interval(40)), now + Duration::from_secs(1)),
             Duration::ZERO
         );
+    }
+
+    #[test]
+    fn arrow_rate_ramps_up_and_ends_with_one_row() {
+        let now = Instant::now();
+        let mut ramp = ArrowRamp::default();
+        assert_eq!(ramp.push(1, 1, now), 1);
+        assert_eq!(ramp.tail_due(), None);
+        assert_eq!(ramp.push(1, 1, now + Duration::from_millis(40)), 1);
+        assert_eq!(ramp.push(1, 1, now + Duration::from_millis(80)), 3);
+        assert_eq!(ramp.take_due(now + Duration::from_millis(154)), None);
+        assert_eq!(ramp.take_due(now + Duration::from_millis(155)), Some(1));
+        assert_eq!(ramp.push(1, 1, now + Duration::from_millis(240)), 1);
+        assert_eq!(ramp.tail_due(), None);
+        assert_eq!(ramp.push(-1, 1, now + Duration::from_millis(280)), -1);
+
+        let total_for_gap = |gap_ms: u64| {
+            let mut ramp = ArrowRamp::default();
+            let total = (0..12_u64)
+                .map(|tick| ramp.push(1, 1, now + Duration::from_millis(tick * gap_ms)))
+                .sum::<isize>();
+            total + ramp.take_due(now + Duration::from_secs(2)).unwrap_or(0)
+        };
+        assert!(total_for_gap(20) > total_for_gap(40));
+        assert!(total_for_gap(40) > total_for_gap(90));
+        assert_eq!(total_for_gap(90), 12);
     }
 
     #[test]
@@ -9077,7 +9226,7 @@ mod tests {
                     }
                 }
             }
-            combined.apply_scroll_burst(burst, 8);
+            combined.apply_scroll_burst(burst, burst.amount(8, combined.viewport_height()));
             assert_eq!(
                 (combined.cursor, combined.top),
                 (sequential.cursor, sequential.top)
