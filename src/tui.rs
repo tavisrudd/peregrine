@@ -5663,30 +5663,19 @@ fn paint_prepared_rows<'a>(
     Ok(())
 }
 
-fn scrolling_input(event: &Event) -> bool {
-    match event {
-        Event::Key(key) => matches!(
-            key.code,
-            KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown
-        ),
-        Event::Mouse(mouse) => matches!(
-            mouse.kind,
-            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
-        ),
-        _ => false,
-    }
-}
-
-fn scroll_frame_interval(width: usize) -> Duration {
-    // A narrow terminal is commonly reached over a phone SSH connection.
-    // Its output is small per frame, but a sustained 60 Hz stream can still
-    // queue faster than the terminal can consume it. Keep the first input
-    // immediate; pace only a continuing scroll burst.
+fn frame_interval(width: usize) -> Duration {
+    // Narrow terminals commonly run over a phone SSH connection. Limit all
+    // terminal frames, including menus and background updates, to the same
+    // rate so they cannot bypass scroll pacing.
     if width <= 60 {
         Duration::from_micros(33_334)
     } else {
         Duration::from_micros(16_667)
     }
+}
+
+fn frame_wait(deadline: Option<Instant>, now: Instant) -> Duration {
+    deadline.map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
 }
 
 fn cancels_pending_open(input: &Event) -> bool {
@@ -6602,9 +6591,7 @@ fn run_core(
     let mut input_burst = 0;
     let mut frame = Vec::with_capacity(16 * 1024);
     let mut presenter = ScreenPresenter::default();
-    let mut last_scroll_input: Option<Instant> = None;
-    let mut scroll_deadline: Option<Instant> = None;
-    let mut last_present = Instant::now();
+    let mut frame_deadline: Option<Instant> = None;
     let mut last_resize_input: Option<Instant> = None;
     let mut deferred_event: Option<Event> = None;
     let mut fold_return: Option<FoldReturn> = None;
@@ -6798,12 +6785,12 @@ fn run_core(
                     position_notice = None;
                 }
             }
-            if deferred_event.is_none() {
-                if let Some(deadline) = scroll_deadline {
-                    let remaining = deadline.saturating_duration_since(Instant::now());
-                    if !remaining.is_zero() && event::poll(remaining)? {
-                        early_event = Some(event::read()?);
-                    }
+            let remaining = frame_wait(frame_deadline, Instant::now());
+            if !remaining.is_zero() {
+                if let Some(input) = deferred_event.take() {
+                    early_event = Some(input);
+                } else if event::poll(remaining)? {
+                    early_event = Some(event::read()?);
                 }
             }
             if early_event.is_none() {
@@ -6899,9 +6886,8 @@ fn run_core(
                         echo,
                     )?;
                 }
-                last_present = Instant::now();
+                frame_deadline = Some(Instant::now() + frame_interval(screen_width));
                 redraw = false;
-                scroll_deadline = None;
             }
         }
         if early_event.is_none() && deferred_event.is_none() {
@@ -7102,6 +7088,7 @@ fn run_core(
         } else {
             event::read()?
         };
+        let pending_redraw = redraw;
         if echo_notice
             .as_ref()
             .is_some_and(|(_, until)| until.is_some())
@@ -8375,7 +8362,6 @@ fn run_core(
                 continue;
             }
         }
-        let scrolling = scrolling_input(&input);
         let resizing = matches!(&input, Event::Resize(..));
         let folding = matches!(
             &input,
@@ -8865,21 +8851,7 @@ fn run_core(
         } else if !resizing && interaction_position(&app) != previous_position {
             fold_return = None;
         }
-        if scrolling {
-            let now = Instant::now();
-            let fast = last_scroll_input.is_some_and(|previous: Instant| {
-                now.duration_since(previous) < Duration::from_millis(45)
-            });
-            if fast {
-                scroll_deadline = Some(last_present + scroll_frame_interval(app.width));
-            } else {
-                scroll_deadline = None;
-            }
-            last_scroll_input = Some(now);
-        } else {
-            last_scroll_input = None;
-            scroll_deadline = None;
-        }
+        redraw |= pending_redraw;
     }
 }
 
@@ -8923,9 +8895,9 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
 #[cfg(test)]
 mod tests {
     use super::{
-        clip_outline_path, colored_outline_path, elisp_string, first_visible_match,
-        highlight_matches, initial_search_selection, line_search_result_rows, match_ranges,
-        paint_hl_line, parse_jump, print_tree, print_zoomed_contents, scroll_frame_interval,
+        clip_outline_path, colored_outline_path, elisp_string, first_visible_match, frame_interval,
+        frame_wait, highlight_matches, initial_search_selection, line_search_result_rows,
+        match_ranges, paint_hl_line, parse_jump, print_tree, print_zoomed_contents,
         split_frame_rows, stage_ends, strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget,
         ScreenPresenter, SearchMode, ViewKind,
     };
@@ -8941,10 +8913,21 @@ mod tests {
     use unicode_width::UnicodeWidthChar;
 
     #[test]
-    fn narrow_scroll_bursts_use_a_lower_frame_rate() {
-        assert_eq!(scroll_frame_interval(40), Duration::from_micros(33_334));
-        assert_eq!(scroll_frame_interval(60), Duration::from_micros(33_334));
-        assert_eq!(scroll_frame_interval(61), Duration::from_micros(16_667));
+    fn all_frames_use_the_width_based_rate_limit() {
+        assert_eq!(frame_interval(40), Duration::from_micros(33_334));
+        assert_eq!(frame_interval(60), Duration::from_micros(33_334));
+        assert_eq!(frame_interval(61), Duration::from_micros(16_667));
+        let now = Instant::now();
+        assert_eq!(frame_wait(None, now), Duration::ZERO);
+        assert_eq!(frame_wait(Some(now), now), Duration::ZERO);
+        assert_eq!(
+            frame_wait(Some(now + frame_interval(40)), now),
+            frame_interval(40)
+        );
+        assert_eq!(
+            frame_wait(Some(now + frame_interval(40)), now + Duration::from_secs(1)),
+            Duration::ZERO
+        );
     }
 
     struct ModelineFixture<'a> {

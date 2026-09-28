@@ -74,7 +74,18 @@ samples with none lost. Its largest named costs were syntect parsing and
 Oniguruma matching in the two background syntax workers. The run did not
 measure tmux, SSH, or phone-terminal consumption. Continued scroll bursts on
 terminals no wider than 60 columns are now paced to 30 frames/s; wider
-terminals retain the 60 frames/s ceiling. The first input after a pause still
+terminals retain the 60 frames/s ceiling. The cap now applies to every screen
+update, including search, menus, and completed background work. Input events
+continue to be handled while a frame waits for its deadline. The initial frame
 draws immediately. At the observed warm arrow frame size, the narrow-screen
 ceiling is about 104 KiB/s. Reproduce the frame measurements with
 =OV_SCROLL_FILE=/home/tavis/src/ergodis-private/src/g41_q29_profile_descent.rs OV_SCROLL_SWEEP=1 OV_SCROLL_COLS=40 OV_SCROLL_ROWS=20 cargo test --release source_scroll_harness -- --ignored --nocapture=.
+
+A release binary in a PTY received PageDown every 5 ms for one second. At
+40×20 it painted 30 frames, with a 33.3 ms minimum observed frame gap and
+about 40 KiB emitted. At 100×30 it painted 57 frames, with a 16.8 ms minimum
+gap. These observations cover the real event loop and terminal output path,
+unlike the in-memory scroll harness; they still do not include tmux or SSH.
+Potential follow-ups are to coalesce queued scroll input to the latest
+viewport and to use a terminal body scroll region to paint only newly exposed
+rows, with a full-row fallback for wraps and overlays.
