@@ -12110,7 +12110,7 @@ mod tests {
         let repeated = highlight_matches("banana banana", "banana", false);
         assert_eq!(
             repeated
-                .matches("\x1b[48;2;34;65;77m\x1b[38;2;107;208;231m")
+                .matches("\x1b[48;2;56;122;167m\x1b[38;2;223;223;223m\x1b[1m")
                 .count(),
             2
         );

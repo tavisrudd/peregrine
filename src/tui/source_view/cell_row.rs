@@ -140,6 +140,11 @@ impl CellRowScratch {
                                     MATCH_BG
                                 },
                                 mask: StylePatch::COLORS,
+                                attrs_set: if selected {
+                                    faces::SEARCH_CURRENT_MATCH.attrs
+                                } else {
+                                    faces::SEARCH_MATCH.attrs
+                                },
                                 ..StylePatch::default()
                             },
                         });
@@ -339,6 +344,23 @@ mod tests {
         assert_eq!(output.matches("\x1b[48;2;139;0;0m").count(), 2);
         assert!(output.contains("\x1b[48;2;48;48;48m"));
         assert_eq!(crate::tui::strip_ansi(output), "apple apple   ");
+    }
+
+    #[test]
+    fn nonselected_search_match_uses_the_named_bold_face() {
+        let mut row = CellRowScratch::default();
+        let output = row
+            .render(
+                b"let apple = 1;",
+                20,
+                RowEffects {
+                    query: Some("apple"),
+                    ..RowEffects::default()
+                },
+                None,
+            )
+            .unwrap();
+        assert!(output.contains("\x1b[38;2;223;223;223m\x1b[1m\x1b[48;2;56;122;167mapple"));
     }
 
     #[test]
