@@ -1089,6 +1089,7 @@ impl Paragraph {
 }
 
 const FRAME_COLOR: &str = "\x1b[38;2;98;104;110m";
+const WRAP_SIGIL_COLOR: &str = "\x1b[38;2;68;72;78m";
 const FRAME_BG: &str = "\x1b[48;2;26;29;36m";
 
 fn syntax_set() -> &'static SyntaxSet {
@@ -1324,7 +1325,7 @@ impl CodeBlock {
                     if columns + char_width > capacity && columns > 0 {
                         rows.push(self.content_row(&content, columns, color));
                         content = if color {
-                            format!("{FRAME_COLOR}↳\x1b[39m ")
+                            format!("{WRAP_SIGIL_COLOR}↳\x1b[39m ")
                         } else {
                             "↳ ".to_owned()
                         };
@@ -1994,7 +1995,8 @@ fn render_view_with_source_highlighting(
                 if index == 0 {
                     rendered.push_str("  ");
                 } else if color {
-                    rendered.push_str("\x1b[38;2;98;104;110m↳\x1b[0m ");
+                    rendered.push_str(WRAP_SIGIL_COLOR);
+                    rendered.push_str("↳\x1b[0m ");
                 } else {
                     rendered.push_str("↳ ");
                 }
