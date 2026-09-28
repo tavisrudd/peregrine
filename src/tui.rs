@@ -1703,8 +1703,23 @@ impl App {
                 }
                 let offset =
                     found.ok_or_else(|| invalid(format!("raw line {line} is outside the file")))?;
-                if let Some(row) = self.view.row_for_line(*line) {
-                    self.cursor = row;
+                if let Some(row) = self.view.row_for_line(*line).or_else(|| {
+                    (0..self.plain_lines.len()).find(|row| self.view.row_contains_line(*row, *line))
+                }) {
+                    let raw_line = self.source[offset..].lines().next().unwrap_or("").trim();
+                    let anchor_only = raw_line.starts_with("<<") && raw_line.ends_with(">>");
+                    let marker_only = self.plain_lines[row]
+                        .trim()
+                        .trim_matches('🔖')
+                        .trim()
+                        .is_empty();
+                    self.cursor = if anchor_only && marker_only {
+                        (row + 1..self.plain_lines.len())
+                            .find(|next| !self.plain_lines[*next].trim().is_empty())
+                            .unwrap_or(row)
+                    } else {
+                        row
+                    };
                 } else {
                     let (_, headings, _, _, _) =
                         visible_source(&self.source, &HashSet::new(), true);
@@ -2388,7 +2403,14 @@ impl App {
         self.prefetch_cursor = 0;
         self.lines = self.view.text.lines().map(str::to_owned).collect();
         self.plain_lines = self.lines.iter().map(|line| strip_ansi(line)).collect();
-        self.links = link_hits(&self.source, &self.folded, self.show_drawers, &self.lines);
+        self.links = link_hits(
+            &self.source,
+            &self.folded,
+            self.show_drawers,
+            &self.lines,
+            &self.view.source_first_lines,
+            &self.view.source_lines,
+        );
         self.hovered_link = None;
         self.cursor = self.cursor.min(self.lines.len().saturating_sub(1));
         if let Some((mode, query)) = self.search.as_ref().map(|s| (s.mode, s.query.clone())) {
@@ -4687,62 +4709,100 @@ fn echo_with_right_into(
     true
 }
 
-fn visible_link_targets(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> Vec<String> {
-    let (excluded, _, spans, drawers, _) = visible_source(source, folded, show_drawers);
-    let mut excluded_cursor = 0;
-    let mut targets: Vec<(usize, String)> = spans
+#[derive(Clone, Copy)]
+struct VisibleLink<'a> {
+    line: usize,
+    target: &'a str,
+}
+
+fn visible_link_occurrences<'a>(
+    source: &'a str,
+    folded: &HashSet<usize>,
+    show_drawers: bool,
+) -> Vec<VisibleLink<'a>> {
+    let (excluded, _, spans, _, _) = visible_source(source, folded, show_drawers);
+    let literals: Vec<_> = spans
         .into_iter()
-        .filter(|(start, end, kind)| {
-            *kind == SyntaxKind::LINK
-                && !super::excluded_overlaps(&excluded, &mut excluded_cursor, *start, *end)
-        })
-        .filter_map(|(start, end, _)| {
-            let raw = source[start..end].strip_prefix("[[")?.strip_suffix("]]")?;
-            Some((
-                start,
-                raw.split_once("][")
-                    .map_or(raw, |(target, _)| target)
-                    .to_owned(),
-            ))
-        })
+        .filter(|(_, _, kind)| matches!(kind, SyntaxKind::CODE | SyntaxKind::VERBATIM))
+        .map(|(start, end, _)| (start, end))
         .collect();
-    let mut seen: HashSet<usize> = targets.iter().map(|(offset, _)| *offset).collect();
+    let mut excluded_cursor = 0;
+    let mut literal_cursor = 0;
+    let mut targets = Vec::new();
     let mut line_offset = 0;
-    for raw in source.split_inclusive('\n') {
+    for (line_index, raw) in source.split_inclusive('\n').enumerate() {
         let line = raw.trim_end_matches(['\r', '\n']);
         let trimmed = line.trim_start();
         if !super::starts_ascii_ci(trimmed, "#+begin_")
             && !super::starts_ascii_ci(trimmed, "#+end_")
         {
-            collect_unparsed_links(raw, line_offset, &excluded, &mut seen, &mut targets);
+            collect_unparsed_links(
+                raw,
+                (line_offset, line_index + 1),
+                &excluded,
+                &mut excluded_cursor,
+                &literals,
+                &mut literal_cursor,
+                &mut targets,
+            );
         }
         line_offset += raw.len();
     }
-    if show_drawers {
-        for drawer in drawers {
-            let mut line_offset = 0;
-            for raw in source[drawer.start..drawer.end].split_inclusive('\n') {
-                collect_unparsed_links(
-                    raw,
-                    drawer.start + line_offset,
-                    &excluded,
-                    &mut seen,
-                    &mut targets,
-                );
-                line_offset += raw.len();
-            }
-        }
-    }
-    targets.sort_unstable_by_key(|(offset, _)| *offset);
-    targets.into_iter().map(|(_, target)| target).collect()
+    targets
 }
 
-fn collect_unparsed_links(
-    raw: &str,
-    base: usize,
+fn visible_anchor_occurrences<'a>(source: &'a str) -> Vec<VisibleLink<'a>> {
+    let mut anchors = Vec::new();
+    for (index, raw) in source.lines().enumerate() {
+        let mut cursor = 0;
+        while let Some(relative) = raw[cursor..].find("<<") {
+            let start = cursor + relative + 2;
+            let Some(end) = raw[start..].find(">>").map(|end| start + end) else {
+                break;
+            };
+            if !raw[start..end].is_empty() {
+                anchors.push(VisibleLink {
+                    line: index + 1,
+                    target: &raw[start..end],
+                });
+            }
+            cursor = end + 2;
+        }
+        let mut cursor = 0;
+        while let Some(relative) = raw[cursor..].find("\\label{") {
+            let start = cursor + relative + "\\label{".len();
+            let Some(end) = raw[start..].find('}').map(|end| start + end) else {
+                break;
+            };
+            if !raw[start..end].is_empty() {
+                anchors.push(VisibleLink {
+                    line: index + 1,
+                    target: &raw[start..end],
+                });
+            }
+            cursor = end + 1;
+        }
+    }
+    anchors.sort_by_key(|anchor| anchor.line);
+    anchors
+}
+
+#[cfg(test)]
+fn visible_link_targets(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> Vec<String> {
+    visible_link_occurrences(source, folded, show_drawers)
+        .into_iter()
+        .map(|link| link.target.to_owned())
+        .collect()
+}
+
+fn collect_unparsed_links<'a>(
+    raw: &'a str,
+    position: (usize, usize),
     excluded: &[(usize, usize)],
-    seen: &mut HashSet<usize>,
-    targets: &mut Vec<(usize, String)>,
+    excluded_cursor: &mut usize,
+    literals: &[(usize, usize)],
+    literal_cursor: &mut usize,
+    targets: &mut Vec<VisibleLink<'a>>,
 ) {
     let mut cursor = 0;
     while let Some(relative) = raw[cursor..].find("[[") {
@@ -4751,15 +4811,32 @@ fn collect_unparsed_links(
             break;
         };
         let end = start + 2 + relative_end + 2;
-        let absolute = base + start;
-        if seen.insert(absolute)
-            && !excluded
-                .iter()
-                .any(|(from, to)| *from < base + end && *to > absolute)
+        let absolute = position.0 + start;
+        while excluded
+            .get(*excluded_cursor)
+            .is_some_and(|(_, to)| *to <= absolute)
         {
+            *excluded_cursor += 1;
+        }
+        while literals
+            .get(*literal_cursor)
+            .is_some_and(|(_, to)| *to <= absolute)
+        {
+            *literal_cursor += 1;
+        }
+        let hidden = excluded
+            .get(*excluded_cursor)
+            .is_some_and(|(from, to)| *from < position.0 + end && *to > absolute);
+        let literal = literals
+            .get(*literal_cursor)
+            .is_some_and(|(from, to)| *from <= absolute && absolute < *to);
+        if !hidden && !literal {
             let link = &raw[start + 2..end - 2];
             let target = link.split_once("][").map_or(link, |(target, _)| target);
-            targets.push((absolute, target.to_owned()));
+            targets.push(VisibleLink {
+                line: position.1,
+                target,
+            });
         }
         cursor = end;
     }
@@ -4770,14 +4847,22 @@ fn link_hits(
     folded: &HashSet<usize>,
     show_drawers: bool,
     lines: &[String],
+    source_first_lines: &[Option<usize>],
+    source_lines: &[Option<usize>],
 ) -> Vec<LinkHit> {
     const LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
     const LINK_CONTINUATION_STYLE: &str = "\x1b[4;1;38;2;81;175;239m";
-    let mut targets = visible_link_targets(source, folded, show_drawers).into_iter();
+    const ANCHOR_STYLE: &str = "\x1b[1;38;2;198;164;108m";
+    let targets = visible_link_occurrences(source, folded, show_drawers);
+    let anchors = visible_anchor_occurrences(source);
+    let mut target_cursor = 0;
+    let mut anchor_cursor = 0;
     let mut hits = Vec::new();
     let mut active: Option<String> = None;
     let mut last_target: Option<String> = None;
     for (row, line) in lines.iter().enumerate() {
+        let first_source_line = source_first_lines.get(row).copied().flatten();
+        let last_source_line = source_lines.get(row).copied().flatten();
         let mut chars = line.chars().peekable();
         let mut column = 0;
         let mut start = active.as_ref().map(|_| 0);
@@ -4792,8 +4877,39 @@ fn link_hits(
                     }
                 }
                 if sequence == LINK_STYLE {
-                    active = targets.next();
+                    active = first_source_line
+                        .zip(last_source_line)
+                        .and_then(|(first, last)| {
+                            while targets
+                                .get(target_cursor)
+                                .is_some_and(|link| link.line < first)
+                            {
+                                target_cursor += 1;
+                            }
+                            let link = targets
+                                .get(target_cursor)
+                                .filter(|link| link.line <= last)?;
+                            target_cursor += 1;
+                            Some(link.target.to_owned())
+                        });
                     last_target = active.clone();
+                    start = active.as_ref().map(|_| column);
+                } else if sequence == ANCHOR_STYLE {
+                    active = first_source_line
+                        .zip(last_source_line)
+                        .and_then(|(first, last)| {
+                            while anchors
+                                .get(anchor_cursor)
+                                .is_some_and(|anchor| anchor.line < first)
+                            {
+                                anchor_cursor += 1;
+                            }
+                            let anchor = anchors
+                                .get(anchor_cursor)
+                                .filter(|anchor| anchor.line <= last)?;
+                            anchor_cursor += 1;
+                            Some(format!("#{}", anchor.target))
+                        });
                     start = active.as_ref().map(|_| column);
                 } else if sequence == LINK_CONTINUATION_STYLE {
                     active = last_target.clone();
@@ -11241,7 +11357,7 @@ mod tests {
         assert_eq!(super::zoom_source_section(source, &id).unwrap(), section);
         let printed =
             print_zoomed_contents(source, Path::new("x.org"), 80, Some(anchor), false).unwrap();
-        assert!(printed.contains("This <<anchor>>"));
+        assert!(printed.contains("This 🔖"));
         assert!(!printed.contains("Fake"));
     }
 
@@ -12093,7 +12209,7 @@ mod tests {
         let mut app = App::new(source, Path::new("x.org"), 80, 20);
         for (line, target, needle) in [
             (3, "(day)", "(ref:day)"),
-            (5, "anchor", "<<anchor>>"),
+            (5, "anchor", ""),
             (5, "file:x.org::exact phrase", "exact phrase"),
         ] {
             app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(line)))
@@ -12759,6 +12875,33 @@ mod tests {
         let path = Path::new("proof.org");
         let target = super::internal_link(source, path, "#eq:sample").unwrap();
         assert!(matches!(target, Some(super::InternalLink::Here(_))));
+        let app = App::new(source, path, 80, 18);
+        assert!(app
+            .links
+            .iter()
+            .any(|hit| hit.target == "#eq:sample" && app.plain_lines[hit.row].contains('🔖')));
+    }
+
+    #[test]
+    fn anchor_sigils_hover_with_their_own_targets() {
+        let source = "* Root\nFirst <<first>> then <<second>>.\nSee [[#second][second]].\n";
+        let mut app = App::new(source, Path::new("proof.org"), 80, 18);
+        assert_eq!(
+            app.links
+                .iter()
+                .map(|hit| hit.target.as_str())
+                .collect::<Vec<_>>(),
+            vec!["#first", "#second", "#second"]
+        );
+        let hit = app.links[1].clone();
+        let event = MouseEvent {
+            kind: MouseEventKind::Moved,
+            column: hit.start as u16,
+            row: (hit.row + app.header_rows()) as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(app.mouse(event));
+        assert_eq!(app.echo_message.as_deref(), Some("#second"));
     }
 
     #[test]
@@ -12770,9 +12913,40 @@ mod tests {
     }
 
     #[test]
+    fn hidden_anchor_jump_pulses_following_visible_line() {
+        let source = "* Root\nSee [[anchor][go]].\n<<anchor>>\nTarget text.\n";
+        let mut app = App::new(source, Path::new("proof.org"), 80, 18);
+        app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(3)))
+            .unwrap();
+        app.pulse_link_target("anchor");
+        assert_eq!(app.current_mark().unwrap().source_line, 4);
+        assert_eq!(app.link_flash.as_ref().unwrap().line, 4);
+        assert_eq!(app.link_flash.as_ref().unwrap().needle, "");
+    }
+
+    #[test]
+    fn invisible_literal_link_does_not_shift_hover_targets() {
+        let source = "* Root\n~[[#ghost][ghost]]~ and [[#real][real]].\n";
+        let app = App::new(source, Path::new("proof.org"), 80, 18);
+        assert_eq!(app.links.len(), 1);
+        assert_eq!(app.links[0].target, "#real");
+    }
+
+    #[test]
     fn wrapped_block_link_keeps_the_same_mouse_target() {
         let source = "* Routes\n#+begin_quote\n[[#proof][a long description of the proof and its consequences]]\n#+end_quote\n";
         let app = App::new(source, Path::new("routes.org"), 36, 18);
+        assert!(
+            app.links.len() >= 2,
+            "wrapped link rows must all be clickable"
+        );
+        assert!(app.links.iter().all(|link| link.target == "#proof"));
+    }
+
+    #[test]
+    fn wrapped_centered_table_link_keeps_the_same_mouse_target() {
+        let source = "* Routes\n#+begin_center\n| Result | Route |\n|--------+-------|\n| Cubic | [[#proof][a long description of the proof and its consequences]] |\n#+end_center\n";
+        let app = App::new(source, Path::new("routes.org"), 48, 20);
         assert!(
             app.links.len() >= 2,
             "wrapped link rows must all be clickable"
@@ -13171,7 +13345,7 @@ mod tests {
         for (link, line) in [
             ("id:org:next", 3),
             ("#next-custom", 3),
-            ("target", 8),
+            ("target", 9),
             ("*Final", 9),
             ("file:a.org::*Final", 9),
         ] {
@@ -13210,15 +13384,12 @@ mod tests {
             let mut app = App::new(source, Path::new("a.org"), 80, 24);
             app.apply_initial_target(&target).unwrap();
             assert!(
-                app.plain_lines[app.cursor].contains("<<prop:deep-holes-conic>>"),
-                "{link}"
+                app.plain_lines[app.cursor].contains("Proposition 16"),
+                "{link}: {:?}",
+                app.plain_lines[app.cursor]
             );
             app.pulse_link_target(link);
-            assert_eq!(
-                app.link_flash.as_ref().unwrap().needle,
-                "<<prop:deep-holes-conic>>",
-                "{link}"
-            );
+            assert_eq!(app.link_flash.as_ref().unwrap().needle, "", "{link}");
         }
     }
 

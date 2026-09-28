@@ -20,23 +20,14 @@ pub fn fragment(source: &str) -> String {
                 .and_then(|s| s.strip_suffix("\\]"))
         })
         .unwrap_or(source);
-    let (body, labels) = extract_labels(body.trim());
-    let mut result = render_mathml_text(&body).unwrap_or_else(|| render(&body));
-    for label in labels {
-        if !result.is_empty() {
-            result.push(' ');
-        }
-        result.push_str("<<");
-        result.push_str(label);
-        result.push_str(">>");
-    }
-    result
+    let body = strip_labels(body.trim());
+    render_mathml_text(&body).unwrap_or_else(|| render(&body))
 }
 
-fn extract_labels(source: &str) -> (Cow<'_, str>, Vec<&str>) {
+fn strip_labels(source: &str) -> Cow<'_, str> {
     let mut cursor = 0;
     let mut result = String::new();
-    let mut labels = Vec::new();
+    let mut found = false;
     while let Some(relative) = source[cursor..].find("\\label{") {
         let start = cursor + relative;
         let label_start = start + "\\label{".len();
@@ -45,14 +36,14 @@ fn extract_labels(source: &str) -> (Cow<'_, str>, Vec<&str>) {
         };
         result.push_str(&source[cursor..start]);
         let label_end = label_start + relative_end;
-        labels.push(&source[label_start..label_end]);
+        found = true;
         cursor = label_end + 1;
     }
-    if labels.is_empty() {
-        (Cow::Borrowed(source), labels)
+    if !found {
+        Cow::Borrowed(source)
     } else {
         result.push_str(&source[cursor..]);
-        (Cow::Owned(result), labels)
+        Cow::Owned(result)
     }
 }
 
@@ -472,7 +463,7 @@ mod tests {
     }
 
     #[test]
-    fn equation_labels_become_visible_anchors() {
-        assert_eq!(fragment(r"\[x=1.\label{eq:sample}\]"), "x=1. <<eq:sample>>");
+    fn equation_labels_are_hidden_from_pretty_math() {
+        assert_eq!(fragment(r"\[x=1.\label{eq:sample}\]"), "x=1.");
     }
 }

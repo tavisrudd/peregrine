@@ -94,6 +94,12 @@ Show link labels by default and keep target details available on mouseover.
 Add a =links-show-targets= minor mode, accessible through =M-x= and =x l= in
 Org and Markdown buffers, that shows the target details inline.
 
+* TODO Show backlinks when an Org anchor bookmark is clicked
+The compact bookmark sigil for =<<anchor>>= and =\\label{anchor}= shows its
+target on hover. Clicking it should open a selectable list of links to that
+anchor in the current document, with source line context and navigation back
+to the anchor.
+
 * TODO Dim empty Org property lines consistently
 :PROPERTIES:
 :ID:       org:a4fd2c30-0717-4b5c-9097-73da203edc95

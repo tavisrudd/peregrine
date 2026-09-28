@@ -268,7 +268,14 @@ fn render_comment_org_links(raw: &str) -> Option<(String, Vec<LinkHit>)> {
     let source = format!("{raw}\n");
     let rendered = render_view(&source, 4096, true, &HashSet::new(), true);
     let lines: Vec<_> = rendered.text.lines().map(str::to_owned).collect();
-    let hits = link_hits(&source, &HashSet::new(), true, &lines);
+    let hits = link_hits(
+        &source,
+        &HashSet::new(),
+        true,
+        &lines,
+        &rendered.source_first_lines,
+        &rendered.source_lines,
+    );
     if hits.is_empty() {
         return None;
     }

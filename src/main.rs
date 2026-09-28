@@ -22,7 +22,7 @@ use std::sync::{
     mpsc, Arc, Once, OnceLock,
 };
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     env, fs,
     path::{Path, PathBuf},
     process::{self, Command},
@@ -388,6 +388,40 @@ fn org_link_close(text: &str) -> Option<usize> {
     Some(close)
 }
 
+fn custom_id_labels(source: &str, headings: &HeadingArena) -> HashMap<String, String> {
+    let mut labels = HashMap::new();
+    let mut offset = 0;
+    for raw in source.split_inclusive('\n') {
+        let line = raw.trim();
+        if line
+            .get(..11)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(":custom_id:"))
+        {
+            let id = line[11..].trim();
+            if let Some(heading) = headings.before(offset).filter(|_| !id.is_empty()) {
+                labels.insert(id.to_owned(), headings.title(heading).to_owned());
+            }
+        }
+        offset += raw.len();
+    }
+    labels
+}
+
+fn link_label<'a>(
+    target: &'a str,
+    raw_label: &'a str,
+    labels: &'a HashMap<String, String>,
+) -> &'a str {
+    if !raw_label.is_empty() {
+        raw_label
+    } else {
+        target
+            .strip_prefix('#')
+            .and_then(|id| labels.get(id))
+            .map_or(target, String::as_str)
+    }
+}
+
 fn excluded_overlaps(excluded: &[Range], cursor: &mut usize, start: usize, end: usize) -> bool {
     while excluded.get(*cursor).is_some_and(|range| range.1 <= start) {
         *cursor += 1;
@@ -397,7 +431,13 @@ fn excluded_overlaps(excluded: &[Range], cursor: &mut usize, start: usize, end: 
         .is_some_and(|range| range.0 < end && range.1 > start)
 }
 
-fn link_labels(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> String {
+fn link_labels(
+    line: &str,
+    offset: usize,
+    spans: &[InlineSpan],
+    color: bool,
+    labels: &HashMap<String, String>,
+) -> String {
     let mut out = String::with_capacity(line.len());
     let mut rest = line;
     let mut rest_offset = offset;
@@ -410,24 +450,12 @@ fn link_labels(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
         };
         let link = &after[..end];
         if let Some((target, raw_label)) = link.split_once("][") {
-            let label = if raw_label.is_empty() {
-                target
-            } else {
-                raw_label
-            };
+            let label = link_label(target, raw_label, labels);
             let label_offset = rest_offset + start + 4 + target.len();
             if color {
                 out.push_str("\x1b[1;4;38;2;81;175;239m");
             }
-            out.push_str(&inline_text(label, label_offset, spans, false));
-            if color {
-                out.push_str("\x1b[0m\x1b[2m");
-            }
-            if !raw_label.is_empty() {
-                out.push_str(" (<");
-                out.push_str(target);
-                out.push_str(">)");
-            }
+            out.push_str(&inline_text(label, label_offset, spans, false, labels));
             if color {
                 out.push_str("\x1b[0m");
             }
@@ -462,21 +490,40 @@ fn inline_style(kind: SyntaxKind) -> &'static str {
 }
 
 const ORG_TARGET_COLOR: &str = "\x1b[38;2;198;164;108m";
+const ORG_ANCHOR_STYLE: &str = "\x1b[1;38;2;198;164;108m";
+const ORG_ANCHOR_GLYPH: &str = "🔖";
 
-fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> String {
+fn append_anchor(out: &mut String, color: bool, parent_style: &str) {
+    if color {
+        out.push_str(ORG_ANCHOR_STYLE);
+    }
+    out.push_str(ORG_ANCHOR_GLYPH);
+    if color {
+        out.push_str("\x1b[0m");
+        out.push_str(parent_style);
+    }
+}
+
+fn inline_text(
+    line: &str,
+    offset: usize,
+    spans: &[InlineSpan],
+    color: bool,
+    labels: &HashMap<String, String>,
+) -> String {
     fn render_range(
         line: &str,
         base: usize,
-        start: usize,
-        end: usize,
+        range: std::ops::Range<usize>,
         spans: &[InlineSpan],
         color: bool,
+        labels: &HashMap<String, String>,
         parent_style: &str,
     ) -> String {
         let mut out = String::new();
-        let mut cursor = start;
+        let mut cursor = range.start;
         for (span_start, span_end, kind) in spans {
-            if *span_start < cursor || *span_end > end || *span_start < start {
+            if *span_start < cursor || *span_end > range.end || *span_start < range.start {
                 continue;
             }
             out.push_str(&line[cursor - base..span_start - base]);
@@ -486,19 +533,13 @@ fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
                     *span_start,
                     spans,
                     color,
+                    labels,
                 ));
                 if color {
                     out.push_str(parent_style);
                 }
             } else if matches!(kind, SyntaxKind::TARGET | SyntaxKind::RADIO_TARGET) {
-                if color {
-                    out.push_str(ORG_TARGET_COLOR);
-                }
-                out.push_str(&line[span_start - base..span_end - base]);
-                if color {
-                    out.push_str("\x1b[0m");
-                    out.push_str(parent_style);
-                }
+                append_anchor(&mut out, color, parent_style);
             } else if matches!(
                 kind,
                 SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE
@@ -515,9 +556,15 @@ fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
                 if color {
                     out.push_str(ORG_LATEX_COLOR);
                 }
-                out.push_str(&latex::fragment(&line[span_start - base..span_end - base]));
+                let fragment = &line[span_start - base..span_end - base];
+                out.push_str(&latex::fragment(fragment));
                 if color {
                     out.push_str("\x1b[0m");
+                }
+                for _ in fragment.match_indices("\\label{") {
+                    append_anchor(&mut out, color, "");
+                }
+                if color {
                     out.push_str(parent_style);
                 }
             } else if span_end - span_start >= 2 {
@@ -529,10 +576,10 @@ fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
                 out.push_str(&render_range(
                     line,
                     base,
-                    span_start + 1,
-                    span_end - 1,
+                    span_start + 1..span_end - 1,
                     spans,
                     color,
+                    labels,
                     &nested_style,
                 ));
                 if color {
@@ -542,7 +589,7 @@ fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
             }
             cursor = *span_end;
         }
-        out.push_str(&line[cursor - base..end - base]);
+        out.push_str(&line[cursor - base..range.end - base]);
         out
     }
     let first = spans.partition_point(|(start, _, _)| *start < offset);
@@ -596,10 +643,10 @@ fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
     render_range(
         line,
         offset,
-        offset,
-        offset + line.len(),
+        offset..offset + line.len(),
         &line_spans,
         color,
+        labels,
         "",
     )
 }
@@ -609,6 +656,7 @@ fn org_text_with_display_math(
     offset: usize,
     spans: &[InlineSpan],
     color: bool,
+    labels: &HashMap<String, String>,
     in_math: &mut bool,
 ) -> String {
     let mut output = String::new();
@@ -620,9 +668,13 @@ fn org_text_with_display_math(
             if color {
                 output.push_str(ORG_LATEX_COLOR);
             }
-            output.push_str(&latex::fragment(&line[cursor..segment_end]));
+            let fragment = &line[cursor..segment_end];
+            output.push_str(&latex::fragment(fragment));
             if color {
                 output.push_str("\x1b[0m");
+            }
+            for _ in fragment.match_indices("\\label{") {
+                append_anchor(&mut output, color, "");
             }
             cursor = segment_end;
             if end.is_some() {
@@ -638,11 +690,18 @@ fn org_text_with_display_math(
                 offset + cursor,
                 spans,
                 color,
+                labels,
             ));
             cursor = start + 2;
             *in_math = true;
         } else {
-            output.push_str(&inline_text(&line[cursor..], offset + cursor, spans, color));
+            output.push_str(&inline_text(
+                &line[cursor..],
+                offset + cursor,
+                spans,
+                color,
+                labels,
+            ));
             break;
         }
     }
@@ -750,7 +809,7 @@ fn color_dates(text: &str, base: &str) -> String {
     result
 }
 
-fn render_drawer_value(text: &str, base: &str) -> String {
+fn render_drawer_value(text: &str, base: &str, labels: &HashMap<String, String>) -> String {
     let mut rendered = String::new();
     let mut rest = text;
     while let Some(start) = rest.find("[[") {
@@ -759,14 +818,26 @@ fn render_drawer_value(text: &str, base: &str) -> String {
             break;
         };
         rendered.push_str(&color_dates(&rest[..start], base));
-        rendered.push_str(&link_labels(&rest[start..start + end + 4], 0, &[], true));
+        rendered.push_str(&link_labels(
+            &rest[start..start + end + 4],
+            0,
+            &[],
+            true,
+            labels,
+        ));
         rest = &after[end + 2..];
     }
     rendered.push_str(&color_dates(rest, base));
     rendered
 }
 
-fn render_drawer_line(line: &str, offset: usize, drawer: DrawerRange, color: bool) -> String {
+fn render_drawer_line(
+    line: &str,
+    offset: usize,
+    drawer: DrawerRange,
+    color: bool,
+    labels: &HashMap<String, String>,
+) -> String {
     if !color {
         return line.to_owned();
     }
@@ -782,7 +853,7 @@ fn render_drawer_line(line: &str, offset: usize, drawer: DrawerRange, color: boo
                 return format!(
                     "{leading}{PROPERTY_KEY_COLOR}{}\x1b[0m{}",
                     &trimmed[..key_end],
-                    render_drawer_value(&trimmed[key_end..], PROPERTY_VALUE_COLOR)
+                    render_drawer_value(&trimmed[key_end..], PROPERTY_VALUE_COLOR, labels)
                 );
             }
         }
@@ -801,7 +872,8 @@ fn render_drawer_line(line: &str, offset: usize, drawer: DrawerRange, color: boo
                     LOGBOOK_ENTRY_COLOR
                 } else {
                     ""
-                }
+                },
+                labels,
             )
         );
     }
@@ -813,7 +885,8 @@ fn render_drawer_line(line: &str, offset: usize, drawer: DrawerRange, color: boo
                 LOGBOOK_ENTRY_COLOR
             } else {
                 ""
-            }
+            },
+            labels,
         )
     )
 }
@@ -1095,11 +1168,6 @@ fn block_link_labels(source: &str) -> (Cow<'_, str>, Vec<(usize, usize)>) {
         let label_start = display.len();
         display.push_str(label);
         links.push((label_start, display.len()));
-        if target != label {
-            display.push_str(" (<");
-            display.push_str(target);
-            display.push_str(">)");
-        }
         cursor = end;
     }
     display.push_str(&source[cursor..]);
@@ -1489,8 +1557,10 @@ fn table_layouts(
     source: &str,
     excluded: &[Range],
     spans: &[InlineSpan],
+    labels: &HashMap<String, String>,
     headings: &HeadingArena,
     render_width: usize,
+    center_width: usize,
 ) -> TableArena {
     let mut layouts = TableArena::default();
     let mut group = Vec::new();
@@ -1498,7 +1568,8 @@ fn table_layouts(
     let mut offset = 0;
     let mut excluded_cursor = 0;
     let mut in_source = false;
-    let mut flush_group = |group: &mut Vec<(usize, &str)>| {
+    let mut in_center = false;
+    let mut flush_group = |group: &mut Vec<(usize, &str)>, centered: bool| {
         if group.is_empty() {
             return;
         }
@@ -1516,16 +1587,22 @@ fn table_layouts(
                         cell_offset + cell.len() - cell.trim_start().len(),
                         spans,
                         false,
+                        labels,
                     )));
                     cell_offset += cell.len() + 1;
                 }
             }
         }
         let first = group[0].0;
-        let indent = headings
-            .before(first)
-            .map_or(2, |heading| heading.level + 2);
-        fit_table_widths(widths, render_width.saturating_sub(indent));
+        let indent = if centered {
+            2
+        } else {
+            headings
+                .before(first)
+                .map_or(2, |heading| heading.level + 2)
+        };
+        let available = if centered { center_width } else { render_width };
+        fit_table_widths(widths, available.saturating_sub(indent));
         let width_start = layouts.widths.len();
         let width_len = widths.len();
         layouts.widths.extend_from_slice(widths);
@@ -1542,13 +1619,15 @@ fn table_layouts(
         let hidden = excluded_overlaps(excluded, &mut excluded_cursor, offset, end);
         let trimmed = line.trim_start();
         if hidden || in_source || !line.trim_start().starts_with('|') {
-            flush_group(&mut group);
+            flush_group(&mut group, in_center);
         }
         if !hidden && starts_ascii_ci(trimmed, "#+begin_") {
-            in_source = true;
+            in_center = trimmed.trim().eq_ignore_ascii_case("#+begin_center");
+            in_source = !in_center;
         }
         if !hidden && starts_ascii_ci(trimmed, "#+end_") {
             in_source = false;
+            in_center = false;
         }
         if !hidden
             && !in_source
@@ -1559,11 +1638,13 @@ fn table_layouts(
         }
         offset = end;
     }
-    flush_group(&mut group);
+    flush_group(&mut group, in_center);
     layouts
 }
 
 fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
+    const LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
+    const LINK_CONTINUATION_STYLE: &str = "\x1b[4;1;38;2;81;175;239m";
     let mut glyphs = Vec::new();
     let mut rest = content;
     let mut style = String::new();
@@ -1624,16 +1705,28 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
     if !current.is_empty() || rows.is_empty() {
         rows.push(current);
     }
+    let mut previous_ended_link = false;
     rows.into_iter()
         .map(|row| {
             let mut rendered = String::new();
             let mut active = "";
-            for (ch, style) in &row {
+            let continues_link = previous_ended_link
+                && row
+                    .first()
+                    .is_some_and(|(_, style)| style.contains(LINK_STYLE));
+            previous_ended_link = row
+                .last()
+                .is_some_and(|(_, style)| style.contains(LINK_STYLE));
+            for (index, (ch, style)) in row.iter().enumerate() {
                 if style != active {
                     if !active.is_empty() {
                         rendered.push_str("\x1b[0m");
                     }
-                    rendered.push_str(style);
+                    if index == 0 && continues_link {
+                        rendered.push_str(&style.replacen(LINK_STYLE, LINK_CONTINUATION_STYLE, 1));
+                    } else {
+                        rendered.push_str(style);
+                    }
                     active = style;
                 }
                 rendered.push(*ch);
@@ -1652,6 +1745,7 @@ fn render_table_row(
     widths: &[usize],
     spans: &[InlineSpan],
     color: bool,
+    labels: &HashMap<String, String>,
 ) -> Vec<String> {
     let border = if color {
         "\x1b[38;2;98;104;110m│\x1b[0m"
@@ -1677,7 +1771,7 @@ fn render_table_row(
     for width in widths {
         let cell = cells.next().unwrap_or("");
         let leading = cell.len() - cell.trim_start().len();
-        let content = inline_text(cell.trim(), cell_offset + leading, spans, color);
+        let content = inline_text(cell.trim(), cell_offset + leading, spans, color, labels);
         let right_align = !cell.trim().is_empty()
             && cell
                 .trim()
@@ -1757,7 +1851,11 @@ fn render_view_with_source_highlighting(
 ) -> RenderOutput {
     let (excluded, headings, inline, drawers, latex_environments) =
         visible_source(source, folded, show_drawers);
-    let table_widths = table_layouts(source, &excluded, &inline, &headings, width);
+    let labels = custom_id_labels(source, &headings);
+    let fill_width = layout.width(width);
+    let table_widths = table_layouts(
+        source, &excluded, &inline, &labels, &headings, width, fill_width,
+    );
     let mut out = String::new();
     let mut rendered_headings = Vec::new();
     let mut source_first_lines = Vec::new();
@@ -1777,9 +1875,9 @@ fn render_view_with_source_highlighting(
     let mut heading_cursor = 0;
     let mut code: Option<CodeBlock> = None;
     let mut paragraph = Paragraph::default();
-    let fill_width = layout.width(width);
     let mut current_level = 0;
     let mut in_display_math = false;
+    let mut in_center = false;
     for (source_index, raw) in source.split_inclusive('\n').enumerate() {
         let source_line = source_index + 1;
         let line = raw.trim_end_matches(['\r', '\n']);
@@ -1794,6 +1892,23 @@ fn render_view_with_source_highlighting(
                 fill_width,
             );
             row += count;
+            offset = line_end;
+            continue;
+        }
+        let trimmed = line.trim_start();
+        if trimmed.trim().eq_ignore_ascii_case("#+begin_center")
+            || trimmed.trim().eq_ignore_ascii_case("#+end_center")
+        {
+            row += paragraph.flush(
+                &mut out,
+                &mut source_first_lines,
+                &mut source_lines,
+                fill_width,
+            );
+            in_center = trimmed.trim().eq_ignore_ascii_case("#+begin_center");
+            in_table = false;
+            last_visible_was_table = false;
+            blank_count = 0;
             offset = line_end;
             continue;
         }
@@ -1822,19 +1937,25 @@ fn render_view_with_source_highlighting(
             last_visible_was_table = true;
             blank_count = 0;
             let indent = " ".repeat(current_level);
-            for (index, visual) in render_table_row(line, offset, widths, &inline, color)
+            for (index, visual) in render_table_row(line, offset, widths, &inline, color, &labels)
                 .into_iter()
                 .enumerate()
             {
-                out.push_str(&indent);
+                let mut rendered = String::new();
                 if index == 0 {
-                    out.push_str("  ");
+                    rendered.push_str("  ");
                 } else if color {
-                    out.push_str("\x1b[38;2;98;104;110m↳\x1b[0m ");
+                    rendered.push_str("\x1b[38;2;98;104;110m↳\x1b[0m ");
                 } else {
-                    out.push_str("↳ ");
+                    rendered.push_str("↳ ");
                 }
-                out.push_str(&visual);
+                rendered.push_str(&visual);
+                if in_center {
+                    out.push_str(&" ".repeat(width.saturating_sub(visible_width(&rendered)) / 2));
+                } else {
+                    out.push_str(&indent);
+                }
+                out.push_str(&rendered);
                 out.push('\n');
                 source_first_lines.push(Some(source_line));
                 source_lines.push(Some(source_line));
@@ -1914,6 +2035,40 @@ fn render_view_with_source_highlighting(
                     code_blocks[index].end_byte = line_end;
                 }
                 code = None;
+            }
+            offset = line_end;
+            continue;
+        }
+        if in_center {
+            row += paragraph.flush(
+                &mut out,
+                &mut source_first_lines,
+                &mut source_lines,
+                fill_width,
+            );
+            let leading = line.len() - trimmed.len();
+            let text = org_text_with_display_math(
+                trimmed,
+                offset + leading,
+                &inline,
+                color,
+                &labels,
+                &mut in_display_math,
+            );
+            if text.trim().is_empty() {
+                out.push('\n');
+                source_first_lines.push(Some(source_line));
+                source_lines.push(Some(source_line));
+                row += 1;
+            } else {
+                for visual in wrap_line(&text, fill_width, false) {
+                    out.push_str(&" ".repeat(width.saturating_sub(visible_width(&visual)) / 2));
+                    out.push_str(&visual);
+                    out.push('\n');
+                    source_first_lines.push(Some(source_line));
+                    source_lines.push(Some(source_line));
+                    row += 1;
+                }
             }
             offset = line_end;
             continue;
@@ -2002,19 +2157,22 @@ fn render_view_with_source_highlighting(
                         headline.push_str(style);
                     }
                     headline.push(' ');
-                    headline.push_str(&inline_text(rest, title_start + 8, &inline, color));
+                    headline.push_str(&inline_text(rest, title_start + 8, &inline, color, &labels));
                 } else {
-                    headline.push_str(&inline_text(title, title_start, &inline, color));
+                    headline.push_str(&inline_text(title, title_start, &inline, color, &labels));
                 }
             } else {
-                headline.push_str(&inline_text(title, title_start, &inline, color));
+                headline.push_str(&inline_text(title, title_start, &inline, color, &labels));
             }
             if heading.folded {
                 headline.push_str(" ⤷");
             }
             (headline, true)
         } else if let Some(drawer) = drawer {
-            (render_drawer_line(line, offset, *drawer, color), false)
+            (
+                render_drawer_line(line, offset, *drawer, color, &labels),
+                false,
+            )
         } else if in_latex {
             style = ORG_LATEX_COLOR;
             (latex::environment_line(line), true)
@@ -2039,6 +2197,7 @@ fn render_view_with_source_highlighting(
                         offset,
                         &inline,
                         color,
+                        &labels,
                         &mut in_display_math,
                     ),
                     color,
@@ -2738,7 +2897,8 @@ mod tests {
         assert!(preview.contains("TODO C7 — A card"));
         assert!(preview.contains("– [ ] Keep checklist"));
         assert!(preview.contains("Bold claim and inline code."));
-        assert!(preview.contains("linked note (<file-rev:abc:~/src/x.org>)"));
+        assert!(preview.contains("linked note"));
+        assert!(!preview.contains("(<file-rev:abc:~/src/x.org>)"));
         assert!(preview.contains("│ :PROPERTIES:"));
         assert!(preview.contains("│ #+title: literal code"));
         assert!(!preview.contains("hidden-id"));
@@ -3116,6 +3276,30 @@ mod tests {
     }
 
     #[test]
+    fn center_block_uses_normal_org_layout_and_centers_its_table() {
+        let source = "* Results\n#+begin_center\nA centered sentence.\n| Result | Route |\n|--------+-------|\n| Cubic | [[#proof][Proof]] |\n#+end_center\nAfterwards.\n";
+        let view = render_view(source, 160, true, &HashSet::new(), false);
+        assert!(!view.text.contains("╭─ center"));
+        assert!(!view.text.contains("#+begin_center"));
+        let sentence = view
+            .text
+            .lines()
+            .find(|line| line.contains("centered sentence"))
+            .unwrap();
+        assert!(sentence.starts_with(&" ".repeat(30)));
+        let table = view
+            .text
+            .lines()
+            .find(|line| line.contains("Cubic"))
+            .unwrap();
+        assert!(table.starts_with(&" ".repeat(30)));
+        assert!(table.contains('│'));
+        assert!(!table.contains("| Cubic"));
+        assert!(table.contains("\x1b[1;4;38;2;81;175;239mProof"));
+        assert!(view.text.contains("Afterwards."));
+    }
+
+    #[test]
     fn declared_markdown_block_highlights_nested_rust_fence() {
         let source = "* Notes\n#+begin_ai markdown\nA Markdown paragraph.\n```rust\nfn example() { let value = 1; }\n```\n#+end_ai\n";
         let view = render_view(source, 90, true, &HashSet::new(), false);
@@ -3141,8 +3325,29 @@ mod tests {
     fn bracketed_pandoc_link_labels_keep_the_final_bracket() {
         let source = "* Proof\nSee [[#eq:sample][[eq:sample]]].\n";
         let view = render_view(source, 80, false, &HashSet::new(), false);
-        assert!(view.text.contains("[eq:sample] (<#eq:sample>)"));
+        assert!(view.text.contains("[eq:sample]"));
+        assert!(!view.text.contains("(<#eq:sample>)"));
         assert!(!view.text.contains("[[#eq:sample]"));
+    }
+
+    #[test]
+    fn undescribed_custom_id_links_use_the_heading_title() {
+        let source = "* Numerical obstruction\n:PROPERTIES:\n:CUSTOM_ID: part:numerical\n:END:\nSee [[#part:numerical][]].\n";
+        let view = render_view(source, 90, true, &HashSet::new(), false);
+        assert!(view
+            .text
+            .contains("\x1b[1;4;38;2;81;175;239mNumerical obstruction"));
+        assert!(!view.text.contains("#part:numerical"));
+    }
+
+    #[test]
+    fn named_targets_and_equation_labels_are_hidden_in_pretty_view() {
+        let source = "* Proof\n<<eq:sample>>\nThe equation \\[x=1.\\label{eq:other}\\] follows.\n";
+        let view = render_view(source, 90, false, &HashSet::new(), false);
+        assert!(!view.text.contains("<<eq:sample>>"));
+        assert!(!view.text.contains("<<eq:other>>"));
+        assert!(!view.text.contains("\\label"));
+        assert!(view.text.contains("The equation"));
     }
 
     #[test]
@@ -3246,7 +3451,7 @@ mod tests {
     fn org_link_targets_are_colored_in_text_and_literal_blocks() {
         let source = "* Notes\nJump to <<anchor>>.\n#+begin_src sh\necho yes # (ref:sample_day)\n#+end_src\n";
         let shown = render_view(source, 100, true, &HashSet::new(), false).text;
-        assert!(shown.contains("\x1b[38;2;198;164;108m<<anchor>>"));
+        assert!(shown.contains("\x1b[1;38;2;198;164;108m🔖\x1b[0m"));
         assert!(shown.contains("\x1b[38;2;198;164;108m(ref:sample_day)"));
         let plain = render_view(source, 100, false, &HashSet::new(), false).text;
         assert!(!plain.contains("\x1b["));
@@ -3257,7 +3462,7 @@ mod tests {
         let source = "* Root\n:PROPERTIES:\n:ORIGINAL: [[id:org:sample][Sample]]\n:END:\n";
         let shown = render_view(source, 100, true, &HashSet::new(), true).text;
         assert!(shown.contains("\x1b[1;4;38;2;81;175;239mSample\x1b[0m"));
-        assert!(shown.contains("(<id:org:sample>)"));
+        assert!(!shown.contains("(<id:org:sample>)"));
         let hidden = render_view(source, 100, true, &HashSet::new(), false).text;
         assert!(!hidden.contains("Sample"));
     }
