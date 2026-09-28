@@ -4876,6 +4876,32 @@ fn anchor_source_line(source: &str, anchor: &str) -> io::Result<usize> {
         })
 }
 
+fn coderef_source_line(source: &str, target: &str) -> Option<usize> {
+    let name = target.strip_prefix('(')?.strip_suffix(')')?;
+    if name.is_empty() {
+        return None;
+    }
+    let marker = format!("(ref:{name})");
+    let mut in_literal = false;
+    for (index, line) in source.lines().enumerate() {
+        let directive = line.trim_start().split_whitespace().next().unwrap_or("");
+        if in_literal {
+            if directive.eq_ignore_ascii_case("#+end_src")
+                || directive.eq_ignore_ascii_case("#+end_example")
+            {
+                in_literal = false;
+            } else if line.contains(&marker) {
+                return Some(index + 1);
+            }
+        } else if directive.eq_ignore_ascii_case("#+begin_src")
+            || directive.eq_ignore_ascii_case("#+begin_example")
+        {
+            in_literal = true;
+        }
+    }
+    None
+}
+
 enum InternalLink {
     Here(InitialTarget),
     IdElsewhere(String),
@@ -5004,6 +5030,17 @@ fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<I
             .filter(|byte| *byte == b'\n')
             .count()
             + 1;
+        return Ok(Some(InternalLink::Here(InitialTarget::Jump(
+            JumpTarget::Line(line),
+        ))));
+    }
+    if target.starts_with('(') && target.ends_with(')') {
+        let line = coderef_source_line(source, target).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("code reference {target:?} not found"),
+            )
+        })?;
         return Ok(Some(InternalLink::Here(InitialTarget::Jump(
             JumpTarget::Line(line),
         ))));
@@ -11425,6 +11462,25 @@ mod tests {
             Some(super::InternalLink::IdElsewhere(_))
         ));
         assert!(super::internal_link(source, Path::new("a.org"), "#missing").is_err());
+    }
+
+    #[test]
+    fn org_code_reference_links_target_literal_block_lines() {
+        let source = "* Walkthrough\n(ref:outside)\n#+BEGIN_SRC sh -n -r\nif today; then # (ref:is_on_sample_day)\n  echo yes\nfi\n#+END_SRC\nSee [[(is_on_sample_day)]].\n#+begin_example\nA second line (ref:example_line)\n#+end_example\n";
+        let path = Path::new("example.org");
+        assert_eq!(
+            super::visible_link_targets(source, &HashSet::new(), false),
+            vec!["(is_on_sample_day)"]
+        );
+        for (link, line) in [("(is_on_sample_day)", 4), ("(example_line)", 10)] {
+            let target = super::org_file_search_target(source, path, link).unwrap();
+            let mut app = App::new(source, path, 80, 24);
+            app.reveal_link_target(&target);
+            app.apply_initial_target(&target).unwrap();
+            assert_eq!(app.view.source_lines[app.cursor], Some(line), "{link}");
+        }
+        assert!(super::internal_link(source, path, "(outside)").is_err());
+        assert!(super::org_file_search_target(source, path, "(missing)").is_err());
     }
 
     #[test]
