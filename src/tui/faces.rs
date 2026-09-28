@@ -10,32 +10,55 @@ pub(super) struct FaceSpec {
 }
 
 pub(super) const MODELINE_BAR: FaceSpec = FaceSpec {
-    fg: [17, 28, 39],
-    bg: Some([81, 175, 239]),
+    fg: [231, 231, 231],
+    bg: Some([34, 34, 34]),
     attrs: 4, // overline
-    ansi: "\x1b[48;2;81;175;239m\x1b[53m",
+    ansi: "\x1b[48;2;34;34;34m\x1b[53m",
 };
 
 pub(super) const MODELINE_DIRECTORY: FaceSpec = FaceSpec {
-    fg: [53, 81, 106],
+    fg: [160, 160, 160],
     bg: None,
     attrs: 0,
-    ansi: "\x1b[38;2;53;81;106m",
+    ansi: "\x1b[38;2;160;160;160m",
 };
 
 pub(super) const MODELINE_FILENAME: FaceSpec = FaceSpec {
-    fg: [17, 28, 39],
+    fg: [231, 231, 231],
     bg: None,
     attrs: 1,
-    ansi: "\x1b[1;38;2;17;28;39m",
+    ansi: "\x1b[1;38;2;231;231;231m",
 };
 
-pub(super) const MODELINE_ICON: FaceSpec = FaceSpec {
-    fg: [17, 28, 39],
-    bg: None,
-    attrs: 0,
-    ansi: "\x1b[38;2;17;28;39m",
-};
+macro_rules! modeline_icon_face {
+    ($name:ident, $red:literal, $green:literal, $blue:literal) => {
+        pub(super) const $name: FaceSpec = FaceSpec {
+            fg: [$red, $green, $blue],
+            bg: None,
+            attrs: 0,
+            ansi: concat!(
+                "\x1b[38;2;",
+                stringify!($red),
+                ";",
+                stringify!($green),
+                ";",
+                stringify!($blue),
+                "m"
+            ),
+        };
+    };
+}
+
+modeline_icon_face!(MODELINE_ICON_ORG, 197, 123, 219);
+modeline_icon_face!(MODELINE_ICON_MARKDOWN, 84, 166, 219);
+modeline_icon_face!(MODELINE_ICON_RUST, 222, 143, 74);
+modeline_icon_face!(MODELINE_ICON_PYTHON, 113, 166, 218);
+modeline_icon_face!(MODELINE_ICON_JAVASCRIPT, 219, 193, 89);
+modeline_icon_face!(MODELINE_ICON_TYPESCRIPT, 90, 153, 215);
+modeline_icon_face!(MODELINE_ICON_JSON, 195, 179, 89);
+modeline_icon_face!(MODELINE_ICON_TOML, 174, 174, 174);
+modeline_icon_face!(MODELINE_ICON_ELISP, 157, 116, 198);
+modeline_icon_face!(MODELINE_ICON_OTHER, 164, 164, 164);
 
 pub(super) const SEARCH_MATCH: FaceSpec = FaceSpec {
     fg: [223, 223, 223],

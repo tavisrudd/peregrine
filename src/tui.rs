@@ -4561,7 +4561,7 @@ impl PositionData for App {
 fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize) {
     let path = buffer.modeline_path();
     let width = columns.saturating_sub(1);
-    let glyph = modeline_file_glyph(path);
+    let (glyph, icon_face) = modeline_file_glyph(path);
     let glyph_width = visible_width(glyph) + 1;
     let show_glyph = width >= glyph_width + 4;
     let label = modeline_file_label(
@@ -4578,7 +4578,7 @@ fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize)
         format!("{}{label}", faces::MODELINE_FILENAME.ansi)
     };
     let label = if show_glyph {
-        format!("{}{glyph} {styled_label}", faces::MODELINE_ICON.ansi)
+        format!("{}{glyph} {styled_label}", icon_face.ansi)
     } else {
         styled_label
     };
@@ -4586,9 +4586,9 @@ fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize)
     (label, padding)
 }
 
-fn modeline_file_glyph(path: &str) -> &'static str {
+fn modeline_file_glyph(path: &str) -> (&'static str, &'static faces::FaceSpec) {
     if path == "*Messages*" {
-        return "󰍩";
+        return ("󰍩", &faces::MODELINE_ICON_OTHER);
     }
     match Path::new(path)
         .extension()
@@ -4597,16 +4597,16 @@ fn modeline_file_glyph(path: &str) -> &'static str {
         .to_ascii_lowercase()
         .as_str()
     {
-        "org" | "org_archive" => "",
-        "md" | "markdown" => "",
-        "rs" => "",
-        "py" => "",
-        "js" | "mjs" | "jsx" => "",
-        "ts" | "tsx" => "",
-        "json" => "",
-        "toml" => "",
-        "el" => "",
-        _ => "",
+        "org" | "org_archive" => ("", &faces::MODELINE_ICON_ORG),
+        "md" | "markdown" => ("", &faces::MODELINE_ICON_MARKDOWN),
+        "rs" => ("", &faces::MODELINE_ICON_RUST),
+        "py" => ("", &faces::MODELINE_ICON_PYTHON),
+        "js" | "mjs" | "jsx" => ("", &faces::MODELINE_ICON_JAVASCRIPT),
+        "ts" | "tsx" => ("", &faces::MODELINE_ICON_TYPESCRIPT),
+        "json" => ("", &faces::MODELINE_ICON_JSON),
+        "toml" => ("", &faces::MODELINE_ICON_TOML),
+        "el" => ("", &faces::MODELINE_ICON_ELISP),
+        _ => ("", &faces::MODELINE_ICON_OTHER),
     }
 }
 
@@ -12500,9 +12500,10 @@ mod tests {
     fn modeline_is_full_width_and_distinguishes_path_faces() {
         let footer = test_modeline("notes/example.org", 80);
         assert_eq!(super::visible_width(&footer), 79);
-        assert!(footer.contains("\x1b[48;2;81;175;239m"));
+        assert!(footer.contains("\x1b[48;2;34;34;34m"));
         assert!(footer.contains("\x1b[53m"));
-        assert!(footer.contains("\x1b[38;2;53;81;106mnotes/\x1b[1;38;2;17;28;39mexample.org"));
+        assert!(footer.contains("\x1b[38;2;197;123;219m "));
+        assert!(footer.contains("\x1b[38;2;160;160;160mnotes/\x1b[1;38;2;231;231;231mexample.org"));
         assert!(!footer.contains("\x1b[7m"));
         let plain = strip_ansi(&footer);
         assert!(plain.starts_with(" notes/example.org"));
@@ -12555,9 +12556,10 @@ mod tests {
 
     #[test]
     fn modeline_glyphs_follow_file_type_and_yield_to_narrow_paths() {
-        assert_eq!(super::modeline_file_glyph("src/main.rs"), "");
-        assert_eq!(super::modeline_file_glyph("README.md"), "");
-        assert_eq!(super::modeline_file_glyph("notes/card.org"), "");
+        assert_eq!(super::modeline_file_glyph("src/main.rs").0, "");
+        assert_eq!(super::modeline_file_glyph("README.md").0, "");
+        assert_eq!(super::modeline_file_glyph("notes/card.org").0, "");
+        assert_eq!(super::modeline_file_glyph("README.md").1.fg, [84, 166, 219]);
         let narrow = strip_ansi(&test_modeline("x.rs", 5));
         assert!(!narrow.contains(''));
     }
