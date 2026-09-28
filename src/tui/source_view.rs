@@ -1,3 +1,4 @@
+use super::async_open::WorkerPermit;
 use super::keymap::typed_char;
 use super::search_ui::{selection_key_direction, wheel_direction, PanelRows, SearchSelection};
 use super::{
@@ -1689,6 +1690,22 @@ impl SourceView {
                 .line_at(row)
                 .is_none_or(|line| self.cache.contains_key(&((line - 1) / CHUNK)))
         })
+    }
+
+    pub(super) fn wait_for_first_viewport(
+        &mut self,
+        _permit: &WorkerPermit,
+        timeout: Duration,
+    ) -> Result<(), String> {
+        let deadline = Instant::now() + timeout;
+        while !self.first_viewport_ready() {
+            self.poll();
+            if Instant::now() >= deadline {
+                return Err("initial syntax rendering timed out".to_owned());
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+        Ok(())
     }
 
     pub(super) fn poll(&mut self) -> bool {

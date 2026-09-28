@@ -301,6 +301,19 @@ impl FilePicker {
                 return Some(false);
             }
         };
+        if loaded.source_view.is_some()
+            && (loaded.app.width != app.width || loaded.app.height != app.height)
+        {
+            let path = loaded.path;
+            let width = app.width;
+            let height = app.height;
+            let worker_path = path.clone();
+            self.pending_preview = Some(WorkerJob::spawn("File preview", move |permit| {
+                load_preview(permit, worker_path, None, width, height)
+            }));
+            self.requested_path = Some(path);
+            return Some(false);
+        }
         let mut next_app = loaded.app;
         let mut next_source = loaded.source_view;
         if next_app.width != app.width || next_app.height != app.height {
@@ -444,7 +457,7 @@ fn compact_path_label(label: &str, width: usize) -> String {
 }
 
 fn load_preview(
-    _permit: &WorkerPermit,
+    permit: &WorkerPermit,
     path: PathBuf,
     messages: Option<String>,
     width: usize,
@@ -465,7 +478,7 @@ fn load_preview(
         let app = App::from_document(&contents.section(0..end), &path, width, height);
         (app, None, Some(contents))
     } else {
-        let view = SourceView::open(
+        let mut view = SourceView::open(
             &FileLink {
                 path: path.clone(),
                 revision: None,
@@ -476,6 +489,7 @@ fn load_preview(
             height,
         )
         .map_err(|error| error.to_string())?;
+        view.wait_for_first_viewport(permit, std::time::Duration::from_secs(14))?;
         (App::new("", &path, width, height), Some(view), None)
     };
     Ok(LoadedPreview {
@@ -652,6 +666,49 @@ mod tests {
             .take_preview_source()
             .unwrap()
             .starts_with("* Parent\n"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rust_preview_is_presented_only_after_visible_syntax_is_ready() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-rust-preview-{unique}"));
+        fs::create_dir_all(&root).unwrap();
+        let origin = root.join("origin.org");
+        let rust = root.join("sample.rs");
+        fs::write(&origin, "* Origin\n").unwrap();
+        let source = (0..500)
+            .map(|index| format!("fn item_{index}() -> usize {{ {index} }}\n"))
+            .collect::<String>();
+        fs::write(&rust, source).unwrap();
+        let mut picker = FilePicker::marked_buffers(&origin, &[rust]);
+        picker.query = "sample.rs".to_owned();
+        picker.refresh();
+        let mut app = App::new("* Origin\n", &origin, 80, 12);
+        let mut source_view = None;
+        let mut stage_rx = None;
+        picker
+            .preview(&mut app, &mut source_view, &mut stage_rx, "")
+            .unwrap();
+        assert!(source_view.is_none());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while picker
+            .poll_preview(&mut app, &mut source_view, &mut stage_rx)
+            .is_none()
+        {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let mut view = source_view.unwrap();
+        assert!(view.first_viewport_ready());
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        let mut rows = Vec::new();
+        split_frame_rows(&frame, &mut rows, 12);
+        assert!(String::from_utf8_lossy(&rows[1]).contains("\x1b[38;2;"));
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -61,17 +61,10 @@ impl OpenJob {
     pub(super) fn start(link: FileLink, width: usize, height: usize) -> Self {
         let target = display_home_path(&link.path);
         Self {
-            inner: WorkerJob::spawn("Source preview", move |_| {
+            inner: WorkerJob::spawn("Source preview", move |permit| {
                 let mut view =
                     SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
-                let deadline = Instant::now() + OPEN_DEADLINE;
-                while !view.first_viewport_ready() {
-                    view.poll();
-                    if Instant::now() >= deadline {
-                        return Err("initial syntax rendering timed out".to_owned());
-                    }
-                    thread::sleep(Duration::from_millis(1));
-                }
+                view.wait_for_first_viewport(permit, Duration::from_secs(14))?;
                 Ok(view)
             }),
             target,
