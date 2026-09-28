@@ -57,3 +57,24 @@ counted 16.25 billion cycles, 57.37 billion instructions, and 3.30 million
 cache misses across all threads. Reproduce with
 =OV_SCROLL_FILE=src/tui.rs OV_SCROLL_SWEEP=1 OV_SCROLL_COLS=160 OV_SCROLL_ROWS=45 cargo test --release source_scroll_harness -- --ignored --nocapture=.
 These are characterization runs, not a before/after optimization comparison.
+
+* Phone-sized Rust source scroll
+
+The =ergodis-private/src/g41_q29_profile_descent.rs= fixture was 753 lines and
+28,049 bytes (SHA-256
+=c372ea0670f4d6d1491d7134d088c8b0703530501b1091b47b900a4d344db29b=).
+At 40×20, the bidirectional release harness measured a 60 µs maximum app
+frame across arrow, page, and wheel sweeps after the cache was warm; the
+largest cold frame was 37 µs. The warm arrow sweep emitted 2,770 KiB over 800
+changed frames, about 3.5 KiB per frame. At 60 frames/s this could approach
+208 KiB/s of terminal output, even though the app frame itself is cheap.
+
+A separate =perf record -F 997 --call-graph dwarf,8192= run collected 621
+samples with none lost. Its largest named costs were syntect parsing and
+Oniguruma matching in the two background syntax workers. The run did not
+measure tmux, SSH, or phone-terminal consumption. Continued scroll bursts on
+terminals no wider than 60 columns are now paced to 30 frames/s; wider
+terminals retain the 60 frames/s ceiling. The first input after a pause still
+draws immediately. At the observed warm arrow frame size, the narrow-screen
+ceiling is about 104 KiB/s. Reproduce the frame measurements with
+=OV_SCROLL_FILE=/home/tavis/src/ergodis-private/src/g41_q29_profile_descent.rs OV_SCROLL_SWEEP=1 OV_SCROLL_COLS=40 OV_SCROLL_ROWS=20 cargo test --release source_scroll_harness -- --ignored --nocapture=.

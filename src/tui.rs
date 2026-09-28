@@ -5677,6 +5677,18 @@ fn scrolling_input(event: &Event) -> bool {
     }
 }
 
+fn scroll_frame_interval(width: usize) -> Duration {
+    // A narrow terminal is commonly reached over a phone SSH connection.
+    // Its output is small per frame, but a sustained 60 Hz stream can still
+    // queue faster than the terminal can consume it. Keep the first input
+    // immediate; pace only a continuing scroll burst.
+    if width <= 60 {
+        Duration::from_micros(33_334)
+    } else {
+        Duration::from_micros(16_667)
+    }
+}
+
 fn cancels_pending_open(input: &Event) -> bool {
     matches!(input, Event::Key(key) if key.code == KeyCode::Esc
         || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g'))
@@ -8859,7 +8871,7 @@ fn run_core(
                 now.duration_since(previous) < Duration::from_millis(45)
             });
             if fast {
-                scroll_deadline = Some(last_present + Duration::from_micros(16_667));
+                scroll_deadline = Some(last_present + scroll_frame_interval(app.width));
             } else {
                 scroll_deadline = None;
             }
@@ -8913,9 +8925,9 @@ mod tests {
     use super::{
         clip_outline_path, colored_outline_path, elisp_string, first_visible_match,
         highlight_matches, initial_search_selection, line_search_result_rows, match_ranges,
-        paint_hl_line, parse_jump, print_tree, print_zoomed_contents, split_frame_rows, stage_ends,
-        strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget, ScreenPresenter, SearchMode,
-        ViewKind,
+        paint_hl_line, parse_jump, print_tree, print_zoomed_contents, scroll_frame_interval,
+        split_frame_rows, stage_ends, strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget,
+        ScreenPresenter, SearchMode, ViewKind,
     };
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -8927,6 +8939,13 @@ mod tests {
         time::{Duration, Instant},
     };
     use unicode_width::UnicodeWidthChar;
+
+    #[test]
+    fn narrow_scroll_bursts_use_a_lower_frame_rate() {
+        assert_eq!(scroll_frame_interval(40), Duration::from_micros(33_334));
+        assert_eq!(scroll_frame_interval(60), Duration::from_micros(33_334));
+        assert_eq!(scroll_frame_interval(61), Duration::from_micros(16_667));
+    }
 
     struct ModelineFixture<'a> {
         path: &'a str,
