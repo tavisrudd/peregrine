@@ -1,0 +1,12 @@
+[package]
+name = "ov-render"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Pure retained-cell and overlay primitives for org-view"
+
+[dependencies]
+
+[[bench]]
+name = "paint"
+harness = false

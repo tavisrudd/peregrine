@@ -1,0 +1,32 @@
+# ov-render
+
+This crate is the first implementation slice of [ADR 0001](../../docs/adr-0001-render-system.org). It is pure Rust: no parsing, terminal I/O, global state, or callbacks during cell painting.
+
+Implemented now:
+
+- `PaintPlan` validates a bounded, prepared window segment and priority-ordered overlay streams.
+- `PaintScratch` owns reusable output cells and layer cursors. `paint` never grows them.
+- Painting seeks to the requested range, combines overlays at span boundaries, and writes cells sequentially. A search background preserves a syntax foreground.
+- `NameCatalog` assigns stable IDs for named faces and color roles; a `ThemePalette` resolves them for one theme generation. Painting reads compact face/color IDs and never looks up names.
+- `WindowSurface` and `FrameComposer` model retained cells, bounded dirty rectangles, changed-cell runs, and a front image that advances only after a successful write.
+- `legacy` holds the existing ANSI-row presenter's inspect/emit decisions. The TUI calls these functions as the first parity bridge.
+
+The current TUI still renders ANSI rows through `App` and `SourceView`. It does **not** yet feed shaped cells, syntax spans, or window overlays into this crate. `ThemePalette` is a resolved snapshot; face inheritance, user customization, and terminal-color encoding still need adapters. Named IDs remain stable across snapshots so those adapters can be added without changing paint records.
+
+| Existing path | Migration state |
+|---|---|
+| `ScreenPresenter` row inspect/emit policy | Routed through `ov_render::legacy`; existing presenter tests protect parity. |
+| `ScreenPresenter` front/back ANSI bytes and terminal writes | Still legacy; migrate after a cell-to-ANSI adapter can pass byte parity. |
+| `App` and `SourceView` source/display maps and syntax styling | Still legacy; feed bounded prepared cells and hit spans into `PaintPlan` one file type at a time. |
+| Search, selection, link hover, and target pulse | Still legacy; move to shared overlay streams after both viewers can use one face resolver. |
+| Window splits, frame composition, named faces and theme switch | Modeled by core types; not connected to the live TUI. |
+
+Follow-on slices should move one shared presentation feature at a time, with output parity and the performance gates in the ADR. In particular, add source/display hit maps and a single search/pulse style path before removing either viewer's existing renderer.
+
+Overlay spans here use display-cell offsets relative to one prepared segment. Each layer is non-overlapping internally; layers may overlap each other. The caller clips/searches large document-wide match sets before constructing a plan. The current paint function owns only the final cell style merge; projection, layout, and terminal diff belong to later slices.
+
+Each cell's `arena` is a generational handle and `glyph` is an offset into that arena. A future terminal adapter will resolve it through a stable arena registry, caching the current arena while writing runs. Source hit spans remain in the window's separate source/display map rather than adding another pointer or field to every final cell.
+
+The synthetic hot-paint harness is `cargo bench -p ov-render --bench paint`. It paints a 120×40 dirty region near the end of a 100,000-cell segment with 5,000 search spans and three overlay layers. It excludes parsing, layout, terminal encoding, writes, and input latency, so it is a component cost measurement only.
+
+On 2026-09-28, the release bench on this host measured 9.430 µs/paint for 2,000 iterations. A `perf record -g` run with 100,000 iterations measured 6.417 µs/paint and placed 99.98% of its 135 samples in `PaintPlan::paint`, as expected for a paint-only harness. A separate `perf stat` run counted 58.7M cycles, 404.0M instructions, and 4.44M L1 data-load misses for 9.6M painted cells; its hardware counters were multiplexed at roughly 83%, so treat ratios as diagnostic, not a performance gate. The 12-byte base cell plus 16-byte output cell stream about 28 bytes per cell. These numbers do not include the terminal or demonstrate the 8 ms input-to-frame target.

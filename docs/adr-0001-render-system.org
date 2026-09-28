@@ -5,7 +5,9 @@
 * Status
 
 Proposed for user review. This records my design decision and tradeoffs; it
-is not an approved interface and is not implemented by the current TUI.
+is not an approved interface. The [[file:../crates/ov-render/README.md][ov-render]] crate models the first pure cell,
+overlay, theme-palette, and retained-surface slice, but the current TUI
+still paints ANSI rows.
 The requirements to preserve are the user's: fast read-only navigation,
 Emacs-like windows and faces, responsive input on a phone over SSH as well as
 a large local terminal, an 8 ms interactive frame budget, and no blocking

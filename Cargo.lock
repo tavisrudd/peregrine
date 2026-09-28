@@ -726,6 +726,7 @@ dependencies = [
  "clap",
  "crossterm",
  "orgize",
+ "ov-render",
  "pulldown-cmark",
  "regex",
  "serde_json",
@@ -755,6 +756,10 @@ dependencies = [
  "nom",
  "rowan",
 ]
+
+[[package]]
+name = "ov-render"
+version = "0.1.0"
 
 [[package]]
 name = "parking_lot"

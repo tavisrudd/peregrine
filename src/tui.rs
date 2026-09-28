@@ -6154,11 +6154,11 @@ fn paint_prepared_rows<'a>(
     for index in 0..height {
         let fixed =
             index < header_rows || index == modeline_row || index == height.saturating_sub(1);
-        if !full && !refresh_body && !fixed {
+        if !ov_render::legacy::inspect_row(full, refresh_body, fixed) {
             continue;
         }
         let row = row_at(index);
-        if !full && !fixed && front[index] == row {
+        if !ov_render::legacy::emit_row(full, fixed, front[index] != row) {
             continue;
         }
         queue!(output, MoveTo(0, index as u16), ResetColor)?;
