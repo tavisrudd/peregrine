@@ -4775,7 +4775,7 @@ impl LinkPulse {
         } else {
             [12.0, 19.0, 27.0]
         };
-        let peak = [24.0, 54.0, 96.0];
+        let peak = [44.0, 93.0, 164.0];
         let color = base.map(|value| value as u8);
         let channel = |index: usize| {
             (f32::from(color[index]) + (peak[index] - base[index]) * strength).round() as u8
@@ -11250,7 +11250,7 @@ mod tests {
         let painted = paint_link_pulse(line, &pulse, start + Duration::from_millis(300), false);
         assert_eq!(strip_ansi(&painted), line);
         assert!(painted.starts_with("before "));
-        assert!(painted.contains("\x1b[48;2;24;54;96mtarget"));
+        assert!(painted.contains("\x1b[48;2;44;93;164mtarget"));
         assert!(painted.ends_with(" after"));
         let start_bg = pulse.background(start, false);
         let rising = pulse.background(start + Duration::from_millis(150), false);
@@ -11287,7 +11287,7 @@ mod tests {
             for color in colors {
                 assert!(painted.contains(&format!("\x1b[{color}m")));
             }
-            assert!(painted.contains("\x1b[48;2;24;54;96m"));
+            assert!(painted.contains("\x1b[48;2;44;93;164m"));
         }
     }
 
@@ -11301,7 +11301,7 @@ mod tests {
             false,
         );
         assert_eq!(strip_ansi(&painted), "  visible text   ");
-        assert!(painted.starts_with("  \x1b[48;2;24;54;96mvisible text"));
+        assert!(painted.starts_with("  \x1b[48;2;44;93;164mvisible text"));
         assert!(!painted.contains("visible text   \x1b[0m"));
     }
 
