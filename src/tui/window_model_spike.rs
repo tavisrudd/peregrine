@@ -7,6 +7,11 @@ use unicode_width::UnicodeWidthChar;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct BufferId(u32);
 
+impl BufferId {
+    /// A real, non-file buffer gives an otherwise empty window a valid view.
+    const LAUNCHER: Self = Self(0);
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Affinity {
     Before,
@@ -21,6 +26,14 @@ struct SourcePos {
 }
 
 impl SourcePos {
+    fn start(buffer: BufferId) -> Self {
+        Self {
+            buffer,
+            byte: 0,
+            affinity: Affinity::Before,
+        }
+    }
+
     fn at(buffer: BufferId, text: &str, byte: usize) -> Option<Self> {
         (byte <= text.len() && text.is_char_boundary(byte)).then_some(Self {
             buffer,
@@ -180,12 +193,82 @@ struct WindowRects {
     modeline: Rect,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct WindowState {
     buffer: BufferId,
     point: SourcePos,
     viewport: ViewportState,
     goal_column: usize,
+    previous_views: Vec<SavedView>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct SavedView {
+    buffer: BufferId,
+    point: SourcePos,
+    viewport: ViewportState,
+    goal_column: usize,
+}
+
+impl SavedView {
+    fn at_start(buffer: BufferId) -> Self {
+        let point = SourcePos::start(buffer);
+        Self {
+            buffer,
+            point,
+            viewport: ViewportState {
+                start: point,
+                horizontal_offset: 0,
+                zoom_root: None,
+            },
+            goal_column: 0,
+        }
+    }
+}
+
+impl WindowState {
+    fn snapshot(&self) -> SavedView {
+        SavedView {
+            buffer: self.buffer,
+            point: self.point,
+            viewport: self.viewport,
+            goal_column: self.goal_column,
+        }
+    }
+
+    fn restore(&mut self, view: SavedView) {
+        self.buffer = view.buffer;
+        self.point = view.point;
+        self.viewport = view.viewport;
+        self.goal_column = view.goal_column;
+    }
+
+    fn show(&mut self, buffer: BufferId, point: SourcePos) {
+        debug_assert_eq!(buffer, point.buffer);
+        if self.buffer != buffer {
+            self.previous_views.retain(|view| view.buffer != buffer);
+            self.previous_views.insert(0, self.snapshot());
+        }
+        self.buffer = buffer;
+        self.point = point;
+        self.viewport.start = point;
+        self.viewport.zoom_root = None;
+        self.goal_column = 0;
+    }
+
+    fn show_saved(&mut self, buffer: BufferId) -> bool {
+        let Some(index) = self
+            .previous_views
+            .iter()
+            .position(|view| view.buffer == buffer)
+        else {
+            return false;
+        };
+        let view = self.previous_views.remove(index);
+        self.previous_views.insert(0, self.snapshot());
+        self.restore(view);
+        true
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -233,6 +316,7 @@ impl FrameModel {
                     zoom_root: None,
                 },
                 goal_column: 0,
+                previous_views: Vec::new(),
             }],
             root: 0,
             selected: WindowId(0),
@@ -269,7 +353,7 @@ impl FrameModel {
             .position(|node| matches!(node, Node::Leaf(id) if *id == self.selected))
             .expect("selected window is live");
         let other = WindowId(self.windows.len());
-        self.windows.push(self.windows[self.selected.0]);
+        self.windows.push(self.windows[self.selected.0].clone());
         let first = self.nodes.len();
         self.nodes.push(Node::Leaf(self.selected));
         let second = self.nodes.len();
@@ -532,6 +616,7 @@ impl FrameModel {
 
 /// Frame-local geometry and UI state; buffer IDs may be shared by all frames.
 struct SessionModel {
+    open_buffers: Vec<BufferId>,
     frames: Vec<FrameModel>,
     selected: FrameId,
 }
@@ -539,6 +624,11 @@ struct SessionModel {
 impl SessionModel {
     fn new(buffer: BufferId, point: SourcePos, width: usize, height: usize) -> Self {
         Self {
+            open_buffers: if buffer == BufferId::LAUNCHER {
+                vec![BufferId::LAUNCHER]
+            } else {
+                vec![BufferId::LAUNCHER, buffer]
+            },
             frames: vec![FrameModel::new_with_id(
                 FrameId(0),
                 buffer,
@@ -557,6 +647,9 @@ impl SessionModel {
         width: usize,
         height: usize,
     ) -> FrameId {
+        if !self.open_buffers.contains(&buffer) {
+            self.open_buffers.push(buffer);
+        }
         let id = FrameId(self.frames.len());
         self.frames
             .push(FrameModel::new_with_id(id, buffer, point, width, height));
@@ -570,6 +663,55 @@ impl SessionModel {
     fn window(&self, reference: WindowRef) -> Option<&WindowState> {
         let frame = self.frames.get(reference.frame.0)?;
         frame.windows.get(reference.window.0)
+    }
+
+    /// Bury affects only the selected window. Other windows may keep the buffer visible.
+    fn bury_selected(&mut self) -> bool {
+        let frame = &mut self.frames[self.selected.0];
+        let window = &mut frame.windows[frame.selected.0];
+        let buried = window.buffer;
+        if buried == BufferId::LAUNCHER {
+            return false;
+        }
+        let fallback = window
+            .previous_views
+            .iter()
+            .copied()
+            .find(|view| view.buffer != buried && self.open_buffers.contains(&view.buffer))
+            .unwrap_or_else(|| SavedView::at_start(BufferId::LAUNCHER));
+        let old = window.snapshot();
+        window
+            .previous_views
+            .retain(|view| view.buffer != fallback.buffer && view.buffer != buried);
+        window.restore(fallback);
+        window.previous_views.push(old);
+        true
+    }
+
+    /// Full close removes a buffer from the session and replaces it in every frame.
+    fn close_buffer(&mut self, closed: BufferId) -> bool {
+        if closed == BufferId::LAUNCHER || !self.open_buffers.contains(&closed) {
+            return false;
+        }
+        self.open_buffers.retain(|candidate| *candidate != closed);
+        for frame in &mut self.frames {
+            for window in &mut frame.windows {
+                window.previous_views.retain(|view| view.buffer != closed);
+                if window.buffer == closed {
+                    let fallback = window
+                        .previous_views
+                        .iter()
+                        .copied()
+                        .find(|view| self.open_buffers.contains(&view.buffer))
+                        .unwrap_or_else(|| SavedView::at_start(BufferId::LAUNCHER));
+                    window
+                        .previous_views
+                        .retain(|view| view.buffer != fallback.buffer);
+                    window.restore(fallback);
+                }
+            }
+        }
+        true
     }
 }
 
@@ -792,5 +934,70 @@ mod tests {
                 .point,
             origin
         );
+    }
+
+    #[test]
+    fn bury_is_window_local_and_full_close_replaces_every_view_of_a_buffer() {
+        let first = BufferId(1);
+        let second = BufferId(2);
+        let first_point = SourcePos::at(first, "abcdef", 3).unwrap();
+        let first_start = SourcePos::at(first, "abcdef", 1).unwrap();
+        let zoom_root = SourcePos::start(first);
+        let mut session = SessionModel::new(first, first_point, 80, 24);
+        let sibling = session.frames[0].split_selected(Axis::Columns).unwrap();
+        let other_frame = session.create_frame(first, first_point, 40, 16);
+        session.open_buffers.push(second);
+        session.frames[other_frame.0].windows[0].show(second, SourcePos::start(second));
+        session.frames[other_frame.0].windows[0].show(first, first_point);
+        session.frames[0].windows[0].show(second, SourcePos::start(second));
+        session.frames[0].windows[0].show(first, first_point);
+        session.frames[0].windows[0].viewport.start = first_start;
+        session.frames[0].windows[0].viewport.zoom_root = Some(zoom_root);
+        session.frames[0].windows[0].viewport.horizontal_offset = 4;
+
+        assert!(session.bury_selected());
+        assert_eq!(session.frames[0].windows[0].buffer, second);
+        assert_eq!(session.frames[0].windows[0].viewport.zoom_root, None);
+        assert_eq!(session.frames[0].windows[sibling.0].buffer, first);
+        assert_eq!(session.frames[other_frame.0].windows[0].buffer, first);
+        assert_eq!(
+            session.frames[0].windows[sibling.0].viewport.zoom_root,
+            None
+        );
+        assert!(session.open_buffers.contains(&first));
+
+        assert!(session.frames[0].windows[0].show_saved(first));
+        assert_eq!(session.frames[0].windows[0].point, first_point);
+        assert_eq!(session.frames[0].windows[0].viewport.start, first_start);
+        assert_eq!(
+            session.frames[0].windows[0].viewport.zoom_root,
+            Some(zoom_root)
+        );
+        assert_eq!(session.frames[0].windows[0].viewport.horizontal_offset, 4);
+        assert_eq!(
+            session.frames[0].windows[sibling.0].viewport.zoom_root,
+            None
+        );
+        assert!(session.bury_selected());
+
+        assert!(session.close_buffer(first));
+        assert!(!session.open_buffers.contains(&first));
+        assert_eq!(session.frames[0].windows[0].buffer, second);
+        assert_eq!(
+            session.frames[0].windows[sibling.0].buffer,
+            BufferId::LAUNCHER
+        );
+        assert_eq!(session.frames[other_frame.0].windows[0].buffer, second);
+        assert!(session
+            .frames
+            .iter()
+            .flat_map(|frame| &frame.windows)
+            .all(|window| window.buffer != first
+                && window.point.buffer == window.buffer
+                && !window
+                    .previous_views
+                    .iter()
+                    .any(|view| view.buffer == first)));
+        assert!(!session.close_buffer(first));
     }
 }

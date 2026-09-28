@@ -94,6 +94,7 @@ presenter, terminal size, or background-work generation would be a design
 error. Project identity can be shared by buffers, but a window's currently
 displayed buffer must determine which project commands act on.
 
+Zoom is per window, including when two windows display the same buffer.
 Assumptions still requiring user review: whether folds are per-window (my
 proposal, useful for outline/detail side by side) or buffer-wide like many
 Emacs overlays; whether a link opens in the selected window by default or
@@ -147,6 +148,31 @@ be stable generational handles stored in dense arenas, so deletion cannot
 make stale references alias newly created objects. Parse results are
 buffer-owned. Width-dependent render results may be shared by cache key where
 projections match; fold/zoom projections remain window-owned.
+
+** Bury versus full close
+
+Emacs distinguishes burying a buffer from killing it. Burying the selected
+buffer normally switches that window to a previous buffer while the buried
+buffer may remain visible in another window; killing it replaces the buffer
+in every window that displays it. See [[https://www.gnu.org/software/emacs/manual/html_node/elisp/Buffer-List.html][The Buffer List]] and
+[[https://www.gnu.org/software/emacs/manual/html_node/elisp/Killing-Buffers.html][Killing Buffers]]. ov should expose both operations without conflating them:
+
+- *Bury in this window*: replace only the selected window's buffer with its
+  previous live view, or the launcher buffer if there is no previous view.
+  Keep the buried buffer loaded and leave every other window/frame alone.
+  Save this window's point, viewport, zoom, horizontal scroll, and eventually
+  fold/search projection so revisiting the buffer restores its local view.
+- *Full close*: remove the buffer from the session registry and replace it in
+  every window of every frame that displays it. Each window chooses its own
+  previous live view, falling back to the launcher. Invalidate pending work
+  for that buffer and release its parse/render caches when no other owner
+  remains. A stale =BufferId= must never resolve to a newly opened buffer.
+
+The launcher is a real non-file buffer so a frame's last window remains valid.
+The global mark ring keeps file/source locations after full close; following
+one can reopen the file lazily. =q= remains the existing current-file/exit
+behavior until the live multiwindow UI has explicit commands and bindings for
+these two operations. A frame or window close is a separate operation.
 
 The initial CLI creates one session with one TTY-backed frame. =Frame= must
 not be a synonym for terminal or process: a future session may own multiple
@@ -228,6 +254,10 @@ Each step keeps =ov --print= independent of interactive window state.
 - Two frames displaying one buffer must not duplicate source or parse data.
   Frame-local render jobs and notices carry =FrameId=; buffer-load jobs are
   session-owned. A late result for one frame must not mutate another frame.
+- Bury and full close must not confuse window identity with buffer identity.
+  Test a split and a second frame showing one buffer: bury changes one leaf;
+  full close replaces all remaining views. Revisit a buried buffer with its
+  point and window-local zoom intact.
 - Preserve the 8 ms interactive frame target. Measure first paint, repeated
   30/60 fps redraw, split, resize, and scrolling at phone and desktop sizes
   against a large file with many blocks and wrapped tables. Layout cost
@@ -242,7 +272,8 @@ character and inserted display cell, two views of one buffer with independent
 point and viewport, two frames sharing one buffer but retaining independent
 window trees and minibuffers, nested row/column splits, resize on both axes,
 per-leaf header/body/modeline rectangles, and temporary small-screen
-suspension. It also tests recursive minimum sizes and reuses a
+suspension. It tests window-local bury, all-frame full close, and restoration
+of zoom from a saved view. It also tests recursive minimum sizes and reuses a
 caller-owned layout vector so ordinary layout need not allocate each frame.
 Run =cargo test --release window_model_spike=.
 
