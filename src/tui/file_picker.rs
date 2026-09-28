@@ -643,7 +643,7 @@ mod tests {
         let markdown = root.join("target.md");
         fs::write(&origin, "* Origin\n").unwrap();
         fs::write(&markdown, "# Parent\nIntro\n## Child\nBody\n").unwrap();
-        let mut picker = FilePicker::marked_buffers(&origin, &[markdown.clone()]);
+        let mut picker = FilePicker::marked_buffers(&origin, std::slice::from_ref(&markdown));
         picker.query = "target.md".to_owned();
         picker.refresh();
         let mut app = App::new("* Origin\n", &origin, 80, 24);

@@ -423,7 +423,7 @@ impl FrameModel {
             .total;
         let enough_space = match axis {
             Axis::Rows => current.height >= Self::MIN_HEIGHT * 2,
-            Axis::Columns => current.width >= Self::MIN_WIDTH * 2 + 1,
+            Axis::Columns => current.width > Self::MIN_WIDTH * 2,
         };
         if !enough_space {
             return None;
@@ -904,8 +904,8 @@ impl SessionModel {
         let fallback = window
             .previous_views
             .iter()
-            .cloned()
             .find(|view| view.buffer != buried && self.open_buffers.contains(&view.buffer))
+            .cloned()
             .unwrap_or_else(|| SavedView::at_start(BufferId::LAUNCHER));
         let old = window.snapshot();
         window
@@ -929,8 +929,8 @@ impl SessionModel {
                     let fallback = window
                         .previous_views
                         .iter()
-                        .cloned()
                         .find(|view| self.open_buffers.contains(&view.buffer))
+                        .cloned()
                         .unwrap_or_else(|| SavedView::at_start(BufferId::LAUNCHER));
                     window
                         .previous_views

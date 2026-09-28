@@ -1,4 +1,5 @@
 use super::async_open::WorkerPermit;
+mod cell_row;
 use super::keymap::typed_char;
 use super::search_ui::{selection_key_direction, wheel_direction, PanelRows, SearchSelection};
 use super::{
@@ -15,6 +16,7 @@ use bat::{
     line_range::{LineRange, LineRanges},
     Input, PrettyPrinter,
 };
+use cell_row::CellRowScratch;
 use crossterm::{
     cursor::MoveTo,
     event::{
@@ -446,7 +448,7 @@ fn prepare_outline(symbols: Vec<Symbol>, total: usize) -> PreparedOutline {
     let mut at_line = vec![usize::MAX; total.saturating_add(1)];
     let mut stack: Vec<usize> = Vec::new();
     let mut next = 0;
-    for line in 1..=total {
+    for (line, at) in at_line.iter_mut().enumerate().take(total + 1).skip(1) {
         while let Some(symbol) = symbols.get(next).filter(|symbol| symbol.line <= line) {
             while stack.last().is_some_and(|index| {
                 symbols[*index].depth >= symbol.depth || symbols[*index].end_line < line
@@ -466,7 +468,7 @@ fn prepare_outline(symbols: Vec<Symbol>, total: usize) -> PreparedOutline {
             stack.pop();
         }
         if let Some(index) = stack.last() {
-            at_line[line] = *index;
+            *at = *index;
         }
     }
     PreparedOutline {
@@ -498,6 +500,7 @@ pub(super) struct SourceView {
     external_picker_rows: Option<usize>,
     search: Option<SourceSearch>,
     cache: HashMap<usize, Vec<String>>,
+    cell_row: CellRowScratch,
     pending: HashSet<usize>,
     request: mpsc::Sender<Request>,
     full_request: Option<mpsc::Sender<usize>>,
@@ -764,6 +767,7 @@ impl SourceView {
             external_picker_rows: None,
             search: None,
             cache: HashMap::new(),
+            cell_row: CellRowScratch::default(),
             pending: HashSet::new(),
             request: request_tx,
             full_request,
@@ -1352,6 +1356,7 @@ impl SourceView {
         false
     }
 
+    #[cfg(test)]
     pub(super) fn record_link_origin(&mut self) {
         self.push_mark(self.current_mark());
     }
@@ -2477,6 +2482,46 @@ impl SourceView {
             let chunk = index / CHUNK;
             let offset = index % CHUNK;
             let line = self.cache.get(&chunk).and_then(|rows| rows.get(offset));
+            // The plain row shown while background syntax is pending is the
+            // first live cell-render path. Keep the ANSI path for prepared
+            // syntax, links, folds, and transient link effects until their
+            // typed spans are available.
+            if line.is_none()
+                && linked.is_none()
+                && !self.fold_markers.contains(&line_number)
+                && self
+                    .link_flash
+                    .as_ref()
+                    .is_none_or(|pulse| pulse.line != line_number || !pulse.active(Instant::now()))
+                && self
+                    .hovered_link
+                    .is_none_or(|(hover_row, _, _)| hover_row != row + 1)
+            {
+                let start = self.line_starts[index];
+                let end = self
+                    .line_starts
+                    .get(index + 1)
+                    .copied()
+                    .unwrap_or(self.source.len());
+                let raw = &self.source[start..end];
+                let search = self
+                    .search
+                    .as_ref()
+                    .filter(|_| self.external_picker_rows.is_none());
+                let query = search
+                    .filter(|search| search.matches.binary_search(&line_number).is_ok())
+                    .map(|search| search.query.as_str());
+                if let Some(painted) = self.cell_row.render(
+                    raw,
+                    self.width.saturating_sub(1),
+                    line_number == self.point,
+                    search.is_some(),
+                    query,
+                ) {
+                    queue!(output, MoveTo(0, (row + 1) as u16), Print(painted))?;
+                    continue;
+                }
+            }
             let painted = if let Some((linked, _)) = &linked {
                 clip_ansi(linked, self.width.saturating_sub(1))
             } else if let Some(line) = line {
@@ -2786,7 +2831,7 @@ mod tests {
             .header(false)
             .snip(false);
         printer
-            .input(Input::from_bytes(source).name(&PathBuf::from("sample.mjs")))
+            .input(Input::from_bytes(source).name(PathBuf::from("sample.mjs")))
             .term_width(80)
             .print_with_writer(Some(&mut rendered))
             .unwrap();
@@ -2819,6 +2864,36 @@ mod tests {
         assert!(view.poll());
         assert_eq!(view.cache[&0][0], "export const answer = 42;");
         assert_eq!(view.echo_message(), Some("Syntax highlighting failed"));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn visible_pending_source_row_uses_cells_then_cached_syntax_stays_colored() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-cell-row-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "let sample = 42;\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 40, 12).unwrap();
+        view.cache.clear();
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        let pending = String::from_utf8(frame).unwrap();
+        assert!(pending.contains("\x1b[0m\x1b[48;2;38;38;38mlet sample = 42;"));
+
+        view.cache.insert(
+            0,
+            vec!["\x1b[38;2;125;200;125mlet sample = 42;\x1b[0m".to_owned()],
+        );
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        let cached = String::from_utf8(frame).unwrap();
+        assert!(cached.contains("\x1b[38;2;125;200;125mlet sample = 42;"));
         std::fs::remove_file(path).unwrap();
     }
 

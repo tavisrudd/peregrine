@@ -118,10 +118,7 @@ fn run_scroll(
             .present(
                 &mut painted,
                 &frame,
-                width,
-                height,
-                1,
-                body_start + viewport,
+                super::super::FrameLayout::new(width, height, 1, body_start + viewport),
                 None,
                 None,
             )

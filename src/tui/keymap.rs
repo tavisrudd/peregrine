@@ -74,7 +74,7 @@ pub(super) enum Command {
     OpenMarkedBuffer,
     ShowMessages,
     FileInfo,
-    ExecuteCommand,
+    Execute,
     FindDefinition,
     SearchHeadings,
     IsearchForward,
@@ -164,7 +164,7 @@ impl Keymap {
         map.bind_kbd("x f", Command::OpenProjectFile).unwrap();
         map.bind_kbd("x b", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("x i", Command::FileInfo).unwrap();
-        map.bind_kbd("M-x", Command::ExecuteCommand).unwrap();
+        map.bind_kbd("M-x", Command::Execute).unwrap();
         map.bind_kbd_in(Scope::Global, "M-.", Command::FindDefinition)
             .unwrap();
         map
@@ -318,7 +318,7 @@ impl Command {
             Self::OpenMarkedBuffer => "marked buffers",
             Self::ShowMessages => "messages",
             Self::FileInfo => "file info",
-            Self::ExecuteCommand => "execute command",
+            Self::Execute => "execute command",
             Self::FindDefinition => "find definition",
             Self::SearchHeadings => "headings",
             Self::IsearchForward => "search text",
@@ -364,6 +364,7 @@ impl KeyChord {
     }
 }
 
+#[cfg(test)]
 fn plain(ch: char) -> KeyChord {
     KeyChord {
         code: KeyCode::Char(ch),

@@ -1,0 +1,67 @@
+#+TITLE: SourceView cell-render migration work log
+#+DATE: 2026-09-28
+#+OPTIONS: toc:nil
+
+* Objective
+
+Move a real visible source row through =ov-render= without decoding bat's ANSI
+output back into cells. Preserve the existing ANSI path as a parity reference
+and fallback while typed syntax spans and link hit maps move upstream.
+
+* Plan
+
+1. Route the currently plain, uncached ASCII source row through bounded
+   =BaseCell= records and =PaintPlan=. Preserve source-byte offsets in glyph
+   handles. Use the existing row path for syntax-cached, linked, folded, and
+   non-ASCII rows until each has a typed adapter.
+2. Apply selected-line and isearch styles as overlays in display-cell
+   coordinates. Keep terminal encoding at the TUI boundary. Test the
+   visible output and foreground/background priority against the legacy row.
+3. Produce typed syntax spans in the background highlighting worker, then
+   widen the cell route to syntax-cached rows. Keep bat ANSI as a reference
+   until language/theme parity and latency are measured.
+4. Move link hover, target pulse, Unicode shaping, fold sigils, and search
+   result rows to the same prepared-row interface. Finally replace the
+   ANSI-row presenter with cell diffing and remove the fallback.
+
+* Checks
+
+- The first live slice must be used by =SourceView::draw=, not just tests.
+- No parser, bat invocation, ANSI decoding, or allocation in
+  =PaintPlan::paint=.
+- The viewport's existing syntax color must not disappear while a typed
+  syntax row is unavailable; the fallback remains live.
+- Use focused row tests, full workspace tests, and a narrow-screen interactive
+  smoke check before marking a migration step complete.
+
+* Progress
+
+- [X] Plain visible ASCII source row uses =ov-render= while syntax is pending.
+- [X] Selected-line and isearch overlays have focused style/padding checks.
+- [ ] Typed syntax spans arrive from the background worker.
+- [ ] Link and pulse overlays use the same cell path.
+- [ ] Cell diff presenter replaces the ANSI fallback.
+
+The live route is deliberately bounded: Unicode, tabs, control characters,
+fold markers, comment links, hover/pulse, and already syntax-colored rows
+still use the original ANSI renderer. That preserves the existing colored
+view while the worker has no typed syntax result. The next step is to emit
+compact style spans alongside syntax chunks rather than recovering them from
+ANSI. The cell row reuses base cells, lowercased search bytes, match spans,
+paint output, and terminal string storage after warmup. Its =PaintPlan= writes
+the final style in one sequential cell pass.
+
+* Verification (2026-09-28)
+
+- =cargo test --workspace -q=: 251 passed, 3 ignored in the application;
+  14 passed in =ov-render=.
+- =cargo clippy --workspace --all-targets -- -D warnings=: passed. Clearing
+  this gate also grouped the legacy presenter's geometry arguments into
+  =FrameLayout= and =RowPaintOptions= and removed unrelated lint failures.
+- A 40×12 tmux smoke run opened a Rust source file and showed its first
+  viewport, header, and modeline without a blank or corrupted pane.
+- The focused =SourceView::draw= test checks that a pending source row uses
+  the cell route and that an installed syntax cache keeps its colored row.
+
+The smoke run does not establish syntax color parity for the eventual typed
+syntax adapter. That remains the next implementation and measurement gate.

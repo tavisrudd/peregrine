@@ -11,14 +11,15 @@ Implemented now:
 - `WindowSurface` and `FrameComposer` model retained cells, bounded dirty rectangles, changed-cell runs, and a front image that advances only after a successful write.
 - `legacy` holds the existing ANSI-row presenter's inspect/emit decisions. The TUI calls these functions as the first parity bridge.
 
-The current TUI still renders ANSI rows through `App` and `SourceView`. It does **not** yet feed shaped cells, syntax spans, or window overlays into this crate. `ThemePalette` is a resolved snapshot; face inheritance, user customization, and terminal-color encoding still need adapters. Named IDs remain stable across snapshots so those adapters can be added without changing paint records.
+The current TUI mostly renders ANSI rows through `App` and `SourceView`. The plain ASCII row shown by `SourceView` while background syntax is pending now passes through `PaintPlan` with selected-line and isearch overlays. The source-view adapter encodes those cells at the terminal boundary. Syntax-colored, linked, folded, Unicode, and transient link-effect rows still use the ANSI path; see the [migration work log](../../docs/source-row-cell-migration.org). `ThemePalette` is a resolved snapshot; face inheritance, user customization, and general terminal-color encoding still need adapters. Named IDs remain stable across snapshots so those adapters can be added without changing paint records.
 
 | Existing path | Migration state |
 |---|---|
 | `ScreenPresenter` row inspect/emit policy | Routed through `ov_render::legacy`; existing presenter tests protect parity. |
 | `ScreenPresenter` front/back ANSI bytes and terminal writes | Still legacy; migrate after a cell-to-ANSI adapter can pass byte parity. |
-| `App` and `SourceView` source/display maps and syntax styling | Still legacy; feed bounded prepared cells and hit spans into `PaintPlan` one file type at a time. |
-| Search, selection, link hover, and target pulse | Still legacy; move to shared overlay streams after both viewers can use one face resolver. |
+| `SourceView` plain visible rows while syntax is pending | Live cell path for ASCII; source-byte glyph offsets and bounded paint scratch. |
+| `App` and `SourceView` source/display maps and syntax styling | Syntax and shaped rows still legacy; feed typed spans and hit maps into `PaintPlan` one file type at a time. |
+| Search, selection, link hover, and target pulse | Selected-line and isearch overlays live for the plain source row; other rows and link effects still legacy. |
 | Window splits, frame composition, named faces and theme switch | Modeled by core types; not connected to the live TUI. |
 
 Follow-on slices should move one shared presentation feature at a time, with output parity and the performance gates in the ADR. In particular, add source/display hit maps and a single search/pulse style path before removing either viewer's existing renderer.

@@ -1185,12 +1185,14 @@ impl App {
     fn header_mouse(&mut self, mouse: MouseEvent) -> (bool, bool) {
         let row = 0;
         let hit = if mouse.row as usize == row {
-            self.show_breadcrumb()
-                .then(|| self.breadcrumb(self.width).1)
-                .unwrap_or_default()
-                .into_iter()
-                .find(|hit| (hit.start..hit.end).contains(&(mouse.column as usize)))
-                .map(|hit| hit.offset)
+            (if self.show_breadcrumb() {
+                self.breadcrumb(self.width).1
+            } else {
+                Vec::new()
+            })
+            .into_iter()
+            .find(|hit| (hit.start..hit.end).contains(&(mouse.column as usize)))
+            .map(|hit| hit.offset)
         } else {
             None
         };
@@ -5322,7 +5324,7 @@ fn coderef_source_line(source: &str, target: &str) -> Option<usize> {
     let marker = format!("(ref:{name})");
     let mut in_literal = false;
     for (index, line) in source.lines().enumerate() {
-        let directive = line.trim_start().split_whitespace().next().unwrap_or("");
+        let directive = line.split_whitespace().next().unwrap_or("");
         if in_literal {
             if directive.eq_ignore_ascii_case("#+end_src")
                 || directive.eq_ignore_ascii_case("#+end_example")
@@ -6069,13 +6071,16 @@ impl ScreenPresenter {
         &mut self,
         output: &mut impl Write,
         frame: &[u8],
-        width: usize,
-        height: usize,
-        header_rows: usize,
-        modeline_row: usize,
+        layout: FrameLayout,
         which_key: Option<&str>,
         echo: Option<&str>,
     ) -> io::Result<()> {
+        let FrameLayout {
+            width,
+            height,
+            header_rows,
+            modeline_row,
+        } = layout;
         self.last_info_frame = None;
         split_frame_rows(frame, &mut self.back, height);
         if height > 0 {
@@ -6088,11 +6093,13 @@ impl ScreenPresenter {
             &mut self.front,
             &mut self.initialized,
             &mut self.width,
-            width,
-            height,
-            header_rows,
-            modeline_row,
-            true,
+            RowPaintOptions {
+                width,
+                height,
+                header_rows,
+                modeline_row,
+                refresh_body: true,
+            },
             |index| &self.back[index],
         )
     }
@@ -6113,11 +6120,13 @@ impl ScreenPresenter {
             &mut self.front,
             &mut self.initialized,
             &mut self.width,
-            width,
-            height,
-            1,
-            height.saturating_sub(2),
-            refresh_body,
+            RowPaintOptions {
+                width,
+                height,
+                header_rows: 1,
+                modeline_row: height.saturating_sub(2),
+                refresh_body,
+            },
             |index| {
                 if index == height.saturating_sub(1) {
                     self.echo_row.as_bytes()
@@ -6131,18 +6140,48 @@ impl ScreenPresenter {
     }
 }
 
-fn paint_prepared_rows<'a>(
-    output: &mut impl Write,
-    front: &mut Vec<Vec<u8>>,
-    initialized: &mut bool,
-    stored_width: &mut usize,
+#[derive(Clone, Copy)]
+struct FrameLayout {
+    width: usize,
+    height: usize,
+    header_rows: usize,
+    modeline_row: usize,
+}
+
+impl FrameLayout {
+    const fn new(width: usize, height: usize, header_rows: usize, modeline_row: usize) -> Self {
+        Self {
+            width,
+            height,
+            header_rows,
+            modeline_row,
+        }
+    }
+}
+
+struct RowPaintOptions {
     width: usize,
     height: usize,
     header_rows: usize,
     modeline_row: usize,
     refresh_body: bool,
+}
+
+fn paint_prepared_rows<'a>(
+    output: &mut impl Write,
+    front: &mut Vec<Vec<u8>>,
+    initialized: &mut bool,
+    stored_width: &mut usize,
+    options: RowPaintOptions,
     row_at: impl Fn(usize) -> &'a [u8],
 ) -> io::Result<()> {
+    let RowPaintOptions {
+        width,
+        height,
+        header_rows,
+        modeline_row,
+        refresh_body,
+    } = options;
     let first = !*initialized;
     let full = first || front.len() != height || *stored_width != width;
     front.resize_with(height, Vec::new);
@@ -6151,14 +6190,14 @@ fn paint_prepared_rows<'a>(
     if first {
         queue!(output, Clear(ClearType::All), Hide)?;
     }
-    for index in 0..height {
+    for (index, front_row) in front.iter_mut().enumerate().take(height) {
         let fixed =
             index < header_rows || index == modeline_row || index == height.saturating_sub(1);
         if !ov_render::legacy::inspect_row(full, refresh_body, fixed) {
             continue;
         }
         let row = row_at(index);
-        if !ov_render::legacy::emit_row(full, fixed, front[index] != row) {
+        if !ov_render::legacy::emit_row(full, fixed, front_row != row) {
             continue;
         }
         queue!(output, MoveTo(0, index as u16), ResetColor)?;
@@ -6166,8 +6205,8 @@ fn paint_prepared_rows<'a>(
         if !fixed {
             queue!(output, ResetColor, Clear(ClearType::UntilNewLine))?;
         }
-        front[index].clear();
-        front[index].extend_from_slice(row);
+        front_row.clear();
+        front_row.extend_from_slice(row);
     }
     output.write_all(b"\x1b[?2026l")?;
     output.flush()?;
@@ -7560,19 +7599,21 @@ fn run_core(
                     presenter.present(
                         &mut output,
                         &frame,
-                        screen_width,
-                        screen_height,
-                        if source_view.is_some() {
-                            1
-                        } else {
-                            app.header_rows()
-                        },
-                        source_view.as_ref().map_or_else(
-                            || app.header_rows() + app.viewport_height(),
-                            |view| {
-                                let (_, _, body_start, viewport) = view.panel_geometry();
-                                body_start + viewport
+                        FrameLayout::new(
+                            screen_width,
+                            screen_height,
+                            if source_view.is_some() {
+                                1
+                            } else {
+                                app.header_rows()
                             },
+                            source_view.as_ref().map_or_else(
+                                || app.header_rows() + app.viewport_height(),
+                                |view| {
+                                    let (_, _, body_start, viewport) = view.panel_geometry();
+                                    body_start + viewport
+                                },
+                            ),
                         ),
                         which_key.as_deref(),
                         echo,
@@ -8031,7 +8072,7 @@ fn run_core(
                         redraw = true;
                         continue;
                     }
-                    KeyResolution::Command(ViewCommand::ExecuteCommand) => {
+                    KeyResolution::Command(ViewCommand::Execute) => {
                         let palette = CommandPalette::new();
                         palette.adjust_viewport(&mut app, &mut source_view);
                         command_palette = Some(palette);
@@ -9724,8 +9765,9 @@ mod tests {
         frame_wait, half_page, highlight_matches, initial_search_selection,
         line_search_result_rows, link_target_needle, match_ranges, paint_hl_line, paint_link_hover,
         paint_link_pulse, parse_jump, pointer_shape_sequence, print_tree, print_zoomed_contents,
-        split_frame_rows, stage_ends, strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget,
-        LinkPulse, PageRamp, ScreenPresenter, ScrollBurst, SearchMode, ViewKind, WheelRamp,
+        split_frame_rows, stage_ends, strip_ansi, App, FrameLayout, HeadingMatcher, InitialTarget,
+        JumpTarget, LinkPulse, PageRamp, ScreenPresenter, ScrollBurst, SearchMode, ViewKind,
+        WheelRamp,
     };
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -9976,12 +10018,24 @@ mod tests {
         let frame = b"\x1b[1;1Hheader\x1b[2;1Hbody\x1b[3;1Hfooter";
         let mut output = Vec::new();
         presenter
-            .present(&mut output, frame, 10, 4, 1, 2, None, None)
+            .present(
+                &mut output,
+                frame,
+                FrameLayout::new(10, 4, 1, 2),
+                None,
+                None,
+            )
             .unwrap();
         assert!(output.windows(4).any(|part| part == b"\x1b[2J"));
         output.clear();
         presenter
-            .present(&mut output, frame, 10, 4, 1, 2, None, None)
+            .present(
+                &mut output,
+                frame,
+                FrameLayout::new(10, 4, 1, 2),
+                None,
+                None,
+            )
             .unwrap();
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
@@ -9994,7 +10048,13 @@ mod tests {
         assert_eq!(rows[2], b"footer");
         output.clear();
         presenter
-            .present(&mut output, frame, 11, 4, 1, 2, None, None)
+            .present(
+                &mut output,
+                frame,
+                FrameLayout::new(11, 4, 1, 2),
+                None,
+                None,
+            )
             .unwrap();
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
@@ -10007,7 +10067,13 @@ mod tests {
         let frame = b"\x1b[1;1Hheader\x1b[2;1Hmodeline";
         let mut output = Vec::new();
         presenter
-            .present(&mut output, frame, 20, 3, 1, 1, Some("x → f files"), None)
+            .present(
+                &mut output,
+                frame,
+                FrameLayout::new(20, 3, 1, 1),
+                Some("x → f files"),
+                None,
+            )
             .unwrap();
         assert!(String::from_utf8_lossy(&presenter.front[1]).contains("modeline"));
         assert!(String::from_utf8_lossy(&presenter.front[2]).contains("x → f files"));
@@ -10018,7 +10084,13 @@ mod tests {
         let mut presenter = ScreenPresenter::default();
         let frame = b"\x1b[1;1Hheader\x1b[2;1Hmodeline";
         presenter
-            .present(&mut Vec::new(), frame, 20, 3, 1, 1, None, None)
+            .present(
+                &mut Vec::new(),
+                frame,
+                FrameLayout::new(20, 3, 1, 1),
+                None,
+                None,
+            )
             .unwrap();
         assert!(String::from_utf8_lossy(&presenter.front[1]).contains("modeline"));
         assert!(!presenter.front[2].is_empty());
@@ -10037,10 +10109,7 @@ mod tests {
             .present(
                 &mut Vec::new(),
                 b"\x1b[1;1Hheader\x1b[24;1Hstale candidate",
-                40,
-                24,
-                1,
-                panel.modeline,
+                FrameLayout::new(40, 24, 1, panel.modeline),
                 None,
                 Some("echo stays last"),
             )
@@ -10078,10 +10147,7 @@ mod tests {
             .present(
                 &mut Vec::new(),
                 b"\x1b[1;1Hheader\x1b[2;1Hmodeline",
-                40,
-                3,
-                1,
-                1,
+                FrameLayout::new(40, 3, 1, 1),
                 None,
                 Some("Opened notes/example.org"),
             )
@@ -10125,10 +10191,7 @@ mod tests {
             .present(
                 &mut Vec::new(),
                 b"\x1b[1;1Hheader\x1b[2;1Hmodeline",
-                24,
-                3,
-                1,
-                1,
+                FrameLayout::new(24, 3, 1, 1),
                 None,
                 Some("Project review"),
             )
