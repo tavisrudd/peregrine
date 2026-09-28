@@ -75,7 +75,7 @@ const HELP: &[&str] = &[
     "C-l                 center / top / bottom current line",
     "g s / g e           start / end (push mark)",
     "q                   close current file; quit at original file",
-    "x q / M-w           quit all files",
+    "x q / M--           quit all files",
     "x f / C-x C-f       find a project file with live preview",
     "x b                 switch among marked files",
     "M-x                 search and run a command",
