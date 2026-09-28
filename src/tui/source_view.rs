@@ -1,5 +1,6 @@
 use super::async_open::WorkerPermit;
 mod cell_row;
+mod typed_syntax;
 use super::keymap::typed_char;
 use super::search_ui::{selection_key_direction, wheel_direction, PanelRows, SearchSelection};
 use super::{
@@ -36,6 +37,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use typed_syntax::SyntaxChunk;
 
 const CHUNK: usize = 128;
 const HEADER_SCROLL_HOLD: Duration = Duration::from_millis(500);
@@ -328,6 +330,12 @@ struct ResultChunk {
 
 enum HighlightResult {
     Chunk(ResultChunk),
+    TypedChunk {
+        chunk: usize,
+        width: usize,
+        epoch: u64,
+        rows: Option<SyntaxChunk>,
+    },
     FullChunk {
         chunk: usize,
         width: usize,
@@ -500,6 +508,9 @@ pub(super) struct SourceView {
     external_picker_rows: Option<usize>,
     search: Option<SourceSearch>,
     cache: HashMap<usize, Vec<String>>,
+    typed_cache: HashMap<usize, SyntaxChunk>,
+    typed_pending: HashMap<usize, u64>,
+    typed_eligible: bool,
     cell_row: CellRowScratch,
     pending: HashSet<usize>,
     request: mpsc::Sender<Request>,
@@ -648,6 +659,9 @@ impl SourceView {
             && bytes.len() <= 512 * 1024
             && total > CHUNK
             && delta_rows.is_none();
+        let typed_eligible = delta_rows.is_none()
+            && bytes.len() <= 512 * 1024
+            && path.extension().is_some_and(|extension| extension == "rs");
         let (request_tx, request_rx) = mpsc::channel::<Request>();
         let (result_tx, result_rx) = mpsc::channel::<HighlightResult>();
         let full_request = if full_eligible {
@@ -742,6 +756,28 @@ impl SourceView {
                         {
                             return;
                         }
+                        // Type the same source in the worker *after* sending
+                        // bat's ready ANSI rows. This cannot postpone the
+                        // initial colored viewport or block the UI loop.
+                        if typed_eligible && from <= 2_048 {
+                            let rows =
+                                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    typed_syntax::highlight_chunk(&render_bytes, &path, from, to)
+                                }))
+                                .ok()
+                                .flatten();
+                            if result_tx
+                                .send(HighlightResult::TypedChunk {
+                                    chunk,
+                                    width: request.width,
+                                    epoch: request.epoch,
+                                    rows,
+                                })
+                                .is_err()
+                            {
+                                return;
+                            }
+                        }
                     }
                 }
             })?;
@@ -767,6 +803,9 @@ impl SourceView {
             external_picker_rows: None,
             search: None,
             cache: HashMap::new(),
+            typed_cache: HashMap::new(),
+            typed_pending: HashMap::new(),
+            typed_eligible,
             cell_row: CellRowScratch::default(),
             pending: HashSet::new(),
             request: request_tx,
@@ -1681,6 +1720,14 @@ impl SourceView {
         }
         self.epoch += 1;
         self.pending = needed.iter().copied().collect();
+        self.typed_pending.clear();
+        if self.typed_eligible {
+            for &chunk in &needed {
+                if chunk * CHUNK < 2_048 {
+                    self.typed_pending.insert(chunk, self.epoch);
+                }
+            }
+        }
         let _ = self.request.send(Request {
             chunks: needed,
             width: self.width,
@@ -1748,6 +1795,28 @@ impl SourceView {
                 }
             };
             let result = match result {
+                HighlightResult::TypedChunk {
+                    chunk,
+                    width,
+                    epoch,
+                    rows,
+                } => {
+                    if self.typed_pending.get(&chunk) == Some(&epoch) {
+                        self.typed_pending.remove(&chunk);
+                    }
+                    if width == self.width && epoch == self.epoch {
+                        if let Some(rows) = rows {
+                            self.typed_cache.insert(chunk, rows);
+                            let end = (self.top + self.viewport()).min(self.visible.len);
+                            changed |= (self.top..end).any(|row| {
+                                self.visible
+                                    .line_at(row)
+                                    .is_some_and(|line| (line - 1) / CHUNK == chunk)
+                            });
+                        }
+                    }
+                    continue;
+                }
                 HighlightResult::FullChunk { chunk, width, rows } => {
                     if width == self.width {
                         self.cache.insert(chunk, rows);
@@ -1823,6 +1892,8 @@ impl SourceView {
                     || visible_chunks.contains(chunk)
                     || mark_chunks.contains(chunk)
             });
+            self.typed_cache
+                .retain(|chunk, _| self.cache.contains_key(chunk));
         }
         if self
             .header_pending
@@ -1834,7 +1905,10 @@ impl SourceView {
     }
 
     pub(super) fn waiting(&self) -> bool {
-        !self.pending.is_empty() || self.full_pending || self.header_pending.is_some()
+        !self.pending.is_empty()
+            || !self.typed_pending.is_empty()
+            || self.full_pending
+            || self.header_pending.is_some()
     }
 
     /// Return true when the viewer should close.
@@ -2330,6 +2404,7 @@ impl SourceView {
         if self.width != width {
             self.cache.clear();
             self.pending.clear();
+            self.typed_pending.clear();
             self.fully_cached = false;
             self.full_pending = self.full_eligible;
             if let Some(request) = &self.full_request {
@@ -2482,11 +2557,15 @@ impl SourceView {
             let chunk = index / CHUNK;
             let offset = index % CHUNK;
             let line = self.cache.get(&chunk).and_then(|rows| rows.get(offset));
+            let syntax = self
+                .typed_cache
+                .get(&chunk)
+                .and_then(|rows| rows.row(offset));
             // The plain row shown while background syntax is pending is the
             // first live cell-render path. Keep the ANSI path for prepared
             // syntax, links, folds, and transient link effects until their
             // typed spans are available.
-            if line.is_none()
+            if (line.is_none() || syntax.is_some())
                 && linked.is_none()
                 && !self.fold_markers.contains(&line_number)
                 && self
@@ -2517,6 +2596,7 @@ impl SourceView {
                     line_number == self.point,
                     search.is_some(),
                     query,
+                    syntax,
                 ) {
                     queue!(output, MoveTo(0, (row + 1) as u16), Print(painted))?;
                     continue;
@@ -2894,6 +2974,40 @@ mod tests {
         view.draw(&mut frame).unwrap();
         let cached = String::from_utf8(frame).unwrap();
         assert!(cached.contains("\x1b[38;2;125;200;125mlet sample = 42;"));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn typed_syntax_chunk_reaches_visible_cell_row() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-typed-row-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "let answer = 42;\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 40, 12).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !view.typed_cache.contains_key(&0) && Instant::now() < deadline {
+            view.poll();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let row = view
+            .typed_cache
+            .get(&0)
+            .and_then(|chunk| chunk.row(0))
+            .unwrap();
+        let expected = view
+            .cell_row
+            .render(b"let answer = 42;\n", 39, true, false, None, Some(row))
+            .unwrap()
+            .to_owned();
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        assert!(String::from_utf8_lossy(&frame).contains(&expected));
         std::fs::remove_file(path).unwrap();
     }
 

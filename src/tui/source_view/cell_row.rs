@@ -1,7 +1,8 @@
-//! The first live SourceView adapter for ov-render. It handles only the plain
-//! ASCII row displayed before background syntax arrives. Other rows retain
-//! the legacy path until they have typed source/display and style spans.
+//! Visible ASCII SourceView rows through ov-render, using prepared syntax
+//! faces when available. Rows needing shaping or link effects retain the
+//! guarded legacy display path.
 
+use super::typed_syntax::SyntaxRow;
 use ov_render::{
     BaseCell, Face, GlyphArenaId, OverlayLayer, OverlaySpan, PaintPlan, PaintScratch, StylePatch,
     StyledCell,
@@ -37,6 +38,7 @@ impl CellRowScratch {
         selected: bool,
         searching: bool,
         query: Option<&str>,
+        syntax: Option<SyntaxRow<'_>>,
     ) -> Option<&str> {
         let raw = raw.strip_suffix(b"\n").unwrap_or(raw);
         let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
@@ -54,11 +56,21 @@ impl CellRowScratch {
         if self.base.capacity() < cells {
             self.base.reserve(cells);
         }
+        let mut run_index = 0;
         for index in 0..cells {
+            if let Some(runs) = syntax.map(|row| row.runs) {
+                while run_index < runs.len() && runs[run_index].end as usize <= index {
+                    run_index += 1;
+                }
+            }
+            let face = syntax
+                .and_then(|row| row.runs.get(run_index))
+                .filter(|run| run.start as usize <= index && index < run.end as usize)
+                .map_or(0, |run| run.face);
             self.base.push(BaseCell {
                 glyph: index as u32,
                 arena: GlyphArenaId::from_parts(1, 1),
-                face: 0,
+                face,
                 flags: u16::from(index < shown),
             });
         }
@@ -131,23 +143,38 @@ impl CellRowScratch {
                 spans: &self.matches,
             },
         ];
-        let plan = PaintPlan::new(&self.base, &FACES, &layers).ok()?;
+        let faces = syntax.map_or(&FACES[..], |row| row.faces);
+        let colors = syntax.map_or(&[[0, 0, 0], [255, 255, 255]][..], |row| row.colors);
+        let plan = PaintPlan::new(&self.base, faces, &layers).ok()?;
         self.paint.prepare_capacity(cells, layers.len());
         let painted = self.paint.paint(&plan, 0..cells).ok()?;
-        encode_row(raw, painted, &mut self.encoded);
+        encode_row(raw, painted, colors, &mut self.encoded);
         Some(&self.encoded)
     }
 }
 
-fn encode_row(raw: &[u8], painted: &[StyledCell], output: &mut String) {
+fn encode_row(raw: &[u8], painted: &[StyledCell], colors: &[[u8; 3]], output: &mut String) {
     output.clear();
-    let mut previous: Option<(u16, u16)> = None;
+    let mut previous: Option<(u16, u16, u16)> = None;
     for cell in painted {
-        let style = (cell.fg, cell.bg);
+        let style = (cell.fg, cell.bg, cell.attrs);
         if previous != Some(style) {
             output.push_str("\x1b[0m");
             if cell.fg == WHITE {
                 output.push_str("\x1b[38;2;255;255;255m");
+            } else if let Some([r, g, b]) = colors
+                .get(cell.fg as usize)
+                .copied()
+                .filter(|_| cell.fg > WHITE)
+            {
+                use std::fmt::Write as _;
+                let _ = write!(output, "\x1b[38;2;{r};{g};{b}m");
+            }
+            if cell.attrs & 1 != 0 {
+                output.push_str("\x1b[1m");
+            }
+            if cell.attrs & 2 != 0 {
+                output.push_str("\x1b[4m");
             }
             match cell.bg {
                 SELECTED_BG => output.push_str("\x1b[48;2;38;38;38m"),
@@ -175,7 +202,7 @@ mod tests {
     fn visible_plain_row_uses_cell_paint_and_keeps_selected_padding() {
         let mut row = CellRowScratch::default();
         let output = row
-            .render(b"let apple = 1;\n", 20, true, false, None)
+            .render(b"let apple = 1;\n", 20, true, false, None, None)
             .unwrap();
         assert!(output.contains("\x1b[48;2;38;38;38mlet apple = 1;"));
         assert_eq!(crate::tui::strip_ansi(output).len(), 20);
@@ -185,7 +212,7 @@ mod tests {
     fn search_overlay_preserves_selected_background_outside_matches() {
         let mut row = CellRowScratch::default();
         let output = row
-            .render(b"apple apple", 14, true, true, Some("apple"))
+            .render(b"apple apple", 14, true, true, Some("apple"), None)
             .unwrap();
         assert_eq!(output.matches("\x1b[48;2;139;0;0m").count(), 2);
         assert!(output.contains("\x1b[48;2;48;48;48m"));
@@ -196,8 +223,8 @@ mod tests {
     fn rows_needing_shaping_stay_on_legacy_path() {
         let mut row = CellRowScratch::default();
         assert!(row
-            .render("a→b".as_bytes(), 20, false, false, None)
+            .render("a→b".as_bytes(), 20, false, false, None, None)
             .is_none());
-        assert!(row.render(b"a\tb", 20, false, false, None).is_none());
+        assert!(row.render(b"a\tb", 20, false, false, None, None).is_none());
     }
 }

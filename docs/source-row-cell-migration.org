@@ -38,7 +38,8 @@ and fallback while typed syntax spans and link hit maps move upstream.
 
 - [X] Plain visible ASCII source row uses =ov-render= while syntax is pending.
 - [X] Selected-line and isearch overlays have focused style/padding checks.
-- [ ] Typed syntax spans arrive from the background worker.
+- [X] Typed syntax spans arrive from the background worker for eligible Rust
+  ASCII rows in the first 2,048 source lines.
 - [ ] Link and pulse overlays use the same cell path.
 - [ ] Cell diff presenter replaces the ANSI fallback.
 
@@ -63,5 +64,33 @@ the final style in one sequential cell pass.
 - The focused =SourceView::draw= test checks that a pending source row uses
   the cell route and that an installed syntax cache keeps its colored row.
 
-The smoke run does not establish syntax color parity for the eventual typed
-syntax adapter. That remains the next implementation and measurement gate.
+The smoke run does not establish syntax color parity across languages. The
+focused Rust foreground test below is the first parity check; broad language
+coverage remains a later gate.
+
+* Typed syntax slice (2026-09-28)
+
+The chunk worker now sends bat's ANSI result first, then prepares typed runs
+from bat's embedded syntax definitions and default dark theme. A chunk owns
+one contiguous run arena, an 8-byte index per row, and a compact face/color
+palette. The visible row reads those immutable records; it does not allocate
+one vector per line or rebuild a palette per frame. Cell painting retains
+the selected-line and isearch overlay order. Unsupported rows and syntax
+failures remain on the existing ANSI/plain path. The typed worker catches
+panics; =.mjs= is explicitly excluded because its bundled grammar has
+triggered an unsupported regex subroutine-call panic in this environment.
+
+The current Rust-only limit of 2,048 lines and 512 KiB caps the extra
+background parse while the ANSI reference still runs. Revision-backed files
+do not request typed work, because their worker supplies pre-rendered delta
+rows. Later work should replace duplicate background parsing with checkpointed
+syntax state and measure parity for more languages before removing bat rows.
+
+Verification: 256 application tests passed (3 ignored), 14 =ov-render=
+tests passed, and strict workspace Clippy passed. The Rust foreground parity
+test compares typed-cell colors against bat's ANSI output. A 40×16 release
+scroll run across a 153 KiB Rust file measured 9 µs p95 for cold arrow
+frames and 24 µs p95 for warm arrow frames, including the current presenter;
+the largest observed warm arrow frame was 83 µs. These are harness times,
+not terminal delivery latency. The 8 ms frame budget remained unthreatened
+in that test.
