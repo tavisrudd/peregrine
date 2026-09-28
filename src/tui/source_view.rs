@@ -801,6 +801,13 @@ impl SourceView {
                     .grid(false)
                     .header(false)
                     .snip(false);
+                // bat's JavaScript (Babel) grammar can panic on valid .mjs
+                // input with unsupported regex subroutine calls. TypeScript's
+                // grammar handles JavaScript modules and keeps the viewport
+                // styled without putting a failing grammar in the hot path.
+                if path.extension().is_some_and(|extension| extension == "mjs") {
+                    printer.language("TypeScript");
+                }
                 while let Ok(mut request) = request_rx.recv() {
                     while let Ok(newer) = request_rx.try_recv() {
                         request = newer;
@@ -1884,6 +1891,19 @@ impl SourceView {
                 .line_at(row)
                 .is_none_or(|line| self.cache.contains_key(&((line - 1) / CHUNK)))
         })
+    }
+
+    #[cfg(test)]
+    pub(super) fn first_viewport_has_syntax_color(&self) -> bool {
+        let end = (self.top + self.viewport()).min(self.visible.len);
+        (self.top..end)
+            .filter_map(|row| self.visible.line_at(row))
+            .any(|line| {
+                self.cache
+                    .get(&((line - 1) / CHUNK))
+                    .and_then(|rows| rows.get((line - 1) % CHUNK))
+                    .is_some_and(|row| row.contains("\x1b["))
+            })
     }
 
     pub(super) fn wait_for_first_viewport(

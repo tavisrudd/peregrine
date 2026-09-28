@@ -1,6 +1,6 @@
 //! Keep fallible source loading and external preview tools off the UI thread.
 
-use super::{display_home_path, FileLink, SourceView};
+use super::{display_home_path, FileLink, SourceMark, SourceView};
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     sync::mpsc::{self, Receiver, TryRecvError},
@@ -90,6 +90,52 @@ impl OpenJob {
     }
 }
 
+/// Prepare a source view at its final viewport before the UI may display it.
+/// History and mark previews use the same boundary as file opens.
+pub(super) fn prepared_source(
+    link: FileLink,
+    mark: SourceMark,
+    width: usize,
+    height: usize,
+    picker_rows: Option<usize>,
+) -> WorkerJob<SourceView> {
+    WorkerJob::spawn("Source preview", move |permit| {
+        let mut view = SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
+        view.set_external_picker_rows(picker_rows);
+        view.restore_external_mark(mark);
+        view.wait_for_first_viewport(permit, Duration::from_secs(14))?;
+        Ok(view)
+    })
+}
+
+pub(super) fn prepare_initial_source(
+    link: FileLink,
+    width: usize,
+    height: usize,
+) -> WorkerJob<SourceView> {
+    WorkerJob::spawn("Source open", move |permit| {
+        let mut view = SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
+        view.wait_for_first_viewport(permit, Duration::from_secs(14))?;
+        Ok(view)
+    })
+}
+
+pub(super) fn prepare_existing_source(
+    mut view: SourceView,
+    mark: SourceMark,
+    width: usize,
+    height: usize,
+    picker_rows: Option<usize>,
+) -> WorkerJob<SourceView> {
+    WorkerJob::spawn("Source preview", move |permit| {
+        view.resize(width, height);
+        view.set_external_picker_rows(picker_rows);
+        view.restore_external_mark(mark);
+        view.wait_for_first_viewport(permit, Duration::from_secs(14))?;
+        Ok(view)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +184,45 @@ mod tests {
             thread::sleep(Duration::from_millis(1));
         };
         assert!(view.first_viewport_ready());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn prepared_mjs_mark_is_styled_at_its_restored_viewport() {
+        let path = std::env::temp_dir().join(format!("ov-mark-preview-{}.mjs", std::process::id()));
+        let mut content = String::new();
+        for index in 0..300 {
+            content.push_str(&format!(
+                "export const item{index} = /sample/.test('sample');\n"
+            ));
+        }
+        std::fs::write(&path, content).unwrap();
+        let job = prepared_source(
+            FileLink {
+                path: path.clone(),
+                revision: None,
+                line: None,
+                search: None,
+            },
+            SourceMark {
+                line: 250,
+                screen_offset: 4,
+            },
+            80,
+            24,
+            Some(6),
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let view = loop {
+            if let Some(result) = job.poll() {
+                break result.unwrap();
+            }
+            assert!(Instant::now() < deadline, "mjs mark preview did not finish");
+            thread::sleep(Duration::from_millis(1));
+        };
+        assert_eq!(view.mark().line, 250);
+        assert!(view.first_viewport_ready());
+        assert!(view.first_viewport_has_syntax_color());
         std::fs::remove_file(path).unwrap();
     }
 

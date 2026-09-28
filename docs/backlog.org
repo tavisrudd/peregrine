@@ -14,7 +14,7 @@ source links, search highlights, and click targets.
 Keep Org and Markdown mode defaults, then let an individual buffer override
 its fill column without changing other buffers or windows.
 
-* TODO Keep mark previews styled during scrolling
+* DONE Keep mark previews styled during scrolling
 :PROPERTIES:
 :ID:       org:f3cca7e4-4312-4e57-a904-764b2d34db4a
 :END:
@@ -25,6 +25,13 @@ must not leave its preview unstyled. Keep first-viewport styling and later
 worker updates composited.
 Review the shared open/restore path first; the format-specific behavior suggests
 duplicated paths or inconsistent first-viewport APIs.
+
+Source mark previews and =q= history restoration now prepare the destination
+viewport on a worker before replacing the current view. Direct source startup
+also waits for the styled first viewport without blocking the event loop. The
+=.mjs= worker uses the TypeScript grammar to avoid bat's failing JavaScript
+grammar. A regression test prepares a marked viewport deep in a 300-line MJS
+file and checks that its visible syntax rows are colored.
 
 * TODO Highlight shell and Python in YAML block scalars
 :PROPERTIES:
@@ -78,3 +85,27 @@ becomes narrow or is resized. Use this as the first practical test of the
 multi-window model and its per-window viewport and focus rules. On narrower
 terminals with enough vertical room, stack the contents window below the tree
 instead of hiding it. Fall back to one window when neither split is usable.
+
+* TODO Hide Org and Markdown link targets until requested
+:PROPERTIES:
+:ID:       org:70e1cc37-f982-4357-8b2b-15d441364f73
+:END:
+Show link labels by default and keep target details available on mouseover.
+Add a =links-show-targets= minor mode, accessible through =M-x= and =x l= in
+Org and Markdown buffers, that shows the target details inline.
+
+* TODO Dim empty Org property lines consistently
+:PROPERTIES:
+:ID:       org:a4fd2c30-0717-4b5c-9097-73da203edc95
+:END:
+An empty property such as =:original-file:= currently switches to bright
+body-text coloring. Keep the property name and empty value on the drawer's
+property face, including when adjacent properties contain links or dates.
+
+* TODO Correct mark menu mouse row mapping
+:PROPERTIES:
+:ID:       org:1b38525f-ee9c-41f7-84c6-b2eb310e785f
+:END:
+Clicking a mark result currently selects the next row. The search input row
+also accepts clicks as if it were the first result. Make hit testing use the
+displayed result rows and exclude the input and separator rows.

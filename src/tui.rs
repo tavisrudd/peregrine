@@ -48,7 +48,9 @@ mod source_view;
 #[cfg(test)]
 mod window_model_spike;
 mod xref;
-use async_open::OpenJob;
+use async_open::{
+    prepare_existing_source, prepare_initial_source, prepared_source, OpenJob, WorkerJob,
+};
 use command_palette::CommandPalette;
 use file_info::{FileInfo, InfoRenderCache};
 use file_picker::FilePicker;
@@ -326,6 +328,7 @@ struct MarkPicker {
     preview_source: Option<OutlineDocument<'static>>,
     preview_index: Option<usize>,
     source_views: HashMap<(PathBuf, Option<String>), SourceView>,
+    pending_source: Option<(usize, WorkerJob<SourceView>)>,
 }
 
 enum MarkPreview {
@@ -7238,6 +7241,7 @@ impl MarkPicker {
             preview_source: None,
             preview_index,
             source_views: HashMap::new(),
+            pending_source: None,
         }
     }
 
@@ -7278,35 +7282,82 @@ impl MarkPicker {
         if ViewKind::of(&saved.path) == ViewKind::Source {
             self.preview_source = None;
             let key = (saved.path.clone(), saved.revision.clone());
-            let mut view = if let Some(view) = self.source_views.remove(&key) {
-                view
+            if self
+                .pending_source
+                .as_ref()
+                .is_some_and(|(pending, _)| *pending == index)
+            {
+                return Ok(None);
+            }
+            let rows = Some(self.rows(height));
+            let mark = saved.source_mark();
+            let job = if let Some(view) = self.source_views.remove(&key) {
+                prepare_existing_source(view, mark, width, height, rows)
             } else {
-                SourceView::open(
-                    &FileLink {
+                prepared_source(
+                    FileLink {
                         path: saved.path.clone(),
                         revision: saved.revision.clone(),
                         line: None,
                         search: None,
                     },
+                    mark,
                     width,
                     height,
-                )?
+                    rows,
+                )
             };
-            view.set_external_picker_rows(Some(self.rows(height)));
-            view.restore_external_mark(saved.source_mark());
-            self.preview_index = Some(index);
-            Ok(Some(MarkPreview::Source(view)))
+            self.pending_source = Some((index, job));
+            Ok(None)
         } else if saved.path == current_path && saved.revision.as_deref() == current_revision {
+            self.pending_source = None;
             self.preview_source = None;
             let app = preview_mark(saved, current_source, width, height, self.rows(height));
             self.preview_index = Some(index);
             Ok(Some(MarkPreview::Outline(app)))
         } else {
+            self.pending_source = None;
             let source = file_mark_source(saved)?;
             let app = preview_mark(saved, &source, width, height, self.rows(height));
             self.preview_source = Some(source);
             self.preview_index = Some(index);
             Ok(Some(MarkPreview::Outline(app)))
+        }
+    }
+
+    fn poll_source_preview(
+        &mut self,
+        width: usize,
+        height: usize,
+    ) -> Option<Result<MarkPreview, String>> {
+        let (index, job) = self.pending_source.as_ref()?;
+        let result = job.poll()?;
+        let index = *index;
+        self.pending_source = None;
+        if self.matches.get(self.selected) != Some(&index) {
+            return None;
+        }
+        match result {
+            Ok(view) => {
+                let (prepared_width, prepared_height, _, _) = view.panel_geometry();
+                if (prepared_width, prepared_height) != (width, height) {
+                    let rows = self.rows(height);
+                    self.pending_source = Some((
+                        index,
+                        prepare_existing_source(
+                            view,
+                            self.candidates[index].source_mark(),
+                            width,
+                            height,
+                            Some(rows),
+                        ),
+                    ));
+                    return None;
+                }
+                self.preview_index = Some(index);
+                Some(Ok(MarkPreview::Source(view)))
+            }
+            Err(error) => Some(Err(error)),
         }
     }
 
@@ -7316,6 +7367,12 @@ impl MarkPicker {
         app: &App,
         source_view: Option<&SourceView>,
     ) -> io::Result<()> {
+        let source_view = source_view.or_else(|| {
+            self.preview_index
+                .is_none()
+                .then_some(self.origin_source_view.as_ref())
+                .flatten()
+        });
         let (width, height, body_start, viewport) = source_view.map_or_else(
             || {
                 (
@@ -7499,10 +7556,10 @@ fn run_core(
     path: &Path,
     target: Option<InitialTarget>,
     zoom: bool,
-    initial_source_view: Option<SourceView>,
+    initial_source_job: Option<WorkerJob<SourceView>>,
     launch_from_directory: bool,
 ) -> io::Result<()> {
-    let started_in_source = initial_source_view.is_some();
+    let started_in_source = initial_source_job.is_some();
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -7642,7 +7699,8 @@ fn run_core(
     let mut current_revision: Option<String> = None;
     let mut switched_source: Option<OutlineDocument<'static>> = None;
     let mut mark_picker: Option<MarkPicker> = None;
-    let mut source_view: Option<SourceView> = initial_source_view;
+    let mut source_view: Option<SourceView> = None;
+    let mut pending_initial_source = initial_source_job;
     let mut file_picker = launch_from_directory.then(|| {
         let picker = FilePicker::from_directory(path.parent().unwrap_or(Path::new(".")));
         picker.adjust_viewport(&mut app, &mut source_view);
@@ -7651,6 +7709,7 @@ fn run_core(
     let mut command_palette: Option<CommandPalette> = None;
     let mut xref_picker: Option<XrefPicker> = None;
     let mut pending_source_open: Option<OpenJob> = None;
+    let mut pending_history_source: Option<(FileMark, WorkerJob<SourceView>)> = None;
     let mut file_info: Option<FileInfo> = None;
     let mut file_info_size: Option<(usize, usize)> = None;
     let mut source_stack: Vec<SourceView> = Vec::new();
@@ -7674,7 +7733,13 @@ fn run_core(
     }];
     let mut last_echo_path: Option<PathBuf> = None;
     let mut echo_title: Option<String> = None;
-    let mut echo_notice: Option<(String, Option<Instant>)> = None;
+    let mut echo_notice: Option<(String, Option<Instant>)> =
+        pending_initial_source.as_ref().map(|_| {
+            (
+                format!("Opening {}…", display_home_path(&current_path)),
+                None,
+            )
+        });
     let mut last_position_key: Option<(PathBuf, bool, usize)> = None;
     let mut position_notice: Option<PositionNotice> = None;
     let mut last_position_phase = 13;
@@ -7855,7 +7920,15 @@ fn run_core(
                     file_info_size.unwrap_or((app.width, app.height));
                 frame.clear();
                 if mode != DisplayMode::FileInfo {
-                    if let Some(view) = &mut source_view {
+                    if let Some(view) = source_view.as_mut().or_else(|| {
+                        mark_picker.as_mut().and_then(|picker| {
+                            picker
+                                .preview_index
+                                .is_none()
+                                .then_some(picker.origin_source_view.as_mut())
+                                .flatten()
+                        })
+                    }) {
                         view.draw(&mut frame)?;
                     } else {
                         app.draw(&mut frame)?;
@@ -7961,6 +8034,31 @@ fn run_core(
                     continue;
                 }
             }
+            if let Some(job) = &pending_initial_source {
+                if let Some(result) = job.poll() {
+                    pending_initial_source = None;
+                    match result {
+                        Ok(view) => {
+                            let (width, height, _, _) = view.panel_geometry();
+                            if (width, height) != (app.width, app.height) {
+                                let mark = view.mark();
+                                pending_initial_source = Some(prepare_existing_source(
+                                    view, mark, app.width, app.height, None,
+                                ));
+                            } else {
+                                source_view = Some(view);
+                                echo_notice = None;
+                            }
+                            redraw = true;
+                            continue;
+                        }
+                        Err(error) => return Err(io::Error::other(error)),
+                    }
+                }
+                if !event::poll(Duration::from_millis(16))? {
+                    continue;
+                }
+            }
             if let Some(job) = &pending_source_open {
                 if let Some(opened) = job.poll() {
                     let opened_status = job.opened_status();
@@ -8023,6 +8121,43 @@ fn run_core(
                     continue;
                 }
             }
+            if let Some((_, job)) = &pending_history_source {
+                if let Some(result) = job.poll() {
+                    let (saved, _) = pending_history_source.take().unwrap();
+                    match result {
+                        Ok(view) => {
+                            let (width, height, _, _) = view.panel_geometry();
+                            if (width, height) != (app.width, app.height) {
+                                let mark = saved.source_mark();
+                                pending_history_source = Some((
+                                    saved,
+                                    prepare_existing_source(
+                                        view, mark, app.width, app.height, None,
+                                    ),
+                                ));
+                            } else {
+                                current_path = saved.path;
+                                current_revision = saved.revision;
+                                source_view = Some(view);
+                                source_stack.clear();
+                                source_returns.clear();
+                            }
+                        }
+                        Err(error) => {
+                            file_history.push(saved);
+                            echo_notice = Some((
+                                format!("Could not reopen file: {error}"),
+                                Some(Instant::now() + Duration::from_secs(5)),
+                            ));
+                        }
+                    }
+                    redraw = true;
+                    continue;
+                }
+                if !event::poll(Duration::from_millis(16))? {
+                    continue;
+                }
+            }
             if let Some(picker) = &mut file_picker {
                 if picker.poll_scan() {
                     picker.adjust_viewport(&mut app, &mut source_view);
@@ -8038,6 +8173,26 @@ fn run_core(
                         )));
                     }
                     redraw = true;
+                    continue;
+                }
+            }
+            if let Some(picker) = &mut mark_picker {
+                if let Some(result) = picker.poll_source_preview(app.width, app.height) {
+                    match result {
+                        Ok(MarkPreview::Source(next)) => {
+                            if let Some(view) = source_view.replace(next) {
+                                picker.source_views.insert(view.mark_key(), view);
+                            }
+                        }
+                        Ok(MarkPreview::Outline(_)) => unreachable!(),
+                        Err(error) => {
+                            app.echo_message = Some(format!("Mark preview failed: {error}"));
+                        }
+                    }
+                    redraw = true;
+                    continue;
+                }
+                if picker.pending_source.is_some() && !event::poll(Duration::from_millis(16))? {
                     continue;
                 }
             }
@@ -8196,6 +8351,22 @@ fn run_core(
             }
             event::read()?
         };
+        if pending_initial_source.is_some() {
+            match input {
+                Event::Resize(width, height) => {
+                    app.record_resize(width as usize, height as usize);
+                    redraw = true;
+                }
+                Event::Key(key)
+                    if key.kind != KeyEventKind::Release
+                        && matches!(key.code, KeyCode::Esc | KeyCode::Char('q')) =>
+                {
+                    return Ok(());
+                }
+                _ => {}
+            }
+            continue;
+        }
         let input_wheel_direction =
             ScrollBurst::from_event(&input).and_then(ScrollBurst::wheel_direction);
         if !matches!(ScrollBurst::from_event(&input), Some(ScrollBurst::Page(_))) {
@@ -8217,6 +8388,10 @@ fn run_core(
             echo_notice = Some((cancelled, Some(Instant::now() + Duration::from_secs(2))));
             redraw = true;
             continue;
+        }
+        if pending_history_source.is_some() && matches!(input, Event::Key(_) | Event::Mouse(_)) {
+            let (saved, _) = pending_history_source.take().unwrap();
+            file_history.push(saved);
         }
         if matches!(input, Event::Key(_) | Event::Mouse(_)) {
             echo_title = None;
@@ -8466,6 +8641,9 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::CloseFile) => {
+                        if pending_history_source.is_some() {
+                            continue;
+                        }
                         let current = file_location(
                             &app,
                             source_view.as_ref(),
@@ -8488,25 +8666,14 @@ fn run_core(
                                 line: None,
                                 search: None,
                             };
-                            match SourceView::open(&file, app.width, app.height) {
-                                Ok(mut view) => {
-                                    view.restore_external_mark(saved.source_mark());
-                                    source_view = Some(view);
-                                    source_stack.clear();
-                                    source_returns.clear();
-                                }
-                                Err(error) => {
-                                    file_history.push(saved);
-                                    if let Some(view) = &mut source_view {
-                                        view.set_echo_message(format!(
-                                            "Could not reopen file: {error}"
-                                        ));
-                                    } else {
-                                        app.echo_message =
-                                            Some(format!("Could not reopen file: {error}"));
-                                    }
-                                }
-                            }
+                            let job = prepared_source(
+                                file,
+                                saved.source_mark(),
+                                app.width,
+                                app.height,
+                                None,
+                            );
+                            pending_history_source = Some((saved, job));
                         } else {
                             match file_mark_source(&saved) {
                                 Ok(contents) => {
@@ -8691,6 +8858,10 @@ fn run_core(
                             revision.as_deref(),
                             "",
                         );
+                        let rows = picker.rows(app.height);
+                        if let Some(view) = &mut picker.origin_source_view {
+                            view.set_external_picker_rows(Some(rows));
+                        }
                         picker.preview_index = None;
                         let empty = OutlineDocument::from_source(ViewKind::Org, "", &path);
                         match picker.preview(
@@ -8702,7 +8873,8 @@ fn run_core(
                         ) {
                             Ok(Some(MarkPreview::Source(next))) => source_view = Some(next),
                             Ok(Some(MarkPreview::Outline(next))) => app = next,
-                            Ok(None) | Err(_) => {
+                            Ok(None) => {}
+                            Err(_) => {
                                 source_view = picker.origin_source_view.take();
                                 app = picker.origin;
                                 redraw = true;
@@ -9323,6 +9495,9 @@ fn run_core(
                     {
                         app = picker.origin;
                         source_view = picker.origin_source_view;
+                        if let Some(view) = &mut source_view {
+                            view.set_external_picker_rows(None);
+                        }
                         stage_rx = picker.origin_stage_rx;
                         redraw = true;
                         continue;
@@ -10142,9 +10317,9 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
         }
         None => {}
     }
-    let view = SourceView::open(&link, width as usize, height as usize)?;
+    let job = prepare_initial_source(link, width as usize, height as usize);
     let empty = OutlineDocument::from_source(ViewKind::Org, "", path);
-    run_core(&empty, path, None, false, Some(view), false)
+    run_core(&empty, path, None, false, Some(job), false)
 }
 
 #[cfg(test)]
@@ -13094,9 +13269,24 @@ mod tests {
         assert_eq!(picker.matches, vec![1, 0]);
         picker.preview_index = None;
         let empty = crate::document::OutlineDocument::from_source(ViewKind::Org, "", &path);
-        assert!(
-            matches!(picker.preview(&path, None, &empty, 80, 24).unwrap(), Some(super::MarkPreview::Source(view)) if view.mark().line == 2)
-        );
+        assert!(picker
+            .preview(&path, None, &empty, 80, 24)
+            .unwrap()
+            .is_none());
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(preview) = picker.poll_source_preview(80, 24) {
+                assert!(
+                    matches!(preview.unwrap(), super::MarkPreview::Source(view) if view.mark().line == 2 && view.first_viewport_ready())
+                );
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "source mark preview did not finish"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
         ring.leave_source(&mut source, false);
         ring.discard_current_at(&path, None, 2);
         assert_eq!(ring.take().unwrap().path, Path::new("origin.org"));
