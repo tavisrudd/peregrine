@@ -30,7 +30,7 @@ use std::{
     io::{self, IsTerminal, Write},
     path::{Component, Path, PathBuf},
     process::{Command, Stdio},
-    sync::mpsc,
+    sync::{mpsc, Arc},
     thread,
     time::{Duration, Instant},
 };
@@ -41,6 +41,7 @@ mod command_palette;
 mod file_info;
 mod file_picker;
 mod keymap;
+mod resize_events;
 mod search_ui;
 mod source_view;
 #[cfg(test)]
@@ -53,6 +54,7 @@ use file_picker::FilePicker;
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
 };
+use resize_events::coalesce_ready_resizes;
 use search_ui::{
     completion_rows, first_visible_match, initial_selection as initial_search_selection,
     line_result_rows as line_search_result_rows, prompt as paint_search_prompt,
@@ -712,7 +714,7 @@ impl ViewportPreview {
 }
 
 struct App {
-    source: String,
+    source: Arc<str>,
     source_byte_base: usize,
     source_line_offsets: Vec<usize>,
     source_blocks: Vec<(usize, usize)>,
@@ -994,7 +996,7 @@ impl App {
         let line_offsets = source_line_offsets(source);
         let source_blocks = source_block_ranges(source);
         let mut app = Self {
-            source: source.to_owned(),
+            source: Arc::from(source),
             source_byte_base: 0,
             source_line_offsets: line_offsets,
             source_blocks,
@@ -2346,18 +2348,13 @@ impl App {
         self.refresh_tree_cache();
     }
 
-    fn resize_viewport_preview(&mut self, width: usize, height: usize) {
-        let anchor = self
-            .viewport_preview
-            .as_ref()
-            .and_then(ViewportPreview::source_line)
-            .or_else(|| self.view.source_lines.get(self.cursor).copied().flatten());
+    fn record_resize(&mut self, width: usize, height: usize) {
+        // Keep the last complete view until the background stage for this
+        // geometry arrives. The old rows are clipped during presentation.
         self.width = width;
         self.height = height;
         self.prefetch_top = usize::MAX;
         self.prefetch_cursor = 0;
-        self.viewport_preview =
-            Some(self.prepare_viewport_preview(self.show_drawers, &self.folded, anchor));
     }
 
     fn highlighted_code_line(&mut self, row: usize) -> Option<&str> {
@@ -3793,10 +3790,10 @@ fn editor_result(result: std::process::Output) -> io::Result<()> {
 
 impl App {
     fn draw(&mut self, output: &mut impl Write) -> io::Result<()> {
-        let (cols, rows) = terminal::size()?;
-        if cols as usize != self.width || rows as usize != self.height {
-            self.reflow(cols as usize, rows as usize);
-        }
+        // Resize events own geometry changes. Painting must not parse and
+        // reflow a document as a side effect of querying terminal size.
+        let cols = self.width.min(u16::MAX as usize) as u16;
+        let rows = self.height.min(u16::MAX as usize) as u16;
         if rows < 5 || cols < 12 {
             queue!(
                 output,
@@ -7077,27 +7074,6 @@ impl MarkPicker {
     }
 }
 
-fn coalesce_resize(mut width: u16, mut height: u16) -> io::Result<(u16, u16, Option<Event>)> {
-    let started = Instant::now();
-    let hard_limit = started + Duration::from_millis(80);
-    let mut quiet_limit = started + Duration::from_millis(25);
-    loop {
-        let deadline = quiet_limit.min(hard_limit);
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() || !event::poll(remaining)? {
-            return Ok((width, height, None));
-        }
-        match event::read()? {
-            Event::Resize(next_width, next_height) => {
-                width = next_width;
-                height = next_height;
-                quiet_limit = Instant::now() + Duration::from_millis(25);
-            }
-            other => return Ok((width, height, Some(other))),
-        }
-    }
-}
-
 fn project_file_picker(
     app: &mut App,
     source_view: &mut Option<SourceView>,
@@ -7745,11 +7721,25 @@ fn run_core(
                 input_burst = 0;
                 let rx = stage_rx.as_ref().unwrap();
                 match rx.try_recv() {
-                    Ok(next) => {
+                    Ok(mut next) => {
                         let done = next.loading.is_none();
+                        let geometry_changed = (next.width, next.height) != (app.width, app.height);
+                        if done && app.loading.is_none() && geometry_changed {
+                            // Keep the current complete image while one new
+                            // stage catches up to the latest resize.
+                            stage_rx = Some(spawn_view_update(&app));
+                            continue;
+                        }
+                        if geometry_changed {
+                            // Loading stages still advance source progress.
+                            // Display their styled rows clipped to current
+                            // geometry, then restage after loading finishes.
+                            next.width = app.width;
+                            next.height = app.height;
+                        }
                         app.adopt_stage(next);
                         if done {
-                            stage_rx = None;
+                            stage_rx = geometry_changed.then(|| spawn_view_update(&app));
                         }
                         redraw = true;
                         continue;
@@ -9652,17 +9642,14 @@ fn run_core(
                 });
                 last_resize_input = Some(now);
                 let (width, height) = if fast {
-                    let (width, height, next) = coalesce_resize(width, height)?;
-                    last_resize_input = Some(Instant::now());
-                    deferred_event = next;
-                    (width, height)
+                    let batch = coalesce_ready_resizes(width, height)?;
+                    deferred_event = batch.deferred;
+                    (batch.width, batch.height)
                 } else {
                     (width, height)
                 };
-                if app.tree_only || app.help || app.search.is_some() || app.loading.is_some() {
-                    app.reflow(width as usize, height as usize);
-                } else {
-                    app.resize_viewport_preview(width as usize, height as usize);
+                app.record_resize(width as usize, height as usize);
+                if app.loading.is_none() && stage_rx.is_none() {
                     stage_rx = Some(spawn_view_update(&app));
                     input_burst = 0;
                 }
@@ -9771,6 +9758,22 @@ mod tests {
             frame_wait(Some(now + frame_interval(40)), now + Duration::from_secs(1)),
             Duration::ZERO
         );
+    }
+
+    #[test]
+    fn resize_keeps_the_last_styled_view_until_a_background_stage_arrives() {
+        let mut app = App::new(
+            "* Heading\nA paragraph long enough to wrap differently at another width.\n",
+            Path::new("note.org"),
+            80,
+            20,
+        );
+        let previous = app.view.text.clone();
+        app.record_resize(32, 12);
+        assert_eq!((app.width, app.height), (32, 12));
+        assert_eq!(app.view.text, previous);
+        app.draw(&mut Vec::new()).unwrap();
+        assert_eq!(app.view.text, previous);
     }
 
     #[test]

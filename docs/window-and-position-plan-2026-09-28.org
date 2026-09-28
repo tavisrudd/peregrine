@@ -373,11 +373,52 @@ items have integration tests and the 8 ms input/render gate passes.
 
 ** Compositor, deadlines, and failure containment
 
+There must be no monolithic UI thread. Split responsibilities into bounded
+owners with one-way messages:
+
+1. The input pump reads terminal events, translates protocol variants, and
+   publishes them without waiting for parsing, layout, rendering, or writes.
+   Resize bursts replace a pending size with the newest size; the first event
+   is delivered immediately. A timer schedules later frames without polling
+   the terminal for a quiet interval on the input path.
+2. A small interaction owner serializes command dispatch, focus, point,
+   window-tree mutations, and generation numbers. It does no file I/O,
+   parsing, syntax work, viewport rasterization, or terminal output. It may
+   read cached rectangles for hit testing while a new layout is pending.
+3. Layout and render workers consume immutable window snapshots. The common
+   one-to-five-pane geometry pass is nanoseconds in the spike, so it can be
+   performed by the interaction owner if measured dispatch latency is lower
+   than a worker hop; expensive content preparation always runs elsewhere.
+   Workers cannot mutate session state or write to the TTY.
+4. One frame composer owns per-window retained surfaces and clipping. It
+   accepts generation-tagged results, gives the active pane priority, and
+   builds an immutable complete frame. One terminal writer owns the output
+   stream and diffs against its last completed image.
+
+Use bounded, latest-wins channels for resize, hover, scroll preview, and
+frame requests. Never put an unbounded queue, a shared render mutex, a
+blocking receive, or a terminal write on the input or interaction path.
+Search and open jobs need cancellation and deadlines; timeout reports alone
+do not stop stale workers. Expose per-owner queue age and stage timings so a
+missed 8 ms interaction target names the responsible stage.
+
+The live =run_core= still combines these roles. The immediate resize repair
+removes its 25–80 ms event-poll wait, makes =App::draw= consume cached size
+without reflowing, retains the prior styled view during resize, and keeps at
+most one resize render stage active. =App.source= uses =Arc<str>= so a stage
+does not copy the whole document before spawning. This is an interim
+containment fix, not the completed owner split: =App::adopt_stage= can still
+recompute search/tree state on the interaction path, =App::draw= and
+=SourceView::draw= still rasterize visible rows there, and terminal writes
+still share that loop. =SourceView::resize= also clears its render cache and
+requests rows synchronously. Move those operations behind the owners above
+before enabling live multi-window rendering.
+
 There is one terminal writer per display surface: =FrameComposer= assembles
 clipped window surfaces and the frame-bottom panel into a retained back
 frame; =TerminalPresenter= diffs and writes it. Window renderers receive no
 =Write= handle and cannot emit cursor movement, =Clear=, or ANSI bytes onto
-the TTY. Workers return immutable, generation-tagged patches. The UI thread
+the TTY. Workers return immutable, generation-tagged patches. The composer
 validates frame/window/buffer generations, applies patches to owned window
 surfaces, and commits one complete frame. Search previews, modeline changes,
 and background highlights cannot race as independent terminal writers.
@@ -452,9 +493,10 @@ allocates zero times after the output and stack reach their tree capacities.
 The common one-to-five-window case is the performance target; no recursive
 check or tree scan remains on its redraw path. On a resize burst, use the
 newest geometry for the next frame, not every intermediate size. The live
-single-window loop already coalesces rapid resize events, but its 25–80 ms
-polling wait remains a UI-thread latency risk to remove when the compositor
-is integrated. The UI's live renderer is a separate, likely larger cost center:
+single-window loop now drains only queued resize events and keeps at most one
+resize render stage active; a future frame timer can coalesce subsequent
+sizes without delaying input. The UI's live renderer is a separate, likely
+larger cost center:
 =App::draw= currently builds a =HashSet= of all text-search matches on every
 frame, and starting a Babel highlight block clones its entire source text
 before spawning a worker. These costs scale with matches or block bytes,
