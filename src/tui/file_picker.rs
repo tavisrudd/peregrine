@@ -215,7 +215,13 @@ impl FilePicker {
     }
 
     pub(super) fn panel_rows(&self, height: usize) -> usize {
-        completion_rows(height, self.rows(height), height / 2)
+        // Keep the viewport fixed while the project listing arrives from rg.
+        let rows = if self.is_project_files() && self.scan_job.is_some() {
+            height / 2
+        } else {
+            self.rows(height)
+        };
+        completion_rows(height, rows, height / 2)
     }
 
     pub(super) fn visible_candidate_rows(&self, height: usize) -> usize {
@@ -784,6 +790,15 @@ mod tests {
         assert_eq!(picker.panel_rows(80), 40);
         assert_eq!(picker.panel_rows(24), 12);
         assert_eq!(picker.panel_rows(10), 5);
+    }
+
+    #[test]
+    fn project_scan_keeps_picker_geometry_stable() {
+        let mut picker = FilePicker::from_directory(Path::new("/tmp/ov-picker-layout"));
+        assert_eq!(picker.panel_rows(80), 40);
+        picker.scan_job = None;
+        picker.matches = vec![0; 50];
+        assert_eq!(picker.panel_rows(80), 40);
     }
 
     #[test]

@@ -117,3 +117,13 @@ displayed result rows and exclude the input and separator rows.
 The horizontal rules under Markdown table headers currently appear as short
 detached segments near the right side of each column. Align each rule with
 its column's displayed width, including wide tables whose cells wrap.
+
+* TODO Add raw and pretty views with a per-buffer =M-r= toggle
+Pretty view is the default for every format that supports one, including Org,
+Markdown, and TeX. Raw view preserves the original source layout and syntax
+highlighting. Investigate a readable textual TeX rendering path, including
+Pandoc, without terminal image output. Bind =M-r= to toggle the current buffer
+between raw and pretty, preserving its source position and viewport as closely
+as the mapping allows. Show a short blue mode indicator at the far right of the
+modeline, for example =Org= and =Org[raw]=. Keep the mode display and binding
+configurable through the face and keymap systems.

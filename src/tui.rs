@@ -102,7 +102,7 @@ const HELP: &[&str] = &[
     "d                   show / hide drawers and COMMENT entries",
     "Search: ESC/C-g cancels and restores the old cursor",
     "?                   toggle help",
-    "ESC, C-g, M-/      exit",
+    "q, M-/            close; ESC, C-g cancel views",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1290,6 +1290,10 @@ impl App {
     }
 
     fn enter_tree(&mut self) {
+        if self.outline.is_empty() {
+            self.echo_message = Some("No outline for this file".to_owned());
+            return;
+        }
         self.tree_search = None;
         self.tree_last_click = None;
         self.header_hover = None;
@@ -1311,6 +1315,16 @@ impl App {
             .unwrap_or(0);
         tree.top = tree.cursor.saturating_sub(height / 2);
         self.tree_only = true;
+    }
+
+    fn cancel_tree(&mut self) {
+        if let Some(tree) = &self.tree_cache {
+            self.cursor = tree.origin_cursor;
+            self.top = tree.origin_top;
+        }
+        self.tree_search = None;
+        self.tree_last_click = None;
+        self.tree_only = false;
     }
 
     fn zoom_content(&mut self) -> io::Result<()> {
@@ -1544,7 +1558,12 @@ impl App {
             return true;
         }
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('g') {
-            return true;
+            self.cancel_tree();
+            return false;
+        }
+        if key.code == KeyCode::Esc {
+            self.cancel_tree();
+            return false;
         }
         if key.modifiers.is_empty() && matches!(key.code, KeyCode::Char('t') | KeyCode::Enter) {
             self.exit_tree();
@@ -1586,7 +1605,7 @@ impl App {
         }
         self.recenter_step = 0;
         match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => return true,
+            KeyCode::Char('q') => return true,
             KeyCode::Char('k') | KeyCode::Down | KeyCode::Tab | KeyCode::Char(']') => {
                 tree.move_by(1, height)
             }
@@ -3592,7 +3611,7 @@ impl App {
                 self.cancel_search();
                 return false;
             }
-            return true;
+            return false;
         }
         if self.search.is_some() {
             if key.modifiers.contains(KeyModifiers::ALT)
@@ -3616,7 +3635,8 @@ impl App {
             return false;
         }
         match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => return true,
+            KeyCode::Char('q') => return true,
+            KeyCode::Esc => return false,
             KeyCode::Char('?') => self.help = true,
             KeyCode::Char('t') if key.modifiers.is_empty() => self.enter_tree(),
             KeyCode::Char('z') if key.modifiers.is_empty() => {
@@ -7753,6 +7773,7 @@ fn run_core(
                 None,
             )
         });
+    let mut echo_pulse: Option<LinkPulse> = None;
     let mut last_position_key: Option<(PathBuf, bool, usize)> = None;
     let mut position_notice: Option<PositionNotice> = None;
     let mut last_position_phase = 13;
@@ -7775,6 +7796,14 @@ fn run_core(
             |view| view.expire_link_flash(now),
         ) {
             redraw = true;
+        }
+        if let Some(pulse) = &mut echo_pulse {
+            if pulse.finished(now) {
+                echo_pulse = None;
+                redraw = true;
+            } else if pulse.advance(now) {
+                redraw = true;
+            }
         }
         if let Some(amount) = wheel_ramp.take_due(Instant::now()) {
             apply_wheel_delta(&mut app, &mut source_view, amount);
@@ -8006,7 +8035,20 @@ fn run_core(
                     mtime_visible.then_some(mtime_echo.as_str()),
                     screen_width,
                 );
-                let echo = echo_visible.then_some(echo_line.as_str());
+                let pulsed_echo = echo_pulse
+                    .as_ref()
+                    .filter(|pulse| {
+                        echo_notice
+                            .as_ref()
+                            .is_some_and(|(message, _)| left_echo == Some(message.as_str()))
+                            && pulse.active(Instant::now())
+                    })
+                    .map(|pulse| paint_link_pulse(&echo_line, pulse, Instant::now(), false));
+                let echo = if echo_visible {
+                    Some(pulsed_echo.as_deref().unwrap_or(echo_line.as_str()))
+                } else {
+                    None
+                };
                 if let Some(info) = &mut file_info {
                     presenter.present_info(
                         &mut output,
@@ -8051,6 +8093,10 @@ fn run_core(
                 || app.link_flash_deadline(),
                 SourceView::link_flash_deadline,
             );
+            let pulse_due = [pulse_due, echo_pulse.as_ref().map(LinkPulse::next_deadline)]
+                .into_iter()
+                .flatten()
+                .min();
             if let Some(due) = pulse_due {
                 if !event::poll(due.saturating_duration_since(Instant::now()))? {
                     continue;
@@ -8366,6 +8412,10 @@ fn run_core(
                 || app.link_flash_deadline(),
                 SourceView::link_flash_deadline,
             );
+            let flash_due = [flash_due, echo_pulse.as_ref().map(LinkPulse::next_deadline)]
+                .into_iter()
+                .flatten()
+                .min();
             if let Some(due) = flash_due {
                 if !event::poll(due.saturating_duration_since(Instant::now()))? {
                     continue;
@@ -8386,7 +8436,8 @@ fn run_core(
                 }
                 Event::Key(key)
                     if key.kind != KeyEventKind::Release
-                        && matches!(key.code, KeyCode::Esc | KeyCode::Char('q')) =>
+                        && key.modifiers.is_empty()
+                        && key.code == KeyCode::Char('q') =>
                 {
                     return Ok(());
                 }
@@ -9024,6 +9075,28 @@ fn run_core(
                 redraw = true;
                 continue;
             }
+            if let Event::Key(key) = input {
+                if key.kind != KeyEventKind::Release
+                    && key.modifiers.is_empty()
+                    && key.code == KeyCode::Char('t')
+                    && source_view
+                        .as_ref()
+                        .is_some_and(|view| view.input_mode().is_none())
+                {
+                    if let Some(message) = source_view
+                        .as_ref()
+                        .and_then(SourceView::tree_unavailable_message)
+                    {
+                        echo_notice = Some((
+                            message.to_owned(),
+                            Some(Instant::now() + Duration::from_secs(2)),
+                        ));
+                        echo_pulse = Some(LinkPulse::new(0, String::new()));
+                        redraw = true;
+                        continue;
+                    }
+                }
+            }
             let (close, clicked) = {
                 let view = source_view.as_mut().unwrap();
                 let close = view.handle(input);
@@ -9347,7 +9420,8 @@ fn run_core(
                         || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
                     {
                         if launcher_path.as_deref() == Some(current_path.as_path()) {
-                            return Ok(());
+                            file_picker = Some(picker);
+                            continue;
                         }
                         picker.restore(&mut app, &mut source_view, &mut stage_rx);
                         redraw = true;
@@ -9827,6 +9901,23 @@ fn run_core(
             || app.cursor.saturating_sub(app.top),
             ViewportPreview::screen_offset,
         );
+        if let Event::Key(key) = input {
+            if key.kind != KeyEventKind::Release
+                && key.modifiers.is_empty()
+                && key.code == KeyCode::Char('t')
+                && !app.tree_only
+                && app.search.is_none()
+                && app.outline.is_empty()
+            {
+                echo_notice = Some((
+                    "No outline for this file".to_owned(),
+                    Some(Instant::now() + Duration::from_secs(2)),
+                ));
+                echo_pulse = Some(LinkPulse::new(0, String::new()));
+                redraw = true;
+                continue;
+            }
+        }
         match input {
             Event::Key(key) => {
                 if key.kind != KeyEventKind::Release
@@ -10034,13 +10125,19 @@ fn run_core(
                     }
                     redraw = true;
                 } else if app.viewport_preview.is_some() {
-                    if matches!(key.code, KeyCode::Char('q') | KeyCode::Esc)
-                        || (key.modifiers.contains(KeyModifiers::CONTROL)
-                            && key.code == KeyCode::Char('g'))
+                    if key.modifiers.is_empty() && key.code == KeyCode::Char('q')
                         || (key.modifiers.contains(KeyModifiers::ALT)
                             && key.code == KeyCode::Char('/'))
                     {
                         return Ok(());
+                    }
+                    if key.code == KeyCode::Esc
+                        || key.modifiers.contains(KeyModifiers::CONTROL)
+                            && key.code == KeyCode::Char('g')
+                    {
+                        app.viewport_preview = None;
+                        redraw = true;
+                        continue;
                     }
                     if key.code == KeyCode::Char('b') && key.modifiers.is_empty() {
                         redraw = app.pop_mark();
@@ -12413,7 +12510,7 @@ mod tests {
     }
 
     #[test]
-    fn swiper_control_g_cancels_before_it_exits_explorer() {
+    fn swiper_control_g_cancels_without_exiting_explorer() {
         let mut app = app();
         let origin = app.cursor;
         app.start_search(1);
@@ -12422,7 +12519,30 @@ mod tests {
         assert!(!app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)));
         assert!(app.search.is_none());
         assert_eq!(app.cursor, origin);
-        assert!(app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)));
+        assert!(!app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)));
+        assert!(!app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
+    }
+
+    #[test]
+    fn empty_outline_keeps_contents_visible() {
+        let mut app = App::new("plain paragraph\n", Path::new("plain.org"), 80, 24);
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        assert!(!app.tree_only);
+        assert_eq!(
+            app.echo_message.as_deref(),
+            Some("No outline for this file")
+        );
+    }
+
+    #[test]
+    fn escape_cancels_tree_and_restores_contents_position() {
+        let mut app = app();
+        let origin = (app.cursor, app.top);
+        app.enter_tree();
+        app.tree_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        assert!(!app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
+        assert!(!app.tree_only);
+        assert_eq!((app.cursor, app.top), origin);
     }
 
     #[test]

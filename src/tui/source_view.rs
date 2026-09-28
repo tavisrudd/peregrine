@@ -669,6 +669,16 @@ impl SourceView {
         }
     }
 
+    pub(super) fn tree_unavailable_message(&self) -> Option<&'static str> {
+        if !self.outline_ready {
+            Some("Outline is still loading")
+        } else if self.outline.is_empty() {
+            Some("No outline for this file")
+        } else {
+            None
+        }
+    }
+
     pub(super) fn take_marks(&mut self) -> Vec<SourceMark> {
         std::mem::take(&mut self.marks)
     }
@@ -2451,8 +2461,12 @@ impl SourceView {
                     return false;
                 }
                 if key.modifiers.is_empty() && key.code == KeyCode::Char('t') {
-                    self.tree_only = true;
-                    self.select_current_symbol();
+                    if let Some(message) = self.tree_unavailable_message() {
+                        self.echo_message = Some(message.to_owned());
+                    } else {
+                        self.tree_only = true;
+                        self.select_current_symbol();
+                    }
                     return false;
                 }
                 if key.modifiers.is_empty() && key.code == KeyCode::Char('r') {
@@ -2490,16 +2504,16 @@ impl SourceView {
                     }
                 }
                 if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('g') {
-                    return true;
+                    return false;
                 }
                 if !(key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT) {
                     return false;
                 }
-                if matches!(
-                    key.code,
-                    KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('b')
-                ) {
+                if matches!(key.code, KeyCode::Char('q') | KeyCode::Char('b')) {
                     return true;
+                }
+                if key.code == KeyCode::Esc {
+                    return false;
                 }
                 let page = self.height.saturating_sub(3).max(1) as isize;
                 match key.code {
@@ -4060,7 +4074,7 @@ mod tests {
         view.draw(&mut frame).unwrap();
         assert!(String::from_utf8_lossy(&frame).contains("\x1b[48;2;139;0;0m"));
         view.handle(key(KeyCode::Esc));
-        assert!(view.handle(Event::Key(KeyEvent::new(
+        assert!(!view.handle(Event::Key(KeyEvent::new(
             KeyCode::Char('g'),
             KeyModifiers::CONTROL,
         ))));
@@ -4390,5 +4404,33 @@ mod tests {
             QueryEdit::Changed
         );
         assert_eq!(query, "o");
+    }
+
+    #[test]
+    fn unsupported_source_tree_keeps_contents_visible() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-no-outline-{}", std::process::id()))
+            .with_extension("txt");
+        std::fs::write(&path, "ordinary text\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 24).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !view.outline_ready && Instant::now() < deadline {
+            view.poll();
+            std::thread::yield_now();
+        }
+        assert!(view.outline_ready);
+        assert!(!view.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('t'),
+            KeyModifiers::NONE,
+        ))));
+        assert!(!view.tree_only);
+        assert_eq!(view.echo_message(), Some("No outline for this file"));
+        std::fs::remove_file(path).unwrap();
     }
 }
