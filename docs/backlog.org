@@ -48,3 +48,12 @@ binding starts a prefix map for later commands.
 Up and Down should move the selected cursor line within the visible viewport.
 Only scroll the viewport when point reaches its edge. Apply consistently to
 Org, Markdown, and source buffers without changing menu selection behavior.
+
+* TODO Always show source outline parents in the header
+:PROPERTIES:
+:ID:       org:2045f152-62ee-4980-8fc8-cdef7d016cc6
+:END:
+In source modes, show the current symbol's outline parents in the header even
+when their declarations are visible in the viewport. Source structure is less
+apparent than Org and Markdown heading structure; keep their current rule of
+hiding breadcrumbs when the parents are already visible.
