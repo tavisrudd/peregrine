@@ -392,16 +392,48 @@ owners with one-way messages:
    Workers cannot mutate session state or write to the TTY.
 4. One frame composer owns per-window retained surfaces and clipping. It
    accepts generation-tagged results, gives the active pane priority, and
-   builds an immutable complete frame. One terminal writer owns the output
-   stream and diffs against its last completed image.
+   publishes a complete frame view from retained surfaces and dirty ranges.
+   One terminal writer owns the output stream and compares only those dirty
+   ranges with its last presented image. Initial paint and resize are the
+   expected full-screen cases.
 
-Cursor, selection, search pulse, modeline, and echo changes update logical
-state and publish bounded invalidations. The compositor resolves those
-states over retained syntax-colored content in a defined layer order, then
-produces one final cell image. A pulse changes only its target cells' final
-style; it never replaces their underlying text or syntax result. Neither a
+Cursor, selection, search matches, selected search match, link hover, target
+pulse, modeline, and echo changes update logical state and publish bounded
+invalidations. Highlight layers carry source/display ranges, generation,
+priority, and style changes rather than copying or recoloring text. The
+compositor resolves them over retained syntax-colored content in a defined
+order: base syntax/link faces; line and region backgrounds; ordinary search
+matches; selected match and hover; then transient target pulse and cursor.
+Each overlay changes only the style channels it owns. In particular, a
+search-match background leaves syntax foregrounds intact; a pulse can adjust
+foreground contrast without replacing the syntax result. The resolver
+invalidates both old and new bounds when an overlay moves or expires. Search
+candidate rows use the same face resolution as content rows. Neither a
 logical layer nor a window renderer emits ANSI or maintains a competing
 terminal diff. The terminal writer sends only the compositor's final diff.
+
+Emacs overlays provide the *semantics*, not an allocation model: a styled or
+interactive range is anchored to a buffer, can be scoped to a window, and
+has explicit precedence over other ranges and base text faces. Keep base
+syntax spans with the immutable parsed buffer version. Keep transient style
+overlays (search, selection, hover, pulse) in dense, sorted per-kind ranges;
+window-local ranges remain window-local even when two windows show one
+buffer. A search with thousands of matches stores compact match offsets,
+not a heap object or style copy for every match. A changed buffer generation
+invalidates or remaps its ranges explicitly.
+
+For a paint, binary-search each range stream to the first visible interval,
+then sweep the visible rows once with monotone cursors over source/display
+mapping, syntax spans, and relevant overlays. Resolve foreground,
+background, underline, and other face channels by stable priority and
+tie-break rules into the cell being written. Hit testing and contextual key
+maps query the same visible range metadata; they must not build another
+full-buffer display representation. A move or expiry dirties its old and new
+cell bounds. The presenter compares and emits only dirty terminal runs. No
+style change walks the document or a whole screen, and no frame makes a
+separate pass per overlay kind. Folding, hiding, and inserted display text
+change geometry: handle them in the source-to-display mapping and re-layout
+the affected viewport, rather than treating them as color overlays.
 
 Use bounded, latest-wins channels for resize, hover, scroll preview, and
 frame requests. Never put an unbounded queue, a shared render mutex, a
