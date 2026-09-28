@@ -26,9 +26,9 @@ also showed tabs spilling text into following terminal rows.
 * Changes and limits
 
 Uncached source rows now draw plain text immediately and gain color when a
-worker result arrives. For Elisp files up to 512 KiB, the worker sends the
-first visible chunk, renders the whole file once, and installs a width-keyed
-cache. Resize invalidates that cache and rebuilds it in the worker. The
+worker result arrives. For Elisp and Rust files up to 512 KiB, a viewport
+worker handles nearby rows while a separate worker streams a full, width-keyed
+syntax cache in chunks. Resize invalidates that cache and rebuilds it. The
 outline worker prepares parent and line indexes; header breadcrumbs use those
 indexes without scanning the outline during redraw. TSV tabs expand to spaces
 when a row is clipped, and carriage returns are not sent to the terminal.
@@ -36,3 +36,24 @@ when a row is clipped, and carriage returns are not sent to the terminal.
 The 8 ms frame target still needs a retained PTY latency distribution under
 paced wheel and key input. The TUI's general row builder still allocates, and
 source highlighting still uses bat/syntect as a background dependency.
+
+The bidirectional source scroll harness was then run on =src/tui.rs= at
+revision =d35a404= (450,097 bytes, SHA-256
+=79d0a580d1e7ca2f11bdbd7526e44f4b6b3f86cc35d7640bd7827fde3d7c5805=).
+It alternates rapid down/up/up/down bursts from the middle of the file using
+800 arrow, 320 page, and 480 wheel events. Each timed frame includes input
+handling, completed-worker polling, source drawing, and the row presenter.
+With Rust 1.93.1 and a release build, the largest observed frame was 112 µs
+at 60×20, 121 µs at 100×30, and 199 µs at 160×45. All 9,600 measured frames
+were below the 8 ms app-frame budget. These figures exclude terminal and SSH
+transport latency. The 160×45 warm arrow sweep emitted 9,387 KiB across 800
+frames, so transport volume remains a separate concern.
+
+At 160×45, =perf record -F 997 --call-graph dwarf,8192= collected roughly
+5,000 samples with none lost: 48.64% belonged to the viewport syntax worker,
+41.33% to the full-file syntax worker, and 10.03% to the test/UI thread name.
+The top symbols were syntect parsing and Oniguruma matching. =perf stat=
+counted 16.25 billion cycles, 57.37 billion instructions, and 3.30 million
+cache misses across all threads. Reproduce with
+=OV_SCROLL_FILE=src/tui.rs OV_SCROLL_SWEEP=1 OV_SCROLL_COLS=160 OV_SCROLL_ROWS=45 cargo test --release source_scroll_harness -- --ignored --nocapture=.
+These are characterization runs, not a before/after optimization comparison.

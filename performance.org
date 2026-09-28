@@ -99,6 +99,11 @@ time for the final viewport to receive colors. Run
 =cargo test source_scroll_harness -- --ignored --nocapture=; set
 =OV_SCROLL_FILE=/path/to/file.rs= to use another file. This measures in-memory
 rendering and presenter output, not terminal or SSH transport latency.
+Set =OV_SCROLL_SWEEP=1= to start in the middle of the file and alternate rapid
+up and down bursts; the ignored test then asserts that every measured
+input/poll/draw/presenter frame stays below 8 ms. =OV_SCROLL_COLS= and
+=OV_SCROLL_ROWS= select the terminal size. For a large local Rust case, use
+=OV_SCROLL_FILE=src/tui.rs OV_SCROLL_SWEEP=1 cargo test --release source_scroll_harness -- --ignored --nocapture=.
 
 On 2026-09-27, the debug-build harness on =src/tui/source_view.rs= (100×30,
 134,735 bytes) found that 80 cold Page Down events left visible syntax pending

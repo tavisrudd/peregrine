@@ -1,5 +1,6 @@
 //! Manual source scrolling benchmark: `cargo test --release source_scroll_harness -- --ignored --nocapture`.
-//! Set `OV_SCROLL_FILE` to profile a different source file.
+//! Set `OV_SCROLL_FILE` to profile another file, `OV_SCROLL_SWEEP=1` for
+//! bidirectional bursts, and `OV_SCROLL_COLS`/`OV_SCROLL_ROWS` for viewport size.
 
 use super::*;
 
@@ -11,12 +12,26 @@ enum ScrollInput {
 }
 
 impl ScrollInput {
-    fn event(self) -> Event {
+    fn event(self, down: bool) -> Event {
         match self {
-            Self::Arrow => Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
-            Self::Page => Event::Key(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE)),
+            Self::Arrow => Event::Key(KeyEvent::new(
+                if down { KeyCode::Down } else { KeyCode::Up },
+                KeyModifiers::NONE,
+            )),
+            Self::Page => Event::Key(KeyEvent::new(
+                if down {
+                    KeyCode::PageDown
+                } else {
+                    KeyCode::PageUp
+                },
+                KeyModifiers::NONE,
+            )),
             Self::Wheel => Event::Mouse(MouseEvent {
-                kind: MouseEventKind::ScrollDown,
+                kind: if down {
+                    MouseEventKind::ScrollDown
+                } else {
+                    MouseEventKind::ScrollUp
+                },
                 column: 5,
                 row: 10,
                 modifiers: KeyModifiers::NONE,
@@ -48,14 +63,26 @@ fn percentile(samples: &[u128], percentile: usize) -> u128 {
     samples[(samples.len() - 1) * percentile / 100]
 }
 
-fn run_scroll(path: &Path, input: ScrollInput, steps: usize, warm: bool) {
+fn run_scroll(
+    path: &Path,
+    input: ScrollInput,
+    steps: usize,
+    warm: bool,
+    sweep: bool,
+    width: usize,
+    height: usize,
+) {
     let link = FileLink {
         path: path.to_owned(),
         revision: None,
         line: None,
         search: None,
     };
-    let mut view = SourceView::open(&link, 100, 30).expect("open source file");
+    let mut view = SourceView::open(&link, width, height).expect("open source file");
+    if sweep {
+        let middle = view.total / 2;
+        view.go_to(middle);
+    }
     let warmup_started = Instant::now();
     if warm {
         assert!(view.full_eligible, "file is not eligible for a full cache");
@@ -68,15 +95,21 @@ fn run_scroll(path: &Path, input: ScrollInput, steps: usize, warm: bool) {
     }
     let warmup_ms = warmup_started.elapsed().as_millis();
     let initial_line = view.point;
+    let mut lowest_line = initial_line;
+    let mut highest_line = initial_line;
     let mut samples = Vec::with_capacity(steps);
     let mut misses = 0;
     let mut emitted_bytes = 0;
     let mut frame = Vec::with_capacity(16 * 1024);
     let mut painted = Vec::with_capacity(16 * 1024);
     let mut presenter = super::super::ScreenPresenter::default();
-    for _ in 0..steps {
+    for step in 0..steps {
+        let down = !sweep || matches!(step / (steps / 4).max(1), 0 | 3);
         let started = Instant::now();
-        view.handle(input.event());
+        view.handle(input.event(down));
+        view.poll();
+        lowest_line = lowest_line.min(view.point);
+        highest_line = highest_line.max(view.point);
         frame.clear();
         view.draw(&mut frame).expect("draw source frame");
         painted.clear();
@@ -85,8 +118,8 @@ fn run_scroll(path: &Path, input: ScrollInput, steps: usize, warm: bool) {
             .present(
                 &mut painted,
                 &frame,
-                100,
-                30,
+                width,
+                height,
                 1,
                 body_start + viewport,
                 None,
@@ -96,9 +129,14 @@ fn run_scroll(path: &Path, input: ScrollInput, steps: usize, warm: bool) {
         emitted_bytes += painted.len();
         samples.push(started.elapsed().as_micros());
         misses += missing_visible_chunks(&view);
-        view.poll();
     }
-    assert!(view.point > initial_line, "scroll input did not move point");
+    assert!(
+        highest_line > initial_line,
+        "scroll input did not move down"
+    );
+    if sweep {
+        assert!(lowest_line < initial_line, "scroll input did not move up");
+    }
     samples.sort_unstable();
     let settle_started = Instant::now();
     let deadline = settle_started + Duration::from_secs(10);
@@ -112,11 +150,15 @@ fn run_scroll(path: &Path, input: ScrollInput, steps: usize, warm: bool) {
         "visible syntax never arrived"
     );
     eprintln!(
-        "{} {} steps={} end_line={} frame_us p50={} p95={} p99={} max={} output_kib={} cache_misses={} warmup_ms={} settle_ms={} full_cache={}",
+        "{} {}{} size={}x{} steps={} lines={}-{} frame_us p50={} p95={} p99={} max={} output_kib={} cache_misses={} warmup_ms={} settle_ms={} full_cache={}",
         input.name(),
         if warm { "warm" } else { "cold" },
+        if sweep { " sweep" } else { "" },
+        width,
+        height,
         steps,
-        view.point,
+        lowest_line,
+        highest_line,
         percentile(&samples, 50),
         percentile(&samples, 95),
         percentile(&samples, 99),
@@ -127,6 +169,12 @@ fn run_scroll(path: &Path, input: ScrollInput, steps: usize, warm: bool) {
         settle_started.elapsed().as_millis(),
         view.fully_cached,
     );
+    if sweep {
+        assert!(
+            samples[samples.len() - 1] < 8_000,
+            "source scroll frame exceeded the 8 ms budget"
+        );
+    }
 }
 
 #[test]
@@ -136,20 +184,43 @@ fn source_scroll_harness() {
         .map(PathBuf::from)
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/source_view.rs"));
     assert!(path.is_file(), "missing source file: {}", path.display());
+    let sweep = std::env::var("OV_SCROLL_SWEEP").is_ok_and(|value| value == "1");
+    let width = std::env::var("OV_SCROLL_COLS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(100);
+    let height = std::env::var("OV_SCROLL_ROWS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(30);
+    assert!(width >= 40 && height >= 16);
+    eprintln!(
+        "file={} bytes={} sweep={sweep}",
+        path.display(),
+        std::fs::metadata(&path).unwrap().len()
+    );
     let warm_eligible = path
         .extension()
         .is_some_and(|extension| extension == "el" || extension == "rs")
         && std::fs::read(&path).is_ok_and(|bytes| {
             bytes.len() <= 512 * 1024 && bytes.iter().filter(|byte| **byte == b'\n').count() > CHUNK
         });
-    for (input, steps) in [
-        (ScrollInput::Arrow, 400),
-        (ScrollInput::Page, 80),
-        (ScrollInput::Wheel, 120),
-    ] {
-        run_scroll(&path, input, steps, false);
+    for (input, steps) in if sweep {
+        [
+            (ScrollInput::Arrow, 800),
+            (ScrollInput::Page, 320),
+            (ScrollInput::Wheel, 480),
+        ]
+    } else {
+        [
+            (ScrollInput::Arrow, 400),
+            (ScrollInput::Page, 80),
+            (ScrollInput::Wheel, 120),
+        ]
+    } {
+        run_scroll(&path, input, steps, false, sweep, width, height);
         if warm_eligible {
-            run_scroll(&path, input, steps, true);
+            run_scroll(&path, input, steps, true, sweep, width, height);
         }
     }
 }
