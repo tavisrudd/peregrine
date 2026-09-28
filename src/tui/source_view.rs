@@ -491,7 +491,8 @@ pub(super) struct SourceView {
     link_lines: HashSet<usize>,
     marks: Vec<SourceMark>,
     link_landing: Option<SourceMark>,
-    link_flash: Option<(usize, Instant)>,
+    link_flash: Option<super::LinkPulse>,
+    landing_target: Option<String>,
     mark_picker: Option<SourceMarkPicker>,
     external_picker_rows: Option<usize>,
     search: Option<SourceSearch>,
@@ -757,6 +758,7 @@ impl SourceView {
             marks: Vec::new(),
             link_landing: None,
             link_flash: None,
+            landing_target: link.search.clone(),
             mark_picker: None,
             external_picker_rows: None,
             search: None,
@@ -1308,11 +1310,18 @@ impl SourceView {
         let mark = self.current_mark();
         self.push_mark(mark);
         self.link_landing = Some(mark);
-        self.link_flash = Some((mark.line, Instant::now() + Duration::from_millis(500)));
+        self.link_flash = self.landing_target.as_deref().and_then(|target| {
+            let needle = super::link_target_needle(target)?;
+            self.source_line(mark.line)
+                .contains(&needle)
+                .then(|| super::LinkPulse::new(mark.line, needle))
+        });
     }
 
     pub(super) fn link_flash_deadline(&self) -> Option<Instant> {
-        self.link_flash.map(|(_, deadline)| deadline)
+        self.link_flash
+            .as_ref()
+            .map(super::LinkPulse::next_deadline)
     }
 
     pub(super) fn hovering_link(&self) -> bool {
@@ -1320,9 +1329,12 @@ impl SourceView {
     }
 
     pub(super) fn expire_link_flash(&mut self, now: Instant) -> bool {
-        if self.link_flash.is_some_and(|(_, deadline)| now >= deadline) {
-            self.link_flash = None;
-            return true;
+        if let Some(pulse) = &mut self.link_flash {
+            if pulse.finished(now) {
+                self.link_flash = None;
+                return true;
+            }
+            return pulse.advance(now);
         }
         false
     }
@@ -2458,17 +2470,22 @@ impl SourceView {
             } else {
                 painted
             };
-            let flashing = self
-                .link_flash
-                .is_some_and(|(line, deadline)| line == index + 1 && Instant::now() < deadline);
-            let painted = if flashing {
-                super::paint_link_flash(&painted, self.width.saturating_sub(1))
-            } else if index + 1 == self.point {
+            let selected = index + 1 == self.point;
+            let painted = if selected {
                 if self.search.is_some() && self.external_picker_rows.is_none() {
                     paint_search_selected(&painted, self.width.saturating_sub(1))
                 } else {
                     paint_hl_line(&painted, self.width.saturating_sub(1))
                 }
+            } else {
+                painted
+            };
+            let painted = if let Some(pulse) = self
+                .link_flash
+                .as_ref()
+                .filter(|pulse| pulse.line == index + 1 && !pulse.finished(Instant::now()))
+            {
+                super::paint_link_pulse(&painted, pulse, Instant::now(), selected)
             } else {
                 painted
             };
@@ -2483,9 +2500,7 @@ impl SourceView {
                         &painted,
                         start,
                         end,
-                        if flashing {
-                            super::LINK_FLASH_BACKGROUND
-                        } else if index + 1 == self.point {
+                        if selected {
                             super::HL_LINE_BACKGROUND
                         } else {
                             "\x1b[49m"
@@ -3406,7 +3421,7 @@ mod tests {
             path: path.clone(),
             revision: None,
             line: Some(1),
-            search: None,
+            search: Some("fn b()".into()),
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let key = || {
@@ -3418,10 +3433,12 @@ mod tests {
         view.record_link_origin();
         view.go_to(2);
         view.record_link_landing();
-        let flash_deadline = view.link_flash_deadline().unwrap();
-        assert_eq!(view.link_flash.unwrap().0, 2);
-        assert!(!view.expire_link_flash(flash_deadline - Duration::from_millis(1)));
-        assert!(view.expire_link_flash(flash_deadline));
+        let pulse = view.link_flash.as_ref().unwrap();
+        assert_eq!(pulse.line, 2);
+        let started = pulse.started;
+        assert!(!view.expire_link_flash(started + Duration::from_millis(8)));
+        assert!(view.expire_link_flash(started + Duration::from_millis(16)));
+        assert!(view.expire_link_flash(started + Duration::from_millis(500)));
         assert_eq!(view.marks.len(), 2);
         view.handle(key());
         assert_eq!(view.point, 1);

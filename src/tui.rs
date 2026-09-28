@@ -735,7 +735,7 @@ struct App {
     top: usize,
     marks: Vec<Mark>,
     link_landing: Option<Mark>,
-    link_flash: Option<(usize, Instant)>,
+    link_flash: Option<LinkPulse>,
     source_line_base: usize,
     total_source_lines: usize,
     search: Option<Search>,
@@ -2078,7 +2078,7 @@ impl App {
     fn adopt_stage(&mut self, mut next: App) {
         next.marks = self.marks.clone();
         next.link_landing = self.link_landing;
-        next.link_flash = self.link_flash;
+        next.link_flash = self.link_flash.clone();
         let cursor_mark = self.current_mark();
         let source_line = |row: usize| {
             self.view
@@ -2741,21 +2741,42 @@ impl App {
         if let Some(mark) = self.current_mark() {
             self.push_mark(mark);
             self.link_landing = Some(mark);
-            self.link_flash = Some((
-                mark.source_line,
-                Instant::now() + Duration::from_millis(500),
-            ));
         }
     }
 
+    fn pulse_link_target(&mut self, target: &str) {
+        self.link_flash = self.current_mark().and_then(|mark| {
+            let mut needle = link_target_needle(target)?;
+            let mut start = self.cursor;
+            while start > 0 && self.view.source_lines[start - 1] == Some(mark.source_line) {
+                start -= 1;
+            }
+            let mut end = self.cursor;
+            while self.view.source_lines.get(end) == Some(&Some(mark.source_line)) {
+                end += 1;
+            }
+            let rows = &self.plain_lines[start..end];
+            let anchor = format!("<<{needle}>>");
+            if rows.iter().any(|line| line.contains(&anchor)) {
+                needle = anchor;
+            }
+            rows.iter()
+                .any(|line| line.contains(&needle))
+                .then(|| LinkPulse::new(mark.source_line, needle))
+        });
+    }
+
     fn link_flash_deadline(&self) -> Option<Instant> {
-        self.link_flash.map(|(_, deadline)| deadline)
+        self.link_flash.as_ref().map(LinkPulse::next_deadline)
     }
 
     fn expire_link_flash(&mut self, now: Instant) -> bool {
-        if self.link_flash.is_some_and(|(_, deadline)| now >= deadline) {
-            self.link_flash = None;
-            return true;
+        if let Some(pulse) = &mut self.link_flash {
+            if pulse.finished(now) {
+                self.link_flash = None;
+                return true;
+            }
+            return pulse.advance(now);
         }
         false
     }
@@ -3765,10 +3786,11 @@ impl App {
         )?;
         let body_start = self.header_rows();
         let viewport = self.viewport_height();
-        let flash_line = self
+        let pulse = self
             .link_flash
-            .filter(|(_, deadline)| Instant::now() < *deadline)
-            .map(|(line, _)| line);
+            .as_ref()
+            .filter(|pulse| !pulse.finished(Instant::now()))
+            .cloned();
         let external_menu = self.picker_rows.is_some();
         let query = if external_menu {
             String::new()
@@ -3879,17 +3901,19 @@ impl App {
                     .map_or(row == self.cursor, |preview| {
                         preview.top + screen_row as isize == preview.cursor as isize
                     });
-                let flashing = flash_line.is_some_and(|target| {
-                    self.view.source_lines.get(row).copied().flatten() == Some(target)
-                });
-                let line = if flashing {
-                    paint_link_flash(&line, cols.saturating_sub(1) as usize)
-                } else if selected {
+                let line = if selected {
                     if self.search.is_some() && !external_menu {
                         paint_search_selected(&line, cols.saturating_sub(1) as usize)
                     } else {
                         paint_hl_line(&line, cols.saturating_sub(1) as usize)
                     }
+                } else {
+                    line
+                };
+                let line = if let Some(pulse) = pulse.as_ref().filter(|pulse| {
+                    self.view.source_lines.get(row).copied().flatten() == Some(pulse.line)
+                }) {
+                    paint_link_pulse(&line, pulse, Instant::now(), selected)
                 } else {
                     line
                 };
@@ -3899,9 +3923,7 @@ impl App {
                             &line,
                             start,
                             end,
-                            if flashing {
-                                LINK_FLASH_BACKGROUND
-                            } else if selected {
+                            if selected {
                                 HL_LINE_BACKGROUND
                             } else {
                                 "\x1b[49m"
@@ -4668,8 +4690,86 @@ fn colored_outline_path(item: &OutlineItem, max_width: usize) -> String {
 }
 
 const HL_LINE_BACKGROUND: &str = "\x1b[48;2;38;38;38m";
-const LINK_FLASH_BACKGROUND: &str = "\x1b[48;2;76;65;49m";
 const LINK_HOVER_BACKGROUND: &str = "\x1b[48;2;64;61;57m";
+const LINK_PULSE_DURATION: Duration = Duration::from_millis(500);
+const LINK_PULSE_FRAME: Duration = Duration::from_millis(16);
+
+#[derive(Clone)]
+struct LinkPulse {
+    line: usize,
+    needle: String,
+    started: Instant,
+    frame: u8,
+}
+
+impl LinkPulse {
+    fn new(line: usize, needle: String) -> Self {
+        Self {
+            line,
+            needle,
+            started: Instant::now(),
+            frame: 0,
+        }
+    }
+
+    fn finished(&self, now: Instant) -> bool {
+        now.duration_since(self.started) >= LINK_PULSE_DURATION
+    }
+
+    fn next_deadline(&self) -> Instant {
+        (self.started + LINK_PULSE_FRAME * (u32::from(self.frame) + 1))
+            .min(self.started + LINK_PULSE_DURATION)
+    }
+
+    fn advance(&mut self, now: Instant) -> bool {
+        let frame =
+            (now.duration_since(self.started).as_millis() / 16).min(u128::from(u8::MAX)) as u8;
+        if frame > self.frame {
+            self.frame = frame;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn background(&self, now: Instant, selected: bool) -> String {
+        let position = (now.duration_since(self.started).as_secs_f32() / 0.5).min(1.0);
+        let half = if position < 0.5 {
+            position * 2.0
+        } else {
+            (1.0 - position) * 2.0
+        };
+        let strength = half * half * (3.0 - 2.0 * half);
+        let base = if selected {
+            [38.0, 38.0, 38.0]
+        } else {
+            [12.0, 19.0, 27.0]
+        };
+        let peak = [44.0, 93.0, 164.0];
+        let color = base.map(|value| value as u8);
+        let channel = |index: usize| {
+            (f32::from(color[index]) + (peak[index] - base[index]) * strength).round() as u8
+        };
+        format!("\x1b[48;2;{};{};{}m", channel(0), channel(1), channel(2))
+    }
+}
+
+fn link_target_needle(target: &str) -> Option<String> {
+    let target = target.rsplit_once("::").map_or(target, |(_, part)| part);
+    if let Some(label) = target
+        .strip_prefix('(')
+        .and_then(|value| value.strip_suffix(')'))
+    {
+        return (!label.is_empty()).then(|| format!("(ref:{label})"));
+    }
+    if target.starts_with("<<") && target.ends_with(">>") {
+        return Some(target.to_owned());
+    }
+    if target.starts_with("line:") || target.parse::<usize>().is_ok() || target.starts_with("id:") {
+        return None;
+    }
+    Some(target.trim_start_matches('*').trim().to_owned()).filter(|value| !value.is_empty())
+}
 
 fn pointer_shape_sequence(hand: bool, tmux: bool) -> &'static str {
     match (hand, tmux) {
@@ -4684,11 +4784,38 @@ fn paint_hl_line(text: &str, width: usize) -> String {
     paint_background_line(text, width, HL_LINE_BACKGROUND)
 }
 
-fn paint_link_flash(text: &str, width: usize) -> String {
-    paint_background_line(text, width, LINK_FLASH_BACKGROUND)
+fn paint_link_pulse(text: &str, pulse: &LinkPulse, now: Instant, selected: bool) -> String {
+    let plain = strip_ansi(text);
+    let Some(start) = plain.find(&pulse.needle) else {
+        return text.to_owned();
+    };
+    let from = visible_width(&plain[..start]);
+    let to = from + visible_width(&pulse.needle);
+    let background = pulse.background(now, selected);
+    paint_span_background(
+        text,
+        from,
+        to,
+        &background,
+        if selected {
+            HL_LINE_BACKGROUND
+        } else {
+            "\x1b[49m"
+        },
+    )
 }
 
 fn paint_link_hover(text: &str, from: usize, to: usize, restore_background: &str) -> String {
+    paint_span_background(text, from, to, LINK_HOVER_BACKGROUND, restore_background)
+}
+
+fn paint_span_background(
+    text: &str,
+    from: usize,
+    to: usize,
+    background: &str,
+    restore_background: &str,
+) -> String {
     let mut output = String::with_capacity(text.len() + 64);
     let mut chars = text.chars().peekable();
     let mut column = 0;
@@ -4711,12 +4838,12 @@ fn paint_link_hover(text: &str, from: usize, to: usize, restore_background: &str
                 style.push_str(&sequence);
             }
             if hovering {
-                output.push_str(LINK_HOVER_BACKGROUND);
+                output.push_str(background);
             }
             continue;
         }
         if !hovering && column == from {
-            output.push_str(LINK_HOVER_BACKGROUND);
+            output.push_str(background);
             hovering = true;
         }
         output.push(ch);
@@ -6295,6 +6422,7 @@ fn open_org_file_link(
         };
         app.reveal_link_target(&target);
         app.apply_initial_target(&target)?;
+        app.pulse_link_target(search);
     }
     Ok((app, source, revision))
 }
@@ -7331,6 +7459,15 @@ fn run_core(
             }
         }
         if early_event.is_none() && deferred_event.is_none() {
+            let pulse_due = source_view.as_ref().map_or_else(
+                || app.link_flash_deadline(),
+                SourceView::link_flash_deadline,
+            );
+            if let Some(due) = pulse_due {
+                if !event::poll(due.saturating_duration_since(Instant::now()))? {
+                    continue;
+                }
+            }
             if let Some(job) = &pending_source_open {
                 if let Some(opened) = job.poll() {
                     let opened_status = job.opened_status();
@@ -9190,6 +9327,7 @@ fn run_core(
                                 match app.apply_initial_target(&target) {
                                     Ok(()) => {
                                         app.record_link_jump(before);
+                                        app.pulse_link_target(&link);
                                         app.echo_message = None;
                                     }
                                     Err(error) => {
@@ -9427,10 +9565,10 @@ mod tests {
     use super::{
         clip_outline_path, colored_outline_path, elisp_string, first_visible_match, frame_interval,
         frame_wait, half_page, highlight_matches, initial_search_selection,
-        line_search_result_rows, match_ranges, paint_hl_line, paint_link_hover, parse_jump,
-        pointer_shape_sequence, print_tree, print_zoomed_contents, split_frame_rows, stage_ends,
-        strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget, PageRamp, ScreenPresenter,
-        ScrollBurst, SearchMode, ViewKind, WheelRamp,
+        line_search_result_rows, link_target_needle, match_ranges, paint_hl_line, paint_link_hover,
+        paint_link_pulse, parse_jump, pointer_shape_sequence, print_tree, print_zoomed_contents,
+        split_frame_rows, stage_ends, strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget,
+        LinkPulse, PageRamp, ScreenPresenter, ScrollBurst, SearchMode, ViewKind, WheelRamp,
     };
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -10950,10 +11088,13 @@ mod tests {
         app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Target".into())))
             .unwrap();
         app.record_link_jump(Some(origin));
-        let flash_deadline = app.link_flash_deadline().unwrap();
-        assert_eq!(app.link_flash.unwrap().0, 3);
-        assert!(!app.expire_link_flash(flash_deadline - Duration::from_millis(1)));
-        assert!(app.expire_link_flash(flash_deadline));
+        app.pulse_link_target("* Target");
+        let pulse = app.link_flash.as_ref().unwrap();
+        assert_eq!(pulse.line, 3);
+        let started = pulse.started;
+        assert!(!app.expire_link_flash(started + Duration::from_millis(8)));
+        assert!(app.expire_link_flash(started + Duration::from_millis(16)));
+        assert!(app.expire_link_flash(started + Duration::from_millis(500)));
         assert_eq!(app.marks.len(), 2);
         assert_eq!(app.marks[0].source_line, 2);
         assert_eq!(app.marks[1].source_line, 3);
@@ -10973,6 +11114,51 @@ mod tests {
             .unwrap();
         assert!(app.pop_mark());
         assert_eq!(app.current_mark().unwrap().source_line, 3);
+    }
+
+    #[test]
+    fn link_pulse_targets_only_visible_destination_text() {
+        let source = "* Root\n#+begin_src sh\necho ok # (ref:day)\n#+end_src\nSee <<anchor>> and exact phrase.\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 20);
+        for (line, target, needle) in [
+            (3, "(day)", "(ref:day)"),
+            (5, "anchor", "<<anchor>>"),
+            (5, "file:x.org::exact phrase", "exact phrase"),
+        ] {
+            app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(line)))
+                .unwrap();
+            app.pulse_link_target(target);
+            let pulse = app.link_flash.as_ref().unwrap();
+            assert_eq!(pulse.line, line);
+            assert_eq!(pulse.needle, needle);
+        }
+        app.pulse_link_target("line:5");
+        assert!(app.link_flash.is_none());
+        assert_eq!(link_target_needle("(day)").as_deref(), Some("(ref:day)"));
+    }
+
+    #[test]
+    fn link_pulse_eases_up_and_down_on_only_the_target_span() {
+        let mut pulse = LinkPulse::new(1, "target".into());
+        let start = pulse.started;
+        let line = "before target after";
+        let painted = paint_link_pulse(line, &pulse, start + Duration::from_millis(250), false);
+        assert_eq!(strip_ansi(&painted), line);
+        assert!(painted.starts_with("before "));
+        assert!(painted.contains("\x1b[48;2;44;93;164mtarget"));
+        assert!(painted.ends_with(" after"));
+        let start_bg = pulse.background(start, false);
+        let rising = pulse.background(start + Duration::from_millis(125), false);
+        let peak = pulse.background(start + Duration::from_millis(250), false);
+        let falling = pulse.background(start + Duration::from_millis(375), false);
+        let end_bg = pulse.background(start + Duration::from_millis(500), false);
+        assert_eq!(start_bg, end_bg);
+        assert_eq!(rising, falling);
+        assert_ne!(start_bg, rising);
+        assert_ne!(rising, peak);
+        assert_eq!(pulse.next_deadline(), start + Duration::from_millis(16));
+        assert!(pulse.advance(start + Duration::from_millis(16)));
+        assert_eq!(pulse.next_deadline(), start + Duration::from_millis(32));
     }
 
     #[test]
