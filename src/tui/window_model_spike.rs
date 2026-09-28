@@ -146,6 +146,16 @@ struct Rect {
 struct WindowId(usize);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct FrameId(usize);
+
+/// A window ID is local to its frame; cross-frame commands use both IDs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct WindowRef {
+    frame: FrameId,
+    window: WindowId,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Axis {
     Rows,
     Columns,
@@ -186,6 +196,7 @@ struct ViewportState {
 }
 
 struct FrameModel {
+    id: FrameId,
     nodes: Vec<Node>,
     windows: Vec<WindowState>,
     root: usize,
@@ -200,7 +211,18 @@ impl FrameModel {
     const MIN_HEIGHT: usize = 3; // header, one body row, modeline
 
     fn new(buffer: BufferId, point: SourcePos, width: usize, height: usize) -> Self {
+        Self::new_with_id(FrameId(0), buffer, point, width, height)
+    }
+
+    fn new_with_id(
+        id: FrameId,
+        buffer: BufferId,
+        point: SourcePos,
+        width: usize,
+        height: usize,
+    ) -> Self {
         Self {
+            id,
             nodes: vec![Node::Leaf(WindowId(0))],
             windows: vec![WindowState {
                 buffer,
@@ -217,6 +239,13 @@ impl FrameModel {
             width,
             height,
             minibuffer_rows: 1,
+        }
+    }
+
+    fn selected_window(&self) -> WindowRef {
+        WindowRef {
+            frame: self.id,
+            window: self.selected,
         }
     }
 
@@ -501,6 +530,49 @@ impl FrameModel {
     }
 }
 
+/// Frame-local geometry and UI state; buffer IDs may be shared by all frames.
+struct SessionModel {
+    frames: Vec<FrameModel>,
+    selected: FrameId,
+}
+
+impl SessionModel {
+    fn new(buffer: BufferId, point: SourcePos, width: usize, height: usize) -> Self {
+        Self {
+            frames: vec![FrameModel::new_with_id(
+                FrameId(0),
+                buffer,
+                point,
+                width,
+                height,
+            )],
+            selected: FrameId(0),
+        }
+    }
+
+    fn create_frame(
+        &mut self,
+        buffer: BufferId,
+        point: SourcePos,
+        width: usize,
+        height: usize,
+    ) -> FrameId {
+        let id = FrameId(self.frames.len());
+        self.frames
+            .push(FrameModel::new_with_id(id, buffer, point, width, height));
+        id
+    }
+
+    fn selected_window(&self) -> WindowRef {
+        self.frames[self.selected.0].selected_window()
+    }
+
+    fn window(&self, reference: WindowRef) -> Option<&WindowState> {
+        let frame = self.frames.get(reference.frame.0)?;
+        frame.windows.get(reference.window.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -676,5 +748,49 @@ mod tests {
         assert_eq!(frame.split_selected(Axis::Rows), None);
         assert_eq!(frame.windows.len(), 1);
         assert_eq!(frame.layout().len(), 1);
+    }
+
+    #[test]
+    fn frames_have_independent_trees_selection_geometry_and_minibuffers() {
+        let buffer = BufferId(11);
+        let source = "one two three";
+        let origin = SourcePos::at(buffer, source, 0).unwrap();
+        let later = SourcePos::at(buffer, source, 8).unwrap();
+        let mut session = SessionModel::new(buffer, origin, 100, 30);
+        let other = session.create_frame(buffer, later, 40, 14);
+        assert_eq!(session.selected_window().frame, FrameId(0));
+        assert_eq!(
+            session.frames[0].split_selected(Axis::Columns),
+            Some(WindowId(1))
+        );
+        session.frames[0].minibuffer_rows = 3;
+        session.frames[other.0].minibuffer_rows = 2;
+        session.frames[other.0].windows[0].viewport.start = later;
+        assert_eq!(session.frames[0].layout().len(), 2);
+        assert_eq!(session.frames[other.0].layout().len(), 1);
+        assert_eq!(session.frames[0].minibuffer().y, 27);
+        assert_eq!(session.frames[other.0].minibuffer().y, 12);
+        assert_eq!(session.frames[0].windows[0].viewport.start, origin);
+        session.selected = other;
+        let selected = session.selected_window();
+        assert_eq!(
+            selected,
+            WindowRef {
+                frame: other,
+                window: WindowId(0)
+            }
+        );
+        assert_eq!(session.window(selected).unwrap().point, later);
+        assert_eq!(session.window(selected).unwrap().buffer, buffer);
+        assert_eq!(
+            session
+                .window(WindowRef {
+                    frame: FrameId(0),
+                    window: WindowId(0)
+                })
+                .unwrap()
+                .point,
+            origin
+        );
     }
 }

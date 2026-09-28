@@ -9,7 +9,10 @@ interactive feature. The executable, test-only spike is
 direction: a real point within text; Emacs-style horizontal and vertical
 splits, including nesting and resizing; one header and modeline per window;
 one minibuffer/echo area at the bottom of the frame; and a separate viewport
-for each window, even when two windows show the same buffer.
+for each window, even when two windows show the same buffer. Future Emacs-style
+frames are separate containers of window trees, each with its own selection,
+geometry, minibuffer, echo area, and presenter. This is a design requirement,
+not a request to expose frame creation in the current TUI.
 
 This plan narrows the broader buffer/window/frame proposal in
 =docs/architecture-review-2026-09-26.org=. It also supersedes that document's
@@ -60,17 +63,17 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 
 | Current assumption | Evidence | Intended owner / required change |
 |--------------------+----------+----------------------------------|
-| One active document and path | =run_core= has one =app=, optional =source_view=, =current_path= and revision, with whole-view return stacks | A selected =WindowId= refers to a =BufferId=; history retains source locations and chooses a destination window explicitly. |
+| One active document and path | =run_core= has one =app=, optional =source_view=, =current_path= and revision, with whole-view return stacks | The selected =FrameId= and =WindowId= lead to a =BufferId=; history retains source locations and chooses a destination frame/window explicitly. |
 | One point is a rendered row | =App::cursor=, =SourceView::point= line, optional =point_column= | Each window owns =SourcePos=, goal column, and its own viewport. |
 | One viewport per buffer | =App::top=, =SourceView::top= and width/height live beside source and parse state | Viewport is per window; source, line index and parse result are buffer-owned. |
-| One terminal-sized renderer | =App::draw= calls =terminal::size= and both viewers emit =MoveTo(0,...)= | Leaf renderer takes a rectangle and never queries terminal size or writes absolute frame coordinates. |
+| One terminal-sized renderer | =App::draw= calls =terminal::size= and both viewers emit =MoveTo(0,...)= | Leaf renderer takes a rectangle and never queries terminal size or writes absolute frame coordinates. Frame geometry comes from its display surface. |
 | One header/modeline row | =ScreenPresenter::present= and =paint_prepared_rows= receive one =header_rows= and one =modeline_row= | Every leaf owns header/body/modeline rects; presenter receives complete composed rows or dirty rects. |
 | One bottom panel steals viewer height | =viewport_height=, =panel_geometry=, =PanelRows::after_viewport= and picker =adjust_viewport= subtract completion rows from the active viewer | Frame reserves minibuffer/completion rows once; root window tree uses the remainder. |
 | Mouse coordinates start at (0,0) | link hits, tree clicks, wheel ranges and modeline filename hits use absolute =mouse.row/column= | Route event by rectangle, convert to local coordinates, then hit-test visible source runs. |
 | One key target | event loop sends key to optional =source_view= or =app=; =DisplayMode= is global | Frame-global minibuffer may capture keys; otherwise selected window and its buffer/context maps receive them. |
 | One scroll burst target | =WheelRamp=, =PageRamp= and event coalescing live in =run_core= | Keep input pacing frame-global but bind a burst to its target window and reset on target change. |
 | One width for all rendering | render/reflow and source-highlight requests use viewer width | Cache by buffer generation, projection and width; split/resize cancel stale jobs for only affected panes. |
-| One status/position notice | =last_position_key= keys path/tree/line; echo title/mtime and breadcrumbs follow =current_path= | Header/modeline data derive per leaf; echo notices are frame-global and identify source window. Position includes =WindowId= + =SourcePos=. |
+| One status/position notice | =last_position_key= keys path/tree/line; echo title/mtime and breadcrumbs follow =current_path= | Header/modeline data derive per leaf; echo notices are frame-local and identify source window. Position includes =FrameId= + =WindowId= + =SourcePos=. |
 | One navigation/restoration viewport | marks and fold returns save screen offset; source/file stacks save whole viewers | Marks use source positions; window history saves buffer assignment and window-local viewport separately. Global mark ring stays global. |
 | One popup replaces content | file/mark pickers retain whole =App= or =SourceView= origins | Minibuffer UI is frame-owned; previews target the selected window or a deliberate preview window without replacing unrelated leaves. |
 | One hardware cursor/pointer state | terminal cursor and pointer shape are set globally | Hardware cursor belongs to selected window or minibuffer; nonselected points may get a dim software indicator. |
@@ -78,15 +81,18 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 | Static print uses interactive geometry | =--print= shares renderer helpers but has no split state | Keep print an independent one-buffer projection; do not require a frame to render it. |
 | One loaded viewer is the navigation destination | file-open, link, xref, and back paths replace =app= or =source_view= in =run_core= | Resolve a target to =BufferId= + =SourcePos= first; a display policy then chooses the receiving window. Avoid a hidden "current file" singleton. |
 | One async render result is current | open, source highlighting, preview, and staged Org rendering install results against the active viewer | Tag work with buffer generation, window ID, view generation, and requested rectangle/width; discard stale work without blocking any other leaf. |
-| One frame cadence covers one content pane | scroll coalescing and =ScreenPresenter= diff one complete screen | Keep terminal output rate and final diff frame-global, but accumulate dirty rectangles per leaf; one busy pane must not starve another or the minibuffer. |
+| One frame cadence covers one content pane | scroll coalescing and =ScreenPresenter= diff one complete screen | Keep output rate and final diff per display surface/frame, but accumulate dirty rectangles per leaf; one busy pane must not starve another or the minibuffer. |
 | One face palette is baked into rendered strings | document and source renderers produce ANSI-styled rows | Share theme definitions globally, but key styled caches by theme generation and avoid retaining terminal-specific escapes as source data. |
+| One selected window is enough for all input | =run_core= owns the active viewer and mouse events have no frame identity | Input first selects a =FrameId= or its display surface, then a window inside that frame. A key event never silently targets another frame. |
+| One terminal owns the application | size, cursor, pointer shape, and diff writer assume one terminal | Keep terminal capabilities, cursor, pointer shape, and presenter with a display surface. A frame references that surface; future GUI/TTY frontends do not alter buffer or window identity. |
 
-These are deliberately frame-global: terminal dimensions, output pacing, the
-selected window ID, the minibuffer/echo area, the global mark ring, and the
-final screen diff. A global *active document*, point, scroll top, header,
-modeline, or background-work generation would be a design error. Project
-identity can be shared by buffers, but a window's currently displayed buffer
-must determine which project commands act on.
+These are deliberately frame-local: dimensions, output pacing, selected
+window ID, minibuffer/echo area, and the final screen diff. The buffer
+registry, global mark ring, and selected frame ID belong to the session.
+A process-global *active document*, point, scroll top, header, modeline,
+presenter, terminal size, or background-work generation would be a design
+error. Project identity can be shared by buffers, but a window's currently
+displayed buffer must determine which project commands act on.
 
 Assumptions still requiring user review: whether folds are per-window (my
 proposal, useful for outline/detail side by side) or buffer-wide like many
@@ -124,18 +130,33 @@ and column within its body. Header and modeline clicks use separate hit maps.
 * Frame, buffer, and window ownership
 
 #+begin_src rust
+Session { buffers, frames, selected_frame_id, global_mark_ring }
 Buffer  { id, immutable_source, line_index, parse_and_syntax_caches, generation }
-Window  { id, buffer_id, point, goal_column, viewport, folds, search_state }
+Frame   { id, display_surface, root_split_node, selected_window_id,
+          minibuffer, echo_area, presenter }
+Window  { id, frame_id, buffer_id, point, goal_column, viewport, folds, search_state }
 Viewport { start_source_pos, horizontal_offset, zoom_root }
-Frame   { root_split_node, selected_window_id, minibuffer, presenter }
 Node    = Leaf(WindowId) | Split { axis, ratio, first, second }
 #+end_src
 
-The buffer is shared; two leaves may display it with independent points and
-viewports. Window IDs and split-node IDs should be stable generational handles
-stored in dense arenas, so future scripts do not hold Rust pointers. Parse
-results are buffer-owned. Width-dependent render results may be shared by
-cache key where projections match; fold/zoom projections remain window-owned.
+The buffer is shared; leaves in the same or different frames may display it
+with independent points and viewports. A =WindowId= is scoped by =FrameId=;
+external commands, marks that retain a viewport, async work, and scripts use
+a =WindowRef { frame_id, window_id }=. Frame, window, and split-node IDs should
+be stable generational handles stored in dense arenas, so deletion cannot
+make stale references alias newly created objects. Parse results are
+buffer-owned. Width-dependent render results may be shared by cache key where
+projections match; fold/zoom projections remain window-owned.
+
+The initial CLI creates one session with one TTY-backed frame. =Frame= must
+not be a synonym for terminal or process: a future session may own multiple
+frames, each on its own display surface, while all frames reuse the same
+buffer registry. Display surfaces report size/capabilities and receive frame
+diffs; buffer parsing, navigation targets, and key objects do not depend on
+surface type. Only the selected frame receives ordinary keyboard input;
+mouse input is routed by its originating surface. Switching or resizing one
+frame leaves every other frame's window tree and viewport intact. Frame-local
+minibuffer prompts and echo notices cannot overwrite another frame's rows.
 
 The frame reserves bottom rows for the minibuffer and echo area before laying
 out the root split tree. Every visible leaf gets its own rectangle with a
@@ -171,19 +192,20 @@ instead of creating an invisible new pane.
    zoom, fold projection, and search selection into a shared window view
    interface. Preserve the current single-window behavior at this stage.
 3. Add a rectangle-aware leaf renderer. It emits header/body/modeline rows
-   clipped to its rectangle. Frame composition reserves the minibuffer first,
-   then renders the split tree. =ScreenPresenter= diffs the complete frame;
-   it no longer assumes one global header or modeline row.
+   clipped to its rectangle. Frame composition reserves that frame's
+   minibuffer first, then renders its split tree. Its presenter diffs the
+   complete frame; it no longer assumes one process-global header or
+   modeline row. The initial one-frame TTY path is the first client.
 4. Wire split-below, split-right, select-other-window, resize, and delete
    commands through the existing named-command/keymap layer. Choose default
    key bindings separately; the model must not bake them in. Mouse focus and
    wheel events target the window under the pointer. Keys target the selected
    window unless a minibuffer mode owns them.
 5. Migrate pickers, isearch, heading search, tree mode, xref, marks, and link
-   following to =WindowId= + =SourcePos=. Opening a file affects the selected
-   window by default; later display-buffer policies can choose another one.
-   Keep the global mark ring and the selected-window context visible to the
-   command API.
+   following to =WindowRef= + =SourcePos=. Opening a file affects the selected
+   window of the selected frame by default; later display-buffer policies can
+   choose another window or frame. Keep the global mark ring and the selected
+   frame/window context visible to the command API.
 
 Each step keeps =ov --print= independent of interactive window state.
 
@@ -203,6 +225,9 @@ Each step keeps =ov --print= independent of interactive window state.
 - Narrow-screen suspension must preserve hidden panes and return focus to
   the selected pane. Test nested split, resize, minibuffer expansion, and
   SIGWINCH in both directions.
+- Two frames displaying one buffer must not duplicate source or parse data.
+  Frame-local render jobs and notices carry =FrameId=; buffer-load jobs are
+  session-owned. A late result for one frame must not mutate another frame.
 - Preserve the 8 ms interactive frame target. Measure first paint, repeated
   30/60 fps redraw, split, resize, and scrolling at phone and desktop sizes
   against a large file with many blocks and wrapped tables. Layout cost
@@ -214,9 +239,10 @@ Each step keeps =ov --print= independent of interactive window state.
 
 The test-only module currently exercises valid UTF-8 positions, a wide
 character and inserted display cell, two views of one buffer with independent
-point and viewport, nested row/column splits, resize on both axes, per-leaf
-header/body/modeline rectangles, a frame-bottom minibuffer, and temporary
-small-screen suspension. It also tests recursive minimum sizes and reuses a
+point and viewport, two frames sharing one buffer but retaining independent
+window trees and minibuffers, nested row/column splits, resize on both axes,
+per-leaf header/body/modeline rectangles, and temporary small-screen
+suspension. It also tests recursive minimum sizes and reuses a
 caller-owned layout vector so ordinary layout need not allocate each frame.
 Run =cargo test --release window_model_spike=.
 
