@@ -2746,34 +2746,52 @@ impl App {
 
     fn pulse_link_target(&mut self, target: &str) {
         self.link_flash = self.current_mark().and_then(|mark| {
-            let mut needle = if let Some(id) = target.strip_prefix("id:") {
-                self.outline
-                    .iter()
-                    .find(|item| item.id.as_deref() == Some(id))?
-                    .segments
-                    .last()?
-                    .1
-                    .clone()
-            } else {
-                link_target_needle(target)?
-            };
+            let local_line = self.local_line_for_mark(mark)?;
+            let search = target.rsplit_once("::").map_or(target, |(_, part)| part);
+            let heading_title = (search.starts_with("id:") || search.starts_with('#'))
+                .then(|| {
+                    let offset = self.source_line_offsets[local_line - 1];
+                    self.outline
+                        .iter()
+                        .find(|item| item.offset == offset)
+                        .and_then(|item| item.segments.last())
+                        .map(|(_, title)| title.clone())
+                })
+                .flatten();
             let mut start = self.cursor;
-            while start > 0 && self.view.source_lines[start - 1] == Some(mark.source_line) {
+            while start > 0 && self.view.source_lines[start - 1] == Some(local_line) {
                 start -= 1;
             }
             let mut end = self.cursor;
-            while self.view.source_lines.get(end) == Some(&Some(mark.source_line)) {
+            while self.view.source_lines.get(end) == Some(&Some(local_line)) {
                 end += 1;
             }
             let rows = &self.plain_lines[start..end];
-            let anchor = format!("<<{needle}>>");
-            if rows.iter().any(|line| line.contains(&anchor)) {
-                needle = anchor;
-            }
-            rows.iter()
-                .any(|line| line.contains(&needle))
-                .then(|| LinkPulse::new(mark.source_line, needle))
+            let exact = heading_title
+                .or_else(|| regex_link_match(search, rows.iter().map(String::as_str)))
+                .or_else(|| link_target_needle(target))
+                .and_then(|needle| {
+                    let anchor = format!("<<{needle}>>");
+                    let needle = if rows.iter().any(|line| line.contains(&anchor)) {
+                        anchor
+                    } else {
+                        needle
+                    };
+                    rows.iter()
+                        .any(|line| line.contains(&needle))
+                        .then_some(needle)
+                });
+            Some(LinkPulse::new(mark.source_line, exact.unwrap_or_default()))
         });
+    }
+
+    fn delay_link_pulse_if_far(&mut self, origin_row: usize) {
+        let landing_row = self.header_rows() + self.cursor.saturating_sub(self.top);
+        if pulse_landing_is_far(origin_row, landing_row, self.viewport_height()) {
+            if let Some(pulse) = &mut self.link_flash {
+                pulse.delay();
+            }
+        }
     }
 
     fn link_flash_deadline(&self) -> Option<Instant> {
@@ -3799,7 +3817,7 @@ impl App {
         let pulse = self
             .link_flash
             .as_ref()
-            .filter(|pulse| !pulse.finished(Instant::now()))
+            .filter(|pulse| pulse.active(Instant::now()))
             .cloned();
         let external_menu = self.picker_rows.is_some();
         let query = if external_menu {
@@ -3921,7 +3939,13 @@ impl App {
                     line
                 };
                 let line = if let Some(pulse) = pulse.as_ref().filter(|pulse| {
-                    self.view.source_lines.get(row).copied().flatten() == Some(pulse.line)
+                    self.view
+                        .source_lines
+                        .get(row)
+                        .copied()
+                        .flatten()
+                        .map(|line| line + self.source_line_base)
+                        == Some(pulse.line)
                 }) {
                     paint_link_pulse(&line, pulse, Instant::now(), selected)
                 } else {
@@ -4701,8 +4725,12 @@ fn colored_outline_path(item: &OutlineItem, max_width: usize) -> String {
 
 const HL_LINE_BACKGROUND: &str = "\x1b[48;2;38;38;38m";
 const LINK_HOVER_BACKGROUND: &str = "\x1b[48;2;64;61;57m";
-const LINK_PULSE_DURATION: Duration = Duration::from_millis(500);
+const LINK_PULSE_DURATION: Duration = Duration::from_millis(800);
 const LINK_PULSE_FRAME: Duration = Duration::from_millis(16);
+
+fn pulse_landing_is_far(origin_row: usize, landing_row: usize, viewport: usize) -> bool {
+    origin_row.abs_diff(landing_row) >= (viewport / 3).max(6)
+}
 
 #[derive(Clone)]
 struct LinkPulse {
@@ -4710,6 +4738,7 @@ struct LinkPulse {
     needle: String,
     started: Instant,
     frame: u8,
+    shown: bool,
 }
 
 impl LinkPulse {
@@ -4719,21 +4748,41 @@ impl LinkPulse {
             needle,
             started: Instant::now(),
             frame: 0,
+            shown: true,
         }
     }
 
+    fn delay(&mut self) {
+        self.started += Duration::from_millis(100);
+        self.shown = false;
+    }
+
+    fn active(&self, now: Instant) -> bool {
+        self.shown && now >= self.started && !self.finished(now)
+    }
+
     fn finished(&self, now: Instant) -> bool {
-        now.duration_since(self.started) >= LINK_PULSE_DURATION
+        now.saturating_duration_since(self.started) >= LINK_PULSE_DURATION
     }
 
     fn next_deadline(&self) -> Instant {
+        if !self.shown {
+            return self.started;
+        }
         (self.started + LINK_PULSE_FRAME * (u32::from(self.frame) + 1))
             .min(self.started + LINK_PULSE_DURATION)
     }
 
     fn advance(&mut self, now: Instant) -> bool {
-        let frame =
-            (now.duration_since(self.started).as_millis() / 16).min(u128::from(u8::MAX)) as u8;
+        if !self.shown {
+            if now < self.started {
+                return false;
+            }
+            self.shown = true;
+            return true;
+        }
+        let frame = (now.saturating_duration_since(self.started).as_millis() / 16)
+            .min(u128::from(u8::MAX)) as u8;
         if frame > self.frame {
             self.frame = frame;
             true
@@ -4743,13 +4792,14 @@ impl LinkPulse {
     }
 
     fn background(&self, now: Instant, selected: bool) -> String {
-        let position = (now.duration_since(self.started).as_secs_f32() / 0.5).min(1.0);
-        let half = if position < 0.5 {
-            position * 2.0
+        let elapsed = now.saturating_duration_since(self.started).as_secs_f32();
+        let phase = if elapsed < 0.3 {
+            elapsed / 0.3
         } else {
-            (1.0 - position) * 2.0
-        };
-        let strength = half * half * (3.0 - 2.0 * half);
+            (0.8 - elapsed).max(0.0) / 0.5
+        }
+        .clamp(0.0, 1.0);
+        let strength = phase * phase * (3.0 - 2.0 * phase);
         let base = if selected {
             [38.0, 38.0, 38.0]
         } else {
@@ -4782,10 +4832,23 @@ fn link_target_needle(target: &str) -> Option<String> {
     if target.starts_with("<<") && target.ends_with(">>") {
         return Some(target.to_owned());
     }
-    if target.starts_with("line:") || target.parse::<usize>().is_ok() || target.starts_with("id:") {
+    if target.starts_with("line:")
+        || target.parse::<usize>().is_ok()
+        || target.starts_with("id:")
+        || target.starts_with('#')
+    {
         return None;
     }
     Some(target.trim_start_matches('*').trim().to_owned()).filter(|value| !value.is_empty())
+}
+
+fn regex_link_match<'a>(search: &str, lines: impl Iterator<Item = &'a str>) -> Option<String> {
+    let pattern = search.strip_prefix('/')?.strip_suffix('/')?;
+    let regex = Regex::new(pattern).ok()?;
+    lines
+        .filter_map(|line| regex.find(line))
+        .find(|found| !found.is_empty())
+        .map(|found| found.as_str().to_owned())
 }
 
 fn pointer_shape_sequence(hand: bool, tmux: bool) -> &'static str {
@@ -4803,11 +4866,23 @@ fn paint_hl_line(text: &str, width: usize) -> String {
 
 fn paint_link_pulse(text: &str, pulse: &LinkPulse, now: Instant, selected: bool) -> String {
     let plain = strip_ansi(text);
-    let Some(start) = plain.find(&pulse.needle) else {
-        return text.to_owned();
+    let (from, to) = if pulse.needle.is_empty() {
+        let trimmed = plain.trim_end();
+        let content = trimmed.trim_start();
+        if content.is_empty() {
+            return text.to_owned();
+        }
+        (
+            visible_width(&trimmed[..trimmed.len() - content.len()]),
+            visible_width(trimmed),
+        )
+    } else {
+        let Some(start) = plain.find(&pulse.needle) else {
+            return text.to_owned();
+        };
+        let from = visible_width(&plain[..start]);
+        (from, from + visible_width(&pulse.needle))
     };
-    let from = visible_width(&plain[..start]);
-    let to = from + visible_width(&pulse.needle);
     let background = pulse.background(now, selected);
     paint_span_background(
         text,
@@ -6439,8 +6514,8 @@ fn open_org_file_link(
         };
         app.reveal_link_target(&target);
         app.apply_initial_target(&target)?;
-        app.pulse_link_target(search);
     }
+    app.pulse_link_target(link.search.as_deref().unwrap_or(""));
     Ok((app, source, revision))
 }
 
@@ -7180,6 +7255,7 @@ fn run_core(
     let mut command_palette: Option<CommandPalette> = None;
     let mut xref_picker: Option<XrefPicker> = None;
     let mut pending_source_open: Option<OpenJob> = None;
+    let mut pending_source_click_row: Option<usize> = None;
     let mut file_info: Option<FileInfo> = None;
     let mut file_info_size: Option<(usize, usize)> = None;
     let mut source_stack: Vec<SourceView> = Vec::new();
@@ -7492,6 +7568,7 @@ fn run_core(
                 if let Some(opened) = job.poll() {
                     let opened_status = job.opened_status();
                     pending_source_open = None;
+                    let click_row = pending_source_click_row.take();
                     app.echo_message = None;
                     match opened {
                         Ok(mut next) => {
@@ -7510,6 +7587,9 @@ fn run_core(
                                 }
                                 global_marks.leave_source(current, true);
                                 next.record_link_landing();
+                                if let Some(row) = click_row {
+                                    next.delay_link_pulse_if_far(row);
+                                }
                                 global_marks.source_landing(&next);
                                 if same_file {
                                     source_view = Some(next);
@@ -7534,6 +7614,9 @@ fn run_core(
                                     next.restore_marks(marks);
                                 }
                                 next.record_link_landing();
+                                if let Some(row) = click_row {
+                                    next.delay_link_pulse_if_far(row);
+                                }
                                 global_marks.source_landing(&next);
                                 source_view = Some(next);
                             }
@@ -7727,6 +7810,7 @@ fn run_core(
         }
         if pending_source_open.is_some() && cancels_pending_open(&input) {
             let cancelled = pending_source_open.take().unwrap().cancelled_status();
+            pending_source_click_row = None;
             echo_notice = Some((cancelled, Some(Instant::now() + Duration::from_secs(2))));
             redraw = true;
             continue;
@@ -8306,12 +8390,12 @@ fn run_core(
             let (close, clicked) = {
                 let view = source_view.as_mut().unwrap();
                 let close = view.handle(input);
-                let clicked = view
-                    .take_pending_link()
-                    .map(|(link, external)| (view.link_path().to_owned(), link, external));
+                let clicked = view.take_pending_link().map(|(link, external, row)| {
+                    (view.link_path().to_owned(), link, external, row)
+                });
                 (close, clicked)
             };
-            if let Some((origin, link, external)) = clicked {
+            if let Some((origin, link, external, click_row)) = clicked {
                 if external {
                     let status = match follow_link_from_path(&origin, &link) {
                         Ok(()) => format!("Opened {link}"),
@@ -8354,6 +8438,9 @@ fn run_core(
                                     global_marks.leave_source(source_view.as_mut().unwrap(), true);
                                     next.record_link_landing();
                                     next.pulse_link_target(&link);
+                                    if let Some(row) = click_row {
+                                        next.delay_link_pulse_if_far(row);
+                                    }
                                     source_returns.push(SourceReturn {
                                         destination: file.clone(),
                                         destination_revision: None,
@@ -8404,6 +8491,9 @@ fn run_core(
                                 ));
                                 global_marks.leave_source(source_view.as_mut().unwrap(), true);
                                 next.record_link_landing();
+                                if let Some(row) = click_row {
+                                    next.delay_link_pulse_if_far(row);
+                                }
                                 source_returns.push(SourceReturn {
                                     destination: file.path.clone(),
                                     destination_revision: revision.clone(),
@@ -8432,6 +8522,7 @@ fn run_core(
                         app.echo_message = None;
                         echo_notice = Some((job.opening_status(), None));
                         pending_source_open = Some(job);
+                        pending_source_click_row = click_row;
                         redraw = true;
                         continue;
                     }
@@ -8697,7 +8788,7 @@ fn run_core(
                                     && current_path != Path::new(file_picker::MESSAGES_PATH)
                                 {
                                     if let Some(view) = &mut source_view {
-                                        view.record_link_landing();
+                                        view.record_landing_mark();
                                     } else {
                                         app.record_link_landing();
                                     }
@@ -9350,6 +9441,7 @@ fn run_core(
                                     Ok(()) => {
                                         app.record_link_jump(before);
                                         app.pulse_link_target(&link);
+                                        app.delay_link_pulse_if_far(mouse.row as usize);
                                         app.echo_message = None;
                                     }
                                     Err(error) => {
@@ -9395,6 +9487,7 @@ fn run_core(
                                                 );
                                                 next.record_link_landing();
                                                 next.pulse_link_target(&format!("id:{id}"));
+                                                next.delay_link_pulse_if_far(mouse.row as usize);
                                                 current_path = file;
                                                 current_revision = None;
                                                 switched_source = Some(document);
@@ -9447,6 +9540,7 @@ fn run_core(
                                                     );
                                                     next.record_link_landing();
                                                 }
+                                                next.delay_link_pulse_if_far(mouse.row as usize);
                                                 current_path = file.path;
                                                 current_revision = revision;
                                                 switched_source = Some(contents);
@@ -9465,6 +9559,7 @@ fn run_core(
                                         app.echo_message = None;
                                         echo_notice = Some((job.opening_status(), None));
                                         pending_source_open = Some(job);
+                                        pending_source_click_row = Some(mouse.row as usize);
                                         redraw = true;
                                         continue;
                                     }
@@ -11117,7 +11212,7 @@ mod tests {
         let started = pulse.started;
         assert!(!app.expire_link_flash(started + Duration::from_millis(8)));
         assert!(app.expire_link_flash(started + Duration::from_millis(16)));
-        assert!(app.expire_link_flash(started + Duration::from_millis(500)));
+        assert!(app.expire_link_flash(started + Duration::from_millis(800)));
         assert_eq!(app.marks.len(), 2);
         assert_eq!(app.marks[0].source_line, 2);
         assert_eq!(app.marks[1].source_line, 3);
@@ -11140,7 +11235,7 @@ mod tests {
     }
 
     #[test]
-    fn link_pulse_targets_only_visible_destination_text() {
+    fn link_pulse_prefers_visible_destination_text() {
         let source = "* Root\n#+begin_src sh\necho ok # (ref:day)\n#+end_src\nSee <<anchor>> and exact phrase.\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 20);
         for (line, target, needle) in [
@@ -11155,8 +11250,10 @@ mod tests {
             assert_eq!(pulse.line, line);
             assert_eq!(pulse.needle, needle);
         }
+        app.pulse_link_target("file:x.org::/exact\\s+phrase/");
+        assert_eq!(app.link_flash.as_ref().unwrap().needle, "exact phrase");
         app.pulse_link_target("line:5");
-        assert!(app.link_flash.is_none());
+        assert_eq!(app.link_flash.as_ref().unwrap().needle, "");
         assert_eq!(link_target_needle("(day)").as_deref(), Some("(ref:day)"));
     }
 
@@ -11174,20 +11271,59 @@ mod tests {
     }
 
     #[test]
+    fn custom_id_link_pulses_its_headline() {
+        let source = "* TODO Custom heading\n:PROPERTIES:\n:CUSTOM_ID: custom\n:END:\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 20);
+        let Some(super::InternalLink::Here(target)) =
+            super::internal_link(source, Path::new("x.org"), "#custom").unwrap()
+        else {
+            panic!("custom ID did not resolve");
+        };
+        app.apply_initial_target(&target).unwrap();
+        app.pulse_link_target("file:x.org::#custom");
+        assert_eq!(app.link_flash.as_ref().unwrap().needle, "Custom heading");
+        let started = app.link_flash.as_ref().unwrap().started;
+        let landing_row = app.header_rows() + app.cursor.saturating_sub(app.top);
+        app.delay_link_pulse_if_far(landing_row);
+        assert_eq!(app.link_flash.as_ref().unwrap().started, started);
+        app.delay_link_pulse_if_far(app.height - 1);
+        assert_eq!(
+            app.link_flash.as_ref().unwrap().started,
+            started + Duration::from_millis(100)
+        );
+    }
+
+    #[test]
+    fn file_link_custom_id_pulses_remote_headline() {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/link-test/links.org");
+        let link = super::file_link_target(&fixture, "file:other.org::#remote-custom").unwrap();
+        let (app, _, _) = super::open_org_file_link(&link, 80, 24).unwrap();
+        assert_eq!(app.link_flash.as_ref().unwrap().needle, "Remote target");
+        let link =
+            super::file_link_target(&fixture, "file:other.org::/unique\\s+remote\\s+phrase/")
+                .unwrap();
+        let (app, _, _) = super::open_org_file_link(&link, 80, 24).unwrap();
+        assert_eq!(
+            app.link_flash.as_ref().unwrap().needle,
+            "unique remote phrase"
+        );
+    }
+
+    #[test]
     fn link_pulse_eases_up_and_down_on_only_the_target_span() {
         let mut pulse = LinkPulse::new(1, "target".into());
         let start = pulse.started;
         let line = "before target after";
-        let painted = paint_link_pulse(line, &pulse, start + Duration::from_millis(250), false);
+        let painted = paint_link_pulse(line, &pulse, start + Duration::from_millis(300), false);
         assert_eq!(strip_ansi(&painted), line);
         assert!(painted.starts_with("before "));
         assert!(painted.contains("\x1b[48;2;44;93;164mtarget"));
         assert!(painted.ends_with(" after"));
         let start_bg = pulse.background(start, false);
-        let rising = pulse.background(start + Duration::from_millis(125), false);
-        let peak = pulse.background(start + Duration::from_millis(250), false);
-        let falling = pulse.background(start + Duration::from_millis(375), false);
-        let end_bg = pulse.background(start + Duration::from_millis(500), false);
+        let rising = pulse.background(start + Duration::from_millis(150), false);
+        let peak = pulse.background(start + Duration::from_millis(300), false);
+        let falling = pulse.background(start + Duration::from_millis(550), false);
+        let end_bg = pulse.background(start + Duration::from_millis(800), false);
         assert_eq!(start_bg, end_bg);
         assert_eq!(rising, falling);
         assert_ne!(start_bg, rising);
@@ -11195,6 +11331,27 @@ mod tests {
         assert_eq!(pulse.next_deadline(), start + Duration::from_millis(16));
         assert!(pulse.advance(start + Duration::from_millis(16)));
         assert_eq!(pulse.next_deadline(), start + Duration::from_millis(32));
+        pulse.delay();
+        let delayed = pulse.started;
+        assert!(!pulse.active(delayed - Duration::from_millis(1)));
+        assert!(!pulse.advance(delayed - Duration::from_millis(1)));
+        assert_eq!(pulse.next_deadline(), delayed);
+        assert!(pulse.advance(delayed));
+        assert!(pulse.active(delayed));
+    }
+
+    #[test]
+    fn line_fallback_pulses_text_without_padding() {
+        let pulse = LinkPulse::new(1, String::new());
+        let painted = paint_link_pulse(
+            "  visible text   ",
+            &pulse,
+            pulse.started + Duration::from_millis(300),
+            false,
+        );
+        assert_eq!(strip_ansi(&painted), "  visible text   ");
+        assert!(painted.starts_with("  \x1b[48;2;44;93;164mvisible text"));
+        assert!(!painted.contains("visible text   \x1b[0m"));
     }
 
     #[test]

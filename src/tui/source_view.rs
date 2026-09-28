@@ -529,7 +529,7 @@ pub(super) struct SourceView {
     comment_links: HashMap<usize, (String, Vec<LinkHit>)>,
     visible_links: Vec<LinkHit>,
     hovered_link: Option<(usize, usize, usize)>,
-    pending_link: Option<(String, bool)>,
+    pending_link: Option<(String, bool, Option<usize>)>,
     echo_message: Option<String>,
 }
 
@@ -1307,15 +1307,33 @@ impl SourceView {
     }
 
     pub(super) fn record_link_landing(&mut self) {
+        self.record_landing_mark();
+        let line = self.source_line(self.point);
+        let needle = self.landing_target.as_deref().and_then(|target| {
+            super::regex_link_match(target, std::iter::once(line.as_str()))
+                .or_else(|| super::link_target_needle(target))
+                .filter(|needle| line.contains(needle))
+        });
+        self.link_flash = Some(super::LinkPulse::new(
+            self.point,
+            needle.unwrap_or_default(),
+        ));
+    }
+
+    pub(super) fn record_landing_mark(&mut self) {
         let mark = self.current_mark();
         self.push_mark(mark);
         self.link_landing = Some(mark);
-        self.link_flash = self.landing_target.as_deref().and_then(|target| {
-            let needle = super::link_target_needle(target)?;
-            self.source_line(mark.line)
-                .contains(&needle)
-                .then(|| super::LinkPulse::new(mark.line, needle))
-        });
+    }
+
+    pub(super) fn delay_link_pulse_if_far(&mut self, origin_row: usize) {
+        let (_, _, body_start, viewport) = self.panel_geometry();
+        let landing_row = body_start + self.visible_row().saturating_sub(self.top);
+        if super::pulse_landing_is_far(origin_row, landing_row, viewport) {
+            if let Some(pulse) = &mut self.link_flash {
+                pulse.delay();
+            }
+        }
     }
 
     pub(super) fn link_flash_deadline(&self) -> Option<Instant> {
@@ -1406,7 +1424,7 @@ impl SourceView {
         Some(result)
     }
 
-    pub(super) fn take_pending_link(&mut self) -> Option<(String, bool)> {
+    pub(super) fn take_pending_link(&mut self) -> Option<(String, bool, Option<usize>)> {
         self.pending_link.take()
     }
 
@@ -1426,7 +1444,7 @@ impl SourceView {
     }
 
     pub(super) fn queue_internal_link(&mut self, target: String) {
-        self.pending_link = Some((target, false));
+        self.pending_link = Some((target, false, None));
     }
 
     pub(super) fn set_echo_message(&mut self, status: String) {
@@ -1823,6 +1841,7 @@ impl SourceView {
                     self.pending_link = Some((
                         hit.target.clone(),
                         mouse.modifiers.contains(KeyModifiers::ALT),
+                        Some(mouse.row as usize),
                     ));
                     return false;
                 }
@@ -2483,7 +2502,7 @@ impl SourceView {
             let painted = if let Some(pulse) = self
                 .link_flash
                 .as_ref()
-                .filter(|pulse| pulse.line == index + 1 && !pulse.finished(Instant::now()))
+                .filter(|pulse| pulse.line == index + 1 && pulse.active(Instant::now()))
             {
                 super::paint_link_pulse(&painted, pulse, Instant::now(), selected)
             } else {
@@ -3283,6 +3302,17 @@ mod tests {
                 let pulse = view.link_flash.as_ref().unwrap();
                 assert_eq!(pulse.line, expected);
                 assert_eq!(pulse.needle, declaration.split_whitespace().last().unwrap());
+                if target.contains("frame_round_trip_and_truncation") {
+                    view.landing_target = Some("/frame_.*truncation/".to_owned());
+                    view.record_link_landing();
+                    assert_eq!(
+                        view.link_flash.as_ref().unwrap().needle,
+                        "frame_round_trip_and_truncation"
+                    );
+                    view.landing_target = None;
+                    view.record_link_landing();
+                    assert_eq!(view.link_flash.as_ref().unwrap().needle, "");
+                }
             }
         }
     }
@@ -3444,7 +3474,7 @@ mod tests {
         let started = pulse.started;
         assert!(!view.expire_link_flash(started + Duration::from_millis(8)));
         assert!(view.expire_link_flash(started + Duration::from_millis(16)));
-        assert!(view.expire_link_flash(started + Duration::from_millis(500)));
+        assert!(view.expire_link_flash(started + Duration::from_millis(800)));
         assert_eq!(view.marks.len(), 2);
         view.handle(key());
         assert_eq!(view.point, 1);
@@ -3753,7 +3783,7 @@ mod tests {
         }));
         assert_eq!(
             view.take_pending_link(),
-            Some(("file:other.org::*Target".to_owned(), false))
+            Some(("file:other.org::*Target".to_owned(), false, Some(1)))
         );
         view.handle(Event::Mouse(crossterm::event::MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
@@ -3763,7 +3793,7 @@ mod tests {
         }));
         assert_eq!(
             view.take_pending_link(),
-            Some(("file:other.org::*Target".to_owned(), true))
+            Some(("file:other.org::*Target".to_owned(), true, Some(1)))
         );
         std::fs::remove_file(path).unwrap();
     }
