@@ -4743,7 +4743,27 @@ fn visible_link_occurrences<'a>(
         })
         .map(|(start, end, _)| (start, end))
         .collect();
-    literals.extend(super::math_ranges(source));
+    let literal_blocks: Vec<_> = source_block_ranges(source)
+        .into_iter()
+        .filter(|(start, _)| {
+            let marker = source[*start..].lines().next().unwrap_or("").trim();
+            !["#+begin_center", "#+begin_quote", "#+begin_verse"]
+                .iter()
+                .any(|kind| marker.eq_ignore_ascii_case(kind))
+        })
+        .collect();
+    let mut math_blocked = literals.clone();
+    math_blocked.extend(literal_blocks);
+    math_blocked.sort_unstable_by_key(|(start, _)| *start);
+    let mut merged = Vec::<(usize, usize)>::new();
+    for (start, end) in math_blocked {
+        if let Some(last) = merged.last_mut().filter(|(_, last_end)| start <= *last_end) {
+            last.1 = last.1.max(end);
+        } else {
+            merged.push((start, end));
+        }
+    }
+    literals.extend(super::math_ranges(source, &merged));
     literals.sort_unstable_by_key(|(start, _)| *start);
     let mut excluded_cursor = 0;
     let mut literal_cursor = 0;
@@ -5871,40 +5891,7 @@ fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
     if filename.is_empty() {
         return None;
     }
-    let path = if let Some(home_path) = filename.strip_prefix("~/") {
-        PathBuf::from(std::env::var_os("HOME")?).join(home_path)
-    } else if Path::new(filename).is_absolute() {
-        PathBuf::from(filename)
-    } else {
-        let parent = current
-            .parent()
-            .filter(|path| !path.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        let parent = if parent.is_absolute() {
-            parent.to_owned()
-        } else {
-            std::env::current_dir().ok()?.join(parent)
-        };
-        let beside_org = normalize_path(&parent.join(filename));
-        if beside_org.is_file() {
-            beside_org
-        } else {
-            let project = normalize_path(&link_search_root(current).join(filename));
-            if project.is_file() {
-                project
-            } else if let Some(revision) = revision.as_deref() {
-                if historical_file_exists(&beside_org, revision) {
-                    beside_org
-                } else if historical_file_exists(&project, revision) {
-                    project
-                } else {
-                    beside_org
-                }
-            } else {
-                beside_org
-            }
-        }
-    };
+    let path = resolve_link_path(current, filename, revision.as_deref())?;
     let line = search
         .strip_prefix("line:")
         .unwrap_or(search)
@@ -5917,6 +5904,133 @@ fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
         line,
         search: (!search.is_empty()).then(|| search.to_owned()),
     })
+}
+
+#[derive(Default)]
+struct RelatedMap {
+    repos: Vec<PathBuf>,
+    paths: Vec<(PathBuf, PathBuf)>,
+}
+
+fn link_repo_roots(current: &Path) -> Vec<PathBuf> {
+    let absolute = if current.is_absolute() {
+        current.to_owned()
+    } else {
+        std::env::current_dir().unwrap_or_default().join(current)
+    };
+    let mut roots = Vec::new();
+    let nearest = link_search_root(&absolute).to_owned();
+    roots.push(nearest);
+    for ancestor in absolute.parent().into_iter().flat_map(Path::ancestors) {
+        if ancestor.join(".git").exists() && !roots.iter().any(|root| root == ancestor) {
+            roots.push(ancestor.to_owned());
+        }
+    }
+    roots
+}
+
+fn map_path(base: &Path, value: &str) -> Option<PathBuf> {
+    let value = value.trim();
+    if value.is_empty() {
+        return None;
+    }
+    let path = if let Some(rest) = value.strip_prefix("~/") {
+        PathBuf::from(std::env::var_os("HOME")?).join(rest)
+    } else if Path::new(value).is_absolute() {
+        PathBuf::from(value)
+    } else {
+        base.join(value)
+    };
+    Some(normalize_path(&path))
+}
+
+fn related_map(current: &Path, roots: &[PathBuf]) -> RelatedMap {
+    let mut map = RelatedMap::default();
+    let absolute = if current.is_absolute() {
+        current.to_owned()
+    } else {
+        std::env::current_dir().unwrap_or_default().join(current)
+    };
+    let outermost = roots.last().map(PathBuf::as_path);
+    for directory in absolute.parent().into_iter().flat_map(Path::ancestors) {
+        let file = directory.join(".ov-related-map");
+        if !file
+            .metadata()
+            .is_ok_and(|metadata| metadata.len() <= 64 * 1024)
+        {
+            if Some(directory) == outermost {
+                break;
+            }
+            continue;
+        }
+        let contents = std::fs::read_to_string(file).unwrap_or_default();
+        for line in contents.lines().map(str::trim) {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some(path) = line
+                .strip_prefix("repo ")
+                .and_then(|value| map_path(directory, value))
+            {
+                if !map.repos.contains(&path) {
+                    map.repos.push(path);
+                }
+            } else if let Some((from, to)) = line
+                .strip_prefix("map ")
+                .and_then(|value| value.split_once(" => "))
+            {
+                if let (Some(from), Some(to)) = (map_path(directory, from), map_path(directory, to))
+                {
+                    map.paths.push((from, to));
+                }
+            }
+        }
+        if Some(directory) == outermost {
+            break;
+        }
+    }
+    map
+}
+
+fn resolve_link_path(current: &Path, filename: &str, revision: Option<&str>) -> Option<PathBuf> {
+    let roots = link_repo_roots(current);
+    let related = related_map(current, &roots);
+    let mut candidates = Vec::new();
+    if filename.starts_with("~/") || Path::new(filename).is_absolute() {
+        let original = map_path(Path::new("/"), filename)?;
+        candidates.push(original.clone());
+        for (from, to) in &related.paths {
+            if let Ok(suffix) = original.strip_prefix(from) {
+                let mapped = normalize_path(&to.join(suffix));
+                if !candidates.contains(&mapped) {
+                    candidates.push(mapped);
+                }
+            }
+        }
+    } else {
+        let absolute = if current.is_absolute() {
+            current.to_owned()
+        } else {
+            std::env::current_dir().ok()?.join(current)
+        };
+        let parent = absolute.parent().unwrap_or(Path::new("."));
+        candidates.push(normalize_path(&parent.join(filename)));
+        for root in roots.iter().chain(&related.repos) {
+            let candidate = normalize_path(&root.join(filename));
+            if !candidates.contains(&candidate) {
+                candidates.push(candidate);
+            }
+        }
+    }
+    let valid = |path: &PathBuf| {
+        revision.map_or_else(|| path.is_file(), |rev| historical_file_exists(path, rev))
+    };
+    candidates
+        .iter()
+        .find(|path| valid(path))
+        .cloned()
+        .or_else(|| candidates.iter().find(|path| path.is_file()).cloned())
+        .or_else(|| candidates.into_iter().next())
 }
 
 fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<InternalLink>> {
@@ -6975,11 +7089,7 @@ fn historical_file_exists(path: &Path, revision: &str) -> bool {
 }
 
 fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
-    if git_show_location(&link.path).is_some() {
-        git_show_content(&link.path, 120).map(|(plain, _)| plain)
-    } else if link.path.is_file() {
-        crate::input_safety::read_text_bytes(&link.path)
-    } else if let Some(revision) = &link.revision {
+    if let Some(revision) = &link.revision {
         let bytes = historical_file_bytes(&link.path, revision)?;
         if crate::input_safety::looks_binary(&bytes) {
             Err(io::Error::new(
@@ -6989,6 +7099,10 @@ fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
         } else {
             Ok(bytes)
         }
+    } else if git_show_location(&link.path).is_some() {
+        git_show_content(&link.path, 120).map(|(plain, _)| plain)
+    } else if link.path.is_file() {
+        crate::input_safety::read_text_bytes(&link.path)
     } else {
         Err(io::Error::new(
             io::ErrorKind::NotFound,
@@ -7100,9 +7214,7 @@ fn open_org_file_link(
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
     let source = OutlineDocument::from_source(ViewKind::of(&link.path), &raw_source, &link.path)
         .into_owned();
-    let revision = (!link.path.is_file())
-        .then(|| link.revision.clone())
-        .flatten();
+    let revision = link.revision.clone();
     let mut app = App::from_document(&source, &link.path, width, height);
     if let Some(search) = &link.search {
         let target = if ViewKind::of(&link.path) == ViewKind::Markdown {
@@ -13014,6 +13126,60 @@ mod tests {
     }
 
     #[test]
+    fn reflowed_multiline_paragraph_link_keeps_target_on_each_visual_row() {
+        let source = "* Finding\npatient and doctor (billed to org 144) and renamed that patient with a form\nPOST. Group users can pull whole lists; 20-35 office-subtree controllers\nrender another customer's record. Only a browser URL edit is needed, and\non this branch the GET search forms drop the argument for the user (see\n[[id:85f6c711-3f72-4cd3-9730-4444feff69f0][Scoped search pages return unscoped results]]). The top-level /order/ lists stay scoped.\n";
+        for width in 55..130 {
+            let app = App::new(source, Path::new("review.org"), width, 20);
+            let hits: Vec<_> = app
+                .links
+                .iter()
+                .filter(|hit| hit.target.starts_with("id:85f6"))
+                .collect();
+            let label = hits
+                .iter()
+                .map(|hit| app.plain_lines[hit.row][hit.start..hit.end].trim())
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert_eq!(
+                label,
+                "Scoped search pages return unscoped results",
+                "width {width}: {:?} {:?}",
+                app.plain_lines,
+                app.links
+                    .iter()
+                    .map(|hit| (hit.row, hit.start, hit.end, &hit.target))
+                    .collect::<Vec<_>>()
+            );
+            for hit in hits {
+                let event = MouseEvent {
+                    kind: MouseEventKind::Moved,
+                    column: hit.start as u16,
+                    row: (hit.row + app.header_rows()) as u16,
+                    modifiers: KeyModifiers::NONE,
+                };
+                assert_eq!(
+                    app.link_at(event).as_deref(),
+                    Some(hit.target.as_str()),
+                    "width {width}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn source_block_regex_does_not_hide_later_link_targets() {
+        let source = "* Earlier\n#+begin_src sh\ngrep -E \"^\\(foo\" file\n#+end_src\n* Later\n[[file-rev:abcd1234:src/target.py::5][target]] and [[#anchor][anchor]]\n";
+        let app = App::new(source, Path::new("review.org"), 80, 20);
+        assert_eq!(
+            app.links
+                .iter()
+                .map(|hit| hit.target.as_str())
+                .collect::<Vec<_>>(),
+            vec!["file-rev:abcd1234:src/target.py::5", "#anchor"]
+        );
+    }
+
+    #[test]
     fn end_of_file_keeps_five_blank_viewport_rows_without_blank_cursor_rows() {
         let source = (1..=60)
             .map(|line| format!("Line {line}\n\n"))
@@ -13618,6 +13784,137 @@ mod tests {
         assert_eq!(root_relative.path, old);
         assert!(super::open_org_file_link(&root_relative, 80, 24).is_ok());
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn file_rev_link_finds_enclosing_repository_and_reads_the_revision() {
+        let root = std::env::temp_dir().join(format!(
+            "ov-nested-repos-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        let git = |directory: &Path, args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .arg("-C")
+                .arg(directory)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stdout).unwrap()
+        };
+        git(&root, &["init", "-q"]);
+        let target = root.join("src/target.org");
+        std::fs::write(&target, "* Old revision\n").unwrap();
+        git(&root, &["add", "src/target.org"]);
+        git(
+            &root,
+            &[
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "user.name=Ov Test",
+                "-c",
+                "user.email=ov@example.test",
+                "commit",
+                "-q",
+                "-m",
+                "fixture",
+            ],
+        );
+        let revision = git(&root, &["rev-parse", "--short", "HEAD"]);
+        std::fs::write(&target, "* Current revision\n").unwrap();
+        let notes = root.join(".claude/notes");
+        std::fs::create_dir_all(notes.join("review")).unwrap();
+        git(&notes, &["init", "-q"]);
+        let link = super::file_link_target(
+            &notes.join("review/index.org"),
+            &format!("file-rev:{}:src/target.org", revision.trim()),
+        )
+        .unwrap();
+        assert_eq!(link.path, target);
+        assert_eq!(super::file_link_bytes(&link).unwrap(), b"* Old revision\n");
+        let (_, _, opened_revision) = super::open_org_file_link(&link, 80, 24).unwrap();
+        assert_eq!(opened_revision.as_deref(), Some(revision.trim()));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn related_map_near_current_file_resolves_repo_and_host_paths() {
+        let root = std::env::temp_dir().join(format!(
+            "ov-related-map-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let notes = root.join("notes");
+        let other = root.join("other");
+        std::fs::create_dir_all(notes.join("review")).unwrap();
+        std::fs::create_dir_all(other.join("src")).unwrap();
+        let git = |directory: &Path, args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .arg("-C")
+                .arg(directory)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stdout).unwrap()
+        };
+        git(&notes, &["init", "-q"]);
+        git(&other, &["init", "-q"]);
+        let target = other.join("src/target.org");
+        std::fs::write(&target, "* Related revision\n").unwrap();
+        git(&other, &["add", "src/target.org"]);
+        git(
+            &other,
+            &[
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "user.name=Ov Test",
+                "-c",
+                "user.email=ov@example.test",
+                "commit",
+                "-q",
+                "-m",
+                "fixture",
+            ],
+        );
+        let revision = git(&other, &["rev-parse", "--short", "HEAD"]);
+        std::fs::write(
+            notes.join("review/.ov-related-map"),
+            "# One entry per line\nrepo ../../other\nmap /Users/tavis/other => ../../other\n",
+        )
+        .unwrap();
+        let current = notes.join("review/index.org");
+        for filename in ["src/target.org", "/Users/tavis/other/src/target.org"] {
+            let link = super::file_link_target(
+                &current,
+                &format!("file-rev:{}:{filename}", revision.trim()),
+            )
+            .unwrap();
+            assert_eq!(link.path, target, "{filename}");
+            assert_eq!(
+                super::file_link_bytes(&link).unwrap(),
+                b"* Related revision\n"
+            );
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

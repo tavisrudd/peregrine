@@ -99,6 +99,19 @@ target declarations by hierarchy, for example
 name also works as `::*shortest_route`; ambiguous names require their parent
 path. The source view hides line numbers and highlights the selected line.
 
+For `file-rev:` links, `ov` tries the document's repository and enclosing Git
+repositories before reporting a missing revision. A `.ov-related-map` file next
+to the document or in a parent directory up to the project root can add other
+repositories and rewrite paths saved on another host. Paths on the right are
+relative to the map file unless absolute or prefixed with `~/`:
+
+```text
+repo ../../other-project
+map /Users/tavis => /home/tavis
+```
+
+The original path is tried first; each mapping is a path-prefix rewrite.
+
 ## Develop
 
 ```sh
