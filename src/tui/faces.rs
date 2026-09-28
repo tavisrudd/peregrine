@@ -60,6 +60,34 @@ modeline_icon_face!(MODELINE_ICON_TOML, 174, 174, 174);
 modeline_icon_face!(MODELINE_ICON_ELISP, 157, 116, 198);
 modeline_icon_face!(MODELINE_ICON_OTHER, 164, 164, 164);
 
+pub(super) const FILE_PICKER_DIRECTORY_NEAR: FaceSpec = FaceSpec {
+    fg: [199, 199, 199],
+    bg: None,
+    attrs: 0,
+    ansi: "\x1b[38;2;199;199;199m",
+};
+
+pub(super) const FILE_PICKER_DIRECTORY_MIDDLE: FaceSpec = FaceSpec {
+    fg: [181, 181, 181],
+    bg: None,
+    attrs: 0,
+    ansi: "\x1b[38;2;181;181;181m",
+};
+
+pub(super) const FILE_PICKER_DIRECTORY_FAR: FaceSpec = FaceSpec {
+    fg: [163, 163, 163],
+    bg: None,
+    attrs: 0,
+    ansi: "\x1b[38;2;163;163;163m",
+};
+
+pub(super) const FILE_PICKER_DIRECTORY_DISTANT: FaceSpec = FaceSpec {
+    fg: [154, 154, 154],
+    bg: None,
+    attrs: 0,
+    ansi: "\x1b[38;2;154;154;154m",
+};
+
 pub(super) const SEARCH_MATCH: FaceSpec = FaceSpec {
     fg: [223, 223, 223],
     bg: Some([56, 122, 167]),

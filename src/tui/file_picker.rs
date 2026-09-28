@@ -2,9 +2,9 @@
 
 use super::async_open::{WorkerJob, WorkerPermit};
 use super::{
-    clip_ansi, completion_rows, highlight_ranges, paint_search_prompt, paint_search_row,
-    search_prompt, visible_width, App, FileLink, HeadingMatcher, PanelRows, SourceView,
-    SEARCH_PROMPT_STYLE,
+    clip_ansi, completion_rows, faces, file_type_glyph, highlight_ranges, paint_search_prompt,
+    paint_search_row, search_prompt, visible_width, App, FileLink, HeadingMatcher, PanelRows,
+    SourceView, SEARCH_PROMPT_STYLE,
 };
 use crate::display_home_path;
 use crate::document::{project_root, OutlineDocument, ViewKind};
@@ -409,13 +409,27 @@ impl FilePicker {
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = HeadingMatcher::new(&self.query);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
-            let full_label = self.label(&self.candidates[index]);
-            let label = compact_path_label(&full_label, width.saturating_sub(1));
+            let path = &self.candidates[index];
+            let (glyph, icon_face) = file_type_glyph(path);
+            let content_width = width.saturating_sub(3);
+            let icon_width = visible_width(glyph) + 1;
+            let show_icon = content_width > icon_width;
+            let full_label = self.label(path);
+            let label = compact_path_label(
+                &full_label,
+                content_width.saturating_sub(if show_icon { icon_width } else { 0 }),
+            );
+            let styled_label = color_directory_segments(&label);
             let highlighted = highlight_ranges(
-                &label,
+                &styled_label,
                 matcher.ranges(&label).unwrap_or_default(),
                 first + display_row == self.selected,
             );
+            let highlighted = if show_icon {
+                format!("{}{glyph}\x1b[0m {highlighted}", icon_face.ansi)
+            } else {
+                highlighted
+            };
             let row = paint_search_row(
                 &highlighted,
                 width.saturating_sub(1),
@@ -454,6 +468,28 @@ fn compact_path_label(label: &str, width: usize) -> String {
     }
     let tail: String = chars.into_iter().rev().collect();
     format!("…{tail}")
+}
+
+fn color_directory_segments(label: &str) -> String {
+    let Some((directory, basename)) = label.rsplit_once('/') else {
+        return label.to_owned();
+    };
+    let directory = &label[..directory.len() + 1];
+    let segment_count = directory.bytes().filter(|byte| *byte == b'/').count();
+    let mut styled = String::with_capacity(label.len() + segment_count * 24);
+    for (index, segment) in directory.split_inclusive('/').enumerate() {
+        let face = match segment_count - index - 1 {
+            0 => &faces::FILE_PICKER_DIRECTORY_NEAR,
+            1 => &faces::FILE_PICKER_DIRECTORY_MIDDLE,
+            2 => &faces::FILE_PICKER_DIRECTORY_FAR,
+            _ => &faces::FILE_PICKER_DIRECTORY_DISTANT,
+        };
+        styled.push_str(face.ansi);
+        styled.push_str(segment);
+    }
+    styled.push_str("\x1b[0m");
+    styled.push_str(basename);
+    styled
 }
 
 fn load_preview(
@@ -564,7 +600,7 @@ fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, Str
 
 #[cfg(test)]
 mod tests {
-    use super::{message_log_source, FilePicker};
+    use super::{color_directory_segments, message_log_source, FilePicker};
     use crate::tui::{split_frame_rows, strip_ansi, App, PanelRows};
     use std::{
         fs,
@@ -777,5 +813,35 @@ mod tests {
             Some("Preview failed: invalid UTF-8")
         );
         assert_eq!(picker.candidate_row_start(panel.results), panel.results);
+    }
+
+    #[test]
+    fn file_results_use_colored_type_icons_and_selected_chevron() {
+        let path = std::env::temp_dir().join(format!("ov-picker-icon-{}.rs", std::process::id()));
+        fs::write(&path, "fn main() {}\n").unwrap();
+        let picker = FilePicker::marked_buffers(&path, std::slice::from_ref(&path));
+        let mut app = App::new("* Heading\n", &path, 80, 20);
+        let mut source_view = None;
+        picker.adjust_viewport(&mut app, &mut source_view);
+        let panel = PanelRows::after_viewport(app.header_rows(), app.viewport_height(), 20);
+        let mut frame = Vec::new();
+        picker.draw(&mut frame, &app, None).unwrap();
+        let mut rows = Vec::new();
+        split_frame_rows(&frame, &mut rows, 20);
+        let result = String::from_utf8_lossy(&rows[panel.results]);
+        assert!(result.contains("\x1b[38;2;222;143;74m"));
+        assert!(strip_ansi(&result).starts_with("»  "));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn file_result_directories_fade_with_distance_from_basename() {
+        let label = "outer/middle/near/file.rs";
+        let styled = color_directory_segments(label);
+        assert_eq!(strip_ansi(&styled), label);
+        assert!(styled.contains("\x1b[38;2;163;163;163mouter/"));
+        assert!(styled.contains("\x1b[38;2;181;181;181mmiddle/"));
+        assert!(styled.contains("\x1b[38;2;199;199;199mnear/"));
+        assert!(styled.ends_with("\x1b[0mfile.rs"));
     }
 }

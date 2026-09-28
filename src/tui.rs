@@ -4561,7 +4561,7 @@ impl PositionData for App {
 fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize) {
     let path = buffer.modeline_path();
     let width = columns.saturating_sub(1);
-    let (glyph, icon_face) = modeline_file_glyph(path);
+    let (glyph, icon_face) = file_type_glyph(Path::new(path));
     let glyph_width = visible_width(glyph) + 1;
     let show_glyph = width >= glyph_width + 4;
     let label = modeline_file_label(
@@ -4586,11 +4586,11 @@ fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize)
     (label, padding)
 }
 
-fn modeline_file_glyph(path: &str) -> (&'static str, &'static faces::FaceSpec) {
-    if path == "*Messages*" {
+fn file_type_glyph(path: &Path) -> (&'static str, &'static faces::FaceSpec) {
+    if path == Path::new("*Messages*") || path == Path::new(file_picker::MESSAGES_PATH) {
         return ("󰍩", &faces::MODELINE_ICON_OTHER);
     }
-    match Path::new(path)
+    match path
         .extension()
         .and_then(|extension| extension.to_str())
         .unwrap_or_default()
@@ -12556,10 +12556,13 @@ mod tests {
 
     #[test]
     fn modeline_glyphs_follow_file_type_and_yield_to_narrow_paths() {
-        assert_eq!(super::modeline_file_glyph("src/main.rs").0, "");
-        assert_eq!(super::modeline_file_glyph("README.md").0, "");
-        assert_eq!(super::modeline_file_glyph("notes/card.org").0, "");
-        assert_eq!(super::modeline_file_glyph("README.md").1.fg, [84, 166, 219]);
+        assert_eq!(super::file_type_glyph(Path::new("src/main.rs")).0, "");
+        assert_eq!(super::file_type_glyph(Path::new("README.md")).0, "");
+        assert_eq!(super::file_type_glyph(Path::new("notes/card.org")).0, "");
+        assert_eq!(
+            super::file_type_glyph(Path::new("README.md")).1.fg,
+            [84, 166, 219]
+        );
         let narrow = strip_ansi(&test_modeline("x.rs", 5));
         assert!(!narrow.contains(''));
     }
