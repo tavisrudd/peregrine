@@ -26,7 +26,6 @@ use orgize::SyntaxKind;
 use regex::{Regex, RegexBuilder};
 use std::{
     collections::{HashMap, HashSet},
-    fs,
     io::{self, IsTerminal, Write},
     path::{Component, Path, PathBuf},
     process::{Command, Stdio},
@@ -6806,6 +6805,11 @@ fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
     }
 }
 
+fn read_text_string(path: &Path) -> io::Result<String> {
+    let bytes = crate::input_safety::read_text_bytes(path)?;
+    String::from_utf8(bytes).map_err(io::Error::other)
+}
+
 fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<String>)> {
     let (root, sha) = git_show_location(path)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid commit target"))?;
@@ -9050,9 +9054,7 @@ fn run_core(
                 if let Some(id) = link.strip_prefix("id:") {
                     let target = InitialTarget::Jump(JumpTarget::Id(id.to_owned()));
                     let result = resolve_input_path(link_search_root(&origin), Some(&target))
-                        .and_then(|file| {
-                            fs::read_to_string(&file).map(|contents| (file, contents))
-                        });
+                        .and_then(|file| read_text_string(&file).map(|contents| (file, contents)));
                     match result {
                         Ok((file, contents)) => {
                             let document =
@@ -10135,7 +10137,7 @@ fn run_core(
                                     Some(&target),
                                 )
                                 .and_then(|file| {
-                                    fs::read_to_string(&file).map(|contents| (file, contents))
+                                    read_text_string(&file).map(|contents| (file, contents))
                                 }) {
                                     Ok((file, contents)) => {
                                         let document = OutlineDocument::from_source(
@@ -10330,7 +10332,7 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
         Some(InitialTarget::Jump(JumpTarget::Line(line))) => link.line = Some(line),
         Some(InitialTarget::Search(query)) => link.search = Some(query),
         Some(InitialTarget::Jump(JumpTarget::Heading(query))) => {
-            let bytes = fs::read(path)?;
+            let bytes = crate::input_safety::read_text_bytes(path)?;
             let symbols = crate::source_outline::parse(path, &bytes);
             link.line =
                 crate::source_outline::resolve_target(&symbols, &format!("heading:{query}"))

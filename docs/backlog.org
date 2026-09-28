@@ -109,3 +109,11 @@ property face, including when adjacent properties contain links or dates.
 Clicking a mark result currently selects the next row. The search input row
 also accepts clicks as if it were the first result. Make hit testing use the
 displayed result rows and exclude the input and separator rows.
+
+* TODO Fix Markdown table header rule widths
+:PROPERTIES:
+:ID:       org:36a42b14-99c0-4e4b-966d-e7158c2cc4b6
+:END:
+The horizontal rules under Markdown table headers currently appear as short
+detached segments near the right side of each column. Align each rule with
+its column's displayed width, including wide tables whose cells wrap.

@@ -2264,7 +2264,7 @@ fn main() {
         process::exit(2);
     });
     if ViewKind::of(&file) == ViewKind::Source {
-        let mut bytes = fs::read(&file).unwrap_or_else(|error| {
+        let mut bytes = input_safety::read_text_bytes(&file).unwrap_or_else(|error| {
             eprintln!("{}: {error}", display_home_path(&file));
             process::exit(1);
         });
@@ -2352,10 +2352,12 @@ fn main() {
         }
         return;
     }
-    let raw_source = fs::read_to_string(&file).unwrap_or_else(|error| {
-        eprintln!("{}: {error}", display_home_path(&file));
-        process::exit(1);
-    });
+    let raw_source = input_safety::read_text_bytes(&file)
+        .and_then(|bytes| String::from_utf8(bytes).map_err(io::Error::other))
+        .unwrap_or_else(|error| {
+            eprintln!("{}: {error}", display_home_path(&file));
+            process::exit(1);
+        });
     let source = document::OutlineDocument::from_source(ViewKind::of(&file), &raw_source, &file);
     if print_view {
         let color = args.print && !args.plain && io::stdout().is_terminal();

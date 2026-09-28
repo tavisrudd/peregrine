@@ -33,19 +33,13 @@ pub(crate) fn read_text_bytes(path: &Path) -> io::Result<Vec<u8>> {
     let mut sample = [0_u8; TEXT_SAMPLE_BYTES];
     let sampled = file.read(&mut sample)?;
     if looks_binary(&sample[..sampled]) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("{} is a binary file", path.display()),
-        ));
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "binary file"));
     }
     let mut bytes = Vec::with_capacity(sampled);
     bytes.extend_from_slice(&sample[..sampled]);
     file.read_to_end(&mut bytes)?;
     if looks_binary(&bytes) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("{} is a binary file", path.display()),
-        ));
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "binary file"));
     }
     Ok(bytes)
 }
