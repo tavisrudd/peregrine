@@ -274,6 +274,7 @@ fn symbol(name: &str) -> Option<&'static str> {
         "Phi" => "Φ",
         "Psi" => "Ψ",
         "Omega" => "Ω",
+        "P" | "PP" => "ℙ",
         "infty" => "∞",
         "partial" => "∂",
         "nabla" => "∇",
@@ -283,6 +284,7 @@ fn symbol(name: &str) -> Option<&'static str> {
         "oint" => "∮",
         "cdot" => "·",
         "times" => "×",
+        "star" => "⋆",
         "pm" => "±",
         "mp" => "∓",
         "div" => "÷",
@@ -336,6 +338,10 @@ mod tests {
             "(a+b)⁄c=√(x²+y²)"
         );
         assert_eq!(fragment("$\\mathbb{R}\\to\\infty$"), "ℝ→∞");
+        assert_eq!(
+            fragment("\\(\\PP^2+\\P_C(V)+H^{\\star 3}\\)"),
+            "ℙ²+ℙ_(C)(V)+H^(⋆ 3)"
+        );
     }
 
     #[test]

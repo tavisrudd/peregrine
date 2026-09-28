@@ -1,0 +1,34 @@
+#+title: Pandoc TeX preview spike
+
+* Observation
+With Pandoc 3.7.0.2, =pandoc --from=latex --to=org --wrap=none= turns a
+small TeX file into Org that =ov= can display. =--wrap=none= keeps display math
+and prose paragraphs on complete logical lines in the generated Org. Pandoc
+preserves custom math commands such as =\PP= and =\star=, so =ov='s textual
+math renderer still needs to interpret them. The sample in
+=examples/pandoc-tex-preview/= exercises both commands.
+
+Pandoc emits =:CUSTOM_ID:= properties and =[[#id][label]]= links for section
+and paragraph labels. These work as local Org links in the single converted
+document. It also emits =[[file:other.tex][label]]= for a TeX file link; that
+path still names the original TeX file. An isolated =\hypertarget= in a second
+probe was omitted while its =\hyperlink= survived, so conversion alone cannot
+guarantee every target exists. Missing targets must produce a clear error.
+
+* Reproduce
+
+#+begin_src sh
+pandoc --from=latex --to=org --wrap=none \
+  examples/pandoc-tex-preview/sample.tex \
+  --output=examples/pandoc-tex-preview/sample.org
+ov examples/pandoc-tex-preview/sample.org --print --plain
+#+end_src
+
+* Proposed integration, pending review
+Keep the raw TeX buffer and the generated Org view as separate representations
+of one file. Run Pandoc in a bounded background job and cache its output. Use
+the generated Org target positions for same-document navigation. Retain the
+original TeX path as the buffer identity and resolve cross-file links against
+that path. A source map from TeX labels and line ranges to generated Org
+targets is needed for raw/pretty switching, marks, =M-RET=, and cross-file
+targets; never infer a TeX source line from a generated Org line number.

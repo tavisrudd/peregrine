@@ -127,3 +127,9 @@ between raw and pretty, preserving its source position and viewport as closely
 as the mapping allows. Show a short blue mode indicator at the far right of the
 modeline, for example =Org= and =Org[raw]=. Keep the mode display and binding
 configurable through the face and keymap systems.
+
+* TODO Keep multiline LaTeX spans intact in Org pretty view
+An embedded display equation split over several raw Org lines currently shows
+some TeX syntax unconverted and breaks the surrounding paragraph layout. Parse
+the complete math span before paragraph wrapping and retain a source-to-display
+position mapping for jumps and selection.

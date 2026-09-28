@@ -1,0 +1,17 @@
+* Curves
+:PROPERTIES:
+:CUSTOM_ID: sec:curves
+:END:
+Let \(\PP_C(V)\) be a ruled surface, with \(H^{\star 3}=0\).
+
+**** Proposition 16
+:PROPERTIES:
+:CUSTOM_ID: prop:deep-holes-conic
+:END:
+The uncovered locus is a conic, and \(\mathbb{P}^2\) has the expected degree.
+
+* Proof
+:PROPERTIES:
+:CUSTOM_ID: proof
+:END:
+See Section [[#sec:curves][1]] and Proposition [[#prop:deep-holes-conic][1.0.0.1]]. The source of a related result is [[file:other.tex][another TeX file]].
