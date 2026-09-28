@@ -1,6 +1,6 @@
 //! Shared layout and painting rules for every search and mark picker.
 
-use super::{clip_ansi, paint_background_line};
+use super::{clip_ansi, faces, paint_background_line};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 use unicode_width::UnicodeWidthChar;
 
@@ -102,9 +102,9 @@ pub(super) fn line_indicator(line: usize, total_lines: usize, wrapped: bool) -> 
         return format!("{} ", " ".repeat(width));
     }
     let color = if wrapped {
-        "\x1b[38;2;219;181;89m"
+        faces::SEARCH_WRAPPED_LINE.ansi
     } else {
-        "\x1b[38;2;125;128;136m"
+        faces::SEARCH_LINE.ansi
     };
     format!("{color}{line:>width$}\x1b[0m ")
 }
@@ -257,7 +257,15 @@ pub(super) fn prompt_into(out: &mut String, text: &str, width: usize) {
 }
 
 pub(super) fn result(text: &str, width: usize, selected: bool) -> String {
-    let text = clip_ansi(text, width);
+    let clipped = clip_ansi(text, width.saturating_sub(2));
+    let mut text = String::with_capacity(clipped.len() + 32);
+    if selected {
+        text.push_str(faces::SEARCH_MARKER.ansi);
+        text.push_str("»\x1b[0m ");
+    } else {
+        text.push_str("  ");
+    }
+    text.push_str(&clipped);
     let background = if selected {
         SELECTED_BACKGROUND
     } else {
@@ -307,6 +315,7 @@ mod tests {
         assert!(prompt("Isearch:", 20).starts_with(RESULT_BACKGROUND));
         assert!(result("match", 20, false).starts_with(RESULT_BACKGROUND));
         assert!(result("match", 20, true).starts_with(SELECTED_BACKGROUND));
+        assert!(result("match", 20, true).contains("»"));
     }
 
     #[test]

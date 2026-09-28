@@ -38,6 +38,7 @@ use unicode_width::UnicodeWidthChar;
 
 mod async_open;
 mod command_palette;
+mod faces;
 mod file_info;
 mod file_picker;
 mod keymap;
@@ -3963,11 +3964,7 @@ impl App {
                         search.mode == SearchMode::Lines
                             && contains_rotated_match(&search.matches, search.wrap_start, row)
                     }) {
-                        highlight_matches(
-                            &base,
-                            &query,
-                            self.search.is_some() && row == self.cursor,
-                        )
+                        highlight_matches(&base, &query, false)
                     } else {
                         base
                     }
@@ -5205,9 +5202,9 @@ fn highlight_ranges(text: &str, mut ranges: Vec<(usize, usize)>, selected: bool)
     }
     let ranges = merged;
     let overlay = if selected {
-        "\x1b[48;2;139;0;0m\x1b[38;2;255;255;255m"
+        faces::SEARCH_CURRENT_MATCH.ansi
     } else {
-        "\x1b[48;2;34;65;77m\x1b[38;2;107;208;231m"
+        faces::SEARCH_MATCH.ansi
     };
     let mut out = String::new();
     let mut chars = text.chars().peekable();

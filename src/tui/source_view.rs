@@ -2672,7 +2672,7 @@ impl SourceView {
                 if !search.query.is_empty()
                     && contains_rotated_match(&search.matches, search.wrap_start, index + 1)
                 {
-                    highlight_matches(&painted, &search.query, index + 1 == self.point)
+                    highlight_matches(&painted, &search.query, false)
                 } else {
                     painted
                 }
@@ -2803,8 +2803,8 @@ impl SourceView {
                     {
                         self.visible_links.extend(hits.into_iter().map(|mut hit| {
                             hit.row = first_row + row;
-                            hit.start += 7;
-                            hit.end += 7;
+                            hit.start += 9;
+                            hit.end += 9;
                             hit
                         }));
                     }
@@ -2853,7 +2853,7 @@ impl SourceView {
             let rows = self.picker_rows();
             let first = first_visible_match(count, search.selected, rows);
             for (row, &line) in search.matches[first..].iter().take(rows).enumerate() {
-                let prefix_cells = self.total.max(1).ilog10() as usize + 3;
+                let prefix_cells = self.total.max(1).ilog10() as usize + 5;
                 if self.link_lines.contains(&line) {
                     if let Some((_, hits)) = render_comment_org_links(&self.source_line(line)) {
                         self.visible_links.extend(hits.into_iter().map(|mut hit| {
