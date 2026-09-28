@@ -491,7 +491,7 @@ fn inline_style(kind: SyntaxKind) -> &'static str {
 
 const ORG_TARGET_COLOR: &str = "\x1b[38;2;198;164;108m";
 const ORG_ANCHOR_STYLE: &str = "\x1b[1;38;2;198;164;108m";
-const ORG_ANCHOR_GLYPH: &str = "🔖";
+const ORG_ANCHOR_GLYPH: &str = "🏳";
 
 fn math_ranges(source: &str) -> Vec<(usize, usize)> {
     let mut ranges = Vec::new();
@@ -3503,7 +3503,7 @@ mod tests {
     fn org_link_targets_are_colored_in_text_and_literal_blocks() {
         let source = "* Notes\nJump to <<anchor>>.\n#+begin_src sh\necho yes # (ref:sample_day)\n#+end_src\n";
         let shown = render_view(source, 100, true, &HashSet::new(), false).text;
-        assert!(shown.contains("\x1b[1;38;2;198;164;108m🔖\x1b[0m"));
+        assert!(shown.contains("\x1b[1;38;2;198;164;108m🏳\x1b[0m"));
         assert!(shown.contains("\x1b[38;2;198;164;108m(ref:sample_day)"));
         let plain = render_view(source, 100, false, &HashSet::new(), false).text;
         assert!(!plain.contains("\x1b["));

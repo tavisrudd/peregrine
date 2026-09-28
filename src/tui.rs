@@ -1710,7 +1710,7 @@ impl App {
                     let anchor_only = raw_line.starts_with("<<") && raw_line.ends_with(">>");
                     let marker_only = self.plain_lines[row]
                         .trim()
-                        .trim_matches('🔖')
+                        .trim_matches('🏳')
                         .trim()
                         .is_empty();
                     self.cursor = if anchor_only && marker_only {
@@ -11364,7 +11364,7 @@ mod tests {
         assert_eq!(super::zoom_source_section(source, &id).unwrap(), section);
         let printed =
             print_zoomed_contents(source, Path::new("x.org"), 80, Some(anchor), false).unwrap();
-        assert!(printed.contains("This 🔖"));
+        assert!(printed.contains("This 🏳"));
         assert!(!printed.contains("Fake"));
     }
 
@@ -12886,7 +12886,7 @@ mod tests {
         assert!(app
             .links
             .iter()
-            .any(|hit| hit.target == "#eq:sample" && app.plain_lines[hit.row].contains('🔖')));
+            .any(|hit| hit.target == "#eq:sample" && app.plain_lines[hit.row].contains('🏳')));
     }
 
     #[test]
