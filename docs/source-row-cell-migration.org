@@ -40,17 +40,17 @@ and fallback while typed syntax spans and link hit maps move upstream.
 - [X] Selected-line and isearch overlays have focused style/padding checks.
 - [X] Typed syntax spans arrive from the background worker for eligible Rust
   ASCII rows in the first 2,048 source lines.
-- [ ] Link and pulse overlays use the same cell path.
+- [X] Landing pulse uses a cell overlay on ASCII source rows.
+- [ ] Source-comment link display and hover use cell hit maps and overlays.
 - [ ] Cell diff presenter replaces the ANSI fallback.
 
 The live route is deliberately bounded: Unicode, tabs, control characters,
-fold markers, comment links, hover/pulse, and already syntax-colored rows
+fold markers, comment links, hover, and syntax outside the Rust typed worker
 still use the original ANSI renderer. That preserves the existing colored
-view while the worker has no typed syntax result. The next step is to emit
-compact style spans alongside syntax chunks rather than recovering them from
-ANSI. The cell row reuses base cells, lowercased search bytes, match spans,
-paint output, and terminal string storage after warmup. Its =PaintPlan= writes
-the final style in one sequential cell pass.
+view while a typed syntax result is unavailable. The cell row reuses base
+cells, lowercased search bytes, match spans, paint output, and terminal
+string storage after warmup. Its =PaintPlan= writes the final style in one
+sequential cell pass.
 
 * Verification (2026-09-28)
 
@@ -94,3 +94,14 @@ frames and 24 µs p95 for warm arrow frames, including the current presenter;
 the largest observed warm arrow frame was 83 µs. These are harness times,
 not terminal delivery latency. The 8 ms frame budget remained unthreatened
 in that test.
+
+* Pulse overlay slice (2026-09-28)
+
+An ASCII source-row pulse now contributes a display-cell background span
+above selection and search. Its animated RGB value is calculated from the
+same pulse state as the legacy renderer. The terminal adapter adjusts a blue
+syntax foreground for contrast while preserving other syntax faces. A live
+=SourceView::draw= test checks the peak pulse on a selected source row.
+Source-comment links and their hover hit maps still use the legacy path.
+After this slice, 258 application tests passed (3 ignored), 14 =ov-render=
+tests passed, and strict workspace Clippy passed.

@@ -175,7 +175,7 @@ pub(super) fn highlight_chunk(
 
 #[cfg(test)]
 mod tests {
-    use super::super::cell_row::CellRowScratch;
+    use super::super::cell_row::{CellRowScratch, RowEffects};
     use super::*;
     use bat::{
         line_range::{LineRange, LineRanges},
@@ -250,7 +250,7 @@ mod tests {
         let typed = highlight_chunk(source, path, 1, 1).unwrap();
         let mut cells = CellRowScratch::default();
         let rendered = cells
-            .render(source, 80, false, false, None, typed.row(0))
+            .render(source, 80, RowEffects::default(), typed.row(0))
             .unwrap();
         let mut bat = PrettyPrinter::new();
         bat.line_numbers(false)

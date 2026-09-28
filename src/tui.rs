@@ -4780,6 +4780,11 @@ impl LinkPulse {
     }
 
     fn background(&self, now: Instant, selected: bool) -> String {
+        let [red, green, blue] = self.background_rgb(now, selected);
+        format!("\x1b[48;2;{red};{green};{blue}m")
+    }
+
+    fn background_rgb(&self, now: Instant, selected: bool) -> [u8; 3] {
         let strength = self.strength(now);
         let base = if selected {
             [38.0, 38.0, 38.0]
@@ -4791,7 +4796,7 @@ impl LinkPulse {
         let channel = |index: usize| {
             (f32::from(color[index]) + (peak[index] - base[index]) * strength).round() as u8
         };
-        format!("\x1b[48;2;{};{};{}m", channel(0), channel(1), channel(2))
+        [channel(0), channel(1), channel(2)]
     }
 }
 

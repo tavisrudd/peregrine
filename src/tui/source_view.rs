@@ -17,7 +17,7 @@ use bat::{
     line_range::{LineRange, LineRanges},
     Input, PrettyPrinter,
 };
-use cell_row::CellRowScratch;
+use cell_row::{CellPulse, CellRowScratch, RowEffects};
 use crossterm::{
     cursor::MoveTo,
     event::{
@@ -2561,17 +2561,12 @@ impl SourceView {
                 .typed_cache
                 .get(&chunk)
                 .and_then(|rows| rows.row(offset));
-            // The plain row shown while background syntax is pending is the
-            // first live cell-render path. Keep the ANSI path for prepared
-            // syntax, links, folds, and transient link effects until their
-            // typed spans are available.
+            // ASCII rows use prepared syntax faces when available, or plain
+            // cells while highlighting is pending. Preserve bat's display
+            // for rows needing shaping, links, folds, or transient effects.
             if (line.is_none() || syntax.is_some())
                 && linked.is_none()
                 && !self.fold_markers.contains(&line_number)
-                && self
-                    .link_flash
-                    .as_ref()
-                    .is_none_or(|pulse| pulse.line != line_number || !pulse.active(Instant::now()))
                 && self
                     .hovered_link
                     .is_none_or(|(hover_row, _, _)| hover_row != row + 1)
@@ -2590,12 +2585,26 @@ impl SourceView {
                 let query = search
                     .filter(|search| search.matches.binary_search(&line_number).is_ok())
                     .map(|search| search.query.as_str());
+                let selected = line_number == self.point;
+                let now = Instant::now();
+                let pulse = self
+                    .link_flash
+                    .as_ref()
+                    .filter(|pulse| pulse.line == line_number && pulse.active(now))
+                    .map(|pulse| CellPulse {
+                        needle: &pulse.needle,
+                        rgb: pulse.background_rgb(now, selected),
+                        strength: pulse.strength(now),
+                    });
                 if let Some(painted) = self.cell_row.render(
                     raw,
                     self.width.saturating_sub(1),
-                    line_number == self.point,
-                    search.is_some(),
-                    query,
+                    RowEffects {
+                        selected,
+                        searching: search.is_some(),
+                        query,
+                        pulse,
+                    },
                     syntax,
                 ) {
                     queue!(output, MoveTo(0, (row + 1) as u16), Print(painted))?;
@@ -3002,12 +3011,43 @@ mod tests {
             .unwrap();
         let expected = view
             .cell_row
-            .render(b"let answer = 42;\n", 39, true, false, None, Some(row))
+            .render(
+                b"let answer = 42;\n",
+                39,
+                RowEffects {
+                    selected: true,
+                    ..RowEffects::default()
+                },
+                Some(row),
+            )
             .unwrap()
             .to_owned();
         let mut frame = Vec::new();
         view.draw(&mut frame).unwrap();
         assert!(String::from_utf8_lossy(&frame).contains(&expected));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn landing_pulse_composes_in_visible_source_row() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-pulse-row-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "let answer = 42;\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 40, 12).unwrap();
+        view.cache.clear();
+        let mut pulse = super::super::LinkPulse::new(1, "answer".to_owned());
+        pulse.started = Instant::now() - Duration::from_millis(300);
+        view.link_flash = Some(pulse);
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        assert!(String::from_utf8_lossy(&frame).contains("\x1b[48;2;44;93;164manswer"));
         std::fs::remove_file(path).unwrap();
     }
 

@@ -17,13 +17,30 @@ const SELECTED_BG: u16 = 1;
 const SEARCH_SELECTED_BG: u16 = 2;
 const MATCH_BG: u16 = 3;
 const SELECTED_MATCH_BG: u16 = 4;
+const PULSE_BG: u16 = 5;
 const WHITE: u16 = 1;
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct RowEffects<'a> {
+    pub selected: bool,
+    pub searching: bool,
+    pub query: Option<&'a str>,
+    pub pulse: Option<CellPulse<'a>>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct CellPulse<'a> {
+    pub needle: &'a str,
+    pub rgb: [u8; 3],
+    pub strength: f32,
+}
 
 #[derive(Default)]
 pub(super) struct CellRowScratch {
     base: Vec<BaseCell>,
     selected: Vec<OverlaySpan>,
     matches: Vec<OverlaySpan>,
+    pulse: Vec<OverlaySpan>,
     lower: Vec<u8>,
     needle: Vec<u8>,
     paint: PaintScratch,
@@ -35,11 +52,15 @@ impl CellRowScratch {
         &mut self,
         raw: &[u8],
         width: usize,
-        selected: bool,
-        searching: bool,
-        query: Option<&str>,
+        effects: RowEffects<'_>,
         syntax: Option<SyntaxRow<'_>>,
     ) -> Option<&str> {
+        let RowEffects {
+            selected,
+            searching,
+            query,
+            pulse,
+        } = effects;
         let raw = raw.strip_suffix(b"\n").unwrap_or(raw);
         let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
         // This adapter's glyph handle is a source-byte offset. Unicode,
@@ -133,6 +154,32 @@ impl CellRowScratch {
             self.matches.truncate(write);
         }
 
+        self.pulse.clear();
+        if let Some(pulse) = pulse {
+            let range = if pulse.needle.is_empty() {
+                raw[..shown]
+                    .iter()
+                    .position(|byte| *byte != b' ')
+                    .map(|start| {
+                        let end = raw[..shown].iter().rposition(|byte| *byte != b' ').unwrap() + 1;
+                        (start, end)
+                    })
+            } else {
+                let needle = pulse.needle.as_bytes();
+                raw[..shown]
+                    .windows(needle.len())
+                    .position(|window| window == needle)
+                    .map(|start| (start, start + needle.len()))
+            };
+            if let Some((start, end)) = range.filter(|(start, end)| start < end) {
+                self.pulse.push(OverlaySpan {
+                    start: start as u32,
+                    end: end as u32,
+                    style: StylePatch::background(PULSE_BG),
+                });
+            }
+        }
+
         let layers = [
             OverlayLayer {
                 priority: 10,
@@ -142,25 +189,53 @@ impl CellRowScratch {
                 priority: 20,
                 spans: &self.matches,
             },
+            OverlayLayer {
+                priority: 30,
+                spans: &self.pulse,
+            },
         ];
         let faces = syntax.map_or(&FACES[..], |row| row.faces);
         let colors = syntax.map_or(&[[0, 0, 0], [255, 255, 255]][..], |row| row.colors);
         let plan = PaintPlan::new(&self.base, faces, &layers).ok()?;
         self.paint.prepare_capacity(cells, layers.len());
         let painted = self.paint.paint(&plan, 0..cells).ok()?;
-        encode_row(raw, painted, colors, &mut self.encoded);
+        encode_row(raw, painted, colors, pulse, &mut self.encoded);
         Some(&self.encoded)
     }
 }
 
-fn encode_row(raw: &[u8], painted: &[StyledCell], colors: &[[u8; 3]], output: &mut String) {
+fn encode_row(
+    raw: &[u8],
+    painted: &[StyledCell],
+    colors: &[[u8; 3]],
+    pulse: Option<CellPulse<'_>>,
+    output: &mut String,
+) {
     output.clear();
     let mut previous: Option<(u16, u16, u16)> = None;
     for cell in painted {
         let style = (cell.fg, cell.bg, cell.attrs);
         if previous != Some(style) {
             output.push_str("\x1b[0m");
-            if cell.fg == WHITE {
+            let foreground = colors.get(cell.fg as usize).copied();
+            let adjusted = foreground.and_then(|[red, green, blue]| {
+                let strength = pulse.filter(|_| cell.bg == PULSE_BG)?.strength;
+                if blue <= red.saturating_add(25) || blue <= green.saturating_add(20) {
+                    return None;
+                }
+                let lighten = |original: u8, target: f32| {
+                    (f32::from(original) + (target - f32::from(original)) * strength).round() as u8
+                };
+                Some([
+                    lighten(red, 235.0),
+                    lighten(green, 242.0),
+                    lighten(blue, 255.0),
+                ])
+            });
+            if let Some([red, green, blue]) = adjusted {
+                use std::fmt::Write as _;
+                let _ = write!(output, "\x1b[38;2;{red};{green};{blue}m");
+            } else if cell.fg == WHITE {
                 output.push_str("\x1b[38;2;255;255;255m");
             } else if let Some([r, g, b]) = colors
                 .get(cell.fg as usize)
@@ -181,6 +256,12 @@ fn encode_row(raw: &[u8], painted: &[StyledCell], colors: &[[u8; 3]], output: &m
                 SEARCH_SELECTED_BG => output.push_str("\x1b[48;2;48;48;48m"),
                 MATCH_BG => output.push_str("\x1b[48;2;54;54;54m"),
                 SELECTED_MATCH_BG => output.push_str("\x1b[48;2;139;0;0m"),
+                PULSE_BG => {
+                    if let Some(CellPulse { rgb: [r, g, b], .. }) = pulse {
+                        use std::fmt::Write as _;
+                        let _ = write!(output, "\x1b[48;2;{r};{g};{b}m");
+                    }
+                }
                 _ => {}
             }
             previous = Some(style);
@@ -202,7 +283,15 @@ mod tests {
     fn visible_plain_row_uses_cell_paint_and_keeps_selected_padding() {
         let mut row = CellRowScratch::default();
         let output = row
-            .render(b"let apple = 1;\n", 20, true, false, None, None)
+            .render(
+                b"let apple = 1;\n",
+                20,
+                RowEffects {
+                    selected: true,
+                    ..RowEffects::default()
+                },
+                None,
+            )
             .unwrap();
         assert!(output.contains("\x1b[48;2;38;38;38mlet apple = 1;"));
         assert_eq!(crate::tui::strip_ansi(output).len(), 20);
@@ -212,7 +301,17 @@ mod tests {
     fn search_overlay_preserves_selected_background_outside_matches() {
         let mut row = CellRowScratch::default();
         let output = row
-            .render(b"apple apple", 14, true, true, Some("apple"), None)
+            .render(
+                b"apple apple",
+                14,
+                RowEffects {
+                    selected: true,
+                    searching: true,
+                    query: Some("apple"),
+                    pulse: None,
+                },
+                None,
+            )
             .unwrap();
         assert_eq!(output.matches("\x1b[48;2;139;0;0m").count(), 2);
         assert!(output.contains("\x1b[48;2;48;48;48m"));
@@ -223,8 +322,34 @@ mod tests {
     fn rows_needing_shaping_stay_on_legacy_path() {
         let mut row = CellRowScratch::default();
         assert!(row
-            .render("a→b".as_bytes(), 20, false, false, None, None)
+            .render("a→b".as_bytes(), 20, RowEffects::default(), None)
             .is_none());
-        assert!(row.render(b"a\tb", 20, false, false, None, None).is_none());
+        assert!(row
+            .render(b"a\tb", 20, RowEffects::default(), None)
+            .is_none());
+    }
+
+    #[test]
+    fn pulse_background_composes_over_selection_without_erasing_syntax() {
+        let mut row = CellRowScratch::default();
+        let pulse = CellPulse {
+            needle: "sample",
+            rgb: [44, 93, 164],
+            strength: 1.0,
+        };
+        let output = row
+            .render(
+                b"let sample = 1",
+                20,
+                RowEffects {
+                    selected: true,
+                    pulse: Some(pulse),
+                    ..RowEffects::default()
+                },
+                None,
+            )
+            .unwrap();
+        assert!(output.contains("\x1b[48;2;44;93;164msample"));
+        assert!(output.contains("\x1b[48;2;38;38;38m"));
     }
 }
