@@ -13,6 +13,7 @@ use orgize::{
     rowan::ast::AstNode,
     ParseConfig, SyntaxKind,
 };
+use std::borrow::Cow;
 use std::ffi::OsString;
 use std::io::{self, IsTerminal, Write};
 use std::os::unix::ffi::OsStringExt;
@@ -379,6 +380,14 @@ fn starts_ascii_ci(text: &str, prefix: &str) -> bool {
         .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
 }
 
+fn org_link_close(text: &str) -> Option<usize> {
+    let mut close = text.find("]]")?;
+    while text.as_bytes().get(close + 2) == Some(&b']') {
+        close += 1;
+    }
+    Some(close)
+}
+
 fn excluded_overlaps(excluded: &[Range], cursor: &mut usize, start: usize, end: usize) -> bool {
     while excluded.get(*cursor).is_some_and(|range| range.1 <= start) {
         *cursor += 1;
@@ -395,12 +404,17 @@ fn link_labels(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
     while let Some(start) = rest.find("[[") {
         out.push_str(&rest[..start]);
         let after = &rest[start + 2..];
-        let Some(end) = after.find("]]") else {
+        let Some(end) = org_link_close(after) else {
             out.push_str(&rest[start..]);
             return out;
         };
         let link = &after[..end];
-        if let Some((target, label)) = link.split_once("][") {
+        if let Some((target, raw_label)) = link.split_once("][") {
+            let label = if raw_label.is_empty() {
+                target
+            } else {
+                raw_label
+            };
             let label_offset = rest_offset + start + 4 + target.len();
             if color {
                 out.push_str("\x1b[1;4;38;2;81;175;239m");
@@ -409,9 +423,11 @@ fn link_labels(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
             if color {
                 out.push_str("\x1b[0m\x1b[2m");
             }
-            out.push_str(" (<");
-            out.push_str(target);
-            out.push_str(">)");
+            if !raw_label.is_empty() {
+                out.push_str(" (<");
+                out.push_str(target);
+                out.push_str(">)");
+            }
             if color {
                 out.push_str("\x1b[0m");
             }
@@ -535,13 +551,18 @@ fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
     let mut search_from = 0;
     while let Some(relative) = line[search_from..].find("[[") {
         let start = search_from + relative;
-        let Some(relative_end) = line[start + 2..].find("]]") else {
+        let Some(relative_end) = org_link_close(&line[start + 2..]) else {
             break;
         };
         let end = start + 2 + relative_end + 2;
-        if !line_spans.iter().any(|(span_start, span_end, _)| {
-            *span_start < offset + end && *span_end > offset + start
+        if !line_spans.iter().any(|(span_start, span_end, kind)| {
+            matches!(kind, SyntaxKind::CODE | SyntaxKind::VERBATIM)
+                && *span_start < offset + end
+                && *span_end > offset + start
         }) {
+            line_spans.retain(|(span_start, span_end, _)| {
+                *span_start >= offset + end || *span_end <= offset + start
+            });
             line_spans.push((offset + start, offset + end, SyntaxKind::LINK));
         }
         search_from = end;
@@ -581,6 +602,51 @@ fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
         color,
         "",
     )
+}
+
+fn org_text_with_display_math(
+    line: &str,
+    offset: usize,
+    spans: &[InlineSpan],
+    color: bool,
+    in_math: &mut bool,
+) -> String {
+    let mut output = String::new();
+    let mut cursor = 0;
+    while cursor < line.len() {
+        if *in_math {
+            let end = line[cursor..].find("\\]").map(|index| cursor + index);
+            let segment_end = end.unwrap_or(line.len());
+            if color {
+                output.push_str(ORG_LATEX_COLOR);
+            }
+            output.push_str(&latex::fragment(&line[cursor..segment_end]));
+            if color {
+                output.push_str("\x1b[0m");
+            }
+            cursor = segment_end;
+            if end.is_some() {
+                cursor += 2;
+                *in_math = false;
+            } else {
+                break;
+            }
+        } else if let Some(relative) = line[cursor..].find("\\[") {
+            let start = cursor + relative;
+            output.push_str(&inline_text(
+                &line[cursor..start],
+                offset + cursor,
+                spans,
+                color,
+            ));
+            cursor = start + 2;
+            *in_math = true;
+        } else {
+            output.push_str(&inline_text(&line[cursor..], offset + cursor, spans, color));
+            break;
+        }
+    }
+    output
 }
 
 fn prettify_list_bullet(line: String, color: bool) -> String {
@@ -689,7 +755,7 @@ fn render_drawer_value(text: &str, base: &str) -> String {
     let mut rest = text;
     while let Some(start) = rest.find("[[") {
         let after = &rest[start + 2..];
-        let Some(end) = after.find("]]") else {
+        let Some(end) = org_link_close(after) else {
             break;
         };
         rendered.push_str(&color_dates(&rest[..start], base));
@@ -948,12 +1014,16 @@ fn syntax_extension(language: &str) -> &str {
     match language {
         "sh" | "bash" | "shell" | "zsh" => "sh",
         "python" | "py" => "py",
+        "emamux" | "emamux-py" => "py",
+        "emamux-sh" => "sh",
+        "emamux-sql" => "sql",
         "rust" | "rs" => "rs",
         "emacs-lisp" | "elisp" | "lisp" => "lisp",
         "javascript" | "js" => "js",
         "typescript" | "ts" => "ts",
         "nix" => "nix",
         "yaml" => "yaml",
+        "markdown" | "md" => "md",
         "toml" => "toml",
         other => other,
     }
@@ -987,6 +1057,53 @@ struct CodeBlock {
     end_marker: String,
     width: usize,
     highlighter: Option<HighlightLines<'static>>,
+    markdown: bool,
+    fence: Option<(char, usize)>,
+    fenced_highlighter: Option<HighlightLines<'static>>,
+}
+
+fn block_highlighter(language: &str) -> HighlightLines<'static> {
+    let syntaxes = syntax_set();
+    let syntax = syntaxes
+        .find_syntax_by_extension(syntax_extension(language))
+        .or_else(|| syntaxes.find_syntax_by_token(language))
+        .unwrap_or_else(|| syntaxes.find_syntax_plain_text());
+    HighlightLines::new(syntax, &theme_set().themes["base16-ocean.dark"])
+}
+
+fn block_link_labels(source: &str) -> (Cow<'_, str>, Vec<(usize, usize)>) {
+    if !source.contains("[[") {
+        return (Cow::Borrowed(source), Vec::new());
+    }
+    let mut display = String::with_capacity(source.len());
+    let mut links = Vec::new();
+    let mut cursor = 0;
+    while let Some(relative) = source[cursor..].find("[[") {
+        let start = cursor + relative;
+        let Some(relative_end) = org_link_close(&source[start + 2..]) else {
+            break;
+        };
+        let end = start + 2 + relative_end + 2;
+        display.push_str(&source[cursor..start]);
+        let raw = &source[start + 2..end - 2];
+        let (target, raw_label) = raw.split_once("][").unwrap_or((raw, raw));
+        let label = if raw_label.is_empty() {
+            target
+        } else {
+            raw_label
+        };
+        let label_start = display.len();
+        display.push_str(label);
+        links.push((label_start, display.len()));
+        if target != label {
+            display.push_str(" (<");
+            display.push_str(target);
+            display.push_str(">)");
+        }
+        cursor = end;
+    }
+    display.push_str(&source[cursor..]);
+    (Cow::Owned(display), links)
 }
 
 impl CodeBlock {
@@ -997,20 +1114,15 @@ impl CodeBlock {
         available_width: usize,
         color: bool,
     ) -> Self {
-        let highlighter = syntax_language.filter(|_| color).map(|language| {
-            let syntaxes = syntax_set();
-            let syntax = syntaxes
-                .find_syntax_by_extension(syntax_extension(language))
-                .or_else(|| syntaxes.find_syntax_by_token(language))
-                .unwrap_or_else(|| syntaxes.find_syntax_plain_text());
-            let theme = &theme_set().themes["base16-ocean.dark"];
-            HighlightLines::new(syntax, theme)
-        });
+        let highlighter = syntax_language.filter(|_| color).map(block_highlighter);
         Self {
             label: label.to_owned(),
             end_marker: format!("#+end_{kind}"),
             width: available_width.max(8),
             highlighter,
+            markdown: syntax_language.is_some_and(|lang| matches!(lang, "md" | "markdown")),
+            fence: None,
+            fenced_highlighter: None,
         }
     }
 
@@ -1037,17 +1149,47 @@ impl CodeBlock {
     }
 
     fn content(&mut self, source: &str, color: bool) -> Vec<String> {
+        let trimmed = source.trim_start();
+        let marker = trimmed.chars().next().unwrap_or(' ');
+        let marker_len = trimmed.chars().take_while(|ch| *ch == marker).count();
+        let is_fence = self.markdown && matches!(marker, '`' | '~') && marker_len >= 3;
+        let closes_fence = is_fence
+            && self.fence.is_some_and(|(open, len)| {
+                open == marker && marker_len >= len && trimmed[marker_len..].trim().is_empty()
+            });
+        let opens_fence = is_fence && self.fence.is_none();
+        let (display, links) = block_link_labels(source);
+        let source = display.as_ref();
         let targets = color.then(|| literal_target_ranges(source));
-        let segments = self
-            .highlighter
-            .as_mut()
-            .and_then(|highlighter| highlighter.highlight_line(source, syntax_set()).ok());
+        let segments = if self.fence.is_some() && !closes_fence {
+            self.fenced_highlighter
+                .as_mut()
+                .or(self.highlighter.as_mut())
+        } else {
+            self.highlighter.as_mut()
+        }
+        .and_then(|highlighter| highlighter.highlight_line(source, syntax_set()).ok());
+        if closes_fence {
+            self.fence = None;
+            self.fenced_highlighter = None;
+        } else if opens_fence {
+            self.fence = Some((marker, marker_len));
+            let language = trimmed[marker_len..]
+                .split_whitespace()
+                .next()
+                .unwrap_or("");
+            self.fenced_highlighter =
+                (!language.is_empty() && color).then(|| block_highlighter(language));
+        }
         let mut rows = Vec::new();
         let mut content = String::new();
         let mut columns = 0;
         let mut active = None;
         let mut target_active = false;
         let mut target_cursor = 0;
+        let mut link_active = false;
+        let mut link_continuation = false;
+        let mut link_cursor = 0;
         let mut byte_offset = 0;
         let capacity = self.width.saturating_sub(4).max(1);
         let plain = [(syntect::highlighting::Style::default(), source)];
@@ -1064,6 +1206,15 @@ impl CodeBlock {
                     .as_ref()
                     .and_then(|ranges| ranges.get(target_cursor))
                     .is_some_and(|(start, end)| *start <= byte_offset && byte_offset < *end);
+                while links
+                    .get(link_cursor)
+                    .is_some_and(|(_, end)| *end <= byte_offset)
+                {
+                    link_cursor += 1;
+                }
+                let is_link = links
+                    .get(link_cursor)
+                    .is_some_and(|(start, end)| *start <= byte_offset && byte_offset < *end);
                 let spaces = if ch == '\t' { 4 - columns % 4 } else { 0 };
                 for _ in 0..spaces.max(1) {
                     let character = if spaces > 0 { ' ' } else { ch };
@@ -1078,16 +1229,35 @@ impl CodeBlock {
                         columns = 2;
                         active = None;
                         target_active = false;
+                        link_active = false;
+                        link_continuation = is_link;
                     }
                     if color {
-                        if is_target {
+                        if is_link {
+                            if !link_active {
+                                content.push_str(if link_continuation {
+                                    "\x1b[4;1;38;2;81;175;239m"
+                                } else {
+                                    "\x1b[1;4;38;2;81;175;239m"
+                                });
+                                link_active = true;
+                                link_continuation = false;
+                                target_active = false;
+                            }
+                        } else if is_target {
                             if !target_active {
                                 content.push_str(ORG_TARGET_COLOR);
                                 target_active = true;
                             }
-                        } else if target_active
+                        } else if link_active
+                            || target_active
                             || (segments.is_some() && active != Some(style.foreground))
                         {
+                            if link_active {
+                                content.push_str("\x1b[0m");
+                                link_active = false;
+                                active = None;
+                            }
                             if segments.is_some() {
                                 let Color { r, g, b, .. } = style.foreground;
                                 content.push_str(&format!("\x1b[38;2;{r};{g};{b}m"));
@@ -1121,6 +1291,8 @@ impl CodeBlock {
 struct CodeHighlightCache {
     rows: Vec<String>,
     indent: String,
+    kind: String,
+    label: String,
     qualifier: String,
     render_width: usize,
     span: CodeBlockSpan,
@@ -1133,13 +1305,24 @@ impl CodeHighlightCache {
     fn new(source: &str, span: CodeBlockSpan, render_width: usize) -> Self {
         let raw = &source[span.start_byte..span.end_byte];
         let header_len = raw.find('\n').map_or(raw.len(), |index| index + 1);
+        let kind = raw[..header_len]
+            .split_whitespace()
+            .next()
+            .and_then(|token| token.get(8..))
+            .unwrap_or("src")
+            .to_ascii_lowercase();
         let qualifier = raw[..header_len]
             .split_whitespace()
             .nth(1)
             .unwrap_or("text");
+        let label = if matches!(kind.as_str(), "src" | "export") {
+            qualifier.to_owned()
+        } else {
+            format!("{kind} {qualifier}")
+        };
         let block = CodeBlock::new(
-            "src",
-            qualifier,
+            &kind,
+            &label,
             None,
             render_width.saturating_sub(span.indent),
             true,
@@ -1149,6 +1332,8 @@ impl CodeHighlightCache {
         Self {
             rows,
             indent,
+            kind,
+            label,
             qualifier: qualifier.to_owned(),
             render_width: render_width.saturating_sub(span.indent),
             span,
@@ -1163,6 +1348,8 @@ impl CodeHighlightCache {
             let (tx, rx) = mpsc::channel();
             let raw = source[self.span.start_byte..self.span.end_byte].to_owned();
             let qualifier = self.qualifier.clone();
+            let kind = self.kind.clone();
+            let label = self.label.clone();
             let indent = self.indent.clone();
             let width = self.render_width;
             let cancelled = Arc::clone(&self.cancelled);
@@ -1171,7 +1358,7 @@ impl CodeHighlightCache {
                 .spawn(move || {
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         let mut block =
-                            CodeBlock::new("src", &qualifier, Some(&qualifier), width, true);
+                            CodeBlock::new(&kind, &label, Some(&qualifier), width, true);
                         let mut rows = vec![format!("{indent}{}", block.border(true, true))];
                         let header_len = raw.find('\n').map_or(raw.len(), |index| index + 1);
                         let mut next_byte = header_len;
@@ -1592,6 +1779,7 @@ fn render_view_with_source_highlighting(
     let mut paragraph = Paragraph::default();
     let fill_width = layout.width(width);
     let mut current_level = 0;
+    let mut in_display_math = false;
     for (source_index, raw) in source.split_inclusive('\n').enumerate() {
         let source_line = source_index + 1;
         let line = raw.trim_end_matches(['\r', '\n']);
@@ -1686,19 +1874,21 @@ fn render_view_with_source_highlighting(
                 let qualifier = line.split_whitespace().nth(1);
                 let label = if matches!(kind.as_str(), "src" | "export") {
                     qualifier.unwrap_or(&kind).to_owned()
+                } else if let Some(language) = qualifier {
+                    format!("{kind} {language}")
                 } else {
                     kind.clone()
                 };
                 let block = CodeBlock::new(
                     &kind,
                     &label,
-                    (kind == "src").then_some(qualifier.unwrap_or("text")),
+                    qualifier.or((kind == "src").then_some("text")),
                     width.saturating_sub(indent.len()),
                     color && highlight_source_blocks,
                 );
                 let header = block.border(true, color);
                 code = Some(block);
-                if kind == "src" && color && !highlight_source_blocks {
+                if qualifier.is_some() && color && !highlight_source_blocks {
                     active_code_span = Some(code_blocks.len());
                     code_blocks.push(CodeBlockSpan {
                         start_row: row,
@@ -1843,7 +2033,16 @@ fn render_view_with_source_highlighting(
         } else {
             let body_line = &line[..line.len() - break_marker];
             (
-                prettify_list_bullet(inline_text(body_line, offset, &inline, color), color),
+                prettify_list_bullet(
+                    org_text_with_display_math(
+                        body_line,
+                        offset,
+                        &inline,
+                        color,
+                        &mut in_display_math,
+                    ),
+                    color,
+                ),
                 false,
             )
         };
@@ -2896,6 +3095,65 @@ mod tests {
         assert!(view.text.contains("\x1b[1;4;38;2;81;175;239mthe"));
         assert!(!view.text.contains("[[#sec:proof]"));
         assert!(view.text.lines().all(|line| visible_width(line) <= 54));
+    }
+
+    #[test]
+    fn org_links_render_inside_each_block_kind() {
+        for kind in ["center", "quote", "verse", "example", "src"] {
+            let open = if kind == "src" {
+                "#+begin_src text".to_owned()
+            } else {
+                format!("#+begin_{kind}")
+            };
+            let source = format!("* Blocks\n{open}\nSee [[#proof][the proof]].\n#+end_{kind}\n");
+            let view = render_view(&source, 80, true, &HashSet::new(), false);
+            assert!(
+                view.text.contains("\x1b[1;4;38;2;81;175;239mthe proof"),
+                "{kind}"
+            );
+            assert!(!view.text.contains("[[#proof]"), "{kind}");
+        }
+    }
+
+    #[test]
+    fn declared_markdown_block_highlights_nested_rust_fence() {
+        let source = "* Notes\n#+begin_ai markdown\nA Markdown paragraph.\n```rust\nfn example() { let value = 1; }\n```\n#+end_ai\n";
+        let view = render_view(source, 90, true, &HashSet::new(), false);
+        assert!(view.text.contains("╭─ ai markdown "));
+        let rust_line = view
+            .text
+            .lines()
+            .find(|line| line.contains("example"))
+            .unwrap();
+        assert!(rust_line.contains("\x1b[38;2;"));
+        assert!(rust_line.contains("fn"));
+    }
+
+    #[test]
+    fn custom_emamux_babel_languages_use_their_source_syntax() {
+        assert_eq!(super::syntax_extension("emamux"), "py");
+        assert_eq!(super::syntax_extension("emamux-py"), "py");
+        assert_eq!(super::syntax_extension("emamux-sh"), "sh");
+        assert_eq!(super::syntax_extension("emamux-sql"), "sql");
+    }
+
+    #[test]
+    fn bracketed_pandoc_link_labels_keep_the_final_bracket() {
+        let source = "* Proof\nSee [[#eq:sample][[eq:sample]]].\n";
+        let view = render_view(source, 80, false, &HashSet::new(), false);
+        assert!(view.text.contains("[eq:sample] (<#eq:sample>)"));
+        assert!(!view.text.contains("[[#eq:sample]"));
+    }
+
+    #[test]
+    fn multiline_display_math_is_projected_on_each_source_line() {
+        let source = "* Math\nHere \\[\\mathcal{U}(A)=\\mathcal D_{\\mathrm{proj}}(C),\n \\qquad \\mathbb{P}^1\\subseteq C.\\] Done.\n";
+        let view = render_view(source, 90, true, &HashSet::new(), false);
+        assert!(!view.text.contains("\\["));
+        assert!(!view.text.contains("\\]"));
+        assert!(view.text.contains("𝒰"));
+        assert!(view.text.contains("ℙ¹"));
+        assert!(view.text.contains("Done."));
     }
 
     #[test]

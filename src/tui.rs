@@ -4708,18 +4708,13 @@ fn visible_link_targets(source: &str, folded: &HashSet<usize>, show_drawers: boo
         .collect();
     let mut seen: HashSet<usize> = targets.iter().map(|(offset, _)| *offset).collect();
     let mut line_offset = 0;
-    let mut in_block = false;
     for raw in source.split_inclusive('\n') {
         let line = raw.trim_end_matches(['\r', '\n']);
         let trimmed = line.trim_start();
-        if super::starts_ascii_ci(trimmed, "#+begin_") {
-            in_block = true;
-        }
-        if !in_block && super::table_cells(line).is_some() {
+        if !super::starts_ascii_ci(trimmed, "#+begin_")
+            && !super::starts_ascii_ci(trimmed, "#+end_")
+        {
             collect_unparsed_links(raw, line_offset, &excluded, &mut seen, &mut targets);
-        }
-        if super::starts_ascii_ci(trimmed, "#+end_") {
-            in_block = false;
         }
         line_offset += raw.len();
     }
@@ -4752,7 +4747,7 @@ fn collect_unparsed_links(
     let mut cursor = 0;
     while let Some(relative) = raw[cursor..].find("[[") {
         let start = cursor + relative;
-        let Some(relative_end) = raw[start + 2..].find("]]") else {
+        let Some(relative_end) = super::org_link_close(&raw[start + 2..]) else {
             break;
         };
         let end = start + 2 + relative_end + 2;
@@ -4777,9 +4772,11 @@ fn link_hits(
     lines: &[String],
 ) -> Vec<LinkHit> {
     const LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
+    const LINK_CONTINUATION_STYLE: &str = "\x1b[4;1;38;2;81;175;239m";
     let mut targets = visible_link_targets(source, folded, show_drawers).into_iter();
     let mut hits = Vec::new();
     let mut active: Option<String> = None;
+    let mut last_target: Option<String> = None;
     for (row, line) in lines.iter().enumerate() {
         let mut chars = line.chars().peekable();
         let mut column = 0;
@@ -4796,6 +4793,10 @@ fn link_hits(
                 }
                 if sequence == LINK_STYLE {
                     active = targets.next();
+                    last_target = active.clone();
+                    start = active.as_ref().map(|_| column);
+                } else if sequence == LINK_CONTINUATION_STYLE {
+                    active = last_target.clone();
                     start = active.as_ref().map(|_| column);
                 } else if sequence == "\x1b[0m" {
                     if let (Some(target), Some(from)) = (active.take(), start.take()) {
@@ -5650,8 +5651,10 @@ struct RawHeading {
 
 fn anchor_source_line(source: &str, anchor: &str) -> io::Result<usize> {
     let marker = format!("<<{anchor}>>");
+    let latex_marker = format!("\\label{{{anchor}}}");
     source
         .find(&marker)
+        .or_else(|| source.find(&latex_marker))
         .map(|offset| {
             source.as_bytes()[..offset]
                 .iter()
@@ -12734,6 +12737,47 @@ mod tests {
         assert_eq!(app.links.len(), 1);
         assert_eq!(app.links[0].target, "#sec:proof");
         assert!(app.plain_lines[app.links[0].row].contains("the proof section"));
+    }
+
+    #[test]
+    fn links_in_org_blocks_are_mouse_targets() {
+        let source = "* Routes\n#+begin_center\n| Result | [[#proof][the proof]] | [[#empty][]] |\n#+end_center\n#+begin_src sh\necho [[#other][another proof]]\n#+end_src\n";
+        let app = App::new(source, Path::new("routes.org"), 90, 24);
+        assert_eq!(
+            super::visible_link_targets(source, &HashSet::new(), false),
+            vec!["#proof", "#empty", "#other"]
+        );
+        assert_eq!(app.links.len(), 3);
+        assert_eq!(app.links[0].target, "#proof");
+        assert_eq!(app.links[1].target, "#empty");
+        assert_eq!(app.links[2].target, "#other");
+    }
+
+    #[test]
+    fn pandoc_latex_labels_are_link_targets() {
+        let source = "* Proof\nA calculation \\[x=1.\\label{eq:sample}\\]\nSee [[#eq:sample][the equation]].\n";
+        let path = Path::new("proof.org");
+        let target = super::internal_link(source, path, "#eq:sample").unwrap();
+        assert!(matches!(target, Some(super::InternalLink::Here(_))));
+    }
+
+    #[test]
+    fn bracketed_pandoc_link_label_targets_the_whole_link() {
+        let source = "* Proof\nSee [[#eq:sample][[eq:sample]]].\n";
+        let app = App::new(source, Path::new("proof.org"), 80, 18);
+        assert_eq!(app.links.len(), 1);
+        assert_eq!(app.links[0].target, "#eq:sample");
+    }
+
+    #[test]
+    fn wrapped_block_link_keeps_the_same_mouse_target() {
+        let source = "* Routes\n#+begin_quote\n[[#proof][a long description of the proof and its consequences]]\n#+end_quote\n";
+        let app = App::new(source, Path::new("routes.org"), 36, 18);
+        assert!(
+            app.links.len() >= 2,
+            "wrapped link rows must all be clickable"
+        );
+        assert!(app.links.iter().all(|link| link.target == "#proof"));
     }
 
     #[test]

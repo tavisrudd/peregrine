@@ -2,6 +2,7 @@
 
 use pulldown_latex::{push_mathml, Parser as MathParser, RenderConfig, Storage};
 use roxmltree::{Document, Node};
+use std::borrow::Cow;
 
 pub fn fragment(source: &str) -> String {
     let body = source
@@ -19,7 +20,40 @@ pub fn fragment(source: &str) -> String {
                 .and_then(|s| s.strip_suffix("\\]"))
         })
         .unwrap_or(source);
-    render_mathml_text(body.trim()).unwrap_or_else(|| render(body.trim()))
+    let (body, labels) = extract_labels(body.trim());
+    let mut result = render_mathml_text(&body).unwrap_or_else(|| render(&body));
+    for label in labels {
+        if !result.is_empty() {
+            result.push(' ');
+        }
+        result.push_str("<<");
+        result.push_str(label);
+        result.push_str(">>");
+    }
+    result
+}
+
+fn extract_labels(source: &str) -> (Cow<'_, str>, Vec<&str>) {
+    let mut cursor = 0;
+    let mut result = String::new();
+    let mut labels = Vec::new();
+    while let Some(relative) = source[cursor..].find("\\label{") {
+        let start = cursor + relative;
+        let label_start = start + "\\label{".len();
+        let Some(relative_end) = source[label_start..].find('}') else {
+            break;
+        };
+        result.push_str(&source[cursor..start]);
+        let label_end = label_start + relative_end;
+        labels.push(&source[label_start..label_end]);
+        cursor = label_end + 1;
+    }
+    if labels.is_empty() {
+        (Cow::Borrowed(source), labels)
+    } else {
+        result.push_str(&source[cursor..]);
+        (Cow::Owned(result), labels)
+    }
 }
 
 fn render_mathml_text(source: &str) -> Option<String> {
@@ -435,5 +469,10 @@ mod tests {
             "(a  b; c  d)"
         );
         assert_eq!(fragment(r"\(\overbrace{x+y}^{\text{sum}}\)"), "x+y⏞sum");
+    }
+
+    #[test]
+    fn equation_labels_become_visible_anchors() {
+        assert_eq!(fragment(r"\[x=1.\label{eq:sample}\]"), "x=1. <<eq:sample>>");
     }
 }
