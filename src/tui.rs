@@ -4761,7 +4761,7 @@ impl LinkPulse {
         }
     }
 
-    fn background(&self, now: Instant, selected: bool) -> String {
+    fn strength(&self, now: Instant) -> f32 {
         let elapsed = now.saturating_duration_since(self.started).as_secs_f32();
         let phase = if elapsed < 0.3 {
             elapsed / 0.3
@@ -4769,7 +4769,11 @@ impl LinkPulse {
             (0.8 - elapsed).max(0.0) / 0.5
         }
         .clamp(0.0, 1.0);
-        let strength = phase * phase * (3.0 - 2.0 * phase);
+        phase * phase * (3.0 - 2.0 * phase)
+    }
+
+    fn background(&self, now: Instant, selected: bool) -> String {
+        let strength = self.strength(now);
         let base = if selected {
             [38.0, 38.0, 38.0]
         } else {
@@ -4864,11 +4868,19 @@ fn paint_link_pulse(text: &str, pulse: &LinkPulse, now: Instant, selected: bool)
         } else {
             "\x1b[49m"
         },
+        Some(pulse.strength(now)),
     )
 }
 
 fn paint_link_hover(text: &str, from: usize, to: usize, restore_background: &str) -> String {
-    paint_span_background(text, from, to, LINK_HOVER_BACKGROUND, restore_background)
+    paint_span_background(
+        text,
+        from,
+        to,
+        LINK_HOVER_BACKGROUND,
+        restore_background,
+        None,
+    )
 }
 
 fn paint_span_background(
@@ -4877,11 +4889,14 @@ fn paint_span_background(
     to: usize,
     background: &str,
     restore_background: &str,
+    pulse_strength: Option<f32>,
 ) -> String {
     let mut output = String::with_capacity(text.len() + 64);
     let mut chars = text.chars().peekable();
     let mut column = 0;
     let mut hovering = false;
+    let mut source_foreground = None;
+    let mut foreground_adjusted = false;
     while let Some(ch) = chars.next() {
         if ch == '\x1b' && chars.peek() == Some(&'[') {
             let mut sequence = String::from("\x1b[");
@@ -4893,23 +4908,96 @@ fn paint_span_background(
                 }
             }
             output.push_str(&sequence);
+            update_truecolor_foreground(&sequence, &mut source_foreground);
             if hovering {
                 output.push_str(background);
+                foreground_adjusted =
+                    write_pulse_foreground(&mut output, source_foreground, pulse_strength);
             }
             continue;
         }
         if !hovering && column == from {
             output.push_str(background);
+            foreground_adjusted =
+                write_pulse_foreground(&mut output, source_foreground, pulse_strength);
             hovering = true;
         }
         output.push(ch);
         column += ch.width().unwrap_or(0);
         if hovering && column >= to {
             output.push_str(restore_background);
+            if foreground_adjusted {
+                if let Some([red, green, blue]) = source_foreground {
+                    output.push_str(&format!("\x1b[38;2;{red};{green};{blue}m"));
+                }
+            }
             hovering = false;
         }
     }
     output
+}
+
+fn update_truecolor_foreground(sequence: &str, foreground: &mut Option<[u8; 3]>) {
+    let Some(params) = sequence
+        .strip_prefix("\x1b[")
+        .and_then(|s| s.strip_suffix('m'))
+    else {
+        return;
+    };
+    let mut values = params.split(';');
+    while let Some(value) = values.next() {
+        match value {
+            "" | "0" | "39" => *foreground = None,
+            "38" => {
+                if values.next() == Some("2") {
+                    let color = [values.next(), values.next(), values.next()];
+                    if let [Some(red), Some(green), Some(blue)] = color {
+                        *foreground = red
+                            .parse()
+                            .ok()
+                            .zip(green.parse().ok())
+                            .zip(blue.parse().ok())
+                            .map(|((red, green), blue)| [red, green, blue]);
+                    }
+                } else {
+                    *foreground = None;
+                }
+            }
+            _ if value
+                .parse::<u8>()
+                .is_ok_and(|code| (30..=37).contains(&code) || (90..=97).contains(&code)) =>
+            {
+                *foreground = None;
+            }
+            _ => {}
+        }
+    }
+}
+
+fn write_pulse_foreground(
+    output: &mut String,
+    foreground: Option<[u8; 3]>,
+    strength: Option<f32>,
+) -> bool {
+    let Some(([red, green, blue], strength)) = foreground.zip(strength) else {
+        return false;
+    };
+    if strength <= 0.0 || blue <= red.saturating_add(25) || blue <= green.saturating_add(20) {
+        return false;
+    }
+    let lighten = |original: u8, target: f32| {
+        (f32::from(original) + (target - f32::from(original)) * strength).round() as u8
+    };
+    let color = [
+        lighten(red, 235.0),
+        lighten(green, 242.0),
+        lighten(blue, 255.0),
+    ];
+    output.push_str(&format!(
+        "\x1b[38;2;{};{};{}m",
+        color[0], color[1], color[2]
+    ));
+    true
 }
 
 fn paint_background_line(text: &str, width: usize, background: &str) -> String {
@@ -11289,6 +11377,31 @@ mod tests {
             }
             assert!(painted.contains("\x1b[48;2;44;93;164m"));
         }
+    }
+
+    #[test]
+    fn pulse_lightens_only_blue_foreground_and_restores_it_after_target() {
+        let pulse = LinkPulse::new(1, "link".into());
+        let line = "\x1b[38;2;81;175;239mlink tail\x1b[0m";
+        let peak = paint_link_pulse(
+            line,
+            &pulse,
+            pulse.started + Duration::from_millis(300),
+            false,
+        );
+        assert_eq!(strip_ansi(&peak), "link tail");
+        assert!(peak.contains("\x1b[38;2;235;242;255mlink"));
+        assert!(peak.contains("\x1b[38;2;81;175;239m tail"));
+        let beginning = paint_link_pulse(line, &pulse, pulse.started, false);
+        assert!(!beginning.contains("\x1b[38;2;235;242;255m"));
+        let red = "\x1b[38;2;230;150;110mlink tail\x1b[0m";
+        let red_painted = paint_link_pulse(
+            red,
+            &pulse,
+            pulse.started + Duration::from_millis(300),
+            false,
+        );
+        assert!(!red_painted.contains("\x1b[38;2;235;242;255m"));
     }
 
     #[test]
