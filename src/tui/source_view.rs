@@ -2521,9 +2521,7 @@ impl SourceView {
             .top
             .saturating_add_signed(delta)
             .min(self.visible.len.saturating_sub(self.viewport()));
-        let point_row = point_row
-            .saturating_add_signed(delta)
-            .min(self.visible.len.saturating_sub(1));
+        let point_row = super::step_point(point_row, delta, 0, self.visible.len);
         self.point = self.visible.line_at(point_row).unwrap_or(1);
         self.request_visible();
     }

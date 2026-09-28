@@ -2573,8 +2573,7 @@ impl App {
 
     fn move_by(&mut self, amount: isize) {
         let (start, end) = self.content_range();
-        let last = end.saturating_sub(1).max(start) as isize;
-        self.cursor = (self.cursor as isize + amount).clamp(start as isize, last) as usize;
+        self.cursor = step_point(self.cursor, amount, start, end);
         self.ensure_visible();
     }
 
@@ -6483,6 +6482,12 @@ fn frame_wait(deadline: Option<Instant>, now: Instant) -> Duration {
 
 fn half_page(rows: usize) -> usize {
     rows.div_ceil(2).max(1)
+}
+
+fn step_point(point: usize, amount: isize, start: usize, end: usize) -> usize {
+    point
+        .saturating_add_signed(amount)
+        .clamp(start, end.saturating_sub(1).max(start))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
