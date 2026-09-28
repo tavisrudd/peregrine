@@ -1,0 +1,325 @@
+#+TITLE: ADR 0001: Retained, window-scoped rendering for ov
+#+DATE: 2026-09-28
+#+OPTIONS: toc:2
+
+* Status
+
+Proposed for user review. This records my design decision and tradeoffs; it
+is not an approved interface and is not implemented by the current TUI.
+The requirements to preserve are the user's: fast read-only navigation,
+Emacs-like windows and faces, responsive input on a phone over SSH as well as
+a large local terminal, an 8 ms interactive frame budget, and no blocking
+render or file work in the interaction path.
+
+* Decision
+
+Use a retained render system with four distinct ownership boundaries:
+
+1. A buffer owns immutable source versions, parse/outline results, source
+   positions, and reusable syntax spans. Source adapters prepare bounded
+   source-to-display projections for requested ranges and widths.
+2. Each window owns its point, viewport, fold/zoom projection, search and
+   selection state, transient overlays, header, modeline, and retained cell
+   surface. Two windows showing one buffer can have different projections
+   and styles without copying the buffer.
+3. A frame composer owns clipping, split geometry, the frame-bottom
+   minibuffer/echo surface, and a set of dirty rectangles. It accepts only
+   generation-checked window patches and seals one coherent frame view.
+4. One terminal presenter per display surface compares dirty cells with its
+   last *completed* output image and writes ANSI. No buffer, window, worker,
+   extension, or command can write to the terminal.
+
+Within each dirty window region, paint visible cells once. Merge base
+syntax, links, and window overlays as sorted range/event streams during that
+paint. Do not make one full-buffer or full-screen pass per layer. The
+presenter then compares and emits only dirty terminal runs. Initial paint,
+terminal resize, theme replacement, and damaged-screen recovery can be
+full-screen operations; routine cursor, hover, pulse, search selection, and
+scroll updates cannot be.
+
+This ADR selects the rendering *contract*. The index used to find the next
+overlay boundary remains a measured implementation choice among a sorted
+span cursor, event table, or interval index.
+
+* Context
+
+Today =App= and =SourceView= both hold document, viewport, search, and paint
+state. =ScreenPresenter= builds rows in =Vec<Vec<u8>>= before diffing. Several
+paths still render or prepare content in the interaction loop. The
+test-only window model is not a live multi-window renderer. The performance
+rules in [[file:../performance.org][performance.org]] and the audit in
+[[file:window-and-position-plan-2026-09-28.org][the window/position plan]] set the migration constraints.
+
+The rendered document is not the source document. Folding, Org drawers,
+Markdown display, wrapped tables, virtual text, zoom, and narrow windows
+change visual rows and columns. Syntax and link targets refer to source
+locations; a mouse click refers to a window-local display cell. Their
+mapping has to be explicit and versioned.
+
+* Data model and ownership
+
+** Source and projection
+
+=BufferSnapshot= is immutable and identified by a generational =BufferId=
+and =buffer_generation=. It contains shared source bytes, line/offset index,
+document structure, and compact syntax/link ranges. It contains no terminal
+coordinates, viewport, mutable point, or window-owned search state. Source
+adapters return =PreparedSegment= records for a requested source range,
+projection, width, and bounded prefetch margin. A segment has display rows,
+source-to-display hit spans, style spans, and a cache key. Its hot records
+are dense offsets into arenas, not nested owned strings.
+
+=WindowView= has a generational =WindowId=, =BufferId=, source point,
+viewport anchor, geometry, fold/zoom generation, overlay generation, and a
+retained surface. The same source version can be projected at two widths or
+fold states. A mark records =BufferId= plus =SourcePos=, with window geometry
+only as a restoration hint. Display row numbers are never persistent mark
+identity.
+
+The mapping records exact source byte ranges and display cell ranges,
+including continuation cells, inserted sigils, hidden markup, and wrapped
+table cells. Hit testing uses the version of the mapping that produced the
+visible frame. A pending reflow must not reinterpret a click using new row
+numbers against an old surface.
+
+** Faces and overlays
+
+A face is a named, theme-resolved set of optional channels: foreground,
+background, underline, weight, and other supported attributes. A style
+span changes only its specified channels. Resolve base syntax/link faces
+first, then window-local line/region backgrounds, search matches, selected
+match, link hover, transient target pulse, and cursor. Resolve ties by a
+documented stable priority and source order; do not depend on container
+iteration order. A pulse may adjust foreground contrast while preserving
+the syntax face beneath it.
+
+Buffer-global annotations, such as parsed links, are shared. Window-local
+annotations, such as search, selection, hover, and pulses, belong to a
+window. An overlay is a compact range or event record, not a copied row or
+one heap object per search match. Thousands of matches can be stored as
+sorted offsets; a paint seeks the first interval that intersects its visible
+range. Fixed overlay kinds can keep monotone cursors in preallocated scratch
+space. The paint cost target is proportional to dirty visible cells and
+intersecting style boundaries, independent of the number of earlier
+offscreen matches. No hot-path allocation is allowed after scratch warmup.
+
+Folding, hidden drawers, inserted display text, and width-dependent wrapping
+are *projection transforms*. They alter geometry before cell paint. They
+are not color overlays. A transform change invalidates affected display
+rows, hit maps, and downstream row positions. It does not require eagerly
+rendering all downstream source content. Structural indexes and local
+anchors let a jump or fold near the end of a huge file prepare its viewport
+directly.
+
+** Retained surfaces and dirty work
+
+Each window keeps a rectangular cell surface with row generations and
+validity bits for geometry, text, styles, and cursor/pointer effects. The
+frame owns final clipping and overlap. A state mutation publishes an
+invalidation with =WindowId=, generation, old bounds, new bounds, and reason:
+
+| Reason | Minimum invalidation |
+|--------+----------------------|
+| Cursor or point within view | Old and new cursor cells; affected modeline/echo only if their derived data changed |
+| Hover or target pulse | Old and new target bounds; timer invalidates the current pulse bounds |
+| Search selection | Old and new selected spans and candidate rows |
+| Search query | Visible intersecting matches and search panel; offscreen result count can arrive later |
+| Scroll | Shift reusable rows and paint exposed rows plus changed header/modeline cells |
+| Fold, drawer, zoom | Reproject affected visible area; retain unaffected rows if mapping proves them stable |
+| Width or theme change | Re-layout or repaint only windows whose cache keys changed; full-screen diff is permitted for terminal resize |
+
+Coalesce overlapping invalidations before paint. Keep header, modeline,
+minibuffer, and echo as retained surfaces; never clear them as a side effect
+of scrolling content. A composed frame is atomic: no unstyled intermediate
+text, half-updated search panel, or competing echo write can reach the TTY.
+
+** Memory layout and L1-oriented hot loop
+
+Use data-driven records and contiguous storage. A prepared segment owns a
+packed byte/grapheme arena and compact offset arrays for rows, hit spans,
+and style events. A =PaintPlan= gives numeric ranges into those arrays. The
+painter must not chase parser nodes, =Arc= graphs, =String= objects, trait
+objects, hash maps, or linked overlay objects for each cell. Resolve named
+faces to compact =FaceId= values before paint. Keep cold link targets,
+diagnostics, and source metadata outside the hot cell record; a compact
+handle reaches them only for hit testing or a command.
+
+Aim for an L1-friendly streaming walk: the current row, style-event cursors,
+face table hot entries, and cell-write state should fit in L1; row and cell
+data are scanned sequentially and written once. Group hot fields in tight
+fixed-size records, separate cold fields, and align large row/arena starts
+to cache-line boundaries where measurements support it. The whole viewport
+need not fit in L1. Avoid random per-cell loads, cache-line bouncing, and
+re-reading the same source bytes once for each layer. Choose array-of-structs
+versus split arrays by measured cache-line traffic and record stride, not
+intuition. No raw pointers or =unsafe= are justified without a measured gain
+and a local safety argument.
+
+Preallocate and reuse separately owned capacities: per-window cell surface
+and overlay-cursor scratch; preparation-worker projection/syntax scratch;
+frame dirty-range and composition scratch; terminal-writer output bytes.
+Size the usual 1–5 window case for the current terminal plus measured
+headroom. Cap and coalesce dirty ranges so a burst does not grow a queue.
+Resizing or a new worst-case document may request larger arenas off the
+interaction path. A hot-loop capacity miss returns typed =NeedCapacity=:
+retain the last complete frame and schedule growth elsewhere. Do not call
+=reserve=, allocate a fallback row, or silently truncate content in paint.
+
+After caches are warm, routine movement/scroll/hover/pulse dispatch,
+dirty-region paint, composition, and terminal output staging allocate zero
+bytes. Opening a new file can allocate in its background preparation job.
+The inner cell loop has no
+formatting, regex, parser call, callback, lock, virtual dispatch, or file
+access. It advances array indices and bounded event cursors, resolves face
+channels, and writes final cells. Check generation and bounds before entering
+the tight loop; retain assertions in tests and debug builds.
+
+* Rendering and update protocol
+
+1. The input pump decodes events and publishes bounded messages. It never
+   waits on file I/O, a parser, a worker, a render lock, or terminal output.
+2. The interaction owner applies commands to session/window state and
+   issues versioned invalidations. It does no source scan, syntax pass,
+   viewport rasterization, or ANSI generation.
+3. Preparation workers serve requested visible ranges first, then a bounded
+   margin in the scroll direction. They receive immutable snapshots and
+   return =PreparedSegment= results tagged with buffer, window, projection,
+   width, and theme generations. Newer requests cancel or supersede stale
+   jobs. Expensive source blocks and tables outside the requested range
+   cost approximately zero per frame.
+4. A window painter merges prepared display text, source hit spans, syntax
+   spans, and relevant overlays into dirty cells in a single visible sweep.
+   It can reuse a valid row without revisiting its bytes. Search previews
+   use this same face resolver; they do not maintain a parallel color path.
+5. The frame composer clips window patches, prioritizes the active window,
+   seals a coherent frame, and queues at most the newest pending frame for
+   each output surface. The terminal presenter diffs dirty runs against the
+   last successfully written image and commits that image only after its
+   output completes.
+
+The frame timer is idle when nothing is dirty. After idle, the first update
+may be immediate. Subsequent burst updates obey the existing adaptive
+30/60 fps output ceiling and coalesce superseded states. A slow TTY or SSH
+link must not grow an output queue. Dropping an unpresented frame cannot
+change the diff baseline.
+
+The active window gets the first preparation budget. The minibuffer and echo
+stay coherent with it. Other panes can retain their last good surfaces if
+their work misses the deadline. Work that can exceed the 8 ms interaction
+budget runs off the interaction path; a timer or worker completion requests
+another frame instead of blocking input. Geometry for the usual 1–5 windows
+is a small flat pass over cached subtree minima; nested splits do not cause
+recursive re-check per window.
+
+* Extension boundary
+
+An extension may publish a face definition, a window or buffer-scoped
+annotation source, or a projection feature through a typed API. It cannot
+receive a terminal writer or mutate a retained surface. An annotation
+source answers a bounded range request with immutable spans, a generation,
+and a deadline. Arbitrary script callbacks are not invoked for every cell
+or line in the compositor. Slow extensions leave the previous valid surface
+visible, report a typed error, and can retry on a later generation.
+
+Contextual keymaps and link hit testing read the same source/display range
+metadata used for paint, so they do not build a second full-buffer map.
+Faces are named and theme-resolved outside the cell loop. Switching themes
+changes a theme generation and invalidates visible styles; it does not
+reparse source or refetch file metadata.
+
+* Failure and security rules
+
+- A worker result is installed only if all target handles and generations
+  still match. Closing or replacing a buffer/window invalidates late work.
+- Deadline and cancellation are enforced on background jobs. A timed-out
+  result is logged with stage, target, and duration in =*messages*=; the
+  active menu controls its own display and is not overwritten by the error.
+- The last good window surface remains available when parsing, styling,
+  reflow, or a source adapter fails. Rendering errors cannot crash or hang
+  the input pump.
+- Untrusted control bytes are sanitized when source or external metadata is
+  loaded, with source offsets preserved. They are never interpreted by the
+  terminal writer as output control sequences.
+- Every output write has one owner. A short or failed write does not advance
+  the presenter's completed-image baseline; recovery repaints from a known
+  terminal state.
+
+* Alternatives and rationale
+
+| Alternative | Reason not selected as the default |
+|-------------+------------------------------------|
+| Emacs-style mutable overlay objects in a buffer interval tree | Useful semantics, but per-boundary queries, active-range sorting, and mutable marker maintenance are extra cost for a read-only viewer. Keep interval indexing as a benchmark candidate. |
+| Rebuild all window rows after every input | Simple, but offscreen tables/source blocks, deep jumps, and many matches would enter the frame budget. |
+| One terminal diff or writer per window/layer | Creates output ordering races, visible tearing, and multiple walks of shared screen bytes. |
+| Separate paint pass for each highlight layer | Natural for a GPU with quads; unnecessary TTY cell reads/writes and poor behavior with many overlays. |
+| Eagerly render whole buffers into final cells | Fast warm scroll but costly startup, memory, resize, fold, and theme changes. Cache background results opportunistically, keyed by projection and width. |
+| Compute all line numbers, outline counts, or search totals before paint | Delays the first useful viewport. Publish them asynchronously where needed. |
+
+The design draws on [[https://github.com/helix-editor/helix/blob/master/helix-term/src/ui/document.rs][Helix's syntax/overlay stream merge]],
+[[https://neovim.io/doc/user/api.html#nvim_set_decoration_provider()][Neovim's visible-range decoration callback]], and
+[[https://github.com/xi-editor/xi-editor/blob/master/rust/core-lib/src/view.rs][Xi's separate text/style/cursor line validity]].
+[[https://github.com/emacs-mirror/emacs/blob/master/src/xdisp.c][Emacs redisplay]] provides the window glyph-matrix and stop-position
+comparison. These are source observations, not evidence that a particular
+index will be fastest in ov.
+
+* Consequences and migration
+
+This requires a source position and display mapping, a buffer/window/frame
+registry, per-window retained surfaces, typed invalidations, and a single
+presenter. It replaces duplicated Org/Markdown/source search paint logic
+with one face resolution path. The incremental sequence is:
+
+1. Extract a pure cell compositor and overlay resolver. Keep current
+   one-window behavior and verify byte-for-byte output parity.
+2. Add generation-tagged, dense prepared segments and explicit dirty
+   ranges. Retain the presenter's completed-screen baseline and compare
+   dirty runs only.
+3. Move source preparation, highlighting, and reflow out of command
+   handling. Make the active viewport publish first; add cancellation and
+   deadline instrumentation.
+4. Bind surfaces and overlays to generational windows; integrate the
+   test-only split/point model. Add frame-local minibuffer and echo
+   composition, focus, and active/inactive modelines.
+5. Remove direct ANSI writes and old full-view reconstruction paths only
+   after output parity and perf gates pass.
+
+The current implementation remains authoritative until each migration
+step is measured and integrated. This ADR does not claim live multi-window
+support or an already allocation-free paint path.
+
+* Acceptance and measurement
+
+Use the corpus and methods in [[file:../performance.org][performance.org]]. Record exact control and
+candidate revisions, toolchain, terminal size, corpus hash, input trace,
+and counts of dirty cells/rows, overlay boundaries, prepared bytes,
+allocations, terminal bytes, and stale jobs. Required cases include:
+
+- Cold start and first useful paint; deep =--jump= into a huge document;
+  folded and unfolded jumps at nine-tenths of the file.
+- Dense search matches, long source blocks, wrapping tables, nested folds,
+  and transient pulses over syntax-colored links.
+- Arrow, page, and mouse scroll bursts at phone and wide sizes; SIGWINCH;
+  same buffer in two windows with different width, fold, zoom, and search.
+- Slow inactive pane, delayed syntax worker, blocked writer, extension
+  timeout, stale result after close, and terminal partial-write recovery.
+
+Gates: correct source hit mapping and face precedence; no blank or unstyled
+intermediate frame; no out-of-sequence echo/menu writes; 8 ms interaction
+budget for the measured common path; zero warm allocations in dispatch,
+paint, composition, and output staging for routine view updates; no
+offscreen source-block/table work in a normal frame; no full document or
+screen walk for a style-only update. Report p50/p95/p99 input-to-completed-
+frame latency, emitted bytes, L1-dcache loads/misses, cache-line traffic,
+branch misses, and hot-record stride, not only in-memory painter time. A failed
+gate is a finding, not an exception to silently waive.
+
+* Open decisions
+
+- Benchmark sorted span cursors, merged event runs, and interval lookup
+  under sparse, dense, nested, and deep-jump workloads. Select the index
+  only after profiling on the target corpus.
+- Decide whether fold state is window-local in every mode; this ADR uses
+  that as the default for outline/detail side-by-side viewing.
+- Decide whether style overlays with many overlapping ranges should
+  resolve at boundaries or through a precomputed visible run list. Both
+  must preserve the single dirty-cell paint and stable face precedence.
