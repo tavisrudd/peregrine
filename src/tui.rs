@@ -1476,7 +1476,9 @@ impl App {
             return self.tree_search_key(key);
         }
         if key.modifiers.is_empty() && key.code == KeyCode::Char('b') {
-            self.pop_mark();
+            if self.pop_mark() {
+                self.pulse_current_line();
+            }
             return false;
         }
         if matches!(
@@ -2789,6 +2791,12 @@ impl App {
         self.link_flash.as_ref().map(LinkPulse::next_deadline)
     }
 
+    fn pulse_current_line(&mut self) {
+        self.link_flash = self
+            .current_mark()
+            .map(|mark| LinkPulse::new(mark.source_line, String::new()));
+    }
+
     fn expire_link_flash(&mut self, now: Instant) -> bool {
         if let Some(pulse) = &mut self.link_flash {
             if pulse.finished(now) {
@@ -3518,7 +3526,9 @@ impl App {
                 self.ensure_visible();
             }
             KeyCode::Char('b') if key.modifiers.is_empty() => {
-                self.pop_mark();
+                if self.pop_mark() {
+                    self.pulse_current_line();
+                }
             }
             KeyCode::Tab => self.jump_with_mark(Self::next_heading),
             KeyCode::BackTab => self.jump_with_mark(Self::previous_heading),
@@ -8342,6 +8352,7 @@ fn run_core(
                             let same = saved.path == path && saved.revision == revision;
                             let next = if same {
                                 view.restore_external_mark(saved.source_mark());
+                                view.pulse_current_line();
                                 Ok(None)
                             } else {
                                 SourceView::open(
@@ -8356,6 +8367,7 @@ fn run_core(
                                 )
                                 .map(|mut next| {
                                     next.restore_external_mark(saved.source_mark());
+                                    next.pulse_current_line();
                                     Some(next)
                                 })
                             };
@@ -8379,7 +8391,9 @@ fn run_core(
                                         app.height,
                                     );
                                     next.marks.push(saved.mark);
-                                    next.pop_mark();
+                                    if next.pop_mark() {
+                                        next.pulse_current_line();
+                                    }
                                     current_path = saved.path;
                                     current_revision = saved.revision;
                                     switched_source = Some(contents);
@@ -9244,6 +9258,7 @@ fn run_core(
                     partial_zoom = saved.partial_zoom;
                     fold_return = saved.fold_return;
                     source_view = Some(saved.view);
+                    source_view.as_mut().unwrap().pulse_current_line();
                     source_stack = saved.stack;
                     redraw = true;
                     continue;
@@ -9273,6 +9288,7 @@ fn run_core(
                             source_stack = previous.stack;
                             let mut view = previous.view;
                             view.restore_external_mark(saved.source_mark());
+                            view.pulse_current_line();
                             source_view = Some(view);
                             redraw = true;
                             continue;
@@ -9286,6 +9302,7 @@ fn run_core(
                         match SourceView::open(&file, app.width, app.height) {
                             Ok(mut view) => {
                                 view.restore_external_mark(saved.source_mark());
+                                view.pulse_current_line();
                                 global_marks.leave_file(
                                     &current_path,
                                     current_revision.as_deref(),
@@ -9305,6 +9322,9 @@ fn run_core(
                     if saved.path == current_path && saved.revision == current_revision {
                         app.marks.push(saved.mark);
                         redraw = app.pop_mark();
+                        if redraw {
+                            app.pulse_current_line();
+                        }
                     } else {
                         match file_mark_source(&saved) {
                             Ok(contents) => {
@@ -9316,6 +9336,7 @@ fn run_core(
                                 );
                                 previous.marks.push(saved.mark);
                                 if previous.pop_mark() {
+                                    previous.pulse_current_line();
                                     current_path = saved.path;
                                     current_revision = (!current_path.is_file())
                                         .then_some(saved.revision)
@@ -9401,6 +9422,9 @@ fn run_core(
                     }
                     if key.code == KeyCode::Char('b') && key.modifiers.is_empty() {
                         redraw = app.pop_mark();
+                        if redraw {
+                            app.pulse_current_line();
+                        }
                     } else if key.code == KeyCode::Char('t') && key.modifiers.is_empty() {
                         app.enter_tree();
                         redraw = true;
@@ -10946,6 +10970,14 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark(), Some(mark));
         assert!(!app.folded.contains(&app.outline[0].offset));
+        assert_eq!(
+            app.link_flash.as_ref().map(|pulse| pulse.line),
+            Some(mark.source_line)
+        );
+        assert_eq!(
+            app.link_flash.as_ref().map(|pulse| pulse.needle.as_str()),
+            Some("")
+        );
     }
 
     #[test]

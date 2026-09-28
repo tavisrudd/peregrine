@@ -1320,6 +1320,10 @@ impl SourceView {
         ));
     }
 
+    pub(super) fn pulse_current_line(&mut self) {
+        self.link_flash = Some(super::LinkPulse::new(self.point, String::new()));
+    }
+
     pub(super) fn record_landing_mark(&mut self) {
         let mark = self.current_mark();
         self.push_mark(mark);
@@ -2217,6 +2221,7 @@ impl SourceView {
                             self.link_landing = None;
                         }
                         self.restore_mark(mark);
+                        self.pulse_current_line();
                         return false;
                     }
                 }
@@ -3440,8 +3445,10 @@ mod tests {
         view = reopened;
         view.handle(key(KeyCode::Char('b')));
         assert_eq!(view.point, 10);
+        assert_eq!(view.link_flash.as_ref().map(|pulse| pulse.line), Some(10));
         view.handle(key(KeyCode::Char('b')));
         assert_eq!(view.point, 1);
+        assert_eq!(view.link_flash.as_ref().map(|pulse| pulse.line), Some(1));
         std::fs::remove_file(path).unwrap();
     }
 
