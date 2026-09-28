@@ -1,4 +1,7 @@
-//! Small, terminal-native renderer for Org LaTeX math. Unknown commands remain visible.
+//! Terminal projection of parsed LaTeX math. Unknown commands remain visible.
+
+use pulldown_latex::{push_mathml, Parser as MathParser, RenderConfig, Storage};
+use roxmltree::{Document, Node};
 
 pub fn fragment(source: &str) -> String {
     let body = source
@@ -16,7 +19,78 @@ pub fn fragment(source: &str) -> String {
                 .and_then(|s| s.strip_suffix("\\]"))
         })
         .unwrap_or(source);
-    render(body.trim())
+    render_mathml_text(body.trim()).unwrap_or_else(|| render(body.trim()))
+}
+
+fn render_mathml_text(source: &str) -> Option<String> {
+    let storage = Storage::new();
+    let events: Vec<_> = MathParser::new(source, &storage)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    let mut mathml = String::new();
+    push_mathml(
+        &mut mathml,
+        events.into_iter().map(Ok::<_, pulldown_latex::ParserError>),
+        RenderConfig::default(),
+    )
+    .ok()?;
+    let document = Document::parse(&mathml).ok()?;
+    let text = render_math_node(document.root_element());
+    (!text.is_empty()).then_some(text)
+}
+
+fn render_math_node(node: Node<'_, '_>) -> String {
+    if node.is_text() {
+        return node
+            .text()
+            .unwrap_or("")
+            .replace(['\u{2061}', '\u{2062}'], "");
+    }
+    let child = |index: usize| {
+        node.children()
+            .filter(Node::is_element)
+            .nth(index)
+            .map(render_math_node)
+            .unwrap_or_default()
+    };
+    match node.tag_name().name() {
+        "mi" | "mn" | "mo" | "mtext" | "ms" => {
+            node.children().map(render_math_node).collect::<String>()
+        }
+        "msup" => format!("{}{}", child(0), script(&child(1), true)),
+        "msub" => format!("{}{}", child(0), script(&child(1), false)),
+        "msubsup" => format!(
+            "{}{}{}",
+            child(0),
+            script(&child(1), false),
+            script(&child(2), true)
+        ),
+        "mfrac"
+            if node
+                .attribute("linethickness")
+                .is_some_and(|value| value == "0" || value == "0em") =>
+        {
+            format!("{} choose {}", child(0), child(1))
+        }
+        "mfrac" => format!("{}⁄{}", fraction_part(&child(0)), fraction_part(&child(1))),
+        "msqrt" => format!("√({})", render_math_children(node, "")),
+        "mroot" => format!("{}√({})", script(&child(1), true), child(0)),
+        "mspace" => " ".to_owned(),
+        "mtr" => render_math_children(node, "  "),
+        "mtable" => render_math_children(node, "; "),
+        _ => render_math_children(node, ""),
+    }
+}
+
+fn render_math_children(node: Node<'_, '_>, separator: &str) -> String {
+    let mut output = String::new();
+    for child in node.children().filter(Node::is_element) {
+        if !output.is_empty() {
+            output.push_str(separator);
+        }
+        output.push_str(&render_math_node(child));
+    }
+    output
 }
 
 pub fn environment_line(source: &str) -> String {
@@ -348,5 +422,18 @@ mod tests {
     fn unknown_and_unrepresentable_math_remains_readable() {
         assert_eq!(fragment("$x^{abc}+\\unknown{x}$"), "x^(abc)+\\unknown{x}");
         assert_eq!(fragment("$x_{ij}$"), "x_(ij)");
+    }
+
+    #[test]
+    fn parser_covers_structured_equations() {
+        assert_eq!(
+            fragment(r"\(A\setminus B + \binom{n}{k}\)"),
+            "A∖B+(n choose k)"
+        );
+        assert_eq!(
+            fragment(r"\(\begin{pmatrix}a & b \\ c & d\end{pmatrix}\)"),
+            "(a  b; c  d)"
+        );
+        assert_eq!(fragment(r"\(\overbrace{x+y}^{\text{sum}}\)"), "x+y⏞sum");
     }
 }
