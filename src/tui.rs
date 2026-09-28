@@ -4706,36 +4706,68 @@ fn visible_link_targets(source: &str, folded: &HashSet<usize>, show_drawers: boo
             ))
         })
         .collect();
+    let mut seen: HashSet<usize> = targets.iter().map(|(offset, _)| *offset).collect();
+    let mut line_offset = 0;
+    let mut in_block = false;
+    for raw in source.split_inclusive('\n') {
+        let line = raw.trim_end_matches(['\r', '\n']);
+        let trimmed = line.trim_start();
+        if super::starts_ascii_ci(trimmed, "#+begin_") {
+            in_block = true;
+        }
+        if !in_block && super::table_cells(line).is_some() {
+            collect_unparsed_links(raw, line_offset, &excluded, &mut seen, &mut targets);
+        }
+        if super::starts_ascii_ci(trimmed, "#+end_") {
+            in_block = false;
+        }
+        line_offset += raw.len();
+    }
     if show_drawers {
-        let mut seen: HashSet<usize> = targets.iter().map(|(offset, _)| *offset).collect();
         for drawer in drawers {
             let mut line_offset = 0;
             for raw in source[drawer.start..drawer.end].split_inclusive('\n') {
-                let mut cursor = 0;
-                while let Some(relative) = raw[cursor..].find("[[") {
-                    let start = cursor + relative;
-                    let Some(relative_end) = raw[start + 2..].find("]]") else {
-                        break;
-                    };
-                    let end = start + 2 + relative_end + 2;
-                    let absolute = drawer.start + line_offset + start;
-                    if seen.insert(absolute)
-                        && !excluded
-                            .iter()
-                            .any(|(from, to)| *from < absolute + end - start && *to > absolute)
-                    {
-                        let link = &raw[start + 2..end - 2];
-                        let target = link.split_once("][").map_or(link, |(target, _)| target);
-                        targets.push((absolute, target.to_owned()));
-                    }
-                    cursor = end;
-                }
+                collect_unparsed_links(
+                    raw,
+                    drawer.start + line_offset,
+                    &excluded,
+                    &mut seen,
+                    &mut targets,
+                );
                 line_offset += raw.len();
             }
         }
     }
     targets.sort_unstable_by_key(|(offset, _)| *offset);
     targets.into_iter().map(|(_, target)| target).collect()
+}
+
+fn collect_unparsed_links(
+    raw: &str,
+    base: usize,
+    excluded: &[(usize, usize)],
+    seen: &mut HashSet<usize>,
+    targets: &mut Vec<(usize, String)>,
+) {
+    let mut cursor = 0;
+    while let Some(relative) = raw[cursor..].find("[[") {
+        let start = cursor + relative;
+        let Some(relative_end) = raw[start + 2..].find("]]") else {
+            break;
+        };
+        let end = start + 2 + relative_end + 2;
+        let absolute = base + start;
+        if seen.insert(absolute)
+            && !excluded
+                .iter()
+                .any(|(from, to)| *from < base + end && *to > absolute)
+        {
+            let link = &raw[start + 2..end - 2];
+            let target = link.split_once("][").map_or(link, |(target, _)| target);
+            targets.push((absolute, target.to_owned()));
+        }
+        cursor = end;
+    }
 }
 
 fn link_hits(
@@ -12689,6 +12721,19 @@ mod tests {
         app.reflow(80, 24);
         assert!(app.links.is_empty());
         assert_eq!(elisp_string("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");
+    }
+
+    #[test]
+    fn table_cell_links_are_mouse_targets() {
+        let source = "* Routes\n| Result | Required route |\n|--------+----------------|\n| Cubic | See [[#sec:proof][the proof section]]. |\n";
+        let app = App::new(source, Path::new("routes.org"), 70, 24);
+        assert_eq!(
+            super::visible_link_targets(source, &HashSet::new(), false),
+            vec!["#sec:proof"]
+        );
+        assert_eq!(app.links.len(), 1);
+        assert_eq!(app.links[0].target, "#sec:proof");
+        assert!(app.plain_lines[app.links[0].row].contains("the proof section"));
     }
 
     #[test]

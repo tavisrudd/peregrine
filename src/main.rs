@@ -532,6 +532,20 @@ fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
     let first = spans.partition_point(|(start, _, _)| *start < offset);
     let last = spans.partition_point(|(start, _, _)| *start < offset + line.len());
     let mut line_spans = spans[first..last].to_vec();
+    let mut search_from = 0;
+    while let Some(relative) = line[search_from..].find("[[") {
+        let start = search_from + relative;
+        let Some(relative_end) = line[start + 2..].find("]]") else {
+            break;
+        };
+        let end = start + 2 + relative_end + 2;
+        if !line_spans.iter().any(|(span_start, span_end, _)| {
+            *span_start < offset + end && *span_end > offset + start
+        }) {
+            line_spans.push((offset + start, offset + end, SyntaxKind::LINK));
+        }
+        search_from = end;
+    }
     let bytes = line.as_bytes();
     let mut start = None;
     for (index, byte) in bytes.iter().enumerate() {
@@ -2873,6 +2887,15 @@ mod tests {
             })
             .collect();
         assert!(separators.windows(2).all(|pair| pair[0] == pair[1]));
+    }
+
+    #[test]
+    fn org_table_cells_render_links_and_wrap_the_labels() {
+        let source = "* Routes\n| Result | Required route |\n|--------+----------------|\n| Cubic | See [[#sec:proof][the proof section]] before applying the bound. |\n";
+        let view = render_view(source, 54, true, &HashSet::new(), false);
+        assert!(view.text.contains("\x1b[1;4;38;2;81;175;239mthe"));
+        assert!(!view.text.contains("[[#sec:proof]"));
+        assert!(view.text.lines().all(|line| visible_width(line) <= 54));
     }
 
     #[test]
