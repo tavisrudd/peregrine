@@ -211,11 +211,11 @@ impl FilePicker {
     }
 
     pub(super) fn rows(&self, height: usize) -> usize {
-        self.matches.len().min(height / 2).min(10)
+        self.matches.len().min(height / 2)
     }
 
     pub(super) fn panel_rows(&self, height: usize) -> usize {
-        completion_rows(height, self.rows(height), 10)
+        completion_rows(height, self.rows(height), height / 2)
     }
 
     pub(super) fn visible_candidate_rows(&self, height: usize) -> usize {
@@ -775,6 +775,15 @@ mod tests {
         assert_eq!(picker.match_count(), 1);
         assert_eq!(picker.selected_path(), Some(recent.as_path()));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn tall_file_picker_uses_up_to_half_the_screen() {
+        let mut picker = FilePicker::messages(Path::new("note.org"));
+        picker.matches = vec![0; 100];
+        assert_eq!(picker.panel_rows(80), 40);
+        assert_eq!(picker.panel_rows(24), 12);
+        assert_eq!(picker.panel_rows(10), 5);
     }
 
     #[test]
