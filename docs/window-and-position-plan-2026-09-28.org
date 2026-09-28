@@ -542,8 +542,8 @@ per-leaf header/body/modeline rectangles, and temporary small-screen
 suspension. It tests window-local bury, all-frame full close, and restoration
 of zoom and active maps from a saved view. It tests explicit focus changes,
 per-window map stacks/prefixes, minibuffer focus, and active/inactive modeline
-roles. It also tests recursive minimum sizes and reuses a
-caller-owned layout vector so ordinary layout need not allocate each frame.
+roles. It checks cached minimum sizes against a recursive test oracle and
+reuses caller-owned layout vectors so ordinary layout need not allocate.
 The adversarial tests cover tiny frames, prefix isolation, exact one-cell
 resizing, shared minibuffer hosting, and frame-bottom search panel placement.
 Run =cargo test --release window_model_spike=.
@@ -551,3 +551,59 @@ Run =cargo test --release window_model_spike=.
 The spike does not draw a terminal frame, implement deletion, handle all
 Unicode grapheme behavior, or integrate any bindings. Its job is to falsify
 the data model cheaply before the live renderer is moved onto it.
+
+* Performance lessons from Ghostty and Superlogical
+
+** What the primary sources establish
+
+Ghostty separates application, terminal I/O, and rendering work; its design
+talk describes one I/O thread and one renderer thread per surface
+([[https://mitchellh.com/writing/ghostty-and-useful-zig-patterns][Ghostty architecture talk]]).
+The renderer has a bounded mailbox and is woken by messages, while timers
+serve animation deadlines; it does not require a continuously running frame
+loop ([[https://github.com/ghostty-org/ghostty/blob/main/src/renderer/Thread.zig][renderer thread source]]).
+Its terminal render state tracks full and row-level dirtiness, using cached
+rows when possible ([[https://github.com/ghostty-org/ghostty/blob/main/src/terminal/render.zig][render source]]).
+These are concrete mechanisms, not evidence that ov should create a thread
+for every one of its usually one-to-five panes.
+
+Ghostty's throughput work profiled the parser and Unicode width path before
+optimizing them. Its author distinguishes microbenchmark gains from smaller
+end-to-end gains and explicitly names input latency, startup, and memory as
+different measurements ([[https://mitchellh.com/writing/ghostty-devlog-006][performance devlog]],
+[[https://mitchellh.com/writing/ghostty-and-useful-zig-patterns][architecture talk]]).
+The lesson for ov is to measure input-to-completed-frame, bytes written,
+idle CPU, cold start, and resident memory independently. SIMD and custom
+width tables are candidate tools only if perf profiles identify those loops
+as real costs without changing grapheme correctness.
+
+Superlogical's own announcement promises durable sessions that survive
+client reconnection, with native and web clients
+([[https://www.superlogical.com/][Superlogical announcement]]). Its founder says it
+uses libghostty as a shared component
+([[https://mitchellh.com/writing/superlogical][founder statement]]) and publicly
+describes a custom binary protocol with replicated terminal state machines
+([[https://x.com/mitchellh/status/2093451043661316217][founder demo post]]).
+The detailed protocol and performance claims are not yet public enough to
+treat as measured design evidence for ov. The useful boundary is a design
+inference: keep authoritative document/mark state separate from each
+window's viewport, selection, and presentation. A pane should consume one
+typed document representation without parsing ANSI output from another
+pane. ov is a local read-only viewer, so it should not gain a daemon or
+distributed protocol merely to imitate a multiplexer.
+
+** Decisions and gates for ov
+
+| Priority | Apply to ov | Evidence gate |
+|----------+-------------+---------------|
+| Now | Wake on input, completed jobs, and real timers; sleep otherwise. Keep the input owner free of render and terminal-drain waits. | Idle CPU near zero; input p99 with a saturated render worker and slow TTY. |
+| Now | Retain complete styled pane surfaces and mark only affected panes/rows dirty. Search pulse, modeline, and echo are separate layers. | No blank/uncolored intermediate frame; bytes and rows emitted per action. |
+| Now | Give active pane preparation priority, then compose one complete frame. Bound queues and discard stale generations. | Active-pane p99 under a slow inactive pane and a blocked writer. |
+| Next | Share parsed source and syntax state across panes; keep viewport, zoom, cursor, and search presentation per window. | Memory growth from one to five panes and cold split latency. |
+| Measure first | Optimize text scanning, width lookup, and ANSI emission only where profiles show a cost. | CPU samples plus end-to-end runs over SSH/tmux on phone and desktop sizes. |
+
+The transfer limit matters: Ghostty draws pixels in a terminal emulator;
+ov emits TTY bytes *inside* a terminal. Dirty cells still need a correct ANSI
+diff, and output backpressure can dominate a 100 ns pane-layout pass. The
+only terminal writer must diff against its last *completed* image after
+coalescing or dropping queued frames.
