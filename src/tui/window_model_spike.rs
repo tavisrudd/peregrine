@@ -336,6 +336,10 @@ struct ViewportState {
 struct FrameModel {
     id: FrameId,
     nodes: Vec<Node>,
+    /// Parallel, index-addressed tree metadata. Geometry reads minima directly.
+    parents: Vec<Option<usize>>,
+    minima: Vec<(usize, usize)>,
+    leaf_nodes: Vec<usize>,
     windows: Vec<WindowState>,
     root: usize,
     selected: WindowId,
@@ -367,6 +371,9 @@ impl FrameModel {
         Self {
             id,
             nodes: vec![Node::Leaf(WindowId(0))],
+            parents: vec![None],
+            minima: vec![(Self::MIN_WIDTH, Self::MIN_HEIGHT)],
+            leaf_nodes: vec![0],
             windows: vec![WindowState {
                 buffer,
                 point,
@@ -396,10 +403,10 @@ impl FrameModel {
     }
 
     fn select_window(&mut self, window: WindowId) -> bool {
-        if !self
-            .nodes
-            .iter()
-            .any(|node| matches!(node, Node::Leaf(id) if *id == window))
+        if self
+            .leaf_nodes
+            .get(window.0)
+            .is_none_or(|&node| !matches!(self.nodes[node], Node::Leaf(id) if id == window))
         {
             return false;
         }
@@ -421,11 +428,7 @@ impl FrameModel {
         if !enough_space {
             return None;
         }
-        let leaf = self
-            .nodes
-            .iter()
-            .position(|node| matches!(node, Node::Leaf(id) if *id == self.selected))
-            .expect("selected window is live");
+        let leaf = self.leaf_nodes[self.selected.0];
         let other = WindowId(self.windows.len());
         let mut new_window = self.windows[self.selected.0].clone();
         new_window.keymaps.pending_prefix.clear();
@@ -433,8 +436,14 @@ impl FrameModel {
         self.windows.push(new_window);
         let first = self.nodes.len();
         self.nodes.push(Node::Leaf(self.selected));
+        self.parents.push(Some(leaf));
+        self.minima.push((Self::MIN_WIDTH, Self::MIN_HEIGHT));
         let second = self.nodes.len();
         self.nodes.push(Node::Leaf(other));
+        self.parents.push(Some(leaf));
+        self.minima.push((Self::MIN_WIDTH, Self::MIN_HEIGHT));
+        self.leaf_nodes[self.selected.0] = first;
+        self.leaf_nodes.push(second);
         self.nodes[leaf] = Node::Split {
             axis,
             first_numer: 1,
@@ -442,21 +451,21 @@ impl FrameModel {
             first,
             second,
         };
+        self.refresh_minima_from(leaf);
         Some(other)
     }
 
-    fn path_to(&self, node: usize, window: WindowId, path: &mut Vec<usize>) -> bool {
-        path.push(node);
-        let found = match self.nodes[node] {
-            Node::Leaf(id) => id == window,
-            Node::Split { first, second, .. } => {
-                self.path_to(first, window, path) || self.path_to(second, window, path)
-            }
+    fn path_to(&self, window: WindowId, path: &mut Vec<usize>) -> bool {
+        let Some(&leaf) = self.leaf_nodes.get(window.0) else {
+            return false;
         };
-        if !found {
-            path.pop();
+        let mut node = Some(leaf);
+        while let Some(index) = node {
+            path.push(index);
+            node = self.parents[index];
         }
-        found
+        path.reverse();
+        path.first() == Some(&self.root)
     }
 
     fn root_rect(&self) -> Rect {
@@ -468,29 +477,37 @@ impl FrameModel {
         }
     }
 
-    fn minimum(&self, node: usize) -> (usize, usize) {
-        match self.nodes[node] {
-            Node::Leaf(_) => (Self::MIN_WIDTH, Self::MIN_HEIGHT),
-            Node::Split {
-                axis: Axis::Rows,
-                first,
-                second,
-                ..
-            } => {
-                let (a_width, a_height) = self.minimum(first);
-                let (b_width, b_height) = self.minimum(second);
-                (a_width.max(b_width), a_height + b_height)
+    fn refresh_minima_from(&mut self, start: usize) {
+        let mut node = Some(start);
+        while let Some(index) = node {
+            let minimum = match self.nodes[index] {
+                Node::Leaf(_) => (Self::MIN_WIDTH, Self::MIN_HEIGHT),
+                Node::Split {
+                    axis: Axis::Rows,
+                    first,
+                    second,
+                    ..
+                } => {
+                    let (a_width, a_height) = self.minima[first];
+                    let (b_width, b_height) = self.minima[second];
+                    (a_width.max(b_width), a_height + b_height)
+                }
+                Node::Split {
+                    axis: Axis::Columns,
+                    first,
+                    second,
+                    ..
+                } => {
+                    let (a_width, a_height) = self.minima[first];
+                    let (b_width, b_height) = self.minima[second];
+                    (a_width + b_width + 1, a_height.max(b_height))
+                }
+            };
+            if self.minima[index] == minimum {
+                break;
             }
-            Node::Split {
-                axis: Axis::Columns,
-                first,
-                second,
-                ..
-            } => {
-                let (a_width, a_height) = self.minimum(first);
-                let (b_width, b_height) = self.minimum(second);
-                (a_width + b_width + 1, a_height.max(b_height))
-            }
+            self.minima[index] = minimum;
+            node = self.parents[index];
         }
     }
 
@@ -505,8 +522,8 @@ impl FrameModel {
         else {
             return None;
         };
-        let first_minimum = self.minimum(first);
-        let second_minimum = self.minimum(second);
+        let first_minimum = self.minima[first];
+        let second_minimum = self.minima[second];
         let (available, first_minimum, second_minimum, separator) = match axis {
             Axis::Rows => (rect.height, first_minimum.1, second_minimum.1, 0),
             Axis::Columns => (rect.width, first_minimum.0, second_minimum.0, 1),
@@ -548,7 +565,7 @@ impl FrameModel {
     /// Positive delta grows the selected pane against its nearest split on this axis.
     fn resize_selected(&mut self, axis: Axis, delta_cells: isize) -> bool {
         let mut path = Vec::new();
-        if !self.path_to(self.root, self.selected, &mut path) {
+        if !self.path_to(self.selected, &mut path) {
             return false;
         }
         let mut rect = self.root_rect();
@@ -582,8 +599,8 @@ impl FrameModel {
             Axis::Columns => rect.width,
         }
         .saturating_sub(separator);
-        let first_minimum = self.minimum(first);
-        let second_minimum = self.minimum(second);
+        let first_minimum = self.minima[first];
+        let second_minimum = self.minima[second];
         let (first_minimum, second_minimum) = match axis {
             Axis::Rows => (first_minimum.1, second_minimum.1),
             Axis::Columns => (first_minimum.0, second_minimum.0),
@@ -663,81 +680,81 @@ impl FrameModel {
         }
     }
 
-    fn layout_into(&self, visible: &mut Vec<(WindowId, WindowRects)>) {
+    fn layout_into(
+        &self,
+        visible: &mut Vec<(WindowId, WindowRects)>,
+        stack: &mut Vec<(usize, Rect)>,
+    ) {
         visible.clear();
+        stack.clear();
         if visible.capacity() < self.windows.len() {
             visible.reserve(self.windows.len() - visible.capacity());
         }
-        let root = self.root_rect();
-        self.layout_node(self.root, root, visible);
+        if stack.capacity() < self.nodes.len() {
+            stack.reserve(self.nodes.len() - stack.capacity());
+        }
+        stack.push((self.root, self.root_rect()));
+        while let Some((node, rect)) = stack.pop() {
+            match self.nodes[node] {
+                Node::Leaf(id) => {
+                    if rect.height == 0 || rect.width == 0 {
+                        continue;
+                    }
+                    let header_height = usize::from(rect.height >= 2);
+                    let modeline_height = usize::from(rect.height >= 3);
+                    visible.push((
+                        id,
+                        WindowRects {
+                            total: rect,
+                            header: Rect {
+                                height: header_height,
+                                ..rect
+                            },
+                            body: Rect {
+                                y: rect.y + header_height,
+                                height: rect.height - header_height - modeline_height,
+                                ..rect
+                            },
+                            modeline: Rect {
+                                y: rect.y + rect.height - modeline_height,
+                                height: modeline_height,
+                                ..rect
+                            },
+                        },
+                    ));
+                }
+                Node::Split { first, second, .. } => {
+                    if let Some((a, b)) = self.split_rects(node, rect) {
+                        stack.push((second, b));
+                        stack.push((first, a));
+                    } else {
+                        stack.push((self.selected_leaf_node(node), rect));
+                    }
+                }
+            }
+        }
     }
 
     fn layout(&self) -> Vec<(WindowId, WindowRects)> {
         let mut visible = Vec::new();
-        self.layout_into(&mut visible);
+        let mut stack = Vec::new();
+        self.layout_into(&mut visible, &mut stack);
         visible
     }
 
-    fn contains_selected(&self, node: usize) -> bool {
-        match self.nodes[node] {
-            Node::Leaf(id) => id == self.selected,
-            Node::Split { first, second, .. } => {
-                self.contains_selected(first) || self.contains_selected(second)
-            }
-        }
-    }
-
     fn selected_leaf_node(&self, node: usize) -> usize {
-        match self.nodes[node] {
-            Node::Leaf(_) => node,
-            Node::Split { first, second, .. } => {
-                self.selected_leaf_node(if self.contains_selected(first) {
-                    first
-                } else {
-                    second
-                })
+        let mut selected = Some(self.leaf_nodes[self.selected.0]);
+        while let Some(index) = selected {
+            if index == node {
+                return self.leaf_nodes[self.selected.0];
             }
+            selected = self.parents[index];
         }
-    }
-
-    fn layout_node(&self, node: usize, rect: Rect, visible: &mut Vec<(WindowId, WindowRects)>) {
-        match self.nodes[node] {
-            Node::Leaf(id) => {
-                if rect.height == 0 || rect.width == 0 {
-                    return;
-                }
-                let header_height = usize::from(rect.height >= 2);
-                let modeline_height = usize::from(rect.height >= 3);
-                visible.push((
-                    id,
-                    WindowRects {
-                        total: rect,
-                        header: Rect {
-                            height: header_height,
-                            ..rect
-                        },
-                        body: Rect {
-                            y: rect.y + header_height,
-                            height: rect.height - header_height - modeline_height,
-                            ..rect
-                        },
-                        modeline: Rect {
-                            y: rect.y + rect.height - modeline_height,
-                            height: modeline_height,
-                            ..rect
-                        },
-                    },
-                ));
-            }
-            Node::Split { first, second, .. } => {
-                let Some((a, b)) = self.split_rects(node, rect) else {
-                    self.layout_node(self.selected_leaf_node(node), rect, visible);
-                    return;
-                };
-                self.layout_node(first, a, visible);
-                self.layout_node(second, b, visible);
-            }
+        let mut cursor = node;
+        while let Node::Split { first, .. } = self.nodes[cursor] {
+            cursor = first;
         }
+        cursor
     }
 }
 
@@ -1054,12 +1071,64 @@ mod tests {
         let mut frame = FrameModel::new(buffer, point, 80, 13);
         frame.split_selected(Axis::Rows).unwrap();
         frame.split_selected(Axis::Rows).unwrap();
-        assert_eq!(frame.minimum(frame.root), (FrameModel::MIN_WIDTH, 9));
+        assert_eq!(frame.minima[frame.root], (FrameModel::MIN_WIDTH, 9));
         assert_eq!(frame.layout().len(), 3);
         assert!(frame.resize_selected(Axis::Rows, -100));
         let panes = frame.layout();
         assert_eq!(panes.len(), 3);
         assert!(panes.iter().all(|(_, pane)| pane.body.height >= 1));
+    }
+
+    #[test]
+    fn deep_nested_splits_update_cached_minima_and_layout_without_recursion() {
+        fn reference_minimum(frame: &FrameModel, node: usize) -> (usize, usize) {
+            match frame.nodes[node] {
+                Node::Leaf(_) => (FrameModel::MIN_WIDTH, FrameModel::MIN_HEIGHT),
+                Node::Split {
+                    axis,
+                    first,
+                    second,
+                    ..
+                } => {
+                    let a = reference_minimum(frame, first);
+                    let b = reference_minimum(frame, second);
+                    match axis {
+                        Axis::Rows => (a.0.max(b.0), a.1 + b.1),
+                        Axis::Columns => (a.0 + b.0 + 1, a.1.max(b.1)),
+                    }
+                }
+            }
+        }
+
+        let buffer = BufferId(1);
+        let mut frame = FrameModel::new(buffer, SourcePos::start(buffer), 1 << 20, 1 << 20);
+        for depth in 0..12 {
+            let axis = if depth % 2 == 0 {
+                Axis::Columns
+            } else {
+                Axis::Rows
+            };
+            let new_leaf = frame.split_selected(axis).unwrap();
+            frame.selected = new_leaf;
+            for node in 0..frame.nodes.len() {
+                assert_eq!(frame.minima[node], reference_minimum(&frame, node));
+            }
+            assert_eq!(frame.layout().len(), depth + 2);
+        }
+        let before = frame.minima.clone();
+        frame.width /= 2;
+        frame.height /= 2;
+        assert_eq!(frame.layout().len(), 13);
+        assert_eq!(
+            frame.minima, before,
+            "terminal resize changes geometry, not constraints"
+        );
+        assert!(frame.resize_selected(Axis::Columns, 1));
+        assert!(frame.resize_selected(Axis::Rows, -1));
+        assert_eq!(
+            frame.minima, before,
+            "divider resize changes ratios, not constraints"
+        );
     }
 
     #[test]
@@ -1493,15 +1562,20 @@ mod tests {
             .ok()
             .and_then(|value| value.parse::<usize>().ok())
             .unwrap_or(10_000);
-        assert!(leaves.is_power_of_two() && leaves <= 256 && iterations > 0);
+        assert!((1..=256).contains(&leaves) && iterations > 0);
         let buffer = BufferId(1);
         let point = SourcePos::start(buffer);
         let mut frame = FrameModel::new(buffer, point, 2048, 2048);
         let mut current = vec![WindowId(0)];
         let mut level = 0;
         while current.len() < leaves {
-            let mut next = Vec::with_capacity(current.len() * 2);
+            let mut next = Vec::with_capacity(leaves.min(current.len() * 2));
+            let mut splits_left = leaves - current.len();
             for leaf in current {
+                if splits_left == 0 {
+                    next.push(leaf);
+                    continue;
+                }
                 frame.selected = leaf;
                 let sibling = frame
                     .split_selected(if level % 2 == 0 {
@@ -1511,18 +1585,20 @@ mod tests {
                     })
                     .expect("benchmark frame has enough space");
                 next.extend([leaf, sibling]);
+                splits_left -= 1;
             }
             current = next;
             level += 1;
         }
         frame.selected = WindowId(0);
         let mut output = Vec::with_capacity(leaves);
-        frame.layout_into(&mut output);
+        let mut stack = Vec::with_capacity(frame.nodes.len());
+        frame.layout_into(&mut output, &mut stack);
         assert_eq!(output.len(), leaves);
         let reserved = output.capacity();
         let started = Instant::now();
         for _ in 0..iterations {
-            frame.layout_into(&mut output);
+            frame.layout_into(&mut output, &mut stack);
             black_box(&output);
         }
         let total = started.elapsed();

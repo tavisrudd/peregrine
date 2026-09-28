@@ -345,9 +345,9 @@ Each step keeps =ov --print= independent of interactive window state.
 - Preserve the 8 ms interactive frame target. Measure first paint, repeated
   30/60 fps redraw, split, resize, and scrolling at phone and desktop sizes
   against a large file with many blocks and wrapped tables. Layout cost
-  should depend on visible windows, not document length. Cache recursive
-  subtree minima after structural edits; the spike currently recomputes them
-  during layout, which is acceptable only for its small test tree.
+  should depend on visible windows, not document length. The spike caches
+  subtree minima after structural edits and uses an iterative layout walk.
+  Carry that representation into the live compositor.
 
 ** Findings from adversarial spike review
 
@@ -363,7 +363,7 @@ Each step keeps =ov --print= independent of interactive window state.
 | Medium | A menu started in one pane could preview into the currently selected pane after focus changes, or accept after its origin closes. | Open: capture =WindowRef= + buffer/view generation; cancel or discard on invalidation. |
 | Medium | The spike permits direct mutation of =FrameModel.selected= and window fields, which can diverge from =FocusTarget=. | Open: production module boundaries must expose one focus transition API and hide raw fields from command handlers. |
 | Medium | Source-row mapping uses Unicode scalars, has ambiguous inserted/source boundaries, and lacks grapheme, tab, and hidden-markup policy. | Open: real point stays disabled until round-trip hit-map tests cover these cases. |
-| Medium | Recursive subtree minima are recalculated while laying out nested splits; deep trees can exceed the frame budget. | Open: cache minima on structural edits and profile adversarial nesting; ordinary redraw must not walk the whole tree repeatedly. |
+| Medium | Recursive subtree minima were recalculated while laying out nested splits. | Fixed in spike: parallel minimum and parent arrays update on split, and layout reads them directly. A deep alternating tree is checked against a recursive test oracle. Live integration remains open. |
 | Medium | Splitting clones each window's previous-view history; a long history can allocate and pause the UI event loop. | Open: bound or share immutable history, then measure split latency with a large mark/buffer set. |
 | Low | The test-only model does not paint themed active/inactive modelines or a real search panel. | Open: compositor tests and a visual TTY inspection are required before calling this UI support. |
 
@@ -438,16 +438,23 @@ header/modeline row. Terminal I/O errors are distinct from recoverable pane
 errors: stop presenting on a broken output stream, restore terminal modes as
 far as possible, and return a named error rather than retrying in the loop.
 
-** Performance red-team estimate before measurement
+** Performance red-team and flat layout
 
 For =W= visible leaves, a full layout must visit roughly =2W-1= nodes once.
-The spike instead recomputes =minimum= beneath each split it visits. A
-balanced tree therefore does roughly =W log2(W)= minimum-node visits; a
-degenerate tree can do =W²=. At =W=256=, expect about 2,048 redundant node
-visits in a balanced case, before any cell painting or terminal output.
-Caching subtree minima after split/delete/resize should reduce redraw to
-=O(W)=. =layout_into= should allocate zero times after its output vector is
-presized. The UI's live renderer is a separate, likely larger cost center:
+The earlier spike recomputed =minimum= beneath each split: roughly =W log2(W)=
+extra visits for a balanced tree, potentially =W²= for a chain. The revised
+spike keeps =nodes=, =parents=, =minima=, and =leaf_nodes= as parallel vectors.
+A split updates its new node and climbs parents only while a minimum changes;
+this costs =O(depth)= in the worst case. Terminal and divider resizes reuse
+minima because they change geometry or ratios, not constraints. Layout walks
+the tree with a caller-owned stack, visits each node at most once, and
+allocates zero times after the output and stack reach their tree capacities.
+The common one-to-five-window case is the performance target; no recursive
+check or tree scan remains on its redraw path. On a resize burst, use the
+newest geometry for the next frame, not every intermediate size. The live
+single-window loop already coalesces rapid resize events, but its 25–80 ms
+polling wait remains a UI-thread latency risk to remove when the compositor
+is integrated. The UI's live renderer is a separate, likely larger cost center:
 =App::draw= currently builds a =HashSet= of all text-search matches on every
 frame, and starting a Babel highlight block clones its entire source text
 before spawning a worker. These costs scale with matches or block bytes,
@@ -455,14 +462,19 @@ rather than with visible rows. Measure them before proposing a replacement.
 
 ** Measured layout and source-scroll baseline
 
-On this host, with a release build of the test-only spike and 2,048 by 2,048
-geometry, balanced layout took about 0.5 us at 16 windows, 1.8 us at 64,
-and 13.2 us at 256 for 20,000 iterations. A longer 256-window perf run took
-6.8 us per layout over 500,000 iterations. =perf record= attributed 47.4%
-of sampled cycles to =FrameModel::minimum= and 46.1% to =layout_node=;
-=perf stat= counted about 166,000 user-mode instructions per 256-window
-layout in a 100,000-iteration run. Cache subtree minima before integration,
-but this microbenchmark does not show an 8 ms layout failure. It excludes
+On this host, with a release build of the earlier test-only spike and 2,048
+by 2,048 geometry, balanced layout took about 0.5 us at 16 windows, 1.8 us
+at 64, and 13.2 us at 256 for 20,000 iterations. A longer 256-window perf
+run took 6.8 us per layout over 500,000 iterations. =perf record= attributed
+47.4% of sampled cycles to =FrameModel::minimum= and 46.1% to
+=layout_node=; =perf stat= counted about 166,000 user-mode instructions per
+256-window layout in a 100,000-iteration run. The revised flat layout took
+about 13, 40, 71, 99, and 131 ns for one through five panes respectively
+over 100,000 iterations; the same run reported 0.33 us at 16 and 4.6 us at
+256. A separate =perf stat= run counted about 63,000 user-mode instructions
+per 256-window layout, versus about 166,000 for the earlier version. These
+are exploratory timings with run-to-run noise, not a controlled
+before/after latency claim. They exclude
 paint, terminal diff/write, resize churn, and real buffer work. The varying
 short- versus long-run times are evidence to use repeated, controlled runs
 before claiming a speedup. The source-scroll harness on =src/tui.rs= at 40
