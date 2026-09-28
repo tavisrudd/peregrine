@@ -48,7 +48,9 @@ use async_open::OpenJob;
 use command_palette::CommandPalette;
 use file_info::{FileInfo, InfoRenderCache};
 use file_picker::FilePicker;
-use keymap::{Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution};
+use keymap::{
+    typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
+};
 use search_ui::{
     completion_rows, first_visible_match, initial_selection as initial_search_selection,
     line_result_rows as line_search_result_rows, prompt as paint_search_prompt,
@@ -725,6 +727,7 @@ struct App {
     lines: Vec<String>,
     plain_lines: Vec<String>,
     links: Vec<LinkHit>,
+    hovered_link: Option<(usize, usize, usize)>,
     echo_message: Option<String>,
     header_hover: Option<usize>,
     cursor: usize,
@@ -732,6 +735,7 @@ struct App {
     top: usize,
     marks: Vec<Mark>,
     link_landing: Option<Mark>,
+    link_flash: Option<(usize, Instant)>,
     source_line_base: usize,
     total_source_lines: usize,
     search: Option<Search>,
@@ -1025,6 +1029,7 @@ impl App {
             lines: Vec::new(),
             plain_lines: Vec::new(),
             links: Vec::new(),
+            hovered_link: None,
             echo_message: None,
             header_hover: None,
             cursor: 0,
@@ -1032,6 +1037,7 @@ impl App {
             top: 0,
             marks: Vec::new(),
             link_landing: None,
+            link_flash: None,
             source_line_base: 0,
             total_source_lines: source.lines().count(),
             search: None,
@@ -1448,8 +1454,12 @@ impl App {
                 self.tree_search.as_mut().unwrap().query.pop();
                 self.refresh_tree_search();
             }
-            (KeyModifiers::NONE, KeyCode::Char(c)) => {
-                self.tree_search.as_mut().unwrap().query.push(c);
+            (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(_)) => {
+                self.tree_search
+                    .as_mut()
+                    .unwrap()
+                    .query
+                    .push(typed_char(key).unwrap());
                 self.refresh_tree_search();
             }
             _ => {}
@@ -2068,6 +2078,7 @@ impl App {
     fn adopt_stage(&mut self, mut next: App) {
         next.marks = self.marks.clone();
         next.link_landing = self.link_landing;
+        next.link_flash = self.link_flash;
         let cursor_mark = self.current_mark();
         let source_line = |row: usize| {
             self.view
@@ -2303,6 +2314,7 @@ impl App {
         self.lines = self.view.text.lines().map(str::to_owned).collect();
         self.plain_lines = self.lines.iter().map(|line| strip_ansi(line)).collect();
         self.links = link_hits(&self.source, &self.folded, self.show_drawers, &self.lines);
+        self.hovered_link = None;
         self.cursor = self.cursor.min(self.lines.len().saturating_sub(1));
         if let Some((mode, query)) = self.search.as_ref().map(|s| (s.mode, s.query.clone())) {
             if mode == SearchMode::Lines {
@@ -2729,7 +2741,23 @@ impl App {
         if let Some(mark) = self.current_mark() {
             self.push_mark(mark);
             self.link_landing = Some(mark);
+            self.link_flash = Some((
+                mark.source_line,
+                Instant::now() + Duration::from_millis(500),
+            ));
         }
+    }
+
+    fn link_flash_deadline(&self) -> Option<Instant> {
+        self.link_flash.map(|(_, deadline)| deadline)
+    }
+
+    fn expire_link_flash(&mut self, now: Instant) -> bool {
+        if self.link_flash.is_some_and(|(_, deadline)| now >= deadline) {
+            self.link_flash = None;
+            return true;
+        }
+        false
     }
 
     fn record_link_jump(&mut self, before: Option<Mark>) {
@@ -3211,10 +3239,10 @@ impl App {
                         changed = true;
                     }
                 }
-                KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::ALT) => {
+                KeyCode::Char(_) if typed_char(key).is_some() => {
                     let search = self.search.as_mut().unwrap();
                     let at = char_to_byte(&search.query, search.input_cursor);
-                    search.query.insert(at, ch);
+                    search.query.insert(at, typed_char(key).unwrap());
                     search.input_cursor += 1;
                     changed = true;
                 }
@@ -3507,13 +3535,18 @@ impl App {
         let link = self.link_at(mouse);
         match mouse.kind {
             MouseEventKind::Moved => {
+                let hovered = self
+                    .link_hit_at(mouse)
+                    .map(|hit| (hit.row, hit.start, hit.end));
                 let next = link;
-                let changed = self.echo_message != next;
+                let changed = self.echo_message != next || self.hovered_link != hovered;
                 self.echo_message = next;
+                self.hovered_link = hovered;
                 return changed;
             }
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 self.echo_message = None;
+                self.hovered_link = None;
                 let amount = wheel_direction(mouse.kind).unwrap();
                 if y >= body_end && self.search.is_some() {
                     let rows = self.search_rows();
@@ -3601,6 +3634,14 @@ impl App {
     }
 
     fn link_at(&self, mouse: MouseEvent) -> Option<String> {
+        self.link_hit_at(mouse).map(|hit| hit.target.clone())
+    }
+
+    fn hovering_link(&self) -> bool {
+        self.hovered_link.is_some() || self.header_hover.is_some()
+    }
+
+    fn link_hit_at(&self, mouse: MouseEvent) -> Option<&LinkHit> {
         let y = mouse.row as usize;
         let body_start = self.header_rows();
         if !(body_start..body_start + self.viewport_height()).contains(&y) {
@@ -3611,7 +3652,6 @@ impl App {
         self.links
             .iter()
             .find(|hit| hit.row == row && col >= hit.start && col < hit.end)
-            .map(|hit| hit.target.clone())
     }
 
     fn follow_link(&self, target: &str) -> io::Result<()> {
@@ -3725,6 +3765,10 @@ impl App {
         )?;
         let body_start = self.header_rows();
         let viewport = self.viewport_height();
+        let flash_line = self
+            .link_flash
+            .filter(|(_, deadline)| Instant::now() < *deadline)
+            .map(|(line, _)| line);
         let external_menu = self.picker_rows.is_some();
         let query = if external_menu {
             String::new()
@@ -3835,11 +3879,36 @@ impl App {
                     .map_or(row == self.cursor, |preview| {
                         preview.top + screen_row as isize == preview.cursor as isize
                     });
-                let line = if selected {
+                let flashing = flash_line.is_some_and(|target| {
+                    self.view.source_lines.get(row).copied().flatten() == Some(target)
+                });
+                let line = if flashing {
+                    paint_link_flash(&line, cols.saturating_sub(1) as usize)
+                } else if selected {
                     if self.search.is_some() && !external_menu {
                         paint_search_selected(&line, cols.saturating_sub(1) as usize)
                     } else {
                         paint_hl_line(&line, cols.saturating_sub(1) as usize)
+                    }
+                } else {
+                    line
+                };
+                let line = if let Some((hover_row, start, end)) = self.hovered_link {
+                    if hover_row == row {
+                        paint_link_hover(
+                            &line,
+                            start,
+                            end,
+                            if flashing {
+                                LINK_FLASH_BACKGROUND
+                            } else if selected {
+                                HL_LINE_BACKGROUND
+                            } else {
+                                "\x1b[49m"
+                            },
+                        )
+                    } else {
+                        line
                     }
                 } else {
                     line
@@ -4327,9 +4396,9 @@ fn echo_with_right_into(
 }
 
 fn visible_link_targets(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> Vec<String> {
-    let (excluded, _, spans, _, _) = visible_source(source, folded, show_drawers);
+    let (excluded, _, spans, drawers, _) = visible_source(source, folded, show_drawers);
     let mut excluded_cursor = 0;
-    spans
+    let mut targets: Vec<(usize, String)> = spans
         .into_iter()
         .filter(|(start, end, kind)| {
             *kind == SyntaxKind::LINK
@@ -4337,13 +4406,44 @@ fn visible_link_targets(source: &str, folded: &HashSet<usize>, show_drawers: boo
         })
         .filter_map(|(start, end, _)| {
             let raw = source[start..end].strip_prefix("[[")?.strip_suffix("]]")?;
-            Some(
+            Some((
+                start,
                 raw.split_once("][")
                     .map_or(raw, |(target, _)| target)
                     .to_owned(),
-            )
+            ))
         })
-        .collect()
+        .collect();
+    if show_drawers {
+        let mut seen: HashSet<usize> = targets.iter().map(|(offset, _)| *offset).collect();
+        for drawer in drawers {
+            let mut line_offset = 0;
+            for raw in source[drawer.start..drawer.end].split_inclusive('\n') {
+                let mut cursor = 0;
+                while let Some(relative) = raw[cursor..].find("[[") {
+                    let start = cursor + relative;
+                    let Some(relative_end) = raw[start + 2..].find("]]") else {
+                        break;
+                    };
+                    let end = start + 2 + relative_end + 2;
+                    let absolute = drawer.start + line_offset + start;
+                    if seen.insert(absolute)
+                        && !excluded
+                            .iter()
+                            .any(|(from, to)| *from < absolute + end - start && *to > absolute)
+                    {
+                        let link = &raw[start + 2..end - 2];
+                        let target = link.split_once("][").map_or(link, |(target, _)| target);
+                        targets.push((absolute, target.to_owned()));
+                    }
+                    cursor = end;
+                }
+                line_offset += raw.len();
+            }
+        }
+    }
+    targets.sort_unstable_by_key(|(offset, _)| *offset);
+    targets.into_iter().map(|(_, target)| target).collect()
 }
 
 fn link_hits(
@@ -4567,8 +4667,68 @@ fn colored_outline_path(item: &OutlineItem, max_width: usize) -> String {
     out
 }
 
+const HL_LINE_BACKGROUND: &str = "\x1b[48;2;38;38;38m";
+const LINK_FLASH_BACKGROUND: &str = "\x1b[48;2;76;65;49m";
+const LINK_HOVER_BACKGROUND: &str = "\x1b[48;2;64;61;57m";
+
+fn pointer_shape_sequence(hand: bool, tmux: bool) -> &'static str {
+    match (hand, tmux) {
+        (true, true) => "\x1bPtmux;\x1b\x1b]22;pointer\x1b\x1b\\\x1b\\",
+        (false, true) => "\x1bPtmux;\x1b\x1b]22;\x1b\x1b\\\x1b\\",
+        (true, false) => "\x1b]22;pointer\x1b\\",
+        (false, false) => "\x1b]22;\x1b\\",
+    }
+}
+
 fn paint_hl_line(text: &str, width: usize) -> String {
-    paint_background_line(text, width, "\x1b[48;2;38;38;38m")
+    paint_background_line(text, width, HL_LINE_BACKGROUND)
+}
+
+fn paint_link_flash(text: &str, width: usize) -> String {
+    paint_background_line(text, width, LINK_FLASH_BACKGROUND)
+}
+
+fn paint_link_hover(text: &str, from: usize, to: usize, restore_background: &str) -> String {
+    let mut output = String::with_capacity(text.len() + 64);
+    let mut chars = text.chars().peekable();
+    let mut column = 0;
+    let mut hovering = false;
+    let mut style = String::new();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' && chars.peek() == Some(&'[') {
+            let mut sequence = String::from("\x1b[");
+            chars.next();
+            for code in chars.by_ref() {
+                sequence.push(code);
+                if code == 'm' {
+                    break;
+                }
+            }
+            output.push_str(&sequence);
+            if sequence == "\x1b[0m" {
+                style.clear();
+            } else {
+                style.push_str(&sequence);
+            }
+            if hovering {
+                output.push_str(LINK_HOVER_BACKGROUND);
+            }
+            continue;
+        }
+        if !hovering && column == from {
+            output.push_str(LINK_HOVER_BACKGROUND);
+            hovering = true;
+        }
+        output.push(ch);
+        column += ch.width().unwrap_or(0);
+        if hovering && column >= to {
+            output.push_str("\x1b[0m");
+            output.push_str(restore_background);
+            output.push_str(&style);
+            hovering = false;
+        }
+    }
+    output
 }
 
 fn paint_background_line(text: &str, width: usize, background: &str) -> String {
@@ -4735,6 +4895,10 @@ impl Drop for TerminalGuard {
         let _ = execute!(
             io::stdout(),
             Print("\x1b[?1003l"),
+            Print(pointer_shape_sequence(
+                false,
+                std::env::var_os("TMUX").is_some()
+            )),
             PopKeyboardEnhancementFlags,
             DisableMouseCapture,
             Show,
@@ -5447,6 +5611,7 @@ struct ScreenPresenter {
     echo_text: String,
     echo_row: String,
     echo_width: usize,
+    pointer_hand: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -5603,6 +5768,20 @@ fn restore_fold_point(app: &mut App, saved: FoldReturn) {
 }
 
 impl ScreenPresenter {
+    fn set_pointer_shape(&mut self, output: &mut impl Write, hand: bool) -> io::Result<()> {
+        if self.pointer_hand != hand {
+            self.pointer_hand = hand;
+            execute!(
+                output,
+                Print(pointer_shape_sequence(
+                    hand,
+                    std::env::var_os("TMUX").is_some()
+                ))
+            )?;
+        }
+        Ok(())
+    }
+
     fn prepare_echo(&mut self, text: &str, width: usize) {
         if self.echo_text != text || self.echo_width != width {
             self.echo_text.clear();
@@ -6795,6 +6974,7 @@ fn run_core(
         PushKeyboardEnhancementFlags(
             KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
                 | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
+                | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
                 | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES,
         ),
         EnableMouseCapture,
@@ -6888,6 +7068,13 @@ fn run_core(
     let mut mtime_echo = String::with_capacity(96);
     let mut echo_line = String::with_capacity(256);
     loop {
+        let now = Instant::now();
+        if source_view.as_mut().map_or_else(
+            || app.expire_link_flash(now),
+            |view| view.expire_link_flash(now),
+        ) {
+            redraw = true;
+        }
         if let Some(amount) = wheel_ramp.take_due(Instant::now()) {
             apply_wheel_delta(&mut app, &mut source_view, amount);
             redraw = true;
@@ -7134,6 +7321,11 @@ fn run_core(
                         echo,
                     )?;
                 }
+                let hand_pointer = mode == DisplayMode::Document
+                    && source_view
+                        .as_ref()
+                        .map_or_else(|| app.hovering_link(), SourceView::hovering_link);
+                presenter.set_pointer_shape(&mut output, hand_pointer)?;
                 frame_deadline = Some(Instant::now() + frame_interval(screen_width));
                 redraw = false;
             }
@@ -7343,6 +7535,15 @@ fn run_core(
         let mut input = if let Some(input) = early_event.or_else(|| deferred_event.take()) {
             input
         } else {
+            let flash_due = source_view.as_ref().map_or_else(
+                || app.link_flash_deadline(),
+                SourceView::link_flash_deadline,
+            );
+            if let Some(due) = flash_due {
+                if !event::poll(due.saturating_duration_since(Instant::now()))? {
+                    continue;
+                }
+            }
             if let Some(due) = wheel_ramp.tail_due() {
                 if !event::poll(due.saturating_duration_since(Instant::now()))? {
                     continue;
@@ -8554,7 +8755,8 @@ fn run_core(
                             picker.input_cursor =
                                 next_char_boundary(&picker.query, picker.input_cursor);
                         }
-                        (KeyModifiers::NONE, KeyCode::Char(ch)) => {
+                        (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(_)) => {
+                            let ch = typed_char(key).unwrap();
                             picker.query.insert(picker.input_cursor, ch);
                             picker.input_cursor += ch.len_utf8();
                             picker.refresh();
@@ -9225,10 +9427,10 @@ mod tests {
     use super::{
         clip_outline_path, colored_outline_path, elisp_string, first_visible_match, frame_interval,
         frame_wait, half_page, highlight_matches, initial_search_selection,
-        line_search_result_rows, match_ranges, paint_hl_line, parse_jump, print_tree,
-        print_zoomed_contents, split_frame_rows, stage_ends, strip_ansi, App, HeadingMatcher,
-        InitialTarget, JumpTarget, PageRamp, ScreenPresenter, ScrollBurst, SearchMode, ViewKind,
-        WheelRamp,
+        line_search_result_rows, match_ranges, paint_hl_line, paint_link_hover, parse_jump,
+        pointer_shape_sequence, print_tree, print_zoomed_contents, split_frame_rows, stage_ends,
+        strip_ansi, App, HeadingMatcher, InitialTarget, JumpTarget, PageRamp, ScreenPresenter,
+        ScrollBurst, SearchMode, ViewKind, WheelRamp,
     };
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -10748,6 +10950,10 @@ mod tests {
         app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Target".into())))
             .unwrap();
         app.record_link_jump(Some(origin));
+        let flash_deadline = app.link_flash_deadline().unwrap();
+        assert_eq!(app.link_flash.unwrap().0, 3);
+        assert!(!app.expire_link_flash(flash_deadline - Duration::from_millis(1)));
+        assert!(app.expire_link_flash(flash_deadline));
         assert_eq!(app.marks.len(), 2);
         assert_eq!(app.marks[0].source_line, 2);
         assert_eq!(app.marks[1].source_line, 3);
@@ -11077,6 +11283,26 @@ mod tests {
     }
 
     #[test]
+    fn shifted_minus_enters_underscore_in_org_search_modes() {
+        let source = "* sample_day\nThe sample_day value.\n";
+        for mode in [SearchMode::Lines, SearchMode::Headings] {
+            let mut app = App::new(source, Path::new("x.org"), 80, 16);
+            if mode == SearchMode::Lines {
+                app.start_search(1);
+            } else {
+                app.start_outline_search();
+            }
+            for key in [
+                KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE),
+                KeyEvent::new(KeyCode::Char('-'), KeyModifiers::SHIFT),
+            ] {
+                app.key(key);
+            }
+            assert_eq!(app.search.as_ref().unwrap().query, "s_");
+        }
+    }
+
+    #[test]
     fn heading_paths_keep_outline_colors_and_line_highlight() {
         let app = App::new("* TODO Parent\n** DONE Child\n", Path::new("x.org"), 80, 24);
         let path = colored_outline_path(&app.outline[1], 40);
@@ -11107,7 +11333,9 @@ mod tests {
             row: (hit.row + app.header_rows()) as u16,
             modifiers: KeyModifiers::NONE,
         };
+        let hover = (hit.row, hit.start, hit.end);
         assert!(app.mouse(event));
+        assert_eq!(app.hovered_link, Some(hover));
         assert!(app
             .echo_message
             .as_deref()
@@ -11117,6 +11345,60 @@ mod tests {
         app.reflow(80, 24);
         assert!(app.links.is_empty());
         assert_eq!(elisp_string("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");
+    }
+
+    #[test]
+    fn link_hover_preserves_text_and_link_color() {
+        let line = "before \x1b[38;2;81;175;239mLink\x1b[0m after";
+        let painted = paint_link_hover(line, 7, 11, "\x1b[49m");
+        assert_eq!(strip_ansi(&painted), strip_ansi(line));
+        assert!(painted.contains("\x1b[38;2;81;175;239m\x1b[48;2;64;61;57m"));
+        assert!(painted.contains("\x1b[49m"));
+    }
+
+    #[test]
+    fn terminal_pointer_hint_changes_only_with_hover_state() {
+        let mut presenter = ScreenPresenter::default();
+        let mut output = Vec::new();
+        presenter.set_pointer_shape(&mut output, true).unwrap();
+        presenter.set_pointer_shape(&mut output, true).unwrap();
+        presenter.set_pointer_shape(&mut output, false).unwrap();
+        let tmux = std::env::var_os("TMUX").is_some();
+        assert_eq!(
+            output,
+            format!(
+                "{}{}",
+                pointer_shape_sequence(true, tmux),
+                pointer_shape_sequence(false, tmux)
+            )
+            .as_bytes()
+        );
+        assert_eq!(
+            pointer_shape_sequence(true, true),
+            "\x1bPtmux;\x1b\x1b]22;pointer\x1b\x1b\\\x1b\\"
+        );
+    }
+
+    #[test]
+    fn property_drawer_links_are_rendered_and_mouse_targetable() {
+        let source =
+            "* Root\n:PROPERTIES:\n:ORIGINAL: [[* Target][Target link]]\n:END:\n* Target\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        assert!(app.links.is_empty());
+        app.show_drawers = true;
+        app.reflow(80, 24);
+        assert_eq!(app.links.len(), 1);
+        let hit = &app.links[0];
+        assert_eq!(hit.target, "* Target");
+        assert!(app.plain_lines[hit.row].contains("Target link"));
+        let event = MouseEvent {
+            kind: MouseEventKind::Moved,
+            column: hit.start as u16,
+            row: (hit.row + app.header_rows()) as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(app.mouse(event));
+        assert_eq!(app.echo_message.as_deref(), Some("* Target"));
     }
 
     #[test]

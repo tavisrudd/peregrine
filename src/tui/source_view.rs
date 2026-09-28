@@ -1,3 +1,4 @@
+use super::keymap::typed_char;
 use super::search_ui::{selection_key_direction, wheel_direction, PanelRows, SearchSelection};
 use super::{
     breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, first_visible_match,
@@ -299,7 +300,8 @@ pub(super) fn edit_query(query: &mut String, cursor: &mut usize, key: KeyEvent) 
             query.replace_range(*cursor..end, "");
             QueryEdit::Changed
         }
-        (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(ch)) => {
+        (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(_)) => {
+            let ch = typed_char(key).unwrap();
             query.insert(*cursor, ch);
             *cursor += ch.len_utf8();
             QueryEdit::Changed
@@ -489,6 +491,7 @@ pub(super) struct SourceView {
     link_lines: HashSet<usize>,
     marks: Vec<SourceMark>,
     link_landing: Option<SourceMark>,
+    link_flash: Option<(usize, Instant)>,
     mark_picker: Option<SourceMarkPicker>,
     external_picker_rows: Option<usize>,
     search: Option<SourceSearch>,
@@ -524,6 +527,7 @@ pub(super) struct SourceView {
     header_pending: Option<Instant>,
     comment_links: HashMap<usize, (String, Vec<LinkHit>)>,
     visible_links: Vec<LinkHit>,
+    hovered_link: Option<(usize, usize, usize)>,
     pending_link: Option<(String, bool)>,
     echo_message: Option<String>,
 }
@@ -752,6 +756,7 @@ impl SourceView {
             link_lines,
             marks: Vec::new(),
             link_landing: None,
+            link_flash: None,
             mark_picker: None,
             external_picker_rows: None,
             search: None,
@@ -787,6 +792,7 @@ impl SourceView {
             header_pending: None,
             comment_links: HashMap::new(),
             visible_links: Vec::new(),
+            hovered_link: None,
             pending_link: None,
             echo_message: None,
         };
@@ -1302,6 +1308,23 @@ impl SourceView {
         let mark = self.current_mark();
         self.push_mark(mark);
         self.link_landing = Some(mark);
+        self.link_flash = Some((mark.line, Instant::now() + Duration::from_millis(500)));
+    }
+
+    pub(super) fn link_flash_deadline(&self) -> Option<Instant> {
+        self.link_flash.map(|(_, deadline)| deadline)
+    }
+
+    pub(super) fn hovering_link(&self) -> bool {
+        self.hovered_link.is_some() || self.header_hover.is_some()
+    }
+
+    pub(super) fn expire_link_flash(&mut self, now: Instant) -> bool {
+        if self.link_flash.is_some_and(|(_, deadline)| now >= deadline) {
+            self.link_flash = None;
+            return true;
+        }
+        false
     }
 
     pub(super) fn record_link_origin(&mut self) {
@@ -1764,6 +1787,21 @@ impl SourceView {
         if let Event::Mouse(mouse) = &input {
             if self.header_mouse(*mouse) {
                 return false;
+            }
+            if mouse.kind == MouseEventKind::Moved {
+                self.hovered_link = self
+                    .visible_links
+                    .iter()
+                    .find(|hit| {
+                        hit.row == mouse.row as usize
+                            && (hit.start..hit.end).contains(&(mouse.column as usize))
+                    })
+                    .map(|hit| (hit.row, hit.start, hit.end));
+            } else if matches!(
+                mouse.kind,
+                MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+            ) {
+                self.hovered_link = None;
             }
             if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
                 if let Some(hit) = self.visible_links.iter().find(|hit| {
@@ -2255,6 +2293,7 @@ impl SourceView {
     }
 
     pub(super) fn scroll(&mut self, delta: isize) {
+        self.hovered_link = None;
         let previous = self.top;
         self.top = self
             .top
@@ -2419,11 +2458,41 @@ impl SourceView {
             } else {
                 painted
             };
-            let painted = if index + 1 == self.point {
+            let flashing = self
+                .link_flash
+                .is_some_and(|(line, deadline)| line == index + 1 && Instant::now() < deadline);
+            let painted = if flashing {
+                super::paint_link_flash(&painted, self.width.saturating_sub(1))
+            } else if index + 1 == self.point {
                 if self.search.is_some() && self.external_picker_rows.is_none() {
                     paint_search_selected(&painted, self.width.saturating_sub(1))
                 } else {
                     paint_hl_line(&painted, self.width.saturating_sub(1))
+                }
+            } else {
+                painted
+            };
+            let painted = if let Some((hover_row, start, end)) = self.hovered_link {
+                if hover_row == row + 1
+                    && self
+                        .visible_links
+                        .iter()
+                        .any(|hit| hit.row == hover_row && hit.start == start && hit.end == end)
+                {
+                    super::paint_link_hover(
+                        &painted,
+                        start,
+                        end,
+                        if flashing {
+                            super::LINK_FLASH_BACKGROUND
+                        } else if index + 1 == self.point {
+                            super::HL_LINE_BACKGROUND
+                        } else {
+                            "\x1b[49m"
+                        },
+                    )
+                } else {
+                    painted
                 }
             } else {
                 painted
@@ -3349,6 +3418,10 @@ mod tests {
         view.record_link_origin();
         view.go_to(2);
         view.record_link_landing();
+        let flash_deadline = view.link_flash_deadline().unwrap();
+        assert_eq!(view.link_flash.unwrap().0, 2);
+        assert!(!view.expire_link_flash(flash_deadline - Duration::from_millis(1)));
+        assert!(view.expire_link_flash(flash_deadline));
         assert_eq!(view.marks.len(), 2);
         view.handle(key());
         assert_eq!(view.point, 1);

@@ -3,7 +3,7 @@
 
 use super::{
     clip_ansi, completion_rows, first_visible_match, half_page, paint_search_prompt,
-    paint_search_row, previous_char_boundary, search_prompt, PanelRows, SourceView,
+    paint_search_row, previous_char_boundary, search_prompt, typed_char, PanelRows, SourceView,
     SEARCH_PROMPT_STYLE,
 };
 use crate::display_home_path;
@@ -391,9 +391,10 @@ impl XrefPicker {
                             self.invalidate_query();
                         }
                     }
-                    KeyCode::Char(ch)
+                    KeyCode::Char(_)
                         if key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT =>
                     {
+                        let ch = typed_char(key).unwrap();
                         self.query.insert(self.cursor, ch);
                         self.cursor += ch.len_utf8();
                         self.invalidate_query();

@@ -3,6 +3,46 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::HashMap;
 
+/// Text from CSI-u without alternate key codes is reported as an unshifted
+/// character plus Shift. Terminals that provide the shifted key code arrive
+/// here with the correct character and no Shift modifier.
+pub(super) fn typed_char(key: KeyEvent) -> Option<char> {
+    if !(key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT) {
+        return None;
+    }
+    let KeyCode::Char(ch) = key.code else {
+        return None;
+    };
+    if !key.modifiers.contains(KeyModifiers::SHIFT) {
+        return Some(ch);
+    }
+    Some(match ch {
+        'a'..='z' => ch.to_ascii_uppercase(),
+        '1' => '!',
+        '2' => '@',
+        '3' => '#',
+        '4' => '$',
+        '5' => '%',
+        '6' => '^',
+        '7' => '&',
+        '8' => '*',
+        '9' => '(',
+        '0' => ')',
+        '-' => '_',
+        '=' => '+',
+        '[' => '{',
+        ']' => '}',
+        '\\' => '|',
+        ';' => ':',
+        '\'' => '"',
+        ',' => '<',
+        '.' => '>',
+        '/' => '?',
+        '`' => '~',
+        _ => ch,
+    })
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) struct KeyChord {
     code: KeyCode,
@@ -398,6 +438,24 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shifted_csi_u_text_keeps_printed_characters() {
+        for (base, printed) in [('-', '_'), ('a', 'A'), ('1', '!'), ('=', '+')] {
+            assert_eq!(
+                typed_char(KeyEvent::new(KeyCode::Char(base), KeyModifiers::SHIFT)),
+                Some(printed)
+            );
+        }
+        assert_eq!(
+            typed_char(KeyEvent::new(KeyCode::Char('_'), KeyModifiers::NONE)),
+            Some('_')
+        );
+        assert_eq!(
+            typed_char(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::CONTROL)),
+            None
+        );
+    }
 
     #[test]
     fn bindings_can_replace_defaults_and_resolve_prefixes() {

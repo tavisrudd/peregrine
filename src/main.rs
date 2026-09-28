@@ -118,6 +118,7 @@ struct DrawerRange {
     start: usize,
     end: usize,
     properties: bool,
+    logbook: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -247,6 +248,10 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
                 start,
                 end,
                 properties: PropertyDrawer::can_cast(node.kind()),
+                logbook: source[start..]
+                    .lines()
+                    .next()
+                    .is_some_and(|line| line.trim().eq_ignore_ascii_case(":LOGBOOK:")),
             });
             if !show_drawers {
                 excluded.push((start, end));
@@ -279,6 +284,8 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
                 | SyntaxKind::UNDERLINE
                 | SyntaxKind::STRIKE
                 | SyntaxKind::LINK
+                | SyntaxKind::TARGET
+                | SyntaxKind::RADIO_TARGET
                 | SyntaxKind::TIMESTAMP_ACTIVE
                 | SyntaxKind::TIMESTAMP_INACTIVE
                 | SyntaxKind::LATEX_FRAGMENT
@@ -381,6 +388,8 @@ fn inline_style(kind: SyntaxKind) -> &'static str {
     }
 }
 
+const ORG_TARGET_COLOR: &str = "\x1b[38;2;198;164;108m";
+
 fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> String {
     fn render_range(
         line: &str,
@@ -406,6 +415,15 @@ fn inline_text(line: &str, offset: usize, spans: &[InlineSpan], color: bool) -> 
                     color,
                 ));
                 if color {
+                    out.push_str(parent_style);
+                }
+            } else if matches!(kind, SyntaxKind::TARGET | SyntaxKind::RADIO_TARGET) {
+                if color {
+                    out.push_str(ORG_TARGET_COLOR);
+                }
+                out.push_str(&line[span_start - base..span_end - base]);
+                if color {
+                    out.push_str("\x1b[0m");
                     out.push_str(parent_style);
                 }
             } else if matches!(
@@ -523,6 +541,7 @@ fn prettify_list_bullet(line: String, color: bool) -> String {
 const DRAWER_COLOR: &str = "\x1b[38;2;98;104;110m";
 const PROPERTY_KEY_COLOR: &str = "\x1b[38;2;85;85;85m";
 const PROPERTY_VALUE_COLOR: &str = "\x1b[38;2;126;126;135m";
+const LOGBOOK_ENTRY_COLOR: &str = "\x1b[38;2;177;180;183m";
 const ORG_DATE_COLOR: &str = "\x1b[38;2;30;144;255m";
 
 fn color_dates(text: &str, base: &str) -> String {
@@ -564,6 +583,22 @@ fn color_dates(text: &str, base: &str) -> String {
     result
 }
 
+fn render_drawer_value(text: &str, base: &str) -> String {
+    let mut rendered = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("[[") {
+        let after = &rest[start + 2..];
+        let Some(end) = after.find("]]") else {
+            break;
+        };
+        rendered.push_str(&color_dates(&rest[..start], base));
+        rendered.push_str(&link_labels(&rest[start..start + end + 4], 0, &[], true));
+        rest = &after[end + 2..];
+    }
+    rendered.push_str(&color_dates(rest, base));
+    rendered
+}
+
 fn render_drawer_line(line: &str, offset: usize, drawer: DrawerRange, color: bool) -> String {
     if !color {
         return line.to_owned();
@@ -580,18 +615,40 @@ fn render_drawer_line(line: &str, offset: usize, drawer: DrawerRange, color: boo
                 return format!(
                     "{leading}{PROPERTY_KEY_COLOR}{}\x1b[0m{}",
                     &trimmed[..key_end],
-                    color_dates(&trimmed[key_end..], PROPERTY_VALUE_COLOR)
+                    render_drawer_value(&trimmed[key_end..], PROPERTY_VALUE_COLOR)
                 );
             }
         }
     }
     if let Some(value) = trimmed.strip_prefix("CLOCK:") {
+        let base = if drawer.logbook {
+            LOGBOOK_ENTRY_COLOR
+        } else {
+            PROPERTY_KEY_COLOR
+        };
         return format!(
-            "{leading}{PROPERTY_KEY_COLOR}CLOCK:\x1b[0m{}",
-            color_dates(value, "")
+            "{leading}{base}CLOCK:\x1b[0m{}",
+            render_drawer_value(
+                value,
+                if drawer.logbook {
+                    LOGBOOK_ENTRY_COLOR
+                } else {
+                    ""
+                }
+            )
         );
     }
-    format!("{leading}{}", color_dates(trimmed, ""))
+    format!(
+        "{leading}{}",
+        render_drawer_value(
+            trimmed,
+            if drawer.logbook {
+                LOGBOOK_ENTRY_COLOR
+            } else {
+                ""
+            }
+        )
+    )
 }
 
 fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
@@ -726,6 +783,29 @@ fn syntax_extension(language: &str) -> &str {
     }
 }
 
+fn literal_target_ranges(source: &str) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    for (open, close) in [("(ref:", ")"), ("<<", ">>")] {
+        let mut cursor = 0;
+        while let Some(relative) = source[cursor..].find(open) {
+            let start = cursor + relative;
+            let content_start = start + open.len();
+            let Some(relative_end) = source[content_start..].find(close) else {
+                break;
+            };
+            let end = content_start + relative_end + close.len();
+            if end > content_start + close.len()
+                && !(open == "<<" && source[content_start..].starts_with('<'))
+            {
+                ranges.push((start, end));
+            }
+            cursor = end;
+        }
+    }
+    ranges.sort_unstable();
+    ranges
+}
+
 struct CodeBlock {
     label: String,
     end_marker: String,
@@ -781,6 +861,7 @@ impl CodeBlock {
     }
 
     fn content(&mut self, source: &str, color: bool) -> Vec<String> {
+        let targets = color.then(|| literal_target_ranges(source));
         let segments = self
             .highlighter
             .as_mut()
@@ -789,10 +870,24 @@ impl CodeBlock {
         let mut content = String::new();
         let mut columns = 0;
         let mut active = None;
+        let mut target_active = false;
+        let mut target_cursor = 0;
+        let mut byte_offset = 0;
         let capacity = self.width.saturating_sub(4).max(1);
         let plain = [(syntect::highlighting::Style::default(), source)];
         for (style, text) in segments.as_deref().unwrap_or(&plain) {
             for ch in text.chars() {
+                while targets
+                    .as_ref()
+                    .and_then(|ranges| ranges.get(target_cursor))
+                    .is_some_and(|(_, end)| *end <= byte_offset)
+                {
+                    target_cursor += 1;
+                }
+                let is_target = targets
+                    .as_ref()
+                    .and_then(|ranges| ranges.get(target_cursor))
+                    .is_some_and(|(start, end)| *start <= byte_offset && byte_offset < *end);
                 let spaces = if ch == '\t' { 4 - columns % 4 } else { 0 };
                 for _ in 0..spaces.max(1) {
                     let character = if spaces > 0 { ' ' } else { ch };
@@ -806,15 +901,31 @@ impl CodeBlock {
                         };
                         columns = 2;
                         active = None;
+                        target_active = false;
                     }
-                    if color && segments.is_some() && active != Some(style.foreground) {
-                        let Color { r, g, b, .. } = style.foreground;
-                        content.push_str(&format!("\x1b[38;2;{r};{g};{b}m"));
-                        active = Some(style.foreground);
+                    if color {
+                        if is_target {
+                            if !target_active {
+                                content.push_str(ORG_TARGET_COLOR);
+                                target_active = true;
+                            }
+                        } else if target_active
+                            || (segments.is_some() && active != Some(style.foreground))
+                        {
+                            if segments.is_some() {
+                                let Color { r, g, b, .. } = style.foreground;
+                                content.push_str(&format!("\x1b[38;2;{r};{g};{b}m"));
+                                active = Some(style.foreground);
+                            } else {
+                                content.push_str("\x1b[39m");
+                            }
+                            target_active = false;
+                        }
                     }
                     content.push(character);
                     columns += char_width;
                 }
+                byte_offset += ch.len_utf8();
             }
         }
         rows.push(self.content_row(&content, columns, color));
@@ -2433,15 +2544,36 @@ mod tests {
 
     #[test]
     fn shown_drawers_use_org_faces_for_delimiters_keys_values_and_dates() {
-        let source = "* Card\n:PROPERTIES:\n:ID:       org:abc\n:ADDED:    [2026-09-25 Fri 13:57]\n:END:\n:LOGBOOK:\nCLOCK: [2026-09-25 Fri 13:57]\n:END:\n";
+        let source = "* Card\n:PROPERTIES:\n:ID:       org:abc\n:ADDED:    [2026-09-25 Fri 13:57]\n:END:\n:LOGBOOK:\n- State \"DONE\" from [2019-12-17 Tue 15:06]\nCLOCK: [2026-09-25 Fri 13:57]\n:END:\n";
         let shown = render_view(source, 80, true, &HashSet::new(), true, true).text;
         assert!(shown.contains("\x1b[38;2;98;104;110m:PROPERTIES:\x1b[0m"));
         assert!(shown.contains("\x1b[38;2;85;85;85m:ID:\x1b[0m"));
         assert!(shown.contains("\x1b[38;2;126;126;135m       org:abc"));
         assert!(shown.contains("\x1b[38;2;30;144;255m[2026-09-25 Fri 13:57]"));
         assert!(shown.contains("\x1b[38;2;98;104;110m:END:\x1b[0m"));
-        assert!(shown.contains("\x1b[38;2;85;85;85mCLOCK:\x1b[0m"));
+        assert!(shown.contains("\x1b[38;2;177;180;183m- State \"DONE\" from "));
+        assert!(shown.contains("\x1b[38;2;177;180;183mCLOCK:\x1b[0m"));
         let plain = render_view(source, 80, false, &HashSet::new(), true, true).text;
         assert!(!plain.contains("\x1b["));
+    }
+
+    #[test]
+    fn org_link_targets_are_colored_in_text_and_literal_blocks() {
+        let source = "* Notes\nJump to <<anchor>>.\n#+begin_src sh\necho yes # (ref:sample_day)\n#+end_src\n";
+        let shown = render_view(source, 100, true, &HashSet::new(), true, false).text;
+        assert!(shown.contains("\x1b[38;2;198;164;108m<<anchor>>"));
+        assert!(shown.contains("\x1b[38;2;198;164;108m(ref:sample_day)"));
+        let plain = render_view(source, 100, false, &HashSet::new(), true, false).text;
+        assert!(!plain.contains("\x1b["));
+    }
+
+    #[test]
+    fn property_drawer_link_uses_normal_link_face_and_description() {
+        let source = "* Root\n:PROPERTIES:\n:ORIGINAL: [[id:org:sample][Sample]]\n:END:\n";
+        let shown = render_view(source, 100, true, &HashSet::new(), true, true).text;
+        assert!(shown.contains("\x1b[1;4;38;2;81;175;239mSample\x1b[0m"));
+        assert!(shown.contains("(<id:org:sample>)"));
+        let hidden = render_view(source, 100, true, &HashSet::new(), true, false).text;
+        assert!(!hidden.contains("Sample"));
     }
 }
