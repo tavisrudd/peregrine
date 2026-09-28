@@ -3825,13 +3825,6 @@ impl App {
         } else {
             self.active_query().to_owned()
         };
-        let matches: HashSet<usize> = if query.is_empty() {
-            HashSet::new()
-        } else if let Some(search) = &self.search {
-            search.matches.iter().copied().collect()
-        } else {
-            self.matches(&query).into_iter().collect()
-        };
         if self.help {
             for (screen_row, entry) in HELP.iter().take(viewport).enumerate() {
                 queue!(
@@ -3905,7 +3898,10 @@ impl App {
                         .highlighted_code_line(row)
                         .map(str::to_owned)
                         .unwrap_or_else(|| self.lines[row].clone());
-                    if matches.contains(&row) {
+                    if self.search.as_ref().is_some_and(|search| {
+                        search.mode == SearchMode::Lines
+                            && search.matches.binary_search(&row).is_ok()
+                    }) {
                         highlight_matches(
                             &base,
                             &query,

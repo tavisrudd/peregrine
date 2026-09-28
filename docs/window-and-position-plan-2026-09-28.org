@@ -496,11 +496,12 @@ newest geometry for the next frame, not every intermediate size. The live
 single-window loop now drains only queued resize events and keeps at most one
 resize render stage active; a future frame timer can coalesce subsequent
 sizes without delaying input. The UI's live renderer is a separate, likely
-larger cost center:
-=App::draw= currently builds a =HashSet= of all text-search matches on every
-frame, and starting a Babel highlight block clones its entire source text
-before spawning a worker. These costs scale with matches or block bytes,
-rather than with visible rows. Measure them before proposing a replacement.
+larger cost center. The per-frame =HashSet= allocation over all text-search
+matches has been removed; visible rows now binary-search the already sorted
+line-match list. Starting a Babel highlight block still clones its entire
+source text before spawning a worker. That cost scales with block bytes
+rather than visible rows; move the source payload into shared immutable
+storage before multi-window work.
 
 ** Measured layout and source-scroll baseline
 
