@@ -2746,7 +2746,17 @@ impl App {
 
     fn pulse_link_target(&mut self, target: &str) {
         self.link_flash = self.current_mark().and_then(|mark| {
-            let mut needle = link_target_needle(target)?;
+            let mut needle = if let Some(id) = target.strip_prefix("id:") {
+                self.outline
+                    .iter()
+                    .find(|item| item.id.as_deref() == Some(id))?
+                    .segments
+                    .last()?
+                    .1
+                    .clone()
+            } else {
+                link_target_needle(target)?
+            };
             let mut start = self.cursor;
             while start > 0 && self.view.source_lines[start - 1] == Some(mark.source_line) {
                 start -= 1;
@@ -4756,6 +4766,13 @@ impl LinkPulse {
 
 fn link_target_needle(target: &str) -> Option<String> {
     let target = target.rsplit_once("::").map_or(target, |(_, part)| part);
+    if let Some(symbol) = target.strip_prefix("symbol:") {
+        return symbol
+            .rsplit('/')
+            .next()
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned);
+    }
     if let Some(label) = target
         .strip_prefix('(')
         .and_then(|value| value.strip_suffix(')'))
@@ -7256,7 +7273,10 @@ fn run_core(
                 fade: NoticeFade::Mtime,
             });
             last_mtime_phase = 0;
-            if last_echo_path.is_some() && pending_source_open.is_none() {
+            if last_echo_path.is_some()
+                && pending_source_open.is_none()
+                && !recent_files.contains(&current_path)
+            {
                 echo_notice = Some((
                     format!("Opened {}", display_home_path(&current_path)),
                     Some(Instant::now() + Duration::from_secs(2)),
@@ -7475,6 +7495,8 @@ fn run_core(
                     app.echo_message = None;
                     match opened {
                         Ok(mut next) => {
+                            let already_opened =
+                                recent_files.iter().any(|path| path == next.link_path());
                             next.resize(app.width, app.height);
                             if let Some(current) = &mut source_view {
                                 let same_file = current.mark_key() == next.mark_key();
@@ -7515,10 +7537,9 @@ fn run_core(
                                 global_marks.source_landing(&next);
                                 source_view = Some(next);
                             }
-                            echo_notice = Some((
-                                opened_status,
-                                Some(Instant::now() + Duration::from_secs(2)),
-                            ));
+                            echo_notice = (!already_opened).then(|| {
+                                (opened_status, Some(Instant::now() + Duration::from_secs(2)))
+                            });
                         }
                         Err(error) => {
                             echo_notice =
@@ -8332,6 +8353,7 @@ fn run_core(
                                     ));
                                     global_marks.leave_source(source_view.as_mut().unwrap(), true);
                                     next.record_link_landing();
+                                    next.pulse_link_target(&link);
                                     source_returns.push(SourceReturn {
                                         destination: file.clone(),
                                         destination_revision: None,
@@ -9338,7 +9360,7 @@ fn run_core(
                                 continue;
                             }
                             Ok(Some(InternalLink::IdElsewhere(id))) => {
-                                let target = InitialTarget::Jump(JumpTarget::Id(id));
+                                let target = InitialTarget::Jump(JumpTarget::Id(id.clone()));
                                 match resolve_input_path(
                                     link_search_root(&current_path),
                                     Some(&target),
@@ -9372,6 +9394,7 @@ fn run_core(
                                                     point,
                                                 );
                                                 next.record_link_landing();
+                                                next.pulse_link_target(&format!("id:{id}"));
                                                 current_path = file;
                                                 current_revision = None;
                                                 switched_source = Some(document);
@@ -11135,6 +11158,19 @@ mod tests {
         app.pulse_link_target("line:5");
         assert!(app.link_flash.is_none());
         assert_eq!(link_target_needle("(day)").as_deref(), Some("(ref:day)"));
+    }
+
+    #[test]
+    fn org_id_link_pulses_the_landed_headline() {
+        let source = "* TODO Target heading\n:PROPERTIES:\n:ID: org:target\n:END:\nBody text.\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 20);
+        app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Id("org:target".into())))
+            .unwrap();
+        app.pulse_link_target("id:org:target");
+        let pulse = app.link_flash.as_ref().unwrap();
+        assert_eq!(pulse.line, 1);
+        assert_eq!(pulse.needle, "Target heading");
+        assert_eq!(link_target_needle("id:org:target"), None);
     }
 
     #[test]

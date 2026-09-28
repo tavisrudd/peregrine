@@ -3271,13 +3271,19 @@ mod tests {
             ),
         ] {
             let link = super::super::file_link_target(&fixture, target).unwrap();
-            let view = SourceView::open(&link, 80, 24).unwrap();
+            let mut view = SourceView::open(&link, 80, 24).unwrap();
             let expected = source
                 .lines()
                 .position(|line| line.contains(declaration))
                 .unwrap()
                 + 1;
             assert_eq!(view.point, expected, "{target}");
+            view.record_link_landing();
+            if target.contains("::symbol:") {
+                let pulse = view.link_flash.as_ref().unwrap();
+                assert_eq!(pulse.line, expected);
+                assert_eq!(pulse.needle, declaration.split_whitespace().last().unwrap());
+            }
         }
     }
 
