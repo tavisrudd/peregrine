@@ -3,11 +3,12 @@ mod cell_row;
 mod typed_syntax;
 use super::keymap::typed_char;
 use super::search_ui::{
-    selection_key_direction, selection_key_wrap, wheel_direction, PanelRows, SearchSelection,
+    cyclic_match_index, selection_key_direction, selection_key_wrap, wheel_direction, PanelRows,
+    SearchSelection,
 };
 use super::{
-    breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, first_visible_match,
-    git_show_content, half_page, highlight_matches, highlight_ranges, initial_search_selection,
+    breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, git_show_content,
+    half_page, highlight_matches, highlight_ranges, initial_search_selection,
     line_search_result_rows, link_hits, next_word_end, paint_hl_line, paint_search_prompt,
     paint_search_row, paint_search_selected, previous_char_boundary, previous_word_start,
     render_view, search_line_in_bytes, search_prompt, FileLink, HeadingMatcher, LinkHit,
@@ -1520,18 +1521,18 @@ impl SourceView {
     fn visible_mark_chunks(&self) -> Vec<usize> {
         let rows = self.picker_rows();
         if let Some(picker) = &self.mark_picker {
-            let first = first_visible_match(picker.matches.len(), picker.selected, rows);
-            picker.matches[first..]
-                .iter()
-                .take(rows)
-                .map(|&index| self.marks[index].line.saturating_sub(1) / CHUNK)
+            (0..rows.min(picker.matches.len()))
+                .filter_map(|row| {
+                    cyclic_match_index(picker.matches.len(), picker.selected, rows, row)
+                })
+                .map(|index| self.marks[picker.matches[index]].line.saturating_sub(1) / CHUNK)
                 .collect()
         } else if let Some(search) = &self.search {
-            let first = first_visible_match(search.matches.len(), search.selected, rows);
-            search.matches[first..]
-                .iter()
-                .take(rows)
-                .map(|line| line.saturating_sub(1) / CHUNK)
+            (0..rows.min(search.matches.len()))
+                .filter_map(|row| {
+                    cyclic_match_index(search.matches.len(), search.selected, rows, row)
+                })
+                .map(|index| search.matches[index].saturating_sub(1) / CHUNK)
                 .collect()
         } else {
             Vec::new()
@@ -2719,12 +2720,13 @@ impl SourceView {
                 Print(paint_search_prompt(&prompt, self.width))
             )?;
             let list_rows = self.picker_rows();
-            let start = first_visible_match(picker.matches.len(), picker.selected, list_rows);
             let matcher = HeadingMatcher::new(&picker.query);
             for row in 0..list_rows {
+                let match_index =
+                    cyclic_match_index(picker.matches.len(), picker.selected, list_rows, row);
                 let text = picker
                     .matches
-                    .get(start + row)
+                    .get(match_index.unwrap_or(usize::MAX))
                     .map_or(String::new(), |index| {
                         let symbol = &self.outline[*index];
                         let selected = picker.matches.get(picker.selected) == Some(index);
@@ -2740,8 +2742,8 @@ impl SourceView {
                         )
                     });
                 let selected = picker.matches.get(picker.selected)
-                    == picker.matches.get(start + row)
-                    && picker.matches.get(start + row).is_some();
+                    == picker.matches.get(match_index.unwrap_or(usize::MAX))
+                    && match_index.is_some();
                 let text = paint_search_row(&text, self.width.saturating_sub(1), selected);
                 queue!(output, MoveTo(0, (first_row + row) as u16), Print(text))?;
             }
@@ -2768,9 +2770,10 @@ impl SourceView {
                 Print(paint_search_prompt(&prompt, self.width))
             )?;
             let rows = self.picker_rows();
-            let first = first_visible_match(count, picker.selected, rows);
             let matcher = HeadingMatcher::new(&picker.query);
-            for (row, &index) in picker.matches[first..].iter().take(rows).enumerate() {
+            for row in 0..rows.min(count) {
+                let match_index = cyclic_match_index(count, picker.selected, rows, row).unwrap();
+                let index = picker.matches[match_index];
                 let mark = self.marks[index];
                 if self.link_lines.contains(&mark.line) {
                     if let Some((_, hits)) = render_comment_org_links(&self.source_line(mark.line))
@@ -2792,12 +2795,12 @@ impl SourceView {
                 let colored = highlight_ranges(
                     &colored,
                     matcher.ranges(&plain).unwrap_or_default(),
-                    first + row == picker.selected,
+                    match_index == picker.selected,
                 );
                 let colored = paint_search_row(
                     &colored,
                     self.width.saturating_sub(1),
-                    first + row == picker.selected,
+                    match_index == picker.selected,
                 );
                 queue!(output, MoveTo(0, (first_row + row) as u16), Print(colored))?;
             }
@@ -2825,8 +2828,9 @@ impl SourceView {
                 Print(paint_search_prompt(&prompt, self.width))
             )?;
             let rows = self.picker_rows();
-            let first = first_visible_match(count, search.selected, rows);
-            for (row, &line) in search.matches[first..].iter().take(rows).enumerate() {
+            for row in 0..rows.min(count) {
+                let match_index = cyclic_match_index(count, search.selected, rows, row).unwrap();
+                let line = search.matches[match_index];
                 if self.link_lines.contains(&line) {
                     if let Some((_, hits)) = render_comment_org_links(&self.source_line(line)) {
                         self.visible_links.extend(hits.into_iter().map(|mut hit| {
@@ -2842,7 +2846,7 @@ impl SourceView {
                     line,
                     self.colored_source_line(line)
                 );
-                let selected = first + row == search.selected;
+                let selected = match_index == search.selected;
                 let colored = highlight_matches(&colored, &search.query, selected);
                 let colored = paint_search_row(&colored, self.width.saturating_sub(1), selected);
                 queue!(output, MoveTo(0, (first_row + row) as u16), Print(colored))?;

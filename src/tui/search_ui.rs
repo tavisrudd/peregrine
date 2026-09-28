@@ -60,6 +60,47 @@ pub(super) fn first_visible_match(count: usize, selected: usize, rows: usize) ->
         .min(count.saturating_sub(rows))
 }
 
+/// Keep the end and beginning of a long result list adjacent, as in Consult.
+pub(super) fn cyclic_match_index(
+    count: usize,
+    selected: usize,
+    rows: usize,
+    row: usize,
+) -> Option<usize> {
+    if row >= rows || row >= count || count == 0 {
+        return None;
+    }
+    if count <= rows {
+        return Some(row);
+    }
+    Some((selected + count - (rows / 2).min(count - 1) + row) % count)
+}
+
+pub(super) fn cyclic_mouse_selection(
+    kind: MouseEventKind,
+    row: usize,
+    results_row: usize,
+    rows: usize,
+    count: usize,
+    selected: usize,
+) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    let results = results_row..results_row + rows;
+    match kind {
+        MouseEventKind::ScrollUp | MouseEventKind::ScrollDown if results.contains(&row) => Some(
+            selected
+                .saturating_add_signed(wheel_direction(kind)?)
+                .min(count - 1),
+        ),
+        MouseEventKind::Down(MouseButton::Left) if results.contains(&row) => {
+            cyclic_match_index(count, selected, rows, row - results_row)
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn wheel_direction(kind: MouseEventKind) -> Option<isize> {
     match kind {
         MouseEventKind::ScrollUp => Some(-1),
@@ -145,7 +186,7 @@ pub(super) trait SearchSelection {
     }
 
     fn mouse(&mut self, kind: MouseEventKind, row: usize, results_row: usize, rows: usize) -> bool {
-        let Some(index) = mouse_selection(
+        let Some(index) = cyclic_mouse_selection(
             kind,
             row,
             results_row,
@@ -331,5 +372,8 @@ mod tests {
         assert_eq!(selection.selected, 0);
         selection.step(-1, true);
         assert_eq!(selection.selected, 2);
+        assert_eq!(cyclic_match_index(9, 8, 5, 2), Some(8));
+        assert_eq!(cyclic_match_index(9, 8, 5, 3), Some(0));
+        assert_eq!(cyclic_match_index(3, 2, 5, 3), None);
     }
 }

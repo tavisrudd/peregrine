@@ -56,10 +56,11 @@ use keymap::{
 };
 use resize_events::coalesce_ready_resizes;
 use search_ui::{
-    completion_rows, first_visible_match, initial_selection as initial_search_selection,
-    line_result_rows as line_search_result_rows, prompt as paint_search_prompt,
-    result as paint_search_row, selected_content as paint_search_selected, stepped_index,
-    wheel_direction, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+    completion_rows, cyclic_match_index, first_visible_match,
+    initial_selection as initial_search_selection, line_result_rows as line_search_result_rows,
+    prompt as paint_search_prompt, result as paint_search_row,
+    selected_content as paint_search_selected, stepped_index, wheel_direction, PanelRows,
+    SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
 use source_view::{SourceMark, SourceView};
 use xref::{Action as XrefAction, XrefPicker};
@@ -71,7 +72,7 @@ const HELP: &[&str] = &[
     "C-l                 center / top / bottom current line",
     "g s / g e           start / end (push mark)",
     "q                   close current file; quit at original file",
-    "x q / M--           quit all files",
+    "x q / M-w           quit all files",
     "x f / C-x C-f       find a project file with live preview",
     "x b                 switch among marked files",
     "M-x                 search and run a command",
@@ -4025,10 +4026,12 @@ impl App {
                 Print(paint_search_prompt(&prompt, cols as usize))
             )?;
             let rows = self.search_rows();
-            let first = first_visible_match(search.matches.len(), search.selected, rows);
             let heading_matcher =
                 (search.mode == SearchMode::Headings).then(|| HeadingMatcher::new(&search.query));
-            for (screen_row, index) in (first..search.matches.len()).take(rows).enumerate() {
+            for screen_row in 0..rows.min(search.matches.len()) {
+                let index =
+                    cyclic_match_index(search.matches.len(), search.selected, rows, screen_row)
+                        .unwrap();
                 let candidate = search.matches[index];
                 let current = index == search.selected;
                 let content = if search.mode == SearchMode::Headings {
@@ -4060,7 +4063,7 @@ impl App {
                     Print(colored)
                 )?;
             }
-            for row in search.matches.len().saturating_sub(first).min(rows)..rows {
+            for row in search.matches.len().min(rows)..rows {
                 queue!(
                     output,
                     MoveTo(0, (search_panel.results + row) as u16),
@@ -7061,7 +7064,6 @@ impl MarkPicker {
             MoveTo(0, panel.prompt as u16),
             Print(paint_search_prompt(&prompt, width))
         )?;
-        let first = first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = HeadingMatcher::new(&self.query);
         let single_file = self.matches.first().is_some_and(|first| {
             self.matches
@@ -7073,7 +7075,10 @@ impl MarkPicker {
                 .iter()
                 .all(|index| self.candidates[*index].revision == self.candidates[*first].revision)
         });
-        for (screen_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
+        for screen_row in 0..rows.min(self.matches.len()) {
+            let match_index =
+                cyclic_match_index(self.matches.len(), self.selected, rows, screen_row).unwrap();
+            let index = self.matches[match_index];
             if self.labels[index].colored.is_none() {
                 let saved = &self.candidates[index];
                 let key = (saved.path.clone(), saved.revision.clone());
@@ -7104,11 +7109,11 @@ impl MarkPicker {
             };
             let plain = strip_ansi(&colored);
             let ranges = matcher.ranges(&plain).unwrap_or_default();
-            let colored = highlight_ranges(&colored, ranges, first + screen_row == self.selected);
+            let colored = highlight_ranges(&colored, ranges, match_index == self.selected);
             let colored = paint_search_row(
                 &colored,
                 width.saturating_sub(1),
-                first + screen_row == self.selected,
+                match_index == self.selected,
             );
             queue!(
                 output,
@@ -7116,7 +7121,7 @@ impl MarkPicker {
                 Print(colored)
             )?;
         }
-        for row in self.matches.len().saturating_sub(first).min(rows)..rows {
+        for row in self.matches.len().min(rows)..rows {
             queue!(
                 output,
                 MoveTo(0, (panel.results + row) as u16),
@@ -9779,7 +9784,7 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
 #[cfg(test)]
 mod tests {
     use super::{
-        clip_outline_path, colored_outline_path, elisp_string, first_visible_match, frame_interval,
+        clip_outline_path, colored_outline_path, cyclic_match_index, elisp_string, frame_interval,
         frame_wait, half_page, highlight_matches, initial_search_selection,
         line_search_result_rows, link_target_needle, match_ranges, paint_hl_line, paint_link_hover,
         paint_link_pulse, parse_jump, pointer_shape_sequence, print_tree, print_zoomed_contents,
@@ -11986,21 +11991,26 @@ mod tests {
         }
         let body_end = app.header_rows() + app.viewport_height();
         let search = app.search.as_ref().unwrap();
-        let first = first_visible_match(search.matches.len(), search.selected, app.search_rows());
+        let match_count = search.matches.len();
+        let clicked =
+            cyclic_match_index(match_count, search.selected, app.search_rows(), 1).unwrap();
         app.mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 5,
             row: (body_end + 2) as u16,
             modifiers: KeyModifiers::NONE,
         });
-        assert_eq!(app.search.as_ref().unwrap().selected, first + 1);
+        assert_eq!(app.search.as_ref().unwrap().selected, clicked);
         app.mouse(MouseEvent {
             kind: MouseEventKind::ScrollDown,
             column: 5,
             row: (body_end + 2) as u16,
             modifiers: KeyModifiers::NONE,
         });
-        assert_eq!(app.search.as_ref().unwrap().selected, first + 2);
+        assert_eq!(
+            app.search.as_ref().unwrap().selected,
+            (clicked + 1).min(match_count - 1)
+        );
     }
 
     #[test]

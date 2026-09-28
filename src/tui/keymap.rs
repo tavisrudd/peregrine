@@ -158,7 +158,7 @@ impl Keymap {
         let mut map = Self::default();
         map.bind_kbd("q", Command::CloseFile).unwrap();
         map.bind_kbd("x q", Command::Quit).unwrap();
-        map.bind_kbd("M--", Command::Quit).unwrap();
+        map.bind_kbd("M-w", Command::Quit).unwrap();
         map.bind_kbd("g s", Command::Start).unwrap();
         map.bind_kbd("g e", Command::End).unwrap();
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
@@ -486,7 +486,7 @@ mod tests {
     fn direct_and_prefixed_file_commands_match() {
         let mut map = Keymap::document_defaults();
         assert_eq!(
-            map.feed(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::ALT)),
+            map.feed(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::ALT)),
             Resolution::Command(Command::Quit)
         );
         assert_eq!(
