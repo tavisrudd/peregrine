@@ -54,51 +54,65 @@ pub(super) fn initial_selection(matches: &[usize], origin: usize, reverse: bool)
     }
 }
 
+/// Keep both result groups sorted; put wrapped results last in either direction.
+pub(super) fn rotate_line_matches(
+    matches: &mut [usize],
+    origin: usize,
+    selected: usize,
+    reverse: bool,
+) -> (usize, usize) {
+    if matches.is_empty() {
+        return (0, 0);
+    }
+    if reverse {
+        return (selected, matches.partition_point(|line| *line <= origin));
+    }
+    let split = matches.partition_point(|line| *line < origin);
+    let wrap_start = matches.len() - split;
+    matches.rotate_left(split);
+    ((selected + wrap_start) % matches.len(), wrap_start)
+}
+
+pub(super) fn switch_line_match_direction(
+    matches: &mut [usize],
+    origin: usize,
+    selected: usize,
+    wrap_start: usize,
+    was_reverse: bool,
+) -> (usize, usize) {
+    if matches.is_empty() {
+        return (0, 0);
+    }
+    let selected_line = matches[selected];
+    if !was_reverse {
+        matches.rotate_left(wrap_start);
+    }
+    let selected = matches.binary_search(&selected_line).unwrap();
+    rotate_line_matches(matches, origin, selected, !was_reverse)
+}
+
+pub(super) fn contains_rotated_match(matches: &[usize], wrap_start: usize, line: usize) -> bool {
+    let split = wrap_start.min(matches.len());
+    matches[..split].binary_search(&line).is_ok() || matches[split..].binary_search(&line).is_ok()
+}
+
+pub(super) fn line_indicator(line: usize, total_lines: usize, wrapped: bool) -> String {
+    let width = total_lines.max(1).ilog10() as usize + 1;
+    if line == 0 {
+        return format!("{} ", " ".repeat(width));
+    }
+    let color = if wrapped {
+        "\x1b[38;2;219;181;89m"
+    } else {
+        "\x1b[38;2;125;128;136m"
+    };
+    format!("{color}{line:>width$}\x1b[0m ")
+}
+
 pub(super) fn first_visible_match(count: usize, selected: usize, rows: usize) -> usize {
     selected
         .saturating_sub(rows / 2)
         .min(count.saturating_sub(rows))
-}
-
-/// Keep the end and beginning of a long result list adjacent, as in Consult.
-pub(super) fn cyclic_match_index(
-    count: usize,
-    selected: usize,
-    rows: usize,
-    row: usize,
-) -> Option<usize> {
-    if row >= rows || row >= count || count == 0 {
-        return None;
-    }
-    if count <= rows {
-        return Some(row);
-    }
-    Some((selected + count - (rows / 2).min(count - 1) + row) % count)
-}
-
-pub(super) fn cyclic_mouse_selection(
-    kind: MouseEventKind,
-    row: usize,
-    results_row: usize,
-    rows: usize,
-    count: usize,
-    selected: usize,
-) -> Option<usize> {
-    if count == 0 {
-        return None;
-    }
-    let results = results_row..results_row + rows;
-    match kind {
-        MouseEventKind::ScrollUp | MouseEventKind::ScrollDown if results.contains(&row) => Some(
-            selected
-                .saturating_add_signed(wheel_direction(kind)?)
-                .min(count - 1),
-        ),
-        MouseEventKind::Down(MouseButton::Left) if results.contains(&row) => {
-            cyclic_match_index(count, selected, rows, row - results_row)
-        }
-        _ => None,
-    }
 }
 
 pub(super) fn wheel_direction(kind: MouseEventKind) -> Option<isize> {
@@ -186,7 +200,7 @@ pub(super) trait SearchSelection {
     }
 
     fn mouse(&mut self, kind: MouseEventKind, row: usize, results_row: usize, rows: usize) -> bool {
-        let Some(index) = cyclic_mouse_selection(
+        let Some(index) = mouse_selection(
             kind,
             row,
             results_row,
@@ -372,8 +386,24 @@ mod tests {
         assert_eq!(selection.selected, 0);
         selection.step(-1, true);
         assert_eq!(selection.selected, 2);
-        assert_eq!(cyclic_match_index(9, 8, 5, 2), Some(8));
-        assert_eq!(cyclic_match_index(9, 8, 5, 3), Some(0));
-        assert_eq!(cyclic_match_index(3, 2, 5, 3), None);
+    }
+
+    #[test]
+    fn line_results_are_reachable_in_origin_order() {
+        let mut matches = vec![2, 5, 9, 12];
+        let (selected, wrap_start) = rotate_line_matches(&mut matches, 7, 2, false);
+        assert_eq!(matches, [9, 12, 2, 5]);
+        assert_eq!((selected, wrap_start), (0, 2));
+        assert!(contains_rotated_match(&matches, wrap_start, 2));
+        assert!(contains_rotated_match(&matches, wrap_start, 12));
+        assert!(!contains_rotated_match(&matches, wrap_start, 7));
+        assert_eq!(
+            line_indicator(2, 120, true),
+            "\x1b[38;2;219;181;89m  2\x1b[0m "
+        );
+        let (selected, wrap_start) =
+            switch_line_match_direction(&mut matches, 7, selected, wrap_start, false);
+        assert_eq!(matches, [2, 5, 9, 12]);
+        assert_eq!((selected, wrap_start), (2, 2));
     }
 }

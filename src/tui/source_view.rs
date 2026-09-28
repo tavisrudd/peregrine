@@ -3,12 +3,12 @@ mod cell_row;
 mod typed_syntax;
 use super::keymap::typed_char;
 use super::search_ui::{
-    cyclic_match_index, selection_key_direction, selection_key_wrap, wheel_direction, PanelRows,
-    SearchSelection,
+    contains_rotated_match, line_indicator, rotate_line_matches, selection_key_direction,
+    selection_key_wrap, switch_line_match_direction, wheel_direction, PanelRows, SearchSelection,
 };
 use super::{
-    breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, git_show_content,
-    half_page, highlight_matches, highlight_ranges, initial_search_selection,
+    breadcrumb_layout, char_to_byte, clip_ansi, display_path, file_link_bytes, first_visible_match,
+    git_show_content, half_page, highlight_matches, highlight_ranges, initial_search_selection,
     line_search_result_rows, link_hits, next_word_end, paint_hl_line, paint_search_prompt,
     paint_search_row, paint_search_selected, previous_char_boundary, previous_word_start,
     render_view, search_line_in_bytes, search_prompt, FileLink, HeadingMatcher, LinkHit,
@@ -166,6 +166,7 @@ struct SourceSearch {
     input_cursor: usize,
     matches: Vec<usize>,
     selected: usize,
+    wrap_start: usize,
     origin: SourceMark,
     reverse: bool,
 }
@@ -1521,18 +1522,18 @@ impl SourceView {
     fn visible_mark_chunks(&self) -> Vec<usize> {
         let rows = self.picker_rows();
         if let Some(picker) = &self.mark_picker {
-            (0..rows.min(picker.matches.len()))
-                .filter_map(|row| {
-                    cyclic_match_index(picker.matches.len(), picker.selected, rows, row)
-                })
-                .map(|index| self.marks[picker.matches[index]].line.saturating_sub(1) / CHUNK)
+            let first = first_visible_match(picker.matches.len(), picker.selected, rows);
+            picker.matches[first..]
+                .iter()
+                .take(rows)
+                .map(|&index| self.marks[index].line.saturating_sub(1) / CHUNK)
                 .collect()
         } else if let Some(search) = &self.search {
-            (0..rows.min(search.matches.len()))
-                .filter_map(|row| {
-                    cyclic_match_index(search.matches.len(), search.selected, rows, row)
-                })
-                .map(|index| search.matches[index].saturating_sub(1) / CHUNK)
+            let first = first_visible_match(search.matches.len(), search.selected, rows);
+            search.matches[first..]
+                .iter()
+                .take(rows)
+                .map(|line| line.saturating_sub(1) / CHUNK)
                 .collect()
         } else {
             Vec::new()
@@ -1581,10 +1582,12 @@ impl SourceView {
             }
         }
         let selected = initial_search_selection(&matches, origin, reverse);
+        let (selected, wrap_start) = rotate_line_matches(&mut matches, origin, selected, reverse);
         let origin = {
             let search = self.search.as_mut().unwrap();
             search.matches = matches;
             search.selected = selected;
+            search.wrap_start = wrap_start;
             search.origin
         };
         if query.is_empty() {
@@ -1613,6 +1616,7 @@ impl SourceView {
             input_cursor: 0,
             matches: Vec::new(),
             selected: 0,
+            wrap_start: 0,
             origin: self.current_mark(),
             reverse,
         });
@@ -1630,6 +1634,27 @@ impl SourceView {
                 return;
             }
         }
+        self.preview_search();
+    }
+
+    fn switch_search_direction(&mut self, reverse: bool) {
+        let Some(search) = &mut self.search else {
+            return;
+        };
+        if search.reverse == reverse {
+            if !search.matches.is_empty() {
+                self.step_search(if reverse { -1 } else { 1 }, false);
+            }
+            return;
+        }
+        (search.selected, search.wrap_start) = switch_line_match_direction(
+            &mut search.matches,
+            search.origin.line,
+            search.selected,
+            search.wrap_start,
+            search.reverse,
+        );
+        search.reverse = reverse;
         self.preview_search();
     }
 
@@ -2129,11 +2154,7 @@ impl SourceView {
                         && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('r'))
                     {
                         let reverse = key.code == KeyCode::Char('r');
-                        let search = self.search.as_mut().unwrap();
-                        search.reverse = reverse;
-                        if !search.matches.is_empty() {
-                            self.step_search(if reverse { -1 } else { 1 }, false);
-                        }
+                        self.switch_search_direction(reverse);
                         return false;
                     }
                     if let Some(direction) = selection_key_direction(key) {
@@ -2594,7 +2615,9 @@ impl SourceView {
                     .as_ref()
                     .filter(|_| self.external_picker_rows.is_none());
                 let query = search
-                    .filter(|search| search.matches.binary_search(&line_number).is_ok())
+                    .filter(|search| {
+                        contains_rotated_match(&search.matches, search.wrap_start, line_number)
+                    })
                     .map(|search| search.query.as_str());
                 let selected = line_number == self.point;
                 let now = Instant::now();
@@ -2646,7 +2669,9 @@ impl SourceView {
                 .as_ref()
                 .filter(|_| self.external_picker_rows.is_none())
             {
-                if !search.query.is_empty() && search.matches.binary_search(&(index + 1)).is_ok() {
+                if !search.query.is_empty()
+                    && contains_rotated_match(&search.matches, search.wrap_start, index + 1)
+                {
                     highlight_matches(&painted, &search.query, index + 1 == self.point)
                 } else {
                     painted
@@ -2720,13 +2745,12 @@ impl SourceView {
                 Print(paint_search_prompt(&prompt, self.width))
             )?;
             let list_rows = self.picker_rows();
+            let start = first_visible_match(picker.matches.len(), picker.selected, list_rows);
             let matcher = HeadingMatcher::new(&picker.query);
             for row in 0..list_rows {
-                let match_index =
-                    cyclic_match_index(picker.matches.len(), picker.selected, list_rows, row);
                 let text = picker
                     .matches
-                    .get(match_index.unwrap_or(usize::MAX))
+                    .get(start + row)
                     .map_or(String::new(), |index| {
                         let symbol = &self.outline[*index];
                         let selected = picker.matches.get(picker.selected) == Some(index);
@@ -2742,8 +2766,8 @@ impl SourceView {
                         )
                     });
                 let selected = picker.matches.get(picker.selected)
-                    == picker.matches.get(match_index.unwrap_or(usize::MAX))
-                    && match_index.is_some();
+                    == picker.matches.get(start + row)
+                    && picker.matches.get(start + row).is_some();
                 let text = paint_search_row(&text, self.width.saturating_sub(1), selected);
                 queue!(output, MoveTo(0, (first_row + row) as u16), Print(text))?;
             }
@@ -2770,10 +2794,9 @@ impl SourceView {
                 Print(paint_search_prompt(&prompt, self.width))
             )?;
             let rows = self.picker_rows();
+            let first = first_visible_match(count, picker.selected, rows);
             let matcher = HeadingMatcher::new(&picker.query);
-            for row in 0..rows.min(count) {
-                let match_index = cyclic_match_index(count, picker.selected, rows, row).unwrap();
-                let index = picker.matches[match_index];
+            for (row, &index) in picker.matches[first..].iter().take(rows).enumerate() {
                 let mark = self.marks[index];
                 if self.link_lines.contains(&mark.line) {
                     if let Some((_, hits)) = render_comment_org_links(&self.source_line(mark.line))
@@ -2795,12 +2818,12 @@ impl SourceView {
                 let colored = highlight_ranges(
                     &colored,
                     matcher.ranges(&plain).unwrap_or_default(),
-                    match_index == picker.selected,
+                    first + row == picker.selected,
                 );
                 let colored = paint_search_row(
                     &colored,
                     self.width.saturating_sub(1),
-                    match_index == picker.selected,
+                    first + row == picker.selected,
                 );
                 queue!(output, MoveTo(0, (first_row + row) as u16), Print(colored))?;
             }
@@ -2828,26 +2851,34 @@ impl SourceView {
                 Print(paint_search_prompt(&prompt, self.width))
             )?;
             let rows = self.picker_rows();
-            for row in 0..rows.min(count) {
-                let match_index = cyclic_match_index(count, search.selected, rows, row).unwrap();
-                let line = search.matches[match_index];
+            let first = first_visible_match(count, search.selected, rows);
+            for (row, &line) in search.matches[first..].iter().take(rows).enumerate() {
+                let prefix_cells = self.total.max(1).ilog10() as usize + 3;
                 if self.link_lines.contains(&line) {
                     if let Some((_, hits)) = render_comment_org_links(&self.source_line(line)) {
                         self.visible_links.extend(hits.into_iter().map(|mut hit| {
                             hit.row = first_row + row;
-                            hit.start += 7;
-                            hit.end += 7;
+                            hit.start += prefix_cells;
+                            hit.end += prefix_cells;
                             hit
                         }));
                     }
                 }
+                let selected = first + row == search.selected;
+                let content =
+                    highlight_matches(&self.colored_source_line(line), &search.query, selected);
                 let colored = format!(
-                    "\x1b[38;2;125;128;136m{:>5}\x1b[0m  {}",
-                    line,
-                    self.colored_source_line(line)
+                    "{} {content}",
+                    line_indicator(
+                        line,
+                        self.total,
+                        if search.reverse {
+                            line > search.origin.line
+                        } else {
+                            line < search.origin.line
+                        }
+                    )
                 );
-                let selected = match_index == search.selected;
-                let colored = highlight_matches(&colored, &search.query, selected);
                 let colored = paint_search_row(&colored, self.width.saturating_sub(1), selected);
                 queue!(output, MoveTo(0, (first_row + row) as u16), Print(colored))?;
             }
@@ -3992,6 +4023,39 @@ mod tests {
         view.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
         assert!(view.search.is_none());
         assert_eq!(view.point, 20);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_search_reaches_wrapped_results_and_preserves_selection_on_reverse() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-search-order-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(
+            &path,
+            "// root\n// needle one\n// needle two\n// needle three\n// needle four\n",
+        )
+        .unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(3),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 24).unwrap();
+        view.start_search(false);
+        view.search.as_mut().unwrap().query = "needle".to_owned();
+        view.refresh_search();
+        assert_eq!(view.search.as_ref().unwrap().matches, [3, 4, 5, 2]);
+        for _ in 0..3 {
+            view.step_search(1, false);
+        }
+        assert_eq!(view.point, 2);
+        view.step_search(1, false);
+        assert_eq!(view.point, 2);
+        view.switch_search_direction(true);
+        assert_eq!(view.search.as_ref().unwrap().matches, [2, 3, 4, 5]);
+        assert_eq!(view.point, 2);
         std::fs::remove_file(path).unwrap();
     }
 

@@ -56,11 +56,12 @@ use keymap::{
 };
 use resize_events::coalesce_ready_resizes;
 use search_ui::{
-    completion_rows, cyclic_match_index, first_visible_match,
-    initial_selection as initial_search_selection, line_result_rows as line_search_result_rows,
-    prompt as paint_search_prompt, result as paint_search_row,
-    selected_content as paint_search_selected, stepped_index, wheel_direction, PanelRows,
-    SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+    completion_rows, contains_rotated_match, first_visible_match,
+    initial_selection as initial_search_selection, line_indicator,
+    line_result_rows as line_search_result_rows, prompt as paint_search_prompt,
+    result as paint_search_row, rotate_line_matches, selected_content as paint_search_selected,
+    stepped_index, switch_line_match_direction, wheel_direction, PanelRows, SearchSelection,
+    PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
 use source_view::{SourceMark, SourceView};
 use xref::{Action as XrefAction, XrefPicker};
@@ -221,6 +222,7 @@ struct Search {
     direction: i8,
     matches: Vec<usize>,
     selected: usize,
+    wrap_start: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2220,6 +2222,14 @@ impl App {
                     .position(|row| *row >= next.cursor)
                     .unwrap_or(0)
             };
+            if search.mode == SearchMode::Lines {
+                (search.selected, search.wrap_start) = rotate_line_matches(
+                    &mut search.matches,
+                    search.origin_candidate,
+                    search.selected,
+                    search.direction < 0,
+                );
+            }
             next.search = Some(search);
         }
         next.update_narrow_range();
@@ -2330,7 +2340,7 @@ impl App {
         self.cursor = self.cursor.min(self.lines.len().saturating_sub(1));
         if let Some((mode, query)) = self.search.as_ref().map(|s| (s.mode, s.query.clone())) {
             if mode == SearchMode::Lines {
-                let matches = self.search_candidates(mode, &query);
+                let mut matches = self.search_candidates(mode, &query);
                 let selected = matches
                     .iter()
                     .position(|row| *row >= self.cursor)
@@ -2338,9 +2348,14 @@ impl App {
                 if let Some(row) = matches.get(selected) {
                     self.cursor = *row;
                 }
+                let origin = self.search.as_ref().unwrap().origin_candidate;
+                let reverse = self.search.as_ref().unwrap().direction < 0;
+                let (selected, wrap_start) =
+                    rotate_line_matches(&mut matches, origin, selected, reverse);
                 let search = self.search.as_mut().unwrap();
                 search.matches = matches;
                 search.selected = selected;
+                search.wrap_start = wrap_start;
             } else if let Some(item) = self.search.as_ref().and_then(|s| s.matches.get(s.selected))
             {
                 let offset = self.outline[*item].offset;
@@ -3132,6 +3147,7 @@ impl App {
             direction,
             matches: self.search_candidates(SearchMode::Lines, ""),
             selected: 0,
+            wrap_start: 0,
         });
         self.ensure_visible();
     }
@@ -3155,6 +3171,7 @@ impl App {
             direction: 1,
             matches: self.search_candidates(SearchMode::Headings, ""),
             selected,
+            wrap_start: 0,
         });
         self.ensure_visible();
     }
@@ -3191,12 +3208,10 @@ impl App {
         } else if key.modifiers.contains(KeyModifiers::CONTROL) {
             match key.code {
                 KeyCode::Char('s') => {
-                    self.search.as_mut().unwrap().direction = 1;
-                    self.move_search_match(1, false);
+                    self.search_direction(1);
                 }
                 KeyCode::Char('r') => {
-                    self.search.as_mut().unwrap().direction = -1;
-                    self.move_search_match(-1, false);
+                    self.search_direction(-1);
                 }
                 KeyCode::Char('n') => self.move_search_match(1, false),
                 KeyCode::Char('p') => self.move_search_match(-1, false),
@@ -3335,11 +3350,17 @@ impl App {
                 }
             }
         }
-        let matches = self.search_candidates(mode, &query);
+        let mut matches = self.search_candidates(mode, &query);
         let selected = initial_search_selection(&matches, origin, direction < 0);
+        let (selected, wrap_start) = if mode == SearchMode::Lines {
+            rotate_line_matches(&mut matches, origin, selected, direction < 0)
+        } else {
+            (selected, 0)
+        };
         let search = self.search.as_mut().unwrap();
         search.matches = matches;
         search.selected = selected;
+        search.wrap_start = wrap_start;
         if let Some(candidate) = search.matches.get(selected).copied() {
             self.preview_search_candidate(mode, candidate);
         } else if mode == SearchMode::Lines && query.is_empty() {
@@ -3387,6 +3408,29 @@ impl App {
         let candidate = search.matches[search.selected];
         let mode = search.mode;
         self.preview_search_candidate(mode, candidate);
+    }
+
+    fn search_direction(&mut self, direction: i8) {
+        let Some(search) = &mut self.search else {
+            return;
+        };
+        let changed = search.direction != direction;
+        if changed && search.mode == SearchMode::Lines {
+            (search.selected, search.wrap_start) = switch_line_match_direction(
+                &mut search.matches,
+                search.origin_candidate,
+                search.selected,
+                search.wrap_start,
+                search.direction < 0,
+            );
+            search.direction = direction;
+            if let Some(candidate) = search.matches.get(search.selected).copied() {
+                self.preview_search_candidate(SearchMode::Lines, candidate);
+            }
+        } else {
+            search.direction = direction;
+            self.move_search_match(direction as isize, false);
+        }
     }
 
     fn cancel_search(&mut self) {
@@ -3917,7 +3961,7 @@ impl App {
                         .unwrap_or_else(|| self.lines[row].clone());
                     if self.search.as_ref().is_some_and(|search| {
                         search.mode == SearchMode::Lines
-                            && search.matches.binary_search(&row).is_ok()
+                            && contains_rotated_match(&search.matches, search.wrap_start, row)
                     }) {
                         highlight_matches(
                             &base,
@@ -4026,12 +4070,10 @@ impl App {
                 Print(paint_search_prompt(&prompt, cols as usize))
             )?;
             let rows = self.search_rows();
+            let first = first_visible_match(search.matches.len(), search.selected, rows);
             let heading_matcher =
                 (search.mode == SearchMode::Headings).then(|| HeadingMatcher::new(&search.query));
-            for screen_row in 0..rows.min(search.matches.len()) {
-                let index =
-                    cyclic_match_index(search.matches.len(), search.selected, rows, screen_row)
-                        .unwrap();
+            for (screen_row, index) in (first..search.matches.len()).take(rows).enumerate() {
                 let candidate = search.matches[index];
                 let current = index == search.selected;
                 let content = if search.mode == SearchMode::Headings {
@@ -4056,6 +4098,29 @@ impl App {
                 } else {
                     highlight_matches(&content, &search.query, current)
                 };
+                let colored = if search.mode == SearchMode::Lines {
+                    let line = self
+                        .view
+                        .source_lines
+                        .get(candidate)
+                        .copied()
+                        .flatten()
+                        .map_or(0, |line| line + self.source_line_base);
+                    format!(
+                        "{} {colored}",
+                        line_indicator(
+                            line,
+                            self.total_source_lines,
+                            if search.direction < 0 {
+                                candidate > search.origin_candidate
+                            } else {
+                                candidate < search.origin_candidate
+                            }
+                        )
+                    )
+                } else {
+                    colored
+                };
                 let colored = paint_search_row(&colored, cols.saturating_sub(1) as usize, current);
                 queue!(
                     output,
@@ -4063,7 +4128,7 @@ impl App {
                     Print(colored)
                 )?;
             }
-            for row in search.matches.len().min(rows)..rows {
+            for row in search.matches.len().saturating_sub(first).min(rows)..rows {
                 queue!(
                     output,
                     MoveTo(0, (search_panel.results + row) as u16),
@@ -5142,7 +5207,7 @@ fn highlight_ranges(text: &str, mut ranges: Vec<(usize, usize)>, selected: bool)
     let overlay = if selected {
         "\x1b[48;2;139;0;0m\x1b[38;2;255;255;255m"
     } else {
-        "\x1b[48;2;54;54;54m\x1b[38;2;255;255;255m"
+        "\x1b[48;2;34;65;77m\x1b[38;2;107;208;231m"
     };
     let mut out = String::new();
     let mut chars = text.chars().peekable();
@@ -7064,6 +7129,7 @@ impl MarkPicker {
             MoveTo(0, panel.prompt as u16),
             Print(paint_search_prompt(&prompt, width))
         )?;
+        let first = first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = HeadingMatcher::new(&self.query);
         let single_file = self.matches.first().is_some_and(|first| {
             self.matches
@@ -7075,10 +7141,7 @@ impl MarkPicker {
                 .iter()
                 .all(|index| self.candidates[*index].revision == self.candidates[*first].revision)
         });
-        for screen_row in 0..rows.min(self.matches.len()) {
-            let match_index =
-                cyclic_match_index(self.matches.len(), self.selected, rows, screen_row).unwrap();
-            let index = self.matches[match_index];
+        for (screen_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             if self.labels[index].colored.is_none() {
                 let saved = &self.candidates[index];
                 let key = (saved.path.clone(), saved.revision.clone());
@@ -7109,11 +7172,11 @@ impl MarkPicker {
             };
             let plain = strip_ansi(&colored);
             let ranges = matcher.ranges(&plain).unwrap_or_default();
-            let colored = highlight_ranges(&colored, ranges, match_index == self.selected);
+            let colored = highlight_ranges(&colored, ranges, first + screen_row == self.selected);
             let colored = paint_search_row(
                 &colored,
                 width.saturating_sub(1),
-                match_index == self.selected,
+                first + screen_row == self.selected,
             );
             queue!(
                 output,
@@ -7121,7 +7184,7 @@ impl MarkPicker {
                 Print(colored)
             )?;
         }
-        for row in self.matches.len().min(rows)..rows {
+        for row in self.matches.len().saturating_sub(first).min(rows)..rows {
             queue!(
                 output,
                 MoveTo(0, (panel.results + row) as u16),
@@ -9784,7 +9847,7 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
 #[cfg(test)]
 mod tests {
     use super::{
-        clip_outline_path, colored_outline_path, cyclic_match_index, elisp_string, frame_interval,
+        clip_outline_path, colored_outline_path, elisp_string, first_visible_match, frame_interval,
         frame_wait, half_page, highlight_matches, initial_search_selection,
         line_search_result_rows, link_target_needle, match_ranges, paint_hl_line, paint_link_hover,
         paint_link_pulse, parse_jump, pointer_shape_sequence, print_tree, print_zoomed_contents,
@@ -11744,7 +11807,7 @@ mod tests {
         assert!(app.cursor > first);
         let second = app.cursor;
         app.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
-        assert_eq!(app.cursor, first);
+        assert_eq!(app.cursor, second);
         assert_eq!(app.search.as_ref().unwrap().direction, -1);
         app.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
         assert_eq!(app.cursor, second);
@@ -11755,6 +11818,45 @@ mod tests {
         assert!(app.search.is_none());
         assert_eq!(app.cursor, second);
         assert_eq!(app.active_query(), "");
+    }
+
+    #[test]
+    fn line_search_reaches_results_on_both_sides_of_origin() {
+        let mut app = App::new(
+            "* Root\nneedle one\nneedle two\nneedle three\nneedle four\n",
+            Path::new("x.org"),
+            80,
+            24,
+        );
+        app.cursor = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(3))
+            .unwrap();
+        app.start_search(1);
+        for ch in "needle".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        let lines = |app: &App| {
+            app.search
+                .as_ref()
+                .unwrap()
+                .matches
+                .iter()
+                .map(|row| app.view.source_lines[*row].unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(lines(&app), [3, 4, 5, 2]);
+        for _ in 0..3 {
+            app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        }
+        assert_eq!(app.view.source_lines[app.cursor], Some(2));
+        app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        assert_eq!(app.view.source_lines[app.cursor], Some(2));
+        app.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        assert_eq!(lines(&app), [2, 3, 4, 5]);
+        assert_eq!(app.view.source_lines[app.cursor], Some(2));
     }
 
     #[test]
@@ -11788,7 +11890,12 @@ mod tests {
         assert!(result.contains("\x1b[0m\x1b[1m"));
         assert!(result.contains("\x1b[48;2;139;0;0m\x1b[38;2;255;255;255mbread"));
         let repeated = highlight_matches("banana banana", "banana", false);
-        assert_eq!(repeated.matches("\x1b[48;2;54;54;54m").count(), 2);
+        assert_eq!(
+            repeated
+                .matches("\x1b[48;2;34;65;77m\x1b[38;2;107;208;231m")
+                .count(),
+            2
+        );
     }
 
     #[test]
@@ -11991,26 +12098,21 @@ mod tests {
         }
         let body_end = app.header_rows() + app.viewport_height();
         let search = app.search.as_ref().unwrap();
-        let match_count = search.matches.len();
-        let clicked =
-            cyclic_match_index(match_count, search.selected, app.search_rows(), 1).unwrap();
+        let first = first_visible_match(search.matches.len(), search.selected, app.search_rows());
         app.mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 5,
             row: (body_end + 2) as u16,
             modifiers: KeyModifiers::NONE,
         });
-        assert_eq!(app.search.as_ref().unwrap().selected, clicked);
+        assert_eq!(app.search.as_ref().unwrap().selected, first + 1);
         app.mouse(MouseEvent {
             kind: MouseEventKind::ScrollDown,
             column: 5,
             row: (body_end + 2) as u16,
             modifiers: KeyModifiers::NONE,
         });
-        assert_eq!(
-            app.search.as_ref().unwrap().selected,
-            (clicked + 1).min(match_count - 1)
-        );
+        assert_eq!(app.search.as_ref().unwrap().selected, first + 2);
     }
 
     #[test]
