@@ -529,7 +529,7 @@ pub(super) struct SourceView {
     comment_links: HashMap<usize, (String, Vec<LinkHit>)>,
     visible_links: Vec<LinkHit>,
     hovered_link: Option<(usize, usize, usize)>,
-    pending_link: Option<(String, bool, Option<usize>)>,
+    pending_link: Option<(String, bool)>,
     echo_message: Option<String>,
 }
 
@@ -1326,16 +1326,6 @@ impl SourceView {
         self.link_landing = Some(mark);
     }
 
-    pub(super) fn delay_link_pulse_if_far(&mut self, origin_row: usize) {
-        let (_, _, body_start, viewport) = self.panel_geometry();
-        let landing_row = body_start + self.visible_row().saturating_sub(self.top);
-        if super::pulse_landing_is_far(origin_row, landing_row, viewport) {
-            if let Some(pulse) = &mut self.link_flash {
-                pulse.delay();
-            }
-        }
-    }
-
     pub(super) fn link_flash_deadline(&self) -> Option<Instant> {
         self.link_flash
             .as_ref()
@@ -1424,7 +1414,7 @@ impl SourceView {
         Some(result)
     }
 
-    pub(super) fn take_pending_link(&mut self) -> Option<(String, bool, Option<usize>)> {
+    pub(super) fn take_pending_link(&mut self) -> Option<(String, bool)> {
         self.pending_link.take()
     }
 
@@ -1444,7 +1434,7 @@ impl SourceView {
     }
 
     pub(super) fn queue_internal_link(&mut self, target: String) {
-        self.pending_link = Some((target, false, None));
+        self.pending_link = Some((target, false));
     }
 
     pub(super) fn set_echo_message(&mut self, status: String) {
@@ -1688,6 +1678,15 @@ impl SourceView {
         });
     }
 
+    pub(super) fn first_viewport_ready(&self) -> bool {
+        let end = (self.top + self.viewport()).min(self.visible.len);
+        (self.top..end).all(|row| {
+            self.visible
+                .line_at(row)
+                .is_none_or(|line| self.cache.contains_key(&((line - 1) / CHUNK)))
+        })
+    }
+
     pub(super) fn poll(&mut self) -> bool {
         let mut changed = false;
         if let Ok(outline) = self.outline_result.try_recv() {
@@ -1841,7 +1840,6 @@ impl SourceView {
                     self.pending_link = Some((
                         hit.target.clone(),
                         mouse.modifiers.contains(KeyModifiers::ALT),
-                        Some(mouse.row as usize),
                     ));
                     return false;
                 }
@@ -3783,7 +3781,7 @@ mod tests {
         }));
         assert_eq!(
             view.take_pending_link(),
-            Some(("file:other.org::*Target".to_owned(), false, Some(1)))
+            Some(("file:other.org::*Target".to_owned(), false))
         );
         view.handle(Event::Mouse(crossterm::event::MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
@@ -3793,7 +3791,7 @@ mod tests {
         }));
         assert_eq!(
             view.take_pending_link(),
-            Some(("file:other.org::*Target".to_owned(), true, Some(1)))
+            Some(("file:other.org::*Target".to_owned(), true))
         );
         std::fs::remove_file(path).unwrap();
     }

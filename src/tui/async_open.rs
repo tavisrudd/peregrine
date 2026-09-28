@@ -62,7 +62,17 @@ impl OpenJob {
         let target = display_home_path(&link.path);
         Self {
             inner: WorkerJob::spawn("Source preview", move |_| {
-                SourceView::open(&link, width, height).map_err(|error| error.to_string())
+                let mut view =
+                    SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
+                let deadline = Instant::now() + OPEN_DEADLINE;
+                while !view.first_viewport_ready() {
+                    view.poll();
+                    if Instant::now() >= deadline {
+                        return Err("initial syntax rendering timed out".to_owned());
+                    }
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Ok(view)
             }),
             target,
         }
@@ -110,6 +120,32 @@ mod tests {
             assert!(Instant::now() < deadline, "open worker stopped responding");
             thread::sleep(Duration::from_millis(1));
         }
+    }
+
+    #[test]
+    fn opened_source_has_its_first_syntax_viewport_ready() {
+        let path = std::env::temp_dir().join(format!("ov-syntax-open-{}.rs", std::process::id()));
+        std::fs::write(&path, "fn highlighted() { let value = 1; }\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let job = OpenJob::start(link, 80, 24);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let view = loop {
+            if let Some(result) = job.poll() {
+                break result.unwrap();
+            }
+            assert!(
+                Instant::now() < deadline,
+                "initial syntax viewport was not ready"
+            );
+            thread::sleep(Duration::from_millis(1));
+        };
+        assert!(view.first_viewport_ready());
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

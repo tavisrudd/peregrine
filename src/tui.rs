@@ -2785,15 +2785,6 @@ impl App {
         });
     }
 
-    fn delay_link_pulse_if_far(&mut self, origin_row: usize) {
-        let landing_row = self.header_rows() + self.cursor.saturating_sub(self.top);
-        if pulse_landing_is_far(origin_row, landing_row, self.viewport_height()) {
-            if let Some(pulse) = &mut self.link_flash {
-                pulse.delay();
-            }
-        }
-    }
-
     fn link_flash_deadline(&self) -> Option<Instant> {
         self.link_flash.as_ref().map(LinkPulse::next_deadline)
     }
@@ -4728,17 +4719,12 @@ const LINK_HOVER_BACKGROUND: &str = "\x1b[48;2;64;61;57m";
 const LINK_PULSE_DURATION: Duration = Duration::from_millis(800);
 const LINK_PULSE_FRAME: Duration = Duration::from_millis(16);
 
-fn pulse_landing_is_far(origin_row: usize, landing_row: usize, viewport: usize) -> bool {
-    origin_row.abs_diff(landing_row) >= (viewport / 3).max(6)
-}
-
 #[derive(Clone)]
 struct LinkPulse {
     line: usize,
     needle: String,
     started: Instant,
     frame: u8,
-    shown: bool,
 }
 
 impl LinkPulse {
@@ -4748,17 +4734,11 @@ impl LinkPulse {
             needle,
             started: Instant::now(),
             frame: 0,
-            shown: true,
         }
     }
 
-    fn delay(&mut self) {
-        self.started += Duration::from_millis(100);
-        self.shown = false;
-    }
-
     fn active(&self, now: Instant) -> bool {
-        self.shown && now >= self.started && !self.finished(now)
+        now >= self.started && !self.finished(now)
     }
 
     fn finished(&self, now: Instant) -> bool {
@@ -4766,21 +4746,11 @@ impl LinkPulse {
     }
 
     fn next_deadline(&self) -> Instant {
-        if !self.shown {
-            return self.started;
-        }
         (self.started + LINK_PULSE_FRAME * (u32::from(self.frame) + 1))
             .min(self.started + LINK_PULSE_DURATION)
     }
 
     fn advance(&mut self, now: Instant) -> bool {
-        if !self.shown {
-            if now < self.started {
-                return false;
-            }
-            self.shown = true;
-            return true;
-        }
         let frame = (now.saturating_duration_since(self.started).as_millis() / 16)
             .min(u128::from(u8::MAX)) as u8;
         if frame > self.frame {
@@ -4805,7 +4775,7 @@ impl LinkPulse {
         } else {
             [12.0, 19.0, 27.0]
         };
-        let peak = [44.0, 93.0, 164.0];
+        let peak = [24.0, 54.0, 96.0];
         let color = base.map(|value| value as u8);
         let channel = |index: usize| {
             (f32::from(color[index]) + (peak[index] - base[index]) * strength).round() as u8
@@ -4912,7 +4882,6 @@ fn paint_span_background(
     let mut chars = text.chars().peekable();
     let mut column = 0;
     let mut hovering = false;
-    let mut style = String::new();
     while let Some(ch) = chars.next() {
         if ch == '\x1b' && chars.peek() == Some(&'[') {
             let mut sequence = String::from("\x1b[");
@@ -4924,11 +4893,6 @@ fn paint_span_background(
                 }
             }
             output.push_str(&sequence);
-            if sequence == "\x1b[0m" {
-                style.clear();
-            } else {
-                style.push_str(&sequence);
-            }
             if hovering {
                 output.push_str(background);
             }
@@ -4941,9 +4905,7 @@ fn paint_span_background(
         output.push(ch);
         column += ch.width().unwrap_or(0);
         if hovering && column >= to {
-            output.push_str("\x1b[0m");
             output.push_str(restore_background);
-            output.push_str(&style);
             hovering = false;
         }
     }
@@ -7255,7 +7217,6 @@ fn run_core(
     let mut command_palette: Option<CommandPalette> = None;
     let mut xref_picker: Option<XrefPicker> = None;
     let mut pending_source_open: Option<OpenJob> = None;
-    let mut pending_source_click_row: Option<usize> = None;
     let mut file_info: Option<FileInfo> = None;
     let mut file_info_size: Option<(usize, usize)> = None;
     let mut source_stack: Vec<SourceView> = Vec::new();
@@ -7568,7 +7529,6 @@ fn run_core(
                 if let Some(opened) = job.poll() {
                     let opened_status = job.opened_status();
                     pending_source_open = None;
-                    let click_row = pending_source_click_row.take();
                     app.echo_message = None;
                     match opened {
                         Ok(mut next) => {
@@ -7587,9 +7547,6 @@ fn run_core(
                                 }
                                 global_marks.leave_source(current, true);
                                 next.record_link_landing();
-                                if let Some(row) = click_row {
-                                    next.delay_link_pulse_if_far(row);
-                                }
                                 global_marks.source_landing(&next);
                                 if same_file {
                                     source_view = Some(next);
@@ -7614,9 +7571,6 @@ fn run_core(
                                     next.restore_marks(marks);
                                 }
                                 next.record_link_landing();
-                                if let Some(row) = click_row {
-                                    next.delay_link_pulse_if_far(row);
-                                }
                                 global_marks.source_landing(&next);
                                 source_view = Some(next);
                             }
@@ -7810,7 +7764,6 @@ fn run_core(
         }
         if pending_source_open.is_some() && cancels_pending_open(&input) {
             let cancelled = pending_source_open.take().unwrap().cancelled_status();
-            pending_source_click_row = None;
             echo_notice = Some((cancelled, Some(Instant::now() + Duration::from_secs(2))));
             redraw = true;
             continue;
@@ -8390,12 +8343,12 @@ fn run_core(
             let (close, clicked) = {
                 let view = source_view.as_mut().unwrap();
                 let close = view.handle(input);
-                let clicked = view.take_pending_link().map(|(link, external, row)| {
-                    (view.link_path().to_owned(), link, external, row)
-                });
+                let clicked = view
+                    .take_pending_link()
+                    .map(|(link, external)| (view.link_path().to_owned(), link, external));
                 (close, clicked)
             };
-            if let Some((origin, link, external, click_row)) = clicked {
+            if let Some((origin, link, external)) = clicked {
                 if external {
                     let status = match follow_link_from_path(&origin, &link) {
                         Ok(()) => format!("Opened {link}"),
@@ -8438,9 +8391,6 @@ fn run_core(
                                     global_marks.leave_source(source_view.as_mut().unwrap(), true);
                                     next.record_link_landing();
                                     next.pulse_link_target(&link);
-                                    if let Some(row) = click_row {
-                                        next.delay_link_pulse_if_far(row);
-                                    }
                                     source_returns.push(SourceReturn {
                                         destination: file.clone(),
                                         destination_revision: None,
@@ -8491,9 +8441,6 @@ fn run_core(
                                 ));
                                 global_marks.leave_source(source_view.as_mut().unwrap(), true);
                                 next.record_link_landing();
-                                if let Some(row) = click_row {
-                                    next.delay_link_pulse_if_far(row);
-                                }
                                 source_returns.push(SourceReturn {
                                     destination: file.path.clone(),
                                     destination_revision: revision.clone(),
@@ -8522,7 +8469,6 @@ fn run_core(
                         app.echo_message = None;
                         echo_notice = Some((job.opening_status(), None));
                         pending_source_open = Some(job);
-                        pending_source_click_row = click_row;
                         redraw = true;
                         continue;
                     }
@@ -9441,7 +9387,6 @@ fn run_core(
                                     Ok(()) => {
                                         app.record_link_jump(before);
                                         app.pulse_link_target(&link);
-                                        app.delay_link_pulse_if_far(mouse.row as usize);
                                         app.echo_message = None;
                                     }
                                     Err(error) => {
@@ -9487,7 +9432,6 @@ fn run_core(
                                                 );
                                                 next.record_link_landing();
                                                 next.pulse_link_target(&format!("id:{id}"));
-                                                next.delay_link_pulse_if_far(mouse.row as usize);
                                                 current_path = file;
                                                 current_revision = None;
                                                 switched_source = Some(document);
@@ -9540,7 +9484,6 @@ fn run_core(
                                                     );
                                                     next.record_link_landing();
                                                 }
-                                                next.delay_link_pulse_if_far(mouse.row as usize);
                                                 current_path = file.path;
                                                 current_revision = revision;
                                                 switched_source = Some(contents);
@@ -9559,7 +9502,6 @@ fn run_core(
                                         app.echo_message = None;
                                         echo_notice = Some((job.opening_status(), None));
                                         pending_source_open = Some(job);
-                                        pending_source_click_row = Some(mouse.row as usize);
                                         redraw = true;
                                         continue;
                                     }
@@ -11282,15 +11224,6 @@ mod tests {
         app.apply_initial_target(&target).unwrap();
         app.pulse_link_target("file:x.org::#custom");
         assert_eq!(app.link_flash.as_ref().unwrap().needle, "Custom heading");
-        let started = app.link_flash.as_ref().unwrap().started;
-        let landing_row = app.header_rows() + app.cursor.saturating_sub(app.top);
-        app.delay_link_pulse_if_far(landing_row);
-        assert_eq!(app.link_flash.as_ref().unwrap().started, started);
-        app.delay_link_pulse_if_far(app.height - 1);
-        assert_eq!(
-            app.link_flash.as_ref().unwrap().started,
-            started + Duration::from_millis(100)
-        );
     }
 
     #[test]
@@ -11317,7 +11250,7 @@ mod tests {
         let painted = paint_link_pulse(line, &pulse, start + Duration::from_millis(300), false);
         assert_eq!(strip_ansi(&painted), line);
         assert!(painted.starts_with("before "));
-        assert!(painted.contains("\x1b[48;2;44;93;164mtarget"));
+        assert!(painted.contains("\x1b[48;2;24;54;96mtarget"));
         assert!(painted.ends_with(" after"));
         let start_bg = pulse.background(start, false);
         let rising = pulse.background(start + Duration::from_millis(150), false);
@@ -11331,13 +11264,31 @@ mod tests {
         assert_eq!(pulse.next_deadline(), start + Duration::from_millis(16));
         assert!(pulse.advance(start + Duration::from_millis(16)));
         assert_eq!(pulse.next_deadline(), start + Duration::from_millis(32));
-        pulse.delay();
-        let delayed = pulse.started;
-        assert!(!pulse.active(delayed - Duration::from_millis(1)));
-        assert!(!pulse.advance(delayed - Duration::from_millis(1)));
-        assert_eq!(pulse.next_deadline(), delayed);
-        assert!(pulse.advance(delayed));
-        assert!(pulse.active(delayed));
+        assert!(pulse.active(start));
+    }
+
+    #[test]
+    fn pulse_composites_over_each_syntax_frame_without_resetting_foreground() {
+        let pulse = LinkPulse::new(1, "target".into());
+        let first = "\x1b[38;2;81;175;239mtar\x1b[0m\x1b[38;2;201;150;110mget\x1b[0m tail";
+        let second = "\x1b[38;2;130;190;90mtar\x1b[0m\x1b[38;2;230;180;120mget\x1b[0m tail";
+        for (frame, colors) in [
+            (first, ["38;2;81;175;239", "38;2;201;150;110"]),
+            (second, ["38;2;130;190;90", "38;2;230;180;120"]),
+        ] {
+            let painted = paint_link_pulse(
+                frame,
+                &pulse,
+                pulse.started + Duration::from_millis(300),
+                false,
+            );
+            assert_eq!(strip_ansi(&painted), "target tail");
+            assert_eq!(painted.matches("\x1b[0m").count(), 2);
+            for color in colors {
+                assert!(painted.contains(&format!("\x1b[{color}m")));
+            }
+            assert!(painted.contains("\x1b[48;2;24;54;96m"));
+        }
     }
 
     #[test]
@@ -11350,7 +11301,7 @@ mod tests {
             false,
         );
         assert_eq!(strip_ansi(&painted), "  visible text   ");
-        assert!(painted.starts_with("  \x1b[48;2;44;93;164mvisible text"));
+        assert!(painted.starts_with("  \x1b[48;2;24;54;96mvisible text"));
         assert!(!painted.contains("visible text   \x1b[0m"));
     }
 
