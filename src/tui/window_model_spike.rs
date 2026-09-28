@@ -1,7 +1,7 @@
 //! Executable design spike for source positions and Emacs-style window layout.
 //! This is deliberately not wired into the live TUI yet.
 
-use std::ops::Range;
+use std::{num::NonZeroUsize, ops::Range};
 use unicode_width::UnicodeWidthChar;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -171,7 +171,7 @@ struct WindowRef {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum FocusTarget {
     Window(WindowRef),
-    Minibuffer(FrameId),
+    Minibuffer { origin: FrameId, host: FrameId },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -191,7 +191,8 @@ enum Node {
     Leaf(WindowId),
     Split {
         axis: Axis,
-        first_share: u16,
+        first_numer: usize,
+        first_denom: NonZeroUsize,
         first: usize,
         second: usize,
     },
@@ -203,6 +204,13 @@ struct WindowRects {
     header: Rect,
     body: Rect,
     modeline: Rect,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct SearchPanelRects {
+    input: Rect,
+    candidates: Rect,
+    echo: Rect,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -266,12 +274,14 @@ impl SavedView {
 
 impl WindowState {
     fn snapshot(&self) -> SavedView {
+        let mut keymaps = self.keymaps.clone();
+        keymaps.pending_prefix.clear();
         SavedView {
             buffer: self.buffer,
             point: self.point,
             viewport: self.viewport,
             goal_column: self.goal_column,
-            keymaps: self.keymaps.clone(),
+            keymaps,
         }
     }
 
@@ -281,10 +291,14 @@ impl WindowState {
         self.viewport = view.viewport;
         self.goal_column = view.goal_column;
         self.keymaps = view.keymaps;
+        self.keymaps.pending_prefix.clear();
     }
 
     fn show(&mut self, buffer: BufferId, point: SourcePos) {
-        debug_assert_eq!(buffer, point.buffer);
+        assert_eq!(
+            buffer, point.buffer,
+            "point must belong to displayed buffer"
+        );
         if self.buffer != buffer {
             self.previous_views.retain(|view| view.buffer != buffer);
             self.previous_views.insert(0, self.snapshot());
@@ -346,6 +360,10 @@ impl FrameModel {
         width: usize,
         height: usize,
     ) -> Self {
+        assert_eq!(
+            buffer, point.buffer,
+            "point must belong to displayed buffer"
+        );
         Self {
             id,
             nodes: vec![Node::Leaf(WindowId(0))],
@@ -409,14 +427,18 @@ impl FrameModel {
             .position(|node| matches!(node, Node::Leaf(id) if *id == self.selected))
             .expect("selected window is live");
         let other = WindowId(self.windows.len());
-        self.windows.push(self.windows[self.selected.0].clone());
+        let mut new_window = self.windows[self.selected.0].clone();
+        new_window.keymaps.pending_prefix.clear();
+        self.windows[self.selected.0].keymaps.pending_prefix.clear();
+        self.windows.push(new_window);
         let first = self.nodes.len();
         self.nodes.push(Node::Leaf(self.selected));
         let second = self.nodes.len();
         self.nodes.push(Node::Leaf(other));
         self.nodes[leaf] = Node::Split {
             axis,
-            first_share: 512,
+            first_numer: 1,
+            first_denom: NonZeroUsize::new(2).unwrap(),
             first,
             second,
         };
@@ -475,7 +497,8 @@ impl FrameModel {
     fn split_rects(&self, node: usize, rect: Rect) -> Option<(Rect, Rect)> {
         let Node::Split {
             axis,
-            first_share,
+            first_numer,
+            first_denom,
             first,
             second,
         } = self.nodes[node]
@@ -492,8 +515,9 @@ impl FrameModel {
             return None;
         }
         let available = available - separator;
-        let first_size = (available * usize::from(first_share) / 1024)
-            .clamp(first_minimum, available - second_minimum);
+        let first_size = ((available as u128 * first_numer as u128) / first_denom.get() as u128)
+            .min(available as u128) as usize;
+        let first_size = first_size.clamp(first_minimum, available - second_minimum);
         let second_size = available - first_size;
         Some(match axis {
             Axis::Rows => (
@@ -549,13 +573,7 @@ impl FrameModel {
         let Some((node, rect, selected_first)) = target else {
             return false;
         };
-        let Node::Split {
-            first_share,
-            first,
-            second,
-            ..
-        } = self.nodes[node]
-        else {
+        let Node::Split { first, second, .. } = self.nodes[node] else {
             return false;
         };
         let separator = usize::from(axis == Axis::Columns);
@@ -570,20 +588,32 @@ impl FrameModel {
             Axis::Rows => (first_minimum.1, second_minimum.1),
             Axis::Columns => (first_minimum.0, second_minimum.0),
         };
-        let first_size = available * usize::from(first_share) / 1024;
+        let Some((first_rect, _)) = self.split_rects(node, rect) else {
+            return false;
+        };
+        let first_size = match axis {
+            Axis::Rows => first_rect.height,
+            Axis::Columns => first_rect.width,
+        };
         let shift = if selected_first {
             delta_cells
         } else {
-            -delta_cells
+            delta_cells.saturating_neg()
         };
-        let new_first = (first_size as isize + shift).clamp(
+        let new_first = (first_size as isize).saturating_add(shift).clamp(
             first_minimum as isize,
             (available - second_minimum) as isize,
         ) as usize;
-        let Node::Split { first_share, .. } = &mut self.nodes[node] else {
+        let Node::Split {
+            first_numer,
+            first_denom,
+            ..
+        } = &mut self.nodes[node]
+        else {
             return false;
         };
-        *first_share = (new_first * 1024 / available) as u16;
+        *first_numer = new_first;
+        *first_denom = NonZeroUsize::new(available).expect("a visible split has positive span");
         true
     }
 
@@ -594,6 +624,42 @@ impl FrameModel {
             y: self.height - height,
             width: self.width,
             height,
+        }
+    }
+
+    /// Reserve a frame-bottom search panel; candidates appear below input.
+    /// One content row survives whenever the frame has at least two rows.
+    fn reserve_search_panel(&mut self, desired_candidates: usize) -> SearchPanelRects {
+        let content_minimum = usize::from(self.height >= 2);
+        let available = self.height.saturating_sub(content_minimum);
+        let input_rows = usize::from(available > 0);
+        let echo_rows = usize::from(available > input_rows);
+        let base = input_rows + echo_rows;
+        let panel_cap = (self.height / 2).max(base).min(available);
+        let candidate_rows = desired_candidates.min(panel_cap.saturating_sub(base));
+        self.minibuffer_rows = base + candidate_rows;
+        let panel_top = self.height - self.minibuffer_rows;
+        let full = Rect {
+            x: 0,
+            y: panel_top,
+            width: self.width,
+            height: 0,
+        };
+        SearchPanelRects {
+            input: Rect {
+                height: input_rows,
+                ..full
+            },
+            candidates: Rect {
+                y: panel_top + input_rows,
+                height: candidate_rows,
+                ..full
+            },
+            echo: Rect {
+                y: self.height - echo_rows,
+                height: echo_rows,
+                ..full
+            },
         }
     }
 
@@ -637,22 +703,27 @@ impl FrameModel {
     fn layout_node(&self, node: usize, rect: Rect, visible: &mut Vec<(WindowId, WindowRects)>) {
         match self.nodes[node] {
             Node::Leaf(id) => {
-                if rect.height < Self::MIN_HEIGHT || rect.width < Self::MIN_WIDTH {
+                if rect.height == 0 || rect.width == 0 {
                     return;
                 }
+                let header_height = usize::from(rect.height >= 2);
+                let modeline_height = usize::from(rect.height >= 3);
                 visible.push((
                     id,
                     WindowRects {
                         total: rect,
-                        header: Rect { height: 1, ..rect },
+                        header: Rect {
+                            height: header_height,
+                            ..rect
+                        },
                         body: Rect {
-                            y: rect.y + 1,
-                            height: rect.height - 2,
+                            y: rect.y + header_height,
+                            height: rect.height - header_height - modeline_height,
                             ..rect
                         },
                         modeline: Rect {
-                            y: rect.y + rect.height - 1,
-                            height: 1,
+                            y: rect.y + rect.height - modeline_height,
+                            height: modeline_height,
                             ..rect
                         },
                     },
@@ -722,7 +793,7 @@ impl SessionModel {
     fn focused_frame(&self) -> FrameId {
         match self.focus {
             FocusTarget::Window(reference) => reference.frame,
-            FocusTarget::Minibuffer(frame) => frame,
+            FocusTarget::Minibuffer { origin, .. } => origin,
         }
     }
 
@@ -733,7 +804,7 @@ impl SessionModel {
                 .keymaps
                 .pending_prefix
                 .clear(),
-            FocusTarget::Minibuffer(frame) => self.frames[frame.0]
+            FocusTarget::Minibuffer { host, .. } => self.frames[host.0]
                 .minibuffer_keymaps
                 .pending_prefix
                 .clear(),
@@ -760,13 +831,18 @@ impl SessionModel {
     }
 
     fn focus_minibuffer(&mut self, frame: FrameId) -> bool {
-        if frame.0 >= self.frames.len() {
+        self.focus_minibuffer_on(frame, frame)
+    }
+
+    fn focus_minibuffer_on(&mut self, origin: FrameId, host: FrameId) -> bool {
+        if origin.0 >= self.frames.len() || host.0 >= self.frames.len() {
             return false;
         }
-        if self.focus != FocusTarget::Minibuffer(frame) {
+        let target = FocusTarget::Minibuffer { origin, host };
+        if self.focus != target {
             self.clear_old_prefix();
         }
-        self.focus = FocusTarget::Minibuffer(frame);
+        self.focus = target;
         true
     }
 
@@ -788,6 +864,15 @@ impl SessionModel {
     fn window(&self, reference: WindowRef) -> Option<&WindowState> {
         let frame = self.frames.get(reference.frame.0)?;
         frame.windows.get(reference.window.0)
+    }
+
+    fn revisit_selected(&mut self, buffer: BufferId) -> bool {
+        if !self.open_buffers.contains(&buffer) {
+            return false;
+        }
+        let frame_id = self.focused_frame();
+        let frame = &mut self.frames[frame_id.0];
+        frame.windows[frame.selected.0].show_saved(buffer)
     }
 
     /// Bury affects only the selected window. Other windows may keep the buffer visible.
@@ -1094,7 +1179,7 @@ mod tests {
         );
         assert!(session.open_buffers.contains(&first));
 
-        assert!(session.frames[0].windows[0].show_saved(first));
+        assert!(session.revisit_selected(first));
         assert_eq!(session.frames[0].windows[0].point, first_point);
         assert_eq!(session.frames[0].windows[0].viewport.start, first_start);
         assert_eq!(
@@ -1129,6 +1214,7 @@ mod tests {
                     .iter()
                     .any(|view| view.buffer == first)));
         assert!(!session.close_buffer(first));
+        assert!(!session.revisit_selected(first));
     }
 
     #[test]
@@ -1210,7 +1296,13 @@ mod tests {
             .pending_prefix
             .push(u32::from('x'));
         assert!(session.focus_minibuffer(FrameId(0)));
-        assert_eq!(session.focus, FocusTarget::Minibuffer(FrameId(0)));
+        assert_eq!(
+            session.focus,
+            FocusTarget::Minibuffer {
+                origin: FrameId(0),
+                host: FrameId(0)
+            }
+        );
         assert_eq!(session.selected_window(), second);
         assert_eq!(session.modeline_style(second), ModelineStyle::Inactive);
         assert!(session.frames[0].windows[sibling.0]
@@ -1232,5 +1324,213 @@ mod tests {
         assert_eq!(session.modeline_style(second), ModelineStyle::Inactive);
         assert_eq!(session.modeline_style(elsewhere), ModelineStyle::Active);
         assert_eq!(session.frames[0].selected_window(), second);
+    }
+
+    #[test]
+    fn tiny_terminal_keeps_one_content_row_without_creating_an_invisible_split() {
+        let buffer = BufferId(1);
+        let point = SourcePos::start(buffer);
+        for (width, height, expected_header, expected_modeline) in
+            [(10, 4, 1, 1), (4, 3, 1, 0), (4, 2, 0, 0)]
+        {
+            let mut frame = FrameModel::new(buffer, point, width, height);
+            assert_eq!(frame.split_selected(Axis::Rows), None);
+            assert_eq!(frame.split_selected(Axis::Columns), None);
+            let panes = frame.layout();
+            assert_eq!(panes.len(), 1);
+            assert_eq!(panes[0].1.body.height, 1);
+            assert_eq!(panes[0].1.header.height, expected_header);
+            assert_eq!(panes[0].1.modeline.height, expected_modeline);
+        }
+    }
+
+    #[test]
+    fn split_and_saved_view_never_copy_an_unfinished_key_prefix() {
+        let first = BufferId(1);
+        let second = BufferId(2);
+        let point = SourcePos::start(first);
+        let mut frame = FrameModel::new(first, point, 80, 24);
+        frame.windows[0].keymaps.pending_prefix.push(u32::from('x'));
+        let sibling = frame.split_selected(Axis::Columns).unwrap();
+        assert!(frame.windows[sibling.0].keymaps.pending_prefix.is_empty());
+
+        frame.windows[0].show(second, SourcePos::start(second));
+        assert!(frame.windows[0].show_saved(first));
+        assert!(frame.windows[0].keymaps.pending_prefix.is_empty());
+    }
+
+    #[test]
+    fn resize_with_extreme_delta_respects_minimums() {
+        let buffer = BufferId(1);
+        let point = SourcePos::start(buffer);
+        let mut frame = FrameModel::new(buffer, point, 80, 24);
+        let right = frame.split_selected(Axis::Columns).unwrap();
+        assert!(frame.select_window(right));
+        assert!(frame.resize_selected(Axis::Columns, isize::MIN));
+        assert_eq!(frame.layout().len(), 2);
+        assert!(frame
+            .layout()
+            .iter()
+            .all(|(_, pane)| pane.total.width >= FrameModel::MIN_WIDTH));
+    }
+
+    #[test]
+    fn one_cell_resize_moves_the_divider_by_one_cell() {
+        let buffer = BufferId(1);
+        let point = SourcePos::start(buffer);
+        let mut frame = FrameModel::new(buffer, point, 80, 24);
+        frame.split_selected(Axis::Columns).unwrap();
+        let before = frame.layout()[0].1.total.width;
+        assert!(frame.resize_selected(Axis::Columns, 1));
+        assert_eq!(frame.layout()[0].1.total.width, before + 1);
+    }
+
+    #[test]
+    fn search_panel_is_below_all_modelines_with_input_candidates_then_echo() {
+        let buffer = BufferId(1);
+        let point = SourcePos::start(buffer);
+        let mut frame = FrameModel::new(buffer, point, 80, 40);
+        frame.split_selected(Axis::Columns).unwrap();
+        let panel = frame.reserve_search_panel(30);
+        assert_eq!(panel.input.y, 20);
+        assert_eq!(panel.input.height, 1);
+        assert_eq!(panel.candidates.y, 21);
+        assert_eq!(panel.candidates.height, 18);
+        assert_eq!(panel.echo.y, 39);
+        assert_eq!(panel.echo.height, 1);
+        assert!(frame
+            .layout()
+            .iter()
+            .all(|(_, pane)| pane.modeline.y < panel.input.y));
+    }
+
+    #[test]
+    fn search_panel_degrades_without_overlap_on_phone_and_tiny_frames() {
+        let buffer = BufferId(1);
+        let point = SourcePos::start(buffer);
+        for height in [40, 10, 4, 3, 2, 1] {
+            let mut frame = FrameModel::new(buffer, point, 20, height);
+            let panel = frame.reserve_search_panel(100);
+            assert_eq!(panel.input.y + panel.input.height, panel.candidates.y);
+            assert_eq!(panel.candidates.y + panel.candidates.height, panel.echo.y);
+            assert_eq!(panel.echo.y + panel.echo.height, height);
+            assert!(frame.minibuffer_rows <= height);
+            assert!(frame.minibuffer_rows <= height.div_ceil(2).max(2));
+            if height >= 2 {
+                assert_eq!(frame.layout().len(), 1);
+                assert!(frame.layout()[0].1.body.height >= 1);
+            }
+        }
+    }
+
+    #[test]
+    fn minibuffer_host_can_differ_from_its_command_origin_frame() {
+        let buffer = BufferId(1);
+        let point = SourcePos::start(buffer);
+        let mut session = SessionModel::new(buffer, point, 80, 24);
+        let host = session.create_frame(buffer, point, 40, 16);
+        let origin_window = session.selected_window();
+        assert!(session.focus_minibuffer_on(FrameId(0), host));
+        assert_eq!(session.selected_window(), origin_window);
+        assert_eq!(
+            session.modeline_style(origin_window),
+            ModelineStyle::Inactive
+        );
+        session.frames[host.0]
+            .minibuffer_keymaps
+            .pending_prefix
+            .push(u32::from('x'));
+        assert!(session.focus_window(origin_window));
+        assert!(session.frames[host.0]
+            .minibuffer_keymaps
+            .pending_prefix
+            .is_empty());
+    }
+
+    #[test]
+    fn search_panel_never_overlaps_visible_windows_across_small_frame_sizes() {
+        let buffer = BufferId(1);
+        let point = SourcePos::start(buffer);
+        for width in 1..=64 {
+            for height in 2..=30 {
+                let mut frame = FrameModel::new(buffer, point, width, height);
+                frame.split_selected(Axis::Columns);
+                frame.split_selected(Axis::Rows);
+                for requested in [0, 1, 8, 100] {
+                    let panel = frame.reserve_search_panel(requested);
+                    let content_end = frame.minibuffer().y;
+                    let panes = frame.layout();
+                    assert!(!panes.is_empty(), "{width}x{height}, request {requested}");
+                    assert!(panes.iter().any(|(id, _)| *id == frame.selected));
+                    for (_, pane) in panes {
+                        assert!(pane.total.x + pane.total.width <= width);
+                        assert!(pane.total.y + pane.total.height <= content_end);
+                        assert!(pane.body.height >= 1);
+                        assert_eq!(pane.header.y + pane.header.height, pane.body.y);
+                        assert_eq!(pane.body.y + pane.body.height, pane.modeline.y);
+                        assert_eq!(
+                            pane.modeline.y + pane.modeline.height,
+                            pane.total.y + pane.total.height
+                        );
+                    }
+                    assert_eq!(panel.input.y, content_end);
+                    assert_eq!(panel.echo.y + panel.echo.height, height);
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "manual layout microbenchmark; set OV_LAYOUT_WINDOWS and OV_LAYOUT_ITERS"]
+    fn profile_window_layout() {
+        use std::{hint::black_box, time::Instant};
+
+        let leaves = std::env::var("OV_LAYOUT_WINDOWS")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(64);
+        let iterations = std::env::var("OV_LAYOUT_ITERS")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(10_000);
+        assert!(leaves.is_power_of_two() && leaves <= 256 && iterations > 0);
+        let buffer = BufferId(1);
+        let point = SourcePos::start(buffer);
+        let mut frame = FrameModel::new(buffer, point, 2048, 2048);
+        let mut current = vec![WindowId(0)];
+        let mut level = 0;
+        while current.len() < leaves {
+            let mut next = Vec::with_capacity(current.len() * 2);
+            for leaf in current {
+                frame.selected = leaf;
+                let sibling = frame
+                    .split_selected(if level % 2 == 0 {
+                        Axis::Rows
+                    } else {
+                        Axis::Columns
+                    })
+                    .expect("benchmark frame has enough space");
+                next.extend([leaf, sibling]);
+            }
+            current = next;
+            level += 1;
+        }
+        frame.selected = WindowId(0);
+        let mut output = Vec::with_capacity(leaves);
+        frame.layout_into(&mut output);
+        assert_eq!(output.len(), leaves);
+        let reserved = output.capacity();
+        let started = Instant::now();
+        for _ in 0..iterations {
+            frame.layout_into(&mut output);
+            black_box(&output);
+        }
+        let total = started.elapsed();
+        assert_eq!(output.capacity(), reserved);
+        eprintln!(
+            "layout leaves={leaves} iterations={iterations} total_ns={} ns_per_layout={:.1} output_capacity={reserved}",
+            total.as_nanos(),
+            total.as_nanos() as f64 / iterations as f64
+        );
     }
 }

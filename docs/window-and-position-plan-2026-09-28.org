@@ -11,7 +11,8 @@ splits, including nesting and resizing; one header and modeline per window;
 one minibuffer/echo area at the bottom of the frame; and a separate viewport
 for each window, even when two windows show the same buffer. Future Emacs-style
 frames are separate containers of window trees, each with its own selection,
-geometry, minibuffer, echo area, and presenter. Keymap activation is per
+geometry, echo area, and presenter. The initial frame hosts its own
+minibuffer; future frames may use another frame's minibuffer. Keymap activation is per
 window; keyboard focus is an explicit window or minibuffer target. Active and
 inactive modelines reflect that focus. These are design requirements, not a
 request to expose frame creation in the current TUI.
@@ -140,12 +141,13 @@ and column within its body. Header and modeline clicks use separate hit maps.
 Session { buffers, frames, focus_target, keymap_definitions, global_mark_ring }
 Buffer  { id, immutable_source, line_index, parse_and_syntax_caches, generation }
 Frame   { id, display_surface, root_split_node, selected_window_id,
-          minibuffer, minibuffer_keymap_state, echo_area, presenter }
+          minibuffer_host, echo_area, presenter }
+MinibufferHost { id, owning_frame, keymap_state, panel_session }
 Window  { id, frame_id, buffer_id, point, goal_column, viewport, folds,
           search_state, keymap_state }
 Viewport { start_source_pos, horizontal_offset, zoom_root }
 Node    = Leaf(WindowId) | Split { axis, ratio, first, second }
-FocusTarget = Window(WindowRef) | Minibuffer(FrameId)
+FocusTarget = Window(WindowRef) | Minibuffer { origin_frame, host_frame }
 #+end_src
 
 The buffer is shared; leaves in the same or different frames may display it
@@ -187,10 +189,14 @@ not be a synonym for terminal or process: a future session may own multiple
 frames, each on its own display surface, while all frames reuse the same
 buffer registry. Display surfaces report size/capabilities and receive frame
 diffs; buffer parsing, navigation targets, and key objects do not depend on
-surface type. Only the selected frame receives ordinary keyboard input;
+surface type. Emacs permits a frame to use a minibuffer hosted by another
+frame ([[https://www.gnu.org/software/emacs/manual/html_node/elisp/Minibuffer-Windows.html][Minibuffer Windows]]), so prompt state carries the command-origin frame
+and the host frame separately. The initial TTY frame hosts its own. Only the
+focused display surface receives ordinary keyboard input;
 mouse input is routed by its originating surface. Switching or resizing one
-frame leaves every other frame's window tree and viewport intact. Frame-local
-minibuffer prompts and echo notices cannot overwrite another frame's rows.
+frame leaves every other frame's window tree and viewport intact. The host
+frame's minibuffer prompt and each frame's echo notices cannot overwrite
+another frame's rows.
 
 ** Focus, keymaps, and modelines
 
@@ -206,8 +212,8 @@ Each content window owns its active major/minor/context map stack, local
 overrides, and pending prefix. Two windows on the same buffer can therefore
 have different minor or contextual maps. Buffer type supplies the default
 major map when a window displays it, but the active stack is window-local.
-Context maps are resolved lazily at that window's source point. Each frame's
-minibuffer has independent active maps and prefix state. Changing focus clears
+Context maps are resolved lazily at that window's source point. Each minibuffer
+host has independent active maps and prefix state. Changing focus clears
 the old target's unfinished prefix so a later key cannot complete it in a
 different context. =which-key= reads only the focused target's prefix/map
 state. Saved per-window views restore their mode activation when revisited.
@@ -219,6 +225,44 @@ active state from text. Only the focused content window gets the active face.
 If focus is in the minibuffer, all content modelines are inactive while the
 frame still remembers its selected content window. The spike models this
 policy without painting a live screen.
+
+** Search and completion menu positioning
+
+Emacs keeps the minibuffer outside the root window tree and can resize its
+window for input ([[https://www.gnu.org/software/emacs/manual/html_node/elisp/Minibuffer-Windows.html][Minibuffer Windows]]). Consult supplies completion candidates and live
+preview through =completing-read= rather than owning one candidate-list
+placement ([[https://github.com/minad/consult][Consult]]). Vertico is one completion UI that displays candidates in an
+expanded minibuffer and resizes it ([[https://github.com/minad/vertico/blob/main/vertico.el][vertico.el]]). ov should likewise separate
+search matching and preview from the panel's geometry and painting.
+
+For the current TTY UI, reserve one frame-bottom panel *before* laying out
+that frame's header/body/modeline leaves. Its vertical order is input row,
+visible candidate rows, then the echo row at the bottom. The input row is
+above the candidates as requested for =M-x=, =x f=, =x b=, heading search,
+isearch, and mark search. When the echo row fits, candidates never overwrite it.
+The focused minibuffer host owns this panel; the menu session retains an
+immutable origin =WindowRef= and buffer generation for previews and accept.
+Preview may change only the origin window's view; it does not replace other
+leaves or move the command origin when minibuffer focus changes.
+
+The panel asks for candidate height, not absolute terminal rows. Frame layout
+caps its total height at roughly half the frame, leaving at least one content
+row when possible; only visible candidate rows are painted. A heading search
+on a 40-row frame can show 18 candidates plus input and echo. On a tiny frame,
+content and input take priority: at three rows the layout can show one body,
+one input, and one echo; at two rows the echo cannot also fit and is
+temporarily suppressed. Chrome is progressively suppressed before content.
+The exact threshold is a UI policy to test on phone and desktop surfaces.
+
+An empty isearch query requests zero candidates. =which-key= is another
+minibuffer panel mode using the same frame-bottom reservation and mutually
+exclusive painting. The active panel mode alone supplies rows to the frame
+composer; echo notices are queued but do not flash through an open menu.
+Resize or candidate-count changes recompute panel rectangles and all window
+rectangles atomically. Candidate hit tests use those committed rectangles.
+Accept or cancel resolves against the captured origin, and cancellation
+restores that window's point/viewport. Closing the origin buffer or deleting
+its window cancels the session before any late preview result can paint.
 
 The frame reserves bottom rows for the minibuffer and echo area before laying
 out the root split tree. Every visible leaf gets its own rectangle with a
@@ -305,6 +349,134 @@ Each step keeps =ov --print= independent of interactive window state.
   subtree minima after structural edits; the spike currently recomputes them
   during layout, which is acceptable only for its small test tree.
 
+** Findings from adversarial spike review
+
+| Severity | Finding | Disposition |
+|----------+---------+-------------|
+| High | At narrow widths, the first spike drew no window, despite room for content. | Fixed in spike: compact chrome preserves one body row; tested at two to four frame rows. |
+| High | Split or saved-view restore copied an unfinished key prefix into another context. | Fixed in spike: prefixes are transient and cleared on split, snapshot, restore, and focus change. |
+| Medium | A fractional divider ratio made a one-cell resize a no-op. | Fixed in spike with an exact rational split; one-cell and extreme-delta tests. |
+| Medium | A frame-local minibuffer assumption excluded Emacs's cross-frame host arrangement. | Spike focus now records both origin and host; local hosting remains the current UI policy. |
+| High | =WindowRef= and =BufferId= are plain indices; deletion/reuse could route a late result or saved mark to another object. | Open: production needs generational handles, validated lookup, and generation-tagged jobs before deletion or async previews. |
+| High | The current =Keymap= combines shared definitions with active scopes/prefix; one mutable instance in =run_core= cannot give panes independent bindings. | Open: split registry from per-window state before enabling live splits. The spike models state only. |
+| High | Existing =PanelRows= uses one viewer's viewport and does not own the frame-bottom area. A second pane or expanded menu can overlap modelines or echo. | Open in live UI: use one frame-level panel session and rect pass. The spike tests input/candidates/echo placement and tiny-screen fallback. |
+| Medium | A menu started in one pane could preview into the currently selected pane after focus changes, or accept after its origin closes. | Open: capture =WindowRef= + buffer/view generation; cancel or discard on invalidation. |
+| Medium | The spike permits direct mutation of =FrameModel.selected= and window fields, which can diverge from =FocusTarget=. | Open: production module boundaries must expose one focus transition API and hide raw fields from command handlers. |
+| Medium | Source-row mapping uses Unicode scalars, has ambiguous inserted/source boundaries, and lacks grapheme, tab, and hidden-markup policy. | Open: real point stays disabled until round-trip hit-map tests cover these cases. |
+| Medium | Recursive subtree minima are recalculated while laying out nested splits; deep trees can exceed the frame budget. | Open: cache minima on structural edits and profile adversarial nesting; ordinary redraw must not walk the whole tree repeatedly. |
+| Medium | Splitting clones each window's previous-view history; a long history can allocate and pause the UI event loop. | Open: bound or share immutable history, then measure split latency with a large mark/buffer set. |
+| Low | The test-only model does not paint themed active/inactive modelines or a real search panel. | Open: compositor tests and a visual TTY inspection are required before calling this UI support. |
+
+The current green tests validate a proposed model, not the live TUI. Do not
+declare splits, real point, or multi-frame menus ready until the open High
+items have integration tests and the 8 ms input/render gate passes.
+
+** Compositor, deadlines, and failure containment
+
+There is one terminal writer per display surface: =FrameComposer= assembles
+clipped window surfaces and the frame-bottom panel into a retained back
+frame; =TerminalPresenter= diffs and writes it. Window renderers receive no
+=Write= handle and cannot emit cursor movement, =Clear=, or ANSI bytes onto
+the TTY. Workers return immutable, generation-tagged patches. The UI thread
+validates frame/window/buffer generations, applies patches to owned window
+surfaces, and commits one complete frame. Search previews, modeline changes,
+and background highlights cannot race as independent terminal writers.
+
+When the 8 ms preparation deadline approaches, the compositor orders work:
+focused input/minibuffer and echo; focused content window (or the search
+origin window while the minibuffer is focused); then other visible windows;
+then offscreen prefetch. Reserve the remaining budget for the active window
+before dispatching any inactive work. If the deadline is missed, discard or
+defer inactive preparation first; the active window and its input always get
+priority at the next available presentation opportunity. This is a soft
+deadline, not permission to block input while finishing an expensive active
+render. An active render that itself misses the deadline also keeps its last
+fully styled surface and schedules a bounded continuation. Inactive panes
+retain their last fully styled surfaces until complete new surfaces arrive;
+never replace either with blank or uncolored text. A stale patch is
+discarded before composition. One compositor combines the retained and new
+surfaces into a complete frame; the terminal writer applies its diff only
+after that snapshot is sealed. Output pacing still caps terminal frames at
+30/60 fps, and the first response after idle is immediate.
+
+Deadline accounting must include layout, rasterization, composition, diff,
+and write enqueue time, separately from slow terminal drain time. Measure
+queue age and deadline misses per window. On a miss, log which stage and
+window consumed the budget; do not let repeated inactive misses starve the
+focused pane. A test with an artificially slow inactive pane must show that
+the focused pane and minibuffer keep responding while its old surface stays
+intact. A separate slow-active test must show that input remains responsive
+and the next complete active patch replaces the old one without a blank
+intermediate frame.
+
+Terminal output itself may stall over SSH or tmux. The UI event loop must
+never wait for that drain: give the sole terminal writer a bounded latest
+frame slot, coalescing superseded frames. Compute each diff against the last
+*completed* terminal image, not the last queued image, or dropping a frame
+can leave stale cells on screen. The writer owns terminal mode restoration
+and reports completion/error to the UI; it cannot accept pane-local ANSI
+writes. Active-window priority governs preparation and queue replacement,
+but cannot promise visible latency while the downstream terminal is blocked.
+
+The error boundary is per job and per window, not the whole frame. Worker
+panics, deadline expiry, invalid target handles, parse/highlight errors, and
+terminal write errors become typed results with target and generation. The
+frame retains the previous good surface, posts a bounded error to the
+frame's echo area when no menu is active, and logs detail to =*messages*=.
+An open menu suppresses transient echo painting; it may show an error in its
+own candidate/status region. A failed inactive pane cannot steal focus or
+blank the active pane. Never wait for a worker while composing or holding a
+render lock. Cooperative cancellation stops stale work; a timeout alone is
+not containment if the worker keeps running.
+
+Current gaps to resolve before integration: =WorkerJob= reports a 15-second
+timeout but has no cancellation token, so timed-out workers may continue;
+some highlight workers catch panics but the default panic hook can still
+write over the terminal; =App::draw= may synchronously reflow after querying
+terminal size; and =ScreenPresenter= still special-cases one global
+header/modeline row. Terminal I/O errors are distinct from recoverable pane
+errors: stop presenting on a broken output stream, restore terminal modes as
+far as possible, and return a named error rather than retrying in the loop.
+
+** Performance red-team estimate before measurement
+
+For =W= visible leaves, a full layout must visit roughly =2W-1= nodes once.
+The spike instead recomputes =minimum= beneath each split it visits. A
+balanced tree therefore does roughly =W log2(W)= minimum-node visits; a
+degenerate tree can do =W²=. At =W=256=, expect about 2,048 redundant node
+visits in a balanced case, before any cell painting or terminal output.
+Caching subtree minima after split/delete/resize should reduce redraw to
+=O(W)=. =layout_into= should allocate zero times after its output vector is
+presized. The UI's live renderer is a separate, likely larger cost center:
+=App::draw= currently builds a =HashSet= of all text-search matches on every
+frame, and starting a Babel highlight block clones its entire source text
+before spawning a worker. These costs scale with matches or block bytes,
+rather than with visible rows. Measure them before proposing a replacement.
+
+** Measured layout and source-scroll baseline
+
+On this host, with a release build of the test-only spike and 2,048 by 2,048
+geometry, balanced layout took about 0.5 us at 16 windows, 1.8 us at 64,
+and 13.2 us at 256 for 20,000 iterations. A longer 256-window perf run took
+6.8 us per layout over 500,000 iterations. =perf record= attributed 47.4%
+of sampled cycles to =FrameModel::minimum= and 46.1% to =layout_node=;
+=perf stat= counted about 166,000 user-mode instructions per 256-window
+layout in a 100,000-iteration run. Cache subtree minima before integration,
+but this microbenchmark does not show an 8 ms layout failure. It excludes
+paint, terminal diff/write, resize churn, and real buffer work. The varying
+short- versus long-run times are evidence to use repeated, controlled runs
+before claiming a speedup. The source-scroll harness on =src/tui.rs= at 40
+by 16 reported warm p99 presenter costs of 19 us for arrows, 22 us for
+pages, and 19 us for the wheel. These are in-memory costs; SSH/tmux latency
+and end-to-end frame time remain unmeasured for multi-window UI.
+
+Reproduce the layout sample with =OV_LAYOUT_WINDOWS=256
+OV_LAYOUT_ITERS=500000 cargo test --release profile_window_layout --
+--ignored --nocapture=. Profile the compiled test binary directly to avoid
+counting Cargo startup; record the binary hash and CPU governor for a formal
+before/after comparison. The perf data for this exploratory run is local
+under =~/.cache/org-view/perf/window-layout-2026-09-28.data=.
+
 * Spike evidence and limits
 
 The test-only module currently exercises valid UTF-8 positions, a wide
@@ -317,6 +489,8 @@ of zoom and active maps from a saved view. It tests explicit focus changes,
 per-window map stacks/prefixes, minibuffer focus, and active/inactive modeline
 roles. It also tests recursive minimum sizes and reuses a
 caller-owned layout vector so ordinary layout need not allocate each frame.
+The adversarial tests cover tiny frames, prefix isolation, exact one-cell
+resizing, shared minibuffer hosting, and frame-bottom search panel placement.
 Run =cargo test --release window_model_spike=.
 
 The spike does not draw a terminal frame, implement deletion, handle all
