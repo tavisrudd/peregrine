@@ -213,18 +213,8 @@ impl FilePicker {
         true
     }
 
-    pub(super) fn rows(&self, height: usize) -> usize {
-        self.matches.len().min(height / 2)
-    }
-
     pub(super) fn panel_rows(&self, height: usize) -> usize {
-        // Keep the viewport fixed while the project listing arrives from rg.
-        let rows = if self.is_project_files() && self.scan_job.is_some() {
-            height / 2
-        } else {
-            self.rows(height)
-        };
-        completion_rows(height, rows, height / 2)
+        completion_rows(height, height / 2, height / 2)
     }
 
     pub(super) fn visible_candidate_rows(&self, height: usize) -> usize {
@@ -852,6 +842,10 @@ mod tests {
         assert_eq!(picker.panel_rows(80), 40);
         picker.scan_job = None;
         picker.matches = vec![0; 50];
+        assert_eq!(picker.panel_rows(80), 40);
+        picker.matches.clear();
+        assert_eq!(picker.panel_rows(80), 40);
+        picker.matches.push(0);
         assert_eq!(picker.panel_rows(80), 40);
     }
 

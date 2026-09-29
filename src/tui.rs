@@ -9723,8 +9723,7 @@ fn run_core(
                         || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
                     {
                         if launcher_path.as_deref() == Some(current_path.as_path()) {
-                            file_picker = Some(picker);
-                            continue;
+                            return Ok(());
                         }
                         picker.restore(&mut app, &mut source_view, &mut stage_rx);
                         redraw = true;
