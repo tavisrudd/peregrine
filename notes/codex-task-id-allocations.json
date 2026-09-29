@@ -8,8 +8,17 @@
       "last": 1,
       "purpose": "Bootstrap: C1 is the 2026-09-28 code review and remediation plan.",
       "sequence": 1
+    },
+    {
+      "count": 12,
+      "first": 2,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 13,
+      "purpose": "Remediation plan steps from the C1 code review",
+      "sequence": 2
     }
   ],
-  "next_id": 2,
+  "next_id": 14,
   "schema": "codex-task-id-allocations-v1"
 }
