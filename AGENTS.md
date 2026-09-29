@@ -1,7 +1,8 @@
 # org-view agent guide
 
 Read-only terminal viewer for Org, Markdown, and source files. README.md is the
-user-facing spec.
+user-facing spec. This file has four parts: product direction, architecture,
+performance, and the workflow rules every session follows.
 
 ## Product direction
 
@@ -21,63 +22,6 @@ user-facing spec.
 - Decisions and design: "User decisions" in
   `docs/window-and-position-plan-2026-09-28.org`. Open review findings and the
   remediation order: `notes/C1/report--code-review-2026-09-28.org`.
-
-## Work tracking (C cards)
-
-Work is tracked with Org C cards per `~/src/agentic-workflow/ORG-CARDS.org`,
-using the `c` CLI (installed by Nix profile from `../agentic-workflow`).
-
-- One lane, `org-view`, entry `notes/org-view/index.org`. `go`, `next?` and
-  `go org-view` select it: read its `active/` symlinks, then `sequence.org` for
-  the ranked next cards.
-- `go C<ID>` or bare `C<ID>` selects `notes/C<ID>/index.org`. Read the lane
-  entry and only the context the card names. `c C<ID>`, `c route C<ID>`,
-  `c next`, `c list` and `c check` are the quick queries.
-- A card has a top `* COMMENT meta` drawer (`CARD_ID`, `LANE`, `TODO_STATE`,
-  `MODE`), `#+title`, a `* Context` heading, `* Scope and gate`, then top-level
-  TODO task headings. Every heading has `ID` and `ADDED`.
-- `active/` and `next/` symlinks are the only live status. `sequence.org` ranks
-  next cards only; it is not history. `archive-log.org` gets one line per
-  closeout.
-- Create cards with `c new TITLE --origin ... --session-id ... --agent ...`,
-  or reserve IDs with `c allocate`. Never pick an ID by hand or reuse one.
-- Change state only with `c set C<ID> active|next|waiting|done --session-id ...
-  --agent ...` (closing needs `--note` naming the result). It logs through
-  `dss-org-agent` and moves the symlink.
-- Use the session ID the harness exposes (for Claude Code, the UUID in the
-  scratchpad path) for every `c` and `dss-org-agent` call. If none is
-  observable, ask rather than invent one.
-- Remediation cards link to findings in the C1 report by Org ID. When a fix
-  lands, move the finding to `DONE` with `dss/org-agent-todo-by-id`, and tick
-  the card's task heading the same way.
-- Keep everything for a small task in its `index.org`: notes, results and
-  evidence go under the task heading they belong to. Create a separate
-  `notes/C<ID>/report--<slug>.org` only when the output is large enough to
-  bury the card, such as a multi-section review or a measurement write-up, and
-  link it from the card. Do not create extra Org files otherwise.
-- Commit card files with the work; stage explicit paths only.
-
-### `go` with no other instruction
-
-A session that starts with a bare `go` runs this loop without asking:
-
-1. Read `notes/org-view/index.org`. If `active/` holds a card, resume it.
-   Otherwise take the first card in `sequence.org` whose gate is met and run
-   `c set C<ID> active`.
-2. Read the card and only the context it names. Work its open task headings
-   in order. For a remediation card, each task is one finding in the C1
-   report: read the finding, fix it, and add a regression test.
-3. After each fix, run the three workflow checks and the docs check below,
-   then commit the fix and its doc updates together with a message naming the
-   C ID. Move the finding and the card task to `DONE` with
-   `dss/org-agent-todo-by-id`, and commit those note changes with the fix.
-4. Stop at the first of: the card's gate is met (`c set C<ID> done --note ...`
-   naming the commits, then commit the card files); a user decision or
-   external dependency blocks progress (`c set C<ID> waiting --note ...`
-   stating the question); or the session is ending. Never widen scope: record
-   unrelated discoveries as a new card or a note, not as extra work.
-5. End the reply with a one-line vibe check and the next route to paste, for
-   example `go` or `go C5 consolidate navigation state`.
 
 ## Architecture
 
@@ -104,7 +48,78 @@ cache ownership, and how to measure. Repo mechanics it does not cover:
 - Picker/preview changes: test typing, Esc/C-g, and cursor stability on a large
   synthetic listing before measuring speed (`notes/file-picker-regression-2026-09-28.md`).
 
-## Workflow
+## Workflow rules
+
+### 1. Starting a session: `go`
+
+A session that starts with a bare `go` runs this loop without asking:
+
+1. Read `notes/org-view/index.org`. If `notes/org-view/active/` holds a card,
+   resume it. Otherwise take the first card in `notes/org-view/sequence.org`
+   whose gate is met and run `c set C<ID> active`.
+2. Read the card and only the context it names. Work its open task headings
+   in order. For a remediation card, each task is one finding in the C1
+   report: read the finding, fix it, and add a regression test.
+3. After each fix: run the code checks and the docs check, commit the fix with
+   its doc and note updates, and mark the finding and card task `DONE`.
+4. Stop at the first of:
+   - the card's gate is met: `c set C<ID> done --note ...` naming the commits,
+     then commit the card and lane files;
+   - a user decision or external dependency blocks progress:
+     `c set C<ID> waiting --note ...` stating the question;
+   - the session is ending.
+5. End the reply with a one-line vibe check and the next route to paste, for
+   example `go` or `go C5 navigation state`.
+
+`go C<ID>` or a bare `C<ID>` works the same loop on that card. `go`, `next?`
+and `go org-view` all select the single lane.
+
+Never widen scope. Record unrelated discoveries as a new card (`c new`) or a
+note under the current task, not as extra work.
+
+### 2. Cards and the lane
+
+Work is tracked as Org C cards per `~/src/agentic-workflow/ORG-CARDS.org`,
+through the `c` CLI (installed by Nix profile from `../agentic-workflow`).
+
+- One lane, `org-view`: `notes/org-view/index.org` (routing),
+  `sequence.org` (ranked next cards only, never history), `archive-log.org`
+  (one line per closeout), and the `active/` and `next/` symlinks, which are
+  the only live status.
+- One card per task: `notes/C<ID>/index.org`. It has a top `* COMMENT meta`
+  drawer (`CARD_ID`, `LANE`, `TODO_STATE`, `MODE`), a `#+title`, `* Context`,
+  `* Scope and gate`, then top-level TODO task headings.
+- Keep everything for a task in its `index.org`: notes, results and evidence go
+  under the task heading they belong to. Create a separate
+  `notes/C<ID>/report--<slug>.org` only when the output would bury the card,
+  such as a multi-section review or a measurement write-up. No other Org files.
+- Create cards with `c new TITLE --origin ... --session-id ... --agent ...`,
+  or reserve IDs with `c allocate`. Never pick an ID by hand or reuse one.
+- Change card state only with `c set C<ID> active|next|waiting|done`. Change
+  a task or finding heading's state only with `dss/org-agent-todo-by-id`. Both
+  log who made the change. Never edit a TODO keyword by hand.
+- Remediation cards link to findings in the C1 report by Org ID. When a fix
+  lands, move both the finding and the card's task heading to `DONE`.
+- Quick queries: `c next`, `c C<ID>`, `c route C<ID>`, `c list`, `c check`.
+  Run `c check` before committing card or lane files.
+
+```sh
+# Mark a finding or task heading done (IDs are in its :ID: property)
+emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
+  '(dss/org-agent-todo-by-id "notes/C1/report--code-review-2026-09-28.org"
+     "org:FINDING-ID" "DONE" (list :agent "AGENT" :session-id "SESSION")
+     "Fixed in COMMIT.")'
+
+# Give every new heading in an Org file its ID and ADDED properties
+C_FILE=notes/C5/index.org emacs -Q --batch \
+  -l ~/src/agentic-workflow/emacs/agent-init.el --eval '(agent/org-stamp-cli)'
+```
+
+Provenance: use the session ID the harness exposes (for Claude Code, the UUID
+in the scratchpad path) for every `c` and `dss-org-agent` call. If none is
+observable, ask rather than invent one.
+
+### 3. Commits and code checks
 
 ```sh
 cargo fmt --check
@@ -112,48 +127,53 @@ cargo test --workspace      # plain `cargo test` skips ov-render
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-- Every commit must pass all three with zero warnings. Fix clippy findings; do
+- Every commit passes all three with zero warnings. Fix clippy findings; do
   not add `#[allow(...)]` without a comment saying why.
+- One fix per commit. The message is plain, names the C ID, and has no
+  co-author or attribution lines. Stage explicit paths only.
+- The fix, its regression test, its doc updates, and its card and finding
+  state changes land in the same commit.
 - Edition 2021: no `if let ... && let` chains.
 - Widths: use `unicode-width`; guard `usize` subtraction for narrow terminals.
 - Tests: assert on ANSI-stripped text, not escape codes; no leftover `eprintln!`.
 
-## Docs
+### 4. Keeping docs current
 
-Docs describe the current state. A change is not done until the docs it
-affects are true, and the doc update lands in the same commit as the code.
+Docs describe the current state. A change is not done until every doc it
+affects is true.
 
 Which doc owns what:
 
 - `README.md`: user-facing behaviour — keys, flags, environment variables,
   config files, link forms, runtime tools. `HELP` in `src/tui.rs` must list the
   same keys.
-- `AGENTS.md`: product direction, architecture map, workflow. Update the
+- `AGENTS.md`: product direction, architecture map, workflow rules. Update the
   architecture list when a module moves or a new one appears.
 - `docs/window-and-position-plan-2026-09-28.org`, `docs/adr-0001-render-system.org`,
   `docs/architecture-review-2026-09-26.org`: design and plans. When work
-  implements, changes, or abandons a plan step, update that step's status in
-  the same commit. Record new user decisions under "User decisions".
+  implements, changes, or abandons a plan step, update that step's status.
+  Record new user decisions under "User decisions", each with an anchor.
 - `performance.org`: standing performance rules, plus its "current
   implementation and debt" section, which must match the code.
-- `docs/backlog.org`: ideas not yet carded. Mark items DONE when they land, or
-  replace an item with a link to the card that took it.
-- `notes/C<ID>/index.org`: card state, task notes and small results; a
-  separate report file only for large outputs. Dated measurement or review logs are
-  history: do not rewrite them; add a one-line "superseded by …" note when
-  they go stale.
+- `docs/backlog.org`: ideas not yet carded. When an item becomes a card,
+  replace it with a link to the card; mark it DONE when it lands.
+- `notes/C<ID>/`: card state and task results. Dated measurement or review
+  logs are history: do not rewrite them; add a one-line "superseded by …" note
+  when they go stale.
 
 Docs check before each commit:
 
 - Search the docs for every key, flag, command name, file, function or type
-  the change renames, removes or adds (`rg -n NAME README.md AGENTS.md docs
-  performance.org`), and fix every stale mention.
-- If behaviour changed and no doc mentions it, add it where the table above
+  the change renames, removes or adds, and fix every stale mention:
+  `rg -n NAME README.md AGENTS.md docs notes performance.org`.
+- If behaviour changed and no doc mentions it, add it where the list above
   says it belongs.
 - If a doc contradicts itself or another doc, fix it now or record it on a
-  card; never leave it silently.
+  card; never leave it unrecorded.
 
-Style:
+### 5. Writing Org
+
+Prose:
 
 - Plain, full sentences, written for a reader arriving cold. Name things
   instead of using bare section numbers or placeholder letters.
@@ -161,23 +181,40 @@ Style:
 - No counts that go stale: line counts, test counts, module counts.
 - Never use the words "honest", "honestly" or "honesty".
 - Align Markdown and Org table columns.
-- Org headlines are short noun phrases: a few words, no sentences, no
-  filler. Do not repeat what the file or directory already says: no C IDs in
-  headlines. A card's `#+title` is `C<ID> — Short title`.
-- Link generously: a file, heading or spot named in prose should be a link,
-  not verbatim text. Use only these link forms (handled by
-  `~/.emacs.d/lisp/dss-org-git-link.el` and by `ov`):
-  - Files: `[[file-rev:SHA:repo/relative/path][label]]`, never `file:`. `SHA`
-    is the short hash of a commit that already contains the target; new files
-    get linked after the commit that adds them. The link opens the working
-    tree copy and falls back to that revision if the file moves or goes away.
-  - Org headings: `[[id:org:...][label]]`, never `::*Heading` words. Give the
-    target heading an ID first (`org-id-get-create`) if it lacks one.
-  - A spot inside a section: put a `<<anchor-name>>` target there and link it
-    with `[[file-rev:SHA:path::anchor-name][label]]`, or `[[anchor-name]]`
-    within the same file.
-  - Source files: link the file only; name the symbol in the label, because a
-    heading-style search does not work in source buffers.
+
+Headlines and titles:
+
+- Headlines are short noun phrases: a few words, no sentences, no filler.
+- Do not repeat what the file or directory already says: no C IDs in
+  headlines.
+- A card's `#+title` is `C<ID> — Short title`; the ID goes there and only
+  there.
+- Every heading in `notes/` has `ID` and `ADDED` properties; stamp new
+  headings with the command in section 2.
+
+Links — link generously; a file, heading or spot named in prose should be a
+link, not verbatim text. Use only these forms, which
+`~/.emacs.d/lisp/dss-org-git-link.el` and `ov` both follow:
+
+| Target                 | Form                                         | Notes                                      |
+|------------------------|----------------------------------------------|--------------------------------------------|
+| File                   | `[[file-rev:SHA:repo/relative/path][label]]` | Never `file:`.                             |
+| Org heading            | `[[id:org:...][label]]`                      | Never `::*Heading` words.                  |
+| Spot inside a section  | `[[file-rev:SHA:path::anchor-name][label]]`  | Put `<<anchor-name>>` at the spot.         |
+| Spot in the same file  | `[[anchor-name][label]]`                     |                                            |
+| Source file            | `[[file-rev:SHA:src/file.rs][symbol_name]]`  | File only; name the symbol in the label.   |
+
+- `SHA` is the short hash of a commit that already contains the target. The
+  link opens the working-tree copy and falls back to that revision if the file
+  moves or goes away. To link a file or anchor added in the current change,
+  commit first, then add the link pinned to that commit in a follow-up commit.
+- Give a target heading an ID (`org-id-get-create` or the stamp command) before
+  linking it.
+- `c set … done` writes its archive-log line with a plain `file:` link. Convert
+  that line to `file-rev:` before committing the closeout.
+
+Diagrams and commands:
+
 - Use a diagram when a structure, flow, dependency order or layout is easier
   to see than to read. Prefer a simple plain-text diagram in a
   `#+begin_example` block whenever it is enough. Use a `#+begin_src mermaid`
