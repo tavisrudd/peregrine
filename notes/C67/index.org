@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C67
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C46 review 2026-09-29: pre-existing
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee2c-d11b-77d9-aeb2-2c7ad5289b84
+:ADDED:    [2026-09-29 Tue 10:18]
+:END:
+#+title: C67 — Emoji width in Org source blocks
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee2c-d122-7fa8-93f0-cb7fc8af84c8
+:ADDED:    [2026-09-29 Tue 10:18]
+:END:
+
+An emoji with the U+FE0F variation selector inside an Org source block
+pushes the block's right border onto the next row: the renderer counts it one
+column narrower than the terminal draws it. Repro at 60 columns:
+
+#+begin_example
+,#+begin_src rust
+let x = "❤️❤️❤️❤️❤️❤️❤️❤️❤️❤️"; // ok
+,#+end_src
+#+end_example
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee2c-d127-7121-8d67-745b6aa0c774
+:ADDED:    [2026-09-29 Tue 10:18]
+:END:
+
+- Allowed paths: width measurement in =src/render/code.rs= and =src/render.rs=,
+  their tests.
+- Starts after C46 merges (C46 fixes the same width rule in the canvas; share
+  one width function).
+- Gate: the border stays on its row; a regression test; a tmux check at 100
+  and 54 columns; the workflow checks pass.
+
+* TODO Measure emoji clusters like the terminal
+:PROPERTIES:
+:ID:       org:01a0ee2c-d12c-727c-8766-864b72935bfa
+:ADDED:    [2026-09-29 Tue 10:18]
+:END:
+
+Measure grapheme clusters with a selector as the terminal draws them.
