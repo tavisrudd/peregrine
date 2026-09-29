@@ -47,6 +47,14 @@ this file states the TUI-specific rules and current migration state.
 6. Replace untrusted terminal controls once when loading or adapting file and
    metadata input. Preserve byte offsets needed for jumps and links. Never scan
    whole document text for escape sequences in the frame loop.
+7. Startup is ready for input within 4 ms and paints its first frame within
+   8 ms, with configuration and extensions installed; this is the user's
+   budget, not a measured floor. Before the first frame the process only maps
+   precompiled, packed images: no directory scans, no parsing of
+   configuration, no extension instantiation and no syntax asset loading
+   beyond what the first viewport needs. Evidence for a startup change counts
+   system calls on that path as well as time. See the startup decision in
+   [[file-rev:7602bc5:docs/window-and-position-plan-2026-09-28.org::decision-startup][the window plan]].
 
 * Data layout and cache ownership
 :PROPERTIES:
