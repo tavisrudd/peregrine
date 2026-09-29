@@ -282,6 +282,21 @@ fn render_comment_org_links(raw: &str) -> Option<(String, Vec<LinkHit>)> {
     Some((lines.first()?.clone(), hits))
 }
 
+fn restore_comment_color(rendered: &str, highlighted_source: &str) -> String {
+    let Some(start) = highlighted_source.find("\x1b[38;") else {
+        return rendered.to_owned();
+    };
+    let Some(end) = highlighted_source[start..].find('m') else {
+        return rendered.to_owned();
+    };
+    let color = &highlighted_source[start..=start + end];
+    let mut result = String::with_capacity(rendered.len() + color.len() * 3);
+    result.push_str(color);
+    result.push_str(&rendered.replace("\x1b[0m", &format!("\x1b[0m{color}")));
+    result.push_str("\x1b[0m");
+    result
+}
+
 pub(super) fn edit_query(query: &mut String, cursor: &mut usize, key: KeyEvent) -> QueryEdit {
     let mut modifiers = key.modifiers;
     if modifiers.contains(KeyModifiers::META) {
@@ -1616,18 +1631,26 @@ impl SourceView {
     }
 
     fn colored_source_line(&self, line: usize) -> String {
+        let index = line.saturating_sub(1);
+        let highlighted = self
+            .cache
+            .get(&(index / CHUNK))
+            .and_then(|rows| rows.get(index % CHUNK));
         if self.link_lines.contains(&line) {
             if let Some((rendered, _)) = self.comment_links.get(&line) {
-                return rendered.clone();
+                return highlighted.map_or_else(
+                    || rendered.clone(),
+                    |source| restore_comment_color(rendered, source),
+                );
             }
             if let Some((rendered, _)) = render_comment_org_links(&self.source_line(line)) {
-                return rendered;
+                return highlighted.map_or_else(
+                    || rendered.clone(),
+                    |source| restore_comment_color(&rendered, source),
+                );
             }
         }
-        let index = line.saturating_sub(1);
-        self.cache
-            .get(&(index / CHUNK))
-            .and_then(|rows| rows.get(index % CHUNK))
+        highlighted
             .cloned()
             .unwrap_or_else(|| self.source_line(line))
     }
@@ -4296,7 +4319,17 @@ mod tests {
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let (rendered, hits) = view.comment_link_line(1).unwrap();
         assert!(rendered.contains("\x1b[1;4;38;2;81;175;239m"));
-        assert_eq!(view.colored_source_line(1), rendered);
+        view.cache.insert(
+            0,
+            vec![
+                "\x1b[38;2;117;113;94m// See [[file:other.org::*Target][the target]].\x1b[0m"
+                    .to_owned(),
+            ],
+        );
+        let colored = view.colored_source_line(1);
+        assert!(colored.starts_with("\x1b[38;2;117;113;94m // See "));
+        assert!(colored.contains("\x1b[1;4;38;2;81;175;239m"));
+        assert!(colored.contains("\x1b[0m\x1b[38;2;117;113;94m."));
         assert_eq!(hits[0].target, "file:other.org::*Target");
         let mut frame = Vec::new();
         view.draw(&mut frame).unwrap();
