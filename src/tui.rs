@@ -1,11 +1,13 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
-use super::{
-    display_home_path, display_path, document_title, heading_style, plain_title_text, render_view,
-    render_view_with_layout, render_view_with_source_highlighting, resolve_input_path, todo_style,
-    visible_source, visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
-};
 use crate::document::{git_show_location, OutlineDocument, ViewKind};
+use crate::paths::{display_home_path, display_path};
+use crate::render::{
+    document_title, heading_style, plain_title_text, render_view, render_view_with_layout,
+    render_view_with_source_highlighting, todo_style, visible_source, visible_width,
+    CodeHighlightCache, HeadingRow, RenderOutput,
+};
+use crate::resolve_input_path;
 use bat::{
     line_range::{LineRange, LineRanges},
     Input, PrettyPrinter,
@@ -662,7 +664,7 @@ struct ViewportPreview {
     lines: Vec<String>,
     source_lines: Vec<Option<usize>>,
     headings: Vec<usize>,
-    code_blocks: Vec<super::CodeBlockSpan>,
+    code_blocks: Vec<crate::render::CodeBlockSpan>,
     highlighted_code: Vec<Option<CodeHighlightCache>>,
     source_start: usize,
     source_end: usize,
@@ -903,7 +905,7 @@ struct App {
     search: Option<Search>,
     help: bool,
     show_drawers: bool,
-    paragraph_layout: crate::ParagraphLayout,
+    paragraph_layout: crate::render::ParagraphLayout,
     width: usize,
     height: usize,
     recenter_step: u8,
@@ -1017,7 +1019,7 @@ fn source_block_ranges(source: &str) -> Vec<(usize, usize)> {
                 ranges.push((*start, end));
                 open = None;
             }
-        } else if super::starts_ascii_ci(trimmed, "#+begin_") {
+        } else if crate::render::starts_ascii_ci(trimmed, "#+begin_") {
             let kind = trimmed[8..].split_whitespace().next().unwrap_or("example");
             open = Some((offset, format!("#+end_{kind}")));
         }
@@ -1027,7 +1029,7 @@ fn source_block_ranges(source: &str) -> Vec<(usize, usize)> {
 }
 
 fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
-    let super::OrgStructure {
+    let crate::render::OrgStructure {
         excluded,
         headings,
         drawers,
@@ -1059,7 +1061,7 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
         let level = heading.level;
         let title = headings.title(heading).to_owned();
         let keyword = headings.keyword(heading, source).map(str::to_owned);
-        if super::excluded_overlaps(&excluded, &mut excluded_cursor, offset, offset + 1) {
+        if crate::render::excluded_overlaps(&excluded, &mut excluded_cursor, offset, offset + 1) {
             continue;
         }
         while parents
@@ -1243,7 +1245,7 @@ impl App {
             search: None,
             help: false,
             show_drawers,
-            paragraph_layout: crate::ParagraphLayout::for_path(path),
+            paragraph_layout: crate::render::ParagraphLayout::for_path(path),
             width,
             height,
             recenter_step: 0,
@@ -5306,7 +5308,7 @@ fn visible_link_occurrences<'a>(
     folded: &HashSet<usize>,
     show_drawers: bool,
 ) -> Vec<VisibleLink<'a>> {
-    let super::OrgStructure {
+    let crate::render::OrgStructure {
         excluded,
         inline: spans,
         display_math,
@@ -5333,8 +5335,8 @@ fn visible_link_occurrences<'a>(
     for (line_index, raw) in source.split_inclusive('\n').enumerate() {
         let line = raw.trim_end_matches(['\r', '\n']);
         let trimmed = line.trim_start();
-        if !super::starts_ascii_ci(trimmed, "#+begin_")
-            && !super::starts_ascii_ci(trimmed, "#+end_")
+        if !crate::render::starts_ascii_ci(trimmed, "#+begin_")
+            && !crate::render::starts_ascii_ci(trimmed, "#+end_")
         {
             collect_unparsed_links(
                 raw,
@@ -5407,7 +5409,7 @@ fn collect_unparsed_links<'a>(
     let mut cursor = 0;
     while let Some(relative) = raw[cursor..].find("[[") {
         let start = cursor + relative;
-        let Some(relative_end) = super::org_link_close(&raw[start + 2..]) else {
+        let Some(relative_end) = crate::render::org_link_close(&raw[start + 2..]) else {
             break;
         };
         let end = start + 2 + relative_end + 2;
@@ -6341,7 +6343,7 @@ pub(super) fn print_zoomed_contents(
     let section = zoom_source_section(source, &target)?;
     // Same floor as the full `--print` preview.
     let render_width = width.max(12);
-    let layout = crate::ParagraphLayout::for_path(path);
+    let layout = crate::render::ParagraphLayout::for_path(path);
     let mut output =
         render_view_with_layout(section, render_width, color, &HashSet::new(), false, layout).text;
     if output.trim().is_empty() {
@@ -8108,7 +8110,7 @@ fn colored_mark_line(
             let length = opener.bytes().take_while(|byte| *byte == marker).count();
             fragment.push_str(&opener[..length]);
             fragment.push('\n');
-        } else if super::starts_ascii_ci(opener, "#+begin_") {
+        } else if crate::render::starts_ascii_ci(opener, "#+begin_") {
             let kind = opener[8..].split_whitespace().next().unwrap_or("");
             fragment.push_str("#+end_");
             fragment.push_str(kind);
@@ -8122,7 +8124,7 @@ fn colored_mark_line(
         true,
         &HashSet::new(),
         true,
-        crate::ParagraphLayout::for_path(path),
+        crate::render::ParagraphLayout::for_path(path),
     );
     let local_line = line - first + 1;
     let row = rendered.row_for_line(local_line)?;

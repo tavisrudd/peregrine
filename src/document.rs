@@ -5,7 +5,7 @@
 //! without changing that interaction model. Source files use a separate
 //! tree-sitter outline and bat renderer, selected by `ViewKind` in the CLI.
 
-use crate::StableHashMap;
+use crate::render::StableHashMap;
 use pulldown_cmark::{CodeBlockKind, Event, MetadataBlockKind, Options, Parser, Tag, TagEnd};
 use std::{
     borrow::Cow,
@@ -123,7 +123,7 @@ trait DocumentBackend {
     fn prepare<'a>(&self, source: &'a str) -> Cow<'a, str>;
 
     fn render(&self, source: &str, path: &Path, width: usize, color: bool) -> String {
-        crate::render_document(source, path, width, color)
+        crate::render::render_document(source, path, width, color)
     }
 }
 
@@ -755,7 +755,7 @@ pub(crate) fn markdown_anchor_line(source: &str, anchor: &str) -> Option<usize> 
 #[cfg(test)]
 mod tests {
     use super::{markdown_outline_source, ViewKind};
-    use crate::StableHashMap;
+    use crate::render::StableHashMap;
     use std::path::Path;
 
     #[test]
@@ -772,7 +772,7 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md");
         let render = || {
             let org = ViewKind::Markdown.prepare_with_path(&source, &path);
-            crate::render_document(&org, &path, 80, false)
+            crate::render::render_document(&org, &path, 80, false)
         };
         let first = render();
         assert!(first.contains("Part 39"), "{first}");

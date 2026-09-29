@@ -362,7 +362,7 @@ diagnostic figures, not a terminal frame-latency claim.
   allocation-free invariant is already met.
 - The viewer's own hash maps (Markdown heading slugs and anchor targets,
   resolved code-span targets, Org =CUSTOM_ID= labels) use =StableHashMap=
-  in =src/main.rs=, whose SipHash keys are fixed. Randomly seeded keys gave
+  in =src/render.rs=, whose SipHash keys are fixed. Randomly seeded keys gave
   each run different probe sequences and a different free order when the
   maps dropped, so Markdown =--print= instruction counts varied by several
   thousand per run. Markdown and Org documents without highlighted code

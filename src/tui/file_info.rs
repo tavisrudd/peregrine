@@ -8,7 +8,7 @@ pub(in crate::tui) use view::InfoRenderCache;
 use view::{InfoSkin, RenderWorkspace};
 
 use super::async_open::WorkerJob;
-use crate::display_home_path;
+use crate::paths::display_home_path;
 use std::path::PathBuf;
 
 pub(super) struct FileInfo {

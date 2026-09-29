@@ -7,8 +7,8 @@ use super::{
     paint_search_row, related_map, search_prompt, selection_counter, visible_width, App, FileLink,
     HeadingMatcher, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
-use crate::display_home_path;
 use crate::document::{project_root, OutlineDocument, ViewKind};
+use crate::paths::display_home_path;
 use crossterm::{cursor::MoveTo, queue, style::Print};
 use std::os::unix::ffi::OsStrExt;
 use std::{

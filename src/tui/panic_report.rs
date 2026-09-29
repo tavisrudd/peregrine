@@ -218,7 +218,10 @@ fn background_notice(report: &PanicReport) -> String {
 
 fn record_panic(info: &PanicHookInfo<'_>) {
     let current = thread::current();
-    if current.name().is_some_and(crate::is_expected_worker_panic) {
+    if current
+        .name()
+        .is_some_and(crate::render::is_expected_worker_panic)
+    {
         return;
     }
     let backtrace = Backtrace::capture();

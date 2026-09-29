@@ -6,8 +6,8 @@ use super::{
     clip_ansi, first_visible_match, fixed_panel_rows, half_page, paint_search_prompt,
     paint_search_row, search_prompt, selection_counter, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
-use crate::display_home_path;
 use crate::document::project_root;
+use crate::paths::display_home_path;
 use crossterm::{
     cursor::MoveTo,
     event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},

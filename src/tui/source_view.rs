@@ -329,7 +329,7 @@ fn comment_link_spans(raw: &str, origin: usize) -> Vec<LinkHit> {
     let mut column_at = 0;
     while let Some(relative) = raw[cursor..].find("[[") {
         let start = cursor + relative;
-        let Some(close) = crate::org_link_close(&raw[start + 2..]) else {
+        let Some(close) = crate::render::org_link_close(&raw[start + 2..]) else {
             break;
         };
         let end = start + 2 + close + 2;

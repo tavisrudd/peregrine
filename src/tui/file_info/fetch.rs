@@ -1,8 +1,8 @@
 //! Blocking metadata and Git collection; only callable by a worker.
 
 use super::model::{FileFacts, GitEntry};
-use crate::display_home_path;
 use crate::input_safety::sanitize_label_owned;
+use crate::paths::display_home_path;
 use crate::tui::async_open::WorkerPermit;
 use chrono::{DateTime, Local};
 use std::{

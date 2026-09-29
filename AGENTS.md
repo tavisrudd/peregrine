@@ -26,7 +26,9 @@ performance, and the workflow rules every session follows.
 
 ## Architecture
 
-- `src/main.rs`: CLI, Org/Markdown rendering, `--print`/`--tree`/`--jump`, `rg` ID lookup.
+- `src/main.rs`: CLI, `--print`/`--tree`/`--jump`, `rg` ID lookup.
+- `src/render.rs`: the Org/Markdown renderer (`render_view*`, code-block highlighting,
+  tables, drawers); no terminal or input code. `src/paths.rs`: display paths.
 - `src/tui.rs`: `App`, event loop, drawing, most modes; `HELP` is the `?` list.
 - `src/tui/keymap.rs`: named commands and key sequences. Bind new keys here.
 - `src/tui/navigation.rs`: what the window shows, `q` history, the global mark ring
