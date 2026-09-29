@@ -36,7 +36,7 @@ which renders as "... projected / into / Org without escaping ...".
 Repro, at a 60-column terminal:
 
 #+begin_example
-* H
+,* H
 - aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo pppp
   qqqq rrrr ssss.
 #+end_example
