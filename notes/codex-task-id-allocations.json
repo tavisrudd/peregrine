@@ -548,8 +548,17 @@
       "last": 72,
       "purpose": "Emacs paging keys",
       "sequence": 61
+    },
+    {
+      "count": 1,
+      "first": 73,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 73,
+      "purpose": "Picker latency in bench_ab",
+      "sequence": 62
     }
   ],
-  "next_id": 73,
+  "next_id": 74,
   "schema": "codex-task-id-allocations-v1"
 }
