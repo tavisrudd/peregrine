@@ -48,7 +48,7 @@ pub(super) struct ScreenPresenter {
     composer: Option<FrameComposer>,
     /// Whether each row the terminal shows holds a cluster.
     front_clusters: Vec<bool>,
-    palette_generation: u64,
+    id_generation: u64,
     initialized: bool,
     pointer_hand: bool,
     /// One row's encoded output, reused across frames.
@@ -108,8 +108,8 @@ impl ScreenPresenter {
                 )
             }
         };
-        if self.palette_generation != canvas.palette.generation() {
-            self.palette_generation = canvas.palette.generation();
+        if self.id_generation != canvas.generation() {
+            self.id_generation = canvas.generation();
             composer.terminal_state_unknown();
         }
         composer
@@ -362,6 +362,20 @@ mod tests {
             "{text:?}"
         );
         assert!(!text.contains("  "));
+    }
+
+    #[test]
+    fn an_unchanged_cluster_row_emits_nothing() {
+        let mut presenter = ScreenPresenter::default();
+        let rows = ["x❤\u{fe0f}y e\u{301}", "plain"];
+        present(&mut presenter, frame(&rows, 20, 3));
+        let output = present(&mut presenter, frame(&rows, 20, 3));
+        assert!(
+            !contains(&output, "❤".as_bytes()),
+            "{:?}",
+            String::from_utf8_lossy(&output)
+        );
+        assert!(!contains(&output, b"plain"));
     }
 
     #[test]

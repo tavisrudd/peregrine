@@ -32,6 +32,9 @@ const RGB_TAG: u32 = 1 << 24;
 /// Cluster bytes kept per cell; further zero-width characters are dropped.
 const MAX_CLUSTER_BYTES: usize = 32;
 
+/// Cluster arena bytes kept before `Canvas::begin_frame` resets it.
+const CLUSTER_ARENA_RESET_AT: usize = 64 * 1024;
+
 const BLANK: StyledCell = StyledCell {
     glyph: b' ' as u32,
     arena: GlyphArenaId::from_parts(0, 0),
@@ -209,10 +212,17 @@ impl Patch {
 
 pub(super) struct Canvas {
     surface: WindowSurface,
+    /// Every distinct cluster drawn since the arena was last reset, each
+    /// stored once, so the same cluster keeps the same offset from frame
+    /// to frame and an unchanged cell compares equal.
     clusters: String,
-    /// Changes every frame, so a cluster cell never compares equal to the
-    /// previous frame's cell at the same arena offset.
-    generation: u16,
+    cluster_index: HashMap<u64, u32, BuildHasherDefault<ColorHasher>>,
+    /// Bumped when the arena is reset; old offsets then mean nothing.
+    cluster_generation: u64,
+    /// The cluster being written and its cell, until the text ends or the
+    /// next cluster starts.
+    building: String,
+    building_at: Option<(usize, usize)>,
     cluster_rows: Vec<bool>,
     pub(super) palette: Palette,
     /// The plain text of the last `text` call, up to where it was clipped,
@@ -233,7 +243,10 @@ impl Canvas {
         let mut canvas = Self {
             surface: WindowSurface::new(0, 0).expect("empty surface"),
             clusters: String::new(),
-            generation: 0,
+            cluster_index: HashMap::default(),
+            cluster_generation: 0,
+            building: String::new(),
+            building_at: None,
             cluster_rows: Vec::new(),
             palette: Palette::default(),
             plain: String::new(),
@@ -255,11 +268,21 @@ impl Canvas {
         }
         self.surface.cells_mut().fill(BLANK);
         self.cluster_rows.fill(false);
-        self.clusters.clear();
-        self.generation = self.generation.wrapping_add(1);
+        if self.clusters.len() > CLUSTER_ARENA_RESET_AT {
+            self.clusters.clear();
+            self.cluster_index.clear();
+            self.cluster_generation += 1;
+        }
+        self.building_at = None;
         self.palette.reset_if_full();
         self.plain.clear();
         self.columns.clear();
+    }
+
+    /// Changes when colour or cluster IDs start meaning other values; the
+    /// presenter then repaints every cell.
+    pub(super) fn generation(&self) -> u64 {
+        self.palette.generation() + self.cluster_generation
     }
 
     pub(super) fn width(&self) -> usize {
@@ -417,9 +440,10 @@ impl Canvas {
             }
             let size = ch.width().unwrap_or(0);
             if size == 0 {
-                if let Some(at) = last_glyph {
-                    self.append_to_cluster(y, at, ch);
-                }
+                let Some(at) = last_glyph else {
+                    continue;
+                };
+                self.append_to_cluster(y, at, ch);
                 continue;
             }
             if column + size > limit {
@@ -442,6 +466,7 @@ impl Canvas {
                 self.columns.last_mut().unwrap().end = column as u16;
             }
         }
+        self.finish_cluster();
         self.erase_cut_continuation(y, column);
         column
     }
@@ -501,35 +526,56 @@ impl Canvas {
     }
 
     fn append_to_cluster(&mut self, y: usize, at: usize, ch: char) {
-        let cell = self.row(y)[at];
-        if cell.flags & CLUSTER != 0 {
-            let start = cell.glyph as usize;
-            let len = usize::from(cell.arena.slot());
-            if len + ch.len_utf8() > MAX_CLUSTER_BYTES {
-                return;
+        if self.building_at != Some((y, at)) {
+            self.finish_cluster();
+            self.building.clear();
+            let cell = self.row(y)[at];
+            if cell.flags & CLUSTER != 0 {
+                let start = cell.glyph as usize;
+                let end = start + usize::from(cell.arena.slot());
+                self.building
+                    .push_str(self.clusters.get(start..end).unwrap_or(" "));
+            } else {
+                self.building
+                    .push(char::from_u32(cell.glyph).unwrap_or(' '));
             }
-            if start + len != self.clusters.len() {
-                let copied = self.clusters.len();
-                self.clusters.extend_from_within(start..start + len);
-                self.row_mut(y)[at].glyph = copied as u32;
-            }
-            self.clusters.push(ch);
-            let generation = self.generation;
-            self.row_mut(y)[at].arena =
-                GlyphArenaId::from_parts((len + ch.len_utf8()) as u16, generation);
-        } else {
-            let start = self.clusters.len();
-            self.clusters
-                .push(char::from_u32(cell.glyph).unwrap_or(' '));
-            self.clusters.push(ch);
-            let len = self.clusters.len() - start;
-            let generation = self.generation;
-            let target = &mut self.row_mut(y)[at];
-            target.glyph = start as u32;
-            target.flags |= CLUSTER;
-            target.arena = GlyphArenaId::from_parts(len as u16, generation);
-            self.cluster_rows[y] = true;
+            self.building_at = Some((y, at));
         }
+        if self.building.len() + ch.len_utf8() <= MAX_CLUSTER_BYTES {
+            self.building.push(ch);
+        }
+    }
+
+    /// Store the cluster being written in the arena and point its cell at it.
+    fn finish_cluster(&mut self) {
+        let Some((y, at)) = self.building_at.take() else {
+            return;
+        };
+        let text = std::mem::take(&mut self.building);
+        let offset = self.intern_cluster(&text);
+        let cell = &mut self.row_mut(y)[at];
+        cell.glyph = offset;
+        cell.flags |= CLUSTER;
+        cell.arena = GlyphArenaId::from_parts(text.len() as u16, 0);
+        self.cluster_rows[y] = true;
+        self.building = text;
+    }
+
+    /// The arena offset of `text`, which the arena stores once.
+    fn intern_cluster(&mut self, text: &str) -> u32 {
+        let mut hasher = ColorHasher::default();
+        hasher.write(text.as_bytes());
+        let key = hasher.finish();
+        if let Some(&offset) = self.cluster_index.get(&key) {
+            let start = offset as usize;
+            if self.clusters.get(start..start + text.len()) == Some(text) {
+                return offset;
+            }
+        }
+        let offset = self.clusters.len() as u32;
+        self.clusters.push_str(text);
+        self.cluster_index.entry(key).or_insert(offset);
+        offset
     }
 
     /// The plain text of the last `text` call, up to where it was clipped.
@@ -671,9 +717,6 @@ impl Canvas {
         for (id, value) in other.palette.values.iter().enumerate() {
             self.remap[id] = self.palette.id(*value);
         }
-        let generation = self.generation;
-        let clusters_base = self.clusters.len();
-        self.clusters.push_str(&other.clusters);
         let remap = &self.remap;
         let map = |id: u16| remap.get(usize::from(id)).copied().unwrap_or(DEFAULT_COLOR);
         for (target, source) in self
@@ -687,9 +730,13 @@ impl Canvas {
                 bg: map(source.bg),
                 ..*source
             };
+        }
+        for (index, source) in other.surface.cells().iter().enumerate() {
             if source.flags & CLUSTER != 0 {
-                target.glyph = source.glyph + clusters_base as u32;
-                target.arena = GlyphArenaId::from_parts(source.arena.slot(), generation);
+                let start = source.glyph as usize;
+                let end = start + usize::from(source.arena.slot());
+                let offset = self.intern_cluster(other.clusters.get(start..end).unwrap_or(" "));
+                self.surface.cells_mut()[index].glyph = offset;
             }
         }
         self.cluster_rows.copy_from_slice(&other.cluster_rows);
@@ -967,6 +1014,18 @@ mod tests {
         assert!(canvas.has_cluster(0));
         assert_eq!(canvas.row_text(0).trim_end(), "e\u{301}x❤\u{fe0f}");
         assert_eq!(canvas.char_columns(2, 3), Some((1, 2)));
+    }
+
+    #[test]
+    fn an_unchanged_cluster_keeps_its_cell_across_frames() {
+        let mut canvas = canvas(10);
+        canvas.text(0, 0, "e\u{301} ❤\u{fe0f}", 10);
+        let first = canvas.row(0).to_vec();
+        canvas.begin_frame(10, 2);
+        canvas.text(0, 0, "e\u{301} ❤\u{fe0f}", 10);
+        assert_eq!(canvas.row(0), &first[..]);
+        canvas.text(1, 0, "e\u{302}", 10);
+        assert_ne!(canvas.row(1)[0], first[0]);
     }
 
     #[test]
