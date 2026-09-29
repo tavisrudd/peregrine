@@ -4068,8 +4068,17 @@ impl App {
     }
 }
 
+/// The directory external link handlers resolve `path`'s links against. A
+/// bare relative name such as `x.org` has an empty parent: use `.`.
+fn link_directory(path: &Path) -> io::Result<PathBuf> {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+        .canonicalize()
+}
+
 fn follow_link_from_path(path: &Path, target: &str) -> io::Result<()> {
-    let directory = path.parent().unwrap_or(Path::new(".")).canonicalize()?;
+    let directory = link_directory(path)?;
     let mut directory = directory.to_string_lossy().into_owned();
     directory.push('/');
     let expression = format!(
@@ -11439,6 +11448,16 @@ mod tests {
         );
         assert_eq!(strip_ansi("lone\x1b"), "lone");
         assert_eq!(strip_ansi("é\x1bé"), "éé");
+    }
+
+    #[test]
+    fn bare_relative_paths_resolve_links_from_the_working_directory() {
+        let cwd = std::env::current_dir().unwrap().canonicalize().unwrap();
+        assert_eq!(super::link_directory(Path::new("x.org")).unwrap(), cwd);
+        assert_eq!(
+            super::link_directory(Path::new("src/x.org")).unwrap(),
+            cwd.join("src")
+        );
     }
 
     #[test]

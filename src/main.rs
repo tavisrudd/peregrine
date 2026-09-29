@@ -3092,7 +3092,10 @@ fn parse_fill_column(value: &str) -> Result<usize, String> {
         .ok_or_else(|| "fill column must be at least 20".to_owned())
 }
 
+/// The file to view, as an absolute path so link, editor and Git lookups do
+/// not depend on a bare relative name such as `x.org` having a parent.
 fn resolve_input_path(path: &Path, target: Option<&tui::InitialTarget>) -> io::Result<PathBuf> {
+    let path = &std::path::absolute(path)?;
     if !path.is_dir() {
         return Ok(path.to_owned());
     }
@@ -3611,6 +3614,18 @@ mod tests {
             (Some(90), Some(72))
         );
         assert!(Cli::try_parse_from(["ov", "example.org", "--org-fill-column", "19"]).is_err());
+    }
+
+    #[test]
+    fn relative_input_paths_become_absolute() {
+        let cwd = std::env::current_dir().unwrap();
+        let bare = resolve_input_path(Path::new("x.org"), None).unwrap();
+        assert_eq!(bare, cwd.join("x.org"));
+        assert_eq!(bare.parent(), Some(cwd.as_path()));
+        let target = InitialTarget::Jump(JumpTarget::Id("org:lookup-target".into()));
+        let found = resolve_input_path(Path::new("tests/fixtures/lookup"), Some(&target)).unwrap();
+        assert!(found.is_absolute());
+        assert!(found.ends_with("lookup/nested/match.org"));
     }
 
     #[test]
