@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C136
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C117 review 2026-09-29: in x b, a query with no matches keeps previewing the last candidate; Enter does nothing
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef65-0080-7a6b-a1e9-c595188d9add
+:ADDED:    [2026-09-29 Tue 15:59]
+:END:
+#+title: C136 — Buffer picker previews with no match
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef65-0087-7af9-bf3c-dbd0e278aca1
+:ADDED:    [2026-09-29 Tue 15:59]
+:END:
+
+In the buffer picker (=x b=), a query with no matches keeps previewing the
+last candidate: the modeline shows that file and =Enter= does nothing, so
+the picker looks stuck. The current buffer is not listed, so typing its
+name gives 0/0. Repro: open an Org file, =M-x messages=, =x b=, type
+=log=. Pre-existing (base =856f216=).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef65-008b-7bde-99e7-e315a1c71ce4
+:ADDED:    [2026-09-29 Tue 15:59]
+:END:
+
+- Allowed paths: =src/tui/preview.rs= (the one preview pipeline, so every
+  picker gets the rule), the buffer picker's input handler, tests.
+- Gate: with no match every picker shows the window's own buffer, not a
+  stale candidate, and says "No match"; =Enter= does nothing visibly
+  wrong; typing, =Esc=/=C-g= and cursor stability checked per
+  =notes/file-picker-regression-2026-09-28.md=; a test.
+
+* TODO No stale preview
+:PROPERTIES:
+:ID:       org:01a0ef65-0090-71c9-8865-11e11e98c855
+:ADDED:    [2026-09-29 Tue 15:59]
+:END:
+
+Drop the preview when the query has no match, in the shared pipeline.
