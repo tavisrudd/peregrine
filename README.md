@@ -12,6 +12,12 @@ nix profile install .
 cargo build --release
 ```
 
+From a checkout, `make build` (debug), `make release`, `make test` (format
+check, workspace tests and clippy with warnings denied) and `make deploy` run
+the same steps under the host build lock. `make deploy` runs
+`nix profile upgrade org-view` under that lock; it builds the committed `main`
+branch of the flake, so uncommitted work is not deployed.
+
 The Nix package installs `org-view`, `ov`, and a `c-org-preview` compatibility
 alias.
 
