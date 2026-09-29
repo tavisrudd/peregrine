@@ -1,0 +1,99 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C9
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C1 remediation plan step: Fix source view correctness and performance
+:CREATED_BY: Claude Code
+:SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
+:ID:       org:01a0eba6-c2c8-7aec-9326-c69c7ef7311e
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+#+title: C9 — Fix source view correctness and performance
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eba6-c2d0-798a-91b8-b60296db18bb
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
+[[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Fix source view correctness and performance]]. Each task below is one review finding; its full
+problem statement, failure scenario and suggested fix are in the linked
+finding.
+
+- Style comment links in place instead of re-rendering lines.
+- Fix symbol labels and matching: trait impls, Go receivers, a bare name
+  field, and names containing =/=.
+- Keep valid highlight chunks, check for new requests between chunks,
+  checkpoint syntect state, load assets once, and keep the cache across
+  resizes.
+- Fix the TOML fold range and the lower-severity list.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eba6-c2d5-749c-9b07-bb289876d40e
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+- Allowed paths: the code named by the linked findings, their tests, and the
+  docs they affect. Other work goes to a new card.
+- Gate: every task below is =DONE=. For each, the finding is fixed with a
+  regression test (or recorded as won't-fix with a reason), and the finding
+  heading in the C1 report is moved to =DONE= with
+  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
+  =cargo test --workspace= and
+  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+- Close with =c set C9 done --note ...= naming the commits.
+
+* TODO [#B] Comment lines containing =[[= are re-rendered as Org and change the code shown
+:PROPERTIES:
+:ID:       org:01a0eba6-c2da-794d-9dd2-fcdf80fe0ba9
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b19b-72b0-89ad-1cf3499e240c][Comment lines containing =[[= are re-rendered as Org and change the code shown]]
+
+* TODO [#B] Symbol paths cannot address common targets
+:PROPERTIES:
+:ID:       org:01a0eba6-c2df-73d6-9c3d-21234db92b8c
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b19c-77c5-a8de-cc14aba46b3f][Symbol paths cannot address common targets]]
+
+* TODO [#B] Highlighting large files re-parses from line 1 per chunk and drops results
+:PROPERTIES:
+:ID:       org:01a0eba6-c2e4-720d-9850-2ed540540204
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b19e-737f-b12c-8b3f9b32df2a][Highlighting large files re-parses from line 1 per chunk and drops results]]
+
+* TODO [#B] Folding the first TOML =[[items]]= hides the rest of the file
+:PROPERTIES:
+:ID:       org:01a0eba6-c2ea-7740-99ae-7aee1ad1541d
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b19e-7e68-a7ea-df18b2b39b29][Folding the first TOML =[[items]]= hides the rest of the file]]
+
+* TODO [#B] Resize discards a width-independent syntax cache
+:PROPERTIES:
+:ID:       org:01a0eba6-c2ef-7fc8-bd12-7569c0a5e7e9
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b19f-7f0b-97a0-8849cb0207d6][Resize discards a width-independent syntax cache]]
+
+* TODO [#C] Lower-severity source view issues
+:PROPERTIES:
+:ID:       org:01a0eba6-c2f4-7490-975d-74de42687bba
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1a0-7f51-b00a-0521c64e39e9][Lower-severity source view issues]]

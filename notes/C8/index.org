@@ -1,0 +1,129 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C8
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C1 remediation plan step: Fix rendering correctness
+:CREATED_BY: Claude Code
+:SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
+:ID:       org:01a0eba6-c163-7bb7-b1c3-fcbbf8453df7
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+#+title: C8 — Fix rendering correctness
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eba6-c16a-7c21-8c7f-f75d9327f8c0
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
+[[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]]. Each task below is one review finding; its full
+problem statement, failure scenario and suggested fix are in the linked
+finding.
+
+- Make display math span-aware and resettable; take block boundaries from
+  orgize; add a literal mask to the Markdown projection.
+- Fix =$= borders, table rules, =--print= colour detection, the reflow space,
+  the =math_ranges= scan and the =rg= lookup flags.
+- Work through the lower-severity list as each area is touched.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eba6-c16f-70a9-af25-16ece205ccb2
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+- Allowed paths: the code named by the linked findings, their tests, and the
+  docs they affect. Other work goes to a new card.
+- Gate: every task below is =DONE=. For each, the finding is fixed with a
+  regression test (or recorded as won't-fix with a reason), and the finding
+  heading in the C1 report is moved to =DONE= with
+  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
+  =cargo test --workspace= and
+  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+- Close with =c set C8 done --note ...= naming the commits.
+
+* TODO [#A] One unmatched =\(= or =\[= turns the rest of the document into math
+:PROPERTIES:
+:ID:       org:01a0eba6-c174-7b3d-835a-4d1078761b9d
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b192-72e2-811b-b7d3d35f5b4e][One unmatched =\(= or =\[= turns the rest of the document into math]]
+
+* TODO [#A] An unterminated =#+begin_= block swallows every later heading
+:PROPERTIES:
+:ID:       org:01a0eba6-c179-7e8b-bcf8-c0f562144b67
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b193-701a-847a-befe5d85bf07][An unterminated =#+begin_= block swallows every later heading]]
+
+* TODO [#A] Markdown is projected into Org without escaping
+:PROPERTIES:
+:ID:       org:01a0eba6-c17e-7717-8df3-5e4825d9c950
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b194-79c5-9341-e91de9f12955][Markdown is projected into Org without escaping]]
+
+* TODO [#B] =$…$= detection turns shell variables and prices into math
+:PROPERTIES:
+:ID:       org:01a0eba6-c184-7df4-bd31-b1280726602b
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b194-7322-b607-8f6209ad15c0][=$…$= detection turns shell variables and prices into math]]
+
+* TODO [#B] Table rules with =|= separators render as data rows
+:PROPERTIES:
+:ID:       org:01a0eba6-c18a-778a-b6db-4f42f94a0eca
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b195-7573-9f6d-ee7d72cfecbc][Table rules with =|= separators render as data rows]]
+
+* TODO [#B] =--print= colours output even when piped
+:PROPERTIES:
+:ID:       org:01a0eba6-c18e-7b2f-b8b8-d72aa481e61c
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b196-736b-9521-a5e5d6ec6ad3][=--print= colours output even when piped]]
+
+* TODO [#B] Directory ID lookup misses files and fails on any =rg= error
+:PROPERTIES:
+:ID:       org:01a0eba6-c193-7c57-942a-8fbfef34f200
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b197-7723-bc0c-65cf4836ae1c][Directory ID lookup misses files and fails on any =rg= error]]
+
+* TODO [#B] =math_ranges= is quadratic on math-heavy documents
+:PROPERTIES:
+:ID:       org:01a0eba6-c198-72ba-83bc-405dfb80cda9
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b198-7288-b6ea-172674f77e17][=math_ranges= is quadratic on math-heavy documents]]
+
+* TODO [#B] Coloured reflow inserts a stray space and shifts source-line mapping
+:PROPERTIES:
+:ID:       org:01a0eba6-c19d-756d-bf61-ccd83db1b30f
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b198-74f3-865a-0add9c57827d][Coloured reflow inserts a stray space and shifts source-line mapping]]
+
+* TODO [#C] Lower-severity rendering and CLI issues
+:PROPERTIES:
+:ID:       org:01a0eba6-c1a2-74ca-be68-68747350e90a
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b199-7d96-8eff-a4ef1febfbb7][Lower-severity rendering and CLI issues]]

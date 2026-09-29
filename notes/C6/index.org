@@ -1,0 +1,103 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C6
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C1 remediation plan step: Make background work cancellable
+:CREATED_BY: Claude Code
+:SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
+:ID:       org:01a0eba6-bf14-7b07-9050-b54fb7d35185
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+#+title: C6 — Make background work cancellable
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eba6-bf1b-71ff-b974-f6d2d0014836
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
+[[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Make background work cancellable]]. Each task below is one review finding; its full
+problem statement, failure scenario and suggested fix are in the linked
+finding.
+
+Build the shared job infrastructure first, then fix the picker on top of it.
+This is the order the rolled-back picker experiment skipped.
+- Give =WorkerJob= a cancellation token and generation, name its threads, and
+  let jobs own child processes that are killed and reaped on drop.
+- Enforce deadlines in-process so GNU =timeout= is no longer required.
+- Picker: relative junk filtering, partial results on timeout, one
+  latest-wins preview worker with a debounce, cached labels, and a =refresh=
+  split that keeps a pending Enter.
+- Test with the acceptance checks from
+  =notes/file-picker-regression-2026-09-28.md= on a large synthetic listing
+  before measuring speed.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eba6-bf20-7e38-8108-ff2df1903574
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+- Allowed paths: the code named by the linked findings, their tests, and the
+  docs they affect. Other work goes to a new card.
+- Gate: every task below is =DONE=. For each, the finding is fixed with a
+  regression test (or recorded as won't-fix with a reason), and the finding
+  heading in the C1 report is moved to =DONE= with
+  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
+  =cargo test --workspace= and
+  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+- Close with =c set C6 done --note ...= naming the commits.
+
+* TODO [#B] Picker shows no results under a directory named =target= or =node_modules=
+:PROPERTIES:
+:ID:       org:01a0eba6-bf25-76a9-a2a4-cc9bbd57fc66
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1a1-7f77-93da-f6090884419e][Picker shows no results under a directory named =target= or =node_modules=]]
+
+* TODO [#B] =rg= and other child processes are never cancelled
+:PROPERTIES:
+:ID:       org:01a0eba6-bf2a-71a0-a271-4e731b10b5cd
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1a2-7e95-af7e-7cd2591e70d4][=rg= and other child processes are never cancelled]]
+
+* TODO [#B] A scan timeout discards every file already listed
+:PROPERTIES:
+:ID:       org:01a0eba6-bf2f-78dc-b775-1e67294f9eb0
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1a2-7bfc-b5c5-7a16f586beb6][A scan timeout discards every file already listed]]
+
+* TODO [#B] Every picker selection move starts an uncancellable full-file parse
+:PROPERTIES:
+:ID:       org:01a0eba6-bf33-71c9-8c47-4785b39816dd
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1a3-78fa-b230-6c16c836b54b][Every picker selection move starts an uncancellable full-file parse]]
+
+* TODO [#B] Enter during a preview is lost when the scan finishes first
+:PROPERTIES:
+:ID:       org:01a0eba6-bf38-70f0-bd50-8973eb4551c3
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1a4-75f5-925c-a42eb2bbfb1d][Enter during a preview is lost when the scan finishes first]]
+
+* TODO [#C] Lower-severity picker, xref, keymap and file info issues
+:PROPERTIES:
+:ID:       org:01a0eba6-bf3d-711d-83c2-f9e1a7de01dd
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1a4-756d-b894-f7f6c3990591][Lower-severity picker, xref, keymap and file info issues]]

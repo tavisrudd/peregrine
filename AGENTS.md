@@ -30,6 +30,32 @@ using the `c` CLI (installed by Nix profile from `../agentic-workflow`).
 - One lane, `org-view`, entry `notes/org-view/index.org`. `go`, `next?` and
   `go org-view` select it: read its `active/` symlinks, then `sequence.org` for
   the ranked next cards.
+
+### `go` with no other instruction
+
+A session that starts with a bare `go` runs this loop without asking:
+
+1. Read `notes/org-view/index.org`. If `active/` holds a card, resume it.
+   Otherwise take the first card in `sequence.org` whose gate is met and run
+   `c set C<ID> active`.
+2. Read the card and only the context it names. Work its open task headings
+   in order. For a remediation card, each task is one finding in the C1
+   report: read the finding, fix it, and add a regression test.
+3. After each fix, run the three workflow checks, then commit that fix alone
+   with a message naming the C ID. Move the finding and the card task to
+   `DONE` with `dss/org-agent-todo-by-id`, and commit those note changes with
+   the fix.
+4. Stop at the first of: the card's gate is met (`c set C<ID> done --note ...`
+   naming the commits, then commit the card files); a user decision or
+   external dependency blocks progress (`c set C<ID> waiting --note ...`
+   stating the question); or the session is ending. Never widen scope: record
+   unrelated discoveries as a new card or a note, not as extra work.
+5. End the reply with a one-line vibe check and the next route to paste, for
+   example `go` or `go C5 consolidate navigation state`.
+
+Use the session ID the harness exposes (for Claude Code, the UUID in the
+scratchpad path) for every `c` and `dss-org-agent` call. If none is
+observable, ask rather than invent one.
 - `go C<ID>` or bare `C<ID>` selects `notes/C<ID>/index.org`. Read the lane
   entry and only the context the card names. `c C<ID>`, `c route C<ID>`,
   `c next`, `c list` and `c check` are the quick queries.

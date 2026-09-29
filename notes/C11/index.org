@@ -1,0 +1,77 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C11
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C1 remediation plan step: Strengthen the test suite
+:CREATED_BY: Claude Code
+:SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
+:ID:       org:01a0eba6-c538-7d33-9367-0ff47b13dfdc
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+#+title: C11 — Strengthen the test suite
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eba6-c53e-7922-bb4c-c5c3b7322a83
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
+[[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Strengthen the test suite]]. Each task below is one review finding; its full
+problem statement, failure scenario and suggested fix are in the linked
+finding.
+
+- Correct the tests that lock in bugs, and delete or rename tests that cannot
+  fail.
+- Extract testable functions from =run_core= (file switching, message
+  routing, editor command construction) and cover them.
+- Assert on stripped text or named face constants instead of raw escape
+  strings.
+- Add the missing fixtures and make tool-dependent tests skip cleanly.
+- Every fix in the steps above should add its regression test in the same
+  commit.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eba6-c543-79bf-af0a-456cadaa26c7
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+- Allowed paths: the code named by the linked findings, their tests, and the
+  docs they affect. Other work goes to a new card.
+- Gate: every task below is =DONE=. For each, the finding is fixed with a
+  regression test (or recorded as won't-fix with a reason), and the finding
+  heading in the C1 report is moved to =DONE= with
+  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
+  =cargo test --workspace= and
+  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+- Close with =c set C11 done --note ...= naming the commits.
+
+* TODO [#B] Tests that lock in bugs or cannot fail
+:PROPERTIES:
+:ID:       org:01a0eba6-c549-7433-b4bc-211169f86ad4
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1aa-70f4-8c40-f0acb3adfc96][Tests that lock in bugs or cannot fail]]
+
+* TODO [#B] Coverage gaps on risky paths
+:PROPERTIES:
+:ID:       org:01a0eba6-c54e-7495-b484-11d6c463bf46
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1aa-7e71-8562-86f7170a9504][Coverage gaps on risky paths]]
+
+* TODO [#C] Brittle and duplicated tests
+:PROPERTIES:
+:ID:       org:01a0eba6-c553-7ec2-9c03-841fc29809d4
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1ab-750c-9905-dcf0de731b1d][Brittle and duplicated tests]]

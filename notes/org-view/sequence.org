@@ -12,6 +12,19 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
+- [[file:../C2/index.org][C2]] — restore a green build.
+- [[file:../C3/index.org][C3]] — close terminal escape injection.
+- [[file:../C4/index.org][C4]] — fix crashes and broken core interactions.
+- [[file:../C5/index.org][C5]] — consolidate navigation state.
+- [[file:../C6/index.org][C6]] — make background work cancellable.
+- [[file:../C7/index.org][C7]] — fix editor handoff and external tools.
+- [[file:../C8/index.org][C8]] — fix rendering correctness.
+- [[file:../C9/index.org][C9]] — fix source view correctness and performance.
+- [[file:../C10/index.org][C10]] — reduce structural drift.
+- [[file:../C11/index.org][C11]] — strengthen the test suite.
+- [[file:../C12/index.org][C12]] — repair tooling and build hygiene.
+- [[file:../C13/index.org][C13]] — bring documentation in line with the code.
+
 * meta
 :PROPERTIES:
 :LANE:     org-view

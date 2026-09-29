@@ -1,0 +1,88 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C12
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C1 remediation plan step: Repair tooling and build hygiene
+:CREATED_BY: Claude Code
+:SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
+:ID:       org:01a0eba6-c653-7307-badd-27132c70b66b
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+#+title: C12 — Repair tooling and build hygiene
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eba6-c65a-73e9-a77c-ae68ae46da24
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
+[[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Repair tooling and build hygiene]]. Each task below is one review finding; its full
+problem statement, failure scenario and suggested fix are in the linked
+finding.
+
+- Fix the benchmark frame marker and the =perf= parser; add warm-up rounds.
+- Fix the flake system list; add =default-members=; add release and
+  profiling profiles, =rust-version= and =.gitignore= entries.
+- Handle wide glyphs in =FrameComposer= before it is wired into the TUI.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eba6-c65f-7216-8bd2-7449c2a7e049
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+- Allowed paths: the code named by the linked findings, their tests, and the
+  docs they affect. Other work goes to a new card.
+- Gate: every task below is =DONE=. For each, the finding is fixed with a
+  regression test (or recorded as won't-fix with a reason), and the finding
+  heading in the C1 report is moved to =DONE= with
+  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
+  =cargo test --workspace= and
+  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+- Close with =c set C12 done --note ...= naming the commits.
+
+* TODO [#B] The terminal benchmarks cannot detect a frame
+:PROPERTIES:
+:ID:       org:01a0eba6-c664-79e1-ad0a-8ced041a5547
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1a6-7e82-92c6-722d481d4782][The terminal benchmarks cannot detect a frame]]
+
+* TODO [#B] =nix flake check= fails on x86_64-darwin
+:PROPERTIES:
+:ID:       org:01a0eba6-c669-72d7-8f45-4628809b3f4d
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1a6-7f3b-b744-afa3c95c46d6][=nix flake check= fails on x86_64-darwin]]
+
+* TODO [#B] =FrameComposer= has no notion of double-width glyphs
+:PROPERTIES:
+:ID:       org:01a0eba6-c66d-7edf-b75b-22125c8a2e0d
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1a7-7ecc-9334-a5ef8032a1d0][=FrameComposer= has no notion of double-width glyphs]]
+
+* TODO [#C] Lower-severity render crate issues
+:PROPERTIES:
+:ID:       org:01a0eba6-c672-7187-a3f9-7597f0bde165
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1a8-7f47-a88f-02ce2c093104][Lower-severity render crate issues]]
+
+* TODO [#C] Build and benchmark hygiene
+:PROPERTIES:
+:ID:       org:01a0eba6-c677-7bee-8491-28c81cbabb3e
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b1a8-732e-8975-d3d2fe5cca7b][Build and benchmark hygiene]]

@@ -1414,6 +1414,7 @@ still fails.
 - Capture panic reports in a scoped hook and print them after the terminal is
   restored, so the location and backtrace survive; add a test that panics
   inside =run_interactive= and checks the reported location.
+- Card: [[file:../C2/index.org][C2]].
 - Fixes: [[id:org:01a0eb90-b17f-7923-8307-8ca8c0d83ce8][build break]],
   [[id:org:01a0eb90-b180-7acc-badc-191b3c84b84b][long-title panic]],
   [[id:org:01a0eb90-b180-702e-a496-9ba9de75190f][title row issues]],
@@ -1434,6 +1435,7 @@ still fails.
   without the user's gitconfig.
 - Add tests with ESC, BEL, =\u001b= JSON keys and =\r= in file names and
   contents.
+- Card: [[file:../C3/index.org][C3]].
 - Fixes: [[id:org:01a0eb90-b182-7078-8b3a-deb3a01e5740][file names]], [[id:org:01a0eb90-b183-7985-991c-480cd7e86244][JSON labels]],
   [[id:org:01a0eb90-b183-7a50-a6dd-c7fd99973e7b][carriage returns]], [[id:org:01a0eb90-b184-7b21-beb0-4613dfe98e8d][delta config]].
 
@@ -1449,6 +1451,7 @@ still fails.
   keymap dispatch.
 - Fix the preview underflow, the LaTeX depth limit and the click below the
   end of a file.
+- Card: [[file:../C4/index.org][C4]].
 - Fixes: [[id:org:01a0eb90-b189-73ce-9cde-980226d01246][release and modifier events]],
   [[id:org:01a0eb90-b188-729e-9933-77471ff63543][source view resize]], [[id:org:01a0eb90-b188-765e-9f17-a1dfb5596e17][URL prompt]],
   [[id:org:01a0eb90-b186-7db0-8f70-e05a3e983c9e][preview underflow]],
@@ -1469,6 +1472,7 @@ still fails.
   mark labels off the UI thread.
 - Fix search click rows, search under narrowing, and the drawer cache with
   shared helpers (=PanelRows=, =set_show_drawers=, one =clamp_top=).
+- Card: [[file:../C5/index.org][C5]].
 - Fixes: [[id:org:01a0eb90-b18a-7342-86b7-ec78cf88ae12][file-switch drift]],
   [[id:org:01a0eb90-b18a-7bea-a838-eebf6bfd992c][source marks in =r=]],
   [[id:org:01a0eb90-b18b-7fa4-ac9f-2028f0afa326][zoom keys in search]],
@@ -1495,6 +1499,7 @@ This is the order the rolled-back picker experiment skipped.
 - Test with the acceptance checks from
   =notes/file-picker-regression-2026-09-28.md= on a large synthetic listing
   before measuring speed.
+- Card: [[file:../C6/index.org][C6]].
 - Fixes: [[id:org:01a0eb90-b1a1-7f77-93da-f6090884419e][junk ancestors]],
   [[id:org:01a0eb90-b1a2-7e95-af7e-7cd2591e70d4][uncancelled children]],
   [[id:org:01a0eb90-b1a2-7bfc-b5c5-7a16f586beb6][timeout drops results]],
@@ -1512,6 +1517,7 @@ This is the order the rolled-back picker experiment skipped.
 - Make the input path absolute at startup; reap =xdg-open= children.
 - Fall back to plain =git show= without =delta=, and document every runtime
   tool.
+- Card: [[file:../C7/index.org][C7]].
 - Fixes: [[id:org:01a0eb90-b18d-7a2e-8cc3-04301bc791e9][editor handoff and external opening]].
 
 ** TODO Fix rendering correctness
@@ -1524,6 +1530,7 @@ This is the order the rolled-back picker experiment skipped.
 - Fix =$= borders, table rules, =--print= colour detection, the reflow space,
   the =math_ranges= scan and the =rg= lookup flags.
 - Work through the lower-severity list as each area is touched.
+- Card: [[file:../C8/index.org][C8]].
 - Fixes: [[id:org:01a0eb90-b192-72e2-811b-b7d3d35f5b4e][math mode]],
   [[id:org:01a0eb90-b193-701a-847a-befe5d85bf07][unterminated blocks]],
   [[id:org:01a0eb90-b194-79c5-9341-e91de9f12955][Markdown projection]],
@@ -1546,6 +1553,7 @@ This is the order the rolled-back picker experiment skipped.
   checkpoint syntect state, load assets once, and keep the cache across
   resizes.
 - Fix the TOML fold range and the lower-severity list.
+- Card: [[file:../C9/index.org][C9]].
 - Fixes: [[id:org:01a0eb90-b19b-72b0-89ad-1cf3499e240c][comment link lines]],
   [[id:org:01a0eb90-b19c-77c5-a8de-cc14aba46b3f][symbol paths]],
   [[id:org:01a0eb90-b19e-737f-b12c-8b3f9b32df2a][highlight re-parsing]],
@@ -1569,6 +1577,7 @@ fixes are the exception.
   presenter for all rows the next render milestone before widening typed
   syntax to more languages.
 - Delete the dead branches.
+- Card: [[file:../C10/index.org][C10]].
 - Fixes: [[id:org:01a0eb90-b1ad-7773-8f21-9f531da3e07d][controller growth]],
   [[id:org:01a0eb90-b1ad-709f-b8b5-3b4e3d22135c][two paint paths]],
   [[id:org:01a0eb90-b1ae-7392-876f-15d7bee5b20f][dead code]],
@@ -1588,6 +1597,7 @@ fixes are the exception.
 - Add the missing fixtures and make tool-dependent tests skip cleanly.
 - Every fix in the steps above should add its regression test in the same
   commit.
+- Card: [[file:../C11/index.org][C11]].
 - Fixes: [[id:org:01a0eb90-b1aa-70f4-8c40-f0acb3adfc96][wrong tests]], [[id:org:01a0eb90-b1aa-7e71-8562-86f7170a9504][coverage gaps]],
   [[id:org:01a0eb90-b1ab-750c-9905-dcf0de731b1d][brittle tests]].
 
@@ -1600,6 +1610,7 @@ fixes are the exception.
 - Fix the flake system list; add =default-members=; add release and
   profiling profiles, =rust-version= and =.gitignore= entries.
 - Handle wide glyphs in =FrameComposer= before it is wired into the TUI.
+- Card: [[file:../C12/index.org][C12]].
 - Fixes: [[id:org:01a0eb90-b1a6-7e82-92c6-722d481d4782][benchmarks]], [[id:org:01a0eb90-b1a6-7f3b-b744-afa3c95c46d6][flake]],
   [[id:org:01a0eb90-b1a7-7ecc-9334-a5ef8032a1d0][wide glyphs]], [[id:org:01a0eb90-b1a8-7f47-a88f-02ce2c093104][render crate issues]],
   [[id:org:01a0eb90-b1a8-732e-8975-d3d2fe5cca7b][build hygiene]].
@@ -1621,6 +1632,7 @@ fixes are the exception.
 - Update the backlog, split living plans from dated logs, remove counts from
   docs, and note in the picker rollback note that its patch no longer applies
   to HEAD.
+- Card: [[file:../C13/index.org][C13]].
 - Fixes: [[id:org:01a0eb90-b1af-79fe-ac81-2c8a1bef73e7][README]], [[id:org:01a0eb90-b1b0-72d4-9521-3cc2969495e2][plans]],
   [[id:org:01a0eb90-b1b1-701c-835c-49da5ae909b1][backlog]], [[id:org:01a0eb90-b1b1-7ee1-a886-2cef191ea254][hygiene]],
   [[id:org:01a0eb90-b190-7a7b-9d0a-cc33b915e69a][help overlay]].

@@ -1,0 +1,86 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C3
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C1 remediation plan step: Close terminal escape injection
+:CREATED_BY: Claude Code
+:SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
+:ID:       org:01a0eba6-bb75-7238-93d1-27f61649c0e6
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+#+title: C3 — Close terminal escape injection
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eba6-bb7c-74ac-8e69-631ae3a29082
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
+[[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Close terminal escape injection]]. Each task below is one review finding; its full
+problem statement, failure scenario and suggested fix are in the linked
+finding.
+
+- Sanitize at every place untrusted text becomes a label: paths, =rg=
+  snippets and stderr, decoded outline labels, and error strings.
+- Add a backstop: the final row writer should only pass escape sequences the
+  program generated (SGR and cursor movement) and replace any other ESC, BEL
+  or C1 byte. With that in place, a missed call site cannot reach the
+  terminal.
+- Neutralize bare =\r=; teach =clip_ansi= to skip OSC whole; run =delta=
+  without the user's gitconfig.
+- Add tests with ESC, BEL, =\u001b= JSON keys and =\r= in file names and
+  contents.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eba6-bb81-7c03-9720-935a8987afd9
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+- Allowed paths: the code named by the linked findings, their tests, and the
+  docs they affect. Other work goes to a new card.
+- Gate: every task below is =DONE=. For each, the finding is fixed with a
+  regression test (or recorded as won't-fix with a reason), and the finding
+  heading in the C1 report is moved to =DONE= with
+  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
+  =cargo test --workspace= and
+  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+- Close with =c set C3 done --note ...= naming the commits.
+
+* TODO [#A] File names reach the terminal unsanitized
+:PROPERTIES:
+:ID:       org:01a0eba6-bb86-70dd-ba2d-c30444f1c6d9
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b182-7078-8b3a-deb3a01e5740][File names reach the terminal unsanitized]]
+
+* TODO [#A] JSON outline labels decode =\u001b= into real control characters
+:PROPERTIES:
+:ID:       org:01a0eba6-bb8b-7059-82d2-554ae2e55daf
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b183-7985-991c-480cd7e86244][JSON outline labels decode =\u001b= into real control characters]]
+
+* TODO [#B] Bare carriage returns, tabs and bidi controls pass the sanitizer
+:PROPERTIES:
+:ID:       org:01a0eba6-bb91-7a96-a5b0-bfd2d300cb25
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b183-7a50-a6dd-c7fd99973e7b][Bare carriage returns, tabs and bidi controls pass the sanitizer]]
+
+* TODO [#C] =delta= output follows the user's gitconfig
+:PROPERTIES:
+:ID:       org:01a0eba6-bb96-7579-904a-c593b3f4139c
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b184-7b21-beb0-4613dfe98e8d][=delta= output follows the user's gitconfig]]

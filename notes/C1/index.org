@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C1
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User request: full code review, bug search, docs and plans audit
 :CREATED_BY: Claude Code
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0eba3-cd3e-73f5-b8f4-97b8b05c875a
 :ADDED:    [2026-09-28 Mon 22:29]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-09-28 Mon 22:33]
+  Note: Review report notes/C1/report--code-review-2026-09-28.org; remediation queued as C2-C13
+  Agent: Claude Code
+  Session-ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
+  Model: claude-opus-5-5
 :END:
 #+title: C1 — Code review, bug search, and remediation plan (2026-09-28)
 #+date: 2026-09-28
@@ -37,11 +44,16 @@ link to their plan step and each step links back.
 - Gate: the report exists with verified findings and an ordered remediation
   plan, and each plan step is queued as its own card in the =org-view= lane.
 
-* TODO Queue the remediation plan as cards
+* DONE Queue the remediation plan as cards
 :PROPERTIES:
 :ID:       org:01a0eba3-cd50-7cc6-afe7-6743bd4bcdf1
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 22:33] \\
+  C2 to C13 created and ranked in notes/org-view/sequence.org.
+  Agent: Claude Code
+  Session-ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
+  Model: claude-opus-5-5
 Each plan step became one card, C2 to C13, ranked in the lane sequence in plan
 order.

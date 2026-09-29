@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C7
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C1 remediation plan step: Fix editor handoff and external tools
+:CREATED_BY: Claude Code
+:SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
+:ID:       org:01a0eba6-c051-72a2-b6fc-a73df72bf7b5
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+#+title: C7 — Fix editor handoff and external tools
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eba6-c058-7fd4-9fdb-1808d2279879
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
+[[id:org:01a0eb90-b1b7-7cfa-95af-dd4b8879b754][Fix editor handoff and external tools]]. Each task below is one review finding; its full
+problem statement, failure scenario and suggested fix are in the linked
+finding.
+
+- Suspend and restore the TUI around terminal editors; treat empty variables
+  as unset; parse editor commands with shell-word rules.
+- Make the input path absolute at startup; reap =xdg-open= children.
+- Fall back to plain =git show= without =delta=, and document every runtime
+  tool.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eba6-c05d-7fb8-bdaa-dccb708bd4b7
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+- Allowed paths: the code named by the linked findings, their tests, and the
+  docs they affect. Other work goes to a new card.
+- Gate: every task below is =DONE=. For each, the finding is fixed with a
+  regression test (or recorded as won't-fix with a reason), and the finding
+  heading in the C1 report is moved to =DONE= with
+  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
+  =cargo test --workspace= and
+  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+- Close with =c set C7 done --note ...= naming the commits.
+
+* TODO [#B] Editor handoff and external opening
+:PROPERTIES:
+:ID:       org:01a0eba6-c061-7028-90e2-dfe11fc72956
+:ADDED:    [2026-09-28 Mon 22:32]
+:END:
+
+Finding: [[id:org:01a0eb90-b18d-7a2e-8cc3-04301bc791e9][Editor handoff and external opening]]
