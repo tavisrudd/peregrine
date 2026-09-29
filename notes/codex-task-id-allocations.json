@@ -602,8 +602,17 @@
       "last": 78,
       "purpose": "M-- quits from anywhere",
       "sequence": 67
+    },
+    {
+      "count": 1,
+      "first": 79,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 79,
+      "purpose": "Buried worker test race",
+      "sequence": 68
     }
   ],
-  "next_id": 79,
+  "next_id": 80,
   "schema": "codex-task-id-allocations-v1"
 }
