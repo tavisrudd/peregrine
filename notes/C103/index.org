@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C103
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User report 2026-09-29: with two tmux clients the old larger size stays after focus, modeline hidden
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee93-d2fc-7f2f-8adc-8cc9ae8838fc
+:ADDED:    [2026-09-29 Tue 12:11]
+:END:
+#+title: C103 — Size check on focus
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee93-d303-7330-b4ff-1e3e40b834f4
+:ADDED:    [2026-09-29 Tue 12:11]
+:END:
+
+With two tmux clients attached to one session, switching to the smaller
+client leaves org-view drawing at the previous, larger size, so the modeline
+is off screen. On =FocusGained= the event loop repaints and refreshes tmux
+clients (=src/tui.rs=, near =focus_gained=) but never asks the terminal for
+its size, and tmux may change the window size without a resize event
+reaching the program. Query the size on focus gained (and on =C-l=); when it
+differs from the current screen size, handle it exactly like a resize
+event, through the same code path.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee93-d308-726f-b5d4-2b30510749fe
+:ADDED:    [2026-09-29 Tue 12:11]
+:END:
+
+- Allowed paths: the event loop's focus, refresh and resize handling in
+  =src/tui.rs=, tests.
+- Gate: a focus event with a changed size reflows and redraws at the new
+  size, through the resize path (test with the size query injectable); a
+  tmux check with two clients of different sizes on one session
+  (=window-size latest=), switching between them, modeline visible each
+  time.
+
+* TODO Resize when focus shows a new size
+:PROPERTIES:
+:ID:       org:01a0ee93-d30d-7f1f-8782-92e245f8f1ea
+:ADDED:    [2026-09-29 Tue 12:11]
+:END:
+
+Query the terminal size on focus gained and treat a change as a resize.
