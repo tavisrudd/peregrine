@@ -764,8 +764,17 @@
       "last": 96,
       "purpose": "One current-line highlight",
       "sequence": 85
+    },
+    {
+      "count": 1,
+      "first": 97,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 97,
+      "purpose": "One set of movement primitives",
+      "sequence": 86
     }
   ],
-  "next_id": 97,
+  "next_id": 98,
   "schema": "codex-task-id-allocations-v1"
 }
