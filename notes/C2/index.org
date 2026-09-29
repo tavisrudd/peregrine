@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C2
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Restore a green build
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-28 Mon 22:47]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+- Card state STARTED → DONE [2026-09-28 Mon 23:10]
+  Note: Clippy fixed in f513078; title row fixed in 0713644 and e0adf04; panic reports fixed in a878105 and 4f01534; long-title panic fixed earlier in 0b3000e. fmt, workspace tests and clippy pass.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
