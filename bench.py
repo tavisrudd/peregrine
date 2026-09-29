@@ -139,7 +139,7 @@ def main() -> None:
             for name, times in samples.items()
         }
         for label, events in (
-            ("cpu", "instructions,cycles,branches,branch-misses"),
+            ("cpu", "instructions,cycles,branches,branch-misses,page-faults,minor-faults"),
             ("cache", "cache-references,cache-misses"),
         ):
             if not (args.perf if label == "cpu" else args.cache):

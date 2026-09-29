@@ -46,7 +46,7 @@ def profile(viewer: Viewer, mode: str | None, artifact: Path):
         return None
     command = ["perf", mode, "-p", str(viewer.process.pid), "-o", str(artifact)]
     if mode == "stat":
-        command[2:2] = ["-x", ",", "-e", "instructions,cycles,branches,branch-misses,cache-misses"]
+        command[2:2] = ["-x", ",", "-e", "instructions,cycles,branches,branch-misses,page-faults,minor-faults"]
     else:
         command[2:2] = ["-q", "-F", "997", "--call-graph", "dwarf"]
     process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)

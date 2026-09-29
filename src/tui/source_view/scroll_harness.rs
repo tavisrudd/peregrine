@@ -1,6 +1,9 @@
 //! Manual source scrolling benchmark: `cargo test --release source_scroll_harness -- --ignored --nocapture`.
 //! Set `OV_SCROLL_FILE` to profile another file, `OV_SCROLL_SWEEP=1` for
 //! bidirectional bursts, and `OV_SCROLL_COLS`/`OV_SCROLL_ROWS` for viewport size.
+//! A sweep asserts the 8 ms frame budget unless `OV_SCROLL_BUDGET=report`, which
+//! only counts the frames over budget (`over_8ms=`) so a comparison run can
+//! finish every case.
 
 use super::*;
 
@@ -59,6 +62,13 @@ fn missing_visible_chunks(view: &SourceView) -> usize {
         .count()
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Sweep {
+    Off,
+    AssertBudget,
+    ReportBudget,
+}
+
 fn percentile(samples: &[u128], percentile: usize) -> u128 {
     samples[(samples.len() - 1) * percentile / 100]
 }
@@ -68,7 +78,7 @@ fn run_scroll(
     input: ScrollInput,
     steps: usize,
     warm: bool,
-    sweep: bool,
+    sweep_mode: Sweep,
     width: usize,
     height: usize,
 ) {
@@ -78,6 +88,7 @@ fn run_scroll(
         line: None,
         search: None,
     };
+    let sweep = sweep_mode != Sweep::Off;
     let mut view = SourceView::open(&link, width, height).expect("open source file");
     if sweep {
         let middle = view.total / 2;
@@ -135,6 +146,7 @@ fn run_scroll(
         assert!(lowest_line < initial_line, "scroll input did not move up");
     }
     samples.sort_unstable();
+    let over_budget = samples.iter().filter(|sample| **sample >= 8_000).count();
     let settle_started = Instant::now();
     let deadline = settle_started + Duration::from_secs(10);
     while missing_visible_chunks(&view) != 0 && Instant::now() < deadline {
@@ -147,7 +159,7 @@ fn run_scroll(
         "visible syntax never arrived"
     );
     eprintln!(
-        "{} {}{} size={}x{} steps={} lines={}-{} frame_us p50={} p95={} p99={} max={} output_kib={} cache_misses={} warmup_ms={} settle_ms={} full_cache={}",
+        "{} {}{} size={}x{} steps={} lines={}-{} frame_us p50={} p95={} p99={} max={} over_8ms={} output_kib={} cache_misses={} warmup_ms={} settle_ms={} full_cache={}",
         input.name(),
         if warm { "warm" } else { "cold" },
         if sweep { " sweep" } else { "" },
@@ -160,15 +172,16 @@ fn run_scroll(
         percentile(&samples, 95),
         percentile(&samples, 99),
         samples[samples.len() - 1],
+        over_budget,
         emitted_bytes / 1024,
         misses,
         warmup_ms,
         settle_started.elapsed().as_millis(),
         view.fully_cached,
     );
-    if sweep {
+    if sweep_mode == Sweep::AssertBudget {
         assert!(
-            samples[samples.len() - 1] < 8_000,
+            over_budget == 0,
             "source scroll frame exceeded the 8 ms budget"
         );
     }
@@ -182,6 +195,14 @@ fn source_scroll_harness() {
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/source_view.rs"));
     assert!(path.is_file(), "missing source file: {}", path.display());
     let sweep = std::env::var("OV_SCROLL_SWEEP").is_ok_and(|value| value == "1");
+    let sweep_mode = match (
+        sweep,
+        std::env::var("OV_SCROLL_BUDGET").is_ok_and(|value| value == "report"),
+    ) {
+        (false, _) => Sweep::Off,
+        (true, false) => Sweep::AssertBudget,
+        (true, true) => Sweep::ReportBudget,
+    };
     let width = std::env::var("OV_SCROLL_COLS")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -215,9 +236,9 @@ fn source_scroll_harness() {
             (ScrollInput::Wheel, 120),
         ]
     } {
-        run_scroll(&path, input, steps, false, sweep, width, height);
+        run_scroll(&path, input, steps, false, sweep_mode, width, height);
         if warm_eligible {
-            run_scroll(&path, input, steps, true, sweep, width, height);
+            run_scroll(&path, input, steps, true, sweep_mode, width, height);
         }
     }
 }
