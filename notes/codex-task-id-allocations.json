@@ -899,8 +899,17 @@
       "last": 111,
       "purpose": "File listing retained after x f",
       "sequence": 100
+    },
+    {
+      "count": 1,
+      "first": 112,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 112,
+      "purpose": "Org timestamps wrap whole",
+      "sequence": 101
     }
   ],
-  "next_id": 112,
+  "next_id": 113,
   "schema": "codex-task-id-allocations-v1"
 }
