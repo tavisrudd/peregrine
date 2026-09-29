@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C104
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User report 2026-09-29: x f menu position jumps up going from the 2nd row back to the first
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee95-451f-72d3-8f8a-4f131188a87c
+:ADDED:    [2026-09-29 Tue 12:12]
+:END:
+#+title: C104 — Find-file menu jumps at the top
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee95-4527-72ab-bcc2-29ff8ad528ec
+:ADDED:    [2026-09-29 Tue 12:12]
+:END:
+
+In the =x f= picker, moving the selection from the second row back to the
+first can make the menu's position jump up. The menu and its list should
+stay put while the selection moves within the visible rows; the list
+scrolls only when the selection passes an edge. Check the other pickers
+(=x b=, =r=, =g m=, =M-x=) for the same jump; the picker selection code is
+shared (=select_index=), so fix it once.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee95-452c-7879-9e23-831a7fcd4b77
+:ADDED:    [2026-09-29 Tue 12:12]
+:END:
+
+- Allowed paths: picker layout and selection in =src/tui/file_picker.rs=,
+  =src/tui/search_ui.rs=, =src/tui/overlay.rs=, tests.
+- Gate: the repro no longer moves the menu; a regression test; a tmux check
+  at 100 and 54 columns in each picker.
+
+* TODO Stable menu position
+:PROPERTIES:
+:ID:       org:01a0ee95-4530-74e8-90e9-109ac0ff23cd
+:ADDED:    [2026-09-29 Tue 12:12]
+:END:
+
+Reproduce, find why the menu moves, and fix it in the shared picker code.
