@@ -4,10 +4,11 @@
 //! Org, one heading per entry with its details as the body, when the
 //! `*log*` buffer is opened or the log changes while it is shown.
 
+use super::{App, ViewMode};
 use crate::org_node::{file_link, write_document, FileSpot, OrgBlock, OrgNode};
 use crate::paths::display_home_path;
 use chrono::{DateTime, Local};
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 /// The path the `*log*` buffer is shown under. The `.org` extension gives
@@ -68,6 +69,8 @@ pub(super) struct LogEntry {
 #[derive(Default)]
 pub(super) struct MessageLog {
     entries: VecDeque<LogEntry>,
+    /// Counts every change, so a shown `*log*` knows when to refresh.
+    generation: u64,
     /// The last notice text, so an echo message that stays on screen for
     /// several passes of the event loop is recorded once.
     last_notice: String,
@@ -139,6 +142,12 @@ impl MessageLog {
             level,
             kind,
         });
+        self.generation += 1;
+    }
+
+    /// Changes whenever an entry is added or evicted.
+    pub(super) fn generation(&self) -> u64 {
+        self.generation
     }
 
     #[cfg(test)]
@@ -201,6 +210,43 @@ impl From<&LogEntry> for OrgNode {
         }
         node
     }
+}
+
+/// Rebuilds a shown `*log*` buffer from `log`. Point at the last entry
+/// follows the new tail, as in Emacs's `*Messages*`; elsewhere it keeps its
+/// row. Folds are kept while the old text is still a prefix (no entry was
+/// evicted). A search, the tree, help or narrowing is left alone, and the
+/// refresh waits for it to end: returns whether the buffer was rebuilt.
+pub(super) fn refresh_log_buffer(app: &mut App, log: &MessageLog) -> bool {
+    if !matches!(app.mode, ViewMode::Contents) || app.narrowed_to.is_some() {
+        return false;
+    }
+    let source = log.org_source();
+    let folded = if source.starts_with(&*app.source) {
+        std::mem::take(&mut app.folded)
+    } else {
+        HashSet::new()
+    };
+    let at_tail = app.cursor + 1 >= app.content_range().1;
+    let (cursor, top) = (app.cursor, app.top);
+    let mut next = App::new_with_view(
+        &source,
+        Path::new(LOG_PATH),
+        app.width,
+        app.height,
+        app.show_drawers,
+        folded,
+    );
+    if at_tail {
+        next.show_tail();
+    } else {
+        let last = next.content_range().1.saturating_sub(1);
+        next.cursor = cursor.min(last);
+        next.top = next.clamp_top(top);
+    }
+    next.picker_rows = app.picker_rows;
+    *app = next;
+    true
 }
 
 /// Echo messages that report a failure say so before their first colon or
@@ -401,5 +447,39 @@ mod tests {
             .unwrap();
         assert!(super::super::strip_ansi(row).ends_with(&text), "{row:?}");
         assert!(row.contains(path), "{row:?}");
+    }
+
+    #[test]
+    fn a_shown_log_follows_new_entries_at_the_tail_and_keeps_folds() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut log = MessageLog::default();
+        log.push_error("Worker failed: boom\nat frame one".to_owned());
+        log.push("Opened a.org".to_owned());
+        let mut app =
+            super::super::App::new(&log.org_source(), Path::new(super::LOG_PATH), 100, 30);
+        app.show_tail();
+        // Fold the first entry, then return point to the tail.
+        app.jump_to_heading(app.outline[0].offset).unwrap();
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        app.show_tail();
+        log.push("Opened b.org".to_owned());
+        assert!(super::refresh_log_buffer(&mut app, &log));
+        let last = app.lines[app.cursor].clone();
+        assert!(
+            super::super::strip_ansi(&last).ends_with("Opened b.org"),
+            "{last:?}"
+        );
+        assert!(!app.lines.iter().any(|line| line.contains("at frame one")));
+        // Point elsewhere stays on its row.
+        app.jump_to_heading(app.outline[1].offset).unwrap();
+        let cursor = app.cursor;
+        log.push("Opened c.org".to_owned());
+        assert!(super::refresh_log_buffer(&mut app, &log));
+        assert_eq!(app.cursor, cursor);
+        assert_eq!(app.outline.len(), 4);
+        // A search in the log defers the refresh.
+        app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+        log.push("Opened d.org".to_owned());
+        assert!(!super::refresh_log_buffer(&mut app, &log));
     }
 }

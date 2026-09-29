@@ -970,10 +970,7 @@ fn load_preview(
     let (app, source_view, contents) = if let Some(messages) = messages {
         let contents = OutlineDocument::from_source(ViewKind::Org, &messages, &path).into_owned();
         let mut app = App::from_document(&contents, &path, width, height);
-        app.cursor = app.content_range().1.saturating_sub(1);
-        app.top = app
-            .cursor
-            .saturating_sub(app.viewport_height().saturating_sub(1));
+        app.show_tail();
         (app, None, Some(contents))
     } else if ViewKind::of(&path).is_outline() {
         let raw = String::from_utf8(

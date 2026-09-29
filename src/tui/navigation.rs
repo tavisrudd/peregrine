@@ -255,6 +255,8 @@ pub(super) struct Navigation {
     pub(super) buffers: BufferList,
     /// The directory launcher's buffer, which has no file to return to.
     launcher: Option<PathBuf>,
+    /// For a generated buffer on screen, the version of its data it shows.
+    generated_from: Option<u64>,
 }
 
 impl Navigation {
@@ -278,7 +280,22 @@ impl Navigation {
             global_marks: GlobalMarkRing::default(),
             buffers: BufferList::default(),
             launcher,
+            generated_from: None,
         }
+    }
+
+    /// A generated buffer on screen follows its data: `*log*` is rebuilt
+    /// from `log` when the log changed since the buffer was built. Returns
+    /// whether the screen changed.
+    pub(super) fn refresh_generated(&mut self, log: &message_log::MessageLog) -> bool {
+        if self.current_path != Path::new(message_log::LOG_PATH)
+            || self.generated_from == Some(log.generation())
+            || !message_log::refresh_log_buffer(&mut self.app, log)
+        {
+            return false;
+        }
+        self.generated_from = Some(log.generation());
+        true
     }
 
     pub(super) fn key(&self) -> BufferKey {
@@ -313,6 +330,14 @@ impl Navigation {
             || self.launcher.as_deref() == Some(self.current_path.as_path())
     }
 
+    /// The launcher is dropped when left and never returned to; `*log*`,
+    /// though generated, is buried and kept in the history like a file, so
+    /// `q` from a file opened by its link goes back to it (the event loop
+    /// refreshes it when shown).
+    fn is_launcher(&self) -> bool {
+        self.launcher.as_deref() == Some(self.current_path.as_path())
+    }
+
     /// Move the marks of the buffer on screen to the global ring, and with
     /// `point` its point too, unless a mark is already there.
     fn leave_marks(&mut self, point: bool) {
@@ -341,7 +366,7 @@ impl Navigation {
     }
 
     /// Take the buffer on screen out of the window, leaving an empty
-    /// placeholder document. The generated buffers are dropped.
+    /// placeholder document. The launcher is dropped.
     ///
     /// The buried buffer carries its narrowing, `--zoom` section and source
     /// zoom, although the user decision puts zoom with the window. With one
@@ -350,7 +375,7 @@ impl Navigation {
     /// sequence in the window and position plan).
     fn take_shown(&mut self) -> Option<(BufferKey, Buffer)> {
         let key = self.key();
-        let generated = self.is_virtual();
+        let generated = self.is_launcher();
         let placeholder = App::new("", &self.current_path, self.app.width, self.app.height);
         let mut app = std::mem::replace(&mut self.app, placeholder);
         let source = self.switched_source.take();
@@ -401,12 +426,13 @@ impl Navigation {
             }
         }
         (self.current_path, self.current_revision) = key;
+        self.generated_from = None;
     }
 
     /// The one way the window changes buffer: record the location left as
     /// `leave` says, bury that buffer as it is, and show `next` as `key`.
     pub(super) fn switch_buffer(&mut self, key: BufferKey, next: Buffer, leave: Leave) {
-        if leave.history && !self.is_virtual() {
+        if leave.history && !self.is_launcher() {
             let location = self.location();
             self.file_history.push(location);
         }
@@ -1436,6 +1462,36 @@ mod tests {
         assert!(below.len() >= HEIGHT, "{rows:?}");
         // The preview still holds only part of the file.
         assert!(preview.source.len() < source.len());
+    }
+
+    #[test]
+    fn q_from_a_file_opened_from_the_log_returns_to_the_log() {
+        let files = Files::new("log-return");
+        let mut nav = navigation_at(&files.a);
+        let mut log = crate::tui::message_log::MessageLog::default();
+        log.push_opened(&files.b);
+        let log_path = PathBuf::from(message_log::LOG_PATH);
+        let app = App::new(&log.org_source(), &log_path, WIDTH, HEIGHT);
+        let link = app.links[0].target.clone();
+        assert!(link.starts_with("file:/"), "{link}");
+        nav.switch_buffer(
+            (log_path.clone(), None),
+            Buffer::Document(DocumentBuffer {
+                app,
+                source: None,
+                stage_rx: None,
+                partial_zoom: false,
+                fold_return: None,
+            }),
+            Leave::FORWARD,
+        );
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        assert_eq!(nav.current_path, files.b);
+        assert!(matches!(nav.close_file(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, log_path);
+        assert!(matches!(nav.close_file(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.a);
     }
 
     #[test]

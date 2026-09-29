@@ -242,7 +242,10 @@ Each entry is its own Org heading: a level keyword (`INFO`, `WARN` for a partial
 project scan or a duplicate Org ID, `ERROR`), the time to the millisecond, and a
 one-line summary; details such as the files that share an Org ID or the rest of a
 multi-line error are the heading's body. File names are links to the file. Heading
-movement, `t`, `M-t` and folding work on entries as on any Org file. Crash reports, with file, line and
+movement, `t`, `M-t` and folding work on entries as on any Org file. While
+`*log*` is shown it follows new entries: with point on the last entry, point
+moves to each new one, as in Emacs's `*Messages*`. A file opened from a `*log*`
+link returns to `*log*` with `q`. Crash reports, with file, line and
 any backtrace, print after the terminal is restored. Org links in source comments (after `//`,
 or on lines starting with `#`, `/*` or `*`) keep their literal `[[…]]` text,
 are styled as links in place, and can be clicked to follow.

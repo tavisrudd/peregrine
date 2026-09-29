@@ -1972,6 +1972,14 @@ impl App {
         Ok(())
     }
 
+    /// Point on the last row, with the rows before it filling the window.
+    fn show_tail(&mut self) {
+        self.cursor = self.content_range().1.saturating_sub(1);
+        self.top = self
+            .cursor
+            .saturating_sub(self.viewport_height().saturating_sub(1));
+    }
+
     fn center_cursor(&mut self) {
         self.top = self.clamp_top(self.cursor.saturating_sub(self.viewport_height() / 2));
     }
@@ -7806,6 +7814,9 @@ fn run_core(
             .or(nav.app.echo_message.as_deref())
         {
             messages.note_echo(status);
+        }
+        if nav.refresh_generated(&messages) {
+            redraw = true;
         }
         if !matches!(
             overlay,
