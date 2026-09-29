@@ -9,7 +9,7 @@ use std::{
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError},
-        Arc,
+        Arc, Mutex, PoisonError,
     },
     thread,
     time::{Duration, Instant},
@@ -156,7 +156,36 @@ impl ProcessOutput {
 /// child or anything it started running.
 struct OwnedChild(Option<Child>);
 
+/// Process group IDs of every child that is running or not yet reaped, so
+/// the session can kill them all when it ends while workers still run.
+static LIVE_GROUPS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+
+fn live_groups() -> std::sync::MutexGuard<'static, Vec<i32>> {
+    LIVE_GROUPS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Kills every child process group still running. The interactive session
+/// calls it when it ends, normally or by a panic, since detached workers may
+/// still be waiting on children that would otherwise outlive the viewer.
+pub(super) fn kill_child_groups() {
+    for &group in live_groups().iter() {
+        // SAFETY: `kill` has no memory-safety preconditions. A registered
+        // group's leader is not reaped until it leaves the registry, under
+        // this lock, so the group ID cannot have been reused.
+        unsafe {
+            libc::kill(-group, libc::SIGKILL);
+        }
+    }
+}
+
 impl OwnedChild {
+    fn new(child: Child) -> Self {
+        if let Ok(pid) = i32::try_from(child.id()) {
+            live_groups().push(pid);
+        }
+        Self(Some(child))
+    }
+
     /// Whether the leader has exited, leaving it unreaped (`WNOWAIT`).
     fn leader_exited(&self) -> bool {
         let Some(child) = &self.0 else {
@@ -181,6 +210,8 @@ impl OwnedChild {
     fn finish(&mut self) -> Option<ExitStatus> {
         let mut child = self.0.take()?;
         if let Ok(pid) = i32::try_from(child.id()) {
+            let mut groups = live_groups();
+            groups.retain(|group| *group != pid);
             // SAFETY: `kill` has no memory-safety preconditions. The leader
             // is not reaped yet, so the group ID cannot have been reused.
             unsafe {
@@ -274,7 +305,7 @@ pub(super) fn run_command(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0);
-    let mut child = OwnedChild(Some(command.spawn()?));
+    let mut child = OwnedChild::new(command.spawn()?);
     let spawned = child.0.as_mut().expect("child was just spawned");
     let stdout = spawned
         .stdout
@@ -1056,6 +1087,34 @@ mod tests {
             } else {
                 assert_eq!(output.ended, Ended::TimedOut);
             }
+        }
+    }
+
+    #[test]
+    fn running_children_are_registered_until_reaped() {
+        let (pid_send, pid_receive) = mpsc::channel();
+        let job = WorkerJob::spawn("Registry test", move |permit| {
+            let mut command = Command::new("sh");
+            command.args(["-c", "echo $$; exec sleep 30"]);
+            permit
+                .run_streaming(&mut command, Duration::from_secs(30), |chunk| {
+                    let _ = pid_send.send(String::from_utf8_lossy(chunk).trim().to_owned());
+                    true
+                })
+                .map_err(|error| error.to_string())?;
+            Ok(())
+        });
+        let pid: i32 = pid_receive
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(live_groups().contains(&pid));
+        drop(job);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while live_groups().contains(&pid) {
+            assert!(Instant::now() < deadline, "group {pid} stayed registered");
+            thread::sleep(Duration::from_millis(5));
         }
     }
 }

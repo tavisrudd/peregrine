@@ -8956,7 +8956,7 @@ fn run_interactive(
     initial_source_job: Option<WorkerJob<SourceView>>,
     launch_from_directory: bool,
 ) -> io::Result<()> {
-    panic_report::run_capturing(|| {
+    let result = panic_report::run_capturing(|| {
         run_core(
             source,
             path,
@@ -8965,7 +8965,11 @@ fn run_interactive(
             initial_source_job,
             launch_from_directory,
         )
-    })
+    });
+    // Workers may still wait on children (a project scan, git, delta);
+    // they must not outlive the viewer, whether it quit or panicked.
+    async_open::kill_child_groups();
+    result
 }
 
 /// The terminal size in cells.

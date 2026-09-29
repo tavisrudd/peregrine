@@ -338,7 +338,10 @@ diagnostic figures, not a terminal frame-latency claim.
 - Background jobs (=WorkerJob=, =LatestWorker= in =src/tui/async_open.rs=)
   run on named threads, carry a cancellation token, a generation and a
   deadline, and kill and reap the child processes they start when cancelled,
-  dropped or out of time. The =x f= picker previews through one
+  dropped or out of time. Each child leads its own process group, which is
+  killed before the child is reaped, also after a normal exit, so nothing it
+  started in the background survives it; when the session ends, normally or
+  by a panic, every group still running is killed. The =x f= picker previews through one
   =LatestWorker=: a new selection cancels the pending request, the worker
   waits 30 ms for the selection to settle, and superseded results are
   dropped, so holding =C-n= runs at most one preview load at a time. The
