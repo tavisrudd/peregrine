@@ -6759,6 +6759,44 @@ impl ScreenPresenter {
     }
 }
 
+fn refresh_tmux_clients() {
+    // A resumed client may have lost its own display while tmux still holds
+    // the complete pane. Repainting the pane alone may not refresh that client.
+    if std::env::var_os("TMUX").is_none() {
+        return;
+    }
+    let Some(pane) = std::env::var_os("TMUX_PANE") else {
+        return;
+    };
+    thread::spawn(move || {
+        let Ok(clients) = Command::new("tmux")
+            .arg("list-clients")
+            .arg("-t")
+            .arg(pane)
+            .arg("-F")
+            .arg("#{client_tty}")
+            .output()
+        else {
+            return;
+        };
+        if !clients.status.success() {
+            return;
+        }
+        for tty in String::from_utf8_lossy(&clients.stdout).lines() {
+            if tty.is_empty() {
+                continue;
+            }
+            let _ = Command::new("tmux")
+                .arg("refresh-client")
+                .arg("-t")
+                .arg(tty)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+    });
+}
+
 #[derive(Clone, Copy)]
 struct FrameLayout {
     width: usize,
@@ -8731,9 +8769,12 @@ fn run_core(
             }
             event::read()?
         };
-        if matches!(input, Event::Resize(..) | Event::FocusGained)
-            || matches!(input, Event::Key(key) if key.code == KeyCode::Char('l') && key.modifiers == KeyModifiers::CONTROL && key.kind != KeyEventKind::Release)
-        {
+        let focus_gained = matches!(input, Event::FocusGained);
+        let manual_refresh = matches!(input, Event::Key(key) if key.code == KeyCode::Char('l') && key.modifiers == KeyModifiers::CONTROL && key.kind != KeyEventKind::Release);
+        if focus_gained || manual_refresh {
+            refresh_tmux_clients();
+        }
+        if matches!(input, Event::Resize(..)) || focus_gained || manual_refresh {
             presenter.invalidate();
             redraw = true;
         }
