@@ -23,6 +23,11 @@ own status index and is outside this order.
 - [[file-rev:783df6a:notes/C37/index.org][C37]] — Source view header and outline pickers.
 - [[file-rev:783df6a:notes/C38/index.org][C38]] — Which-key and file info layout.
 - [[file-rev:783df6a:notes/C39/index.org][C39]] — Paging and resize polish.
+- [[file-rev:faa358e:notes/C41/index.org][C41]] — History and quit edge cases.
+- [[file-rev:faa358e:notes/C42/index.org][C42]] — Signal and terminal edge cases.
+- [[file-rev:faa358e:notes/C43/index.org][C43]] — UI-thread loads on link follow.
+- [[file-rev:faa358e:notes/C44/index.org][C44]] — Outline memory.
+- [[file-rev:faa358e:notes/C45/index.org][C45]] — Tests tied to the build location.
 - [[file-rev:c132d5e:notes/C10/index.org][C10]] — Structural drift.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
 - [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.
