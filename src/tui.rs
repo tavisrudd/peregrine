@@ -1998,7 +1998,10 @@ impl App {
         let first_line = block_heading_line
             .or(block_line)
             .or(heading_line)
-            .unwrap_or(top_line.saturating_sub(40).max(1));
+            .unwrap_or(top_line.saturating_sub(40).max(1))
+            // The backward heading scan is bounded, so a folded heading far
+            // above the top may lie before the window: start the window there.
+            .min(anchor_line);
         let last_line = anchor_line
             .max(top_line)
             .saturating_add(self.viewport_height() * 5 + 100)
@@ -2007,11 +2010,8 @@ impl App {
         let last_byte = offsets.get(last_line).copied().unwrap_or(self.source.len());
         let local_folds = folded
             .iter()
-            .filter_map(|offset| {
-                (first_byte..last_byte)
-                    .contains(offset)
-                    .then_some(offset - first_byte)
-            })
+            .filter(|offset| (first_byte..last_byte).contains(*offset))
+            .map(|offset| offset - first_byte)
             .collect();
         let mut rendered = render_view_with_source_highlighting(
             &self.source[first_byte..last_byte],
@@ -15487,5 +15487,39 @@ mod tests {
             now + interval - Duration::from_millis(1),
             interval
         ));
+    }
+
+    #[test]
+    fn folding_a_heading_far_above_the_viewport_previews_the_fold() {
+        let mut source = String::from("* Big\n");
+        for line in 0..400 {
+            source.push_str(&format!("Body line {line} {}\n", "x".repeat(200)));
+        }
+        source.push_str("* After\nTail\n");
+        assert!(source.len() > 64 * 1024);
+        let mut app = App::new(&source, Path::new("big.org"), 80, 24);
+        app.cursor = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(300))
+            .unwrap();
+        app.top = app.cursor - 5;
+        let (show_drawers, folded, anchor) = app
+            .viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE))
+            .unwrap();
+        assert_eq!(anchor, Some(1));
+        let preview = app.prepare_viewport_preview(show_drawers, &folded, anchor);
+        assert_eq!(preview.source_line(), Some(1));
+        let selected = &preview.lines[preview.cursor];
+        assert!(strip_ansi(selected).contains("Big"), "{selected:?}");
+        assert!(!preview
+            .lines
+            .iter()
+            .any(|line| strip_ansi(line).contains("Body line 300")));
+        assert!(preview
+            .lines
+            .iter()
+            .any(|line| strip_ansi(line).contains("After")));
     }
 }

@@ -335,11 +335,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#A] Preview underflow
+*** DONE [#A] Preview underflow
 :PROPERTIES:
 :ID: org:01a0eb90-b186-7db0-8f70-e05a3e983c9e
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:52] \\
+  Fixed: prepare_viewport_preview filters fold offsets to the preview window before subtracting (filter then map instead of the eager then_some), and clamps the window start to the anchor line, so a folded heading above the bounded backward heading scan starts the window at that heading instead of underflowing local_line. The window can then span from the heading to a few screens below the top, which costs one render of that range on the fold key only; nothing per frame changes. Test: folding_a_heading_far_above_the_viewport_previews_the_fold (panicked with "attempt to subtract with overflow" before the fix). Checked in tmux with a release build on a file over 64 KiB (heading plus 400 long body lines): scrolled to body line 251, Left shows the folded heading with the next heading below it, and Right restores point to line 251. Performance: one bench_ab run (receipt ~/.cache/org-view/ab/20260928T233642-c4-all, core 17, six rounds, load 4.7 to 5.9) compared base d9c8559 with the whole C4 change. The --print output hashes match on every document. Per-copy instruction ratios, candidate over control, at 100 and 54 columns: code review report 1.0013 and 1.0003, README 0.998 and 0.996, pandoc math sample 0.993 and 0.993, synthetic source-heavy 1.0034 and 1.0114, with A/A nulls between 0.999 and 1.000. The source-heavy document has no math and runs none of the changed code; a build with only the LaTeX change moves its whole-process count by +0.2 percent and the full candidate by -0.16 percent, so its ratio reflects code layout, not added work. source_scroll_harness on src/tui.rs: frame medians within 1 to 2 microseconds across arms (p50 14 to 16.5, p95 15 to 20); runs in all three arms, the control included, tripped the harness's 8 ms cold-frame assertion under shared load, and the 100x30 wheel case has no control run.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =src/tui.rs= near 1941 and 1962.
 - Problem: =(first_byte..last_byte).contains(offset).then_some(offset - first_byte)=
   evaluates the subtraction eagerly, so any fold above the preview window
