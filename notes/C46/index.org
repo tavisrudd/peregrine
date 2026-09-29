@@ -1,0 +1,78 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C46
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User decision 2026-09-29: retire the ANSI source-row path today; cell-diff presenter for all rows is the next render milestone
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ed8a-472f-7cf9-a805-b803b2a08e8b
+:ADDED:    [2026-09-29 Tue 07:20]
+:END:
+#+title: C46 — Retire the ANSI row path
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ed8a-4738-7195-a6e2-3fc9f1bc3d61
+:ADDED:    [2026-09-29 Tue 06:00]
+:END:
+
+The user decided on 2026-09-29 that the ANSI source-row path retires today.
+Today two paint paths exist: the cell renderer in =crates/ov-render= draws
+plain ASCII source rows (through =legacy=), and every other row is an ANSI
+string built in =src/tui.rs=, with its own copies of the colours. The review
+finding "Two paint paths" and the render-system ADR describe the cost of
+keeping both. This card moves every row onto the cell-diff presenter and
+deletes the ANSI string path.
+
+It starts after the structural drift card (C10), which puts the ANSI path
+behind one boundary so that this card can remove it.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ed8a-473e-75e7-9d24-a422853f07ba
+:ADDED:    [2026-09-29 Tue 06:00]
+:END:
+
+- Allowed paths: =crates/ov-render=, the paint and presenter code in =src/=,
+  faces and colours, their tests, =docs/adr-0001-render-system.org=,
+  =performance.org=, =AGENTS.md= and =README.md= where behaviour or the
+  architecture map changes.
+- Gate: every task below is =DONE=; no ANSI string row path remains; screen
+  output is unchanged or deliberately improved (compare captures with
+  colours against a retained control at 100, 54 and 30 columns for Org,
+  Markdown, source, pickers, help and overlays); wide glyphs, emoji and tabs
+  stay aligned; the warm redraw path allocates no more than before and the
+  scroll harness and =bench_ab.py= show no regression; the workflow checks
+  pass.
+
+* TODO Cell rows for every view
+:PROPERTIES:
+:ID:       org:01a0ed8a-4742-7579-9260-db805119394c
+:ADDED:    [2026-09-29 Tue 06:00]
+:END:
+
+Render Org, Markdown, source (all rows, not only plain ASCII), header,
+modeline, echo area, pickers and overlays as cell rows through one presenter.
+
+* TODO Remove the ANSI string path
+:PROPERTIES:
+:ID:       org:01a0ed8a-7c05-7506-993a-807e877f4f46
+:ADDED:    [2026-09-29 Tue 07:21]
+:END:
+
+Delete the ANSI row builders, =clip_ansi= on the paint path, and the
+duplicated colour constants; faces come from one table.
+
+* TODO Parity and performance evidence
+:PROPERTIES:
+:ID:       org:01a0ed8a-7c0c-71d7-aa9f-36657e9e17fc
+:ADDED:    [2026-09-29 Tue 07:21]
+:END:
+
+Capture-with-colours comparisons against a retained control, the scroll
+harness and =bench_ab.py=, recorded under this task.
