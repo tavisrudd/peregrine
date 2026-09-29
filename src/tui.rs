@@ -1,6 +1,6 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
-use crate::document::{OutlineDocument, ViewKind};
+use crate::document::OutlineDocument;
 use crate::mode::{mode_for, MajorMode};
 use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
@@ -4965,7 +4965,7 @@ fn distinct_org_title(app: &App) -> Option<String> {
 /// and the full render agree on whether the row exists.
 fn org_title_row(app: &App, starts_document: bool, max_width: usize) -> Option<String> {
     const LABEL: &str = "Title: ";
-    if !starts_document || ViewKind::of(&app.path) != ViewKind::Org {
+    if !starts_document || !app.major_mode.org_source() {
         return None;
     }
     let title = distinct_org_title(app)?;

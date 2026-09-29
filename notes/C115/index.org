@@ -25,10 +25,12 @@ The user asks for =.tex= files to open in a TeX major mode: the source view
 with a tree-sitter LaTeX grammar for its outline (=\part=, =\chapter=,
 =\section= down to =\subparagraph=, and environments worth listing), so
 =t=, =M-t=, the header breadcrumb and fold commands work as in other source
-files. Not a rendered, Org-style view of the document. Today =.tex= falls
-through =ViewKind::of= in =src/document.rs= to the plain source view, and
-=language= in =src/source_outline.rs= has no grammar for it, so there is no
-outline.
+files. Not a rendered, Org-style view of the document. Today the mode
+loader (=mode_for= in =src/mode.rs=) has no rule for =.tex=, so it opens in
+=fundamental-mode=, the plain source view, and no language descriptor
+carries a LaTeX grammar, so there is no outline. The mode is a new
+descriptor deriving from =prog-mode= with a =Grammar=, plus one loader
+rule.
 
 Per the architecture rules the mode answers only where its symbols are;
 the generic outline, header and movement code stays shared. This depends on

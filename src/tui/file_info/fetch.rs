@@ -37,10 +37,7 @@ pub(super) fn load(
 }
 
 fn file_org_id(path: &Path) -> Option<String> {
-    if path
-        .extension()
-        .is_none_or(|ext| ext != "org" && ext != "org_archive")
-    {
+    if !crate::mode::mode_for(path).org_source() {
         return None;
     }
     let mut bytes = Vec::new();

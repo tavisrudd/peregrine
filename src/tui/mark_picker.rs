@@ -16,7 +16,7 @@ use super::{
     FileLink, FileMark, HeadingMatcher, InitialTarget, JumpTarget, ScreenSize,
 };
 use crate::{
-    document::{OutlineDocument, ViewKind},
+    document::OutlineDocument,
     mode::{mode_for, MajorMode},
     paths::display_path,
     render::{document_title, render_view_with_layout, visible_width},
@@ -600,7 +600,7 @@ impl MarkPicker {
         // other file is read by a worker, so `r` never waits for a disk
         // read, `git show` or delta.
         let mut sources: HashMap<(PathBuf, Option<String>), MarkSource> = HashMap::new();
-        if ViewKind::of(current_path) == ViewKind::Org
+        if nav.major_mode().org_source()
             && candidates.iter().any(|saved| {
                 saved.path == current_path && saved.revision.as_deref() == current_revision
             })

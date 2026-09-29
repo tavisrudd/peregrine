@@ -60,28 +60,6 @@ impl Deref for OutlineDocument<'_> {
     }
 }
 
-/// The view kinds the remaining call sites still branch on, derived from
-/// the major mode the loader picks. Removed as each site asks its mode.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ViewKind {
-    Org,
-    Markdown,
-    Source,
-}
-
-impl ViewKind {
-    pub(crate) fn of(path: &Path) -> Self {
-        let mode = crate::mode::mode_for(path);
-        if mode.derives_from(&crate::mode::ORG_MODE) {
-            Self::Org
-        } else if mode.derives_from(&crate::mode::MARKDOWN_MODE) {
-            Self::Markdown
-        } else {
-            Self::Source
-        }
-    }
-}
-
 /// `org-mode`'s document: Org text is its own projection.
 pub(crate) struct OrgDocument;
 
@@ -89,6 +67,10 @@ pub(crate) struct OrgDocument;
 pub(crate) struct MarkdownDocument;
 
 impl Document for OrgDocument {
+    fn org_source(&self) -> bool {
+        true
+    }
+
     fn block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
         crate::org_scan::block_ranges(text)
     }

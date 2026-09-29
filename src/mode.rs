@@ -73,6 +73,7 @@ impl MajorMode {
     }
 
     /// Whether this mode is `ancestor` or derives from it.
+    #[cfg(test)]
     pub(crate) fn derives_from(&'static self, ancestor: &'static MajorMode) -> bool {
         self.lineage().any(|mode| mode == ancestor)
     }
@@ -102,6 +103,13 @@ impl MajorMode {
     /// The symbol outline of the buffer's text, for modes that have one.
     pub(crate) fn symbols(&'static self) -> Option<&'static dyn Symbols> {
         self.lineage().find_map(|mode| mode.symbols)
+    }
+
+    /// Whether the buffer's text as written is Org (see
+    /// [`Document::org_source`]).
+    pub(crate) fn org_source(&'static self) -> bool {
+        self.document()
+            .is_some_and(|document| document.org_source())
     }
 
     /// How the source view highlights the buffer's text.
@@ -182,6 +190,12 @@ pub(crate) trait Document: Sync {
     /// The fill column paragraphs wrap at.
     fn fill_column(&self, columns: crate::render::FillColumns) -> usize {
         columns.org
+    }
+
+    /// Whether the text as written is Org, its own projection: Org's
+    /// keywords (`#+title`), IDs and property drawers apply to it as is.
+    fn org_source(&self) -> bool {
+        false
     }
 
     /// Byte ranges of the text's blocks (Org blocks, Markdown fences), end
@@ -753,6 +767,18 @@ pub(crate) fn file_globs(mode: &'static MajorMode) -> Vec<String> {
         .collect()
 }
 
+/// Globs for the files whose mode's text is Org as written, such as
+/// `*.org`, for the Org ID lookup.
+pub(crate) fn org_source_globs() -> Vec<String> {
+    RULES
+        .iter()
+        .filter_map(|(pattern, mode)| match pattern {
+            Pattern::Extension(extension) if mode.org_source() => Some(format!("*.{extension}")),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The major mode a buffer visiting `path` starts in.
 pub(crate) fn mode_for(path: &Path) -> &'static MajorMode {
     RULES
@@ -834,6 +860,10 @@ mod tests {
         };
         assert_eq!(anchor(&MARKDOWN_MODE), Some(1));
         assert_eq!(anchor(&ORG_MODE), None);
+        assert!(LOG_MODE.org_source());
+        assert!(!MARKDOWN_MODE.org_source());
+        assert!(!TEXT_MODE.org_source());
+        assert_eq!(org_source_globs(), ["*.org", "*.org_archive"]);
         assert!(LOG_MODE.is_generated());
         assert!(!ORG_MODE.is_generated());
         assert!(GIT_SHOW_MODE.shows_commit());
