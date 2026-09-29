@@ -14575,6 +14575,13 @@ mod tests {
         picker.preview.settle(&mut nav);
         let view = nav.source_view.as_ref().unwrap();
         assert!(view.mark().line == 2 && view.first_viewport_ready());
+        // A query with no match drops the preview of the last selection.
+        picker.query = "no-such-mark".to_owned();
+        picker.refresh();
+        picker.show_selection(&mut nav, 24);
+        assert!(nav.source_view.is_none(), "the window's own buffer");
+        assert_eq!(nav.app.path, Path::new("origin.org"));
+        picker.preview.restore(&mut nav);
         let mut ring = std::mem::take(&mut nav.global_marks);
         ring.leave_source(&mut source, false);
         ring.discard_current_at(&path, None, 2);

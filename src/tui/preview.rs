@@ -237,9 +237,7 @@ impl Preview {
         let picker = self.picker();
         if target.key == self.origin_key && !is_mark(&target) {
             // The window's own buffer, shown as it was.
-            self.stop_loading(nav);
-            self.show_origin(nav);
-            nav.window_mut().set_picker(Some(picker));
+            self.show_window_buffer(nav);
             return;
         }
         if let Some(shown) = &self.shown {
@@ -302,6 +300,24 @@ impl Preview {
                 picker,
             });
         self.requested = Some(target);
+    }
+
+    /// Stop every load and show the window's own buffer as it was, keeping
+    /// room for the picker below it.
+    fn show_window_buffer(&mut self, nav: &mut Navigation) {
+        self.stop_loading(nav);
+        self.show_origin(nav);
+        nav.window_mut().set_picker(Some(self.picker()));
+    }
+
+    /// The picker selects nothing (no candidate matches its query): drop
+    /// the preview of the last selection and show the window's own buffer,
+    /// which is what `restore` puts back.
+    pub(super) fn clear(&mut self, nav: &mut Navigation) {
+        self.error = None;
+        self.selected = None;
+        self.pending_accept = false;
+        self.show_window_buffer(nav);
     }
 
     /// Take a loaded preview and ready the selection's candidate; publish it

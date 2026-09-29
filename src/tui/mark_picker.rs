@@ -500,8 +500,8 @@ impl MarkPicker {
                 }
                 if key.code == KeyCode::Enter {
                     let Some(&index) = self.matches.get(self.selected) else {
-                        self.preview.restore(nav);
-                        return Action::Closed;
+                        nav.echo(search_ui::NO_MATCH.to_owned());
+                        return Action::Keep(self);
                     };
                     if !self.preview.shows(&self.target(index)) {
                         if self.preview.waiting() {
@@ -585,6 +585,8 @@ impl MarkPicker {
         if let Some(&index) = self.matches.get(self.selected) {
             let target = self.target(index);
             self.preview.select(target, nav);
+        } else {
+            self.preview.clear(nav);
         }
     }
 
@@ -774,16 +776,14 @@ impl MarkPicker {
                 &ranges,
             );
         }
-        for row in self.matches.len().saturating_sub(first).min(rows)..rows {
-            draw_result(
-                canvas,
-                panel.results + row,
-                "",
-                width.saturating_sub(1),
-                false,
-                &[],
-            );
-        }
+        search_ui::draw_blank_results(
+            canvas,
+            panel.results,
+            self.matches.len().saturating_sub(first).min(rows),
+            rows,
+            width.saturating_sub(1),
+            self.matches.is_empty(),
+        );
         Ok(())
     }
 }

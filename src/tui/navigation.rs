@@ -2367,6 +2367,48 @@ mod tests {
     }
 
     #[test]
+    fn a_query_with_no_match_shows_the_windows_own_buffer() {
+        let files = Files::new("preview-no-match");
+        let mut nav = navigation_at(&files.a);
+        let messages = MessageLog::default();
+        let mut find = FilePicker::new(&files.a, std::slice::from_ref(&files.b), nav.key());
+        find.query = "b.org".to_owned();
+        find.refresh();
+        find.show_selection(&mut nav, &messages, HEIGHT);
+        find.preview.settle(&mut nav);
+        assert_eq!(nav.app.path, files.b);
+        find.query = "no-such-candidate".to_owned();
+        find.refresh();
+        find.show_selection(&mut nav, &messages, HEIGHT);
+        assert_eq!(nav.app.path, files.a, "the stale preview is dropped");
+        assert!(!find.preview.waiting());
+        let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
+        find.draw(
+            &mut frame,
+            crate::tui::ScreenSize {
+                width: WIDTH,
+                height: HEIGHT,
+            },
+        )
+        .unwrap();
+        assert!(crate::tui::strip_ansi(&frame.ansi()).contains("No match"));
+        find.preview.restore(&mut nav);
+        assert_eq!(nav.app.path, files.a);
+
+        let mut buffers =
+            FilePicker::marked_buffers(&files.a, std::slice::from_ref(&files.b), nav.key());
+        buffers.show_selection(&mut nav, &messages, HEIGHT);
+        buffers.preview.settle(&mut nav);
+        assert_eq!(nav.app.path, files.b);
+        buffers.query = "no-such-candidate".to_owned();
+        buffers.refresh();
+        buffers.show_selection(&mut nav, &messages, HEIGHT);
+        assert_eq!(nav.app.path, files.a);
+        buffers.preview.restore(&mut nav);
+        assert_eq!(nav.app.path, files.a);
+    }
+
+    #[test]
     fn a_source_file_without_a_buried_view_opens_off_the_ui_thread() {
         let files = Files::new("source-open");
         let mut nav = navigation_at(&files.a);
