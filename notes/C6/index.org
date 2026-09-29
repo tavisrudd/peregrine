@@ -112,12 +112,16 @@ Finding: [[id:org:01a0eb90-b1a2-7e95-af7e-7cd2591e70d4][Uncancelled children]]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1a2-7bfc-b5c5-7a16f586beb6][Timeout drops results]]
 
-* TODO [#B] Preview thread per move
+* DONE [#B] Preview thread per move
 :PROPERTIES:
 :ID:       org:01a0eba6-bf33-71c9-8c47-4785b39816dd
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:49] \\
+  Fixed: the picker previews through one LatestWorker (async_open.rs, named ov-file-preview): each request cancels the previous one, the worker waits 30 ms for the selection to settle and skips superseded requests, results carry a generation and stale ones are dropped, and load_preview checks cancellation between read, prepare and render. The rendered preview stays capped at 64 KiB (PREVIEW_BYTES); the whole file is still read because accepting keeps it, recorded as the remaining limit. Candidate labels are cached per candidate and recomputed only when the root changes. Tests: latest_worker_runs_only_the_request_that_settles, a_superseded_result_is_never_delivered, rapid_selection_moves_preview_only_the_final_file. tmux on a 50,000-file synthetic listing: 20 fast C-n presses left one ov-file-preview thread and previewed the final selection; typing, Backspace, C-u, Esc and C-g behaved and the cursor stayed on its file. Keystroke-to-prompt latency on that listing (release, core 15, 6 rotating rounds with an A/A null): control median 15.9 ms p95 18.2, null 15.8/18.3, candidate 7.0/10.3; receipt ~/.cache/org-view/ab/20260929T014853-c6-picker-keylat/.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1a3-78fa-b230-6c16c836b54b][Preview thread per move]]
 
 * TODO [#B] Lost Enter

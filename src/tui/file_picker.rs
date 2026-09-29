@@ -1,6 +1,6 @@
 //! Project file completion with bounded preview work.
 
-use super::async_open::{Ended, WorkerJob, WorkerPermit};
+use super::async_open::{Ended, LatestWorker, WorkerJob, WorkerPermit};
 use super::navigation::{BufferList, PreviewedBuffer};
 use super::{
     clip_ansi, faces, file_type_glyph, fixed_panel_rows, highlight_ranges, paint_search_prompt,
@@ -20,6 +20,8 @@ use std::{
 use unicode_width::UnicodeWidthChar;
 
 const PREVIEW_BYTES: usize = 64 * 1024;
+/// Previews start once the selection has been still this long.
+const PREVIEW_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(30);
 /// The whole project scan, both `rg` runs together, stops at this deadline.
 const SCAN_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
 const JUNK_DIRECTORIES: &[&str] = &[
@@ -70,6 +72,8 @@ pub(super) struct FilePicker {
     root: PathBuf,
     original_path: PathBuf,
     candidates: Vec<PathBuf>,
+    /// Display label of each candidate, computed once per candidate and root.
+    labels: Vec<String>,
     matches: Vec<usize>,
     pub(super) selected: usize,
     pub(super) query: String,
@@ -81,10 +85,18 @@ pub(super) struct FilePicker {
     /// The preview is a buried buffer, shown as it was left; it goes back
     /// to the buffer list when the preview moves on.
     preview_buried: Option<PreviewedBuffer>,
-    pending_preview: Option<WorkerJob<LoadedPreview>>,
+    /// The one preview worker; started on the first preview.
+    previewer: Option<LatestWorker<PreviewRequest, LoadedPreview>>,
     requested_path: Option<PathBuf>,
     pub(super) pending_accept: bool,
     pub(super) status: Option<String>,
+}
+
+struct PreviewRequest {
+    path: PathBuf,
+    messages: Option<String>,
+    width: usize,
+    height: usize,
 }
 
 struct LoadedPreview {
@@ -120,10 +132,15 @@ impl FilePicker {
             WorkerJob::spawn_with_deadline("Project scan", SCAN_DEADLINE, move |permit| {
                 scan_project(permit, &scan_root)
             });
+        let labels = candidates
+            .iter()
+            .map(|path| candidate_label(&root, path))
+            .collect();
         Self {
             kind: PickerKind::ProjectFiles,
             root,
             original_path: current.to_owned(),
+            labels,
             candidates,
             matches,
             selected: 0,
@@ -134,7 +151,7 @@ impl FilePicker {
             preview_path: None,
             preview_source: None,
             preview_buried: None,
-            pending_preview: None,
+            previewer: None,
             requested_path: None,
             pending_accept: false,
             status: None,
@@ -160,10 +177,15 @@ impl FilePicker {
             }
         }
         let matches = (0..candidates.len()).collect();
+        let labels = candidates
+            .iter()
+            .map(|path| candidate_label(&root, path))
+            .collect();
         Self {
             kind: PickerKind::MarkedBuffers,
             root,
             original_path: current.to_owned(),
+            labels,
             candidates,
             matches,
             selected: 0,
@@ -174,7 +196,7 @@ impl FilePicker {
             preview_path: None,
             preview_source: None,
             preview_buried: None,
-            pending_preview: None,
+            previewer: None,
             requested_path: None,
             pending_accept: false,
             status: None,
@@ -183,13 +205,18 @@ impl FilePicker {
 
     pub(super) fn log(current: &Path) -> Self {
         let mut picker = Self::marked_buffers(current, &[]);
-        picker.candidates.push(PathBuf::from(LOG_PATH));
+        picker.push_candidate(PathBuf::from(LOG_PATH));
         picker.matches.push(0);
         picker
     }
 
     pub(super) fn waiting(&self) -> bool {
-        self.scan_job.is_some() || self.pending_preview.is_some()
+        self.scan_job.is_some() || self.previewer.as_ref().is_some_and(LatestWorker::pending)
+    }
+
+    fn push_candidate(&mut self, path: PathBuf) {
+        self.labels.push(candidate_label(&self.root, &path));
+        self.candidates.push(path);
     }
 
     pub(super) fn is_project_files(&self) -> bool {
@@ -210,7 +237,7 @@ impl FilePicker {
                 let mut seen: HashSet<_> = self.candidates.iter().cloned().collect();
                 for path in files {
                     if seen.insert(path.clone()) {
-                        self.candidates.push(path);
+                        self.push_candidate(path);
                     }
                 }
                 self.refresh();
@@ -303,6 +330,11 @@ impl FilePicker {
         let selected_path = self.selected_path().map(Path::to_owned);
         self.root = root;
         self.candidates.retain(|path| path.starts_with(&self.root));
+        self.labels = self
+            .candidates
+            .iter()
+            .map(|path| candidate_label(&self.root, path))
+            .collect();
         self.query.clear();
         self.input_cursor = 0;
         self.refresh();
@@ -333,10 +365,10 @@ impl FilePicker {
         self.pending_accept = false;
         let matcher = HeadingMatcher::new(&self.query);
         self.matches = self
-            .candidates
+            .labels
             .iter()
             .enumerate()
-            .filter_map(|(index, path)| matcher.matches(&self.label(path)).then_some(index))
+            .filter_map(|(index, label)| matcher.matches(label).then_some(index))
             .collect();
         self.selected = 0;
     }
@@ -349,13 +381,6 @@ impl FilePicker {
         {
             self.selected = next;
         }
-    }
-
-    fn label(&self, path: &Path) -> String {
-        if path == Path::new(LOG_PATH) {
-            return "*log*".to_owned();
-        }
-        display_home_path(path.strip_prefix(&self.root).unwrap_or(path))
     }
 
     /// The prompt's scope: the root directory's name at phone width, a
@@ -408,7 +433,9 @@ impl FilePicker {
         let key = (path.clone(), None);
         if let Some(buffer) = buffers.take(&key) {
             // A buffer the window left shows as it was left, at once.
-            self.pending_preview = None;
+            if let Some(previewer) = &mut self.previewer {
+                previewer.cancel();
+            }
             self.requested_path = None;
             let (previewed, next_app, next_source, next_stage) =
                 PreviewedBuffer::split(key, buffer);
@@ -428,15 +455,33 @@ impl FilePicker {
         }
         let width = app.width;
         let height = app.height;
-        let message_text = (path == Path::new(LOG_PATH)).then(|| message_log_source(messages));
-        let worker_path = path.clone();
-        self.pending_preview = Some(WorkerJob::spawn("File preview", move |permit| {
-            load_preview(permit, worker_path, message_text, width, height)
-        }));
+        let messages = (path == Path::new(LOG_PATH)).then(|| message_log_source(messages));
+        self.request_preview(PreviewRequest {
+            path: path.clone(),
+            messages,
+            width,
+            height,
+        });
         self.requested_path = Some(path);
         self.status = None;
         self.adjust_viewport(app, source_view);
         Ok(())
+    }
+
+    fn request_preview(&mut self, request: PreviewRequest) {
+        self.previewer
+            .get_or_insert_with(|| {
+                LatestWorker::spawn("File preview", PREVIEW_DEBOUNCE, |permit, request| {
+                    let PreviewRequest {
+                        path,
+                        messages,
+                        width,
+                        height,
+                    } = request;
+                    load_preview(permit, path, messages, width, height)
+                })
+            })
+            .request(request);
     }
 
     pub(super) fn poll_preview(
@@ -446,8 +491,7 @@ impl FilePicker {
         stage_rx: &mut Option<mpsc::Receiver<App>>,
         buffers: &mut BufferList,
     ) -> Option<bool> {
-        let result = self.pending_preview.as_ref()?.poll()?;
-        self.pending_preview = None;
+        let result = self.previewer.as_mut()?.poll()?;
         let requested_path = self.requested_path.take();
         let loaded = match result {
             Ok(loaded) if self.selected_path() == Some(loaded.path.as_path()) => loaded,
@@ -466,12 +510,12 @@ impl FilePicker {
             && (loaded.app.width != app.width || loaded.app.height != app.height)
         {
             let path = loaded.path;
-            let width = app.width;
-            let height = app.height;
-            let worker_path = path.clone();
-            self.pending_preview = Some(WorkerJob::spawn("File preview", move |permit| {
-                load_preview(permit, worker_path, None, width, height)
-            }));
+            self.request_preview(PreviewRequest {
+                path: path.clone(),
+                messages: None,
+                width: app.width,
+                height: app.height,
+            });
             self.requested_path = Some(path);
             return Some(false);
         }
@@ -541,7 +585,9 @@ impl FilePicker {
         }
         self.preview_path = None;
         self.preview_source = None;
-        self.pending_preview = None;
+        if let Some(previewer) = &mut self.previewer {
+            previewer.cancel();
+        }
         self.requested_path = None;
         self.pending_accept = false;
         app.picker_rows = None;
@@ -605,9 +651,8 @@ impl FilePicker {
             let content_width = width.saturating_sub(3);
             let icon_width = visible_width(glyph) + 1;
             let show_icon = content_width > icon_width;
-            let full_label = self.label(path);
             let label = compact_path_label(
-                &full_label,
+                &self.labels[index],
                 content_width.saturating_sub(if show_icon { icon_width } else { 0 }),
             );
             let styled_label = color_directory_segments(&label);
@@ -641,6 +686,13 @@ impl FilePicker {
         }
         Ok(())
     }
+}
+
+fn candidate_label(root: &Path, path: &Path) -> String {
+    if path == Path::new(LOG_PATH) {
+        return "*log*".to_owned();
+    }
+    display_home_path(path.strip_prefix(root).unwrap_or(path))
 }
 
 fn compact_path_label(label: &str, width: usize) -> String {
@@ -703,7 +755,10 @@ fn load_preview(
             crate::input_safety::read_text_bytes(&path).map_err(|error| error.to_string())?,
         )
         .map_err(|error| error.to_string())?;
+        // A newer selection cancels this request; stop between stages.
+        permit.check()?;
         let contents = OutlineDocument::from_source(ViewKind::of(&path), &raw, &path).into_owned();
+        permit.check()?;
         let end = preview_end(&contents);
         let app = App::from_document(&contents.section(0..end), &path, width, height);
         (app, None, Some(contents))
@@ -1060,7 +1115,7 @@ mod tests {
         assert_eq!(picker.match_count(), 0);
         let log = FilePicker::log(Path::new("note.org"));
         assert_eq!(log.match_count(), 1);
-        assert_eq!(log.label(Path::new(super::LOG_PATH)), "*log*");
+        assert_eq!(log.labels, ["*log*"]);
     }
 
     #[test]
@@ -1438,6 +1493,52 @@ mod tests {
             "{:?}",
             picker.status
         );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rapid_selection_moves_preview_only_the_final_file() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-preview-burst-{unique}"));
+        fs::create_dir_all(&root).unwrap();
+        let origin = root.join("origin.org");
+        fs::write(&origin, "* Origin\n").unwrap();
+        let files: Vec<_> = (0..30)
+            .map(|index| {
+                let path = root.join(format!("note-{index:02}.org"));
+                fs::write(&path, format!("* Note {index}\n{}", "body\n".repeat(2000))).unwrap();
+                path
+            })
+            .collect();
+        let mut picker = FilePicker::marked_buffers(&origin, &files);
+        let mut app = App::new("* Origin\n", &origin, 80, 24);
+        let mut source_view = None;
+        let mut stage_rx = None;
+        let mut buffers = BufferList::default();
+        for _ in 0..files.len() {
+            picker
+                .preview(&mut app, &mut source_view, &mut stage_rx, "", &mut buffers)
+                .unwrap();
+            picker.step(1, false);
+        }
+        picker
+            .preview(&mut app, &mut source_view, &mut stage_rx, "", &mut buffers)
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while picker
+            .poll_preview(&mut app, &mut source_view, &mut stage_rx, &mut buffers)
+            .is_none()
+        {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let last = files.last().unwrap();
+        assert!(picker.ready_for(last));
+        assert_eq!(app.outline[0].path, "Note 29");
+        assert!(!picker.waiting());
         fs::remove_dir_all(root).unwrap();
     }
 }

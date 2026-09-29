@@ -7,8 +7,8 @@ use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     process::{Child, Command, ExitStatus, Stdio},
     sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc::{self, Receiver, RecvTimeoutError, TryRecvError},
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError},
         Arc,
     },
     thread,
@@ -27,15 +27,18 @@ const CHILD_POLL: Duration = Duration::from_millis(5);
 /// killed. A grandchild that inherited a pipe cannot hold the worker longer.
 const PIPE_GRACE: Duration = Duration::from_millis(200);
 
+static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
+
 pub(super) struct OpenJob {
     inner: WorkerJob<SourceView>,
     target: String,
 }
 
-/// State a job handle shares with its worker: the cancellation token and
-/// the job's deadline.
+/// State a job handle shares with its worker: the cancellation token, the
+/// job's generation and its deadline.
 struct JobControl {
     cancelled: AtomicBool,
+    generation: u64,
     deadline: Instant,
 }
 
@@ -43,6 +46,7 @@ impl JobControl {
     fn new(limit: Duration) -> Arc<Self> {
         Arc::new(Self {
             cancelled: AtomicBool::new(false),
+            generation: NEXT_GENERATION.fetch_add(1, Ordering::Relaxed),
             deadline: Instant::now() + limit,
         })
     }
@@ -75,6 +79,17 @@ impl WorkerPermit {
 
     pub(super) fn deadline(&self) -> Instant {
         self.control.deadline
+    }
+
+    /// The error a worker returns when it stops early, or `Ok` to go on.
+    pub(super) fn check(&self) -> Result<(), String> {
+        if self.cancelled() {
+            Err("cancelled".to_owned())
+        } else if Instant::now() >= self.control.deadline {
+            Err("timed out".to_owned())
+        } else {
+            Ok(())
+        }
     }
 
     /// Runs `command` to completion, or until `limit`, the job's deadline or
@@ -405,6 +420,121 @@ impl<T> Drop for WorkerJob<T> {
     }
 }
 
+type Request<R> = (Arc<JobControl>, R);
+
+/// One named worker thread for requests where only the latest one matters,
+/// such as the preview of the selected picker candidate. A new request
+/// cancels the one before it; the worker waits until requests have been
+/// quiet for the debounce interval, skips every request a newer one has
+/// replaced, and results for superseded generations are dropped. So holding
+/// a movement key runs at most one load at a time, and only for the
+/// selection the user stops on.
+pub(super) struct LatestWorker<R, T> {
+    requests: Sender<Request<R>>,
+    results: Receiver<(u64, Result<T, String>)>,
+    current: Option<Arc<JobControl>>,
+    limit: Duration,
+    label: &'static str,
+}
+
+impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
+    pub(super) fn spawn(
+        label: &'static str,
+        debounce: Duration,
+        work: impl Fn(&WorkerPermit, R) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        let (requests, receive_requests) = mpsc::channel::<Request<R>>();
+        let (send_results, results) = mpsc::channel();
+        // A failed spawn drops both channel ends, and `poll` reports it.
+        let _ = thread::Builder::new()
+            .name(thread_name(label))
+            .spawn(move || {
+                while let Ok(mut next) = receive_requests.recv() {
+                    loop {
+                        match receive_requests.recv_timeout(debounce) {
+                            Ok(newer) => next = newer,
+                            Err(RecvTimeoutError::Timeout) => break,
+                            Err(RecvTimeoutError::Disconnected) => return,
+                        }
+                    }
+                    let (control, request) = next;
+                    if control.cancelled.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    let permit = WorkerPermit {
+                        control: Arc::clone(&control),
+                    };
+                    let result = run_guarded(label, || work(&permit, request));
+                    if send_results.send((control.generation, result)).is_err() {
+                        return;
+                    }
+                }
+            });
+        Self {
+            requests,
+            results,
+            current: None,
+            limit: debounce + OPEN_DEADLINE,
+            label,
+        }
+    }
+
+    /// Replaces any pending request and returns the new generation.
+    pub(super) fn request(&mut self, request: R) -> u64 {
+        self.cancel();
+        let control = JobControl::new(self.limit);
+        let generation = control.generation;
+        let _ = self.requests.send((Arc::clone(&control), request));
+        self.current = Some(control);
+        generation
+    }
+
+    /// The latest request's result, once it is ready. Results of superseded
+    /// requests are discarded.
+    pub(super) fn poll(&mut self) -> Option<Result<T, String>> {
+        let current = self.current.as_ref()?;
+        loop {
+            match self.results.try_recv() {
+                Ok((generation, result)) if generation == current.generation => {
+                    self.current = None;
+                    return Some(result);
+                }
+                Ok(_) => {}
+                Err(TryRecvError::Empty) => {
+                    if Instant::now() < current.deadline + DEADLINE_GRACE {
+                        return None;
+                    }
+                    self.cancel();
+                    return Some(Err(format!("{} timed out", self.label)));
+                }
+                Err(TryRecvError::Disconnected) => {
+                    self.current = None;
+                    return Some(Err(format!("{} worker stopped", self.label)));
+                }
+            }
+        }
+    }
+}
+
+impl<R, T> LatestWorker<R, T> {
+    pub(super) fn pending(&self) -> bool {
+        self.current.is_some()
+    }
+
+    pub(super) fn cancel(&mut self) {
+        if let Some(control) = self.current.take() {
+            control.cancel();
+        }
+    }
+}
+
+impl<R, T> Drop for LatestWorker<R, T> {
+    fn drop(&mut self) {
+        // Dropping the request channel also ends the worker thread.
+        self.cancel();
+    }
+}
+
 impl OpenJob {
     pub(super) fn start(link: FileLink, width: usize, height: usize) -> Self {
         let target = display_home_path(&link.path);
@@ -577,6 +707,7 @@ mod tests {
     fn expired_control() -> Arc<JobControl> {
         Arc::new(JobControl {
             cancelled: AtomicBool::new(false),
+            generation: 0,
             deadline: Instant::now() - DEADLINE_GRACE,
         })
     }
@@ -779,5 +910,56 @@ mod tests {
         for name in &names {
             assert!(name.starts_with("ov-"), "thread name {name:?}");
         }
+    }
+
+    #[test]
+    fn latest_worker_runs_only_the_request_that_settles() {
+        let runs = Arc::new(AtomicU64::new(0));
+        let counted = Arc::clone(&runs);
+        let mut worker = LatestWorker::spawn(
+            "Latest test",
+            Duration::from_millis(30),
+            move |permit, value: u32| {
+                counted.fetch_add(1, Ordering::Relaxed);
+                assert_eq!(thread::current().name(), Some("ov-latest-test"));
+                permit.check()?;
+                Ok(value * 2)
+            },
+        );
+        for value in 0..50 {
+            worker.request(value);
+        }
+        assert!(worker.pending());
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let result = loop {
+            if let Some(result) = worker.poll() {
+                break result;
+            }
+            assert!(Instant::now() < deadline, "latest request never finished");
+            thread::sleep(Duration::from_millis(1));
+        };
+        assert_eq!(result, Ok(98));
+        assert!(!worker.pending());
+        assert_eq!(runs.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn a_superseded_result_is_never_delivered() {
+        let mut worker = LatestWorker::spawn("Stale test", Duration::ZERO, |_, value: u32| {
+            thread::sleep(Duration::from_millis(20));
+            Ok(value)
+        });
+        let first = worker.request(1);
+        let second = worker.request(2);
+        assert!(second > first);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let result = loop {
+            if let Some(result) = worker.poll() {
+                break result;
+            }
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(1));
+        };
+        assert_eq!(result, Ok(2));
     }
 }

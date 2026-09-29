@@ -335,6 +335,16 @@ diagnostic figures, not a terminal frame-latency claim.
   from the same regions, for every Rust row.
   Rows are highlighted without wrapping, so the syntax cache and the full
   pass survive every resize.
+- Background jobs (=WorkerJob=, =LatestWorker= in =src/tui/async_open.rs=)
+  run on named threads, carry a cancellation token, a generation and a
+  deadline, and kill and reap the child processes they start when cancelled,
+  dropped or out of time. The =x f= picker previews through one
+  =LatestWorker=: a new selection cancels the pending request, the worker
+  waits 30 ms for the selection to settle, and superseded results are
+  dropped, so holding =C-n= runs at most one preview load at a time. The
+  preview renders at most the first 64 KiB of an Org or Markdown file; the
+  whole file is still read, since accepting the preview keeps it. Candidate
+  labels are computed once per candidate and root, not on every keystroke.
 - The general document presenter still uses =Vec<Vec<u8>>= row storage and
   constructs a frame before diffing it. Move it toward a packed row arena and
   explicit dirty ranges, with retained output parity and a measured gain.
