@@ -80,3 +80,7 @@ face check that the span differs from body text.
 
 Check that search highlights, link targets and click hit-testing on a
 code span still line up, and add a test for a search match inside one.
+
+Note from C74 (2026-09-29): the backticks themselves show literally. Per the
+C69 user decision on emphasis markers, keep them visible in the dim marker
+face and give only the text between them the code face.
