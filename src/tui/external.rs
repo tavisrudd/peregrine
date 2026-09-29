@@ -386,14 +386,15 @@ pub(super) fn shell_words(line: &str) -> Result<Vec<String>, &'static str> {
                     }
                 }
             }
-            '\\' => {
-                in_word = true;
-                match chars.next() {
-                    Some('\n') => {}
-                    Some(next) => word.push(next),
-                    None => return Err("trailing backslash"),
+            '\\' => match chars.next() {
+                // A backslash-newline joins lines and adds nothing.
+                Some('\n') => {}
+                Some(next) => {
+                    in_word = true;
+                    word.push(next);
                 }
-            }
+                None => return Err("trailing backslash"),
+            },
             _ => {
                 in_word = true;
                 word.push(ch);
@@ -443,6 +444,13 @@ mod tests {
             ["/opt/My Editor/bin/ed", "--flag=a b", r#"x"y$z\q"#]
         );
         assert_eq!(shell_words("a'b'\"c\"d").unwrap(), ["abcd"]);
+        assert_eq!(
+            shell_words("vim \\\n -u NONE").unwrap(),
+            ["vim", "-u", "NONE"]
+        );
+        assert_eq!(shell_words("vim\\\n").unwrap(), ["vim"]);
+        assert_eq!(shell_words("a\\\nb").unwrap(), ["ab"]);
+        assert_eq!(shell_words("vim '' \\ ").unwrap(), ["vim", "", " "]);
         assert_eq!(shell_words("   ").unwrap(), Vec::<String>::new());
         assert!(shell_words("vim 'open").is_err());
         assert!(shell_words("vim \"open").is_err());
