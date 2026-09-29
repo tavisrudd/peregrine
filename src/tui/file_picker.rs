@@ -738,12 +738,10 @@ fn rg_files(root: &Path, paths: &[PathBuf], no_ignore: bool) -> Result<Vec<PathB
     if output.status.code() == Some(124) {
         return Err("Project scan timed out".to_owned());
     }
-    let missing_paths_only = output.status.code() == Some(2)
-        && !output.stderr.is_empty()
-        && String::from_utf8_lossy(&output.stderr)
-            .lines()
-            .all(|line| line.ends_with(": No such file or directory (os error 2)"));
-    if !output.status.success() && output.status.code() != Some(1) && !missing_paths_only {
+    // A followed include symlink can contain inaccessible or disappearing paths.
+    // ripgrep still writes the files it found; keep those usable results.
+    let partial_listing = output.status.code() == Some(2) && !output.stdout.is_empty();
+    if !output.status.success() && output.status.code() != Some(1) && !partial_listing {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }
     let files: Vec<PathBuf> = output
@@ -764,6 +762,7 @@ mod tests {
         path::{Path, PathBuf},
         time::SystemTime,
     };
+
 
     #[test]
     fn recent_project_files_are_first_and_match_orderless_terms() {
