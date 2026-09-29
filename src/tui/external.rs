@@ -124,6 +124,9 @@ impl TerminalModes {
                 DisableFocusChange,
                 DisableMouseCapture,
                 Show,
+                // The presenter turns autowrap off while it writes a frame;
+                // a panic or write error mid-frame must not leave it off.
+                Print("\x1b[?7h"),
                 LeaveAlternateScreen
             );
             // With REPORT_EVENT_TYPES pushed, the terminal reports the
@@ -646,6 +649,7 @@ mod tests {
         modes.leave(&mut output, &mut tty).unwrap();
         let left = String::from_utf8_lossy(&output).into_owned();
         assert!(left.contains("\x1b[?1049l"));
+        assert!(left.contains("\x1b[?7h"), "leaving restores autowrap");
         assert_eq!(left.matches("\x1b[<1u").count(), 1);
         assert!(!tty.raw);
         // Key releases reported under the popped flags are discarded.
