@@ -22,46 +22,98 @@ use std::{
     io::{self, Write},
     path::Path,
     process::{Command, ExitStatus, Stdio},
+    sync::atomic::{AtomicBool, Ordering},
     thread,
 };
 
-/// Put the terminal in the session's modes: raw input, the alternate screen,
-/// kitty keyboard flags, mouse and focus reporting, and a hidden cursor.
-pub(super) fn enter_terminal(output: &mut impl Write) -> io::Result<()> {
-    terminal::enable_raw_mode()?;
-    execute!(
-        output,
-        EnterAlternateScreen,
-        PushKeyboardEnhancementFlags(
-            KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
-                | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
-                | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
-                | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES,
-        ),
-        EnableMouseCapture,
-        EnableFocusChange,
-        Print("\x1b[?1003h"),
-        Hide
-    )
+/// Which of the session's terminal modes are in force. The terminal is
+/// process-wide, so one instance, [`MODES`], tracks it; leaving touches only
+/// what entering set up, so a failed start or a second leave writes nothing.
+pub(super) struct TerminalModes {
+    raw: AtomicBool,
+    screen: AtomicBool,
 }
 
-/// Undo [`enter_terminal`]. Every step runs even when an earlier one fails.
+static MODES: TerminalModes = TerminalModes::new();
+
+impl TerminalModes {
+    const fn new() -> Self {
+        Self {
+            raw: AtomicBool::new(false),
+            screen: AtomicBool::new(false),
+        }
+    }
+
+    fn enter(
+        &self,
+        output: &mut impl Write,
+        enable_raw: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
+        if !self.raw.load(Ordering::Acquire) {
+            enable_raw()?;
+            self.raw.store(true, Ordering::Release);
+        }
+        if !self.screen.swap(true, Ordering::AcqRel) {
+            execute!(
+                output,
+                EnterAlternateScreen,
+                PushKeyboardEnhancementFlags(
+                    KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+                        | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
+                        | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
+                        | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES,
+                ),
+                EnableMouseCapture,
+                EnableFocusChange,
+                Print("\x1b[?1003h"),
+                Hide
+            )?;
+        }
+        Ok(())
+    }
+
+    fn leave(
+        &self,
+        output: &mut impl Write,
+        disable_raw: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
+        let raw = if self.raw.swap(false, Ordering::AcqRel) {
+            disable_raw()
+        } else {
+            Ok(())
+        };
+        let screen = if self.screen.swap(false, Ordering::AcqRel) {
+            execute!(
+                output,
+                Print("\x1b[?1003l"),
+                Print(super::pointer_shape_sequence(
+                    false,
+                    std::env::var_os("TMUX").is_some()
+                )),
+                PopKeyboardEnhancementFlags,
+                DisableFocusChange,
+                DisableMouseCapture,
+                Show,
+                LeaveAlternateScreen
+            )
+        } else {
+            Ok(())
+        };
+        raw.and(screen)
+    }
+}
+
+/// Put the terminal in the session's modes: raw input, the alternate screen,
+/// kitty keyboard flags, mouse and focus reporting, and a hidden cursor.
+/// Modes already in force are left alone.
+pub(super) fn enter_terminal(output: &mut impl Write) -> io::Result<()> {
+    MODES.enter(output, terminal::enable_raw_mode)
+}
+
+/// Undo what [`enter_terminal`] set up, and nothing else. Every step runs
+/// even when an earlier one fails.
 pub(super) fn leave_terminal(output: &mut impl Write) -> io::Result<()> {
-    let raw = terminal::disable_raw_mode();
-    let screen = execute!(
-        output,
-        Print("\x1b[?1003l"),
-        Print(super::pointer_shape_sequence(
-            false,
-            std::env::var_os("TMUX").is_some()
-        )),
-        PopKeyboardEnhancementFlags,
-        DisableFocusChange,
-        DisableMouseCapture,
-        Show,
-        LeaveAlternateScreen
-    );
-    raw.and(screen)
+    MODES.leave(output, terminal::disable_raw_mode)
 }
 
 /// Run `body` with the terminal handed back to the shell, then take it again.
@@ -413,6 +465,47 @@ mod tests {
             ["code", "-r", "--goto", "/work/notes.org:12:3"]
         );
         assert!(!code.terminal);
+    }
+
+    #[test]
+    fn leaving_touches_only_the_modes_that_were_entered() {
+        let modes = TerminalModes::new();
+        let mut output = Vec::new();
+        // Raw mode fails, for example when stdin is not a terminal: nothing
+        // was entered, so leaving writes nothing and restores nothing.
+        let failed = modes.enter(&mut output, || Err(io::Error::other("not a tty")));
+        assert!(failed.is_err());
+        assert!(output.is_empty());
+        let mut restored = false;
+        modes
+            .leave(&mut output, || {
+                restored = true;
+                Ok(())
+            })
+            .unwrap();
+        assert!(output.is_empty());
+        assert!(!restored);
+
+        modes.enter(&mut output, || Ok(())).unwrap();
+        let entered = String::from_utf8_lossy(&output).into_owned();
+        assert!(entered.contains("\x1b[?1049h"));
+        modes
+            .enter(&mut output, || panic!("raw mode is already on"))
+            .unwrap();
+        assert_eq!(output.len(), entered.len());
+
+        output.clear();
+        modes.leave(&mut output, || Ok(())).unwrap();
+        let left = String::from_utf8_lossy(&output).into_owned();
+        assert!(left.contains("\x1b[?1049l"));
+        assert_eq!(left.matches("\x1b[<1u").count(), 1);
+        // A second leave (TerminalGuard after a suspend) must not pop the
+        // kitty flags again.
+        output.clear();
+        modes
+            .leave(&mut output, || panic!("raw mode is already off"))
+            .unwrap();
+        assert!(output.is_empty());
     }
 
     #[test]

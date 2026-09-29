@@ -95,3 +95,4 @@ the new text.
 
 Follow-ups from review:
 - C-z stops the whole process group with kill(0, SIGTSTP), as vim and Emacs do, so a wrapper that does not exec (sh -c 'ov x.org; echo done', cargo run) stops too. Checked in tmux: under such a wrapper C-z returned to the shell prompt, fg restored the full screen, and the wrapper ran on after quitting. No unit test: signalling the test runner's process group would stop the test harness.
+- TerminalModes records which terminal modes are in force (raw mode, and the screen sequences: alternate screen, kitty flags, mouse and focus reporting). Leaving undoes only what was entered, so a failed raw-mode start writes no leave sequences, and a second leave, such as TerminalGuard after a suspend, cannot pop the kitty flags twice. Test: leaving_touches_only_the_modes_that_were_entered.
