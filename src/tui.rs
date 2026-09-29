@@ -640,6 +640,26 @@ impl ViewportPreview {
             .any(CodeHighlightCache::waiting)
     }
 
+    /// `App::visible_code_waiting` for the preview's rows `first..end`.
+    fn visible_code_waiting(&mut self, source: &str, first: usize, end: usize) -> bool {
+        let end = end.min(self.lines.len());
+        let mut index = self
+            .code_blocks
+            .partition_point(|block| block.end_row <= first);
+        let mut waiting = false;
+        while let Some(block) = self.code_blocks.get(index).copied() {
+            if block.start_row >= end {
+                break;
+            }
+            self.highlighted_code_line(source, block.end_row.min(end) - 1);
+            waiting |= self.highlighted_code[index]
+                .as_ref()
+                .is_some_and(CodeHighlightCache::waiting);
+            index += 1;
+        }
+        waiting
+    }
+
     fn highlighted_code_line(&mut self, source: &str, row: usize) -> Option<&str> {
         let index = self
             .code_blocks
@@ -805,7 +825,20 @@ struct App {
     prefetch_top: usize,
     prefetch_direction: isize,
     prefetch_cursor: usize,
+    /// When the frame being held for code highlighting was first held;
+    /// see `hold_for_code_highlighting`.
+    code_hold_since: Option<Instant>,
 }
+
+/// A frame whose code blocks on screen still wait for their highlight
+/// worker is held back, keeping the previous screen whole, so a Babel block
+/// is never drawn plain and then coloured (performance.org, frame invariant
+/// 2: consistency outranks the frame budget). This is only a safety bound
+/// for a pathologically slow block; past it the rows are drawn plain until
+/// colour arrives.
+const CODE_HOLD_LIMIT: Duration = Duration::from_secs(1);
+/// How often a held frame looks for the colour while it waits for input.
+const CODE_HOLD_POLL: Duration = Duration::from_millis(1);
 
 #[derive(Default)]
 struct CurrentLineHighlight {
@@ -1236,6 +1269,7 @@ impl App {
             prefetch_top: usize::MAX,
             prefetch_direction: 1,
             prefetch_cursor: 0,
+            code_hold_since: None,
         };
         app.reflow(width, height);
         app
@@ -2790,6 +2824,54 @@ impl App {
                 .viewport_preview
                 .as_ref()
                 .is_some_and(ViewportPreview::waiting_for_code_highlighting)
+    }
+
+    /// Whether to hold this frame back, keeping the previous screen whole,
+    /// because code blocks on screen are still being highlighted (see
+    /// `CODE_HOLD_LIMIT`). Starts their workers.
+    fn hold_for_code_highlighting(&mut self, now: Instant) -> bool {
+        if !self.visible_code_waiting() {
+            self.code_hold_since = None;
+            return false;
+        }
+        let since = *self.code_hold_since.get_or_insert(now);
+        now.saturating_duration_since(since) < CODE_HOLD_LIMIT
+    }
+
+    /// Start highlighting every code block with a row on screen and report
+    /// whether any of them is still waiting for its worker.
+    fn visible_code_waiting(&mut self) -> bool {
+        if self.help() || self.tree_only() {
+            return false;
+        }
+        let viewport = self.viewport_height();
+        if let Some(preview) = self.viewport_preview.as_mut() {
+            let first = preview.top.max(0) as usize;
+            let end = (preview.top + viewport as isize).max(0) as usize;
+            return preview.visible_code_waiting(&self.source, first, end);
+        }
+        let first = self.top;
+        let end = self
+            .top
+            .saturating_add(viewport)
+            .min(self.content_range().1);
+        let mut index = self
+            .view
+            .code_blocks
+            .partition_point(|block| block.end_row <= first);
+        let mut waiting = false;
+        while let Some(block) = self.view.code_blocks.get(index).copied() {
+            if block.start_row >= end {
+                break;
+            }
+            // The last row on screen: asking for it starts the worker.
+            self.highlighted_code_line(block.end_row.min(end) - 1);
+            waiting |= self.highlighted_code[index]
+                .as_ref()
+                .is_some_and(CodeHighlightCache::waiting);
+            index += 1;
+        }
+        waiting
     }
 
     // Prepare a single nearby row only while the event queue is empty. The
@@ -7707,6 +7789,27 @@ fn run_core(
                     early_event = Some(event::read()?);
                 }
             }
+            // A document frame whose code blocks on screen are still being
+            // highlighted is held, keeping the previous screen whole, so
+            // they are never drawn plain first. Input is still handled.
+            let document_drawn = nav.source_view.is_none()
+                && match &overlay {
+                    Overlay::FileInfo(_) => false,
+                    Overlay::MarkPicker(picker) => picker.preview_index.is_some(),
+                    _ => true,
+                };
+            if early_event.is_none()
+                && document_drawn
+                && nav.app.hold_for_code_highlighting(Instant::now())
+            {
+                if let Some(input) = deferred_event.take() {
+                    early_event = Some(input);
+                } else if event::poll(CODE_HOLD_POLL)? {
+                    early_event = Some(event::read()?);
+                } else {
+                    continue;
+                }
+            }
             if early_event.is_none() {
                 // Build a complete frame before touching the terminal, then
                 // paint only changed body rows. Fixed rows remain intact.
@@ -9275,7 +9378,7 @@ mod tests {
         line_search_result_rows, link_target_needle, match_ranges, paint_hl_line, paint_link_pulse,
         parse_jump, print_tree, print_zoomed_contents, stage_ends, strip_ansi, App, FrameLayout,
         HeadingMatcher, InitialTarget, JumpTarget, LinkPulse, PageRamp, ScreenPresenter,
-        ScrollBurst, SearchMode, ViewKind, WheelRamp, WordCase, HEADER_ROWS,
+        ScrollBurst, SearchMode, ViewKind, WheelRamp, WordCase, CODE_HOLD_LIMIT, HEADER_ROWS,
     };
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -10146,6 +10249,85 @@ mod tests {
         assert!(app.prefetch_code_row());
         assert_eq!(app.prefetch_direction, -1);
         assert_eq!(app.prefetch_cursor, 1);
+    }
+
+    #[test]
+    fn a_frame_is_held_until_code_on_screen_is_highlighted() {
+        // Blocks long enough that no worker can finish before the first ask.
+        let mut source = String::from("* Babel\n#+begin_src rust\n");
+        for index in 0..100 {
+            source.push_str(&format!("let value_{index}: u32 = {index};\n"));
+        }
+        source.push_str("#+end_src\n#+begin_src python\n");
+        for index in 0..100 {
+            source.push_str(&format!("value_{index} = {index}  # note\n"));
+        }
+        source.push_str("#+end_src\n");
+        let mut app = App::new(&source, Path::new("x.org"), 80, 24);
+        let wait = |app: &mut App| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while app.waiting_for_code_highlighting() && Instant::now() < deadline {
+                app.poll_code_highlighting();
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        let now = Instant::now();
+        assert!(app.hold_for_code_highlighting(now), "a new view holds");
+        assert!(app.highlighted_code[0].is_some(), "on screen: started");
+        assert!(app.highlighted_code[1].is_none(), "off screen: not started");
+        wait(&mut app);
+        assert!(!app.hold_for_code_highlighting(now));
+        assert_eq!(app.code_hold_since, None);
+        // The frame drawn now has every code row on screen coloured.
+        let expected = super::render_view(&source, 79, true, &Default::default(), false);
+        let expected: Vec<_> = expected.text.lines().collect();
+        let block = app.view.code_blocks[0];
+        let on_screen = app.viewport_height();
+        for (row, line) in expected
+            .iter()
+            .enumerate()
+            .take(on_screen)
+            .skip(block.start_row)
+        {
+            assert_eq!(app.highlighted_code_line(row), Some(*line));
+        }
+        let mut frame = Vec::new();
+        app.draw(&mut frame).unwrap();
+        assert!(strip_ansi(&String::from_utf8_lossy(&frame)).contains("let value_3: u32 = 3;"));
+
+        // Scrolling to a block not yet highlighted holds too.
+        app.top = app.view.code_blocks[1].start_row;
+        let now = Instant::now();
+        assert!(app.hold_for_code_highlighting(now));
+        assert!(app.highlighted_code[1].is_some());
+        wait(&mut app);
+        assert!(!app.hold_for_code_highlighting(now));
+
+        // A rebuilt layout holds again, at most CODE_HOLD_LIMIT from its
+        // first held frame.
+        app.reflow(70, 24);
+        let now = Instant::now();
+        assert!(app.hold_for_code_highlighting(now));
+        assert!(app.hold_for_code_highlighting(now + CODE_HOLD_LIMIT / 2));
+        assert!(!app.hold_for_code_highlighting(now + CODE_HOLD_LIMIT));
+        wait(&mut app);
+        assert!(!app.hold_for_code_highlighting(now + CODE_HOLD_LIMIT));
+        assert_eq!(app.code_hold_since, None);
+
+        // So does a viewport preview, over its own rows.
+        app.top = 0;
+        app.viewport_preview = app.prepare_viewport_preview(false, &Default::default(), Some(2));
+        assert!(app.hold_for_code_highlighting(Instant::now()));
+        let preview = app.viewport_preview.as_ref().unwrap();
+        assert!(preview.highlighted_code[0].is_some());
+        wait(&mut app);
+        assert!(!app.hold_for_code_highlighting(Instant::now()));
+
+        // And a buffer the window left and shows again.
+        app.viewport_preview = None;
+        app.release_code_highlighting();
+        assert!(app.hold_for_code_highlighting(Instant::now()));
+        wait(&mut app);
     }
 
     #[test]
