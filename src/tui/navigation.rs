@@ -1307,6 +1307,41 @@ mod tests {
     }
 
     #[test]
+    fn the_mark_picker_lists_a_line_recorded_twice_once() {
+        let files = Files::new("picker-repeat");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        nav.follow_document_link(&files.link(&files.a, Some("*Gamma")), WIDTH, HEIGHT)
+            .unwrap();
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        // b.org:1 is both in the ring and the buffer's own landing mark.
+        let line_of = |saved: &FileMark| (saved.path.clone(), saved.mark.source_line);
+        let mut recorded: Vec<_> = nav.global_marks.earlier_files.iter().map(line_of).collect();
+        recorded.extend(
+            nav.app
+                .marks
+                .iter()
+                .map(|mark| (files.b.clone(), mark.source_line)),
+        );
+        let mut unique = recorded.clone();
+        unique.sort();
+        unique.dedup();
+        assert!(unique.len() < recorded.len(), "{recorded:?}");
+
+        let startup = OutlineDocument::from_source(ViewKind::Org, "", &files.a);
+        let picker = open_mark_picker(&mut nav, &startup, WIDTH, HEIGHT).unwrap();
+        let listed: Vec<_> = picker.candidates.iter().map(line_of).collect();
+        let mut unique = listed.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), listed.len(), "{listed:?}");
+        // The most recent record of b.org:1 is the newest row.
+        assert_eq!(listed.last(), Some(&(files.b.clone(), 1)));
+    }
+
+    #[test]
     fn file_picker_previews_and_accepts_the_buried_buffer_as_left() {
         let files = Files::new("picker-file");
         let mut nav = navigation_at(&files.a);

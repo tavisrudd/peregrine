@@ -696,6 +696,7 @@ impl MarkPicker {
             revision: current_revision.map(str::to_owned),
             mark,
         }));
+        drop_repeated_marks(&mut candidates);
         // The Org document on screen labels its marks from memory; every
         // other file is read by a worker, so `r` never waits for a disk
         // read, `git show` or delta.
@@ -1038,6 +1039,25 @@ pub(super) fn mark_picker_page_step(
         (KeyModifiers::NONE, KeyCode::PageDown) => Some(half),
         (KeyModifiers::NONE, KeyCode::PageUp) => Some(-half),
         _ => None,
+    }
+}
+
+/// Keep only the most recent of marks on the same line of the same file:
+/// their rows would read the same. A location is recorded again whenever
+/// a route leaves it, and the ring only skips a repeat of its latest entry.
+fn drop_repeated_marks(candidates: &mut Vec<FileMark>) {
+    let mut index = candidates.len();
+    while index > 0 {
+        index -= 1;
+        let saved = &candidates[index];
+        let repeated = candidates[index + 1..].iter().any(|later| {
+            later.mark.source_line == saved.mark.source_line
+                && later.path == saved.path
+                && later.revision == saved.revision
+        });
+        if repeated {
+            candidates.remove(index);
+        }
     }
 }
 
