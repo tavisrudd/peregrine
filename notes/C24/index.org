@@ -35,7 +35,7 @@ This card also investigates a readable textual TeX rendering path, including
 Pandoc, without terminal image output. Position mapping between views
 depends on the source-position model in [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org][the window and position plan]].
 
-Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: C23 Anchor backlinks. Next: C25 Side-by-side tree and contents.
+Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:395ce56:notes/C23/index.org][C23 Anchor backlinks]]. Next: [[file-rev:395ce56:notes/C25/index.org][C25 Side-by-side tree and contents]].
 Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:4172609:performance.org][performance.org]].
 
 * Scope and gate
@@ -48,7 +48,7 @@ Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rule
 - Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
   =run_core= until its mechanical extraction is done, so this card does not
   start before C10 is =DONE=.
-- Depends on C22 Buffer-local fill column for the per-buffer settings store.
+- Depends on [[file-rev:395ce56:notes/C22/index.org][C22 Buffer-local fill column]] for the per-buffer settings store.
 - Gate: every task below is =DONE=, and each has:
   - a regression test;
   - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the

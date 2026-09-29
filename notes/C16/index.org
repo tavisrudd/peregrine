@@ -32,7 +32,7 @@ command palette) keeps its current behaviour.
 This moves the line indicator only. The real cursor with a column waits for
 the source-position model; see the [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org::decision-cursor][cursor decision]] in [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org][the window and position plan]].
 
-Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:4172609:notes/C13/index.org][C13 Docs currency]]. Next: C17 Markdown inline code face.
+Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:4172609:notes/C13/index.org][C13 Docs currency]]. Next: [[file-rev:395ce56:notes/C17/index.org][C17 Markdown inline code face]].
 Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:4172609:performance.org][performance.org]].
 
 * Scope and gate
@@ -45,7 +45,7 @@ Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rule
 - Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
   =run_core= until its mechanical extraction is done, so this card does not
   start before C10 is =DONE=.
-- No dependency on another new card. Land it before C25 Side-by-side tree and contents, whose per-window viewports should inherit this rule.
+- No dependency on another new card. Land it before [[file-rev:395ce56:notes/C25/index.org][C25 Side-by-side tree and contents]], whose per-window viewports should inherit this rule.
 - Gate: every task below is =DONE=, and each has:
   - a regression test;
   - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the

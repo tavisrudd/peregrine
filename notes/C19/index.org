@@ -29,7 +29,7 @@ structure is harder to see than Org and Markdown heading structure. Org and
 Markdown keep their current rule of hiding the breadcrumb when the parents
 are already visible.
 
-Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: C18 Hidden link targets. Next: C20 Syntax colors for source tree nodes.
+Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:395ce56:notes/C18/index.org][C18 Hidden link targets]]. Next: [[file-rev:395ce56:notes/C20/index.org][C20 Syntax colors for source tree nodes]].
 Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:4172609:performance.org][performance.org]].
 
 * Scope and gate

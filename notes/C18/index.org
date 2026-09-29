@@ -28,7 +28,7 @@ target details still available on mouseover. A =links-show-targets= minor
 mode, reachable through =M-x= and =x l= in Org and Markdown buffers, shows
 the target details inline again.
 
-Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: C17 Markdown inline code face. Next: C19 Source outline parents in header.
+Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:395ce56:notes/C17/index.org][C17 Markdown inline code face]]. Next: [[file-rev:395ce56:notes/C19/index.org][C19 Source outline parents in header]].
 Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:4172609:performance.org][performance.org]].
 
 * Scope and gate
@@ -41,7 +41,7 @@ Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rule
 - Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
   =run_core= until its mechanical extraction is done, so this card does not
   start before C10 is =DONE=.
-- No dependency on another new card. C24 Raw and pretty views later adds a raw view that shows the full link source; keep the
+- No dependency on another new card. [[file-rev:395ce56:notes/C24/index.org][C24 Raw and pretty views]] later adds a raw view that shows the full link source; keep the
   minor mode a pretty-view setting so the two do not overlap.
 - Gate: every task below is =DONE=, and each has:
   - a regression test;

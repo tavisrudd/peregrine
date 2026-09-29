@@ -4,15 +4,13 @@
 :PROPERTIES:
 :ID:       org:2560a3dc-2019-4c3d-9986-0b9b63c52ccb
 :END:
-Render backtick code spans with a distinct face in Markdown while preserving
-source links, search highlights, and click targets.
+Carded as [[file-rev:395ce56:notes/C17/index.org][C17 Markdown inline code face]].
 
 * TODO Allow buffer-local paragraph fill overrides
 :PROPERTIES:
 :ID:       org:9e893932-a4c1-479e-989d-889639d419b4
 :END:
-Keep Org and Markdown mode defaults, then let an individual buffer override
-its fill column without changing other buffers or windows.
+Carded as [[file-rev:395ce56:notes/C22/index.org][C22 Buffer-local fill column]].
 
 * DONE Keep mark previews styled during scrolling
 :PROPERTIES:
@@ -37,9 +35,7 @@ file and checks that its visible syntax rows are colored.
 :PROPERTIES:
 :ID:       org:ca67c33d-c572-41cf-aa44-b55e7a1a4978
 :END:
-For YAML =|= strings, use cheap shell and Python heuristics and syntax-color the
-block while preserving its indentation and raw source positions. Fall back to
-plain text when neither language is clear.
+Carded as [[file-rev:395ce56:notes/C21/index.org][C21 YAML block scalar highlighting]].
 
 * DONE Add buffer picker bindings under F7 and C-x
 :PROPERTIES:
@@ -52,53 +48,34 @@ binding starts a prefix map for later commands.
 :PROPERTIES:
 :ID:       org:54da488d-2e36-4343-9df7-b5a2edf1206f
 :END:
-Up and Down should move the selected cursor line within the visible viewport.
-Only scroll the viewport when point reaches its edge. Apply consistently to
-Org, Markdown, and source buffers without changing menu selection behavior.
+Carded as [[file-rev:395ce56:notes/C16/index.org][C16 Point movement before scrolling]].
 
 * TODO Always show source outline parents in the header
 :PROPERTIES:
 :ID:       org:2045f152-62ee-4980-8fc8-cdef7d016cc6
 :END:
-In source modes, show the current symbol's outline parents in the header even
-when their declarations are visible in the viewport. Source structure is less
-apparent than Org and Markdown heading structure; keep their current rule of
-hiding breadcrumbs when the parents are already visible.
+Carded as [[file-rev:395ce56:notes/C19/index.org][C19 Source outline parents in header]].
 
 * TODO Color source tree nodes by language syntax
 :PROPERTIES:
 :ID:       org:33ddf3a9-67ab-453d-91a6-a990cd3c1859
 :END:
-Give source outline nodes language-appropriate syntax faces, as Org tree nodes
-already have. Start with Rust: distinguish declarations such as =enum=,
-=struct=, =impl=, =const=, and =fn= from their symbol names. Preserve the
-selected-row face and search-match overlays so they remain readable.
+Carded as [[file-rev:395ce56:notes/C20/index.org][C20 Syntax colors for source tree nodes]].
 
 * TODO Show tree and contents side by side on wide screens
 :PROPERTIES:
 :ID:       org:9e074114-1759-46cd-8e60-235b4d668bb0
 :END:
-On wide terminals, show the tree in a left window and the contents view in a
-right window. Moving the tree selection should move the contents view to the
-corresponding node in parallel. Keep the layout adaptive when the terminal
-becomes narrow or is resized. Use this as the first practical test of the
-multi-window model and its per-window viewport and focus rules. On narrower
-terminals with enough vertical room, stack the contents window below the tree
-instead of hiding it. Fall back to one window when neither split is usable.
+Carded as [[file-rev:395ce56:notes/C25/index.org][C25 Side-by-side tree and contents]].
 
 * TODO Hide Org and Markdown link targets until requested
 :PROPERTIES:
 :ID:       org:70e1cc37-f982-4357-8b2b-15d441364f73
 :END:
-Show link labels by default and keep target details available on mouseover.
-Add a =links-show-targets= minor mode, accessible through =M-x= and =x l= in
-Org and Markdown buffers, that shows the target details inline.
+Carded as [[file-rev:395ce56:notes/C18/index.org][C18 Hidden link targets]].
 
 * TODO Show backlinks when an Org anchor bookmark is clicked
-The compact bookmark sigil for =<<anchor>>= and =\\label{anchor}= shows its
-target on hover. Clicking it should open a selectable list of links to that
-anchor in the current document, with source line context and navigation back
-to the anchor.
+Carded as [[file-rev:395ce56:notes/C23/index.org][C23 Anchor backlinks]].
 
 * TODO Dim empty Org property lines consistently
 :PROPERTIES:
@@ -125,14 +102,7 @@ detached segments near the right side of each column. Align each rule with
 its column's displayed width, including wide tables whose cells wrap.
 
 * TODO Add raw and pretty views with a per-buffer =M-r= toggle
-Pretty view is the default for every format that supports one, including Org,
-Markdown, and TeX. Raw view preserves the original source layout and syntax
-highlighting. Investigate a readable textual TeX rendering path, including
-Pandoc, without terminal image output. Bind =M-r= to toggle the current buffer
-between raw and pretty, preserving its source position and viewport as closely
-as the mapping allows. Show a short blue mode indicator at the far right of the
-modeline, for example =Org= and =Org[raw]=. Keep the mode display and binding
-configurable through the face and keymap systems.
+Carded as [[file-rev:395ce56:notes/C24/index.org][C24 Raw and pretty views]].
 
 * TODO Keep multiline LaTeX spans intact in Org pretty view
 An embedded display equation split over several raw Org lines currently shows

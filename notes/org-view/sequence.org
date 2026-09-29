@@ -20,6 +20,16 @@ own status index and is outside this order.
 - [[file-rev:c132d5e:notes/C10/index.org][C10]] — Structural drift.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
 - [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.
+- [[file-rev:395ce56:notes/C16/index.org][C16]] — Point movement before scrolling.
+- [[file-rev:395ce56:notes/C17/index.org][C17]] — Markdown inline code face.
+- [[file-rev:395ce56:notes/C18/index.org][C18]] — Hidden link targets.
+- [[file-rev:395ce56:notes/C19/index.org][C19]] — Source outline parents in header.
+- [[file-rev:395ce56:notes/C20/index.org][C20]] — Syntax colors for source tree nodes.
+- [[file-rev:395ce56:notes/C21/index.org][C21]] — YAML block scalar highlighting.
+- [[file-rev:395ce56:notes/C22/index.org][C22]] — Buffer-local fill column.
+- [[file-rev:395ce56:notes/C23/index.org][C23]] — Anchor backlinks.
+- [[file-rev:395ce56:notes/C24/index.org][C24]] — Raw and pretty views.
+- [[file-rev:395ce56:notes/C25/index.org][C25]] — Side-by-side tree and contents.
 
 * meta
 :PROPERTIES:

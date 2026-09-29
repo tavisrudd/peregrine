@@ -28,7 +28,7 @@ Org and Markdown keep their mode default fill columns (from
 individual buffer should be able to override its fill column without
 changing other buffers or windows.
 
-Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: C21 YAML block scalar highlighting. Next: C23 Anchor backlinks.
+Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:395ce56:notes/C21/index.org][C21 YAML block scalar highlighting]]. Next: [[file-rev:395ce56:notes/C23/index.org][C23 Anchor backlinks]].
 Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:4172609:performance.org][performance.org]].
 
 * Scope and gate
@@ -41,7 +41,7 @@ Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rule
 - Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
   =run_core= until its mechanical extraction is done, so this card does not
   start before C10 is =DONE=.
-- No dependency on another new card. C24 Raw and pretty views also needs per-buffer view settings; land this card first and reuse
+- No dependency on another new card. [[file-rev:395ce56:notes/C24/index.org][C24 Raw and pretty views]] also needs per-buffer view settings; land this card first and reuse
   the same per-buffer settings store there.
 - Gate: every task below is =DONE=, and each has:
   - a regression test;
