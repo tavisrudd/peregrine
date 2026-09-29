@@ -90,14 +90,12 @@ fn holds_part(app: &App, source: &str) -> bool {
     app.source_byte_base != 0 || app.source.len() != source.len()
 }
 
-// Both variants are whole views of about two kilobytes, and only the few
-// buffers the window has left are held here; boxing one would save a couple
-// of hundred bytes per buried buffer at the cost of an indirection on every
-// switch.
-#[allow(clippy::large_enum_variant)]
+/// Both views are boxed: they are large and of different sizes, and a
+/// buffer switch is a user action, so the indirection costs nothing per
+/// frame.
 pub(super) enum Buffer {
-    Document(DocumentBuffer),
-    Source(SourceView),
+    Document(Box<DocumentBuffer>),
+    Source(Box<SourceView>),
 }
 
 struct Buried {
@@ -134,7 +132,7 @@ impl Buffer {
     pub(super) fn view_mut(&mut self) -> &mut dyn PreviewView {
         match self {
             Buffer::Document(document) => &mut document.app,
-            Buffer::Source(view) => view,
+            Buffer::Source(view) => &mut **view,
         }
     }
 
@@ -142,14 +140,18 @@ impl Buffer {
     /// holds only part of its text renders the whole in the background.
     pub(super) fn completed(self, path: &Path, width: usize, height: usize) -> Self {
         match self {
-            Buffer::Document(DocumentBuffer {
-                app,
-                source: Some(source),
-                stage_rx: None,
-                ..
-            }) => Buffer::Document(DocumentBuffer::completed_in_background(
-                app, source, path, width, height,
-            )),
+            Buffer::Document(document)
+                if document.source.is_some() && document.stage_rx.is_none() =>
+            {
+                let DocumentBuffer { app, source, .. } = *document;
+                Buffer::Document(Box::new(DocumentBuffer::completed_in_background(
+                    app,
+                    source.expect("checked above"),
+                    path,
+                    width,
+                    height,
+                )))
+            }
             other => other,
         }
     }
@@ -520,17 +522,17 @@ impl Navigation {
         let buffer = if let Some(mut view) = self.source_view.take() {
             view.set_external_picker_rows(None);
             view.clear_echo_message();
-            Buffer::Source(view)
+            Buffer::Source(Box::new(view))
         } else {
             app.picker_rows = None;
             app.echo_message = None;
-            Buffer::Document(DocumentBuffer {
+            Buffer::Document(Box::new(DocumentBuffer {
                 app,
                 source,
                 stage_rx,
                 partial_zoom,
                 fold_return,
-            })
+            }))
         };
         (!generated).then_some((key, buffer))
     }
@@ -556,7 +558,7 @@ impl Navigation {
                 self.stage_rx = None;
                 self.partial_zoom = false;
                 self.fold_return = None;
-                self.source_view = Some(view);
+                self.source_view = Some(*view);
             }
         }
         (self.current_path, self.current_revision) = key;
@@ -603,7 +605,9 @@ impl Navigation {
         let contents = OutlineDocument::from_source(mode, &raw, &saved.path).into_owned();
         let mut app = App::from_document(&contents, &saved.path, width, height);
         super::buffer::LandOnMark::land_on_mark(&mut app, &saved);
-        self.replace_shown(Buffer::Document(DocumentBuffer::new(app, contents)));
+        self.replace_shown(Buffer::Document(Box::new(DocumentBuffer::new(
+            app, contents,
+        ))));
         Visit::Shown
     }
 
@@ -732,7 +736,7 @@ impl Navigation {
             let key = mark_key(&saved);
             self.switch_buffer(
                 key,
-                Buffer::Document(DocumentBuffer::new(app, contents)),
+                Buffer::Document(Box::new(DocumentBuffer::new(app, contents))),
                 Leave::STEP,
             );
             return Some(Visit::Shown);
@@ -804,7 +808,7 @@ impl Navigation {
                 if to_mark {
                     view.restore_external_mark(saved.source_mark());
                 }
-                let job = resume_buried_source(view);
+                let job = resume_buried_source(*view);
                 return Visit::Pending(PendingVisit { saved, route, job });
             }
             Some(Buffer::Document(mut document)) => {
@@ -854,7 +858,7 @@ impl Navigation {
         }
         self.switch_buffer(
             key,
-            Buffer::Document(DocumentBuffer::new(app, contents)),
+            Buffer::Document(Box::new(DocumentBuffer::new(app, contents))),
             route.leave(),
         );
         Visit::Shown
@@ -871,14 +875,14 @@ impl Navigation {
     /// Show the source view a pending visit prepared.
     pub(super) fn finish_visit(&mut self, route: Return, mut view: SourceView) {
         if route == Return::ModeSwitch {
-            self.replace_shown(Buffer::Source(view));
+            self.replace_shown(Buffer::Source(Box::new(view)));
             return;
         }
         if route == Return::MarkRing {
             view.pulse_current_line();
         }
         let key = view.mark_key();
-        self.switch_buffer(key, Buffer::Source(view), route.leave());
+        self.switch_buffer(key, Buffer::Source(Box::new(view)), route.leave());
     }
 
     /// Act on the outcome of [`Self::visit`]: keep a pending job, or settle
@@ -972,7 +976,7 @@ impl Navigation {
         }
         let mut next = next.unwrap();
         next.app.record_link_landing();
-        self.switch_buffer(key, Buffer::Document(next), Leave::FORWARD);
+        self.switch_buffer(key, Buffer::Document(Box::new(next)), Leave::FORWARD);
         Ok(())
     }
 
@@ -1010,7 +1014,7 @@ impl Navigation {
         }
         let mut next = next.unwrap();
         next.app.record_link_landing();
-        self.switch_buffer(key, Buffer::Document(next), Leave::FORWARD);
+        self.switch_buffer(key, Buffer::Document(Box::new(next)), Leave::FORWARD);
         Ok(())
     }
 
@@ -1025,7 +1029,7 @@ impl Navigation {
     ) -> io::Result<Option<DocumentBuffer>> {
         match self.reuse(key) {
             Some(Buffer::Document(mut document)) => match land(&mut document.app) {
-                Ok(true) => Ok(Some(document)),
+                Ok(true) => Ok(Some(*document)),
                 Ok(false) => Ok(None),
                 Err(error) => {
                     self.buffers.bury(key.clone(), Buffer::Document(document));
@@ -1087,7 +1091,7 @@ impl Navigation {
                     // Restart the worker off the UI thread instead, and let
                     // `finish_source_open` land and show it like a new open.
                     view.aim_at_link(line, link.search.as_deref());
-                    return Ok(SourceLink::Open(OpenJob::resume(view)));
+                    return Ok(SourceLink::Open(OpenJob::resume(*view)));
                 }
                 Some(Err(error)) => {
                     self.buffers.bury(key, Buffer::Source(view));
@@ -1110,7 +1114,7 @@ impl Navigation {
             self.leave_marks(true);
             self.source_view = Some(next);
         } else {
-            self.switch_buffer(key, Buffer::Source(next), Leave::FORWARD);
+            self.switch_buffer(key, Buffer::Source(Box::new(next)), Leave::FORWARD);
         }
         if let Some(view) = &self.source_view {
             self.global_marks.source_landing(view);
@@ -1149,7 +1153,7 @@ impl PreviewedBuffer {
             }
             Buffer::Source(view) => {
                 let app = App::new("", &previewed.key.0, view.panel_geometry().0, view.height);
-                (previewed, app, Some(view), None)
+                (previewed, app, Some(*view), None)
             }
         }
     }
@@ -1163,16 +1167,16 @@ impl PreviewedBuffer {
     ) -> (BufferKey, Buffer) {
         let buffer = if let Some(mut view) = source_view {
             view.set_external_picker_rows(None);
-            Buffer::Source(view)
+            Buffer::Source(Box::new(view))
         } else {
             app.picker_rows = None;
-            Buffer::Document(DocumentBuffer {
+            Buffer::Document(Box::new(DocumentBuffer {
                 app,
                 source: self.source,
                 stage_rx,
                 partial_zoom: self.partial_zoom,
                 fold_return: self.fold_return,
-            })
+            }))
         };
         (self.key, buffer)
     }
@@ -1246,7 +1250,7 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
             view.restore_external_mark(mark.source_mark());
         }
         view.wait_for_first_viewport(permit)?;
-        return Ok(Buffer::Source(view));
+        return Ok(Buffer::Source(Box::new(view)));
     }
     let read;
     let raw = match &target.text {
@@ -1278,13 +1282,13 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
         }
     };
     app.set_picker(Some(*picker));
-    Ok(Buffer::Document(DocumentBuffer {
+    Ok(Buffer::Document(Box::new(DocumentBuffer {
         app,
         source: Some(contents),
         stage_rx: None,
         partial_zoom: false,
         fold_return: None,
-    }))
+    })))
 }
 
 fn preview_end(contents: &str) -> usize {
@@ -1587,13 +1591,13 @@ mod tests {
         let app = App::new("* INFO one\n", &log_path, WIDTH, HEIGHT);
         nav.switch_buffer(
             (log_path.clone(), None),
-            Buffer::Document(DocumentBuffer {
+            Buffer::Document(Box::new(DocumentBuffer {
                 app,
                 source: None,
                 stage_rx: None,
                 partial_zoom: false,
                 fold_return: None,
-            }),
+            })),
             Leave::FORWARD,
         );
         let visit = nav.set_major_mode(&crate::mode::TEXT_MODE, WIDTH, HEIGHT);
@@ -1754,10 +1758,10 @@ mod tests {
             HEIGHT,
             6,
         );
-        let fresh = Buffer::Document(DocumentBuffer::new(
+        let fresh = Buffer::Document(Box::new(DocumentBuffer::new(
             preview,
             preview_document.source.unwrap(),
-        ));
+        )));
         let visit = nav.accept_mark(selected, ring, Some(fresh), WIDTH, HEIGHT);
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, files.a);
@@ -1793,10 +1797,10 @@ mod tests {
             HEIGHT,
             6,
         );
-        let fresh = Buffer::Document(DocumentBuffer::new(
+        let fresh = Buffer::Document(Box::new(DocumentBuffer::new(
             preview,
             preview_document.source.unwrap(),
-        ));
+        )));
         let visit = nav.accept_mark(selected, ring, Some(fresh), WIDTH, HEIGHT);
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, files.b);
@@ -1897,13 +1901,13 @@ mod tests {
         assert!(link.starts_with("file:/"), "{link}");
         nav.switch_buffer(
             (log_path.clone(), None),
-            Buffer::Document(DocumentBuffer {
+            Buffer::Document(Box::new(DocumentBuffer {
                 app,
                 source: None,
                 stage_rx: None,
                 partial_zoom: false,
                 fold_return: None,
-            }),
+            })),
             Leave::FORWARD,
         );
         nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
@@ -1976,7 +1980,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         nav.switch_buffer(
             (files.rust.clone(), None),
-            Buffer::Source(open_source(&files.rust)),
+            Buffer::Source(Box::new(open_source(&files.rust))),
             Leave::FORWARD,
         );
         let view = nav.source_view.as_mut().unwrap();
@@ -2017,7 +2021,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         nav.switch_buffer(
             (files.rust.clone(), None),
-            Buffer::Source(open_source(&files.rust)),
+            Buffer::Source(Box::new(open_source(&files.rust))),
             Leave::FORWARD,
         );
         nav.echo("source symbol \"no/such\" not found".to_owned());
@@ -2056,7 +2060,7 @@ mod tests {
         // So do the shown view and a buried one; both stay where they were.
         nav.switch_buffer(
             (files.rust.clone(), None),
-            Buffer::Source(open_source(&files.rust)),
+            Buffer::Source(Box::new(open_source(&files.rust))),
             Leave::FORWARD,
         );
         let link = file_link_target(&files.rust, &past).unwrap();
@@ -2080,7 +2084,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         nav.switch_buffer(
             (files.rust.clone(), None),
-            Buffer::Source(open_source(&files.rust)),
+            Buffer::Source(Box::new(open_source(&files.rust))),
             Leave::FORWARD,
         );
         let screen = crate::tui::ScreenSize {
@@ -2123,7 +2127,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         nav.switch_buffer(
             (files.rust.clone(), None),
-            Buffer::Source(open_source(&files.rust)),
+            Buffer::Source(Box::new(open_source(&files.rust))),
             Leave::FORWARD,
         );
         let view = nav.source_view.as_mut().unwrap();
@@ -2175,7 +2179,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         nav.switch_buffer(
             (files.rust.clone(), None),
-            Buffer::Source(open_source(&files.rust)),
+            Buffer::Source(Box::new(open_source(&files.rust))),
             Leave::FORWARD,
         );
         nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
@@ -2223,7 +2227,7 @@ mod tests {
             screen_offset: 3,
         });
         let rust = (files.rust.clone(), None);
-        nav.switch_buffer(rust.clone(), Buffer::Source(view), Leave::FORWARD);
+        nav.switch_buffer(rust.clone(), Buffer::Source(Box::new(view)), Leave::FORWARD);
         nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
             .unwrap();
         assert!(nav.buffers.contains(&rust));
@@ -2264,7 +2268,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         nav.switch_buffer(
             (files.rust.clone(), None),
-            Buffer::Source(open_source(&files.rust)),
+            Buffer::Source(Box::new(open_source(&files.rust))),
             Leave::FORWARD,
         );
         nav.app = App::new("", &files.rust, WIDTH, 40);
@@ -2389,10 +2393,10 @@ mod tests {
         );
         nav.show(
             key,
-            Buffer::Document(DocumentBuffer::new(
+            Buffer::Document(Box::new(DocumentBuffer::new(
                 app,
                 OutlineDocument::from_source(mode_for(&files.b), "* B\n", &files.b).into_owned(),
-            )),
+            ))),
         );
         assert!(
             super::super::ModelineData::modeline_path(&nav.app).ends_with("@0123abcd"),
@@ -2507,7 +2511,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         nav.switch_buffer(
             (files.rust.clone(), None),
-            Buffer::Source(open_source(&files.rust)),
+            Buffer::Source(Box::new(open_source(&files.rust))),
             Leave::FORWARD,
         );
         // M-RET, edit and save in the editor while the files are on screen.
@@ -2536,7 +2540,7 @@ mod tests {
             fs::write(&path, "fn a() {}\nfn b() {}\n".repeat(200)).unwrap();
             let view = open_source(&path);
             tokens.push(view.highlight_worker_token());
-            buffers.bury((path, None), Buffer::Source(view));
+            buffers.bury((path, None), Buffer::Source(Box::new(view)));
         }
         // Each token counts its view, if still buried, and a running worker.
         let workers = |tokens: &[std::sync::Weak<()>]| {
@@ -2633,7 +2637,7 @@ mod tests {
         let left_b = document_state(&nav.app);
         nav.switch_buffer(
             (files.rust.clone(), None),
-            Buffer::Source(open_source(&files.rust)),
+            Buffer::Source(Box::new(open_source(&files.rust))),
             Leave::FORWARD,
         );
         let view = nav.source_view.as_mut().unwrap();
@@ -2677,7 +2681,7 @@ mod tests {
             .unwrap();
         nav.switch_buffer(
             (files.rust.clone(), None),
-            Buffer::Source(open_source(&files.rust)),
+            Buffer::Source(Box::new(open_source(&files.rust))),
             Leave::FORWARD,
         );
         step(&mut nav, true);
@@ -2719,7 +2723,7 @@ mod tests {
         let app = App::from_document(&contents, &log_path, WIDTH, HEIGHT);
         nav.switch_buffer(
             (log_path.clone(), None),
-            Buffer::Document(DocumentBuffer::new(app, contents)),
+            Buffer::Document(Box::new(DocumentBuffer::new(app, contents))),
             Leave::FORWARD,
         );
         assert!(nav.refresh_generated(&log));
@@ -2757,7 +2761,7 @@ mod tests {
             .unwrap();
         nav.switch_buffer(
             (files.rust.clone(), None),
-            Buffer::Source(open_source(&files.rust)),
+            Buffer::Source(Box::new(open_source(&files.rust))),
             Leave::FORWARD,
         );
         // A `[` whose target (b.org) never showed: the next `[` goes on.
