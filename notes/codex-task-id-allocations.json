@@ -413,8 +413,17 @@
       "last": 57,
       "purpose": "Unstyled flash on Org to Rust link",
       "sequence": 46
+    },
+    {
+      "count": 1,
+      "first": 58,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 58,
+      "purpose": "Heading search cuts TODO keywords",
+      "sequence": 47
     }
   ],
-  "next_id": 58,
+  "next_id": 59,
   "schema": "codex-task-id-allocations-v1"
 }
