@@ -1043,8 +1043,17 @@
       "last": 127,
       "purpose": "Makefile for build, test and deploy",
       "sequence": 116
+    },
+    {
+      "count": 1,
+      "first": 128,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 128,
+      "purpose": "Help list at phone width",
+      "sequence": 117
     }
   ],
-  "next_id": 128,
+  "next_id": 129,
   "schema": "codex-task-id-allocations-v1"
 }
