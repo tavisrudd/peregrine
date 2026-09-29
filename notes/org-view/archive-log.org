@@ -65,6 +65,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 15:37] [[file-rev:e613ed1:notes/C131/index.org][C131]] — One entry per event in 500dc0e
 - [2026-09-29 Tue 15:37] [[file-rev:e613ed1:notes/C89/index.org][C89]] — Pulse capped in d914554; time fade intended
 - [2026-09-29 Tue 15:45] [[file-rev:6042489:notes/C129/index.org][C129]] — Superseded by C132: help becomes a buffer
+- [2026-09-29 Tue 15:50] [[file-rev:c215694:notes/C107/index.org][C107]] — Subsumed by C134: the source g m picker goes away
 * meta
 :PROPERTIES:
 :LANE:     org-view

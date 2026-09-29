@@ -56,7 +56,6 @@ own status index and is outside this order.
 - [[file-rev:3809d2a:notes/C102/index.org][C102]] — Startup over budget on large files.
 - [[file-rev:42665a5:notes/C106/index.org][C106]] — Cancellable document renders.
 - [[file-rev:42665a5:notes/C105/index.org][C105]] — M-. panel placement.
-- [[file-rev:42665a5:notes/C107/index.org][C107]] — Colour in the g m list.
 - [[file-rev:42665a5:notes/C108/index.org][C108]] — Mark previews of generated buffers.
 - [[file-rev:0be6a2f:notes/C109/index.org][C109]] — Deferred event overwrite in resize coalescing.
 - [[file-rev:0be6a2f:notes/C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).

@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C134
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report 2026-09-29: g m (this buffer's marks) does nothing outside source views; it only echoes a hint
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef5d-2a4e-7be0-91fd-90742511a890
+:ADDED:    [2026-09-29 Tue 15:50]
+:END:
+#+title: C134 — Buffer marks in every buffer
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef5d-2a52-72d3-8815-887a9fa8c62a
+:ADDED:    [2026-09-29 Tue 15:50]
+:END:
+
+User report 2026-09-29: =g m= (marks in this buffer) does not work in Org,
+Markdown or generated buffers; it only echoes "g m lists a source file's
+marks; r lists every mark". The =ShowFileMarks= handler in =run_core=
+(=src/tui.rs=) matches on =nav.source_view= and opens
+=SourceView::open_file_mark_picker=, the source view's own
+=SourceMarkPicker= over its own =marks= list (=src/tui/source_view.rs=).
+The global ring's picker (=r=) is a separate =MarkPicker=
+(=src/tui/mark_picker.rs=). Two pickers, and one buffer kind with a
+buffer mark list.
+
+As in Emacs, every buffer has its own mark ring and the session has the
+global one. The buffer's ring is buffer data behind the buffer interface,
+filled by the same movement code (jumps, searches, links, =g s=/=g e=)
+for every buffer; =g m= and =r= are the one =MarkPicker= over the
+buffer's ring or the global ring, set by an option, with the one preview
+pipeline (=PreviewOptions::FILE_MARKS= already exists). No match on the
+view kind in the handler.
+
+Subsumes C107 (colour in the =g m= list), whose rows come from the source
+picker being removed; check C52 and C108 (mark picker widths, previews of
+generated buffers) still hold.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef5d-2a56-794d-9746-cd48e14e169e
+:ADDED:    [2026-09-29 Tue 15:50]
+:END:
+
+- Allowed paths: =src/tui/mark_picker.rs=, =src/tui/source_view.rs=
+  (remove =SourceMarkPicker=, move its marks behind the buffer interface),
+  =src/tui/navigation.rs=, =src/tui/buffer.rs=, the handler in
+  =src/tui.rs=, =src/tui/keymap.rs=, =README.md=, tests.
+- Gate: =g m= opens this buffer's marks in Org, Markdown, source, commit
+  and =*log*= buffers; =r= unchanged; one mark picker type remains; typing,
+  =Esc=/=C-g= and cursor stability on a large listing checked per
+  =notes/file-picker-regression-2026-09-28.md=; tmux screenshots at 100
+  and 54 columns.
+
+* TODO One mark picker, per-buffer rings
+:PROPERTIES:
+:ID:       org:01a0ef5d-2a5a-77fd-804c-752270cad1fa
+:ADDED:    [2026-09-29 Tue 15:50]
+:END:
+
+Give every buffer a mark ring and show it through the one =MarkPicker=.
