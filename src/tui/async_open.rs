@@ -512,61 +512,68 @@ impl<T> Drop for WorkerJob<T> {
     }
 }
 
-/// A request with the time the UI sent it.
-type Request<R> = (Arc<JobControl>, R, Instant);
+/// A request and the job control that cancels it.
+type Request<R> = (Arc<JobControl>, R);
 
-/// One named worker thread for requests where only the latest one matters,
-/// such as the preview of the selected picker candidate. A new request
-/// cancels the one before it; the worker waits until requests have been
-/// quiet for the debounce interval, skips every request a newer one has
-/// replaced, and results for superseded generations are dropped. So holding
-/// a movement key runs at most one load at a time, and only for the
-/// selection the user stops on.
+/// How long a superseded load may keep running. Past this it is cancelled,
+/// so one slow file cannot hold back the selection the user stopped on.
+const SUPERSEDED_GRACE: Duration = Duration::from_millis(200);
+
+/// One named worker thread for requests where the latest one matters most,
+/// such as the preview of the selected picker candidate. The worker runs
+/// one request at a time and always takes the newest one waiting, so
+/// requests a newer one replaced before they started never run. A request
+/// already running when a newer one arrives finishes (unless it runs past
+/// [`SUPERSEDED_GRACE`]) and its result is still delivered, marked stale,
+/// so a held movement key shows each result as it lands; the next load
+/// starts as soon as the previous one ends. There is no debounce.
 pub(super) struct LatestWorker<R, T> {
     requests: Sender<Request<R>>,
     results: Receiver<(u64, Result<T, String>)>,
+    /// The generation the worker last started.
+    started: Arc<AtomicU64>,
     current: Option<Arc<JobControl>>,
-    limit: Duration,
+    /// A request a newer one replaced while it was running, and when.
+    superseded: Option<(Arc<JobControl>, Instant)>,
+    /// The newest generation delivered, so an older result never replaces
+    /// a newer one.
+    delivered: u64,
     label: &'static str,
+}
+
+/// A result from [`LatestWorker::poll`].
+#[derive(Debug, PartialEq)]
+pub(super) enum Latest<T> {
+    /// The result of the latest request; nothing is pending any more.
+    Current(Result<T, String>),
+    /// A successful result of a request a newer one replaced while it ran;
+    /// the latest request is still pending.
+    Stale(T),
 }
 
 impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
     pub(super) fn spawn(
         label: &'static str,
-        debounce: Duration,
         work: impl Fn(&WorkerPermit, R) -> Result<T, String> + Send + 'static,
     ) -> Self {
         let (requests, receive_requests) = mpsc::channel::<Request<R>>();
         let (send_results, results) = mpsc::channel();
+        let started = Arc::new(AtomicU64::new(0));
+        let worker_started = Arc::clone(&started);
         // A failed spawn drops both channel ends, and `poll` reports it.
         let _ = thread::Builder::new()
             .name(thread_name(label))
             .spawn(move || {
-                let mut previous_sent: Option<Instant> = None;
                 while let Ok(mut next) = receive_requests.recv() {
-                    // A request after a quiet spell runs at once; only one
-                    // that follows another closely waits for things to settle.
-                    let burst = previous_sent.is_some_and(|sent| next.2 < sent + debounce);
-                    previous_sent = Some(next.2);
-                    if burst {
-                        loop {
-                            match receive_requests.recv_timeout(debounce) {
-                                Ok(newer) => {
-                                    previous_sent = Some(newer.2);
-                                    next = newer;
-                                }
-                                Err(RecvTimeoutError::Timeout) => break,
-                                Err(RecvTimeoutError::Disconnected) => return,
-                            }
-                        }
-                    } else {
-                        while let Ok(newer) = receive_requests.try_recv() {
-                            previous_sent = Some(newer.2);
-                            next = newer;
-                        }
+                    while let Ok(newer) = receive_requests.try_recv() {
+                        next = newer;
                     }
-                    let (control, request, _) = next;
-                    if control.cancelled.load(Ordering::Relaxed) {
+                    let (control, request) = next;
+                    // Publish the start before the cancellation check: the
+                    // UI cancels a request it sees as not started, and this
+                    // order makes such a request either skip or stop early.
+                    worker_started.store(control.generation, Ordering::SeqCst);
+                    if control.cancelled.load(Ordering::SeqCst) {
                         continue;
                     }
                     let permit = WorkerPermit {
@@ -582,45 +589,85 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         Self {
             requests,
             results,
+            started,
             current: None,
-            limit: debounce + OPEN_DEADLINE,
+            superseded: None,
+            delivered: 0,
             label,
         }
     }
 
-    /// Replaces any pending request and returns the new generation.
+    /// Makes `request` the latest one and returns its generation. A request
+    /// still waiting is dropped; one already running goes on (see the type).
     pub(super) fn request(&mut self, request: R) -> u64 {
-        self.cancel();
-        let control = JobControl::new(self.limit);
+        if let Some(previous) = self.current.take() {
+            if self.started.load(Ordering::SeqCst) == previous.generation {
+                // Running: let it finish, bounded by the grace period. Any
+                // request superseded before it has already finished.
+                if let Some((older, _)) = self.superseded.replace((previous, Instant::now())) {
+                    older.cancel();
+                }
+            } else {
+                previous.cancel();
+            }
+        }
+        let control = JobControl::new(OPEN_DEADLINE);
         let generation = control.generation;
-        let _ = self
-            .requests
-            .send((Arc::clone(&control), request, Instant::now()));
+        let _ = self.requests.send((Arc::clone(&control), request));
         self.current = Some(control);
         generation
     }
 
-    /// The latest request's result, once it is ready. Results of superseded
-    /// requests are discarded.
-    pub(super) fn poll(&mut self) -> Option<Result<T, String>> {
+    /// The next result to show, if one is ready: a stale result of a
+    /// superseded request that was running, or the latest request's result.
+    /// Failures of superseded requests and results older than one already
+    /// delivered are dropped.
+    pub(super) fn poll(&mut self) -> Option<Latest<T>> {
         let current = self.current.as_ref()?;
         loop {
             match self.results.try_recv() {
                 Ok((generation, result)) if generation == current.generation => {
                     self.current = None;
-                    return Some(result);
+                    self.superseded = None;
+                    self.delivered = generation;
+                    return Some(Latest::Current(result));
                 }
-                Ok(_) => {}
+                Ok((generation, result)) => {
+                    if self
+                        .superseded
+                        .as_ref()
+                        .is_some_and(|(control, _)| control.generation == generation)
+                    {
+                        self.superseded = None;
+                    }
+                    if generation <= self.delivered {
+                        continue;
+                    }
+                    if let Ok(value) = result {
+                        self.delivered = generation;
+                        return Some(Latest::Stale(value));
+                    }
+                }
                 Err(TryRecvError::Empty) => {
+                    if let Some((control, since)) = &self.superseded {
+                        if since.elapsed() >= SUPERSEDED_GRACE {
+                            control.cancel();
+                            self.superseded = None;
+                        }
+                    }
                     if Instant::now() < current.deadline + DEADLINE_GRACE {
                         return None;
                     }
                     self.cancel();
-                    return Some(Err(format!("{} timed out", self.label)));
+                    return Some(Latest::Current(Err(format!("{} timed out", self.label))));
                 }
                 Err(TryRecvError::Disconnected) => {
                     self.current = None;
-                    return Some(Err(format!("{} worker stopped", self.label)));
+                    self.superseded = None;
+                    return Some(Latest::Current(Err(format!(
+                        "{} worker stopped",
+                        self.label
+                    ))));
                 }
             }
         }
@@ -632,9 +679,16 @@ impl<R, T> LatestWorker<R, T> {
         self.current.is_some()
     }
 
+    /// Cancels the latest request and a superseded one still running;
+    /// neither result is delivered, even one that is already on its way.
     pub(super) fn cancel(&mut self) {
         if let Some(control) = self.current.take() {
             control.cancel();
+            self.delivered = self.delivered.max(control.generation);
+        }
+        if let Some((control, _)) = self.superseded.take() {
+            control.cancel();
+            self.delivered = self.delivered.max(control.generation);
         }
     }
 }
@@ -1091,57 +1145,140 @@ mod tests {
         }
     }
 
+    /// Polls `worker` until it delivers something.
+    fn next_latest<R: Send + 'static, T: Send + 'static>(
+        worker: &mut LatestWorker<R, T>,
+    ) -> Latest<T> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(result) = worker.poll() {
+                return result;
+            }
+            assert!(Instant::now() < deadline, "the worker delivered nothing");
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// Waits until the worker has started `generation`.
+    fn wait_started<R, T>(worker: &LatestWorker<R, T>, generation: u64) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while worker.started.load(Ordering::SeqCst) != generation {
+            assert!(
+                Instant::now() < deadline,
+                "request {generation} never started"
+            );
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     #[test]
-    fn latest_worker_runs_only_the_request_that_settles() {
+    fn latest_worker_takes_the_newest_waiting_request() {
         let runs = Arc::new(AtomicU64::new(0));
         let counted = Arc::clone(&runs);
-        let mut worker = LatestWorker::spawn(
-            "Latest test",
-            Duration::from_millis(30),
-            move |permit, value: u32| {
-                counted.fetch_add(1, Ordering::Relaxed);
-                assert_eq!(thread::current().name(), Some("ov-latest-test"));
-                permit.check()?;
-                Ok(value * 2)
-            },
-        );
+        let mut worker = LatestWorker::spawn("Latest test", move |permit, value: u32| {
+            counted.fetch_add(1, Ordering::Relaxed);
+            assert_eq!(thread::current().name(), Some("ov-latest-test"));
+            permit.check()?;
+            thread::sleep(Duration::from_millis(5));
+            Ok(value * 2)
+        });
         for value in 0..50 {
             worker.request(value);
         }
         assert!(worker.pending());
-        let deadline = Instant::now() + Duration::from_secs(5);
         let result = loop {
-            if let Some(result) = worker.poll() {
-                break result;
+            match next_latest(&mut worker) {
+                Latest::Current(result) => break result,
+                Latest::Stale(value) => assert!(value < 98, "stale {value}"),
             }
-            assert!(Instant::now() < deadline, "latest request never finished");
-            thread::sleep(Duration::from_millis(1));
         };
         assert_eq!(result, Ok(98));
         assert!(!worker.pending());
-        // The first request of the burst may start at once (it followed a
-        // quiet spell); every later one waits for the burst to settle.
+        // The first request may start before the others arrive; every one
+        // after it but the newest is skipped.
         assert!(runs.load(Ordering::Relaxed) <= 2);
     }
 
     #[test]
-    fn a_superseded_result_is_never_delivered() {
-        let mut worker = LatestWorker::spawn("Stale test", Duration::ZERO, |_, value: u32| {
-            thread::sleep(Duration::from_millis(20));
+    fn a_request_superseded_while_running_is_shown_as_stale() {
+        let mut worker = LatestWorker::spawn("Stale test", |_, value: u32| {
+            thread::sleep(Duration::from_millis(30));
             Ok(value)
         });
         let first = worker.request(1);
+        wait_started(&worker, first);
         let second = worker.request(2);
         assert!(second > first);
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let result = loop {
-            if let Some(result) = worker.poll() {
-                break result;
+        assert_eq!(next_latest(&mut worker), Latest::Stale(1));
+        assert!(worker.pending(), "the latest request is still pending");
+        assert_eq!(next_latest(&mut worker), Latest::Current(Ok(2)));
+        assert!(!worker.pending());
+    }
+
+    #[test]
+    fn a_held_key_gets_results_while_it_is_held() {
+        // Requests every few milliseconds, each load slower than the gap:
+        // results must arrive while requests keep coming, not only after.
+        let mut worker = LatestWorker::spawn("Held test", |_, value: u32| {
+            thread::sleep(Duration::from_millis(15));
+            Ok(value)
+        });
+        let mut shown = Vec::new();
+        for value in 0..40 {
+            worker.request(value);
+            thread::sleep(Duration::from_millis(5));
+            while let Some(result) = worker.poll() {
+                match result {
+                    Latest::Stale(value) => shown.push(value),
+                    Latest::Current(result) => panic!("latest delivered early: {result:?}"),
+                }
             }
-            assert!(Instant::now() < deadline);
-            thread::sleep(Duration::from_millis(1));
+        }
+        assert!(shown.len() >= 3, "only {shown:?} shown during the run");
+        let result = loop {
+            match next_latest(&mut worker) {
+                Latest::Stale(value) => shown.push(value),
+                Latest::Current(result) => break result,
+            }
         };
-        assert_eq!(result, Ok(2));
+        assert_eq!(result, Ok(39));
+        assert!(shown.windows(2).all(|pair| pair[0] < pair[1]), "{shown:?}");
+    }
+
+    #[test]
+    fn a_cancelled_result_is_never_delivered() {
+        let mut worker = LatestWorker::spawn("Cancel test", |_, value: u32| {
+            thread::sleep(Duration::from_millis(30));
+            Ok(value)
+        });
+        let first = worker.request(1);
+        wait_started(&worker, first);
+        worker.cancel();
+        assert!(!worker.pending());
+        worker.request(2);
+        assert_eq!(next_latest(&mut worker), Latest::Current(Ok(2)));
+    }
+
+    #[test]
+    fn a_slow_superseded_load_is_cancelled_after_the_grace() {
+        let mut worker = LatestWorker::spawn("Slow test", |permit, value: u32| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while value == 1 && Instant::now() < deadline {
+                permit.check()?;
+                thread::sleep(Duration::from_millis(1));
+            }
+            Ok(value)
+        });
+        let first = worker.request(1);
+        wait_started(&worker, first);
+        let started = Instant::now();
+        worker.request(2);
+        assert_eq!(next_latest(&mut worker), Latest::Current(Ok(2)));
+        assert!(
+            started.elapsed() < SUPERSEDED_GRACE + Duration::from_secs(1),
+            "the slow load held the latest one for {:?}",
+            started.elapsed()
+        );
     }
 
     #[test]
@@ -1268,23 +1405,11 @@ mod tests {
     }
 
     #[test]
-    fn a_request_after_a_quiet_spell_skips_the_debounce() {
-        let mut worker =
-            LatestWorker::spawn("Quiet test", Duration::from_secs(3), |_, value: u32| {
-                Ok(value)
-            });
+    fn a_lone_request_runs_at_once() {
+        let mut worker = LatestWorker::spawn("Quiet test", |_, value: u32| Ok(value));
         let started = Instant::now();
         worker.request(7);
-        let result = loop {
-            if let Some(result) = worker.poll() {
-                break result;
-            }
-            assert!(
-                started.elapsed() < Duration::from_secs(2),
-                "a lone request waited for the debounce"
-            );
-            thread::sleep(Duration::from_millis(1));
-        };
-        assert_eq!(result, Ok(7));
+        assert_eq!(next_latest(&mut worker), Latest::Current(Ok(7)));
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 }
