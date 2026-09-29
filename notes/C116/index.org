@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C116
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-09-29: M-left / M-right outside any top-level entry fold or unfold every top-level node
+:CREATED_BY: Claude Code
+:SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:ID:       org:01a0eec9-90f5-78c1-b147-3c15bb7fcbd1
+:ADDED:    [2026-09-29 Tue 13:09]
+:END:
+#+title: C116 — Fold all from outside any entry
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eec9-90fb-792e-b6df-b8ee2fda5bc0
+:ADDED:    [2026-09-29 Tue 13:09]
+:END:
+
+The user asks that =M-<left>= (=unfold-children=) and =M-<right>=
+(=fold-children=) act on every top-level node when point is outside any
+top-level entry. README already promises this above the first heading and on
+a top-level heading with no children; the case left is point between
+entries, which happens in source files: imports, blank lines or comments
+between top-level symbols, and text after the last symbol. There the
+commands should fold or unfold all top-level nodes (in the narrowed range
+when narrowed), in Org, Markdown and source views alike.
+
+Per the architecture rules this is one generic rule in the shared fold
+command over the buffer's outline, not per-view code.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eec9-90ff-7d60-b664-d83d5e867aea
+:ADDED:    [2026-09-29 Tue 13:09]
+:END:
+
+- Allowed paths: the fold-children and unfold-children commands in
+  =src/tui.rs= and =src/tui/source_view.rs= (or the shared outline interface
+  they use), README, tests.
+- Gate: with point before the first entry, between two top-level entries
+  and after the last one, in a Rust file and an Org file, =M-<right>= folds
+  and =M-<left>= unfolds every top-level node; regression tests; a tmux
+  check.
+
+* TODO Top-level fold outside entries
+:PROPERTIES:
+:ID:       org:01a0eec9-9104-7188-b498-30b4f7a341aa
+:ADDED:    [2026-09-29 Tue 13:09]
+:END:
+
+Find where the commands decide "the heading at point", treat "no enclosing
+top-level entry" like "above the first heading", and update README.
