@@ -116,7 +116,7 @@ impl TerminalModes {
             let written = execute!(
                 output,
                 Print("\x1b[?1003l"),
-                Print(super::pointer_shape_sequence(
+                Print(super::presenter::pointer_shape_sequence(
                     false,
                     std::env::var_os("TMUX").is_some()
                 )),

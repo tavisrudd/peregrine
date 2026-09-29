@@ -1064,7 +1064,7 @@ fn normalize_lexically(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::{color_directory_segments, BufferList, FilePicker, MessageLog};
-    use crate::tui::{split_frame_rows, strip_ansi, App, PanelRows};
+    use crate::tui::{presenter::split_frame_rows, strip_ansi, App, PanelRows};
     use std::{
         fs,
         path::{Path, PathBuf},
