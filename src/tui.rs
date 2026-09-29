@@ -4519,6 +4519,18 @@ trait PositionData {
     fn position_key(&self) -> (bool, usize);
     fn position_label(&self) -> String;
     fn modified_label(&self) -> Option<&str>;
+    fn link_pulse_line(&self) -> Option<usize>;
+}
+
+fn should_show_position_notice(
+    previous_path: Option<&Path>,
+    position: &dyn PositionData,
+    line: usize,
+    panel_active: bool,
+) -> bool {
+    !panel_active
+        && previous_path == Some(position.position_path())
+        && position.link_pulse_line() != Some(line)
 }
 
 struct PositionNotice {
@@ -4609,6 +4621,10 @@ impl PositionData for App {
 
     fn modified_label(&self) -> Option<&str> {
         self.modified_label.as_deref()
+    }
+
+    fn link_pulse_line(&self) -> Option<usize> {
+        self.link_flash.as_ref().map(|pulse| pulse.line)
     }
 }
 
@@ -8273,6 +8289,9 @@ fn run_core(
                 .as_ref()
                 .map_or(&app as &dyn PositionData, |view| view as &dyn PositionData);
             let (tree, line) = position.position_key();
+            if position.link_pulse_line() == Some(line) {
+                position_notice = None;
+            }
             let position_changed =
                 last_position_key
                     .as_ref()
@@ -8280,8 +8299,16 @@ fn run_core(
                         path != position.position_path() || *old_tree != tree || *old_line != line
                     });
             if position_changed {
+                let show_notice = should_show_position_notice(
+                    last_position_key
+                        .as_ref()
+                        .map(|(path, _, _)| path.as_path()),
+                    position,
+                    line,
+                    panel_active,
+                );
                 last_position_key = Some((position.position_path().to_owned(), tree, line));
-                if !panel_active {
+                if show_notice {
                     position_notice = Some(PositionNotice {
                         label: position.position_label(),
                         since: Instant::now(),
@@ -10817,6 +10844,44 @@ mod tests {
         time::{Duration, Instant},
     };
     use unicode_width::UnicodeWidthChar;
+
+    #[test]
+    fn position_flash_requires_movement_within_buffer_away_from_link_pulse() {
+        let path = Path::new("sample.org");
+        let mut app = App::new("* Heading\nBody\n", path, 80, 24);
+        assert!(!super::should_show_position_notice(None, &app, 1, false));
+        assert!(!super::should_show_position_notice(
+            Some(Path::new("other.org")),
+            &app,
+            1,
+            false
+        ));
+        assert!(super::should_show_position_notice(
+            Some(path),
+            &app,
+            1,
+            false
+        ));
+        app.link_flash = Some(LinkPulse::new(1, String::new()));
+        assert!(!super::should_show_position_notice(
+            Some(path),
+            &app,
+            1,
+            false
+        ));
+        assert!(super::should_show_position_notice(
+            Some(path),
+            &app,
+            2,
+            false
+        ));
+        assert!(!super::should_show_position_notice(
+            Some(path),
+            &app,
+            2,
+            true
+        ));
+    }
 
     #[test]
     fn all_frames_use_the_width_based_rate_limit() {

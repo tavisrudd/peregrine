@@ -3122,6 +3122,10 @@ impl super::PositionData for SourceView {
     fn modified_label(&self) -> Option<&str> {
         self.modified_label.as_deref()
     }
+
+    fn link_pulse_line(&self) -> Option<usize> {
+        self.link_flash.as_ref().map(|pulse| pulse.line)
+    }
 }
 
 impl SourceView {

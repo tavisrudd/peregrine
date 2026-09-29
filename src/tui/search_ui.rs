@@ -6,7 +6,7 @@ use unicode_width::UnicodeWidthChar;
 
 pub(super) const PROMPT_STYLE: &str = "\x1b[38;2;194;155;185m";
 const RESULT_BACKGROUND: &str = "\x1b[48;2;14;14;14m";
-const SELECTED_BACKGROUND: &str = "\x1b[48;2;48;48;48m";
+const SELECTED_BACKGROUND: &str = "\x1b[48;2;24;24;24m";
 
 #[derive(Clone, Copy)]
 pub(super) struct PanelRows {
