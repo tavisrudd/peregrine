@@ -10,7 +10,7 @@
 :ID:       org:01a0eec2-249b-7fbe-81c5-85cfbc15ec90
 :ADDED:    [2026-09-29 Tue 13:01]
 :END:
-#+title: C113 — Current line lost after d d
+#+title: C113 — Current line lost after drawer or fold changes
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 #+startup: overview
@@ -37,7 +37,9 @@ line up with =cursor= until the full render lands.
 
 User direction the same day: the view needs to be redrawn after the drawer
 change, so the frame after the full render lands must repaint the current
-line.
+line. The user sees the same loss after folding or unfolding
+(=RET=, =Left=/=Right=, =M-<left>=/=M-<right>=), so the fix covers every
+re-render that keeps point: drawers and folds alike.
 
 * Scope and gate
 :PROPERTIES:
@@ -47,7 +49,7 @@ line.
 
 - Allowed paths: the drawer toggle, reflow and current-line drawing in
   =src/tui.rs=, their tests.
-- Gate: after =d d= (and a single =d=) with point on a heading, on a body
+- Gate: after =d d=, a single =d=, and each fold and unfold command, with point on a heading, on a body
   line and inside a drawer, the current line stays on the same source line
   and is drawn in every frame; a regression test; the frame checker in
   =scripts/frame_check.py= (card C71) finds no frame without a current line
