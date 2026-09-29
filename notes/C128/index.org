@@ -39,10 +39,15 @@ in the C68 review screenshot; pre-existing.
   description; a test at 54 columns; a tmux screenshot at 54 and 100
   columns.
 
-* TODO Readable help at phone width
+* DONE Readable help at phone width
 :PROPERTIES:
 :ID:       org:01a0ef39-2d6a-7537-8e45-a20f4693609f
 :ADDED:    [2026-09-29 Tue 15:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:14] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Wrap or stack help entries that do not fit the width.

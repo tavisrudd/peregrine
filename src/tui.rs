@@ -6,8 +6,8 @@ use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
 use crate::render::{
     document_title, heading_style, plain_title_text, render_view, render_view_with_layout,
-    render_view_with_source_highlighting, visible_source, visible_width, CodeHighlightCache,
-    HeadingRow, RenderOutput,
+    render_view_with_source_highlighting, visible_source, visible_width, wrap_line,
+    CodeHighlightCache, HeadingRow, RenderOutput,
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
@@ -126,6 +126,54 @@ const HELP: &[&str] = &[
     "?                   toggle help",
     "q, M-/              close; ESC, C-g cancel views",
 ];
+
+/// Below this width the keys of a help entry sit on their own row and the
+/// description wraps under them, since the description column is too narrow.
+const HELP_STACK_WIDTH: usize = 40;
+
+/// The `?` list laid out for `width` columns: an entry that fits is one row;
+/// otherwise its description wraps under the description column, or under the
+/// keys when the column would be too narrow. No text is cut.
+fn help_rows(width: usize) -> Vec<String> {
+    let mut rows = Vec::new();
+    for entry in HELP {
+        if visible_width(entry) <= width {
+            rows.push((*entry).to_owned());
+            continue;
+        }
+        // Free-text entries start with a label such as "Search:"; the rest
+        // are keys, a gap of spaces, then the description.
+        let keyed = !entry
+            .split(' ')
+            .next()
+            .is_some_and(|word| word.ends_with(':'));
+        let gap = entry.find("  ").filter(|_| keyed);
+        let Some(gap) = gap else {
+            push_wrapped(&mut rows, "", "  ", entry, width);
+            continue;
+        };
+        let keys = &entry[..gap];
+        let description = entry[gap..].trim_start();
+        let column = entry.len() - description.len();
+        if width >= HELP_STACK_WIDTH {
+            let lead = format!("{keys:<column$}");
+            push_wrapped(&mut rows, &lead, &" ".repeat(column), description, width);
+        } else {
+            rows.push(keys.to_owned());
+            push_wrapped(&mut rows, "  ", "  ", description, width);
+        }
+    }
+    rows
+}
+
+/// Wrap `text` after `first` (or `rest` on continuation rows) into `rows`.
+fn push_wrapped(rows: &mut Vec<String>, first: &str, rest: &str, text: &str, width: usize) {
+    let room = width.saturating_sub(visible_width(rest)).max(1);
+    for (index, line) in wrap_line(text, room, false).into_iter().enumerate() {
+        let lead = if index == 0 { first } else { rest };
+        rows.push(format!("{lead}{line}"));
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SearchMode {
@@ -4599,8 +4647,8 @@ impl App {
             self.active_query().to_owned()
         };
         if self.help() {
-            for (screen_row, entry) in HELP.iter().take(viewport).enumerate() {
-                canvas.text(screen_row + body_start, 0, entry, cols);
+            for (screen_row, row) in help_rows(cols).iter().take(viewport).enumerate() {
+                canvas.text(screen_row + body_start, 0, row, cols);
             }
         } else if self.tree_only() {
             let tree = self.tree_cache.as_ref().unwrap();
@@ -9590,6 +9638,34 @@ mod tests {
         for (column, entry) in &columns {
             assert_eq!(*column, first, "misaligned help entry: {entry:?}");
         }
+    }
+
+    #[test]
+    fn help_rows_show_every_description_in_full_at_narrow_widths() {
+        use unicode_width::UnicodeWidthStr;
+        for width in [54, 30, 20] {
+            let rows = super::help_rows(width);
+            assert!(rows.iter().all(|row| row.width() <= width), "width {width}");
+            // Words in order: no row loses text to the right edge.
+            let flat: Vec<&str> = rows.iter().flat_map(|row| row.split_whitespace()).collect();
+            let expected: Vec<&str> = super::HELP
+                .iter()
+                .flat_map(|entry| entry.split_whitespace())
+                .collect();
+            assert_eq!(flat, expected, "width {width}");
+        }
+        let rows = super::help_rows(54);
+        let at = rows
+            .iter()
+            .position(|row| row.contains("find a project file"))
+            .unwrap();
+        assert!(rows[at + 1].starts_with(&" ".repeat(20)), "{rows:?}");
+        let narrow = super::help_rows(30);
+        let at = narrow
+            .iter()
+            .position(|row| row == "x f / C-x C-f")
+            .unwrap();
+        assert!(narrow[at + 1].starts_with("  find a"), "{narrow:?}");
     }
 
     #[test]
