@@ -1142,8 +1142,17 @@
       "last": 138,
       "purpose": "Log PERF entry rendering",
       "sequence": 127
+    },
+    {
+      "count": 1,
+      "first": 139,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 139,
+      "purpose": "Bare URLs in Org and Markdown",
+      "sequence": 128
     }
   ],
-  "next_id": 139,
+  "next_id": 140,
   "schema": "codex-task-id-allocations-v1"
 }
