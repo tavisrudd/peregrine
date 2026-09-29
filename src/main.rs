@@ -1,5 +1,7 @@
 //! Read-only terminal preview and interactive explorer for Org documents.
 
+#[cfg(test)]
+mod alloc_count;
 mod document;
 mod input_safety;
 mod latex;

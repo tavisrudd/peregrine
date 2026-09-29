@@ -997,6 +997,11 @@ impl SourceView {
         self.request_visible();
     }
 
+    #[cfg(test)]
+    pub(super) fn is_fully_cached(&self) -> bool {
+        self.fully_cached
+    }
+
     pub(super) fn panel_geometry(&self) -> (usize, usize, usize, usize) {
         (
             self.width,

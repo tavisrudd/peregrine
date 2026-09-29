@@ -123,16 +123,51 @@ set, two-point differencing for startup, output parity hashes and the load
 average, and writes a receipt. It covers =--print= workloads and drives the
 =source_scroll_harness= for draw-path changes.
 
-* TODO Allocation-count regressions
+* DONE Allocation-count regressions
 :PROPERTIES:
 :ADDED:    [2026-09-28 Mon 22:56]
 :ID:       org:01a0ebbd-1537-74fb-acf0-f861fd313b11
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:08] \\
+  Added the test-only counting allocator (src/alloc_count.rs) and src/tui/alloc_regression.rs: warm presenter repaint asserts zero; App::draw and SourceView scroll frames assert measured ceilings, recorded as debt with call sites in performance.org.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 A test-only counting allocator with per-thread counts, and a regression test
 that enters the warm redraw path repeatedly after setup and observes zero
 allocations. Where the path allocates today, record the count as debt in
 =performance.org= rather than hiding it.
+
+=src/alloc_count.rs= installs a =#[cfg(test)]= global allocator that counts
+allocations, zeroed allocations and reallocations in a const-initialized
+thread-local, so parallel tests do not interfere; =count_allocations(|| ...)=
+returns the closure's result and the current thread's count. Its own test
+checks that a spawned thread's allocations are not counted and that a push
+into reserved capacity counts zero.
+
+=src/tui/alloc_regression.rs= warms each path, then counts over repeated
+frames:
+
+| Test                                       | Path                                          | Result (20 frames)                                |
+|--------------------------------------------+-----------------------------------------------+---------------------------------------------------|
+| =warm_presenter_repaint_does_not_allocate= | =ScreenPresenter::present= of a warm frame    | 0, asserted                                       |
+| =warm_document_redraw_allocation_ceiling=  | =App::draw= + =present=, unchanged and paging | 3,660 / 3,529 at 100×30; ≤3,502 / ≤3,707 at 54×30 |
+| =warm_source_scroll_allocation_ceiling=    | =SourceView= arrow frames + =present=         | 4,513 at 100×30                                   |
+
+The two nonzero results are asserted as ceilings and recorded as debt in
+=performance.org=, with the allocating call sites found by a temporary
+backtrace-capturing allocator (not committed): =clip_ansi= per visible row
+dominates both views, followed by =paint_background_line=, the modeline
+helpers, =breadcrumb_layout= and, in the source view,
+=SourceView::request_visible= and =header_breadcrumb_segments=.
+
+#+begin_example
+$ cargo test alloc
+test alloc_count::counts_only_the_current_thread ... ok
+test tui::alloc_regression::warm_presenter_repaint_does_not_allocate ... ok
+test tui::alloc_regression::warm_document_redraw_allocation_ceiling ... ok
+test tui::alloc_regression::warm_source_scroll_allocation_ceiling ... ok
+#+end_example
 
 * TODO Method rules in performance.org
 :PROPERTIES:

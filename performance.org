@@ -136,6 +136,26 @@ diagnostic figures, not a terminal frame-latency claim.
 - Some full-document reflows and syntax paths still allocate or format on
   visible updates. Treat those as migration work; do not claim that the global
   allocation-free invariant is already met.
+- The allocation regressions in =src/tui/alloc_regression.rs= count UI-thread
+  allocations after warm-up. =ScreenPresenter::present= repainting a warm
+  frame allocates nothing, and the test asserts zero. The draw calls above it
+  still allocate, and their tests assert the measured count as a ceiling
+  (2026-09-28, debug build, 20 frames each):
+  - =App::draw= plus =present= on a 40-section Org document with tables and
+    source blocks: 3,660 allocations for 20 unchanged frames and 3,529 for 20
+    half-page frames at 100×30, about 180 per frame; at 54×30 about 3,500 and
+    3,707, varying by about ten between runs for a reason not yet found.
+  - =SourceView::draw= plus =present= on warm arrow scrolling in
+    =src/tui/keymap.rs= at 100×30: 4,513 allocations for 20 frames, about 225
+    per frame.
+  - The allocating call sites, largest first: =clip_ansi= once or more per
+    visible row (most of the total in both views); =paint_background_line=
+    via =paint_hl_line=; a closure inside =App::draw=; =modeline=,
+    =modeline_parts=, =modeline_file_label= and =file_type_glyph= each frame;
+    =breadcrumb_layout= and =App::breadcrumb_segments=; and, in the source
+    view, =SourceView::request_visible= and =header_breadcrumb_segments= via
+    =refresh_header=. Lower a ceiling in the same commit that removes
+    allocations; never raise one to let a change pass.
 - Prior measurements and corpora are in =docs/viewport-performance-2026-09-26.md=
   and =docs/performance-review-2026-09-26.md=. Extend those with new retained
   controls rather than replacing old observations.

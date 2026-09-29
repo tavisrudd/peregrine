@@ -30,6 +30,8 @@ performance, and the workflow rules every session follows.
 - `src/tui/keymap.rs`: named commands and key sequences. Bind new keys here.
 - `src/tui/source_view.rs`, `src/source_outline.rs`: source view, tree-sitter outlines.
 - `src/tui/async_open.rs`: `WorkerJob` / `WorkerPermit` background primitives.
+- `src/alloc_count.rs` (test only): per-thread counting allocator, `count_allocations`.
+  `src/tui/alloc_regression.rs`: warm redraw allocation regressions.
 - `crates/ov-render`: cell renderer. Only plain ASCII source rows use it (via
   `legacy`); other rows use the ANSI string path in `tui.rs`, which has its own
   copies of the colours. Change both.

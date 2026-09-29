@@ -36,6 +36,8 @@ use std::{
 };
 use unicode_width::UnicodeWidthChar;
 
+#[cfg(test)]
+mod alloc_regression;
 mod async_open;
 mod command_palette;
 mod faces;
