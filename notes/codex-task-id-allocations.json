@@ -269,8 +269,17 @@
       "last": 41,
       "purpose": "History and quit edge cases",
       "sequence": 30
+    },
+    {
+      "count": 1,
+      "first": 42,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 42,
+      "purpose": "Signal and terminal edge cases",
+      "sequence": 31
     }
   ],
-  "next_id": 42,
+  "next_id": 43,
   "schema": "codex-task-id-allocations-v1"
 }
