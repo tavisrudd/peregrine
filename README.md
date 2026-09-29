@@ -63,7 +63,17 @@ block, or a `<<<radio>>>` target, does not match. `--zoom --print` renders only
 the matching subtree. When given a
 directory and an ID target, the CLI uses `rg` to find the owning `.org` file,
 including hidden and ignored files and any case of the extension, and verifies
-the ID; a duplicate ID is an error that lists the files.
+the ID. `id:` links to another file use the same lookup below the linking
+file's repository root. When several files hold the ID, a file tracked by
+Git in the repository holding the search directory is canonical: if exactly
+one copy is tracked, it opens with no warning, so ignored and untracked
+copies and copies in other worktrees never get in the way. Otherwise the
+preferred copy among the tracked ones (or among all, when none is tracked)
+opens: first a path with no hidden directory below the search directory,
+then the one with the fewest directories, then path order. A warning
+naming the opened file and the number of files holding the ID goes to stderr for
+`--print` and `--jump` (the exit status stays 0) and to the echo area for a
+link, with the full list in `*log*`. An ID that no file holds is an error.
 
 Terminal control characters and invalid UTF-8 bytes in file contents, file
 names, outline labels and tool messages are shown as `?` and never reach the terminal as escape

@@ -9,6 +9,7 @@ use std::io;
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 use std::{env, fs};
 
 pub(crate) fn display_path(path: &Path) -> String {
@@ -53,13 +54,22 @@ fn home_relative_path(path: &Path) -> String {
 
 /// The file to view, as an absolute path so link, editor and Git lookups do
 /// not depend on a bare relative name such as `x.org` having a parent.
+///
+/// For a directory and an Org ID, the file below it that holds the ID. When
+/// several do, a single one tracked by the Git repository holding the
+/// directory wins silently; otherwise the preferred one (see
+/// [`sort_preferred`]) among the tracked copies, or among all when none is
+/// tracked, wins with a [`DuplicateId`] warning.
 pub(crate) fn resolve_input_path(
     path: &Path,
     target: Option<&tui::InitialTarget>,
-) -> io::Result<PathBuf> {
+) -> io::Result<Resolved> {
     let path = &std::path::absolute(path)?;
     if !path.is_dir() {
-        return Ok(path.to_owned());
+        return Ok(Resolved {
+            path: path.to_owned(),
+            duplicate: None,
+        });
     }
     let Some(tui::InitialTarget::Jump(tui::JumpTarget::Id(id))) = target else {
         return Err(io::Error::new(
@@ -119,26 +129,118 @@ pub(crate) fn resolve_input_path(
             found.push(candidate);
         }
     }
-    found.sort();
-    match found.len() {
-        0 => Err(io::Error::new(
+    if found.is_empty() {
+        return Err(io::Error::new(
             io::ErrorKind::NotFound,
             format!("Org ID {id:?} not found below {}", display_home_path(path)),
-        )),
-        1 => Ok(found.remove(0)),
-        _ => Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!(
-                "Org ID {id:?} occurs in more than one file below {}: {}",
-                display_home_path(path),
-                found
-                    .iter()
-                    .map(|file| display_home_path(file))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        )),
+        ));
     }
+    if found.len() > 1 {
+        let tracked = git_tracked(path, &found);
+        if !tracked.is_empty() {
+            found.retain(|file| tracked.contains(file));
+        }
+    }
+    sort_preferred(path, &mut found);
+    let chosen = found.remove(0);
+    let duplicate = (!found.is_empty()).then(|| DuplicateId::new(id, path, &chosen, &found));
+    Ok(Resolved {
+        path: chosen,
+        duplicate,
+    })
+}
+
+/// A lookup result: the file to open, and a warning when the Org ID is in
+/// more than one candidate file.
+#[derive(Debug)]
+pub(crate) struct Resolved {
+    pub(crate) path: PathBuf,
+    pub(crate) duplicate: Option<DuplicateId>,
+}
+
+/// The warning for an Org ID found in more than one file.
+#[derive(Debug)]
+pub(crate) struct DuplicateId {
+    /// One line for the echo area: the chosen file and how many others.
+    pub(crate) summary: String,
+    /// One line naming the search root and every candidate file, for
+    /// stderr and the message log.
+    pub(crate) details: String,
+}
+
+impl DuplicateId {
+    fn new(id: &str, root: &Path, chosen: &Path, others: &[PathBuf]) -> Self {
+        let label = |file: &Path| {
+            input_safety::sanitize_label_owned(
+                file.strip_prefix(root)
+                    .unwrap_or(file)
+                    .display()
+                    .to_string(),
+            )
+        };
+        let count = others.len() + 1;
+        let summary = format!("Duplicate ID in {count} files; opened {}", label(chosen));
+        let files = std::iter::once(format!("{} (opened)", label(chosen)))
+            .chain(others.iter().map(|file| label(file)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let details = format!(
+            "Org ID {} is in {count} files below {}: {files}",
+            input_safety::sanitize_label_owned(format!("{id:?}")),
+            display_home_path(root)
+        );
+        Self { summary, details }
+    }
+}
+
+/// How long the Git check for tracked copies of a duplicate ID may take.
+const GIT_TRACKED_DEADLINE: Duration = Duration::from_secs(3);
+
+/// The files among `files` that the Git repository holding `root` tracks.
+/// Copies in other worktrees, ignored and untracked files are not tracked.
+/// Without Git, outside a repository or on a failure, none are.
+fn git_tracked(root: &Path, files: &[PathBuf]) -> Vec<PathBuf> {
+    let mut command = Command::new("git");
+    command
+        .arg("-C")
+        .arg(root)
+        .args(["ls-files", "-z", "--"])
+        .args(files);
+    let Ok(output) = tui::run_command(
+        &mut command,
+        None,
+        Instant::now() + GIT_TRACKED_DEADLINE,
+        None,
+        |_| true,
+    ) else {
+        return Vec::new();
+    };
+    if output.code() != Some(0) {
+        return Vec::new();
+    }
+    // `ls-files` prints paths relative to `-C`, which is `root`.
+    output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|bytes| !bytes.is_empty())
+        .map(|bytes| root.join(OsString::from_vec(bytes.to_vec())))
+        .collect()
+}
+
+/// Put the file a reader most likely means first: no hidden directory below
+/// `root`, then the fewest directories below `root`, then path order.
+fn sort_preferred(root: &Path, files: &mut [PathBuf]) {
+    files.sort_by_cached_key(|file| {
+        let relative = file.strip_prefix(root).unwrap_or(file);
+        let directories: Vec<_> = relative
+            .parent()
+            .map(|parent| parent.components().collect())
+            .unwrap_or_default();
+        let hidden = directories
+            .iter()
+            .any(|part| part.as_os_str().as_encoded_bytes().starts_with(b"."));
+        (hidden, directories.len(), file.clone())
+    });
 }
 
 #[cfg(test)]
@@ -153,7 +255,7 @@ mod tests {
     fn relative_input_paths_become_absolute() {
         use crate::test_fixtures::{fixture, FixtureDir};
         let cwd = std::env::current_dir().unwrap();
-        let bare = resolve_input_path(Path::new("x.org"), None).unwrap();
+        let bare = resolve_input_path(Path::new("x.org"), None).unwrap().path;
         assert_eq!(bare, cwd.join("x.org"));
         assert_eq!(bare.parent(), Some(cwd.as_path()));
         let dir = FixtureDir::new(&[fixture!("tests/fixtures/lookup/nested/match.org")]);
@@ -165,14 +267,15 @@ mod tests {
         }
         let relative = relative.join(dir.path().strip_prefix("/").unwrap());
         let target = InitialTarget::Jump(JumpTarget::Id("org:lookup-target".into()));
-        let found =
-            resolve_input_path(&relative.join("tests/fixtures/lookup"), Some(&target)).unwrap();
+        let found = resolve_input_path(&relative.join("tests/fixtures/lookup"), Some(&target))
+            .unwrap()
+            .path;
         assert!(found.is_absolute());
         assert!(found.ends_with("lookup/nested/match.org"));
     }
 
     #[test]
-    fn directory_lookup_verifies_exact_id_and_rejects_duplicates() {
+    fn directory_lookup_verifies_exact_id_and_warns_on_duplicates() {
         use crate::test_fixtures::{fixture, FixtureDir};
         let dir = FixtureDir::new(&[
             fixture!("tests/fixtures/lookup/other.org"),
@@ -184,19 +287,31 @@ mod tests {
         let fixtures = dir.path().join("tests/fixtures");
         let target = InitialTarget::Jump(JumpTarget::Id("org:lookup-target".into()));
         let found = resolve_input_path(&fixtures.join("lookup"), Some(&target)).unwrap();
-        assert!(found.ends_with("lookup/nested/match.org"));
+        assert!(found.path.ends_with("lookup/nested/match.org"));
+        assert!(found.duplicate.is_none());
         let archived = InitialTarget::Jump(JumpTarget::Id("org:archive-target".into()));
-        let found = resolve_input_path(&fixtures.join("lookup"), Some(&archived)).unwrap();
+        let found = resolve_input_path(&fixtures.join("lookup"), Some(&archived))
+            .unwrap()
+            .path;
         assert!(found.ends_with("lookup/nested/archive.org_archive"));
         assert_eq!(ViewKind::of(&found), ViewKind::Org);
         assert!(resolve_input_path(&fixtures.join("lookup"), None).is_err());
         let duplicate = InitialTarget::Jump(JumpTarget::Id("org:duplicate-target".into()));
+        let found = resolve_input_path(&fixtures.join("duplicates"), Some(&duplicate)).unwrap();
+        assert!(found.path.ends_with("duplicates/one.org"));
+        let warning = found.duplicate.expect("a duplicate warning");
+        assert_eq!(warning.summary, "Duplicate ID in 2 files; opened one.org");
         assert!(
-            resolve_input_path(&fixtures.join("duplicates"), Some(&duplicate))
-                .unwrap_err()
-                .to_string()
-                .contains("more than one file")
+            warning
+                .details
+                .starts_with("Org ID \"org:duplicate-target\" is in 2 files below ")
+                && warning.details.ends_with(": one.org (opened), two.org"),
+            "{}",
+            warning.details
         );
+        let missing = InitialTarget::Jump(JumpTarget::Id("org:missing".into()));
+        let error = resolve_input_path(&fixtures.join("lookup"), Some(&missing)).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
     }
 
     #[test]
@@ -215,6 +330,7 @@ mod tests {
         fs::write(root.join(".hidden/b.org"), entry("org:twice")).unwrap();
         let lookup = |id: &str| {
             resolve_input_path(&root, Some(&InitialTarget::Jump(JumpTarget::Id(id.into()))))
+                .map(|found| found.path)
         };
         use std::os::unix::fs::PermissionsExt;
         fs::create_dir_all(root.join("locked")).unwrap();
@@ -223,11 +339,119 @@ mod tests {
         fs::set_permissions(root.join("locked"), fs::Permissions::from_mode(0o755)).unwrap();
         assert!(lookup("org:hidden").unwrap().ends_with(".hidden/note.org"));
         assert!(lookup("org:upper").unwrap().ends_with("NOTE.ORG"));
-        let duplicate = lookup("org:twice").unwrap_err().to_string();
-        assert!(
-            duplicate.contains("a.org") && duplicate.contains(".hidden/b.org"),
-            "{duplicate}"
-        );
+        assert!(lookup("org:twice").unwrap().ends_with("a.org"));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    fn entry(id: &str) -> Vec<u8> {
+        format!("* Entry\n:PROPERTIES:\n:ID: {id}\n:END:\n").into_bytes()
+    }
+
+    /// The file a duplicate ID opens below `root`, relative to it, and the
+    /// echo-area summary when it warns.
+    fn open_duplicate(root: &Path, id: &str) -> (String, Option<String>) {
+        let target = InitialTarget::Jump(JumpTarget::Id(id.into()));
+        let found = resolve_input_path(root, Some(&target)).unwrap();
+        let path = found.path.strip_prefix(root).unwrap().display().to_string();
+        (path, found.duplicate.map(|warning| warning.summary))
+    }
+
+    #[test]
+    fn duplicate_ids_prefer_visible_then_shallow_then_path_order() {
+        use crate::test_fixtures::FixtureDir;
+        let hidden = entry("org:hidden-vs-deep");
+        let shallow = entry("org:shallow");
+        let order = entry("org:order");
+        let dir = FixtureDir::new(&[
+            (".hidden/x.org", &hidden),
+            ("a/b/c/x.org", &hidden),
+            ("a/x.org", &shallow),
+            ("z.org", &shallow),
+            ("b.org", &order),
+            ("a.org", &order),
+            ("c.org", &order),
+        ]);
+        let root = dir.path();
+        assert_eq!(
+            open_duplicate(root, "org:hidden-vs-deep"),
+            (
+                "a/b/c/x.org".into(),
+                Some("Duplicate ID in 2 files; opened a/b/c/x.org".into())
+            )
+        );
+        assert_eq!(open_duplicate(root, "org:shallow").0, "z.org");
+        assert_eq!(
+            open_duplicate(root, "org:order"),
+            (
+                "a.org".into(),
+                Some("Duplicate ID in 3 files; opened a.org".into())
+            )
+        );
+    }
+
+    #[test]
+    fn duplicate_ids_prefer_the_one_git_tracked_copy_silently() {
+        use crate::test_fixtures::FixtureDir;
+        use std::process::Command;
+        let one = entry("org:one-tracked");
+        let two = entry("org:two-tracked");
+        let none = entry("org:none-tracked");
+        let dir = FixtureDir::new(&[
+            ("notes/deep/tracked.org", &one),
+            ("copy.org", &one),
+            (".worktrees/w/notes/deep/tracked.org", &one),
+            ("notes/deep/second.org", &two),
+            ("notes/first.org", &two),
+            ("untracked.org", &two),
+            ("x.org", &none),
+            ("y.org", &none),
+        ]);
+        let root = dir.path();
+        let git = |args: &[&str]| {
+            let status = Command::new("git")
+                .arg("-C")
+                .arg(root)
+                .args(args)
+                .status()
+                .unwrap();
+            assert!(status.success(), "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        git(&[
+            "add",
+            "notes/deep/tracked.org",
+            "notes/deep/second.org",
+            "notes/first.org",
+        ]);
+        // One tracked copy: it wins over shallower untracked ones, silently.
+        assert_eq!(
+            open_duplicate(root, "org:one-tracked"),
+            ("notes/deep/tracked.org".into(), None)
+        );
+        // Two tracked: the preferred tracked one, with a warning that
+        // counts only the tracked copies.
+        assert_eq!(
+            open_duplicate(root, "org:two-tracked"),
+            (
+                "notes/first.org".into(),
+                Some("Duplicate ID in 2 files; opened notes/first.org".into())
+            )
+        );
+        // None tracked: the preferred of all, with a warning.
+        assert_eq!(
+            open_duplicate(root, "org:none-tracked"),
+            (
+                "x.org".into(),
+                Some("Duplicate ID in 2 files; opened x.org".into())
+            )
+        );
+        // A search root below the repository's top works the same.
+        assert_eq!(
+            open_duplicate(&root.join("notes"), "org:two-tracked"),
+            (
+                "first.org".into(),
+                Some("Duplicate ID in 2 files; opened first.org".into())
+            )
+        );
     }
 }

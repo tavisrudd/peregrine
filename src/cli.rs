@@ -154,10 +154,15 @@ pub(crate) fn run() {
         && (args.tui
             || initial_target.is_some()
             || (is_view_alias(&program) && !args.print && !args.plain && args.bench.is_none()));
-    let file = resolve_input_path(input_file, initial_target.as_ref()).unwrap_or_else(|error| {
-        eprintln!("org-view: {error}");
-        process::exit(2);
-    });
+    let resolved =
+        resolve_input_path(input_file, initial_target.as_ref()).unwrap_or_else(|error| {
+            eprintln!("org-view: {error}");
+            process::exit(2);
+        });
+    if let Some(duplicate) = &resolved.duplicate {
+        eprintln!("org-view: {}", duplicate.details);
+    }
+    let file = resolved.path;
     if ViewKind::of(&file) == ViewKind::Source {
         let mut bytes = input_safety::read_text_bytes(&file).unwrap_or_else(|error| {
             eprintln!("{}: {error}", display_home_path(&file));
