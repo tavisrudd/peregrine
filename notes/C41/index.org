@@ -65,11 +65,13 @@ starting file quits regardless of history.
 :ID:       org:01a0ed1c-8352-72af-b429-6af73f951756
 :ADDED:    [2026-09-29 Tue 05:21]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 08:47] \\
   Returns by b and the mark picker now leave with Leave::TO_MARK, which records the file left in the q history (point still does not join the ring). Test: navigation::tests::q_returns_from_a_file_reached_by_the_mark_picker_or_b. Replayed in tmux at 100 and 54 columns: after r and Enter on the b.org mark, q returns to a.org.
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:END:
+
 =q= quits the app from a file that is not the original. The =b= buffer
 switch and the =r= mark picker accept do not push history, so =q= finds
 nothing to go back to.
@@ -83,11 +85,13 @@ returning to =a.org=.
 :ID:       org:01a0ed1c-8359-7466-a761-5903b37fdb75
 :ADDED:    [2026-09-29 Tue 05:21]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 08:48] \\
   Navigation::close_file no longer special-cases the starting file: q pops the history in any file and quits only when the history is empty. README and HELP describe the rule. Test: navigation::tests::q_at_the_starting_file_goes_back_while_there_is_history. Replayed in tmux at 100 and 54 columns: a.org, link to b.org, link back to a.org, then q shows b.org, q shows a.org, q quits.
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:END:
+
 =q= at the starting file always quits, even when you returned there by a
 link and there is history behind you.
 
@@ -110,11 +114,13 @@ shows "Could not reopen file", =q= stays in a.org, =q= quits.
 :ID:       org:01a0ed1c-835e-7399-b860-9faaee31a080
 :ADDED:    [2026-09-29 Tue 05:21]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 09:21] \\
   Per the user decision, the file-local picker stays and is bound to g m (Command::ShowFileMarks, label "marks in this file"); r still opens the global picker. The source view opens it through SourceView::open_file_mark_picker, and its unreachable plain r branch is gone. In an Org or Markdown file g m says in the echo area that it is for source files; with no marks it says "No marks in this file". g s and g e are unchanged. README and HELP list g m. Tests: keymap::tests::g_m_is_the_file_mark_picker_and_r_the_global_one, source_view::tests::g_m_opens_the_file_mark_picker_and_r_leaves_it_to_the_global_one. tmux at 100 and 54 columns on a source file with marks at lines 1 and 1135: g m opens the file picker, Esc, then r opens the global picker with both marks.
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:END:
+
 The source view has its own mark picker, but it cannot be reached: =r= in a
 source view always opens the global picker.
 
@@ -144,11 +150,13 @@ file-local picker on =g m=, so it can be compared with the global picker on
 :ID:       org:01a0ed1c-8362-7879-adf8-c7b2b3d21ac3
 :ADDED:    [2026-09-29 Tue 05:21]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 08:51] \\
   Confirmed: a.org, link to b.org, link back to a.org Gamma, link to b.org again, r listed b.org:1 twice (the ring entry and the buffer landing mark). The ring only skips a repeat of its latest entry. MarkPicker::new now drops earlier marks on the same line of the same file (drop_repeated_marks), keeping the most recent; accepting a mark stores the deduplicated list as the ring. Test: navigation::tests::the_mark_picker_lists_a_line_recorded_twice_once. tmux at 100 and 54 columns: the same route lists 4 rows, b.org:1 once.
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:END:
+
 The mark picker lists the same mark more than once, for example
 "a.org:136 gamma body" twice.
 
@@ -161,11 +169,13 @@ position is recorded twice, press =r=, and look for the row twice.
 :ID:       org:01a0ed1c-8367-7f0b-9a41-1223990d1c39
 :ADDED:    [2026-09-29 Tue 05:21]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 09:04] \\
   Confirmed: preview_mark rendered only the mark section (the nearest heading and its subtree), so a short section left blank rows below it. The preview text now runs on to the first heading at least twice the window height below the mark (preview_end), so the text after the section fills the pane; it stays a partial render and the whole file still renders in the background on accept. Added work is bounded per preview (at most about two window heights of extra source lines, one line scan up to that heading), none per frame. Test: navigation::tests::a_mark_preview_in_a_short_subtree_shows_the_text_after_it. tmux at 100 and 54 columns: the mark in the two-line Short subtree previews Short, then Delta and its lines; Enter accepts and End reaches the last line of the file.
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:END:
+
 Mark previews show blank rows below a subtree section that is shorter than
 the preview pane.
 

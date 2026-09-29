@@ -49,11 +49,13 @@ link to their plan step and each step links back.
 :ID:       org:01a0eba3-cd50-7cc6-afe7-6743bd4bcdf1
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 22:33] \\
   C2 to C13 created and ranked in notes/org-view/sequence.org.
   Agent: Claude Code
   Session-ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
   Model: claude-opus-5-5
+:END:
+
 Each plan step became one card, C2 to C13, ranked in the lane sequence in plan
 order.
