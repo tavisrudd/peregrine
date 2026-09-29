@@ -29,6 +29,13 @@ node in parallel. On narrower terminals with enough height, stack the
 contents window below the tree. Fall back to one window when neither
 arrangement fits. The layout adapts as the terminal is resized.
 
+The tree is a companion of its buffer, not an independent window (user
+decision 2026-09-29, =decision-companion-windows= in the window plan): the
+tree and contents share one modeline, are buried and unburied together, and
+switch together, so showing a buffer again brings back its tree as it was
+left. Build the tree window against the generic window and buffer
+interfaces (C98's outline capability), not as tree-specific window code.
+
 This is the first practical test of the multi-window model and its
 per-window viewport and focus rules. The [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org::decision-layout][responsive layout decision]] under
 [[id:org:01a0ebaf-e0a2-794a-a40d-544bba2f314f][User decisions]] in [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org][the window and position plan]] fixes the behaviour: the split

@@ -200,6 +200,25 @@ Zoom is per window, including when two windows display the same buffer.
   click; a buffer that leaves the window keeps no message. A prompt awaiting
   an answer stays until answered, and =*log*= keeps every message. Status:
   done in card C81.
+- <<decision-companion-windows>> Buffer-specific special windows, such as
+  the outline tree shown beside its contents in the split layout, live with
+  their buffer (decided 2026-09-29). The pair shares one modeline, is buried
+  and unburied together, and switches together when the window shows
+  another buffer: showing a buffer brings back its companion as it was left
+  (tree position, folds), and the companion never outlives or drifts from
+  its buffer. Frame-level windows, such as the minibuffer and echo area,
+  are not companions. Card C25 builds the layout on this rule.
+- <<decision-major-modes>> The major mode is an explicit part of the
+  object model (decided 2026-09-29). Only the mode loader knows file types;
+  it picks a buffer's mode from file type rules, and later hooks.
+  Everything else delegates by mode, through small traits with defaults
+  like Emacs generic functions or Haskell type classes, never by repeated
+  matches on a kind and never by custom code per mode. Modes derive from
+  more generic ones (=fundamental-mode=; =text-mode= for =org-mode= and
+  =markdown-mode=; =prog-mode= for languages; =special-mode= for generated
+  buffers such as =*log*=). Each mode is an =M-x= command that switches the
+  current buffer's mode; raw view is =fundamental-mode=. Card C98 builds
+  this and records the Rust mechanism here.
 
 * Source position model
 
