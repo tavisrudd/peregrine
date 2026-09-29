@@ -113,12 +113,14 @@ one and does nothing in the document view unless it is bound, and `C-d` or
 `C-q` is not `d` or `q`. Key releases and bare modifier presses from terminals
 with the kitty keyboard protocol are ignored.
 `q` closes a linked file and quits at the original file; `x q` quits from any
-file. A file you leave stays loaded for the session, as an Emacs buffer does:
+file. The files you left most recently stay loaded, as Emacs buffers do,
+without their syntax highlighting, which returns with the file:
 returning to it by `q`, `b`, a link, an `M-.` result, the `r` mark picker or
 `x f` shows it exactly as you left it, with the same folds, point, scroll
 position, narrowing, drawer visibility and search. `b` and the mark picker
 then move point to the mark, and a link to its target. A file changed on disk
-since ov read it, such as one saved from `M-RET`, is read again. `g s` and `g e` jump to the start and end.
+since ov read it, such as one saved from `M-RET`, is read again, and so is
+one left longer ago than the last sixteen files. `g s` and `g e` jump to the start and end.
 `C-l` cycles the current line through the center, top and bottom and repaints
 the whole screen, which also refreshes every tmux client showing the pane; in
 a minibuffer or picker it keeps that menu's meaning. `M-RET` opens the current

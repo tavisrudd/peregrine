@@ -567,6 +567,7 @@ fn full_cache_eligible(path: &Path, bytes: usize, lines: usize) -> bool {
 }
 
 /// What the highlight worker needs to know about one file.
+#[derive(Clone)]
 struct WorkerSetup {
     source: Arc<Vec<u8>>,
     path: PathBuf,
@@ -581,6 +582,22 @@ struct WorkerSetup {
 /// lines plus any lines between the furthest parsed point and it. New
 /// requests are read between chunks. With `full_eligible`, idle time walks
 /// the rest of the file and reports completion.
+/// Start the highlight worker thread. It holds `token` until it exits.
+fn spawn_highlight_worker(
+    setup: WorkerSetup,
+    requests: mpsc::Receiver<Request>,
+    results: mpsc::Sender<HighlightResult>,
+    token: Arc<()>,
+) -> io::Result<()> {
+    thread::Builder::new()
+        .name("ov-highlight-source".to_owned())
+        .spawn(move || {
+            let _token = token;
+            highlight_worker(setup, requests, results);
+        })
+        .map(drop)
+}
+
 fn highlight_worker(
     setup: WorkerSetup,
     requests: mpsc::Receiver<Request>,
@@ -834,6 +851,13 @@ pub(super) struct SourceView {
     pending: HashSet<usize>,
     request: mpsc::Sender<Request>,
     result: mpsc::Receiver<HighlightResult>,
+    /// What a highlight worker needs, kept to start a new one when a buried
+    /// view is shown again.
+    worker_setup: Box<WorkerSetup>,
+    /// A highlight worker is running for this view.
+    highlighting: bool,
+    /// Held by the running worker too, so tests can count live workers.
+    worker_token: Arc<()>,
     error: Option<String>,
     /// The last poll stopped at its result limit with results still queued.
     results_backlog: bool,
@@ -877,6 +901,57 @@ impl SourceView {
     /// The file's modification time when this view read it.
     pub(super) fn modified(&self) -> Option<std::time::SystemTime> {
         self.modified
+    }
+
+    /// Stop highlighting while the view is buried: the worker's request
+    /// channel closes, so it exits and frees its syntax assets, and the
+    /// highlighted rows go. [`Self::resume_highlighting`] starts again.
+    pub(super) fn suspend_highlighting(&mut self) {
+        // Replacing both ends drops this view's sender and receiver.
+        self.request = mpsc::channel().0;
+        self.result = mpsc::channel().1;
+        self.highlighting = false;
+        self.cache = HashMap::new();
+        self.typed_cache = HashMap::new();
+        self.pending = HashSet::new();
+        self.comment_links = HashMap::new();
+        self.results_backlog = false;
+        self.full_pending = false;
+        self.fully_cached = false;
+    }
+
+    /// Start a highlight worker for a view shown again, and request the
+    /// rows on screen.
+    pub(super) fn resume_highlighting(&mut self) {
+        if self.highlighting {
+            return;
+        }
+        let (request_tx, request_rx) = mpsc::channel::<Request>();
+        let (result_tx, result_rx) = mpsc::channel::<HighlightResult>();
+        match spawn_highlight_worker(
+            (*self.worker_setup).clone(),
+            request_rx,
+            result_tx,
+            Arc::clone(&self.worker_token),
+        ) {
+            Ok(()) => {
+                self.request = request_tx;
+                self.result = result_rx;
+                self.highlighting = true;
+                self.full_pending = self.worker_setup.full_eligible;
+            }
+            Err(error) => self.error = Some(format!("Syntax highlighting did not start: {error}")),
+        }
+        // Rows requested while buried went nowhere.
+        self.pending.clear();
+        self.request_visible();
+    }
+
+    /// A handle whose strong count is the number of holders alive: this
+    /// view and its running highlight worker.
+    #[cfg(test)]
+    pub(super) fn highlight_worker_token(&self) -> std::sync::Weak<()> {
+        Arc::downgrade(&self.worker_token)
     }
 
     pub(super) fn accepts_global_mark_keys(&self) -> bool {
@@ -1046,9 +1121,9 @@ impl SourceView {
             full_eligible,
             typed_eligible,
         };
-        thread::Builder::new()
-            .name("ov-highlight-source".to_owned())
-            .spawn(move || highlight_worker(setup, request_rx, result_tx))?;
+        let worker_setup = Box::new(setup.clone());
+        let worker_token = Arc::new(());
+        spawn_highlight_worker(setup, request_rx, result_tx, Arc::clone(&worker_token))?;
         let mut view = Self {
             path: link.path.clone(),
             path_label,
@@ -1078,6 +1153,9 @@ impl SourceView {
             pending: HashSet::new(),
             request: request_tx,
             result: result_rx,
+            worker_setup,
+            highlighting: true,
+            worker_token,
             error: None,
             results_backlog: false,
             #[cfg(test)]

@@ -92,12 +92,17 @@ struct Buried {
     modified: Option<SystemTime>,
 }
 
-/// Buffers the window has left. They stay loaded for the session, as Emacs
-/// buffers do.
+/// Buffers the window has left, least recently left first. The most
+/// recently left [`MAX_BURIED`] stay loaded, without their highlighting
+/// workers and caches; an older one is dropped and its file read again when
+/// the window returns to it.
 #[derive(Default)]
 pub(super) struct BufferList {
     buried: Vec<Buried>,
 }
+
+/// How many left buffers stay loaded.
+pub(super) const MAX_BURIED: usize = 16;
 
 /// The modification time of a working-tree file now. A revision never
 /// changes, so it has none.
@@ -122,8 +127,17 @@ impl Buffer {
 }
 
 impl BufferList {
-    pub(super) fn bury(&mut self, key: BufferKey, buffer: Buffer) {
+    pub(super) fn bury(&mut self, key: BufferKey, mut buffer: Buffer) {
+        // A buried buffer keeps its view state, not its worker threads or
+        // highlighted rows; showing it again highlights what is on screen.
+        match &mut buffer {
+            Buffer::Document(document) => document.app.release_code_highlighting(),
+            Buffer::Source(view) => view.suspend_highlighting(),
+        }
         self.buried.retain(|entry| entry.key != key);
+        if self.buried.len() >= MAX_BURIED {
+            self.buried.remove(0);
+        }
         let modified = if key.1.is_some() {
             None
         } else {
@@ -356,6 +370,7 @@ impl Navigation {
             }
             Buffer::Source(mut view) => {
                 view.set_external_picker_rows(None);
+                view.resume_highlighting();
                 self.app = App::new("", &key.0, self.app.width, self.app.height);
                 self.switched_source = None;
                 self.stage_rx = None;
@@ -766,7 +781,8 @@ impl PreviewedBuffer {
                 previewed.fold_return = document.fold_return;
                 (previewed, document.app, None, document.stage_rx)
             }
-            Buffer::Source(view) => {
+            Buffer::Source(mut view) => {
+                view.resume_highlighting();
                 let app = App::new("", &previewed.key.0, view.panel_geometry().0, view.height);
                 (previewed, app, Some(view), None)
             }
@@ -1531,6 +1547,66 @@ mod tests {
         nav.follow_document_link(&files.link(&files.a, None), WIDTH, HEIGHT)
             .unwrap();
         assert!(nav.reuse(&(files.b.clone(), None)).is_some());
+    }
+
+    #[test]
+    fn buried_source_views_stop_their_highlight_workers_and_the_list_is_capped() {
+        let files = Files::new("threads");
+        let count = MAX_BURIED + 14;
+        let mut buffers = BufferList::default();
+        let mut tokens = Vec::new();
+        for index in 0..count {
+            let path = files.root.join(format!("f{index}.rs"));
+            fs::write(&path, "fn a() {}\nfn b() {}\n".repeat(200)).unwrap();
+            let view = open_source(&path);
+            tokens.push(view.highlight_worker_token());
+            buffers.bury((path, None), Buffer::Source(view));
+        }
+        // Each token counts its view, if still buried, and a running worker.
+        let workers = |tokens: &[std::sync::Weak<()>]| {
+            tokens
+                .iter()
+                .map(|token| token.strong_count())
+                .collect::<Vec<_>>()
+        };
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while workers(&tokens).iter().any(|holders| *holders > 1) {
+            assert!(
+                Instant::now() < deadline,
+                "workers still running: {:?}",
+                workers(&tokens)
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let holders = workers(&tokens);
+        // The oldest buffers were dropped; the most recent stay, workerless.
+        assert_eq!(
+            holders.iter().filter(|holders| **holders == 1).count(),
+            MAX_BURIED
+        );
+        assert!(holders[..count - MAX_BURIED]
+            .iter()
+            .all(|holders| *holders == 0));
+        assert_eq!(buffers.buried.len(), MAX_BURIED);
+
+        // Showing a buried view starts one worker again and colors its rows.
+        let key = (files.root.join(format!("f{}.rs", count - 1)), None);
+        let Some(Buffer::Source(view)) = buffers.take(&key) else {
+            panic!("the newest buffer stays buried");
+        };
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(key, Buffer::Source(view), Leave::FORWARD);
+        assert_eq!(tokens[count - 1].strong_count(), 2);
+        let view = nav.source_view.as_mut().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while view.waiting() {
+            assert!(Instant::now() < deadline, "rows did not come back");
+            view.poll();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        assert!(String::from_utf8_lossy(&frame).contains("\x1b[38;"));
     }
 
     #[test]

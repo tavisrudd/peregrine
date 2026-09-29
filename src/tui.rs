@@ -2786,6 +2786,28 @@ impl App {
         current || preview
     }
 
+    /// Drop highlighted code blocks and the whole-document render of a
+    /// buffer the window left; drawing it again rebuilds what is on screen.
+    fn release_code_highlighting(&mut self) {
+        self.highlighted_code
+            .iter_mut()
+            .for_each(|cache| *cache = None);
+        if let Some(preview) = &mut self.viewport_preview {
+            preview
+                .highlighted_code
+                .iter_mut()
+                .for_each(|cache| *cache = None);
+        }
+        self.full_plain_lines = Vec::new();
+        self.full_view = RenderOutput {
+            text: String::new(),
+            headings: Vec::new(),
+            source_first_lines: Vec::new(),
+            source_lines: Vec::new(),
+            code_blocks: Vec::new(),
+        };
+    }
+
     fn waiting_for_code_highlighting(&self) -> bool {
         self.highlighted_code
             .iter()
