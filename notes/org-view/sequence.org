@@ -14,6 +14,15 @@ own status index and is outside this order.
 
 - [[file-rev:c132d5e:notes/C5/index.org][C5]] — Navigation state.
 - [[file-rev:a10fa2d:notes/C26/index.org][C26]] — Alt-arrow fold commands.
+- [[file-rev:b8b6ef1:notes/C27/index.org][C27]] — Mouse link clicks in tmux.
+- [[file-rev:b8b6ef1:notes/C28/index.org][C28]] — Echo area truncation.
+- [[file-rev:b8b6ef1:notes/C29/index.org][C29]] — Log buffer rendering.
+- [[file-rev:b8b6ef1:notes/C30/index.org][C30]] — Bare URLs in source comments.
+- [[file-rev:b8b6ef1:notes/C31/index.org][C31]] — Heading jumps with custom TODO keywords.
+- [[file-rev:b8b6ef1:notes/C32/index.org][C32]] — Markdown literal gaps.
+- [[file-rev:b8b6ef1:notes/C33/index.org][C33]] — Warm redraw allocations.
+- [[file-rev:b8b6ef1:notes/C34/index.org][C34]] — Large print cost.
+- [[file-rev:b8b6ef1:notes/C35/index.org][C35]] — Markdown print determinism.
 - [[file-rev:c132d5e:notes/C6/index.org][C6]] — Cancellable jobs.
 - [[file-rev:c132d5e:notes/C7/index.org][C7]] — Editor and external tools.
 - [[file-rev:c132d5e:notes/C10/index.org][C10]] — Structural drift.
