@@ -1,0 +1,43 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C109
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C103 discoveries 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0eea9-29e0-75fc-bb82-d0f1ece0c6de
+:ADDED:    [2026-09-29 Tue 12:34]
+:END:
+#+title: C109 — Deferred event overwrite in resize coalescing
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eea9-29e7-7f1a-bf8a-7387ba1b7210
+:ADDED:    [2026-09-29 Tue 12:34]
+:END:
+
+In =coalesce_ready_resizes= (=src/tui.rs=), =deferred_event = batch.deferred=
+overwrites any event already held in =deferred_event=. It looks unreachable
+today; make it impossible to lose an event.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eea9-29ec-7c06-bf3f-4c5f96bb9b85
+:ADDED:    [2026-09-29 Tue 12:34]
+:END:
+
+- Allowed paths: =coalesce_ready_resizes= and its caller in =src/tui.rs=, tests.
+- Gate: a held event is never dropped (a guard or a queue), with a test.
+
+* TODO Never drop a deferred event
+:PROPERTIES:
+:ID:       org:01a0eea9-29f1-7181-a5dc-1942fb5a036c
+:ADDED:    [2026-09-29 Tue 12:34]
+:END:
+
+Guard or queue the deferred event.

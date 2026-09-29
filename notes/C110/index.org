@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C110
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C103 discoveries 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0eea9-2bca-7926-ba35-7a181bd146f1
+:ADDED:    [2026-09-29 Tue 12:34]
+:END:
+#+title: C110 — Report crossterm dropped SIGWINCH
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eea9-2bd1-7038-a42d-6e0bd293d7da
+:ADDED:    [2026-09-29 Tue 12:34]
+:END:
+
+crossterm 0.29 watches the tty and its SIGWINCH pipe with edge-triggered
+epoll; when input and a SIGWINCH arrive in the same poll it returns the
+input and never reads the signal pipe, so the resize is lost until the next
+signal. C103 worked around it with its own flag (=src/tui/resize_events.rs=);
+strace evidence and the tmux two-client repro are in the C103 notes.
+Draft an upstream issue (minimal repro, strace excerpt, suggested fix) for
+the user to review and post; posting is the user's call.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eea9-2bd6-7693-92cb-7c8072bee5a7
+:ADDED:    [2026-09-29 Tue 12:34]
+:END:
+
+- Allowed paths: this card only (the draft lives under the task).
+- Gate: a draft the user has reviewed; once crossterm fixes it, remove the
+  workaround in a new card.
+
+* TODO Draft the upstream issue
+:PROPERTIES:
+:ID:       org:01a0eea9-2bdb-7c03-9326-48943dcdf6b3
+:ADDED:    [2026-09-29 Tue 12:34]
+:END:
+
+Write the issue text with a minimal repro for the user to post.
