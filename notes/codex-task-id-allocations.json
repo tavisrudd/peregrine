@@ -980,8 +980,17 @@
       "last": 120,
       "purpose": "Picker root down several levels",
       "sequence": 109
+    },
+    {
+      "count": 1,
+      "first": 121,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 121,
+      "purpose": "Directory history in pickers",
+      "sequence": 110
     }
   ],
-  "next_id": 121,
+  "next_id": 122,
   "schema": "codex-task-id-allocations-v1"
 }
