@@ -357,11 +357,15 @@ impl Navigation {
         let stage_rx = self.stage_rx.take();
         let partial_zoom = std::mem::take(&mut self.partial_zoom);
         let fold_return = self.fold_return.take();
+        // A buried buffer keeps no message: it reported an action on the
+        // screen being left, so it must not greet the next visit.
         let buffer = if let Some(mut view) = self.source_view.take() {
             view.set_external_picker_rows(None);
+            view.clear_echo_message();
             Buffer::Source(view)
         } else {
             app.picker_rows = None;
+            app.echo_message = None;
             Buffer::Document(DocumentBuffer {
                 app,
                 source,
@@ -1551,6 +1555,69 @@ mod tests {
         assert_eq!(nav.location().path, files.rust);
         let (point, _, now_folded, _) = nav.source_view.as_ref().unwrap().view_state();
         assert_eq!((point, now_folded), (83, vec![0]));
+    }
+
+    #[test]
+    fn a_new_link_never_shows_an_earlier_links_message() {
+        let files = Files::new("stale-echo");
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(open_source(&files.rust)),
+            Leave::FORWARD,
+        );
+        nav.echo("source symbol \"no/such\" not found".to_owned());
+        // Back to the Org file (`q`): the source buffer is buried.
+        let Some(Visit::Shown) = nav.close_file(WIDTH, HEIGHT) else {
+            panic!("the Org file is buried as a document");
+        };
+        assert_eq!(nav.app.echo_message, None);
+        nav.app.echo_message = Some("Link failed: missing.org".to_owned());
+
+        // A later link into the buried source view shows no old message.
+        let line = format!("file:{}::line:5", files.rust.display());
+        let link = file_link_target(&files.a, &line).unwrap();
+        let SourceLink::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
+            panic!("a buried source view is shown once highlighted");
+        };
+        nav.finish_source_open(wait_for_open(&job));
+        assert_eq!(nav.source_view.as_ref().unwrap().echo_message(), None);
+
+        // Nor does the Org file the next `q` goes back to.
+        let Some(Visit::Shown) = nav.close_file(WIDTH, HEIGHT) else {
+            panic!("the Org file is buried as a document");
+        };
+        assert_eq!(nav.app.echo_message, None);
+    }
+
+    #[test]
+    fn a_source_line_past_the_end_is_outside_the_file() {
+        let files = Files::new("source-line-range");
+        let mut nav = navigation_at(&files.a);
+        let past = format!("file:{}::line:99999", files.rust.display());
+        // A fresh open fails as an Org file's line past the end does.
+        let link = file_link_target(&files.a, &past).unwrap();
+        let error = SourceView::open(&link, WIDTH, HEIGHT).err().unwrap();
+        assert_eq!(error.to_string(), "line 99999 is outside the file");
+        // So do the shown view and a buried one; both stay where they were.
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(open_source(&files.rust)),
+            Leave::FORWARD,
+        );
+        let link = file_link_target(&files.rust, &past).unwrap();
+        let error = nav.follow_source_link(link, WIDTH, HEIGHT).err().unwrap();
+        assert_eq!(error.to_string(), "line 99999 is outside the file");
+        assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 1);
+        nav.close_file(WIDTH, HEIGHT).unwrap();
+        let link = file_link_target(&files.a, &past).unwrap();
+        let error = nav.follow_source_link(link, WIDTH, HEIGHT).err().unwrap();
+        assert_eq!(error.to_string(), "line 99999 is outside the file");
+        assert_eq!(nav.current_path, files.a);
+        // The last line is still a target.
+        let last = format!("file:{}::line:83", files.rust.display());
+        let link = file_link_target(&files.a, &last).unwrap();
+        assert!(nav.follow_source_link(link, WIDTH, HEIGHT).is_ok());
     }
 
     #[test]

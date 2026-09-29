@@ -262,6 +262,18 @@ const COMMENT_LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
 
 /// Advance a display column over one character, expanding tabs to the same
 /// eight-column stops the canvas uses.
+/// A link's line target, or the same "outside the file" failure an Org
+/// file reports when the line is past its end. An empty file has line 1.
+fn line_in_file(line: usize, total: usize) -> io::Result<usize> {
+    if line > total.max(1) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("line {line} is outside the file"),
+        ));
+    }
+    Ok(line)
+}
+
 fn advance_column(column: usize, ch: char) -> usize {
     if ch == '\t' {
         column + 8 - column % 8
@@ -1165,7 +1177,7 @@ impl SourceView {
         let mut initial_outline = None;
         let mut notice = None;
         let point = if let Some(line) = link.line {
-            line
+            line_in_file(line, total)?
         } else if let Some(search) = &link.search {
             if source_outline::is_structural_target(search) {
                 // Languages without an outline, or a symbol the outline does
@@ -3042,7 +3054,7 @@ impl SourceView {
     /// the outline.
     pub(super) fn link_line(&self, link: &FileLink) -> Option<io::Result<usize>> {
         if let Some(line) = link.line {
-            return Some(Ok(line));
+            return Some(line_in_file(line, self.total));
         }
         let search = link.search.as_deref().unwrap_or("1");
         if source_outline::is_structural_target(search) && source_outline::supports(&self.path) {

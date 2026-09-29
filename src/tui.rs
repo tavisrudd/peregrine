@@ -7003,6 +7003,25 @@ fn clears_echo(input: &Event) -> bool {
     }
 }
 
+/// Whether `input` runs a command, so the message the previous command left
+/// in the shown buffer's echo area goes: key presses (movement, `b`, `q` and
+/// the rest) other than `C-l`, which only recenters, plus wheel scrolls and
+/// clicks. Pointer motion and button releases keep it, so a message a click
+/// leaves outlives its own release.
+fn clears_buffer_echo(input: &Event) -> bool {
+    match input {
+        Event::Key(key) => {
+            key.kind != KeyEventKind::Release
+                && !(key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l'))
+        }
+        Event::Mouse(mouse) => matches!(
+            mouse.kind,
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown | MouseEventKind::Down(_)
+        ),
+        _ => false,
+    }
+}
+
 /// Follow an `id:` link from `origin` to the file below its search root
 /// that holds `id`. A duplicate ID opens the preferred copy, with a short
 /// warning in the echo area and the full list in the message log.
@@ -8429,6 +8448,10 @@ fn run_core(
                 UrlPromptAnswer::KeepAndHandle => pending_url = Some(url),
             }
         }
+        if clears_buffer_echo(&input) {
+            // The message reported the previous command; the log keeps it.
+            set_echo(&mut nav.app, nav.source_view.as_mut(), None);
+        }
         if let Event::Mouse(mouse) = input {
             if mouse.kind == MouseEventKind::Down(MouseButton::Left) && !overlay.is_menu() {
                 let modeline_row = nav.source_view.as_ref().map_or_else(
@@ -9813,6 +9836,63 @@ mod tests {
                 modifiers: KeyModifiers::NONE,
             }
         )));
+    }
+
+    #[test]
+    fn commands_clear_the_buffer_echo_but_motion_and_releases_keep_it() {
+        use crossterm::event::{Event, KeyEventKind};
+        let key = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
+        let mouse = |kind| {
+            Event::Mouse(MouseEvent {
+                kind,
+                column: 0,
+                row: 0,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        // Movement, `b` (mark ring) and `q` (back) in every view.
+        for input in [
+            key(KeyCode::Char('j'), KeyModifiers::NONE),
+            key(KeyCode::Down, KeyModifiers::NONE),
+            key(KeyCode::Char('b'), KeyModifiers::NONE),
+            key(KeyCode::Char('q'), KeyModifiers::NONE),
+            mouse(MouseEventKind::ScrollDown),
+            mouse(MouseEventKind::Down(MouseButton::Left)),
+        ] {
+            assert!(super::clears_buffer_echo(&input), "{input:?}");
+        }
+        let mut release = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
+        release.kind = KeyEventKind::Release;
+        for input in [
+            key(KeyCode::Char('l'), KeyModifiers::CONTROL),
+            Event::Key(release),
+            mouse(MouseEventKind::Moved),
+            mouse(MouseEventKind::Up(MouseButton::Left)),
+        ] {
+            assert!(!super::clears_buffer_echo(&input), "{input:?}");
+        }
+
+        // A source view's message goes with the next command.
+        let path = std::env::temp_dir().join(format!("ov-echo-clear-{}.rs", std::process::id()));
+        std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
+        let link = super::FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: Some("symbol:no/such".to_owned()),
+        };
+        let mut view = super::SourceView::open(&link, 80, 24).unwrap();
+        assert_eq!(
+            view.echo_message(),
+            Some("source symbol \"no/such\" not found")
+        );
+        let mut app = App::new("", &path, 80, 24);
+        let input = key(KeyCode::Char('j'), KeyModifiers::NONE);
+        if super::clears_buffer_echo(&input) {
+            super::set_echo(&mut app, Some(&mut view), None);
+        }
+        assert_eq!(view.echo_message(), None);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
