@@ -217,7 +217,7 @@ pub(super) enum Visit {
     Shown,
     /// The source file is being prepared off the UI thread.
     Pending(PendingVisit),
-    /// The location, to put back with [`Navigation::restore_return`], and
+    /// The location, for [`Navigation::return_failed`], and
     /// why it could not be shown.
     Failed(FileMark, String),
 }
@@ -534,8 +534,9 @@ impl Navigation {
         self.switch_buffer(key, Buffer::Source(view), route.leave());
     }
 
-    /// Act on the outcome of [`Self::visit`]: keep a pending job, or put a
-    /// failed location back and say why in the echo area.
+    /// Act on the outcome of [`Self::visit`]: keep a pending job, or settle
+    /// a failed return with [`Self::return_failed`] and say why in the echo
+    /// area.
     pub(super) fn settle(
         &mut self,
         visit: Visit,
@@ -546,7 +547,7 @@ impl Navigation {
             Visit::Shown => {}
             Visit::Pending(job) => *pending = Some(job),
             Visit::Failed(saved, message) => {
-                self.restore_return(saved, route);
+                self.return_failed(saved, route);
                 self.echo(message);
             }
         }
@@ -561,8 +562,16 @@ impl Navigation {
         }
     }
 
-    /// Put a location whose return failed or was cancelled back where it
-    /// came from.
+    /// A return to `saved` failed. A history location is dropped, so the
+    /// next `q` goes further back and `q` still quits once the history is
+    /// empty; a mark goes back to the ring.
+    pub(super) fn return_failed(&mut self, saved: FileMark, route: Return) {
+        if route == Return::MarkRing {
+            self.global_marks.push(saved);
+        }
+    }
+
+    /// Put a location whose return was cancelled back where it came from.
     pub(super) fn restore_return(&mut self, saved: FileMark, route: Return) {
         match route {
             Return::History => self.file_history.push(saved),
@@ -1187,6 +1196,32 @@ mod tests {
         assert_eq!(nav.current_path, files.a);
         // With no history left, `q` quits.
         assert!(nav.close_file(WIDTH, HEIGHT).is_none());
+    }
+
+    #[test]
+    fn q_drops_a_history_file_that_cannot_be_reopened() {
+        let files = Files::new("history-gone");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        nav.follow_document_link(&files.link(&files.a, Some("*Gamma")), WIDTH, HEIGHT)
+            .unwrap();
+        fs::remove_file(&files.b).unwrap();
+        let mut pending = None;
+
+        // `q` says why b.org cannot come back and stays in a.org.
+        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
+        assert!(matches!(visit, Visit::Failed(..)));
+        nav.settle(visit, Return::History, &mut pending);
+        assert_eq!(nav.current_path, files.a);
+        let echo = nav.app.echo_message.clone().unwrap();
+        assert!(echo.starts_with("Could not reopen file"), "{echo}");
+
+        // The next `q` goes further back, and the one after quits.
+        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
+        assert!(matches!(visit, Visit::Shown));
+        assert!(nav.close_file(WIDTH, HEIGHT).is_none());
+        assert!(pending.is_none());
     }
 
     #[test]

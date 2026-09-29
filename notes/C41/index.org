@@ -83,6 +83,17 @@ link and there is history behind you.
 Repro: open =a.org=, follow a link to =b.org=, follow a link from =b.org=
 back to =a.org=, press =q=. The app exits instead of going back to =b.org=.
 
+Follow-up: with the starting file no longer quitting at once, a history
+file that could not be reopened (deleted, say) was put back on the history,
+so =q= repeated the error and only =x q= left. A failed history return is
+now dropped (=Navigation::return_failed=): =q= reports the error in the echo
+area, and the next =q= goes further back and quits once the history is
+empty. A mark that fails still goes back to the ring, and a cancelled return
+is still restored. Test:
+=navigation::tests::q_drops_a_history_file_that_cannot_be_reopened=. tmux at
+100 and 54 columns: a.org, link to b.org, link back, delete b.org, then =q=
+shows "Could not reopen file", =q= stays in a.org, =q= quits.
+
 * TODO Source view mark picker unreachable
 :PROPERTIES:
 :ID:       org:01a0ed1c-835e-7399-b860-9faaee31a080

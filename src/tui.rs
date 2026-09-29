@@ -7908,7 +7908,7 @@ fn run_core(
                             }
                         }
                         Err(error) => {
-                            nav.restore_return(saved, route);
+                            nav.return_failed(saved, route);
                             echo_notice = Some((
                                 format!("Could not reopen file: {error}"),
                                 Some(Instant::now() + Duration::from_secs(5)),
