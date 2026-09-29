@@ -2599,10 +2599,10 @@ impl SourceView {
                 MouseEventKind::Down(MouseButton::Left)
                     if (1..=self.viewport()).contains(&(mouse.row as usize)) =>
                 {
-                    let line = self
-                        .visible
-                        .line_at(self.top + mouse.row as usize - 1)
-                        .unwrap_or(0);
+                    // A click on a blank row below the end of the file has no line.
+                    let Some(line) = self.visible.line_at(self.top + mouse.row as usize - 1) else {
+                        return false;
+                    };
                     if line <= self.total && line != self.point {
                         self.push_mark(self.current_mark());
                         self.point = line;
@@ -4541,6 +4541,38 @@ mod tests {
         ))));
         assert!(!view.tree_only);
         assert_eq!(view.echo_message(), Some("No outline for this file"));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn click_below_the_end_of_file_keeps_point_and_marks() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-click-eof-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "fn a() {}\nfn b() {}\nfn c() {}\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let click = |row| {
+            Event::Mouse(crossterm::event::MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: 4,
+                row,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        let point = view.point;
+        let marks = view.marks.len();
+        view.handle(click(8));
+        assert_eq!(view.point, point);
+        assert_eq!(view.marks.len(), marks);
+        assert!(view.point >= 1);
+        view.handle(click(2));
+        assert_eq!(view.point, 2);
         std::fs::remove_file(path).unwrap();
     }
 }
