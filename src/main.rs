@@ -122,8 +122,10 @@ impl TodoKeyword {
 fn todo_keywords(source: &str) -> (Vec<String>, Vec<String>) {
     let mut todo: Vec<String> = ["TODO", "STARTED", "WAITING"].map(String::from).into();
     let mut done: Vec<String> = ["DONE", "CANCELLED"].map(String::from).into();
-    for (at, _) in source.match_indices("#+") {
-        if at > 0 && source.as_bytes()[at - 1] != b'\n' {
+    let bytes = source.as_bytes();
+    // A char pattern searches with memchr; only `#+` at a line start counts.
+    for (at, _) in source.match_indices('#') {
+        if (at > 0 && bytes[at - 1] != b'\n') || bytes.get(at + 1) != Some(&b'+') {
             continue;
         }
         let line = source[at..].lines().next().unwrap_or("");
@@ -421,22 +423,44 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
         if let Some(headline) = Headline::cast(node.clone()) {
             let start: usize = headline.syntax().text_range().start().into();
             let end: usize = headline.syntax().text_range().end().into();
-            let title_raw = headline.title_raw();
-            let title_raw = title_raw.trim();
-            let is_comment = title_raw == "COMMENT" || title_raw.starts_with("COMMENT ");
-            if (headline.level() == 1 && title_raw == "meta") || (is_comment && !show_drawers) {
+            // One pass over the headline's own children, reading text as
+            // source slices; the section and child headlines come after.
+            let mut title = "";
+            let mut title_start = start;
+            let mut keyword = TodoKeyword::None;
+            let mut priority = 0;
+            let mut tags = "";
+            for child in headline.syntax().children_with_tokens() {
+                let range = child.text_range();
+                let text = &source[usize::from(range.start())..usize::from(range.end())];
+                match child.kind() {
+                    SyntaxKind::HEADLINE_KEYWORD_TODO | SyntaxKind::HEADLINE_KEYWORD_DONE => {
+                        keyword = TodoKeyword::from_str(
+                            Some(text),
+                            child.kind() == SyntaxKind::HEADLINE_KEYWORD_DONE,
+                        );
+                    }
+                    SyntaxKind::HEADLINE_PRIORITY => {
+                        priority = text
+                            .trim()
+                            .strip_prefix("[#")
+                            .and_then(|rest| rest.bytes().next())
+                            .unwrap_or(0);
+                    }
+                    SyntaxKind::HEADLINE_TITLE => {
+                        title = text.trim();
+                        title_start =
+                            usize::from(range.start()) + (text.len() - text.trim_start().len());
+                    }
+                    SyntaxKind::HEADLINE_TAGS => tags = text.trim(),
+                    SyntaxKind::SECTION | SyntaxKind::HEADLINE => break,
+                    _ => {}
+                }
+            }
+            let is_comment = title == "COMMENT" || title.starts_with("COMMENT ");
+            if (headline.level() == 1 && title == "meta") || (is_comment && !show_drawers) {
                 excluded.push((start, end));
             } else {
-                let title = headline.title_raw();
-                let title = title.trim();
-                let keyword =
-                    TodoKeyword::from_str(headline.todo_keyword().as_deref(), headline.is_done());
-                let line_end = source[start..]
-                    .find('\n')
-                    .map_or(source.len(), |n| start + n);
-                let title_start = source[start..line_end]
-                    .find(title)
-                    .map_or(start, |n| start + n);
                 let is_folded = folded.contains(&start);
                 if is_folded {
                     let body_start = source[start..end].find('\n').map_or(end, |n| start + n + 1);
@@ -444,28 +468,16 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
                 }
                 let title_offset = headings.titles.len();
                 headings.titles.push_str(title);
-                let mut tags_len = 0;
-                for tag in headline.tags() {
-                    if tags_len == 0 {
-                        headings.titles.push(':');
-                        tags_len = 1;
-                    }
-                    headings.titles.push_str(&tag);
-                    headings.titles.push(':');
-                    tags_len += tag.len() + 1;
-                }
+                headings.titles.push_str(tags);
                 headings.items.push(HeadingMeta {
                     offset: start,
                     level: headline.level(),
                     title_offset,
                     title_len: title.len(),
                     title_start,
-                    tags_len,
+                    tags_len: tags.len(),
                     keyword,
-                    priority: headline
-                        .priority()
-                        .and_then(|priority| priority.bytes().next())
-                        .unwrap_or(0),
+                    priority,
                     folded: is_folded,
                 });
             }
@@ -1976,9 +1988,15 @@ fn table_layouts(
 fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
     const LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
     const LINK_CONTINUATION_STYLE: &str = "\x1b[4;1;38;2;81;175;239m";
-    let mut glyphs = Vec::new();
+    // Each glyph holds an index into `styles`, which grows only when the
+    // active SGR style changes, so no string is copied per character.
+    let mut styles: Vec<String> = vec![String::new()];
+    let mut glyphs: Vec<(&str, usize, usize)> = Vec::new();
+    let mut after_zwj = false;
+    let mut previous_end = usize::MAX;
     let mut rest = content;
     let mut style = String::new();
+    let mut style_index = 0;
     while !rest.is_empty() {
         if let Some(after) = rest.strip_prefix("\x1b[") {
             if let Some(end) = after.find('m') {
@@ -1989,6 +2007,15 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
                     style.push_str(escape);
                 }
                 rest = &rest[end + 3..];
+                if styles[style_index] != style {
+                    style_index = styles
+                        .iter()
+                        .position(|known| *known == style)
+                        .unwrap_or_else(|| {
+                            styles.push(style.clone());
+                            styles.len() - 1
+                        });
+                }
                 continue;
             }
         }
@@ -1996,40 +2023,38 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
         let at = content.len() - rest.len();
         let end = at + ch.len_utf8();
         // Keep an emoji sequence together as one glyph when its parts are
-        // adjacent in `content`.
-        let joined = glyphs.last().is_some_and(|(previous, _): &(&str, String)| {
-            (joins_previous(ch) || previous.ends_with('\u{200d}'))
-                && previous.as_ptr() as usize + previous.len() == content[at..].as_ptr() as usize
-        });
-        if joined {
-            let (previous, _) = glyphs.last_mut().unwrap();
+        // adjacent in `content`; only joined sequences pay for string width.
+        if (joins_previous(ch) || after_zwj) && previous_end == at && !glyphs.is_empty() {
+            let (previous, _, width) = glyphs.last_mut().unwrap();
             let start = previous.as_ptr() as usize - content.as_ptr() as usize;
             *previous = &content[start..end];
+            *width = UnicodeWidthStr::width(*previous);
         } else {
-            glyphs.push((&content[at..end], style.clone()));
+            glyphs.push((&content[at..end], style_index, ch.width().unwrap_or(0)));
         }
+        after_zwj = ch == '\u{200d}';
+        previous_end = end;
         rest = &content[end..];
     }
-    let glyph_width = |glyph: &str| UnicodeWidthStr::width(glyph);
     let is_space = |glyph: &str| glyph.starts_with(char::is_whitespace);
-    let mut rows = Vec::<Vec<(&str, String)>>::new();
-    let mut current = Vec::<(&str, String)>::new();
+    let mut rows = Vec::<Vec<(&str, usize, usize)>>::new();
+    let mut current = Vec::<(&str, usize, usize)>::new();
     let mut columns = 0;
     for glyph in glyphs {
-        let char_width = glyph_width(glyph.0);
+        let char_width = glyph.2;
         if columns + char_width > width && !current.is_empty() {
-            if let Some(split) = current.iter().rposition(|(glyph, _)| is_space(glyph)) {
+            if let Some(split) = current.iter().rposition(|(glyph, _, _)| is_space(glyph)) {
                 if split > 0 {
                     let mut carry = current.split_off(split + 1);
                     current.pop();
                     rows.push(std::mem::take(&mut current));
                     let leading = carry
                         .iter()
-                        .take_while(|(glyph, _)| is_space(glyph))
+                        .take_while(|(glyph, _, _)| is_space(glyph))
                         .count();
                     carry.drain(..leading);
                     current = carry;
-                    columns = current.iter().map(|(glyph, _)| glyph_width(glyph)).sum();
+                    columns = current.iter().map(|(_, _, width)| width).sum();
                 } else {
                     rows.push(std::mem::take(&mut current));
                     columns = 0;
@@ -2060,11 +2085,12 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
             let continues_link = previous_ended_link
                 && row
                     .first()
-                    .is_some_and(|(_, style)| style.contains(LINK_STYLE));
+                    .is_some_and(|(_, style, _)| styles[*style].contains(LINK_STYLE));
             previous_ended_link = row
                 .last()
-                .is_some_and(|(_, style)| style.contains(LINK_STYLE));
-            for (index, (ch, style)) in row.iter().enumerate() {
+                .is_some_and(|(_, style, _)| styles[*style].contains(LINK_STYLE));
+            for (index, (ch, style, _)) in row.iter().enumerate() {
+                let style = styles[*style].as_str();
                 if style != active {
                     if !active.is_empty() {
                         rendered.push_str("\x1b[0m");
