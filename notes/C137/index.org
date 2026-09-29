@@ -41,10 +41,15 @@ can starve the worker thread and fail it. Same kind of flake as C91.
   gating each load on a channel the test controls; it passes under load
   (run it alongside a build).
 
-* TODO Test without wall-clock races
+* DONE Test without wall-clock races
 :PROPERTIES:
 :ID:       org:01a0ef74-5567-78c9-a82c-074dcedf0c2a
 :ADDED:    [2026-09-29 Tue 16:16]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 16:22] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Drive the worker's loads from the test instead of sleeping.
