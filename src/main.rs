@@ -1306,6 +1306,19 @@ fn literal_target_ranges(source: &str) -> Vec<(usize, usize)> {
     ranges
 }
 
+/// Undo Org's comma quoting of a block line: `,* x` shows as `* x` and
+/// `,,#+y` as `,#+y`, as Org does when it exports the block.
+fn comma_unescape(line: &str) -> Cow<'_, str> {
+    let indent = line.len() - line.trim_start().len();
+    let rest = &line[indent..];
+    let after = rest.trim_start_matches(',');
+    if rest.starts_with(',') && (after.starts_with('*') || after.starts_with("#+")) {
+        Cow::Owned(format!("{}{}", &line[..indent], &rest[1..]))
+    } else {
+        Cow::Borrowed(line)
+    }
+}
+
 struct CodeBlock {
     label: String,
     end_marker: String,
@@ -1398,6 +1411,8 @@ impl CodeBlock {
     }
 
     fn content(&mut self, source: &str, color: bool) -> Vec<String> {
+        let source = comma_unescape(source);
+        let source = source.as_ref();
         let trimmed = source.trim_start();
         let marker = trimmed.chars().next().unwrap_or(' ');
         let marker_len = trimmed.chars().take_while(|ch| *ch == marker).count();
@@ -2446,6 +2461,11 @@ fn render_view_with_source_highlighting(
                 );
                 display_pending = true;
             }
+            let body = if layout.markdown && trimmed.starts_with(document::MARKDOWN_PROSE_ESCAPE) {
+                body.replacen(document::MARKDOWN_PROSE_ESCAPE, "", 1)
+            } else {
+                body
+            };
             (prettify_list_bullet(body, color), false)
         };
         if starts_ascii_ci(trimmed, "#+results:") {
@@ -3783,6 +3803,35 @@ mod tests {
         )
         .text;
         assert!(plain.contains("Next paragraph keeps spaces."), "{plain}");
+    }
+
+    #[test]
+    fn markdown_fenced_org_and_prose_keywords_render_literally() {
+        let markdown =
+            ViewKind::Markdown.prepare("# Doc\n```org\n* fake\n#+end_src\n```\n#+TITLE stays\n");
+        let view = render_view_with_layout(
+            &markdown,
+            60,
+            false,
+            &HashSet::new(),
+            false,
+            ParagraphLayout {
+                fill_column: 60,
+                markdown: true,
+            },
+        );
+        let rows: Vec<_> = view.text.lines().map(str::trim).collect();
+        assert!(
+            rows.iter().any(|row| row.starts_with("│ * fake ")),
+            "{rows:?}"
+        );
+        assert!(
+            rows.iter().any(|row| row.starts_with("│ #+end_src ")),
+            "{rows:?}"
+        );
+        assert!(rows.contains(&"#+TITLE stays"), "{rows:?}");
+        assert!(!view.text.contains('\u{200B}'));
+        assert_eq!(view.headings.len(), 1);
     }
 
     #[test]

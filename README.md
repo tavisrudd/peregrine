@@ -52,6 +52,10 @@ available screen width. `--fill-column N` changes both modes;
 blocks and tables keep their own viewport-based layout. As in Org, a
 headline line always starts a heading, even inside a `#+begin_` block, and a
 block with no `#+end_` line before the next heading shows as plain text.
+Inside a block, the comma Org uses to quote a `*` or `#+` line is not shown.
+Markdown code fences, indented code, YAML or TOML front matter and tables are
+shown as boxes and tables; Org syntax inside Markdown code or prose stays
+literal text.
 
 An interactive Org view shows the document's `#+TITLE` as a `Title:` row above
 the contents, with links shown by their labels and emphasis markers removed.

@@ -5,7 +5,7 @@
 //! without changing that interaction model. Source files use a separate
 //! tree-sitter outline and bat renderer, selected by `ViewKind` in the CLI.
 
-use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, MetadataBlockKind, Options, Parser, Tag, TagEnd};
 use std::{
     borrow::Cow,
     collections::HashMap,
@@ -146,6 +146,91 @@ fn markdown_outline_source(source: &str) -> String {
     markdown_outline_source_with_path(source, None)
 }
 
+/// Markdown extensions the projection understands. `markdown_anchor_line`
+/// uses the same set, so both see the same headings.
+fn markdown_options() -> Options {
+    Options::ENABLE_HEADING_ATTRIBUTES
+        | Options::ENABLE_TABLES
+        | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
+        | Options::ENABLE_PLUSES_DELIMITED_METADATA_BLOCKS
+}
+
+/// Prefix that stops Org from reading a projected prose line as Org syntax.
+/// Org's own escape for markup is a zero-width space; the renderer drops it.
+pub(crate) const MARKDOWN_PROSE_ESCAPE: char = '\u{200B}';
+
+/// Quote a literal line for an Org block the way Org does: a line starting
+/// with `*` or `#+`, after optional commas and indentation, gets one more
+/// comma. The renderer removes it again.
+fn comma_escape(line: &mut String) {
+    let indent = line.len() - line.trim_start().len();
+    let rest = line[indent..].trim_start_matches(',');
+    if rest.starts_with('*') || rest.starts_with("#+") {
+        line.insert(indent, ',');
+    }
+}
+
+/// Protect a Markdown prose line that Org would read as a keyword, fixed-width
+/// line or drawer marker, all of which are plain text in Markdown.
+fn escape_org_prose(line: &mut String) {
+    let indent = line.len() - line.trim_start().len();
+    let rest = line[indent..].trim_end();
+    let drawer = rest.len() > 1
+        && rest.starts_with(':')
+        && rest.ends_with(':')
+        && !rest.contains(char::is_whitespace);
+    if rest.starts_with("#+") || rest == ":" || rest.starts_with(": ") || drawer {
+        line.insert(indent, MARKDOWN_PROSE_ESCAPE);
+    }
+}
+
+/// Protect a literal line that could not be wrapped in an Org block.
+fn escape_literal_line(line: &mut String) {
+    let rest = line.trim_start();
+    if rest.starts_with('*')
+        || rest.starts_with('|')
+        || rest.starts_with(':')
+        || rest.starts_with("#")
+    {
+        let indent = line.len() - rest.len();
+        line.insert(indent, MARKDOWN_PROSE_ESCAPE);
+    }
+}
+
+/// Rewrite a GitHub table row so it starts and ends with a pipe, as Org needs.
+fn org_table_row(line: &str) -> String {
+    let trimmed = line.trim();
+    let mut row = String::with_capacity(trimmed.len() + 4);
+    if !trimmed.starts_with('|') {
+        row.push_str("| ");
+    }
+    row.push_str(trimmed);
+    if !trimmed.ends_with('|') || trimmed.ends_with("\\|") || trimmed == "|" {
+        row.push_str(" |");
+    }
+    row
+}
+
+fn is_blank(line: &str) -> bool {
+    line.trim().is_empty()
+}
+
+/// Whether `line` closes a fence opened with `marker` repeated `len` times.
+fn closes_fence(line: &str, marker: char, len: usize) -> bool {
+    let trimmed = line.trim_start();
+    let run = trimmed.chars().take_while(|ch| *ch == marker).count();
+    run >= len && trimmed[run * marker.len_utf8()..].trim().is_empty()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LineKind {
+    Prose,
+    Heading,
+    /// Inside a projected block or otherwise literal; not rewritten.
+    Literal,
+    Table,
+}
+
 fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> String {
     let raw_lines: Vec<_> = source.split_inclusive('\n').collect();
     let mut lines: Vec<String> = raw_lines
@@ -168,13 +253,17 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
     let mut link: Option<(usize, usize, String, String)> = None;
     let mut links = Vec::new();
     let mut code_spans = Vec::new();
-    let mut fence: Option<(usize, String)> = None;
-    let mut fenced_lines = vec![false; lines.len()];
-    let mut heading_lines = vec![false; lines.len()];
+    let mut escapes = Vec::new();
+    let mut code_block: Option<(usize, Option<String>)> = None;
+    let mut item_depth = 0_usize;
+    let mut kinds = vec![LineKind::Prose; lines.len()];
+    let mut append_end = false;
     let mut headings = Vec::new();
-    let parser = Parser::new_ext(source, Options::ENABLE_HEADING_ATTRIBUTES).into_offset_iter();
+    let parser = Parser::new_ext(source, markdown_options()).into_offset_iter();
     for (event, range) in parser {
         match event {
+            Event::Start(Tag::Item) => item_depth += 1,
+            Event::End(TagEnd::Item) => item_depth = item_depth.saturating_sub(1),
             Event::Start(Tag::Heading { level, id, .. }) => {
                 heading = Some((
                     line_at(range.start),
@@ -203,6 +292,18 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
             Event::Text(text) | Event::Code(text) if link.is_some() => {
                 link.as_mut().unwrap().3.push_str(&text);
             }
+            Event::Text(_) if code_block.is_none() => {
+                // A backslash-escaped bracket or parenthesis is literal in
+                // Markdown; left in place, Org would read `\[` as math.
+                // The parser starts the text after the escaping backslash.
+                let bytes = source.as_bytes();
+                if range.start > 0
+                    && bytes[range.start - 1] == b'\\'
+                    && matches!(bytes.get(range.start), Some(b'[' | b']' | b'(' | b')'))
+                {
+                    escapes.push(range.start - 1);
+                }
+            }
             Event::SoftBreak | Event::HardBreak if heading.is_some() => {
                 heading.as_mut().unwrap().2.push(' ');
             }
@@ -217,25 +318,131 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
                     links.push(link);
                 }
             }
-            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(language))) => {
-                let start = line_at(range.start);
-                let language = language.split_whitespace().next().unwrap_or("text");
-                fence = Some((start, language.to_owned()));
+            Event::Start(Tag::CodeBlock(kind)) => {
+                let language = match kind {
+                    CodeBlockKind::Fenced(language) => Some(
+                        language
+                            .split_whitespace()
+                            .next()
+                            .unwrap_or("text")
+                            .to_owned(),
+                    ),
+                    CodeBlockKind::Indented => None,
+                };
+                code_block = Some((line_at(range.start), language));
             }
             Event::End(TagEnd::CodeBlock) => {
-                if let Some((start, language)) = fence.take() {
-                    let end = line_at(range.end.saturating_sub(1));
-                    for fenced in fenced_lines
-                        .iter_mut()
-                        .take(end.saturating_add(1))
-                        .skip(start)
-                    {
-                        *fenced = true;
+                let Some((start, language)) = code_block.take() else {
+                    continue;
+                };
+                let mut end = line_at(range.end.saturating_sub(1));
+                let (open, close, content) = match &language {
+                    Some(language) => {
+                        let opener = lines[start].trim_start();
+                        let marker = opener.chars().next().unwrap_or('`');
+                        let len = opener.chars().take_while(|ch| *ch == marker).count();
+                        let closed = end > start && closes_fence(&lines[end], marker, len);
+                        while !closed && end > start && is_blank(&lines[end]) {
+                            end -= 1;
+                        }
+                        let close = if closed {
+                            Some(end)
+                        } else if lines.get(end + 1).is_some_and(|line| is_blank(line)) {
+                            Some(end + 1)
+                        } else if end + 1 == lines.len() && !append_end {
+                            append_end = true;
+                            Some(end + 1)
+                        } else {
+                            None
+                        };
+                        let content_end = if close == Some(end) { end } else { end + 1 };
+                        (
+                            close.map(|_| (start, format!("#+begin_src {language}"))),
+                            close,
+                            start + 1..content_end,
+                        )
                     }
-                    lines[start] = format!("#+begin_src {language}");
-                    if end > start {
-                        lines[end] = "#+end_src".to_owned();
+                    None => {
+                        while end > start && is_blank(&lines[end]) {
+                            end -= 1;
+                        }
+                        let wrap = item_depth == 0
+                            && start > 0
+                            && is_blank(&lines[start - 1])
+                            && kinds[start - 1] == LineKind::Prose
+                            && lines.get(end + 1).is_some_and(|line| is_blank(line));
+                        (
+                            wrap.then(|| (start - 1, "#+begin_example".to_owned())),
+                            wrap.then_some(end + 1),
+                            start..end + 1,
+                        )
                     }
+                };
+                for line in content.clone() {
+                    kinds[line] = LineKind::Literal;
+                }
+                if let (Some((open_line, begin)), Some(close)) = (open, close) {
+                    lines[open_line] = begin;
+                    kinds[open_line] = LineKind::Literal;
+                    let end_marker = if language.is_some() {
+                        "#+end_src"
+                    } else {
+                        "#+end_example"
+                    };
+                    if close < lines.len() {
+                        lines[close] = end_marker.to_owned();
+                        kinds[close] = LineKind::Literal;
+                    }
+                    for line in content {
+                        if language.is_none() {
+                            let indent = lines[line]
+                                .bytes()
+                                .take(4)
+                                .take_while(|b| *b == b' ')
+                                .count();
+                            lines[line].drain(..indent);
+                        }
+                        comma_escape(&mut lines[line]);
+                    }
+                } else {
+                    kinds[start] = LineKind::Literal;
+                    for line in content {
+                        escape_literal_line(&mut lines[line]);
+                    }
+                }
+            }
+            Event::Start(Tag::MetadataBlock(kind)) => {
+                let start = line_at(range.start);
+                let end = line_at(range.end.saturating_sub(1));
+                let end = if closes_fence(&lines[end], '-', 3)
+                    || closes_fence(&lines[end], '+', 3)
+                    || lines[end].trim() == "..."
+                {
+                    end
+                } else {
+                    end + 1
+                };
+                let language = match kind {
+                    MetadataBlockKind::YamlStyle => "yaml",
+                    MetadataBlockKind::PlusesStyle => "toml",
+                };
+                lines[start] = format!("#+begin_src {language}");
+                for line in start..end.min(lines.len()) {
+                    kinds[line] = LineKind::Literal;
+                    if line > start {
+                        comma_escape(&mut lines[line]);
+                    }
+                }
+                if end < lines.len() {
+                    lines[end] = "#+end_src".to_owned();
+                    kinds[end] = LineKind::Literal;
+                }
+            }
+            Event::Start(Tag::Table(_)) => {
+                let start = line_at(range.start);
+                let end = line_at(range.end.saturating_sub(1));
+                for kind in kinds.iter_mut().take(end + 1).skip(start) {
+                    *kind = LineKind::Table;
                 }
             }
             _ => {}
@@ -255,7 +462,7 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
             let line_index = line_at(start);
             if line_index >= lines.len()
                 || line_at(end.saturating_sub(1)) != line_index
-                || fenced_lines[line_index]
+                || kinds[line_index] == LineKind::Literal
                 || label.contains(char::is_whitespace)
             {
                 continue;
@@ -276,38 +483,69 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
             }
         }
     }
-    links.sort_unstable_by_key(|link| std::cmp::Reverse(link.0));
-    for (start, end, destination, label) in links {
+    let mut edits: Vec<(usize, usize, String)> = links
+        .into_iter()
+        .map(|(start, end, destination, label)| {
+            let target = markdown_link_target(&destination, &heading_targets);
+            (start, end, format!("[[{target}][{label}]]"))
+        })
+        .collect();
+    edits.sort_unstable_by_key(|edit| edit.0);
+    for escape in escapes {
+        let inside = edits
+            .partition_point(|edit| edit.0 <= escape)
+            .checked_sub(1)
+            .is_some_and(|index| escape < edits[index].1);
+        if !inside {
+            edits.push((escape, escape + 1, String::new()));
+        }
+    }
+    edits.sort_unstable_by_key(|edit| std::cmp::Reverse(edit.0));
+    for (start, end, replacement) in edits {
         let line_index = line_at(start);
         if line_index >= lines.len()
             || line_at(end.saturating_sub(1)) != line_index
-            || fenced_lines[line_index]
+            || kinds[line_index] == LineKind::Literal
         {
             continue;
         }
         let from = start - starts[line_index];
         let to = end - starts[line_index];
-        let target = markdown_link_target(&destination, &heading_targets);
         if from <= to && to <= lines[line_index].len() {
-            lines[line_index].replace_range(from..to, &format!("[[{target}][{label}]]"));
+            lines[line_index].replace_range(from..to, &replacement);
         }
     }
     for (start, end, level, title, _) in headings {
         if start >= lines.len() {
             continue;
         }
-        heading_lines[start] = true;
+        kinds[start] = LineKind::Heading;
         lines[start] = format!("{} {title}", "*".repeat(level));
         for line in start + 1..=end.min(lines.len().saturating_sub(1)) {
             lines[line].clear();
+            kinds[line] = LineKind::Heading;
         }
     }
-    for ((line, fenced), heading) in lines.iter_mut().zip(fenced_lines).zip(heading_lines) {
-        if !fenced && !heading {
-            let indent = line.bytes().take_while(|byte| *byte == b' ').count();
-            if line[indent..].starts_with("* ") {
-                line.replace_range(indent..indent + 1, "-");
+    for (line, kind) in lines.iter_mut().zip(&kinds) {
+        match kind {
+            LineKind::Prose => {
+                let indent = line.bytes().take_while(|byte| *byte == b' ').count();
+                if line[indent..].starts_with("* ") {
+                    line.replace_range(indent..indent + 1, "-");
+                }
+                escape_org_prose(line);
             }
+            LineKind::Table => {
+                let trimmed = line.trim();
+                if !(trimmed.len() > 1
+                    && trimmed.starts_with('|')
+                    && trimmed.ends_with('|')
+                    && !trimmed.ends_with("\\|"))
+                {
+                    *line = org_table_row(line);
+                }
+            }
+            LineKind::Heading | LineKind::Literal => {}
         }
     }
 
@@ -317,6 +555,12 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
         if raw.ends_with('\n') {
             prepared.push('\n');
         }
+    }
+    if append_end {
+        if !prepared.ends_with('\n') {
+            prepared.push('\n');
+        }
+        prepared.push_str("#+end_src\n");
     }
     prepared
 }
@@ -409,9 +653,7 @@ pub(crate) fn markdown_anchor_line(source: &str, anchor: &str) -> Option<usize> 
     let mut title = String::new();
     let mut start_line = None;
     let mut explicit_id = None;
-    for (event, range) in
-        Parser::new_ext(source, Options::ENABLE_HEADING_ATTRIBUTES).into_offset_iter()
-    {
+    for (event, range) in Parser::new_ext(source, markdown_options()).into_offset_iter() {
         match event {
             Event::Start(Tag::Heading { id, .. }) => {
                 start_line = Some(
@@ -458,6 +700,43 @@ mod tests {
         assert_eq!(view.lines().nth(7), Some("# not a heading"));
         assert_eq!(view.lines().nth(8), Some("#+end_src"));
         assert_eq!(view.lines().nth(9), Some("** Last"));
+    }
+
+    #[test]
+    fn markdown_literals_are_not_parsed_as_org() {
+        let source = "---\ntitle: T\n---\n# Doc\n```org\n* fake\n#+end_src\n```\n#+TITLE stays\n: not fixed\nIndex foo\\[0] and \\(x\\).\n\nA | B\n--|--\n1 | 2\n\nCode:\n\n    * literal\n\nEnd.\n";
+        let view = markdown_outline_source(source);
+        let lines: Vec<_> = view.lines().collect();
+        assert_eq!(lines.len(), source.lines().count());
+        assert_eq!(lines[0], "#+begin_src yaml");
+        assert_eq!(lines[2], "#+end_src");
+        assert_eq!(lines[3], "* Doc");
+        assert_eq!(lines[4], "#+begin_src org");
+        assert_eq!(lines[5], ",* fake");
+        assert_eq!(lines[6], ",#+end_src");
+        assert_eq!(lines[7], "#+end_src");
+        assert_eq!(lines[8], "\u{200B}#+TITLE stays");
+        assert_eq!(lines[9], "\u{200B}: not fixed");
+        assert_eq!(lines[10], "Index foo[0] and (x).");
+        assert_eq!(lines[12], "| A | B |");
+        assert_eq!(lines[13], "| --|-- |");
+        assert_eq!(lines[17], "#+begin_example");
+        assert_eq!(lines[18], ",* literal");
+        assert_eq!(lines[19], "#+end_example");
+    }
+
+    #[test]
+    fn unterminated_fences_keep_their_content() {
+        let at_end = markdown_outline_source("text\n```sh\necho last\n");
+        assert_eq!(at_end, "text\n#+begin_src sh\necho last\n#+end_src\n");
+        let before_blank = markdown_outline_source("- item\n  ```sh\n  echo in\n\nAfter.\n");
+        assert!(
+            before_blank.contains("  echo in\n#+end_src\nAfter."),
+            "{before_blank}"
+        );
+        let in_list = markdown_outline_source("- item\n  ```sh\n  echo in\n- next\n");
+        assert!(in_list.contains("  echo in\n"), "{in_list}");
+        assert!(!in_list.contains("#+end_src"), "{in_list}");
     }
 
     #[test]
