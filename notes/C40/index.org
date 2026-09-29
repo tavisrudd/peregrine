@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C40
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   QA pass 2026-09-29: findings that predate the merged fixes
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 04:52]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+- Card state STARTED → DONE [2026-09-29 Tue 04:56]
+  Note: Binary rule in 50b3471: NUL, UTF-16 BOM, over 10% invalid UTF-8 or over half control bytes; other text is shown sanitized. Reviewed by the coordinator; checks pass.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
