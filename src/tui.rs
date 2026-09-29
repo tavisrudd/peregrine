@@ -7519,7 +7519,7 @@ fn open_source_link(nav: &mut Navigation, file: FileLink, screen: ScreenSize) ->
 fn follow_xref(nav: &mut Navigation, link: &str, screen: ScreenSize) -> Option<OpenJob> {
     let origin = nav.location().path;
     match file_link_target(&origin, link) {
-        Some(file) if ViewKind::of(&file.path).is_outline() => {
+        Some(file) if mode_for(&file.path).document().is_some() => {
             if let Err(error) = nav.follow_document_link(&file, screen.width, screen.height) {
                 nav.echo(format!("Link failed: {error}"));
             }
@@ -9119,7 +9119,7 @@ fn run_core(
                     })
                 };
                 if let Some(file) = destination {
-                    if ViewKind::of(&file.path).is_outline() {
+                    if mode_for(&file.path).document().is_some() {
                         if let Err(error) =
                             nav.follow_document_link(&file, screen.width, screen.height)
                         {
@@ -9422,7 +9422,7 @@ fn run_core(
                             }
                             Ok(None) => {
                                 if let Some(file) = file_link_target(&nav.current_path, &link) {
-                                    if ViewKind::of(&file.path).is_outline() {
+                                    if mode_for(&file.path).document().is_some() {
                                         if let Err(error) = nav.follow_document_link(
                                             &file,
                                             screen.width,

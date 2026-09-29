@@ -742,7 +742,7 @@ impl Navigation {
             self.switch_buffer(key, fresh, route.leave());
             return Visit::Shown;
         }
-        if ViewKind::of(&saved.path) == ViewKind::Source {
+        if mode_for(&saved.path).document().is_none() {
             let link = FileLink {
                 path: saved.path.clone(),
                 revision: saved.revision.clone(),
@@ -1146,7 +1146,7 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
         line: None,
         search: None,
     };
-    if target.text.is_none() && ViewKind::of(path) == ViewKind::Source {
+    if target.text.is_none() && mode_for(path).document().is_none() {
         let mut view = SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
         view.set_picker(Some(*picker));
         if let Landing::Mark(mark) = &target.landing {

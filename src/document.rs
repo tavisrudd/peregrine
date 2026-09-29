@@ -80,10 +80,6 @@ impl ViewKind {
             Self::Source
         }
     }
-
-    pub(crate) fn is_outline(self) -> bool {
-        matches!(self, Self::Org | Self::Markdown)
-    }
 }
 
 /// `org-mode`'s document: Org text is its own projection.
