@@ -7408,6 +7408,8 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
         "--no-ext-diff",
         "--format=fuller",
         "--color=never",
+        &format!("--stat={}", width.max(40)),
+        "--patch",
         sha,
     ]);
     let mut shown = run_command(
@@ -14355,6 +14357,11 @@ mod tests {
         assert!(String::from_utf8_lossy(&plain).contains("preview fixture"));
         assert!(String::from_utf8_lossy(&plain).contains("record 1999"));
         assert!(colored.iter().any(|line| line.contains("example.txt")));
+        assert!(String::from_utf8_lossy(&plain).contains("1 file changed"));
+        let outline = crate::source_outline::parse(&crate::mode::GIT_SHOW_MODE, &plain);
+        let labels: Vec<&str> = outline.iter().map(|symbol| symbol.label.as_str()).collect();
+        assert_eq!(labels[0], "Summary: preview fixture");
+        assert!(labels.contains(&"example.txt"), "{labels:?}");
         assert!(colored.iter().any(|line| line.contains("\x1b[")));
         std::fs::remove_dir_all(root).unwrap();
     }
