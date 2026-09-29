@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C55
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C51 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee03-d04b-75c5-b4ea-db212846ad93
+:ADDED:    [2026-09-29 Tue 09:33]
+:END:
+#+title: C55 — Wrapped rows that look like list items
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee03-d053-7b3d-834e-0660c0b0635b
+:ADDED:    [2026-09-29 Tue 09:33]
+:END:
+
+Reflow can break a line so the next row starts with text such as =1. The
+preview=, which reads as a numbered list item. The C1 review report has one.
+Emacs avoids breaking a line before such text.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee03-d058-7cb8-b744-5377e8e7a022
+:ADDED:    [2026-09-29 Tue 09:33]
+:END:
+
+- Allowed paths: the paragraph and list reflow code in =src/render.rs=, its
+  tests, =README.md= if the rules are described there.
+- Gate: the task is =DONE= with a regression test; a tmux check at 100 and 54
+  columns; =--print= parity against a retained control, where every diff is
+  the intended change; the workflow checks pass.
+
+* TODO No row starts like a list marker
+:PROPERTIES:
+:ID:       org:01a0ee03-d05d-73aa-b8cc-7732d6aca012
+:ADDED:    [2026-09-29 Tue 09:33]
+:END:
+
+When wrapping, do not start a continuation row with text that looks like a
+list marker; break one word earlier instead.
