@@ -719,8 +719,17 @@
       "last": 91,
       "purpose": "Landing pulse test timing",
       "sequence": 80
+    },
+    {
+      "count": 1,
+      "first": 92,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 92,
+      "purpose": "Buried symbol link disagrees",
+      "sequence": 81
     }
   ],
-  "next_id": 92,
+  "next_id": 93,
   "schema": "codex-task-id-allocations-v1"
 }
