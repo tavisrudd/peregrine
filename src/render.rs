@@ -281,6 +281,16 @@ impl RenderOutput {
     pub(crate) fn row_for_line(&self, line: usize) -> Option<usize> {
         (0..self.source_lines.len()).find(|row| self.row_contains_line(*row, line))
     }
+
+    /// The first row whose source ends at or after `line`: the row showing
+    /// the line, or the next visible row when the line itself is hidden
+    /// (folded, or a drawer line with drawers off). Point keeps its place
+    /// with this when the rows around it change.
+    pub(crate) fn first_row_at_or_after(&self, line: usize) -> Option<usize> {
+        self.source_lines
+            .iter()
+            .position(|candidate| candidate.is_some_and(|candidate| candidate >= line))
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -2183,6 +2193,17 @@ mod tests {
     use std::collections::HashSet;
     use std::fs;
     use std::path::Path;
+
+    #[test]
+    fn a_hidden_line_maps_to_the_next_visible_row() {
+        let source = "* A\n:PROPERTIES:\n:ID: x\n:END:\nText\n";
+        let view = render_view(source, 80, false, &HashSet::new(), false);
+        assert_eq!(view.row_for_line(3), None);
+        let row = view.first_row_at_or_after(3).unwrap();
+        assert_eq!(view.row_for_line(5), Some(row));
+        assert_eq!(view.first_row_at_or_after(1), view.row_for_line(1));
+        assert_eq!(view.first_row_at_or_after(99), None);
+    }
 
     #[test]
     fn javascript_org_source_block_highlights_without_regex_panic() {

@@ -2158,12 +2158,7 @@ impl App {
         let local_line = anchor_line - first_line + 1;
         let selected = cursor_leading_row
             .filter(|row| first_byte == 0 && *row < leading_unmapped_rows(&rendered.source_lines))
-            .or_else(|| {
-                rendered
-                    .source_lines
-                    .iter()
-                    .position(|line| line.is_some_and(|line| line >= local_line))
-            })
+            .or_else(|| rendered.first_row_at_or_after(local_line))
             .unwrap_or(rendered.source_lines.len().saturating_sub(1));
         let screen_offset = self.viewport_preview.as_ref().map_or_else(
             || self.cursor.saturating_sub(self.top),
@@ -2512,12 +2507,7 @@ impl App {
         let new_line_base = next.source_line_base;
         let row_for_line = |line: Option<usize>, fallback: usize| {
             line.and_then(|line| line.checked_sub(new_line_base))
-                .and_then(|line| {
-                    next.view
-                        .source_lines
-                        .iter()
-                        .position(|candidate| candidate.is_some_and(|candidate| candidate >= line))
-                })
+                .and_then(|line| next.view.first_row_at_or_after(line))
                 .unwrap_or(fallback.min(next.lines.len().saturating_sub(1)))
         };
         next.cursor = cursor_mark
@@ -2525,12 +2515,7 @@ impl App {
             .unwrap_or_else(|| row_for_line(cursor_line, self.cursor));
         next.top = wheel_top_line
             .and_then(|line| line.checked_sub(new_line_base))
-            .and_then(|line| {
-                next.view
-                    .source_lines
-                    .iter()
-                    .position(|candidate| candidate.is_some_and(|candidate| candidate >= line))
-            })
+            .and_then(|line| next.view.first_row_at_or_after(line))
             .unwrap_or_else(|| {
                 next.cursor
                     .saturating_sub(cursor_mark.map_or(screen_offset, |mark| mark.screen_offset))
@@ -2727,11 +2712,7 @@ impl App {
                     self.cursor = *row;
                 }
                 let origin = anchor_line
-                    .and_then(|line| {
-                        self.view.source_lines.iter().position(|candidate| {
-                            candidate.is_some_and(|candidate| candidate >= line)
-                        })
-                    })
+                    .and_then(|line| self.view.first_row_at_or_after(line))
                     .unwrap_or(self.search().unwrap().line_anchor);
                 let reverse = self.search().unwrap().direction < 0;
                 let (selected, wrap_start) =
@@ -4194,12 +4175,7 @@ impl App {
                 let screen_offset = self.cursor.saturating_sub(self.top);
                 self.set_show_drawers(!self.show_drawers);
                 if let Some(source_line) = source_line {
-                    if let Some(row) = self
-                        .view
-                        .source_lines
-                        .iter()
-                        .position(|line| line.is_some_and(|line| line >= source_line))
-                    {
+                    if let Some(row) = self.view.first_row_at_or_after(source_line) {
                         self.cursor = row;
                     }
                 }
