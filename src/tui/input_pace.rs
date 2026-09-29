@@ -2,8 +2,8 @@
 //! window (key, mouse and resize input, and the scroll steps they make),
 //! each with its kind, direction and time. Everything that asks "is input
 //! arriving fast" asks this tracker with its own threshold: frame pacing's
-//! burst start, resize coalescing, and the page and wheel ramps (and the
-//! wheel's tail).
+//! burst start, resize coalescing, the page and wheel ramps (and the
+//! wheel's tail), and the header's fast-scroll hold.
 
 use std::time::{Duration, Instant};
 
@@ -25,6 +25,10 @@ impl Motion {
     fn same_kind(self, other: Self) -> bool {
         std::mem::discriminant(&self) == std::mem::discriminant(&other)
     }
+
+    fn scrolls(self) -> bool {
+        matches!(self, Self::Line(_) | Self::Page(_) | Self::Wheel(_))
+    }
 }
 
 /// One ramp step: a motion the page or wheel ramp turned into a scroll.
@@ -43,6 +47,10 @@ pub(super) struct InputPace {
     /// The latest ramp step of the current run: inputs of one kind with no
     /// input of another kind between them.
     run: Option<Step>,
+    /// The latest two scroll motions (lines, pages, wheel ticks, the
+    /// wheel's tail): whether the window is scrolling fast.
+    scroll: Option<Instant>,
+    scroll_before: Option<Instant>,
 }
 
 impl InputPace {
@@ -67,10 +75,14 @@ impl InputPace {
     }
 
     /// Records what an input does. An input of another kind than the
-    /// current run's ends that run.
-    pub(super) fn motion(&mut self, motion: Motion) {
+    /// current run's ends that run; a line, page or wheel input is a scroll
+    /// motion.
+    pub(super) fn motion(&mut self, motion: Motion, now: Instant) {
         if self.run.is_some_and(|step| !step.motion.same_kind(motion)) {
             self.run = None;
+        }
+        if motion.scrolls() {
+            self.scrolled(now);
         }
     }
 
@@ -90,6 +102,21 @@ impl InputPace {
     /// kind came since its latest step.
     pub(super) fn in_run(&self, motion: Motion) -> bool {
         self.run.is_some_and(|step| step.motion.same_kind(motion))
+    }
+
+    /// Records a scroll motion that no input of its own announced: the
+    /// wheel's tail, or inputs coalesced into one burst.
+    pub(super) fn scrolled(&mut self, now: Instant) {
+        self.scroll_before = self.scroll;
+        self.scroll = Some(now);
+    }
+
+    /// Until when the window is scrolling fast, if it is: its latest two
+    /// scroll motions came within `gap` of each other, and it stays fast
+    /// until `gap` after the latest.
+    pub(super) fn fast_until(&self, gap: Duration) -> Option<Instant> {
+        let (before, last) = (self.scroll_before?, self.scroll?);
+        (last.saturating_duration_since(before) <= gap).then_some(last + gap)
     }
 }
 
@@ -133,13 +160,31 @@ mod tests {
         // A change of direction starts a new run.
         assert_eq!(pace.step(Motion::Page(-1), 1, at(start, 90)), None);
         // An input of the same kind keeps the run; another kind ends it.
-        pace.motion(Motion::Page(-1));
+        pace.motion(Motion::Page(-1), start);
         assert!(pace.in_run(Motion::Page(0)));
-        pace.motion(Motion::Other);
+        pace.motion(Motion::Other, start);
         assert!(!pace.in_run(Motion::Page(0)));
         assert_eq!(pace.step(Motion::Page(-1), 1, at(start, 100)), None);
         // A wheel input ends a page run.
-        pace.motion(Motion::Wheel(1));
+        pace.motion(Motion::Wheel(1), start);
         assert_eq!(pace.step(Motion::Page(-1), 1, at(start, 102)), None);
+    }
+
+    #[test]
+    fn only_scroll_motions_inside_the_gap_are_fast() {
+        let start = Instant::now();
+        let gap = Duration::from_millis(100);
+        let mut pace = InputPace::default();
+        pace.motion(Motion::Line(1), start);
+        assert_eq!(pace.fast_until(gap), None, "one press is not fast");
+        pace.motion(Motion::Line(1), at(start, 101));
+        assert_eq!(pace.fast_until(gap), None, "presses a gap apart");
+        pace.motion(Motion::Other, at(start, 110));
+        pace.motion(Motion::Resize, at(start, 120));
+        assert_eq!(pace.fast_until(gap), None, "only scrolling counts");
+        pace.motion(Motion::Wheel(1), at(start, 130));
+        assert_eq!(pace.fast_until(gap), Some(at(start, 230)));
+        pace.scrolled(at(start, 200));
+        assert_eq!(pace.fast_until(gap), Some(at(start, 300)));
     }
 }

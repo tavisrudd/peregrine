@@ -90,6 +90,11 @@ fn holds_part(app: &App, source: &str) -> bool {
     app.source_byte_base != 0 || app.source.len() != source.len()
 }
 
+// Both variants are whole views of about two kilobytes, and only the few
+// buffers the window has left are held here; boxing one would save a couple
+// of hundred bytes per buried buffer at the cost of an indirection on every
+// switch.
+#[allow(clippy::large_enum_variant)]
 pub(super) enum Buffer {
     Document(DocumentBuffer),
     Source(SourceView),
@@ -362,6 +367,20 @@ impl Navigation {
             nav.window_buffers.push(shown);
         }
         nav
+    }
+
+    /// The header line of the view on screen.
+    pub(super) fn header(&self) -> &super::header_line::HeaderLine {
+        self.source_view
+            .as_ref()
+            .map_or(&self.app.header, |view| &view.header)
+    }
+
+    pub(super) fn header_mut(&mut self) -> &mut super::header_line::HeaderLine {
+        match &mut self.source_view {
+            Some(view) => &mut view.header,
+            None => &mut self.app.header,
+        }
     }
 
     /// A generated buffer on screen follows its data: `*log*` is rebuilt

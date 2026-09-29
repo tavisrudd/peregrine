@@ -3,6 +3,7 @@ mod highlight;
 mod typed_syntax;
 use super::canvas::{self, Canvas, Patch, Style};
 use super::faces::{self, FaceSpec};
+use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline};
 use super::keymap::typed_char;
 use super::search_ui::{
     contains_rotated_match, draw_line_result, draw_prompt, draw_result, line_indicator,
@@ -10,14 +11,14 @@ use super::search_ui::{
     selection_key_direction, selection_key_wrap, switch_line_match_direction, wheel_direction,
     PanelRows, SearchSelection,
 };
+use super::{buffer, preview::PreviewOptions};
 use super::{
-    breadcrumb_layout, change_next_word_case, char_to_byte, complete_search_word, display_path,
-    file_link_bytes, first_visible_match, git_show_content, half_page, initial_search_selection,
+    change_next_word_case, char_to_byte, complete_search_word, display_path, file_link_bytes,
+    first_visible_match, git_show_content, half_page, initial_search_selection,
     line_search_result_rows, next_word_end, previous_char_boundary, previous_word_start,
     query_ranges, search_line_in_bytes, search_prompt, strip_ansi, CurrentLineHighlight, FileLink,
     FileMark, HeadingMatcher, LineContext, LinkHit, WordCase, SEARCH_PROMPT_STYLE,
 };
-use super::{buffer, preview::PreviewOptions};
 use crate::mode::{mode_for, MajorMode};
 use crate::source_outline::{self, Symbol};
 use crossterm::event::{
@@ -36,7 +37,6 @@ use typed_syntax::{SyntaxChunk, SyntaxRow};
 use unicode_width::UnicodeWidthChar;
 
 const CHUNK: usize = 128;
-const HEADER_SCROLL_HOLD: Duration = Duration::from_millis(500);
 /// Worker results one poll installs at most.
 const MAX_RESULTS_PER_POLL: usize = 64;
 
@@ -903,18 +903,54 @@ pub(super) struct SourceView {
     tree_top: usize,
     last_tree_click: Option<(Instant, usize)>,
     recenter_step: u8,
-    header_hover: Option<usize>,
-    header_segments: Vec<(usize, usize, String)>,
-    /// The symbols enclosing point when `header_segments` was set, off
-    /// screen or not: a hold is only for these same symbols.
-    header_symbols: Vec<usize>,
-    header_ready: bool,
-    header_pending: Option<Instant>,
+    /// The window's header line over this buffer's symbol outline.
+    pub(super) header: HeaderLine,
     comment_links: HashMap<usize, Vec<LinkHit>>,
     visible_links: Vec<LinkHit>,
     hovered_link: Option<(usize, usize, usize)>,
     pending_link: Option<(String, bool)>,
     echo_message: Option<String>,
+}
+
+/// A source file's symbol outline for its header: the innermost symbol
+/// enclosing point (or the tree's selection) and its ancestors.
+impl HeaderOutline for SourceView {
+    fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
+        if self.tree_only() {
+            self.outline
+                .get(self.tree_selected)
+                .map(|_| self.tree_selected)
+        } else {
+            self.current_symbol_index()
+        }
+    }
+
+    fn outline_parent(&self, entry: usize) -> Option<usize> {
+        self.outline_parents
+            .get(entry)
+            .copied()
+            .filter(|parent| *parent != usize::MAX)
+    }
+
+    fn entry_on_screen(&self, entry: usize) -> bool {
+        if self.tree_only() {
+            (self.tree_top..self.tree_top + self.tree_rows()).contains(&entry)
+        } else {
+            self.visible
+                .row_of(self.outline[entry].line)
+                .is_some_and(|row| row >= self.top && row < self.top + self.viewport())
+        }
+    }
+
+    fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
+        let symbol = &self.outline[entry];
+        label.push_str(&symbol.label);
+        (symbol.line, symbol.depth + 1)
+    }
+
+    fn header_may_hold(&self) -> bool {
+        !self.tree_only()
+    }
 }
 
 impl SourceView {
@@ -1330,11 +1366,7 @@ impl SourceView {
             tree_top: 0,
             last_tree_click: None,
             recenter_step: 0,
-            header_hover: None,
-            header_segments: Vec::new(),
-            header_symbols: Vec::new(),
-            header_ready: false,
-            header_pending: None,
+            header: HeaderLine::default(),
             comment_links: HashMap::new(),
             visible_links: Vec::new(),
             hovered_link: None,
@@ -1644,81 +1676,14 @@ impl SourceView {
         }
     }
 
-    fn breadcrumb_indices(&self) -> Vec<usize> {
-        let selected = if self.tree_only() {
-            self.outline
-                .get(self.tree_selected)
-                .map(|_| self.tree_selected)
-        } else {
-            self.current_symbol_index()
-        };
-        let mut indices = Vec::new();
-        let mut index = selected;
-        while let Some(current) = index {
-            indices.push(current);
-            index = self
-                .outline_parents
-                .get(current)
-                .copied()
-                .filter(|parent| *parent != usize::MAX);
-        }
-        indices.reverse();
-        indices
-    }
-
+    /// The header's breadcrumb as it would be drawn now.
     #[cfg(test)]
-    fn header_breadcrumb_segments(&self) -> Vec<(usize, usize, String)> {
-        self.breadcrumb_segments(&self.breadcrumb_indices())
-    }
-
-    /// The breadcrumb's symbols whose own line is off screen, as header segments.
-    fn breadcrumb_segments(&self, symbols: &[usize]) -> Vec<(usize, usize, String)> {
-        symbols
-            .iter()
-            .copied()
-            .filter(|index| {
-                let line = self.outline[*index].line;
-                if self.tree_only() {
-                    *index < self.tree_top || *index >= self.tree_top + self.tree_rows()
-                } else {
-                    self.visible
-                        .row_of(line)
-                        .is_none_or(|row| row < self.top || row >= self.top + self.viewport())
-                }
-            })
-            .map(|index| {
-                let symbol = &self.outline[index];
-                (symbol.line, symbol.depth + 1, symbol.label.clone())
-            })
-            .collect()
-    }
-
-    /// Update the header from point and the viewport. A breadcrumb that
-    /// shrinks only because its symbols' own lines scrolled into view is held
-    /// for `HEADER_SCROLL_HOLD`; once point leaves a symbol the header shows
-    /// that at once, so it never names a symbol point is no longer in.
-    fn refresh_header(&mut self, now: Instant) -> bool {
-        let symbols = self.breadcrumb_indices();
-        let next = self.breadcrumb_segments(&symbols);
-        if self.header_ready && next == self.header_segments {
-            self.header_symbols = symbols;
-            self.header_pending = None;
-            return false;
-        }
-        let disappearing = symbols == self.header_symbols
-            && next.len() < self.header_segments.len()
-            && self.header_segments.starts_with(&next);
-        if disappearing && !self.tree_only() {
-            let deadline = *self.header_pending.get_or_insert(now + HEADER_SCROLL_HOLD);
-            if now < deadline {
-                return false;
-            }
-        }
-        self.header_segments = next;
-        self.header_symbols = symbols;
-        self.header_ready = true;
-        self.header_pending = None;
-        true
+    fn header_segments(&mut self, now: Instant) -> Vec<(usize, usize, String)> {
+        let mut header = std::mem::take(&mut self.header);
+        header.refresh(self, now);
+        let segments = header.segments().to_vec();
+        self.header = header;
+        segments
     }
 
     fn current_symbol_index(&self) -> Option<usize> {
@@ -1824,20 +1789,16 @@ impl SourceView {
 
     fn header_mouse(&mut self, mouse: crossterm::event::MouseEvent) -> bool {
         if mouse.kind == MouseEventKind::Moved && mouse.row != 0 {
-            self.header_hover = None;
+            self.header.set_hover(None);
             return false;
         }
         if mouse.row != 0 {
             return false;
         }
-        let hit = breadcrumb_layout(&self.header_segments, self.width, self.header_hover)
-            .1
-            .into_iter()
-            .find(|hit| (hit.start..hit.end).contains(&(mouse.column as usize)))
-            .map(|hit| hit.offset);
+        let hit = self.header.hit(mouse.column as usize);
         match mouse.kind {
             MouseEventKind::Moved => {
-                self.header_hover = hit;
+                self.header.set_hover(hit);
                 true
             }
             MouseEventKind::Down(MouseButton::Left) => {
@@ -1956,7 +1917,7 @@ impl SourceView {
     }
 
     pub(super) fn hovering_link(&self) -> bool {
-        self.hovered_link.is_some() || self.header_hover.is_some()
+        self.hovered_link.is_some() || self.header.hover().is_some()
     }
 
     pub(super) fn expire_link_flash(&mut self, now: Instant) -> bool {
@@ -2539,20 +2500,11 @@ impl SourceView {
             self.typed_cache
                 .retain(|chunk, _| self.cache.contains_key(chunk));
         }
-        if self
-            .header_pending
-            .is_some_and(|deadline| Instant::now() >= deadline)
-        {
-            changed |= self.refresh_header(Instant::now());
-        }
         changed
     }
 
     pub(super) fn waiting(&self) -> bool {
-        !self.pending.is_empty()
-            || self.results_backlog
-            || self.full_pending
-            || self.header_pending.is_some()
+        !self.pending.is_empty() || self.results_backlog || self.full_pending
     }
 
     /// Return true when the viewer should close.
@@ -3178,9 +3130,9 @@ impl SourceView {
         let highlight_current_line = self
             .current_line_highlight
             .visible(self.point, line_context);
-        self.refresh_header(Instant::now());
-        let header = breadcrumb_layout(&self.header_segments, self.width, self.header_hover).0;
-        canvas.text(0, 0, &header, self.width);
+        let mut header = std::mem::take(&mut self.header);
+        header.draw(self, canvas, self.width, Instant::now());
+        self.header = header;
         let content_width = self.width.saturating_sub(1);
         if self.tree_only() {
             let rows = self.tree_rows();
@@ -4117,7 +4069,8 @@ mod tests {
     }
 
     #[test]
-    fn source_header_holds_only_while_point_stays_in_the_symbol() {
+    fn source_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
+        use super::super::header_line::HEADER_HOLD;
         let path = std::env::temp_dir()
             .join(format!("ov-header-hold-{}", std::process::id()))
             .with_extension("rs");
@@ -4145,28 +4098,42 @@ mod tests {
         }
         assert!(view.outline_ready);
         let now = Instant::now();
-        assert!(view.refresh_header(now));
-        assert!(view.header_segments[0].2.contains("alpha"));
+        let at = |millis| now + Duration::from_millis(millis);
+        let header = |view: &mut SourceView, at: Instant| {
+            let mut header = std::mem::take(&mut view.header);
+            let changed = header.refresh(view, at);
+            view.header = header;
+            changed
+        };
+        assert!(header(&mut view, now));
+        assert!(view.header.segments()[0].2.contains("alpha"));
 
-        // Point leaves alpha for beta, whose heading is on screen: the header
-        // never names a symbol point is no longer in.
+        // Not scrolling fast: point leaves alpha for beta, whose heading is
+        // on screen, and the header follows at once.
         view.go_to(84);
-        assert!(view.refresh_header(now + Duration::from_millis(10)));
-        assert!(view.header_segments.is_empty());
-
+        assert!(header(&mut view, at(10)));
+        assert!(view.header.segments().is_empty());
         view.go_to(120); // beta's heading has moved off screen.
-        assert!(view.refresh_header(now + Duration::from_millis(20)));
-        assert!(view.header_segments[0].2.contains("beta"));
-        assert!(view.header_pending.is_none());
-
-        // Point stays in beta and its heading scrolls into view: held.
+        assert!(header(&mut view, at(20)));
+        assert!(view.header.segments()[0].2.contains("beta"));
+        // Point stays in beta and its heading scrolls into view, slowly:
+        // shown at once too.
         view.go_to(86);
-        assert!(view.header_breadcrumb_segments().is_empty());
-        assert!(!view.refresh_header(now + Duration::from_millis(30)));
-        assert!(!view.refresh_header(now + Duration::from_millis(529)));
-        assert!(view.header_segments[0].2.contains("beta"));
-        assert!(view.refresh_header(now + Duration::from_millis(530)));
-        assert!(view.header_segments.is_empty());
+        assert!(header(&mut view, at(30)));
+        assert!(view.header.segments().is_empty());
+
+        // Scrolling fast: the shrinking breadcrumb is held for the hold,
+        // then follows point.
+        view.go_to(120);
+        assert!(header(&mut view, at(40)));
+        view.header.note_pace(Some(at(10_000)));
+        view.go_to(86);
+        assert!(!header(&mut view, at(50)));
+        assert!(view.header.segments()[0].2.contains("beta"));
+        assert_eq!(view.header.due(), Some(at(50) + HEADER_HOLD));
+        assert!(!header(&mut view, at(49) + HEADER_HOLD));
+        assert!(header(&mut view, at(50) + HEADER_HOLD));
+        assert!(view.header.segments().is_empty());
         std::fs::remove_file(path).unwrap();
     }
 
@@ -4225,11 +4192,14 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(view.outline_ready);
-        assert!(view.header_breadcrumb_segments().is_empty());
+        assert!(view.header_segments(Instant::now()).is_empty());
         view.go_to(30);
-        assert_eq!(view.header_breadcrumb_segments()[0].2, "fn long_function");
+        assert_eq!(
+            view.header_segments(Instant::now())[0].2,
+            "fn long_function"
+        );
         view.go_to(1);
-        assert!(view.header_breadcrumb_segments().is_empty());
+        assert!(view.header_segments(Instant::now()).is_empty());
         std::fs::remove_file(path).unwrap();
     }
 
@@ -5168,7 +5138,10 @@ mod tests {
             KeyModifiers::CONTROL,
         ))));
         assert!(!view.tree_only());
-        assert_eq!(view.breadcrumb_indices().len(), 2);
+        let enclosing = std::iter::successors(view.header_entry(HeaderAnchor::Point), |entry| {
+            view.outline_parent(*entry)
+        });
+        assert_eq!(enclosing.count(), 2);
         view.handle(Event::Key(crossterm::event::KeyEvent::new(
             KeyCode::Char('t'),
             KeyModifiers::ALT,

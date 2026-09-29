@@ -370,8 +370,10 @@ diagnostic figures, not a terminal frame-latency claim.
   wait for the deadline. The window's one input pace tracker, =InputPace=
   (=src/tui/input_pace.rs=), answers this and every other "is input arriving
   fast" question, each with its own threshold: resizes within 60 ms are
-  coalesced, and the page and wheel ramps (and the wheel's tail) grow while
-  their run of one kind and direction lasts.
+  coalesced, the page and wheel ramps (and the wheel's tail) grow while
+  their run of one kind and direction lasts, and the header holds a
+  shrinking breadcrumb for 250 ms only while scroll motions come within
+  100 ms of each other.
 - The terminal's size, not the loop's cached =screen=, is the truth.
   crossterm 0.29 can drop a SIGWINCH that is ready in the same poll as
   terminal input, so =WinchFlag= (=src/tui/resize_events.rs=) records every
@@ -502,9 +504,10 @@ diagnostic figures, not a terminal frame-latency claim.
   - The allocating call sites: the labels still built as strings each frame,
     =modeline=, =modeline_parts= and =modeline_file_label= (the mode's icon
     and name are static strings);
-    =breadcrumb_layout= and =App::breadcrumb_segments=; the active query copy
-    in =App::draw=; and, in the source view, =SourceView::request_visible= and
-    =breadcrumb_indices= and =breadcrumb_segments= via =refresh_header=. Row painting itself
+    the active query copy in =App::draw=; the header row, laid out again
+    only when its breadcrumb, width or hover changes (=HeaderLine= in
+    =src/tui/header_line.rs= keeps its segments' strings and its row between
+    frames); and, in the source view, =SourceView::request_visible=. Row painting itself
     no longer allocates once the canvas is warm. Lower a ceiling in the same commit that removes
     allocations; never raise one to let a change pass.
 - Prior measurements and corpora are in =docs/viewport-performance-2026-09-26.md=
