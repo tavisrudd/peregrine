@@ -153,6 +153,8 @@ the terminal first, and `fg` resumes it with a full redraw.
 fills in the other project files in the background, honoring Git ignore rules.
 A project-root `.fzfxinclude` can list additional ignored files or directories
 to include, one path per line; blank lines and `#` comments are skipped.
+A scan that reaches its deadline, or an include scan that fails, keeps the
+files found so far, and the echo area says the list is partial.
 Generated caches such as `__pycache__` and `.pyc` are excluded, judged by the
 path below the picker's root, so a project inside a directory named `target`
 still lists its files; binary files cannot enter the preview. Type Orderless terms to

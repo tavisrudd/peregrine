@@ -1259,11 +1259,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Cancellable jobs]].
 - Card: [[file-rev:c132d5e:notes/C6/index.org][C6 Cancellable jobs]].
 
-*** TODO [#B] Timeout drops results
+*** DONE [#B] Timeout drops results
 :PROPERTIES:
 :ID: org:01a0eb90-b1a2-7bfc-b5c5-7a16f586beb6
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:41] \\
+  Fixed: rg_files keeps the output of a run killed at its deadline, dropping only an unterminated last entry (listed_paths), and scan_project returns the listing with a notice instead of an error; an include-scan failure or timeout keeps the main listing and reports why in the echo area. Tests: a_cut_short_listing_drops_only_its_unterminated_last_entry, a_timed_out_scan_is_a_partial_listing_not_an_error, a_failed_include_scan_keeps_the_main_listing. tmux: launcher mode in a root whose include directory is unreadable listed src/main.rs and showed 'Include scan failed: rg: locked: Permission denied'.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =src/tui/file_picker.rs:731=.
 - Problem: exit code 124 returns an error and drops stdout; an include-scan
   failure drops the successful main listing too. Above a large root the picker

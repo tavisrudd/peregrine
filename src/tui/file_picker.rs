@@ -74,7 +74,7 @@ pub(super) struct FilePicker {
     pub(super) selected: usize,
     pub(super) query: String,
     pub(super) input_cursor: usize,
-    scan_job: Option<WorkerJob<Vec<PathBuf>>>,
+    scan_job: Option<WorkerJob<ScanResult>>,
     pub(super) origin: Option<PickerOrigin>,
     preview_path: Option<PathBuf>,
     preview_source: Option<OutlineDocument<'static>>,
@@ -205,10 +205,10 @@ impl FilePicker {
         };
         self.scan_job = None;
         match result {
-            Ok(paths) => {
+            Ok(ScanResult { files, notice }) => {
                 let selected_path = self.selected_path().map(Path::to_owned);
                 let mut seen: HashSet<_> = self.candidates.iter().cloned().collect();
-                for path in paths {
+                for path in files {
                     if seen.insert(path.clone()) {
                         self.candidates.push(path);
                     }
@@ -222,6 +222,9 @@ impl FilePicker {
                     {
                         self.selected = index;
                     }
+                }
+                if notice.is_some() {
+                    self.status = notice;
                 }
             }
             Err(error) => self.status = Some(error),
@@ -759,39 +762,66 @@ fn preview_end(contents: &str) -> usize {
     contents[..end].rfind('\n').map_or(end, |index| index + 1)
 }
 
-fn scan_project(permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, String> {
-    let mut files = rg_files(permit, root, &[], false)?;
+/// The files a project scan found. `notice` says why the listing may be
+/// incomplete: a deadline cut a run short, or the include scan failed.
+struct ScanResult {
+    files: Vec<PathBuf>,
+    notice: Option<String>,
+}
+
+fn scan_project(permit: &WorkerPermit, root: &Path) -> Result<ScanResult, String> {
+    let (mut files, timed_out) = rg_files(permit, root, &[], false)?;
+    let mut notice = timed_out.then(|| "Project scan timed out; the list is partial".to_owned());
     let include_file = root.join(".fzfxinclude");
-    if include_file.is_file() {
-        let source = std::fs::read_to_string(&include_file).map_err(|error| {
-            format!(
-                "Could not read {}: {error}",
-                display_home_path(&include_file)
-            )
-        })?;
-        let include_paths: Vec<PathBuf> = source
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .map(PathBuf::from)
-            .filter(|path| root.join(path).exists())
-            .collect();
-        if !include_paths.is_empty() {
-            files.extend(rg_files(permit, root, &include_paths, true)?);
+    if notice.is_none() && include_file.is_file() {
+        match include_listing(permit, root, &include_file) {
+            Ok((included, false)) => files.extend(included),
+            Ok((included, true)) => {
+                files.extend(included);
+                notice = Some("Include scan timed out; the list is partial".to_owned());
+            }
+            // The main listing is still good; keep it and say what failed.
+            Err(error) => notice = Some(format!("Include scan failed: {error}")),
         }
     }
     files.retain(|path| !known_junk(path.strip_prefix(root).unwrap_or(path)));
     files.sort();
     files.dedup();
-    Ok(files)
+    Ok(ScanResult { files, notice })
 }
 
+fn include_listing(
+    permit: &WorkerPermit,
+    root: &Path,
+    include_file: &Path,
+) -> Result<(Vec<PathBuf>, bool), String> {
+    let source = std::fs::read_to_string(include_file).map_err(|error| {
+        format!(
+            "Could not read {}: {error}",
+            display_home_path(include_file)
+        )
+    })?;
+    let include_paths: Vec<PathBuf> = source
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(PathBuf::from)
+        .filter(|path| root.join(path).exists())
+        .collect();
+    if include_paths.is_empty() {
+        return Ok((Vec::new(), false));
+    }
+    rg_files(permit, root, &include_paths, true)
+}
+
+/// Lists files under `root` with `rg`. The flag is true when the run hit its
+/// deadline: the list then holds every complete entry written until then.
 fn rg_files(
     permit: &WorkerPermit,
     root: &Path,
     paths: &[PathBuf],
     no_ignore: bool,
-) -> Result<Vec<PathBuf>, String> {
+) -> Result<(Vec<PathBuf>, bool), String> {
     let mut command = Command::new("rg");
     command
         .args(["--no-config", "--files", "--null", "--hidden"])
@@ -811,24 +841,36 @@ fn rg_files(
     let output = permit
         .run(&mut command, SCAN_DEADLINE)
         .map_err(|error| format!("Could not list project files: {error}"))?;
-    match output.ended {
-        Ended::TimedOut => return Err("Project scan timed out".to_owned()),
+    let timed_out = match output.ended {
+        Ended::TimedOut => true,
         Ended::Cancelled | Ended::Stopped => return Err("Project scan cancelled".to_owned()),
-        Ended::Exited(_) => {}
-    }
+        Ended::Exited(_) => false,
+    };
     // A followed include symlink can contain inaccessible or disappearing paths.
     // ripgrep still writes the files it found; keep those usable results.
     let partial_listing = output.code() == Some(2) && !output.stdout.is_empty();
-    if !output.success() && output.code() != Some(1) && !partial_listing {
+    if !timed_out && !output.success() && output.code() != Some(1) && !partial_listing {
         return Err(crate::input_safety::external_message(&output.stderr));
     }
-    let files: Vec<PathBuf> = output
-        .stdout
+    Ok((listed_paths(root, &output.stdout, timed_out), timed_out))
+}
+
+/// Paths from `rg --null` output. A run cut short may end inside an entry,
+/// so without a final NUL the last entry is dropped.
+fn listed_paths(root: &Path, stdout: &[u8], cut_short: bool) -> Vec<PathBuf> {
+    let complete = if cut_short {
+        stdout
+            .iter()
+            .rposition(|byte| *byte == 0)
+            .map_or(&stdout[..0], |end| &stdout[..end])
+    } else {
+        stdout
+    };
+    complete
         .split(|byte| *byte == 0)
         .filter(|entry| !entry.is_empty())
         .map(|entry| root.join(String::from_utf8_lossy(entry).as_ref()))
-        .collect();
-    Ok(files)
+        .collect()
 }
 
 #[cfg(test)]
@@ -1311,6 +1353,91 @@ mod tests {
         assert!(!picker.selected_child_directory());
         assert!(picker.parent_directory());
         assert_eq!(picker.root, root.join("outer"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_cut_short_listing_drops_only_its_unterminated_last_entry() {
+        let root = Path::new("/r");
+        assert_eq!(
+            super::listed_paths(root, b"a.rs\0b.rs\0c.r", true),
+            [root.join("a.rs"), root.join("b.rs")]
+        );
+        assert_eq!(
+            super::listed_paths(root, b"a.rs\0b.rs\0", true),
+            [root.join("a.rs"), root.join("b.rs")]
+        );
+        assert!(super::listed_paths(root, b"a.r", true).is_empty());
+        assert_eq!(
+            super::listed_paths(root, b"a.rs", false),
+            [root.join("a.rs")]
+        );
+    }
+
+    #[test]
+    fn a_timed_out_scan_is_a_partial_listing_not_an_error() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-scan-deadline-{unique}"));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("a.md"), "# A\n").unwrap();
+        let scan_root = root.clone();
+        // A deadline already past: the rg run is killed at once.
+        let job = super::WorkerJob::spawn_with_deadline(
+            "Project scan",
+            std::time::Duration::ZERO,
+            move |permit| super::scan_project(permit, &scan_root),
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let result = loop {
+            if let Some(result) = job.poll() {
+                break result;
+            }
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
+        let scanned = result.expect("a timed-out scan still returns its listing");
+        assert!(scanned
+            .notice
+            .is_some_and(|notice| notice.contains("partial")));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_include_scan_keeps_the_main_listing() {
+        use std::os::unix::fs::PermissionsExt;
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-include-fails-{unique}"));
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::create_dir_all(root.join("locked")).unwrap();
+        fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
+        fs::write(root.join(".fzfxinclude"), "locked\n").unwrap();
+        fs::set_permissions(root.join("locked"), fs::Permissions::from_mode(0o000)).unwrap();
+        let mut picker = FilePicker::from_directory(&root);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !picker.poll_scan() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        fs::set_permissions(root.join("locked"), fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("src/main.rs")));
+        assert!(
+            picker
+                .status
+                .as_deref()
+                .is_some_and(|status| status.starts_with("Include scan failed")),
+            "{:?}",
+            picker.status
+        );
         fs::remove_dir_all(root).unwrap();
     }
 }
