@@ -31,7 +31,8 @@ ov src/main.rs --tree
 ```
 
 An Org file opens interactively. `--print` writes a colored preview when stdout
-is a terminal and plain text when piped; `--plain` forces uncolored output.
+is a terminal and plain text when piped, unless `CLICOLOR_FORCE` is set to
+anything but `0`; `--plain` forces uncolored output.
 `c-org-preview FILE` with neither flag stays colored on a pipe, for fzf
 previews. `--tree` prints the outline
 with IDs and exits. `--jump` accepts a raw source line, `line:`, `id:`, an

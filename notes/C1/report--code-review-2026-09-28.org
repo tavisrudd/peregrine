@@ -792,7 +792,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:22] \\
-  The plain --print path now colours only when stdout is a terminal, like --tree and --zoom --print, through preview_color. The flagless c-org-preview form, which fzf runs with stdout on a pipe, stays coloured unless --plain; README states both. Test: print_is_coloured_only_on_a_terminal. Checked by hand: --print piped has no escapes, --print under script(1) is coloured, c-org-preview piped is coloured. Not a rendering change, so no perf run.
+  The plain --print path now colours only when stdout is a terminal, like --tree and --zoom --print, through preview_color. The flagless c-org-preview form, which fzf runs with stdout on a pipe, stays coloured unless --plain; README states both. Test: print_is_coloured_only_on_a_terminal. Checked by hand: --print piped has no escapes, --print under script(1) is coloured, c-org-preview piped is coloured. Not a rendering change, so no perf run. Follow-up: --print, --tree --print and --zoom --print are also coloured on a pipe when CLICOLOR_FORCE is set to anything but 0, so benchmarks can measure the coloured renderer; README documents it. The matching bench_ab.py change (set CLICOLOR_FORCE=1 by default, --uncolored for plain) and the performance.org note that comparisons spanning 6bd7b4c are not like-for-like are files on main, not on this branch, and are handed over as a patch. Test: print_is_coloured_only_on_a_terminal.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =render_preview(…, !args.plain)= near =src/main.rs:2850=.

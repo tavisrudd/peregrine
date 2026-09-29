@@ -3073,10 +3073,16 @@ struct Cli {
 }
 
 /// Whether the static preview is coloured. `--plain` never is; `--print` is
-/// only when stdout is a terminal. Without either flag (the `c-org-preview`
-/// form that fzf runs with stdout on a pipe) the preview stays coloured.
-fn preview_color(print: bool, plain: bool, terminal: bool) -> bool {
-    !plain && (!print || terminal)
+/// when stdout is a terminal or `CLICOLOR_FORCE` is set to anything but `0`
+/// (how benchmarks measure the coloured path on a pipe). Without either flag
+/// (the `c-org-preview` form that fzf runs with stdout on a pipe) the preview
+/// stays coloured.
+fn preview_color(print: bool, plain: bool, terminal: bool, forced: bool) -> bool {
+    !plain && (!print || terminal || forced)
+}
+
+fn color_forced() -> bool {
+    env::var_os("CLICOLOR_FORCE").is_some_and(|value| !value.is_empty() && value != "0")
 }
 
 fn parse_fill_column(value: &str) -> Result<usize, String> {
@@ -3332,7 +3338,8 @@ fn main() {
         });
     let source = document::OutlineDocument::from_source(ViewKind::of(&file), &raw_source, &file);
     if print_view {
-        let color = args.print && !args.plain && io::stdout().is_terminal();
+        let color = args.print
+            && preview_color(true, args.plain, io::stdout().is_terminal(), color_forced());
         let result = if args.tree {
             tui::print_tree(&source, width, initial_target, args.zoom, color)
         } else {
@@ -3373,7 +3380,12 @@ fn main() {
                 &source,
                 &file,
                 width,
-                preview_color(args.print, args.plain, io::stdout().is_terminal()),
+                preview_color(
+                    args.print,
+                    args.plain,
+                    io::stdout().is_terminal(),
+                    color_forced(),
+                ),
             )
             .as_bytes(),
     ) {
@@ -3407,10 +3419,12 @@ mod tests {
 
     #[test]
     fn print_is_coloured_only_on_a_terminal() {
-        assert!(preview_color(true, false, true));
-        assert!(!preview_color(true, false, false));
-        assert!(!preview_color(false, true, true));
-        assert!(preview_color(false, false, false));
+        assert!(preview_color(true, false, true, false));
+        assert!(!preview_color(true, false, false, false));
+        assert!(preview_color(true, false, false, true));
+        assert!(!preview_color(true, true, true, true));
+        assert!(!preview_color(false, true, true, false));
+        assert!(preview_color(false, false, false, false));
     }
 
     #[test]
