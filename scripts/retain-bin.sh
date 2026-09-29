@@ -18,6 +18,8 @@
 # ~/.cache/org-view/bin/MANIFEST.tsv. Builds share ~/.cache/org-view/target.
 # Cargo runs under `choom -n 1000` with CARGO_BUILD_JOBS defaulting to 6,
 # because several agents share this machine.
+# Runs for one revision serialize on ~/.cache/org-view/worktrees/retain-<sha>.lock;
+# the second finds the executable already retained.
 set -euo pipefail
 
 cache="${OV_PERF_CACHE:-$HOME/.cache/org-view}"
@@ -37,7 +39,7 @@ while (($#)); do
     --tests) tests=1 ;;
     --profile) profile="$2"; shift ;;
     --force) force=1 ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) rev="$1" ;;
   esac
@@ -57,7 +59,15 @@ if ((tree)); then
     echo "--tree builds the working tree; do not also name a revision" >&2
     exit 2
   fi
-  foreign="$(git -C "$repo" status --porcelain=v1 --untracked-files=all | awk '{print $NF}' | paste -sd, -)"
+  # -z keeps names with spaces intact; a rename or copy entry is followed by
+  # its source path, which is skipped. Tabs and newlines in names would break
+  # the TSV row, so they are shown as '?'.
+  files=()
+  while IFS= read -r -d '' entry; do
+    files+=("${entry:3}")
+    [[ "${entry:0:1}" == [RC] ]] && IFS= read -r -d '' _
+  done < <(git -C "$repo" status --porcelain=v1 -z --untracked-files=all)
+  foreign="$(IFS=,; printf '%s' "${files[*]}" | tr '\t\n' '??')"
   if [[ -n "$foreign" ]]; then
     diff_hash="$( { git -C "$repo" diff HEAD --binary
                     git -C "$repo" ls-files --others --exclude-standard -z |
@@ -75,6 +85,14 @@ else
   build_dir="$cache/worktrees/retain-$sha"
 fi
 
+mkdir -p "$bin_dir" "$cache/worktrees"
+if ((tree == 0)); then
+  # Serialize runs for one revision: they share the retain-<sha> worktree,
+  # and one run must not remove it while another is building there.
+  exec 8>"$build_dir.lock"
+  flock 8
+fi
+
 name="org-view-$suffix"
 tests_name="org-view-tests-$suffix"
 if [[ -e "$bin_dir/$name" && $force == 0 ]] && { ((tests == 0)) || [[ -e "$bin_dir/$tests_name" ]]; }; then
@@ -83,7 +101,6 @@ if [[ -e "$bin_dir/$name" && $force == 0 ]] && { ((tests == 0)) || [[ -e "$bin_d
   exit 0
 fi
 
-mkdir -p "$bin_dir" "$cache/worktrees"
 cleanup() {
   if ((tree == 0)) && [[ -d "$build_dir" ]]; then
     git -C "$repo" worktree remove --force "$build_dir"
