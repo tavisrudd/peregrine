@@ -809,8 +809,17 @@
       "last": 101,
       "purpose": "Scroll harness budget constant",
       "sequence": 90
+    },
+    {
+      "count": 1,
+      "first": 102,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 102,
+      "purpose": "Startup over budget on large files",
+      "sequence": 91
     }
   ],
-  "next_id": 102,
+  "next_id": 103,
   "schema": "codex-task-id-allocations-v1"
 }
