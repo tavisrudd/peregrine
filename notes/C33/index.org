@@ -85,3 +85,18 @@ ceiling.
 Remove the allocations in =request_visible= and
 =header_breadcrumb_segments= in the source view. Lower the ceiling to
 zero.
+
+* TODO Fixed fixture for the source-scroll test
+:PROPERTIES:
+:ID:       org:01a0ec40-f19c-7541-83f9-861bc10664bd
+:ADDED:    [2026-09-29 Tue 01:21]
+:END:
+
+The warm source-scroll allocation test in =src/tui/alloc_regression.rs=
+scrolls =src/tui/keymap.rs= itself, so its allocation count changes when
+that file changes, and it depends on the length of the build directory's
+path. Switch it to a fixed fixture with a short fixed path.
+
+First check whether this is already done: the agent working on C7 may be
+making this change. If it has landed, record the commit here and close this
+task.

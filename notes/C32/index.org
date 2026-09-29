@@ -78,3 +78,26 @@ the stars. Add a regression test.
 A lone prose line such as =| x |= must not become an Org table. Decide
 what makes a Markdown table (for example a delimiter row) and add a
 regression test.
+
+* TODO Markdown emphasis styles
+:PROPERTIES:
+:ID:       org:01a0ec40-efef-768b-b229-41c536e1d398
+:ADDED:    [2026-09-29 Tue 01:21]
+:END:
+
+A QA pass on 2026-09-29 found that Markdown emphasis maps to the wrong Org
+styles:
+
+- =*italic*= shows as bold.
+- =_under_= shows as underlined; in Markdown it is italic.
+- =~~strike~~= shows as =~strike~=, keeping the inner tildes.
+- Inline code keeps its backticks.
+
+Add a regression test for each form.
+
+Repro: print a Markdown file holding one line with each form.
+
+#+begin_src sh
+printf '# H\n\nA *italic* and _under_ and **bold** and ~~strike~~ and `code`.\n' > em.md
+target/debug/org-view --print em.md
+#+end_src

@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C37
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   QA pass 2026-09-29: findings that predate the merged fixes
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ec3f-9883-7475-9638-0871fad7750f
+:ADDED:    [2026-09-29 Tue 01:19]
+:END:
+#+title: C37 — Source view header and outline pickers
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ec3f-9889-7ee4-ae1c-0d3a547a5092
+:ADDED:    [2026-09-29 Tue 01:19]
+:END:
+
+A QA pass on 2026-09-29 found two source view bugs. Both predate the fixes
+merged that day, so re-check each repro on main before fixing it.
+
+- After a cancelled search, the header row names the wrong outline node.
+- =M-t= on a file with no outline opens an empty picker.
+
+The QA screenshots named below were saved in that session's scratch
+directory and may be gone; each repro is complete without them.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ec3f-988d-76cd-8e86-9966d5146082
+:ADDED:    [2026-09-29 Tue 01:19]
+:END:
+
+- Allowed paths: =src/tui/source_view.rs=, the search and outline picker
+  code in =src/tui.rs=, and their tests.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
+    the screen text read and a screenshot inspected.
+  - A control/candidate comparison with =scripts/bench_ab.py= per
+    =performance.org= "Measurement and acceptance", including the
+    =source_scroll_harness=, cited in the commit.
+  - The workflow checks pass.
+
+* TODO Header after cancelled search
+:PROPERTIES:
+:ID:       org:01a0ec40-f514-7daf-b0aa-6d3afa0c6823
+:ADDED:    [2026-09-29 Tue 01:21]
+:END:
+
+After a search is cancelled, the source view returns to its starting line
+but the header row keeps naming the node where the search had moved, until
+the next scroll. Cancelling must refresh the header.
+
+Repro: open =src/tui.rs= at 100x30, press =C-s=, type =zzzqqqnotfound=,
+press =C-g=. The view is back at line 1, but the header still names a test
+function. QA screenshot: =qa-structapp.png=.
+
+* TODO Empty outline picker
+:PROPERTIES:
+:ID:       org:01a0ec40-f51a-7f4b-b6b7-0c5c8973a15e
+:ADDED:    [2026-09-29 Tue 01:21]
+:END:
+
+=M-t= on a file with no outline, such as a YAML file, opens an empty
+=0/0 Imenu:= picker. =t= on the same file correctly says "No outline for
+this file"; =M-t= should give the same message and open nothing.
+
+Repro: open a two-line YAML file (=a: 1= and =b: 2=), press =M-t=. QA
+screenshot: =qa-yaml-mt.png=.

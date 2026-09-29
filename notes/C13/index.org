@@ -111,3 +111,24 @@ Finding: [[id:org:01a0eb90-b1b1-7ee1-a886-2cef191ea254][Doc hygiene]]
 :END:
 
 Finding: [[id:org:01a0eb90-b190-7a7b-9d0a-cc33b915e69a][Truncated help]]
+
+* TODO Help screen gaps
+:PROPERTIES:
+:ID:       org:01a0ec40-ed2e-7bcf-b35b-2cef92dc9bfd
+:ADDED:    [2026-09-29 Tue 01:21]
+:END:
+
+A QA pass on 2026-09-29 found that the =?= help screen cannot show all its
+keys. This overlaps the planned work to generate help from the keymap and
+make it scrollable; fix these as part of it:
+
+- Any key closes the help, so it cannot be scrolled.
+- At 100x30 the last entries are below the screen and unreachable.
+- At 30x10 rows are cut off at the right edge.
+- The =q, M-/= entry is misaligned with the other rows.
+- The first row is blank.
+- =x i=, =C-x b= and =M-x messages= are missing.
+
+Repro: open =README.md= at 100x30 and press =?=; try =C-n= or =Space= to
+scroll; resize to 30x10 and press =?= again. QA screenshot:
+=qa-help-100.png= (in that session's scratch directory; it may be gone).

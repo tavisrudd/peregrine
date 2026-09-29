@@ -1,0 +1,106 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C36
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   QA pass 2026-09-29: findings that predate the merged fixes
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ec3f-969e-7637-89cc-a271e540b8e3
+:ADDED:    [2026-09-29 Tue 01:19]
+:END:
+#+title: C36 — Heading and link navigation
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ec3f-96a6-7903-adbf-7f036e45550a
+:ADDED:    [2026-09-29 Tue 01:19]
+:END:
+
+A QA pass on 2026-09-29 found three bugs in how headings are found and
+named. Each predates the fixes merged that day, so re-check each repro on
+main before fixing it.
+
+- A Markdown link to a repeated heading jumps to the first copy.
+- Heading search (=M-t=) cuts the TODO keyword to two letters.
+- Very deep nesting loses the heading name in the header and the tree, and
+  deep body text loses its first word.
+
+The QA screenshots named below were saved in that session's scratch
+directory and may be gone; each repro is complete without them.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ec3f-96aa-7485-bb21-03d36232d8dc
+:ADDED:    [2026-09-29 Tue 01:19]
+:END:
+
+- Allowed paths: Markdown link resolution in =src/document.rs=, the heading
+  search picker, header breadcrumb and tree drawing in =src/tui.rs=, the
+  Org body rendering in =src/main.rs=, and their tests.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
+    the screen text read and a screenshot inspected.
+  - A control/candidate comparison with =scripts/bench_ab.py= per
+    =performance.org= "Measurement and acceptance", cited in the commit.
+  - The workflow checks pass.
+
+* TODO Repeated Markdown heading anchors
+:PROPERTIES:
+:ID:       org:01a0ec40-f389-7e51-ad17-61bc8414779a
+:ADDED:    [2026-09-29 Tue 01:21]
+:END:
+
+A Markdown link to the second copy of a repeated heading, such as
+=[dup](#second-heading-1)=, jumps to the first copy.
+=markdown_link_target= in =src/document.rs= turns the anchor into a title
+search, although =markdown_anchor_line= numbers repeated anchors correctly.
+Resolve the link through the numbered anchor.
+
+Repro: a Markdown file with =## Second heading= on line 27 and again on
+line 34, and on a later line the text =[dup](#second-heading-1)=. Open it,
+press =g e=, then follow the =dup= link (keyboard or click). Expected: point
+on line 34. Actual: line 27.
+
+* TODO Heading search keyword width
+:PROPERTIES:
+:ID:       org:01a0ec40-f392-7215-aab8-f9247f2beed6
+:ADDED:    [2026-09-29 Tue 01:21]
+:END:
+
+Heading search (=M-t=) cuts the TODO keyword to two letters, showing =DO=
+or =TO= instead of =TODO=, at both 100 and 54 columns.
+
+Repro: open =notes/C1/report--code-review-2026-09-28.org=, press =M-t=,
+type =build=. Look at the keyword column of the matches. QA screenshot:
+=qa-headsearch-54.png=.
+
+* TODO Very deep nesting
+:PROPERTIES:
+:ID:       org:01a0ec40-f398-7c73-8a05-be91eaa23aea
+:ADDED:    [2026-09-29 Tue 01:21]
+:END:
+
+With 59 nested levels, three things go wrong:
+
+- The header shows only =… › …= with no heading name. It should keep at
+  least the current heading's name and elide ancestors.
+- The tree view at 30 columns shows only stars. Cap or compress the star
+  prefix so the title stays visible.
+- Deep body text loses its first word: "text at 59" shows as "at 59".
+
+Repro: generate the fixture, open it at 100x30 and at 30x10, and move to
+the last heading. QA screenshot: =qa-deep-30.png=.
+
+#+begin_src sh
+# 59 levels, each heading followed by one body line
+for i in $(seq 1 59); do
+  printf '%s Level %d\ntext at %d\n' "$(printf '*%.0s' $(seq 1 $i))" $i $i
+done > deep.org
+#+end_src

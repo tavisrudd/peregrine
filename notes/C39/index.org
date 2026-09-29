@@ -1,0 +1,94 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C39
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   QA pass 2026-09-29: findings that predate the merged fixes
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ec3f-9c1e-76e4-9c63-ab2702f37236
+:ADDED:    [2026-09-29 Tue 01:19]
+:END:
+#+title: C39 — Paging and resize polish
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ec3f-9c24-7a3b-a8eb-f5311420c369
+:ADDED:    [2026-09-29 Tue 01:19]
+:END:
+
+A QA pass on 2026-09-29 found small bugs in paging, resizing and related
+polish in the Org view. All predate the fixes merged that day, so re-check
+each repro on main before fixing it. The cosmetic items are grouped in one
+task.
+
+The backlog card [[file-rev:395ce56:notes/C16/index.org][C16 (point movement before scrolling)]]
+also changes how =Space= moves point; read it before the paging task.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ec3f-9c29-7bca-84b9-195dbc16c945
+:ADDED:    [2026-09-29 Tue 01:19]
+:END:
+
+- Allowed paths: paging, resize, reflow, line highlight and search prompt
+  code in =src/tui.rs=, =#+STARTUP= handling in =src/main.rs=, their tests,
+  and =README.md= for any behaviour change.
+- Gate:
+  - Each task below is =DONE=, or recorded as won't-fix with a reason.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
+    the screen text read and a screenshot inspected.
+  - A control/candidate comparison with =scripts/bench_ab.py= per
+    =performance.org= "Measurement and acceptance", cited in the commit.
+  - The workflow checks pass.
+
+* TODO First Space from the top
+:PROPERTIES:
+:ID:       org:01a0ec40-f793-7a99-be93-69827f85f77f
+:ADDED:    [2026-09-29 Tue 01:21]
+:END:
+
+From the top of =README.md= at 100x30, the first =Space= moves the cursor
+to line 27 of 202 but scrolls only about one row; the second =Space=
+scrolls a full page. The first press should scroll a page like the others.
+
+Repro: open =README.md= at 100x30, press =Space= twice, and note the first
+visible line after each press. QA screenshot: =qa-space1.png=.
+
+* TODO Line highlight after resize
+:PROPERTIES:
+:ID:       org:01a0ec40-f798-7d17-9a26-45e080e6ee03
+:ADDED:    [2026-09-29 Tue 01:21]
+:END:
+
+After any resize, the line highlight on a body line (not a heading)
+disappears until point moves. Keep it through the reflow.
+
+Repro: open a small Org file with a heading and a paragraph at 100 columns,
+move point to a paragraph line, resize the window to 54 columns.
+
+* TODO Cosmetic resize and search gaps
+:PROPERTIES:
+:ID:       org:01a0ec40-f79c-76f4-915b-d2c8c47b2cd9
+:ADDED:    [2026-09-29 Tue 01:21]
+:END:
+
+Four small gaps; fix each or record it as won't-fix here:
+
+- After shrinking the window, text is cut off for about 250 ms before it
+  reflows. Confirm the debounce is intended and its length is right per
+  =performance.org=; if it is, record that here.
+- A 20,000-character word is cut off with no way to see the rest.
+- The Org search prompt has no =N/M= match count, while the source view's
+  prompt has one.
+- =#+STARTUP: overview= is ignored; the file opens unfolded.
+
+Repro: resize a long Org file from 100 to 54 columns and watch the first
+frames; open an Org file whose body is one 20,000-character word; press
+=C-s= in an Org file and type a common word; open an Org file with
+=#+STARTUP: overview= and several levels of headings.

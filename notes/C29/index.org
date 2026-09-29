@@ -72,3 +72,23 @@ it can log twice. Add a regression test.
 Stop Org markup from applying to log text, so paths such as
 =/tmp/claude-1000/-home…= keep every character and are not italic. Add a
 regression test with such a path.
+
+* TODO Closing the log and its command name
+:PROPERTIES:
+:ID:       org:01a0ec40-ee58-704a-a1bf-cc07b3424207
+:ADDED:    [2026-09-29 Tue 01:21]
+:END:
+
+A QA pass on 2026-09-29 found three gaps around opening and closing
+=*log*=:
+
+- =ESC= and =C-g= do not close =*log*=, although =README.md= says they do.
+  Make them close it, or correct the README.
+- =README.md= calls the command =M-x messages=, while the =M-x= palette
+  lists it as =log=. Pick one name (or make one an alias) and use it
+  everywhere, including =HELP=.
+- The palette's key column shows =M-x= for the command, which is not a key
+  binding. Show its real key, or nothing.
+
+Repro: open any file, run =M-x log=, press =ESC=, then =C-g=; then open
+=M-x= and find the command in the palette.
