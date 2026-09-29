@@ -247,8 +247,8 @@ reparse source or refetch file metadata.
   (paths, decoded outline keys, =rg= snippets, tool stderr) are sanitized when
   they are built. They are never interpreted by the terminal writer as output
   control sequences: as a backstop, the presenter passes each row it emits
-  through =input_safety::sanitize_row=, which keeps only SGR, cursor movement
-  and erase-in-line sequences.
+  through =input_safety::sanitize_row=, which keeps only SGR and
+  erase-in-line sequences, so nothing in a row can move the cursor out of it.
 - Every output write has one owner. A short or failed write does not advance
   the presenter's completed-image baseline; recovery repaints from a known
   terminal state.

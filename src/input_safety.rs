@@ -208,7 +208,10 @@ fn escape_end(row: &[u8], start: usize) -> usize {
 
 /// End of the allowed CSI sequence at `start`, if it is one. The only escape
 /// sequences a row may carry are CSI with numeric parameters ending in SGR
-/// (`m`), cursor movement (`A` to `H`, `f`, `d`) or erase in line (`K`).
+/// (`m`) or erase in line (`K`). The program never moves the cursor inside a
+/// row: `split_frame_rows` turns its cursor moves into row boundaries, so
+/// anything that still moves the cursor came from untrusted text and would
+/// escape its row.
 fn allowed_escape_end(row: &[u8], start: usize) -> Option<usize> {
     if row.get(start + 1) != Some(&b'[') {
         return None;
@@ -219,7 +222,7 @@ fn allowed_escape_end(row: &[u8], start: usize) -> Option<usize> {
             index += 1;
             continue;
         }
-        return matches!(byte, b'm' | b'A'..=b'H' | b'f' | b'd' | b'K').then_some(index + 1);
+        return matches!(byte, b'm' | b'K').then_some(index + 1);
     }
     None
 }
@@ -255,8 +258,8 @@ fn row_hazard(row: &[u8], mut index: usize) -> Option<(usize, usize, &'static [u
     }
 }
 
-/// Output backstop for one terminal row. Pass SGR, cursor movement and erase
-/// in line; drop every other escape sequence (whole, so the width the row was
+/// Output backstop for one terminal row. Pass SGR and erase in line; drop
+/// every other escape sequence (whole, so the width the row was
 /// clipped to stays right), and every other C0, DEL, C1 and bidi control. A
 /// tab becomes one space. A clean row is returned borrowed without copying.
 pub(crate) fn sanitize_row(row: &[u8]) -> Cow<'_, [u8]> {
@@ -323,7 +326,7 @@ mod tests {
 
     #[test]
     fn row_backstop_keeps_program_sequences_and_drops_the_rest() {
-        let clean = "\x1b[1;38;2;81;175;239mHeading\x1b[0m \x1b[3Ctext\x1b[K".as_bytes();
+        let clean = "\x1b[1;38;2;81;175;239mHeading\x1b[0m text\x1b[K".as_bytes();
         assert!(matches!(sanitize_row(clean), Cow::Borrowed(_)));
         let hostile = "a\x1b]2;PWNED\x07b\x1b]52;c;eA==\x1b\\c\x1b[6nd\x1b[?1049le\x07f\rg\th\u{009b}2Ji\u{202E}j\x1b(0k\x1bPtmux;x\x1b\\l\x1b".as_bytes();
         let safe = sanitize_row(hostile);
@@ -331,6 +334,8 @@ mod tests {
             String::from_utf8(safe.into_owned()).unwrap(),
             "abcdefg h2Jij0kl"
         );
+        let moves = sanitize_row(b"a\x1b[1;1Hb\x1b[3Cc\x1b[5;9fd\x1b[2Ae\x1b[10Gf\x1b[2dg");
+        assert_eq!(&*moves, b"abcdefg");
         let sgr_kept = sanitize_row(b"\x1b[31mred\x07\x1b[0m");
         assert_eq!(&*sgr_kept, b"\x1b[31mred\x1b[0m");
     }
