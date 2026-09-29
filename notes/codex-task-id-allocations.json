@@ -638,8 +638,17 @@
       "last": 82,
       "purpose": "Babel highlight: visible rows first",
       "sequence": 71
+    },
+    {
+      "count": 1,
+      "first": 83,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 83,
+      "purpose": "Viewport preview splits long blocks",
+      "sequence": 72
     }
   ],
-  "next_id": 83,
+  "next_id": 84,
   "schema": "codex-task-id-allocations-v1"
 }
