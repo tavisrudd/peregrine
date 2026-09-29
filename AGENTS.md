@@ -111,9 +111,9 @@ performance, and the workflow rules every session follows.
 - `scripts/guarded-cargo`: runs cargo under the host-wide build lock, `choom` and a job cap.
 - `scripts/retain-bin.sh`, `scripts/bench_ab.py`: retained control executables and the
   interleaved control/candidate comparison; `bench*.py` at the root measure other stages.
-- `scripts/frame_check.py`: the frame consistency checker. It scrolls the viewer in a
-  pseudo-terminal and replays every synchronized update with pyte (run it through
-  `nix shell` with a Python that has pyte; the script's docstring has the command).
+- `scripts/frame_check.py`: the frame consistency checker. It scrolls the viewer and toggles
+  drawers and folds in a pseudo-terminal, and replays every synchronized update with pyte (run
+  it through `nix shell` with a Python that has pyte; the script's docstring has the command).
 - `crates/ov-render`: cell types, `WindowSurface` and `FrameComposer`, which the
   canvas and presenter use for every row. UI colours come from the one face table
   in `src/tui/faces.rs`; Org and Markdown text colours are in `src/render.rs`.

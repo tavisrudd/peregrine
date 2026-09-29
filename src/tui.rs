@@ -854,7 +854,11 @@ enum LineContext {
     Normal,
     /// A picker previews this view: `in_picker` decides.
     Picker,
-    /// A view that only previews, such as a viewport preview or the tree.
+    /// A bounded render stands in while the whole view renders again (a
+    /// drawer or fold change): the line stays as it was, on the stand-in's
+    /// point, and this frame does not change whether it is shown.
+    Standin,
+    /// No current line: the tree.
     Hidden,
 }
 
@@ -964,9 +968,21 @@ impl App {
 }
 
 impl CurrentLineHighlight {
+    /// The same highlight state for a fresh render of the window's buffer,
+    /// where point is now row `point`: a shown line stays shown, and one not
+    /// yet shown still waits for point to move from that line.
+    fn carried_to(&self, point: usize) -> Self {
+        Self {
+            initial_point: self.initial_point.map(|_| point),
+            activated: self.activated,
+            in_picker: self.in_picker,
+        }
+    }
+
     fn visible(&mut self, point: usize, context: LineContext) -> bool {
         match context {
             LineContext::Hidden => return false,
+            LineContext::Standin => return self.activated,
             LineContext::Picker if !self.in_picker => return false,
             LineContext::Picker => {
                 // The line stays highlighted once the preview is kept.
@@ -2496,6 +2512,13 @@ impl App {
         true
     }
 
+    /// Every path that replaces this view with a fresh render of its buffer
+    /// (a background render, a `*log*` refresh) calls this once `next.cursor`
+    /// is placed: the current line is window state and survives the render.
+    fn carry_current_line(&self, next: &mut App) {
+        next.current_line_highlight = self.current_line_highlight.carried_to(next.cursor);
+    }
+
     fn adopt_stage(&mut self, mut next: App) {
         // A stage renders the text this buffer read; it keeps its load time.
         next.modified = self.modified;
@@ -2713,6 +2736,7 @@ impl App {
                 .saturating_sub(screen_offset)
                 .max(tree.range_start);
         }
+        self.carry_current_line(&mut next);
         *self = next;
     }
 
@@ -4570,7 +4594,7 @@ impl App {
             .cloned();
         let external_menu = self.picker_rows.is_some();
         let line_context = if self.viewport_preview.is_some() {
-            LineContext::Hidden
+            LineContext::Standin
         } else if external_menu {
             LineContext::Picker
         } else {
@@ -10418,6 +10442,64 @@ mod tests {
             app.top = 1;
             app.draw(&mut Canvas::new(200, 60)).unwrap();
         }
+    }
+
+    #[test]
+    fn current_line_survives_a_background_render_with_new_drawers_or_folds() {
+        // A drawer or fold change on a large file lands as a new render
+        // (`adopt_stage`); the current line is window state and stays drawn.
+        let source = "* First\n:PROPERTIES:\n:ID: first\n:END:\nBody one.\n* Second\nBody two.\n";
+        let path = Path::new("x.org");
+        let highlighted = |app: &mut App| {
+            let mut frame = Canvas::new(200, 60);
+            app.draw(&mut frame).unwrap();
+            frame.ansi().contains(super::faces::SELECTED_LINE.ansi)
+        };
+        let mut app = App::new(source, path, 80, 18);
+        assert!(!highlighted(&mut app));
+        // Not shown yet: a new render keeps it off until point moves.
+        app.adopt_stage(App::new_with_view(
+            source,
+            path,
+            80,
+            18,
+            true,
+            Default::default(),
+        ));
+        assert!(!highlighted(&mut app));
+
+        app.cursor += 1;
+        assert!(highlighted(&mut app));
+        let line = app.view.source_lines[app.cursor];
+        app.show_drawers = false;
+        app.adopt_stage(App::new_with_view(
+            source,
+            path,
+            80,
+            18,
+            false,
+            Default::default(),
+        ));
+        assert_eq!(app.view.source_lines[app.cursor], line);
+        assert!(highlighted(&mut app), "hidden drawers");
+        // The bounded stand-in drawn while the new render is not ready.
+        app.viewport_preview = app.prepare_viewport_preview(true, &Default::default(), None);
+        assert!(app.viewport_preview.is_some());
+        assert!(highlighted(&mut app), "stand-in render");
+        app.show_drawers = true;
+        app.adopt_stage(App::new_with_view(
+            source,
+            path,
+            80,
+            18,
+            true,
+            Default::default(),
+        ));
+        assert!(highlighted(&mut app), "shown drawers");
+        let folded: HashSet<usize> = [0].into();
+        app.folded = folded.clone();
+        app.adopt_stage(App::new_with_view(source, path, 80, 18, true, folded));
+        assert!(highlighted(&mut app), "folded");
     }
 
     #[test]

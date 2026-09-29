@@ -75,3 +75,37 @@ re-renders. Coordinate with C96 (one current-line highlight).
 
 Reproduce in a tmux check on an Org file with property drawers, find which
 frame drops the highlight, fix it, and add the regression test.
+
+Reproduced with the frame checker's new drawer and fold run
+(=scripts/frame_check.py --runs folds=) on a large Org file: every frame
+after the first =d= had no current line. Small files did not show it,
+because only files large enough for a background render replace the view.
+
+Two causes, both in =src/tui.rs=:
+- A background render lands as a new =App= through =adopt_stage=, which
+  carried folds, narrowing, help, echo and other window state across, but
+  not =current_line_highlight=; the new =App= started with the line off
+  until point moved. The =*log*= refresh (=refresh_log_buffer=) rebuilt its
+  =App= the same way. Both now call =App::carry_current_line=, which moves
+  the state to point's row in the new render.
+- While the bounded stand-in render (=viewport_preview=) shows the new
+  drawer or fold state, the draw treated it as a view without a current
+  line. It now uses a =Standin= line context: a line already shown stays
+  shown, on the stand-in's point row.
+
+The current line is still drawn as the last style patch of each row, from
+point; these fixes keep its state with the window when the buffer's render
+is replaced. Moving that state out of =App= into the window is C96 and the
+window plan's frame, window and buffer split.
+
+Checker after the fix: no frame without a current line in the scroll and
+the drawer and fold runs, Rust, Org (the generated file and the C1 report)
+and Markdown, at 100 and 54 columns. A tmux check of =d d= and =RET= on the
+C1 report at both widths shows the line in place.
+
+Performance: release control =ffcd81a= against the candidate, six
+interleaved rounds with an A/A null (receipt
+=~/.cache/org-view/perf/c113-current-line/summary.txt=): =--print=
+instruction ratios inside the control's layout spread with output parity;
+source scroll harness medians equal to the control within its
+half-microsecond rounding, with the same frames over 8 ms.

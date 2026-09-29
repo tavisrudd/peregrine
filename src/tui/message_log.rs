@@ -261,6 +261,7 @@ pub(super) fn refresh_log_buffer(app: &mut App, log: &MessageLog) -> bool {
         next.top = next.clamp_top(top);
     }
     next.picker_rows = app.picker_rows;
+    app.carry_current_line(&mut next);
     *app = next;
     true
 }
@@ -493,6 +494,20 @@ mod tests {
         assert!(super::refresh_log_buffer(&mut app, &log));
         assert_eq!(app.cursor, cursor);
         assert_eq!(app.outline.len(), 4);
+        // The current line, once shown, stays drawn across refreshes.
+        let highlighted = |app: &mut super::super::App| {
+            let mut frame = super::super::Canvas::new(200, 60);
+            app.draw(&mut frame).unwrap();
+            frame
+                .ansi()
+                .contains(super::super::faces::SELECTED_LINE.ansi)
+        };
+        highlighted(&mut app); // The first frame records where point starts.
+        app.jump_to_heading(app.outline[0].offset).unwrap();
+        assert!(highlighted(&mut app));
+        log.push("Opened c2.org".to_owned());
+        assert!(super::refresh_log_buffer(&mut app, &log));
+        assert!(highlighted(&mut app));
         // A search in the log defers the refresh.
         app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
         log.push("Opened d.org".to_owned());

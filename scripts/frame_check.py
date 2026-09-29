@@ -2,20 +2,25 @@
 """Check that every frame org-view paints is one consistent state.
 
 Runs the viewer in a pseudo-terminal, scrolls with held arrow keys, page keys
-and the wheel, and keeps the raw terminal bytes. The bytes are split at the
-end of each synchronized update (DEC mode 2026), replayed into a virtual
-screen (pyte), and every frame is checked:
+and the wheel (the scroll run), shows and hides drawers and folds and unfolds
+headings (the folds run), and keeps the raw terminal bytes. The bytes are
+split at the end of each synchronized update (DEC mode 2026), replayed into
+a virtual screen (pyte), and every frame is checked:
 
 - one scroll offset: the content rows are one contiguous slice of the
   document as `--print --plain` renders it at the same width;
-- one current line once point has moved, and in a source file it sits on the line the
-  echo area's position names;
-- the header is the same in every frame with the same offset and current
-  row (the header follows point);
+- one current line once point has moved, and in a source file it sits on
+  the line the echo area's position names;
+- in Org and Markdown the header is the same in every frame with the same
+  offset and current row (the header follows point); in a source file the
+  header never names a symbol point has left (from the `--tree` outline);
 - a row has the same colours in every frame at the same offset (its syntax
   colour never lags its text, and a row is never drawn plain after it was
   drawn coloured);
 - nothing is drawn outside a synchronized update.
+
+In the folds run only the current line is checked, since folds change which
+rows exist.
 
 Needs pyte; run it through the repository's Nix Python, for example:
 
@@ -64,6 +69,12 @@ KEYS = {
     "page-up": b"\x1b[5~",
     "wheel-down": b"\x1b[<65;4;8M",
     "wheel-up": b"\x1b[<64;4;8M",
+    "drawers": b"d",
+    "fold": b"\r",
+    "left": b"\x1b[D",
+    "right": b"\x1b[C",
+    "fold-children": b"\x1b[1;3C",
+    "unfold-children": b"\x1b[1;3D",
 }
 # (key, repeats, interval in seconds): held keys faster than a frame, pages
 # at a typing pace, wheel ticks in a fast burst.
@@ -76,6 +87,29 @@ RUNS = [
     ("wheel-up", 40, 0.008),
     ("held-down", 40, 0.03),
 ]
+# Re-renders that keep point, from a heading, a body line and a drawer line:
+# drawers shown and hidden (slowly and as a quick double press), folds.
+FOLD_STEPS = [
+    ("drawers", 2, 0.05),
+    ("drawers", 1, 0.0),
+    ("drawers", 1, 0.0),
+    ("fold", 1, 0.0),
+    ("fold", 1, 0.0),
+    ("left", 1, 0.0),
+    ("right", 1, 0.0),
+    ("fold-children", 1, 0.0),
+    ("unfold-children", 1, 0.0),
+]
+FOLD_RUNS = [
+    ("page-down", 3, 0.05),
+    ("held-down", 2, 0.05),
+    *FOLD_STEPS,
+    ("held-down", 1, 0.05),
+    *FOLD_STEPS,
+    ("drawers", 1, 0.0),
+    ("held-down", 3, 0.05),
+    *FOLD_STEPS,
+]
 
 
 def org_fixture(path: Path) -> None:
@@ -85,6 +119,8 @@ def org_fixture(path: Path) -> None:
         for index in range(24):
             out.write(
                 f"* TODO Item {index}\n"
+                f":PROPERTIES:\n:ID: frame-check-{index}\n:END:\n"
+                ":LOGBOOK:\n- Note taken on [2026-09-29 Tue 10:00]\n:END:\n"
                 "A short paragraph before the table and source block, with *emphasis*,\n"
                 "=inline code= and a [[https://example.com][link]].\n\n"
                 "| Field | Evidence | Decision |\n"
@@ -119,7 +155,7 @@ class Report:
         self.findings.append(f"{self.name} frame {frame.index}: {kind}: {detail}")
 
 
-def capture(binary: Path, document: Path, width: int, height: int) -> bytes:
+def capture(binary: Path, document: Path, width: int, height: int, runs: list) -> bytes:
     """Run the viewer through every scroll run and return the bytes it wrote."""
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
@@ -158,7 +194,7 @@ def capture(binary: Path, document: Path, width: int, height: int) -> bytes:
 
     try:
         drain(time.monotonic() + 30, quiet=SETTLE_S)
-        for key, repeats, interval in RUNS:
+        for key, repeats, interval in runs:
             for _ in range(repeats):
                 os.write(master, KEYS[key])
                 drain(time.monotonic() + interval)
@@ -323,9 +359,12 @@ def colours(fg: tuple[str, ...], text: str) -> tuple[str, ...]:
 
 
 def check(name: str, binary: Path, document: Path, width: int, height: int, source: bool,
-          dump: Path | None = None) -> Report:
+          runs: list, dump: Path | None = None, layout_changes: bool = False) -> Report:
+    """Check one run. With `layout_changes` (folds and drawers change which
+    rows exist) only the current line is checked: the document reference no
+    longer places the rows."""
     report = Report(name)
-    raw = capture(binary, document, width, height)
+    raw = capture(binary, document, width, height, runs)
     shown = frames(raw, width, height, report)
     if dump is not None:
         dump.mkdir(parents=True, exist_ok=True)
@@ -351,7 +390,7 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
     highlighted = False
     for frame in shown:
         first, last = layout(frame)
-        k = offset(frame, first, last, reference, report)
+        k = None if layout_changes else offset(frame, first, last, reference, report)
         current = current_rows(frame, first, last)
         # The current line is drawn from the first move of point on.
         highlighted |= bool(current)
@@ -407,6 +446,7 @@ def main() -> int:
     parser.add_argument("--height", type=int, default=30)
     parser.add_argument("--dump", type=Path, help="write each run's raw bytes and replayed frames here")
     parser.add_argument("--write-org", type=Path, help="write the generated Org file here and exit")
+    parser.add_argument("--runs", default="scroll,folds", help="comma-separated subset of scroll,folds")
     parser.add_argument("--only", help="comma-separated subset of rust,org,markdown")
     args = parser.parse_args()
     binary = args.binary.resolve()
@@ -422,15 +462,18 @@ def main() -> int:
         if args.only:
             documents = {name: documents[name] for name in args.only.split(",")}
         failed = False
+        runs = {"scroll": RUNS, "folds": FOLD_RUNS}
         for width in (int(w) for w in args.widths.split(",")):
             for kind, (document, source) in documents.items():
-                report = check(f"{kind}@{width}", binary, document.resolve(), width, args.height, source, args.dump)
-                unknown = report.unknown_rows / max(1, report.content_rows)
-                print(f"{report.name}: {report.frames} frames, {len(report.findings)} findings, "
-                      f"{unknown:.0%} rows not in the reference")
-                for finding in report.findings[:40]:
-                    print(f"  {finding}")
-                failed |= bool(report.findings)
+                for run in args.runs.split(","):
+                    report = check(f"{kind}@{width}-{run}", binary, document.resolve(), width, args.height,
+                                   source, runs[run], args.dump, run == "folds")
+                    unknown = report.unknown_rows / max(1, report.content_rows)
+                    print(f"{report.name}: {report.frames} frames, {len(report.findings)} findings, "
+                          f"{unknown:.0%} rows not in the reference")
+                    for finding in report.findings[:40]:
+                        print(f"  {finding}")
+                    failed |= bool(report.findings)
     return 1 if failed else 0
 
 
