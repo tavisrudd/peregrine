@@ -35,6 +35,9 @@ land this before or with C111's listing work. Inside a project the current
 behaviour stays: dot files there are part of the project and ignore files
 decide.
 
+The user does the same in fzfx; match its rule for what counts as a
+project and which folders stay hidden, and its toggle behaviour.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0eed6-0396-7243-a0f8-5f97db9266c6
