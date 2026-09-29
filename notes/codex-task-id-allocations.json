@@ -152,8 +152,17 @@
       "last": 28,
       "purpose": "Echo area truncation",
       "sequence": 17
+    },
+    {
+      "count": 1,
+      "first": 29,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 29,
+      "purpose": "Log buffer rendering",
+      "sequence": 18
     }
   ],
-  "next_id": 29,
+  "next_id": 30,
   "schema": "codex-task-id-allocations-v1"
 }
