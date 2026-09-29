@@ -5905,19 +5905,36 @@ struct RawHeading {
     level: usize,
 }
 
+/// Whether a block of `kind` holds literal text, where `<<target>>` and
+/// `\label{}` are code rather than targets.
+fn literal_block(kind: &str) -> bool {
+    ["src", "example", "export", "comment"]
+        .iter()
+        .any(|literal| kind.eq_ignore_ascii_case(literal))
+}
+
+/// The line of a `<<anchor>>` target, or else of a `\label{anchor}`, outside
+/// literal blocks. `<<<radio>>>` targets and longer bracket runs do not count.
 fn anchor_source_line(source: &str, anchor: &str) -> io::Result<usize> {
     let marker = format!("<<{anchor}>>");
     let latex_marker = format!("\\label{{{anchor}}}");
-    source
-        .find(&marker)
-        .or_else(|| source.find(&latex_marker))
-        .map(|offset| {
-            source.as_bytes()[..offset]
-                .iter()
-                .filter(|byte| **byte == b'\n')
-                .count()
-                + 1
+    let outside_literals = || {
+        crate::org_scan::lines(source).filter(|line| {
+            !matches!(
+                line.kind,
+                crate::org_scan::LineKind::BlockLine { kind } if literal_block(kind)
+            )
         })
+    };
+    let target = |text: &str| {
+        text.match_indices(&marker).any(|(at, _)| {
+            !text[..at].ends_with('<') && !text[at + marker.len()..].starts_with('>')
+        })
+    };
+    outside_literals()
+        .find(|line| target(line.text))
+        .or_else(|| outside_literals().find(|line| line.text.contains(&latex_marker)))
+        .map(|line| line.number)
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -5932,24 +5949,15 @@ fn coderef_source_line(source: &str, target: &str) -> Option<usize> {
         return None;
     }
     let marker = format!("(ref:{name})");
-    let mut in_literal = false;
-    for (index, line) in source.lines().enumerate() {
-        let directive = line.split_whitespace().next().unwrap_or("");
-        if in_literal {
-            if directive.eq_ignore_ascii_case("#+end_src")
-                || directive.eq_ignore_ascii_case("#+end_example")
-            {
-                in_literal = false;
-            } else if line.contains(&marker) {
-                return Some(index + 1);
-            }
-        } else if directive.eq_ignore_ascii_case("#+begin_src")
-            || directive.eq_ignore_ascii_case("#+begin_example")
-        {
-            in_literal = true;
-        }
-    }
-    None
+    crate::org_scan::lines(source)
+        .find(|line| {
+            matches!(
+                line.kind,
+                crate::org_scan::LineKind::BlockLine { kind }
+                    if kind.eq_ignore_ascii_case("src") || kind.eq_ignore_ascii_case("example")
+            ) && line.text.contains(&marker)
+        })
+        .map(|line| line.number)
 }
 
 enum InternalLink {
@@ -6174,7 +6182,7 @@ fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<I
         }));
     }
     if let Some(id) = target.strip_prefix('#') {
-        let line = if let Some(section) = property_source_section(source, ":custom_id:", id)? {
+        let line = if let Some(section) = property_source_section(source, "CUSTOM_ID", id)? {
             source[..section.as_ptr() as usize - source.as_ptr() as usize]
                 .bytes()
                 .filter(|byte| *byte == b'\n')
@@ -6310,43 +6318,33 @@ fn org_file_search_target(source: &str, path: &Path, search: &str) -> io::Result
 }
 
 fn id_source_section<'a>(source: &'a str, wanted: &str) -> io::Result<Option<&'a str>> {
-    property_source_section(source, ":id:", wanted)
+    property_source_section(source, "ID", wanted)
 }
 
+/// The section whose property drawer sets `property` to `wanted`: the
+/// heading's subtree, or the whole file for a drawer before the first
+/// heading (an org-roam file node). A value set twice is an error.
 fn property_source_section<'a>(
     source: &'a str,
     property: &str,
     wanted: &str,
 ) -> io::Result<Option<&'a str>> {
-    let mut offset = 0;
-    let mut current_heading = None;
+    use crate::org_scan::LineKind;
+    // The file itself is level 0: no heading closes its section.
+    let mut current = (0, 0);
     let mut selected: Option<(usize, usize, Option<usize>)> = None;
-    let mut block_end: Option<String> = None;
-    let mut properties = false;
-    for raw in source.split_inclusive('\n') {
-        let line = raw.trim_end_matches(['\r', '\n']);
-        let trimmed = line.trim_start();
-        if org_headline_line(line) {
-            block_end = None;
-            properties = false;
-        }
-        if let Some(end_marker) = &block_end {
-            if trimmed.trim_end().eq_ignore_ascii_case(end_marker) {
-                block_end = None;
+    for line in crate::org_scan::lines(source) {
+        match line.kind {
+            LineKind::Heading(heading) => {
+                if let Some((_, level, end)) = &mut selected {
+                    if end.is_none() && heading.level <= *level {
+                        *end = Some(line.offset);
+                    }
+                }
+                current = (line.offset, heading.level);
             }
-        } else if trimmed
-            .get(..8)
-            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("#+begin_"))
-        {
-            let kind = trimmed[8..].split_whitespace().next().unwrap_or("");
-            block_end = Some(format!("#+end_{kind}"));
-        } else if properties {
-            if trimmed.trim_end().eq_ignore_ascii_case(":end:") {
-                properties = false;
-            } else if trimmed
-                .get(..property.len())
-                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(property))
-                && trimmed[property.len()..].trim() == wanted
+            LineKind::Property { key, value }
+                if key.eq_ignore_ascii_case(property) && value == wanted =>
             {
                 if selected.is_some() {
                     return Err(io::Error::new(
@@ -6354,108 +6352,64 @@ fn property_source_section<'a>(
                         format!("Org ID {wanted:?} occurs more than once"),
                     ));
                 }
-                if let Some((start, level)) = current_heading {
-                    selected = Some((start, level, None));
-                }
+                selected = Some((current.0, current.1, None));
             }
-        } else if trimmed.trim_end().eq_ignore_ascii_case(":properties:") {
-            properties = true;
-        } else {
-            let level = line.bytes().take_while(|byte| *byte == b'*').count();
-            if level > 0 && line.as_bytes().get(level) == Some(&b' ') {
-                if let Some((_, selected_level, end)) = &mut selected {
-                    if end.is_none() && level <= *selected_level {
-                        *end = Some(offset);
-                    }
-                }
-                current_heading = Some((offset, level));
-            }
+            _ => {}
         }
-        offset += raw.len();
     }
     Ok(selected.map(|(start, _, end)| &source[start..end.unwrap_or(source.len())]))
 }
 
+/// The subtree of the first heading matching `query`. Titles are split as
+/// the renderer splits them (no keyword, priority cookie or tags), so this
+/// fast text path selects the same heading as the interactive outline.
 fn heading_source_section<'a>(source: &'a str, query: &str) -> io::Result<&'a str> {
     let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
     let (depth, text) = heading_target(query).map_err(&invalid)?;
     let matcher = HeadingMatcher::new(text);
     let mut parents: Vec<(usize, &str)> = Vec::new();
     let mut selected: Option<(usize, usize)> = None;
-    let mut offset = 0;
-    let mut block_end: Option<String> = None;
-    let mut drawer = false;
-    for raw in source.split_inclusive('\n') {
-        let line = raw.trim_end_matches(['\r', '\n']);
-        let trimmed = line.trim_start();
-        if org_headline_line(line) {
-            block_end = None;
-            drawer = false;
-        }
-        if let Some(end_marker) = &block_end {
-            if trimmed.trim_end().eq_ignore_ascii_case(end_marker) {
-                block_end = None;
+    for line in crate::org_scan::lines(source) {
+        let crate::org_scan::LineKind::Heading(heading) = line.kind else {
+            continue;
+        };
+        let level = heading.level;
+        if let Some((start, selected_level)) = selected {
+            if level <= selected_level {
+                return Ok(&source[start..line.offset]);
             }
-        } else if trimmed
-            .get(..8)
-            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("#+begin_"))
+            continue;
+        }
+        while parents
+            .last()
+            .is_some_and(|(parent_level, _)| *parent_level >= level)
         {
-            let kind = trimmed[8..].split_whitespace().next().unwrap_or("");
-            block_end = Some(format!("#+end_{kind}"));
-        } else if drawer {
-            if trimmed.trim_end().eq_ignore_ascii_case(":end:") {
-                drawer = false;
-            }
-        } else if trimmed.trim_end().eq_ignore_ascii_case(":properties:") {
-            drawer = true;
-        } else {
-            let level = line.bytes().take_while(|byte| *byte == b'*').count();
-            if level > 0 && line.as_bytes().get(level) == Some(&b' ') {
-                if let Some((start, selected_level)) = selected {
-                    if level <= selected_level {
-                        return Ok(&source[start..offset]);
-                    }
-                } else {
-                    while parents
-                        .last()
-                        .is_some_and(|(parent_level, _)| *parent_level >= level)
-                    {
-                        parents.pop();
-                    }
-                    let text = line[level + 1..].trim();
-                    let (keyword, title) = text
-                        .split_once(' ')
-                        .and_then(|(first, rest)| {
-                            matches!(first, "TODO" | "STARTED" | "WAITING" | "DONE" | "CANCELLED")
-                                .then(|| (Some(first), rest.trim()))
-                        })
-                        .unwrap_or((None, text));
-                    if depth.is_none_or(|depth| depth.accepts(level)) {
-                        let candidate = if depth.is_some() {
-                            keyword
-                                .map_or_else(|| title.to_owned(), |word| format!("{title} {word}"))
-                        } else {
-                            let mut path = parents
-                                .iter()
-                                .map(|(_, parent)| *parent)
-                                .chain(std::iter::once(title))
-                                .collect::<Vec<_>>()
-                                .join(" / ");
-                            if let Some(word) = keyword {
-                                path.push(' ');
-                                path.push_str(word);
-                            }
-                            path
-                        };
-                        if matcher.matches(&candidate) {
-                            selected = Some((offset, level));
-                        }
-                    }
-                    parents.push((level, title));
+            parents.pop();
+        }
+        let title = heading.title;
+        if depth.is_none_or(|depth| depth.accepts(level)) {
+            let candidate = if depth.is_some() {
+                heading
+                    .keyword
+                    .map_or_else(|| title.to_owned(), |word| format!("{title} {word}"))
+            } else {
+                let mut path = parents
+                    .iter()
+                    .map(|(_, parent)| *parent)
+                    .chain(std::iter::once(title))
+                    .collect::<Vec<_>>()
+                    .join(" / ");
+                if let Some(word) = heading.keyword {
+                    path.push(' ');
+                    path.push_str(word);
                 }
+                path
+            };
+            if matcher.matches(&candidate) {
+                selected = Some((line.offset, level));
             }
         }
-        offset += raw.len();
+        parents.push((level, title));
     }
     selected
         .map(|(start, _)| &source[start..])
@@ -6471,48 +6425,16 @@ fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Resul
     if let InitialTarget::Jump(JumpTarget::Heading(query)) = target {
         return heading_source_section(source, query);
     }
-    let mut headings: Vec<RawHeading> = Vec::new();
-    let mut offset = 0;
-    let mut block: Option<String> = None;
-    let mut drawer = false;
-    for (index, raw) in source.split_inclusive('\n').enumerate() {
-        let line = raw.trim_end_matches(['\r', '\n']);
-        let trimmed = line.trim_start();
-        if org_headline_line(line) {
-            block = None;
-            drawer = false;
-        }
-        if let Some(end_marker) = &block {
-            if trimmed
-                .get(..end_marker.len())
-                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(end_marker))
-            {
-                block = None;
-            }
-        } else if trimmed
-            .get(..8)
-            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("#+begin_"))
-        {
-            let kind = trimmed[8..].split_whitespace().next().unwrap_or("");
-            block = Some(format!("#+end_{}", kind.to_ascii_lowercase()));
-        } else if drawer {
-            if trimmed.eq_ignore_ascii_case(":end:") {
-                drawer = false;
-            }
-        } else if trimmed.eq_ignore_ascii_case(":properties:") {
-            drawer = true;
-        } else {
-            let stars = line.bytes().take_while(|byte| *byte == b'*').count();
-            if stars > 0 && line.as_bytes().get(stars) == Some(&b' ') {
-                headings.push(RawHeading {
-                    offset,
-                    line: index + 1,
-                    level: stars,
-                });
-            }
-        }
-        offset += raw.len();
-    }
+    let headings: Vec<RawHeading> = crate::org_scan::lines(source)
+        .filter_map(|line| match line.kind {
+            crate::org_scan::LineKind::Heading(heading) => Some(RawHeading {
+                offset: line.offset,
+                line: line.number,
+                level: heading.level,
+            }),
+            _ => None,
+        })
+        .collect();
     let selected = match target {
         InitialTarget::Jump(JumpTarget::Anchor(anchor)) => {
             let line = anchor_source_line(source, anchor)?;
@@ -10646,6 +10568,34 @@ mod tests {
         app.start_outline_search();
         app.picker_rows = Some(5);
         assert_eq!(app.viewport_height(), 24 - HEADER_ROWS - 2 - 5 - 1);
+    }
+
+    #[test]
+    fn text_scanners_agree_with_the_renderer_on_drawers_blocks_and_titles() {
+        let jump = |target| InitialTarget::Jump(target);
+        // A drawer whose :END: has trailing blanks still closes.
+        let source = "* A\n:PROPERTIES:\n:ID: a\n:END:  \nA body\n* B\nB body\n* C\n";
+        let section = super::zoom_source_section(source, &jump(JumpTarget::Line(7))).unwrap();
+        assert_eq!(section, "* B\nB body\n");
+        // A file-level drawer (an org-roam file node) names the whole file.
+        let roam = ":PROPERTIES:\n:ID: file-node\n:END:\n#+title: Node\n* H\n";
+        assert!(super::org_id_in_file(roam, "file-node").unwrap());
+        assert_eq!(
+            super::zoom_source_section(roam, &jump(JumpTarget::Id("file-node".into()))).unwrap(),
+            roam
+        );
+        // <<target>> inside a literal block, or as part of a <<<radio>>>
+        // target, is not the target.
+        let anchors = "* One\n#+begin_src org\nnot <<t1>> here\n#+end_src\n<<<t1>>> radio\n* Two\nreal <<t1>> target\n";
+        assert_eq!(super::anchor_source_line(anchors, "t1").unwrap(), 7);
+        // Heading queries see the title the outline shows: no tags or
+        // priority, and the file's own TODO keywords.
+        let headings = "#+TODO: NEXT | DONE\n* NEXT [#A] Alpha :tag:\nbody\n* Beta\n";
+        assert!(super::heading_source_section(headings, "tag").is_err());
+        assert_eq!(
+            super::heading_source_section(headings, "Alpha NEXT").unwrap(),
+            "* NEXT [#A] Alpha :tag:\nbody\n"
+        );
     }
 
     #[test]

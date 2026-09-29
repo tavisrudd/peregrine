@@ -115,7 +115,7 @@ impl TodoKeyword {
 
 /// TODO keywords for the parser: the built-in set plus any declared on the
 /// file's `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` lines (`A B | C`).
-fn todo_keywords(source: &str) -> (Vec<String>, Vec<String>) {
+pub(crate) fn todo_keywords(source: &str) -> (Vec<String>, Vec<String>) {
     let mut todo: Vec<String> = ["TODO", "STARTED", "WAITING"].map(String::from).into();
     let mut done: Vec<String> = ["DONE", "CANCELLED"].map(String::from).into();
     let bytes = source.as_bytes();
