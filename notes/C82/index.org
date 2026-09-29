@@ -38,7 +38,7 @@ the first frame pays for loading the syntax set cold (about 8 ms).
 - Gate: visible rows arrive first (or in chunks), colour is reused when a
   block's bytes, indent and width match, and the syntax set is warmed off
   the UI thread when a file with Babel blocks opens; measured with
-  =bench_ab.py= and a first-frame timing; the workflow checks pass.
+  =bench_ab.py= and a first-frame timing.
 
 * TODO Faster Babel colour
 :PROPERTIES:

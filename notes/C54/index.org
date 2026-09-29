@@ -40,7 +40,7 @@ C51 made Org list items reflow, with three gaps left:
   tests, =README.md= if the rules are described there.
 - Gate: the task is =DONE= with a regression test; a tmux check at 100 and 54
   columns; =--print= parity against a retained control, where every diff is
-  the intended change; the workflow checks pass.
+  the intended change.
 
 * TODO Close the Org list reflow gaps
 :PROPERTIES:

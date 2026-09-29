@@ -34,8 +34,7 @@ says "not found" instead of naming the bad regex.
 
 - Allowed paths: link resolution and follow in =src/tui.rs=, its tests.
 - Gate: each of the four links reports a specific reason in the echo area;
-  regression tests; a tmux click check on the example; the workflow checks
-  pass.
+  regression tests; a tmux click check on the example.
 
 * TODO A reason for every failed link
 :PROPERTIES:

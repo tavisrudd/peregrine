@@ -61,7 +61,7 @@ reach the Org renderer through
   Markdown, interactively and with =--print=; rendering happens off the UI
   thread and is cached per block and width; an unparseable diagram shows its
   source unchanged; a diagram wider than the view is clipped or scrolls without
-  breaking the frame; the workflow checks pass.
+  breaking the frame.
 
 #+begin_src sh
 cargo fmt --check

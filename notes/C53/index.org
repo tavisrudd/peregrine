@@ -35,8 +35,7 @@ first heading is never shown.
 - Allowed paths: =preview_mark= and =preview_end= in =src/tui/mark_picker.rs=,
   their tests.
 - Gate: the preview shows the marked line with context above it; a
-  regression test; a tmux check at 100 and 54 columns; the workflow checks
-  pass.
+  regression test; a tmux check at 100 and 54 columns.
 
 * TODO Context above the marked line
 :PROPERTIES:

@@ -44,7 +44,6 @@ invariant 5.
     the screen text read and a screenshot inspected.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
-  - The workflow checks pass.
 - The warm-redraw ceilings in =src/tui/alloc_regression.rs= drop to zero, or
   each remaining allocation is recorded as debt in =performance.org=.
 

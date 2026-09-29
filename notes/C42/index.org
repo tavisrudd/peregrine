@@ -41,7 +41,6 @@ Alt-arrow is not decoded.
   - A tmux check on a private socket (=tmux -L=) shows the terminal restored
     and no child process groups left after =kill -HUP= and =kill -TERM=, and
     shows =ESC ESC [C= moving as Alt-right.
-  - The workflow checks pass.
 
 * TODO Child groups left after a fatal signal
 :PROPERTIES:

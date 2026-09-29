@@ -43,7 +43,7 @@ absence. Keep the canvas's SGR 53 parsing so styled text still round-trips.
 - Starts right after C46 merges.
 - Gate: echo and minibuffer rows carry no background colour while picker
   rows keep theirs, with a test; the modeline emits no overline, with a test; the echo landing pulse still shows; a tmux
-  check with screenshots at 100 and 54 columns; the workflow checks pass.
+  check with screenshots at 100 and 54 columns.
 
 * TODO Default background for echo rows, no modeline overline
 :PROPERTIES:

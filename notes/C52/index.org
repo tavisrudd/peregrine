@@ -35,7 +35,7 @@ up the same way.
   =src/tui/mark_picker.rs=, their tests.
 - Starts after C46 (retire the ANSI row path), which rewrites this drawing.
 - Gate: both pickers use one line column rule; a regression test; a tmux
-  check at 100 and 54 columns; the workflow checks pass.
+  check at 100 and 54 columns.
 
 * TODO One line column rule
 :PROPERTIES:

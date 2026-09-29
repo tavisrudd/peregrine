@@ -34,7 +34,7 @@ until the full render is adopted.
 - Allowed paths: the viewport preview in =src/tui.rs= and =src/tui/async_open.rs=,
   the renderer entry, their tests.
 - Gate: the preview window extends to whole blocks (or renders a partial
-  block as a block); a regression test; the workflow checks pass.
+  block as a block); a regression test.
 
 * TODO Whole blocks in previews
 :PROPERTIES:

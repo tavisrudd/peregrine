@@ -41,7 +41,6 @@ declarations.
     after and recorded in the task notes.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance".
-  - The workflow checks pass.
 
 * TODO Rust outline memory
 :PROPERTIES:

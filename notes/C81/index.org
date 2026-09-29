@@ -38,7 +38,7 @@ Two source view link issues, from the broken-link QA pass:
   =src/tui/source_view.rs=, their tests.
 - Gate: an out-of-range source line reports it like the Org case; a new
   link never shows an earlier link's message; regression tests; a tmux
-  check on the example; the workflow checks pass.
+  check on the example.
 
 * TODO Consistent source link messages
 :PROPERTIES:

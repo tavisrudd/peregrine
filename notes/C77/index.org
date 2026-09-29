@@ -35,7 +35,7 @@ per C74).
 
 - Allowed paths: Markdown projection in =src/document.rs=, =README.md=, tests.
 - Gate: the user's decision is recorded; the README states the rule; if
-  linking, a regression test and a tmux check; the workflow checks pass.
+  linking, a regression test and a tmux check.
 
 * TODO Decide and document bare paths
 :PROPERTIES:

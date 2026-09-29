@@ -61,7 +61,7 @@ shown in a special window with its own mode, not an echo-area prompt.
   timeout; a tmux check on a private socket with the click helper from
   AGENTS.md, screenshots at 100, 54 and 30 columns; the modal cannot be
   missed or dismissed by pointer motion; no frame is delayed by the
-  countdown; the workflow checks pass.
+  countdown.
 
 * TODO Confirm the flash
 :PROPERTIES:

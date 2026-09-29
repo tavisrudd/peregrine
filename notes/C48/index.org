@@ -34,7 +34,7 @@ retained control binary behaves the same.
   =src/org_scan.rs=, the affected tests.
 - Gate: every task is =DONE= with a regression test; rendering changes get a
   tmux check on a private socket with screenshots at 100 and 54 columns and
-  a =bench_ab.py= comparison; the workflow checks pass.
+  a =bench_ab.py= comparison.
 
 * TODO Verbatim spans colour whole lines
 :PROPERTIES:

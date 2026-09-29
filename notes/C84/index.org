@@ -32,8 +32,7 @@ blocks bisecting older history.
 :END:
 
 - Allowed paths: =scripts/retain-bin.sh=, =performance.org= "Retained controls".
-- Gate: it builds a revision from before ov-render; documented; the
-  workflow checks pass.
+- Gate: it builds a revision from before ov-render; documented.
 
 * TODO Build pre-ov-render revisions
 :PROPERTIES:

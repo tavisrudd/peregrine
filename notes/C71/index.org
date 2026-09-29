@@ -55,7 +55,7 @@ mix rows from different states. Recorded as a frame invariant in
   files at 100 and 54 columns: one scroll offset per frame, the current line
   on one row matching the modeline, the header matching the top row, and no
   row drawn plain after it was drawn styled at the same offset; the checker
-  is kept as a test or script; the workflow checks pass.
+  is kept as a test or script.
 
 * TODO Every frame is one consistent state
 :PROPERTIES:

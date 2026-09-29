@@ -49,7 +49,6 @@ literal inline code.
     the screen text read and a screenshot inspected.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
-  - The workflow checks pass.
 
 * TODO Inline code is literal
 :PROPERTIES:

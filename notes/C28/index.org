@@ -39,7 +39,6 @@ shorten the path in the middle.
     the screen text read and a screenshot inspected.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
-  - The workflow checks pass.
 
 * TODO Keep the echo reason visible
 :PROPERTIES:

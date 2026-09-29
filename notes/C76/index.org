@@ -34,8 +34,7 @@ it.
 
 - Allowed paths: the link follow code in =src/tui.rs=, its tests.
 - Gate: a directory target leaves the view in place and says so in the echo
-  area; a regression test; a tmux check on the link-test example; the
-  workflow checks pass.
+  area; a regression test; a tmux check on the link-test example.
 
 * TODO Say when a link targets a directory
 :PROPERTIES:

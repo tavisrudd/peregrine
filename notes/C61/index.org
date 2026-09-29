@@ -36,7 +36,7 @@ hover handling misses these events.
 - Allowed paths: the mouse motion handling in =src/tui.rs=, =AGENTS.md=
   (the tmux recipe), their tests.
 - Gate: the cause is found; a tmux recipe that shows link hover, documented
-  in AGENTS.md, or a fix with a regression test; the workflow checks pass.
+  in AGENTS.md, or a fix with a regression test.
 
 * TODO Hover visible in a tmux check
 :PROPERTIES:

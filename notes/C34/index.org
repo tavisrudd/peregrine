@@ -43,7 +43,6 @@ only; fix the recipe or the limit.
     the screen text read and a screenshot inspected.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
-  - The workflow checks pass.
 
 * TODO Profile and cut large print cost
 :PROPERTIES:
