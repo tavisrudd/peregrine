@@ -47,6 +47,11 @@ own status index and is outside this order.
 - [[file-rev:0d16c1c:notes/C73/index.org][C73]] — Picker latency in bench_ab.
 - [[file-rev:40ac264:notes/C76/index.org][C76]] — Directory links say why they do nothing.
 - [[file-rev:40ac264:notes/C77/index.org][C77]] — Bare relative paths in Markdown prose (user decision).
+- [[file-rev:c231d45:notes/C80/index.org][C80]] — Silent link failures.
+- [[file-rev:c231d45:notes/C81/index.org][C81]] — Source link messages.
+- [[file-rev:c231d45:notes/C82/index.org][C82]] — Babel highlight: visible rows first.
+- [[file-rev:c231d45:notes/C83/index.org][C83]] — Viewport preview splits long blocks.
+- [[file-rev:c231d45:notes/C84/index.org][C84]] — retain-bin for older revisions.
 - [[file-rev:1f74488:notes/C48/index.org][C48]] — Org render and test gaps.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
 - [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.
