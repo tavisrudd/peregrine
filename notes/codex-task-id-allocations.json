@@ -71,8 +71,17 @@
       "last": 19,
       "purpose": "Source outline parents in header",
       "sequence": 8
+    },
+    {
+      "count": 1,
+      "first": 20,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 20,
+      "purpose": "Syntax colors for source tree nodes",
+      "sequence": 9
     }
   ],
-  "next_id": 20,
+  "next_id": 21,
   "schema": "codex-task-id-allocations-v1"
 }
