@@ -32,6 +32,10 @@ own status index and is outside this order.
 - [[file-rev:de436fb:notes/C54/index.org][C54]] — Org list reflow gaps.
 - [[file-rev:de436fb:notes/C55/index.org][C55]] — Wrapped rows that look like list items.
 - [[file-rev:de436fb:notes/C56/index.org][C56]] — Binary exits on first tmux launch.
+- [[file-rev:601e40f:notes/C58/index.org][C58]] — Heading search cuts TODO keywords (after C46).
+- [[file-rev:601e40f:notes/C60/index.org][C60]] — One current-line face while searching (user decision, after C46).
+- [[file-rev:601e40f:notes/C61/index.org][C61]] — Link hover in tmux checks.
+- [[file-rev:601e40f:notes/C59/index.org][C59]] — Typed style runs from the renderer (after C46).
 - [[file-rev:1f74488:notes/C48/index.org][C48]] — Org render and test gaps.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
 - [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.
