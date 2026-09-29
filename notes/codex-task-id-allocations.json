@@ -575,8 +575,17 @@
       "last": 75,
       "purpose": "Duplicate Org IDs open the first match",
       "sequence": 64
+    },
+    {
+      "count": 1,
+      "first": 76,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 76,
+      "purpose": "Directory links say why they do nothing",
+      "sequence": 65
     }
   ],
-  "next_id": 76,
+  "next_id": 77,
   "schema": "codex-task-id-allocations-v1"
 }
