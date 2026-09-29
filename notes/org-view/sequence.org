@@ -12,16 +12,13 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
-- [[file-rev:c132d5e:notes/C3/index.org][C3]] — Escape injection.
 - [[file-rev:c132d5e:notes/C4/index.org][C4]] — Crashes and core input.
 - [[file-rev:c132d5e:notes/C5/index.org][C5]] — Navigation state.
 - [[file-rev:c132d5e:notes/C6/index.org][C6]] — Cancellable jobs.
 - [[file-rev:c132d5e:notes/C7/index.org][C7]] — Editor and external tools.
-- [[file-rev:c132d5e:notes/C8/index.org][C8]] — Rendering fixes.
 - [[file-rev:c132d5e:notes/C9/index.org][C9]] — Source view fixes.
 - [[file-rev:c132d5e:notes/C10/index.org][C10]] — Structural drift.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
-- [[file-rev:c132d5e:notes/C12/index.org][C12]] — Tooling and build.
 - [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.
 
 * meta
