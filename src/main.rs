@@ -2813,6 +2813,13 @@ struct Cli {
     bench: Option<usize>,
 }
 
+/// Whether the static preview is coloured. `--plain` never is; `--print` is
+/// only when stdout is a terminal. Without either flag (the `c-org-preview`
+/// form that fzf runs with stdout on a pipe) the preview stays coloured.
+fn preview_color(print: bool, plain: bool, terminal: bool) -> bool {
+    !plain && (!print || terminal)
+}
+
 fn parse_fill_column(value: &str) -> Result<usize, String> {
     let column = value.parse::<usize>().map_err(|error| error.to_string())?;
     (column >= 20)
@@ -3082,7 +3089,12 @@ fn main() {
         );
     } else if let Err(error) = io::stdout().write_all(
         ViewKind::of(&file)
-            .render_preview(&source, &file, width, !args.plain)
+            .render_preview(
+                &source,
+                &file,
+                width,
+                preview_color(args.print, args.plain, io::stdout().is_terminal()),
+            )
             .as_bytes(),
     ) {
         if error.kind() != io::ErrorKind::BrokenPipe {
@@ -3095,8 +3107,8 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        display_home_path, display_path, is_view_alias, render, render_document, render_view,
-        render_view_with_layout, resolve_input_path,
+        display_home_path, display_path, is_view_alias, preview_color, render, render_document,
+        render_view, render_view_with_layout, resolve_input_path,
         tui::{InitialTarget, JumpTarget},
         visible_width, Cli, ParagraphLayout, ViewKind,
     };
@@ -3111,6 +3123,14 @@ mod tests {
         let output = render(source, 80, true);
         assert!(output.contains("hello"));
         assert!(output.contains("\x1b[38;2;"));
+    }
+
+    #[test]
+    fn print_is_coloured_only_on_a_terminal() {
+        assert!(preview_color(true, false, true));
+        assert!(!preview_color(true, false, false));
+        assert!(!preview_color(false, true, true));
+        assert!(preview_color(false, false, false));
     }
 
     #[test]

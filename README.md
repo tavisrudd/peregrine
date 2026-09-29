@@ -31,7 +31,9 @@ ov src/main.rs --tree
 ```
 
 An Org file opens interactively. `--print` writes a colored preview when stdout
-is a terminal; `--plain` forces uncolored output. `--tree` prints the outline
+is a terminal and plain text when piped; `--plain` forces uncolored output.
+`c-org-preview FILE` with neither flag stays colored on a pipe, for fzf
+previews. `--tree` prints the outline
 with IDs and exits. `--jump` accepts a raw source line, `line:`, `id:`, an
 `org:...` ID, `heading:`, or a `<<named target>>`. Heading matching uses
 Orderless terms, with `*`, `**`, `>**`, or `<***` after `heading:` to constrain

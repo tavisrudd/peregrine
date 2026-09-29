@@ -786,11 +786,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
 - Card: [[file-rev:c132d5e:notes/C8/index.org][C8 Rendering fixes]].
 
-*** TODO [#B] Piped print colour
+*** DONE [#B] Piped print colour
 :PROPERTIES:
 :ID: org:01a0eb90-b196-736b-9521-a5e5d6ec6ad3
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:22] \\
+  The plain --print path now colours only when stdout is a terminal, like --tree and --zoom --print, through preview_color. The flagless c-org-preview form, which fzf runs with stdout on a pipe, stays coloured unless --plain; README states both. Test: print_is_coloured_only_on_a_terminal. Checked by hand: --print piped has no escapes, --print under script(1) is coloured, c-org-preview piped is coloured. Not a rendering change, so no perf run.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =render_preview(…, !args.plain)= near =src/main.rs:2850=.
 - Problem: the README says =--print= is coloured when stdout is a terminal.
   Only the =--tree= and =--zoom --print= paths check =is_terminal()=.
