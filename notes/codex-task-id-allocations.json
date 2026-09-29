@@ -53,8 +53,17 @@
       "last": 17,
       "purpose": "Markdown inline code face",
       "sequence": 6
+    },
+    {
+      "count": 1,
+      "first": 18,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 18,
+      "purpose": "Hidden link targets",
+      "sequence": 7
     }
   ],
-  "next_id": 18,
+  "next_id": 19,
   "schema": "codex-task-id-allocations-v1"
 }
