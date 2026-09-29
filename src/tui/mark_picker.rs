@@ -814,7 +814,7 @@ impl MarkPicker {
     pub(super) fn panel_rows(&self, app: &App, source_view: Option<&SourceView>) -> PanelRows {
         let (app, source_view) = self.shown(app, source_view);
         let (body_start, viewport, height) = source_view.map_or_else(
-            || (app.header_rows(), app.viewport_height(), app.height),
+            || (super::HEADER_ROWS, app.viewport_height(), app.height),
             |view| {
                 let (_, height, body_start, viewport) = view.panel_geometry();
                 (body_start, viewport, height)

@@ -234,7 +234,7 @@ impl CommandPalette {
             }
             Event::Mouse(mouse) => {
                 let (body_start, viewport) = source_view.as_ref().map_or_else(
-                    || (app.header_rows(), app.viewport_height()),
+                    || (super::HEADER_ROWS, app.viewport_height()),
                     |view| {
                         let (_, _, start, viewport) = view.panel_geometry();
                         (start, viewport)
@@ -280,7 +280,7 @@ impl CommandPalette {
                 (
                     app.width,
                     app.height,
-                    app.header_rows(),
+                    super::HEADER_ROWS,
                     app.viewport_height(),
                 )
             },

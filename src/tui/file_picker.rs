@@ -238,7 +238,7 @@ impl FilePicker {
             }
             Event::Mouse(mouse) => {
                 let (body_start, viewport) = nav.source_view.as_ref().map_or_else(
-                    || (nav.app.header_rows(), nav.app.viewport_height()),
+                    || (super::HEADER_ROWS, nav.app.viewport_height()),
                     |view| {
                         let (_, _, start, viewport) = view.panel_geometry();
                         (start, viewport)
@@ -805,7 +805,7 @@ impl FilePicker {
                 (
                     app.width,
                     app.height,
-                    app.header_rows(),
+                    super::HEADER_ROWS,
                     app.viewport_height(),
                 )
             },
@@ -1721,7 +1721,7 @@ mod tests {
         let mut app = App::new("* Heading\n", path, 80, 20);
         let mut source_view = None;
         picker.adjust_viewport(&mut app, &mut source_view);
-        let panel = PanelRows::after_viewport(app.header_rows(), app.viewport_height(), 20);
+        let panel = PanelRows::after_viewport(crate::tui::HEADER_ROWS, app.viewport_height(), 20);
         let mut frame = Vec::new();
         picker.draw(&mut frame, &app, None).unwrap();
         let mut rows = Vec::new();
@@ -1746,7 +1746,7 @@ mod tests {
         let mut app = App::new("* Heading\n", &path, 80, 20);
         let mut source_view = None;
         picker.adjust_viewport(&mut app, &mut source_view);
-        let panel = PanelRows::after_viewport(app.header_rows(), app.viewport_height(), 20);
+        let panel = PanelRows::after_viewport(crate::tui::HEADER_ROWS, app.viewport_height(), 20);
         let mut frame = Vec::new();
         picker.draw(&mut frame, &app, None).unwrap();
         let mut rows = Vec::new();

@@ -1011,6 +1011,26 @@ mod tests {
     }
 
     #[test]
+    fn m_ret_and_g_never_reach_the_window_handlers() {
+        // Why run_core no longer has an Alt-Enter link branch and the
+        // windows no longer handle a bare g: the keymap takes both first.
+        let mut map = Keymap::document_defaults();
+        let m_ret = KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT);
+        let g = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE);
+        for (major, minors) in [
+            (Mode::Org, &[][..]),
+            (Mode::Markdown, &[][..]),
+            (Mode::Org, &[Mode::Tree][..]),
+            (Mode::Source, &[][..]),
+        ] {
+            map.set_modes(major, minors, &[]);
+            assert_eq!(map.feed(m_ret), Resolution::Command(Command::EditInEditor));
+            assert_eq!(map.feed(g), Resolution::Prefix);
+            map.cancel();
+        }
+    }
+
+    #[test]
     fn every_document_window_key_resolves_to_a_named_command() {
         let mut map = Keymap::document_defaults();
         let press = |code, modifiers| KeyEvent::new(code, modifiers);

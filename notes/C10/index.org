@@ -103,12 +103,16 @@ Finding: [[id:org:01a0eb90-b1ad-7773-8f21-9f531da3e07d][Controller growth]]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1ad-709f-b8b5-3b4e3d22135c][Two paint paths]]
 
-* TODO [#C] Dead code
+* DONE [#C] Dead code
 :PROPERTIES:
 :ID:       org:01a0eba6-c434-78d5-90b0-fa18740c96fe
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 08:08] \\
+  Each item: (1) the raw Alt-Enter follow-link branch in run_core is gone; M-RET resolves to the editor in every document, tree and source map, so the branch only ran with the ? help open, where it followed a link instead of closing help; (2) the bare g arms of App::key and the tree key handler are gone (g is a prefix; g s and g e reach the windows as Home and End); (3) interactive tree narrowing: TreeOutline::zoom_root was only ever set by print_tree, so the field and the reflow and re-entry code that restored it are gone, and narrow() only sets the range --tree --zoom prints; (4) print_tree takes a JumpTarget, so its --search branch cannot exist (clap already rejects --tree with --search); (5) the outline kinds that never produced labels were already removed by C9; (6) header_rows() became the HEADER_ROWS constant. Tests: m_ret_and_g_never_reach_the_window_handlers; the mark and tree tests that pressed g now press Home. --tree output for plain, zoomed, id, heading and out-of-range line targets hashes the same as the control, and the tmux key script gave identical screens.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1ae-7392-876f-15d7bee5b20f][Dead code]]
 
 * TODO [#B] Scanner drift

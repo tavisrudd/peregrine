@@ -258,7 +258,12 @@ pub(crate) fn run() {
         let color = args.print
             && preview_color(true, args.plain, io::stdout().is_terminal(), color_forced());
         let result = if args.tree {
-            tui::print_tree(&source, width, initial_target, args.zoom, color)
+            // Clap rejects --tree with --search, so the target is a jump.
+            let jump = match initial_target {
+                Some(tui::InitialTarget::Jump(jump)) => Some(jump),
+                Some(tui::InitialTarget::Search(_)) | None => None,
+            };
+            tui::print_tree(&source, width, jump, args.zoom, color)
         } else {
             tui::print_zoomed_contents(&source, &file, width, initial_target, color)
         };

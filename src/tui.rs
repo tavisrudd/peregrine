@@ -131,6 +131,8 @@ enum SearchMode {
     Headings,
 }
 
+/// Rows above the body: the breadcrumb header, always one row.
+const HEADER_ROWS: usize = 1;
 const HEADER_BACKGROUND: &str = "\x1b[48;2;17;17;17m";
 const WHICH_KEY_DELAY: Duration = Duration::from_millis(500);
 const EOF_VIEWPORT_PADDING: usize = 5;
@@ -552,7 +554,6 @@ struct TreeOutline {
     top: usize,
     range_start: usize,
     range_end: usize,
-    zoom_root: Option<usize>,
     origin_cursor: usize,
     origin_top: usize,
     origin_heading: Option<usize>,
@@ -619,7 +620,6 @@ impl TreeOutline {
         self.range_end = (self.cursor + 1..self.levels.len())
             .find(|index| self.levels[*index] <= level)
             .unwrap_or(self.levels.len());
-        self.zoom_root = self.offsets.get(self.cursor).copied();
         self.top = self.cursor;
     }
 }
@@ -1143,7 +1143,6 @@ fn build_tree_outline(
         top: 0,
         range_start: 0,
         range_end,
-        zoom_root: None,
         origin_cursor,
         origin_top,
         origin_heading: None,
@@ -1249,10 +1248,6 @@ impl App {
         };
         app.reflow(width, height);
         app
-    }
-
-    fn header_rows(&self) -> usize {
-        1
     }
 
     fn visible_heading(&self, offset: usize) -> bool {
@@ -1416,7 +1411,6 @@ impl App {
                             if index < tree.range_start || index >= tree.range_end {
                                 tree.range_start = 0;
                                 tree.range_end = tree.lines.len();
-                                tree.zoom_root = None;
                             }
                             tree.move_by(index as isize - tree.cursor as isize, height);
                         }
@@ -1560,15 +1554,6 @@ impl App {
                         .position(|candidate| *candidate == offset)
                 })
                 .unwrap_or(0);
-            if let Some(root) = previous.zoom_root {
-                if let Some(index) = tree.offsets.iter().position(|offset| *offset == root) {
-                    let selected = tree.cursor;
-                    tree.cursor = index;
-                    tree.narrow();
-                    tree.cursor =
-                        selected.clamp(tree.range_start, tree.range_end.saturating_sub(1));
-                }
-            }
             tree.top = tree
                 .cursor
                 .saturating_sub(previous.cursor.saturating_sub(previous.top))
@@ -1800,7 +1785,7 @@ impl App {
             KeyCode::PageDown => tree.move_by(half_page(height) as isize, height),
             KeyCode::PageUp => tree.move_by(-(half_page(height) as isize), height),
             KeyCode::Char(' ') => tree.move_by(height as isize, height),
-            KeyCode::Char('g') | KeyCode::Home => {
+            KeyCode::Home => {
                 tree.cursor = tree.range_start;
                 tree.top = tree.range_start;
             }
@@ -1818,7 +1803,7 @@ impl App {
 
     fn tree_mouse(&mut self, mouse: MouseEvent) -> bool {
         let height = self.viewport_height();
-        let body_start = self.header_rows();
+        let body_start = HEADER_ROWS;
         let Some(tree) = self.tree_cache.as_mut() else {
             return false;
         };
@@ -2386,7 +2371,7 @@ impl App {
             .then(|| self.current_mark())
             .flatten();
         let height = self.viewport_height();
-        let body_start = self.header_rows();
+        let body_start = HEADER_ROWS;
         let Some(preview) = self.viewport_preview.as_mut() else {
             return false;
         };
@@ -2597,11 +2582,6 @@ impl App {
                 .as_ref()
                 .and_then(|tree| tree.offsets.get(tree.cursor).copied())
                 .and_then(rebase_offset);
-            let zoom_root = self
-                .tree_cache
-                .as_ref()
-                .and_then(|tree| tree.zoom_root)
-                .and_then(rebase_offset);
             let screen_offset = self
                 .tree_cache
                 .as_ref()
@@ -2619,12 +2599,6 @@ impl App {
                 next.refresh_tree_search();
             }
             let tree = next.tree_cache.as_mut().unwrap();
-            if let Some(root) = zoom_root {
-                if let Some(index) = tree.offsets.iter().position(|offset| *offset == root) {
-                    tree.cursor = index;
-                    tree.narrow();
-                }
-            }
             if let Some(index) = selected.and_then(|offset| {
                 tree.offsets
                     .iter()
@@ -2645,7 +2619,7 @@ impl App {
         let panel_active = self.search().is_some() || self.tree_search().is_some() || external_menu;
         self.height
             .saturating_sub(
-                2 + self.header_rows()
+                2 + HEADER_ROWS
                     + if external_menu { 0 } else { self.search_rows() }
                     + self.picker_rows.unwrap_or(0)
                     + usize::from(panel_active),
@@ -4191,7 +4165,7 @@ impl App {
             KeyCode::PageDown => self.move_by(half_page(self.viewport_height()) as isize),
             KeyCode::PageUp => self.move_by(-(half_page(self.viewport_height()) as isize)),
             KeyCode::Char(' ') => self.move_by(self.viewport_height() as isize),
-            KeyCode::Char('g') | KeyCode::Home => {
+            KeyCode::Home => {
                 let target = self.content_range().0;
                 if self.cursor != target {
                     if let Some(mark) = self.current_mark() {
@@ -4255,7 +4229,7 @@ impl App {
         if mouse.kind != MouseEventKind::Moved {
             self.recenter_step = 0;
         }
-        let body_start = self.header_rows();
+        let body_start = HEADER_ROWS;
         let viewport = self.viewport_height();
         let body_end = body_start + viewport;
         // Search results start where `draw` paints them, below the prompt.
@@ -4376,7 +4350,7 @@ impl App {
 
     fn link_hit_at(&self, mouse: MouseEvent) -> Option<&LinkHit> {
         let y = mouse.row as usize;
-        let body_start = self.header_rows();
+        let body_start = HEADER_ROWS;
         if !(body_start..body_start + self.viewport_height()).contains(&y) {
             return None;
         }
@@ -4446,7 +4420,7 @@ impl App {
                 format!("{HEADER_BACKGROUND}{}\x1b[0m", " ".repeat(cols as usize))
             })
         )?;
-        let body_start = self.header_rows();
+        let body_start = HEADER_ROWS;
         let viewport = self.viewport_height();
         let pulse = self
             .link_flash
@@ -5849,30 +5823,29 @@ fn stage_ends(source: &str) -> Vec<usize> {
     ends
 }
 
+/// The heading tree for `--tree`, optionally narrowed (`--zoom`) to the
+/// jump target's subtree. The command line never combines `--tree` with
+/// `--search`, so only a jump target is taken.
 pub(super) fn print_tree(
     source: &OutlineDocument<'_>,
     width: usize,
-    target: Option<InitialTarget>,
+    target: Option<JumpTarget>,
     zoom: bool,
     color: bool,
 ) -> io::Result<String> {
-    let target_offset = match target.as_ref() {
-        Some(target @ InitialTarget::Jump(JumpTarget::Line(line)))
-            if *line > 0 && *line <= source.lines().count() =>
-        {
-            zoom_source_section(source, target)
-                .ok()
-                .map(|section| section.as_ptr() as usize - source.as_ptr() as usize)
-        }
-        Some(target @ InitialTarget::Jump(_)) => {
-            let section = zoom_source_section(source, target)?;
-            Some(section.as_ptr() as usize - source.as_ptr() as usize)
-        }
-        Some(InitialTarget::Search(_)) => {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "--tree takes --jump, not --search",
-            ))
+    let target_offset = match target {
+        Some(jump) => {
+            // A line inside the file that no heading covers prints the whole
+            // tree; any other target that cannot be found is an error.
+            let lenient = matches!(jump, JumpTarget::Line(line)
+                if line > 0 && line <= source.lines().count());
+            let section = zoom_source_section(source, &InitialTarget::Jump(jump));
+            let section = if lenient {
+                section.ok()
+            } else {
+                Some(section?)
+            };
+            section.map(|section| section.as_ptr() as usize - source.as_ptr() as usize)
         }
         None => None,
     };
@@ -7898,10 +7871,10 @@ fn run_core(
                             if nav.source_view.is_some() {
                                 1
                             } else {
-                                nav.app.header_rows()
+                                HEADER_ROWS
                             },
                             nav.source_view.as_ref().map_or_else(
-                                || nav.app.header_rows() + nav.app.viewport_height(),
+                                || HEADER_ROWS + nav.app.viewport_height(),
                                 |view| {
                                     let (_, _, body_start, viewport) = view.panel_geometry();
                                     body_start + viewport
@@ -8395,7 +8368,7 @@ fn run_core(
         if let Event::Mouse(mouse) = input {
             if mouse.kind == MouseEventKind::Down(MouseButton::Left) && !overlay.is_menu() {
                 let modeline_row = nav.source_view.as_ref().map_or_else(
-                    || nav.app.header_rows() + nav.app.viewport_height(),
+                    || HEADER_ROWS + nav.app.viewport_height(),
                     |view| {
                         let (_, _, body_start, viewport) = view.panel_geometry();
                         body_start + viewport
@@ -8640,12 +8613,12 @@ fn run_core(
                             && nav.app.search().is_none()
                             && nav.app.tree_search().is_none()
                             && nav.app.viewport_preview.is_none()
-                            && (nav.app.header_rows()
-                                ..nav.app.header_rows() + nav.app.viewport_height())
-                                .contains(&match burst {
+                            && (HEADER_ROWS..HEADER_ROWS + nav.app.viewport_height()).contains(
+                                &match burst {
                                     ScrollBurst::Wheel(_, row) => row as usize,
-                                    _ => nav.app.header_rows(),
-                                })
+                                    _ => HEADER_ROWS,
+                                },
+                            )
                     },
                     |view| {
                         let (_, _, body_start, viewport) = view.panel_geometry();
@@ -9022,29 +8995,6 @@ fn run_core(
         match input {
             Event::Key(key) => {
                 if key.kind != KeyEventKind::Release
-                    && key.modifiers.contains(KeyModifiers::ALT)
-                    && key.code == KeyCode::Enter
-                    && !nav.app.tree_only()
-                    && nav.app.search().is_none()
-                {
-                    let target = nav
-                        .app
-                        .links
-                        .iter()
-                        .find(|hit| hit.row == nav.app.cursor)
-                        .map(|hit| hit.target.clone());
-                    nav.app.echo_message = Some(if let Some(target) = target {
-                        match nav.app.follow_link(&target) {
-                            Ok(()) => format!("Opened {target}"),
-                            Err(error) => format!("Link failed: {error}"),
-                        }
-                    } else {
-                        "No link on selected line".to_owned()
-                    });
-                    redraw = true;
-                    continue;
-                }
-                if key.kind != KeyEventKind::Release
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('b')
                     && nav.app.search().is_none()
@@ -9380,7 +9330,7 @@ mod tests {
         line_search_result_rows, link_target_needle, match_ranges, paint_hl_line, paint_link_pulse,
         parse_jump, print_tree, print_zoomed_contents, stage_ends, strip_ansi, App, FrameLayout,
         HeadingMatcher, InitialTarget, JumpTarget, LinkPulse, PageRamp, ScreenPresenter,
-        ScrollBurst, SearchMode, ViewKind, WheelRamp, WordCase,
+        ScrollBurst, SearchMode, ViewKind, WheelRamp, WordCase, HEADER_ROWS,
     };
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -9769,7 +9719,7 @@ mod tests {
         let mut app = app();
         app.start_outline_search();
         let panel =
-            super::PanelRows::after_viewport(app.header_rows(), app.viewport_height(), app.height);
+            super::PanelRows::after_viewport(HEADER_ROWS, app.viewport_height(), app.height);
         assert!(panel.results + app.search_rows() <= app.height - 1);
         let mut presenter = ScreenPresenter::default();
         presenter
@@ -10216,7 +10166,7 @@ mod tests {
         let tree = app.tree_cache.as_ref().unwrap();
         assert_eq!(tree.cursor, tree.range_end - 1);
         let first = tree.range_start;
-        app.tree_key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE));
+        app.tree_key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, first);
     }
 
@@ -10440,7 +10390,7 @@ mod tests {
         let child_tree = print_tree(
             &document,
             80,
-            Some(InitialTarget::Jump(JumpTarget::Id("org:child".into()))),
+            Some(JumpTarget::Id("org:child".into())),
             true,
             false,
         )
@@ -10571,8 +10521,7 @@ mod tests {
         app.draw(&mut frame).unwrap();
         let mut rows = Vec::new();
         super::presenter::split_frame_rows(&frame, &mut rows, app.height);
-        let row =
-            String::from_utf8_lossy(&rows[app.header_rows() + screen_row as usize]).into_owned();
+        let row = String::from_utf8_lossy(&rows[HEADER_ROWS + screen_row as usize]).into_owned();
         assert!(strip_ansi(&row).contains("A berry."));
         // The pulse paints its background on the previewed line; the stale
         // hover does not.
@@ -10652,21 +10601,17 @@ mod tests {
         let source = "#+TITLE: Project review\n* Root\n** Child\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
         app.modified_label = Some("09-26 12:00".to_owned());
-        assert_eq!(app.header_rows(), 1);
         app.enter_tree();
-        assert_eq!(app.header_rows(), 1);
         assert_eq!(app.position_indicator(), "1/2");
         let line = strip_ansi(&app.modeline(80));
         assert!(line.contains("x.org"));
         assert!(!line.contains("line "));
         assert!(!line.contains("09-26 12:00"));
         app.exit_tree();
-        assert_eq!(app.header_rows(), 1);
         assert!(!strip_ansi(&app.modeline(80)).contains("09-26 12:00"));
 
         let mut untitled = App::new("* Root\n", Path::new("x.org"), 80, 24);
         untitled.enter_tree();
-        assert_eq!(untitled.header_rows(), 1);
     }
 
     #[test]
@@ -10700,7 +10645,7 @@ mod tests {
         let mut app = App::new("* Root\n** Child\n", Path::new("x.org"), 80, 24);
         app.start_outline_search();
         app.picker_rows = Some(5);
-        assert_eq!(app.viewport_height(), 24 - app.header_rows() - 2 - 5 - 1);
+        assert_eq!(app.viewport_height(), 24 - HEADER_ROWS - 2 - 5 - 1);
     }
 
     #[test]
@@ -11168,7 +11113,7 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
         assert_eq!(app.marks, vec![first]);
         let second = app.current_mark().unwrap();
-        app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
         assert_eq!(app.marks, vec![first, second]);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark().unwrap().source_line, second.source_line);
@@ -11201,7 +11146,7 @@ mod tests {
         let click = MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 0,
-            row: (app.header_rows() + 2) as u16,
+            row: (HEADER_ROWS + 2) as u16,
             modifiers: KeyModifiers::NONE,
         };
         assert!(app.mouse(click));
@@ -12435,7 +12380,7 @@ mod tests {
         let event = MouseEvent {
             kind: MouseEventKind::Moved,
             column: hit.start as u16,
-            row: (hit.row + app.header_rows()) as u16,
+            row: (hit.row + HEADER_ROWS) as u16,
             modifiers: KeyModifiers::NONE,
         };
         let hover = (hit.row, hit.start, hit.end);
@@ -12526,7 +12471,7 @@ mod tests {
         let event = MouseEvent {
             kind: MouseEventKind::Moved,
             column: hit.start as u16,
-            row: (hit.row + app.header_rows()) as u16,
+            row: (hit.row + HEADER_ROWS) as u16,
             modifiers: KeyModifiers::NONE,
         };
         assert!(app.mouse(event));
@@ -12597,7 +12542,7 @@ mod tests {
             .map(|hit| MouseEvent {
                 kind: MouseEventKind::Moved,
                 column: hit.start as u16,
-                row: (hit.row + app.header_rows()) as u16,
+                row: (hit.row + HEADER_ROWS) as u16,
                 modifiers: KeyModifiers::NONE,
             })
             .collect();
@@ -12641,7 +12586,7 @@ mod tests {
                 let event = MouseEvent {
                     kind: MouseEventKind::Moved,
                     column: hit.start as u16,
-                    row: (hit.row + app.header_rows()) as u16,
+                    row: (hit.row + HEADER_ROWS) as u16,
                     modifiers: KeyModifiers::NONE,
                 };
                 assert_eq!(
@@ -12707,7 +12652,7 @@ mod tests {
         let event = MouseEvent {
             kind: MouseEventKind::Moved,
             column: hit.start as u16,
-            row: (hit.row + app.header_rows()) as u16,
+            row: (hit.row + HEADER_ROWS) as u16,
             modifiers: KeyModifiers::NONE,
         };
         assert!(app.mouse(event));
@@ -12724,7 +12669,7 @@ mod tests {
         assert!(app.mouse(MouseEvent {
             kind: MouseEventKind::ScrollDown,
             column: 1,
-            row: (app.header_rows() + 1) as u16,
+            row: (HEADER_ROWS + 1) as u16,
             modifiers: KeyModifiers::NONE,
         }));
         assert_eq!(app.top, 1);
@@ -12732,7 +12677,7 @@ mod tests {
         app.mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 1,
-            row: (app.header_rows() + 1) as u16,
+            row: (HEADER_ROWS + 1) as u16,
             modifiers: KeyModifiers::NONE,
         });
         assert_eq!(app.cursor, 2);
@@ -12741,7 +12686,7 @@ mod tests {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         let panel =
-            super::PanelRows::after_viewport(app.header_rows(), app.viewport_height(), app.height);
+            super::PanelRows::after_viewport(HEADER_ROWS, app.viewport_height(), app.height);
         let search = app.search().unwrap();
         let first = first_visible_match(search.matches.len(), search.selected, app.search_rows());
         let click = |row: usize| MouseEvent {
@@ -12790,7 +12735,7 @@ mod tests {
         assert!(app.tree_mouse(MouseEvent {
             kind: MouseEventKind::ScrollDown,
             column: 1,
-            row: app.header_rows() as u16,
+            row: HEADER_ROWS as u16,
             modifiers: KeyModifiers::NONE,
         }));
         let tree = app.tree_cache.as_ref().unwrap();
@@ -12810,7 +12755,7 @@ mod tests {
         let click = MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 5,
-            row: (app.header_rows() + 1) as u16,
+            row: (HEADER_ROWS + 1) as u16,
             modifiers: KeyModifiers::NONE,
         };
         assert!(app.tree_mouse(click));
@@ -12822,7 +12767,7 @@ mod tests {
 
         app.enter_tree();
         let root = MouseEvent {
-            row: app.header_rows() as u16,
+            row: HEADER_ROWS as u16,
             ..click
         };
         assert!(app.tree_mouse(root));
@@ -12992,7 +12937,6 @@ mod tests {
         app.next_heading();
         app.next_heading();
         assert_eq!(app.title.as_deref(), Some("Project review"));
-        assert_eq!(app.header_rows(), 1);
         assert!(!app.show_breadcrumb());
         app.top = app
             .view
@@ -13001,7 +12945,6 @@ mod tests {
             .position(|line| *line == Some(4))
             .unwrap();
         assert!(app.show_breadcrumb());
-        assert_eq!(app.header_rows(), 1);
         let header = app.breadcrumb(80).0;
         assert!(strip_ansi(&header).contains("Root decision"));
         assert!(!header.contains("Title:"));
@@ -13043,7 +12986,6 @@ mod tests {
                 source.push_str(&format!(" Body line {index}\n"));
             }
             let mut app = App::new(&source, Path::new(path), 80, 12);
-            assert_eq!(app.header_rows(), 1);
             assert!(!app.show_breadcrumb());
             app.move_by(30);
             assert!(app.show_breadcrumb());
@@ -13061,7 +13003,6 @@ mod tests {
         }
         let mut app = App::new(&source, Path::new("x.org"), 80, 12);
         app.enter_tree();
-        assert_eq!(app.header_rows(), 1);
         assert!(!app.show_breadcrumb());
         let tree = app.tree_cache.as_mut().unwrap();
         tree.cursor = 25;

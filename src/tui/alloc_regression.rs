@@ -30,8 +30,8 @@ fn layout(app: &App) -> FrameLayout {
     FrameLayout::new(
         app.width,
         app.height,
-        app.header_rows(),
-        app.header_rows() + app.viewport_height(),
+        super::HEADER_ROWS,
+        super::HEADER_ROWS + app.viewport_height(),
     )
 }
 
