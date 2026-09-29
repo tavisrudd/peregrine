@@ -3764,16 +3764,16 @@ impl App {
         if self.tree_only {
             return self.tree_key(key);
         }
-        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('l') {
+        if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
             self.recenter();
             return false;
         }
         self.recenter_step = 0;
         self.echo_message = None;
-        if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('/') {
+        if key.modifiers == KeyModifiers::ALT && key.code == KeyCode::Char('/') {
             return true;
         }
-        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('g') {
+        if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g') {
             if self.search.is_some() {
                 self.cancel_search();
                 return false;
@@ -3801,15 +3801,31 @@ impl App {
             self.help = false;
             return false;
         }
-        match key.code {
+        // Modifiers match exactly: C-d is not d, and C-q does not quit.
+        match (key.modifiers, key.code) {
+            (KeyModifiers::ALT, KeyCode::Char('t')) => self.start_outline_search(),
+            (KeyModifiers::CONTROL, KeyCode::Char('s')) => self.start_search(1),
+            (KeyModifiers::CONTROL, KeyCode::Char('r')) => self.start_search(-1),
+            _ => {}
+        }
+        let code = if let Some(ch) = typed_char(key) {
+            KeyCode::Char(ch)
+        } else if key.modifiers.is_empty()
+            || key.modifiers == KeyModifiers::SHIFT && key.code == KeyCode::BackTab
+        {
+            key.code
+        } else {
+            return false;
+        };
+        match code {
             KeyCode::Char('q') => return true,
             KeyCode::Esc => return false,
             KeyCode::Char('?') => self.help = true,
-            KeyCode::Char('t') if key.modifiers.is_empty() => self.enter_tree(),
-            KeyCode::Char('z') if key.modifiers.is_empty() => {
+            KeyCode::Char('t') => self.enter_tree(),
+            KeyCode::Char('z') => {
                 let _ = self.zoom_content();
             }
-            KeyCode::Char('w') if key.modifiers.is_empty() => self.widen_content(),
+            KeyCode::Char('w') => self.widen_content(),
             KeyCode::Char('d') => {
                 let source_line = self.view.source_lines.get(self.cursor).copied().flatten();
                 let screen_offset = self.cursor.saturating_sub(self.top);
@@ -3857,47 +3873,38 @@ impl App {
                 self.cursor = target;
                 self.ensure_visible();
             }
-            KeyCode::Char('b') if key.modifiers.is_empty() => {
+            KeyCode::Char('b') => {
                 if self.pop_mark() {
                     self.pulse_current_line();
                 }
             }
             KeyCode::Tab => self.jump_with_mark(Self::next_heading),
             KeyCode::BackTab => self.jump_with_mark(Self::previous_heading),
-            KeyCode::Char('k') | KeyCode::Char(']') if key.modifiers.is_empty() => {
+            KeyCode::Char('k') | KeyCode::Char(']') => {
                 self.jump_with_mark(|app| {
                     if !app.list_item(true) {
                         app.next_heading();
                     }
                 });
             }
-            KeyCode::Char('j') | KeyCode::Char('[') if key.modifiers.is_empty() => {
+            KeyCode::Char('j') | KeyCode::Char('[') => {
                 self.jump_with_mark(|app| {
                     if !app.list_item(false) {
                         app.previous_heading();
                     }
                 });
             }
-            KeyCode::Char('l') | KeyCode::Char('n') if key.modifiers.is_empty() => {
+            KeyCode::Char('l') | KeyCode::Char('n') => {
                 self.jump_with_mark(|app| app.sibling_heading(true));
             }
-            KeyCode::Char('h') | KeyCode::Char('p') if key.modifiers.is_empty() => {
+            KeyCode::Char('h') | KeyCode::Char('p') => {
                 self.jump_with_mark(|app| app.sibling_heading(false));
             }
             KeyCode::Char('u') => self.jump_with_mark(Self::parent_heading),
             KeyCode::Enter => self.set_fold(None),
             KeyCode::Left => self.set_fold(Some(true)),
             KeyCode::Right => self.set_fold(Some(false)),
-            KeyCode::Char('t') if key.modifiers.contains(KeyModifiers::ALT) => {
-                self.start_outline_search()
-            }
             KeyCode::Char('/') => self.start_search(1),
-            KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.start_search(1)
-            }
-            KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.start_search(-1)
-            }
             _ => {}
         }
         false
@@ -7310,6 +7317,9 @@ fn collect_scroll_burst(first: ScrollBurst, deferred: &mut Option<Event>) -> io:
     let mut count = 1;
     while count < 256 && deferred.is_none() && event::poll(Duration::ZERO)? {
         let next = event::read()?;
+        if ignored_input(&next) {
+            continue;
+        }
         if ScrollBurst::from_event(&next) == Some(first) {
             count += 1;
         } else {
@@ -7317,6 +7327,14 @@ fn collect_scroll_burst(first: ScrollBurst, deferred: &mut Option<Event>) -> io:
         }
     }
     Ok(count)
+}
+
+/// Key releases and bare modifier presses carry no command. Terminals that
+/// speak the kitty keyboard protocol (kitty, foot, WezTerm, Ghostty) send them
+/// around every key press, so the event loop drops them before any handler.
+fn ignored_input(input: &Event) -> bool {
+    matches!(input, Event::Key(key)
+        if key.kind == KeyEventKind::Release || matches!(key.code, KeyCode::Modifier(_)))
 }
 
 fn cancels_pending_open(input: &Event) -> bool {
@@ -9072,6 +9090,9 @@ fn run_core(
             }
             event::read()?
         };
+        if ignored_input(&input) {
+            continue;
+        }
         let focus_gained = matches!(input, Event::FocusGained);
         let manual_refresh = matches!(input, Event::Key(key) if key.code == KeyCode::Char('l') && key.modifiers == KeyModifiers::CONTROL && key.kind != KeyEventKind::Release);
         if focus_gained || manual_refresh {
@@ -15203,5 +15224,90 @@ mod tests {
         ] {
             assert!(links.iter().any(|link| link == target), "missing {target}");
         }
+    }
+
+    #[test]
+    fn release_and_modifier_events_are_dropped_before_dispatch() {
+        use super::{ignored_input, KeyEventKind, KeyMode, KeyResolution, Keymap, ViewCommand};
+        use crossterm::event::{Event, ModifierKeyCode};
+        let press = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
+        let release = |code, modifiers| {
+            Event::Key(KeyEvent::new_with_kind(
+                code,
+                modifiers,
+                KeyEventKind::Release,
+            ))
+        };
+        let ctrl = KeyModifiers::CONTROL;
+        let bare_ctrl = KeyCode::Modifier(ModifierKeyCode::LeftControl);
+        assert!(ignored_input(&release(
+            KeyCode::Char('q'),
+            KeyModifiers::NONE
+        )));
+        assert!(ignored_input(&press(bare_ctrl, ctrl)));
+        assert!(!ignored_input(&press(
+            KeyCode::Char('q'),
+            KeyModifiers::NONE
+        )));
+        assert!(!ignored_input(&Event::Key(KeyEvent::new_with_kind(
+            KeyCode::Down,
+            KeyModifiers::NONE,
+            KeyEventKind::Repeat,
+        ))));
+
+        // C-x, release everything, press Ctrl again, then C-f: the keymap sees
+        // only the two chords and resolves the command.
+        let mut keymap = Keymap::document_defaults();
+        keymap.set_modes(KeyMode::Org, &[], &[]);
+        let mut last = None;
+        for event in [
+            press(bare_ctrl, ctrl),
+            press(KeyCode::Char('x'), ctrl),
+            release(KeyCode::Char('x'), ctrl),
+            release(bare_ctrl, KeyModifiers::NONE),
+            press(bare_ctrl, ctrl),
+            press(KeyCode::Char('f'), ctrl),
+            release(KeyCode::Char('f'), ctrl),
+        ] {
+            if ignored_input(&event) {
+                continue;
+            }
+            let Event::Key(key) = event else {
+                unreachable!()
+            };
+            last = Some(keymap.feed(key));
+        }
+        assert!(matches!(
+            last,
+            Some(KeyResolution::Command(ViewCommand::OpenProjectFile))
+        ));
+    }
+
+    #[test]
+    fn document_keys_match_modifiers_exactly() {
+        let source = "* One\n:PROPERTIES:\n:ID: one\n:END:\nBody\n** Two\nMore\n";
+        let mut app = App::new(source, Path::new("keys.org"), 80, 24);
+        let ctrl = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::CONTROL);
+        let alt = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::ALT);
+        assert!(!app.key(ctrl('q')));
+        assert!(!app.key(alt('q')));
+        assert!(!app.key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::SHIFT)));
+        app.key(ctrl('d'));
+        app.key(alt('d'));
+        assert!(!app.show_drawers);
+        app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+        assert!(app.show_drawers);
+
+        let two = plain_rows(&app)
+            .iter()
+            .position(|row| row.contains("Two"))
+            .unwrap();
+        app.cursor = two;
+        app.key(ctrl('u'));
+        app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT));
+        assert_eq!(app.cursor, two);
+        app.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
+        assert!(app.cursor < two);
+        assert!(app.key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)));
     }
 }

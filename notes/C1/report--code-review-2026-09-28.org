@@ -418,11 +418,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Crashes and core input]].
 - Card: [[file-rev:c132d5e:notes/C4/index.org][C4 Crashes and core input]].
 
-*** TODO [#A] Release and modifier events
+*** DONE [#A] Release and modifier events
 :PROPERTIES:
 :ID: org:01a0eb90-b189-73ce-9cde-980226d01246
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:51] \\
+  Fixed: run_core drops key releases and bare modifier presses (ignored_input) right after reading each event, and the scroll-burst and resize coalescing loops skip them too, so a release no longer cancels the return to a source file and C-x, Ctrl release, Ctrl press, C-f resolves. App::key matches modifiers exactly: characters go through typed_char and other keys act only unmodified, so C-d, C-q and C-u no longer act as d, q and u. Tests: release_and_modifier_events_are_dropped_before_dispatch, document_keys_match_modifiers_exactly, key_releases_between_resizes_do_not_end_the_batch. Checked in tmux with CSI-u injection: C-d leaves drawers hidden, the C-x C-f chord with Ctrl released and pressed between opens the file picker, and q plus its release returns from an Org file to the source file; the base binary fails all three. The added work is one match on the event kind per event. Performance: one bench_ab run (receipt ~/.cache/org-view/ab/20260928T233642-c4-all, core 17, six rounds, load 4.7 to 5.9) compared base d9c8559 with the whole C4 change. The --print output hashes match on every document. Per-copy instruction ratios, candidate over control, at 100 and 54 columns: code review report 1.0013 and 1.0003, README 0.998 and 0.996, pandoc math sample 0.993 and 0.993, synthetic source-heavy 1.0034 and 1.0114, with A/A nulls between 0.999 and 1.000. The source-heavy document has no math and runs none of the changed code; a build with only the LaTeX change moves its whole-process count by +0.2 percent and the full candidate by -0.16 percent, so its ratio reflects code layout, not added work. source_scroll_harness on src/tui.rs: frame medians within 1 to 2 microseconds across arms (p50 14 to 16.5, p95 15 to 20); runs in all three arms, the control included, tripped the harness's 8 ms cold-frame assertion under shared load, and the 100x30 wheel case has no control run.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =if pending_history_source.is_some() && matches!(input, Event::Key(_) | Event::Mouse(_))=
   near =src/tui.rs:8889=; =Keymap::feed= at =src/tui/keymap.rs:360=; the kitty
   flags pushed near =src/tui.rs:8066=.

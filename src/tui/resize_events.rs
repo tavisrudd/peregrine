@@ -34,6 +34,7 @@ fn coalesce_with(
                 width = next_width;
                 height = next_height;
             }
+            Some(other) if super::ignored_input(&other) => {}
             Some(other) => {
                 deferred = Some(other);
                 break;
@@ -51,7 +52,7 @@ fn coalesce_with(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
     use std::collections::VecDeque;
 
     #[test]
@@ -62,6 +63,19 @@ mod tests {
         let batch = coalesce_with(80, 20, || Ok(queued.pop_front())).unwrap();
         assert_eq!((batch.width, batch.height), (84, 26));
         assert_eq!(batch.deferred, Some(key));
+    }
+
+    #[test]
+    fn key_releases_between_resizes_do_not_end_the_batch() {
+        let release = Event::Key(KeyEvent::new_with_kind(
+            KeyCode::Char('q'),
+            KeyModifiers::NONE,
+            KeyEventKind::Release,
+        ));
+        let mut queued = VecDeque::from([release, Event::Resize(90, 30)]);
+        let batch = coalesce_with(80, 20, || Ok(queued.pop_front())).unwrap();
+        assert_eq!((batch.width, batch.height), (90, 30));
+        assert!(batch.deferred.is_none());
     }
 
     #[test]
