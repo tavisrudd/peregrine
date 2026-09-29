@@ -40,10 +40,15 @@ message keeps the reason. The message is built from git's stderr near
   viewer's words (such as "=<path>= not in =<rev>="), with git's full
   text kept in =*log*=; a test.
 
-* TODO Short git failures
+* DONE Short git failures
 :PROPERTIES:
 :ID:       org:01a0ef60-828d-7f5b-b093-1727f1a2ab45
 :ADDED:    [2026-09-29 Tue 15:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 16:10] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Recognise git's common failures and echo them in short form.

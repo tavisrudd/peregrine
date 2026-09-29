@@ -7409,6 +7409,38 @@ fn link_search_root(path: &Path) -> &Path {
         .unwrap_or(path)
 }
 
+/// The short wording for a failed `git show` that git's stderr `message`
+/// explains in a few known ways, in the viewer's words; `None` for any other
+/// failure. `path` is the file asked for at `revision`, if any.
+fn short_git_failure(message: &str, path: Option<&str>, revision: &str) -> Option<String> {
+    if message.contains("does not exist in") || message.contains("exists on disk, but not in") {
+        path.map(|path| format!("{path} not in {revision}"))
+    } else if message.contains("invalid object name")
+        || message.contains("bad revision")
+        || message.contains("unknown revision")
+    {
+        Some(format!("unknown revision {revision}"))
+    } else if message.contains("not a git repository") {
+        Some("not a git repository".to_owned())
+    } else {
+        None
+    }
+}
+
+/// The error for a failed `git show` with stderr `stderr`. A recognised
+/// failure reads short in the echo area, and git's full text is queued for
+/// `*log*`; any other failure keeps git's wording.
+fn git_failure(stderr: &[u8], path: Option<&str>, revision: &str) -> io::Error {
+    let full = crate::input_safety::external_message(stderr);
+    match short_git_failure(&full, path, revision) {
+        Some(short) => {
+            external::push_log_detail(format!("git show failed: {full}"));
+            io::Error::other(short)
+        }
+        None => io::Error::other(format!("git show failed: {full}")),
+    }
+}
+
 fn historical_file_bytes(path: &Path, revision: &str) -> io::Result<Vec<u8>> {
     let root = link_search_root(path);
     let relative = path.strip_prefix(root).map_err(|_| {
@@ -7434,10 +7466,11 @@ fn historical_file_bytes(path: &Path, revision: &str) -> io::Result<Vec<u8>> {
         ));
     }
     if !output.success() {
-        return Err(io::Error::other(format!(
-            "git show failed: {}",
-            crate::input_safety::external_message(&output.stderr)
-        )));
+        return Err(git_failure(
+            &output.stderr,
+            Some(&relative.display().to_string()),
+            revision,
+        ));
     }
     Ok(output.stdout)
 }
@@ -7555,9 +7588,7 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
         ));
     }
     if !shown.success() {
-        return Err(io::Error::other(crate::input_safety::external_message(
-            &shown.stderr,
-        )));
+        return Err(git_failure(&shown.stderr, None, sha));
     }
     crate::input_safety::sanitize_bytes(&mut shown.stdout);
     let shown = Arc::new(shown.stdout);
@@ -8116,6 +8147,9 @@ fn run_core(
         // Background panics and failed detached programs are drained once
         // per loop pass. Both wake a loop that is waiting for input (see
         // `wake`), so a notice shows at once without idle polling.
+        for detail in external::take_log_details() {
+            messages.push_error(detail);
+        }
         for notice in panic_report::take_background_notices()
             .into_iter()
             .chain(external::take_notices())
@@ -10067,6 +10101,30 @@ mod tests {
         let rows = super::colorize_with_delta(cat, input).unwrap().unwrap();
         assert_eq!(rows.len(), 40_000);
         assert_eq!(rows[1], "+added line");
+    }
+
+    #[test]
+    fn git_failures_read_short_and_unknown_ones_keep_gits_words() {
+        let missing = b"fatal: path 'a/b.org' does not exist in 'c18f656'\n";
+        let error = super::git_failure(missing, Some("a/b.org"), "c18f656");
+        assert_eq!(error.to_string(), "a/b.org not in c18f656");
+        let unknown = b"fatal: invalid object name '0000000'.\n";
+        let error = super::git_failure(unknown, Some("a.org"), "0000000");
+        assert_eq!(error.to_string(), "unknown revision 0000000");
+        let error = super::git_failure(unknown, None, "0000000");
+        assert_eq!(error.to_string(), "unknown revision 0000000");
+        let none = b"fatal: not a git repository (or any parent up to mount point /)\nStopping.\n";
+        let error = super::git_failure(none, Some("a.org"), "HEAD");
+        assert_eq!(error.to_string(), "not a git repository");
+        let other = b"error: something odd\n";
+        let error = super::git_failure(other, Some("a.org"), "HEAD");
+        assert_eq!(error.to_string(), "git show failed: error: something odd");
+        // Git's full text goes to *log* for each recognised failure.
+        let details = super::external::take_log_details();
+        assert!(details.iter().any(|d| d.contains("does not exist in")));
+        assert!(details.iter().any(|d| d.contains("invalid object name")));
+        assert!(details.iter().any(|d| d.contains("not a git repository")));
+        assert!(!details.iter().any(|d| d.contains("something odd")));
     }
 
     #[test]
