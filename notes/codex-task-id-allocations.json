@@ -728,8 +728,17 @@
       "last": 92,
       "purpose": "Buried symbol link disagrees",
       "sequence": 81
+    },
+    {
+      "count": 1,
+      "first": 93,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 93,
+      "purpose": "Previous and next buffer",
+      "sequence": 82
     }
   ],
-  "next_id": 93,
+  "next_id": 94,
   "schema": "codex-task-id-allocations-v1"
 }
