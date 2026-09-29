@@ -194,3 +194,13 @@ untouched), and the first run of this card, after the file-switch change,
 read the same file at 0.997 and 0.993, so these ratios reflect code layout,
 not added work. source_scroll_harness frame medians and p95 match across
 arms at 100x30 and 54x30.
+
+After the card was ported onto main 86d8913 (with the source view highlight
+worker and the editor and external tools work), a second bench_ab run
+(receipt ~/.cache/org-view/ab/20260929T020931-c5-port, core 17, six rounds,
+load 2.0 to 2.9) compared control 86d8913 with 5597173, superseding the
+comparison above. The --print output hashes match on every document.
+Per-copy instruction ratios, candidate over control, lie between 0.9969 and
+1.0034, with A/A nulls between 0.9985 and 1.0002; no file on the --print
+path changed. source_scroll_harness frame medians and p95 match across arms
+at 100x30 and 54x30.
