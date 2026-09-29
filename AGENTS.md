@@ -30,6 +30,7 @@ performance, and the workflow rules every session follows.
 - `src/tui.rs`: `App`, event loop, drawing, most modes; `HELP` is the `?` list.
 - `src/tui/keymap.rs`: named commands and key sequences. Bind new keys here.
 - `src/tui/source_view.rs`, `src/source_outline.rs`: source view, tree-sitter outlines.
+  `src/tui/source_view/highlight.rs`: the per-view highlight worker (checkpointed syntax state).
 - `src/tui/async_open.rs`: `WorkerJob` / `WorkerPermit` background primitives.
 - `src/alloc_count.rs` (test only): per-thread counting allocator, `count_allocations`.
   `src/tui/alloc_regression.rs`: warm redraw allocation regressions.
