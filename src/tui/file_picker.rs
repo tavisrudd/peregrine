@@ -207,7 +207,7 @@ impl FilePicker {
                                 screen.width,
                                 screen.height,
                             );
-                            messages.push_opened(&nav.current_path);
+                            // The event loop logs the switch as an open.
                             return Action::Accepted { new_root };
                         }
                         self.restore(
@@ -1192,7 +1192,7 @@ mod tests {
             crossterm::event::KeyCode::Esc,
             crossterm::event::KeyModifiers::NONE,
         ));
-        let mut messages = MessageLog::new(String::new());
+        let mut messages = MessageLog::default();
         let app = App::new("* Origin\n", &file, 80, 24);
         let mut nav = Navigation::new(app, None, false, file.clone(), None);
         let mut picker = FilePicker::from_directory(&dir);
@@ -1238,7 +1238,7 @@ mod tests {
                 state: KeyEventState::NONE,
             })
         };
-        let mut messages = MessageLog::new(String::new());
+        let mut messages = MessageLog::default();
         let app = App::new("* Origin\n", &origin, 80, 24);
         let mut nav = Navigation::new(app, None, false, origin.clone(), None);
         let mut picker = FilePicker::marked_buffers(&origin, &files);

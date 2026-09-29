@@ -7010,6 +7010,21 @@ fn clears_buffer_echo(input: &Event) -> bool {
     }
 }
 
+/// Whether the window's switch to `path` is logged as an open: the first
+/// time the session shows a file, never for the first buffer (logged when
+/// it is read), a generated buffer such as `*log*`, a file shown before, or
+/// a source file still being read (logged when it lands). This is the only
+/// place a buffer switch logs an open, so each open is logged once.
+fn logs_open(
+    first: bool,
+    generated: bool,
+    pending_source: bool,
+    recent: &[PathBuf],
+    path: &Path,
+) -> bool {
+    !first && !generated && !pending_source && !recent.iter().any(|seen| seen == path)
+}
+
 /// Follow an `id:` link from `origin` to the file below its search root
 /// that holds `id`. A duplicate ID opens the preferred copy, with a short
 /// warning in the echo area and the full list in the message log.
@@ -7628,16 +7643,17 @@ fn run_core(
     };
     let mut keymap = Keymap::document_defaults();
     let mut pending_url: Option<String> = None;
-    let mut messages = MessageLog::new(if launch_from_directory {
-        format!(
+    let mut messages = MessageLog::default();
+    if launch_from_directory {
+        messages.push(format!(
             "Choose a file in {}",
             display_home_path(path.parent().unwrap_or(Path::new(".")))
-        )
+        ));
     } else if pending_initial_source.is_some() {
-        format!("Opening {}…", display_home_path(&start_path))
+        messages.push(format!("Opening {}…", display_home_path(&start_path)));
     } else {
-        format!("Opened {}", display_home_path(&start_path))
-    });
+        messages.push_opened(&start_path);
+    }
     let mut last_echo_path: Option<PathBuf> = None;
     let mut echo_notice: Option<(String, Option<Instant>)> = None;
     let mut echo_pulse: Option<LinkPulse> = None;
@@ -7751,10 +7767,13 @@ fn run_core(
                 fade: NoticeFade::Mtime,
             });
             last_mtime_phase = 0;
-            if last_echo_path.is_some()
-                && pending_source_open.is_none()
-                && !recent_files.contains(&nav.current_path)
-            {
+            if logs_open(
+                last_echo_path.is_none(),
+                nav.is_virtual(),
+                pending_source_open.is_some(),
+                &recent_files,
+                &nav.current_path,
+            ) {
                 messages.push_opened(&nav.current_path);
             }
             last_echo_path = Some(nav.current_path.clone());
@@ -8003,14 +8022,13 @@ fn run_core(
             }
             if let Some(job) = &pending_source_open {
                 if let Some(opened) = job.poll() {
-                    let opened_status = job.opened_status();
                     pending_source_open = None;
                     nav.app.echo_message = None;
                     match opened {
                         Ok(mut next) => {
                             next.resize(screen.width, screen.height);
+                            // The switch to it is logged like any other open.
                             nav.finish_source_open(next);
-                            messages.push(opened_status);
                             echo_notice = None;
                         }
                         Err(error) => {
@@ -9926,6 +9944,33 @@ mod tests {
         );
         assert_eq!(super::distinct_org_title(&repeated), None);
         assert!(!repeated.lines[0].contains("Title:"));
+    }
+
+    #[test]
+    fn only_the_first_showing_of_a_file_logs_an_open() {
+        use super::logs_open;
+        use std::path::PathBuf;
+        let file = Path::new("/srv/a.org");
+        let recent = [PathBuf::from("/srv/b.org")];
+        assert!(logs_open(false, false, false, &recent, file));
+        // The first buffer is logged when read, `*log*` never, a file shown
+        // before once, and a source file on landing.
+        assert!(!logs_open(true, false, false, &recent, file));
+        assert!(!logs_open(
+            false,
+            true,
+            false,
+            &recent,
+            Path::new("*log*.org")
+        ));
+        assert!(!logs_open(
+            false,
+            false,
+            false,
+            &recent,
+            Path::new("/srv/b.org")
+        ));
+        assert!(!logs_open(false, false, true, &recent, file));
     }
 
     fn plain_rows(app: &App) -> Vec<String> {

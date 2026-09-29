@@ -308,7 +308,7 @@ impl Navigation {
     }
 
     /// The `*log*` and launcher buffers are generated, not files.
-    fn is_virtual(&self) -> bool {
+    pub(super) fn is_virtual(&self) -> bool {
         self.current_path == Path::new(message_log::LOG_PATH)
             || self.launcher.as_deref() == Some(self.current_path.as_path())
     }

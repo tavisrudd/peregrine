@@ -64,10 +64,16 @@ Three bugs in the =*log*= buffer:
 Render each =*log*= entry on its own line instead of reflowing the
 entries into one paragraph. Add a regression test with several entries.
 
-* TODO Opening the log logs itself
+* DONE Opening the log logs itself
 :PROPERTIES:
 :ID:       org:01a0ec18-5b23-7326-a2ad-60feb5d96791
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 11:32] \\
+  Two pushes logged each open: the picker logged its accept and the event loop logged the buffer switch (twice for *log*, which the picker also offers), and a finished source open logged its status before the switch logged it again. Now the event loop switch (logs_open) is the only place an open is logged; it skips generated buffers such as *log*, files shown before, and the first buffer, which is logged as a typed open at start. Test: tests::only_the_first_showing_of_a_file_logs_an_open; tmux: links.org, *log*, source link, *log* again shows each open once.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Opening =*log*= must not log "Opened log.org", once or twice. Find why

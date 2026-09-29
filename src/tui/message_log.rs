@@ -74,12 +74,6 @@ pub(super) struct MessageLog {
 }
 
 impl MessageLog {
-    pub(super) fn new(first: String) -> Self {
-        let mut log = Self::default();
-        log.push(first);
-        log
-    }
-
     /// Records an echo-area message, classed by its wording. A message
     /// equal to the last one recorded is not repeated.
     pub(super) fn push(&mut self, text: String) {
@@ -265,7 +259,8 @@ mod tests {
 
     #[test]
     fn each_entry_is_its_own_timestamped_heading() {
-        let mut log = MessageLog::new("Opened note.org".to_owned());
+        let mut log = MessageLog::default();
+        log.push("Opened note.org".to_owned());
         for text in [
             "Could not open missing.org",
             "Link failed: missing",
