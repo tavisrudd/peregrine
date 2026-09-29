@@ -11,9 +11,10 @@
 
 use super::{
     async_open::{prepared_source, OpenJob, WorkerJob},
-    file_location, file_mark_source, file_picker, org_file_search_target, spawn_full_mark_view,
-    App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget, JumpTarget, Mark,
-    SourceView,
+    file_location, file_picker,
+    mark_picker::{file_mark_source, spawn_full_mark_view},
+    org_file_search_target, App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget,
+    JumpTarget, Mark, SourceView,
 };
 use crate::document::{markdown_anchor_line, OutlineDocument, ViewKind};
 use std::{
@@ -956,7 +957,9 @@ pub(super) fn load_document_link(
 mod tests {
     use super::*;
     use crate::tui::{
-        file_link_target, file_picker::FilePicker, open_mark_picker, preview_mark, MarkPreview,
+        file_link_target,
+        file_picker::FilePicker,
+        mark_picker::{open_mark_picker, preview_mark, MarkPreview},
     };
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use std::time::{Duration, Instant};

@@ -34,6 +34,7 @@ performance, and the workflow rules every session follows.
 - `src/paths.rs`: display paths and input resolution, including the `rg` Org ID lookup.
 - `src/tui.rs`: `App`, event loop, drawing, most modes; `HELP` is the `?` list.
 - `src/tui/keymap.rs`: named commands and key sequences. Bind new keys here.
+- `src/tui/mark_picker.rs`: the global mark ring picker (`r`), its labels and previews.
 - `src/tui/presenter.rs`: `ScreenPresenter`, the only terminal writer: row diff, backstop,
   synchronized update, pointer shape, `TerminalGuard`.
 - `src/tui/navigation.rs`: what the window shows, `q` history, the global mark ring
