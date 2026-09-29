@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C62
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C57 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee23-17bd-7309-bd68-c5e98b9d722f
+:ADDED:    [2026-09-29 Tue 10:07]
+:END:
+#+title: C62 — Pulse frames delay background results
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee23-17c4-7a96-8094-8e8fef651b05
+:ADDED:    [2026-09-29 Tue 10:07]
+:END:
+
+The link-target pulse runs its own animation frames, and those frames skip
+collecting some finished background work: a file open, a =q= or =b= return,
+and picker previews wait until the pulse ends. C57 fixed this for source
+highlighting only. It matters when the user acts while a pulse is running.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee23-17c9-7f40-93ea-1ce43acd29f1
+:ADDED:    [2026-09-29 Tue 10:07]
+:END:
+
+- Allowed paths: the event loop's pulse and wake handling in =src/tui.rs=,
+  its tests, =performance.org= if the loop's rules change.
+- Gate: every background result is collected on pulse frames as on other
+  frames; a regression test; a tmux check; the workflow checks pass.
+
+* TODO Collect results on pulse frames
+:PROPERTIES:
+:ID:       org:01a0ee23-17ce-7c3c-ab65-1494e048598d
+:ADDED:    [2026-09-29 Tue 10:07]
+:END:
+
+Make pulse frames run the same background collection as other frames.
