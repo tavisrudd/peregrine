@@ -845,8 +845,17 @@
       "last": 105,
       "purpose": "M-. panel placement",
       "sequence": 94
+    },
+    {
+      "count": 1,
+      "first": 106,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 106,
+      "purpose": "Cancellable document renders",
+      "sequence": 95
     }
   ],
-  "next_id": 106,
+  "next_id": 107,
   "schema": "codex-task-id-allocations-v1"
 }
