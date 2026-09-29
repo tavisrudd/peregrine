@@ -39,8 +39,8 @@ depth. `--zoom --print` renders only the matching subtree. When given a
 directory and an ID target, the CLI uses `rg` to find the owning `.org` file
 and verifies the ID; duplicate IDs are reported as errors.
 
-Terminal control characters in file contents, file names, outline labels and
-tool messages are shown as `?` and never reach the terminal as escape
+Terminal control characters and invalid UTF-8 bytes in file contents, file
+names, outline labels and tool messages are shown as `?` and never reach the terminal as escape
 sequences. That includes a carriage return that does not end a line, so later
 text cannot overwrite earlier text. Bidi override and isolate characters show
 as `�` in file contents and as `?` in labels. A tab in a file name or label

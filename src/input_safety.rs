@@ -46,7 +46,25 @@ pub(crate) fn read_text_bytes(path: &Path) -> io::Result<Vec<u8>> {
     if looks_binary(&bytes) {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "binary file"));
     }
+    replace_invalid_utf8(&mut bytes);
     Ok(bytes)
+}
+
+/// Replace every byte of each invalid UTF-8 sequence with `?`, keeping byte
+/// offsets. `looks_binary` only checks a leading sample, so without this a
+/// raw 8-bit C1 byte (0x9B CSI, 0x9D OSC) later in a file would reach the
+/// terminal on output paths that write bytes as they are.
+pub(crate) fn replace_invalid_utf8(bytes: &mut [u8]) -> bool {
+    let mut changed = false;
+    let mut start = 0;
+    while let Err(error) = std::str::from_utf8(&bytes[start..]) {
+        let bad = start + error.valid_up_to();
+        let end = error.error_len().map_or(bytes.len(), |length| bad + length);
+        bytes[bad..end].fill(b'?');
+        changed = true;
+        start = end;
+    }
+    changed
 }
 
 /// Whether the three bytes at `index` encode a bidi embedding, override or
@@ -98,7 +116,7 @@ fn unsafe_control(bytes: &[u8], index: usize) -> usize {
 /// a bidi control becomes U+FFFD, which has the same UTF-8 length. Byte
 /// offsets therefore never move.
 pub(crate) fn sanitize_bytes(bytes: &mut [u8]) -> bool {
-    let mut changed = false;
+    let mut changed = replace_invalid_utf8(bytes);
     let mut index = 0;
     while index < bytes.len() {
         let count = unsafe_control(bytes, index);
@@ -309,6 +327,28 @@ mod tests {
         assert!(!safe.contains('\u{202E}'));
         assert!(!safe.contains('\u{2069}'));
         assert!(safe.contains("\u{FFFD}reversed\u{FFFD}"));
+    }
+
+    #[test]
+    fn late_invalid_utf8_and_raw_c1_bytes_are_replaced() {
+        let mut bytes = "fn x() {}\n".repeat(2000).into_bytes();
+        let tail = bytes.len();
+        bytes.extend_from_slice(b"// \x9b2J \x9d0;TITLE\x07 \xc3 end\n");
+        let mut sanitized = bytes.clone();
+        assert!(sanitize_bytes(&mut sanitized));
+        assert_eq!(sanitized.len(), bytes.len());
+        assert_eq!(&sanitized[tail..], b"// ?2J ?0;TITLE? ? end\n");
+        assert!(std::str::from_utf8(&sanitized).is_ok());
+
+        let path = std::env::temp_dir().join(format!("ov-late-c1-{}.rs", std::process::id()));
+        std::fs::write(&path, &bytes).unwrap();
+        let read = read_text_bytes(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert!(std::str::from_utf8(&read).is_ok());
+        assert!(!read.contains(&0x9b) && !read.contains(&0x9d));
+        let mut truncated = b"ok \xe2\x80".to_vec();
+        assert!(replace_invalid_utf8(&mut truncated));
+        assert_eq!(truncated, b"ok ??");
     }
 
     #[test]
