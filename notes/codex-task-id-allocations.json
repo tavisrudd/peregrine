@@ -143,8 +143,17 @@
       "last": 27,
       "purpose": "Mouse link clicks in tmux",
       "sequence": 16
+    },
+    {
+      "count": 1,
+      "first": 28,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 28,
+      "purpose": "Echo area truncation",
+      "sequence": 17
     }
   ],
-  "next_id": 28,
+  "next_id": 29,
   "schema": "codex-task-id-allocations-v1"
 }
