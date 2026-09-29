@@ -182,7 +182,10 @@ no mark on the ring, so `q` still goes back along the links you followed and
 list item.
 `C-l` cycles the current line through the center, top and bottom and repaints
 the whole screen, which also refreshes every tmux client showing the pane; in
-a minibuffer or picker it keeps that menu's meaning. `M-RET` opens the current
+a minibuffer or picker it keeps that menu's meaning. `C-l`, focus returning to
+the terminal and any input after a size-change signal also ask the terminal
+for its size, and redraw at that size when it changed (a tmux window taken
+over by a client of another size). `M-RET` opens the current
 location in an editor. Set `OV_EDITOR` to a command and optional arguments;
 it falls back to `FZFX_EDITOR`, then `EDITOR`, then `emacsclient --no-wait`.
 A variable that is empty or blank counts as unset. The command is split into

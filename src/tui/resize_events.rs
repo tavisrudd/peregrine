@@ -1,10 +1,120 @@
-//! Nonblocking resize-event coalescing. The event owner keeps input responsive;
-//! window layout and rendering consume only the latest size from each ready batch.
+//! Resize events: nonblocking coalescing, so window layout and rendering
+//! consume only the latest size from each ready batch, and the size checks
+//! that turn a terminal size the loop missed into a resize event.
 
+use super::ScreenSize;
 use crossterm::event::{self, Event};
-use std::{io, time::Duration};
+use std::{
+    io,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 
 const MAX_READY_EVENTS: usize = 256;
+
+/// Set by every SIGWINCH, beside crossterm's own handler. crossterm 0.29
+/// can drop a SIGWINCH: its epoll registration is edge-triggered, and when
+/// terminal input and the signal become ready in the same poll it returns
+/// the input without reading the signal pipe, which is then not reported
+/// again until the next signal. tmux switching a window to another client
+/// sends the resize together with that client's focus event or key, so the
+/// loop asks the terminal for its size after any signal: with the next
+/// input (`resize_on_size_change`), or before it waits for input when
+/// nothing is ready (`missed_resize`). Registered before the first size
+/// query, it also catches a resize before crossterm installs its handler.
+pub(super) struct WinchFlag {
+    raised: Arc<AtomicBool>,
+    #[cfg(unix)]
+    handler: Option<signal_hook::SigId>,
+}
+
+impl WinchFlag {
+    pub(super) fn register() -> Self {
+        let raised = Arc::new(AtomicBool::new(false));
+        Self {
+            // Without the handler, focus and C-l still check the size.
+            #[cfg(unix)]
+            handler: signal_hook::flag::register(
+                signal_hook::consts::SIGWINCH,
+                Arc::clone(&raised),
+            )
+            .ok(),
+            raised,
+        }
+    }
+
+    /// Whether a SIGWINCH arrived since the last `take`, clearing it.
+    pub(super) fn take(&self) -> bool {
+        self.raised.swap(false, Ordering::AcqRel)
+    }
+
+    fn raised(&self) -> bool {
+        self.raised.load(Ordering::Acquire)
+    }
+}
+
+/// Before the loop blocks waiting for input: a SIGWINCH arrived but
+/// crossterm has no event ready (`ready`), so it dropped the signal and no
+/// resize event will come. Returns the resize to handle when `size`
+/// disagrees with `screen`. When an event is ready it is left to crossterm
+/// (its own resize, or input that `resize_on_size_change` checks).
+pub(super) fn missed_resize(
+    winch: &WinchFlag,
+    screen: ScreenSize,
+    ready: impl FnOnce() -> io::Result<bool>,
+    size: impl FnOnce() -> io::Result<(u16, u16)>,
+) -> io::Result<Option<Event>> {
+    if !winch.raised() || ready()? {
+        return Ok(None);
+    }
+    winch.take();
+    Ok(changed_size(screen, size).map(|(width, height)| Event::Resize(width, height)))
+}
+
+fn changed_size(
+    screen: ScreenSize,
+    size: impl FnOnce() -> io::Result<(u16, u16)>,
+) -> Option<(u16, u16)> {
+    size().ok().filter(|&(width, height)| {
+        (width as usize, height as usize) != (screen.width, screen.height)
+    })
+}
+
+impl Drop for WinchFlag {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        if let Some(handler) = self.handler.take() {
+            signal_hook::low_level::unregister(handler);
+        }
+    }
+}
+
+/// The terminal's size is the truth, never the loop's cached `screen`. When
+/// `checks_size` (focus gained, the `C-l` repaint, or a SIGWINCH since the
+/// last check) and `size` disagrees with `screen`, the returned input is a
+/// resize event, which the loop handles like any other resize, and the
+/// second value is the original input to replay afterwards (a key still
+/// acts, at the new size; a focus event has nothing left to do).
+pub(super) fn resize_on_size_change(
+    input: Event,
+    checks_size: bool,
+    screen: ScreenSize,
+    size: impl FnOnce() -> io::Result<(u16, u16)>,
+) -> (Event, Option<Event>) {
+    if !checks_size || matches!(input, Event::Resize(..)) {
+        return (input, None);
+    }
+    match changed_size(screen, size) {
+        Some((width, height)) => {
+            let replay = (!matches!(input, Event::FocusGained)).then_some(input);
+            (Event::Resize(width, height), replay)
+        }
+        None => (input, None),
+    }
+}
 
 pub(super) struct ResizeBatch {
     pub width: u16,
@@ -54,6 +164,94 @@ mod tests {
     use super::*;
     use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
     use std::collections::VecDeque;
+
+    const SCREEN: ScreenSize = ScreenSize {
+        width: 100,
+        height: 30,
+    };
+
+    #[test]
+    fn a_new_terminal_size_on_focus_or_after_a_signal_becomes_a_resize() {
+        // Another tmux client took the window: focus reports the new size
+        // as a resize, with nothing left to replay.
+        let (input, replay) =
+            resize_on_size_change(Event::FocusGained, true, SCREEN, || Ok((54, 20)));
+        assert_eq!(input, Event::Resize(54, 20));
+        assert_eq!(replay, None);
+        // A key (C-l, or any key after a SIGWINCH crossterm dropped)
+        // resizes first, then acts at the new size.
+        let control_l = Event::Key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
+        let (input, replay) =
+            resize_on_size_change(control_l.clone(), true, SCREEN, || Ok((54, 20)));
+        assert_eq!(input, Event::Resize(54, 20));
+        assert_eq!(replay, Some(control_l.clone()));
+        // An unchanged size or a failed query keeps the input.
+        let (input, replay) =
+            resize_on_size_change(Event::FocusGained, true, SCREEN, || Ok((100, 30)));
+        assert_eq!((input, replay), (Event::FocusGained, None));
+        let (input, replay) = resize_on_size_change(control_l.clone(), true, SCREEN, || {
+            Err(io::Error::other("no tty"))
+        });
+        assert_eq!((input, replay), (control_l, None));
+    }
+
+    #[test]
+    fn ordinary_input_and_resizes_never_query_the_terminal() {
+        let key = Event::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+        let (input, replay) = resize_on_size_change(key.clone(), false, SCREEN, || {
+            panic!("size queried for ordinary input")
+        });
+        assert_eq!((input, replay), (key, None));
+        let (input, replay) = resize_on_size_change(Event::Resize(54, 20), true, SCREEN, || {
+            panic!("size queried for a resize event")
+        });
+        assert_eq!((input, replay), (Event::Resize(54, 20), None));
+    }
+
+    #[test]
+    fn a_sigwinch_raises_the_flag() {
+        // Other tests' workers may wake the loop with SIGWINCH too, so this
+        // asserts only that a raised signal is seen.
+        let winch = WinchFlag::register();
+        // SAFETY: raising a signal this process handles touches no memory.
+        unsafe {
+            libc::raise(libc::SIGWINCH);
+        }
+        assert!(winch.take());
+    }
+
+    fn raised_flag() -> WinchFlag {
+        WinchFlag {
+            raised: Arc::new(AtomicBool::new(true)),
+            #[cfg(unix)]
+            handler: None,
+        }
+    }
+
+    #[test]
+    fn a_signal_crossterm_dropped_becomes_a_resize_before_waiting() {
+        // Nothing ready after a signal: crossterm dropped it.
+        let winch = raised_flag();
+        let resize = missed_resize(&winch, SCREEN, || Ok(false), || Ok((54, 20))).unwrap();
+        assert_eq!(resize, Some(Event::Resize(54, 20)));
+        assert!(!winch.take());
+        // A ready event is left to crossterm and the flag to the next input.
+        let winch = raised_flag();
+        let resize = missed_resize(&winch, SCREEN, || Ok(true), || panic!("size queried")).unwrap();
+        assert_eq!(resize, None);
+        assert!(winch.take());
+        // No signal: no query. Same size: nothing to do.
+        let resize = missed_resize(
+            &winch,
+            SCREEN,
+            || panic!("polled"),
+            || panic!("size queried"),
+        );
+        assert_eq!(resize.unwrap(), None);
+        let winch = raised_flag();
+        let resize = missed_resize(&winch, SCREEN, || Ok(false), || Ok((100, 30))).unwrap();
+        assert_eq!(resize, None);
+    }
 
     #[test]
     fn keeps_latest_ready_size_and_preserves_first_nonresize_input() {

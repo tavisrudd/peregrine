@@ -734,6 +734,7 @@ dependencies = [
  "roxmltree",
  "serde",
  "serde_json",
+ "signal-hook",
  "syntect",
  "tree-sitter",
  "tree-sitter-elisp",
