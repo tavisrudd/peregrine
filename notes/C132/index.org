@@ -35,6 +35,12 @@ back with =q=, like =*log*=). Its text is generated Org through the
 folds, windows, ...) and the keys as lines or a table, wrapped by the
 renderer at phone width.
 
+The mode derives from Org mode (user, 2026-09-29: "a real =*help*= buffer
+could use org-mode for nicer structure layout and details"), so help
+uses Org's structure: a heading per area, key tables under each, longer
+explanations in folded subheadings or drawers, and links to related
+commands, other help sections and the README.
+
 Recommended: generate the key list from the keymap (named commands, their
 doc strings and bindings), as Emacs's =describe-bindings= does, so help
 cannot drift from the bindings; the static =HELP= list and its tests go

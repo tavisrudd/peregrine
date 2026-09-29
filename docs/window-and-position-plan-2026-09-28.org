@@ -273,6 +273,17 @@ Zoom is per window, including when two windows display the same buffer.
   body, so heading movement, the tree, =M-t= and folding work on entries.
   File references are Org links, followed like any other link. Other
   generated buffers may reuse =OrgNode=. Status: done in card C29.
+- <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
+  (decided 2026-09-29). An overlay over the current window hides on any
+  movement, cannot scroll, and leaves the header showing the outline of the
+  document beneath. =*help*= is a generated buffer whose mode derives from
+  Org mode, like =*log*=: its text is Org built through =OrgNode=, with a
+  heading per area, key tables under each, longer details in folded
+  subheadings, and links to related commands. Movement, paging, search,
+  folds, the tree and the header then come from the shared window code.
+  The key list is generated from the keymap's named commands and bindings,
+  as Emacs's =describe-bindings= does, so it cannot drift from them. Status:
+  card C132, after C125.
 
 * Source position model
 
