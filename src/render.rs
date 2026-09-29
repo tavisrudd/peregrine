@@ -1008,10 +1008,15 @@ fn looks_like_numbered_list(line: &str) -> bool {
         )
 }
 
-fn markdown_list_marker(line: &str) -> Option<(usize, usize)> {
+/// The indent of a list item's marker and the column its text starts at.
+/// In Org a `*` at column 0 starts a heading, never an item.
+fn list_marker(line: &str, markdown: bool) -> Option<(usize, usize)> {
     let indent = line.bytes().take_while(|byte| *byte == b' ').count();
     let rest = &line[indent..];
-    if rest.starts_with("- ") || rest.starts_with("+ ") || rest.starts_with("* ") {
+    if rest.starts_with("- ")
+        || rest.starts_with("+ ")
+        || rest.starts_with("* ") && (markdown || indent > 0)
+    {
         return Some((indent, indent + 2));
     }
     let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
@@ -1157,13 +1162,84 @@ fn render_drawer_line(
 
 /// Words for reflow: split at whitespace except no-break spaces, which keep
 /// their neighbours on one row.
-fn words(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|ch: char| ch.is_whitespace() && !matches!(ch, '\u{a0}' | '\u{2007}' | '\u{202f}'))
-        .filter(|word| !word.is_empty())
+/// Every reflowed word passes through here, so ASCII bytes are classified
+/// without decoding a `char`.
+fn words(text: &str) -> Words<'_> {
+    Words { rest: text }
+}
+
+struct Words<'a> {
+    rest: &'a str,
+}
+
+/// The byte length of the word separator at the start of `text`, or 0.
+fn separator_len(text: &str) -> usize {
+    match text.as_bytes().first() {
+        None => 0,
+        Some(byte) if byte.is_ascii() => usize::from(matches!(byte, b'\t'..=b'\r' | b' ')),
+        Some(_) => text.chars().next().map_or(0, |ch| {
+            if ch.is_whitespace() && !matches!(ch, '\u{a0}' | '\u{2007}' | '\u{202f}') {
+                ch.len_utf8()
+            } else {
+                0
+            }
+        }),
+    }
+}
+
+impl<'a> Iterator for Words<'a> {
+    type Item = &'a str;
+
+    fn next(&mut self) -> Option<&'a str> {
+        loop {
+            let skip = separator_len(self.rest);
+            if skip == 0 {
+                break;
+            }
+            self.rest = &self.rest[skip..];
+        }
+        if self.rest.is_empty() {
+            return None;
+        }
+        let bytes = self.rest.as_bytes();
+        let mut end = 0;
+        while end < bytes.len() {
+            if bytes[end].is_ascii() {
+                if matches!(bytes[end], b'\t'..=b'\r' | b' ') {
+                    break;
+                }
+                end += 1;
+            } else {
+                let rest = &self.rest[end..];
+                if separator_len(rest) > 0 {
+                    break;
+                }
+                end += rest.chars().next().map_or(1, char::len_utf8);
+            }
+        }
+        let (word, rest) = self.rest.split_at(end);
+        self.rest = rest;
+        Some(word)
+    }
 }
 
 fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
+    wrap_rows(line, width, preserve, None)
+}
+
+/// `wrap_line`, also pushing each row's word count to `row_words` when given,
+/// so a reflowed paragraph maps its rows to source lines without counting
+/// every row's words again.
+fn wrap_rows(
+    line: &str,
+    width: usize,
+    preserve: bool,
+    mut row_words: Option<&mut Vec<usize>>,
+) -> Vec<String> {
     if preserve || visible_width(line) <= width || line.trim_start().starts_with('|') {
+        if let Some(counts) = row_words {
+            counts.push(words(line).count());
+        }
         return vec![line.to_owned()];
     }
     let indent = line.chars().take_while(|c| *c == ' ').count();
@@ -1189,18 +1265,31 @@ fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
     let prefix = " ".repeat((indent + hanging).min(width / 3));
     let mut out = Vec::new();
     let mut current = " ".repeat(indent);
+    // The row's width grows word by word: measuring the whole row for
+    // every word made wrapping a long paragraph quadratic in its row width.
+    // Words hold no whitespace, so their widths add up.
+    let mut current_width = indent;
     let mut active_style = String::new();
     // Track words, not `current.trim()`: a row continued inside a styled
     // span starts with an escape sequence but holds no word yet.
     let mut row_has_words = false;
+    let mut row_word_count = 0;
     for word in words(line) {
         let separator = usize::from(row_has_words);
-        if visible_width(&current) + visible_width(word) + separator > width && row_has_words {
+        let word_width = visible_width(word);
+        if current_width + word_width + separator > width && row_has_words {
             if !active_style.is_empty() {
                 current.push_str("\x1b[0m");
             }
             out.push(current);
-            current = prefix.clone();
+            if let Some(counts) = row_words.as_deref_mut() {
+                counts.push(row_word_count);
+            }
+            row_word_count = 0;
+            // Size the row once: it fills to about `width` columns.
+            current = String::with_capacity(width.min(line.len()) + 32);
+            current.push_str(&prefix);
+            current_width = prefix.len();
             current.push_str(
                 &active_style.replace("\x1b[1;4;38;2;81;175;239m", "\x1b[4;1;38;2;81;175;239m"),
             );
@@ -1208,9 +1297,12 @@ fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
         }
         if row_has_words {
             current.push(' ');
+            current_width += 1;
         }
+        current_width += word_width;
         current.push_str(word);
         row_has_words = true;
+        row_word_count += 1;
         update_active_sgr(&mut active_style, word);
     }
     if row_has_words {
@@ -1218,11 +1310,19 @@ fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
             current.push_str("\x1b[0m");
         }
         out.push(current);
+        if let Some(counts) = row_words {
+            counts.push(row_word_count);
+        }
     }
     out
 }
 
 fn update_active_sgr(active: &mut String, text: &str) {
+    // Runs once per wrapped word, and most words hold no escape: a plain
+    // byte scan settles those without building a substring searcher.
+    if !text.bytes().any(|byte| byte == 0x1b) {
+        return;
+    }
     let mut rest = text;
     while let Some(start) = rest.find("\x1b[") {
         let sequence = &rest[start..];
@@ -1380,6 +1480,8 @@ fn push_formatted(
 struct Paragraph {
     text: String,
     word_sources: Vec<usize>,
+    /// Scratch for the word count of each wrapped row, reused across flushes.
+    row_words: Vec<usize>,
     list_continuation_indent: Option<usize>,
 }
 
@@ -1402,14 +1504,19 @@ impl Paragraph {
         source_lines: &mut Vec<Option<usize>>,
         width: usize,
     ) -> usize {
+        // A list item kept open across a hard line break ends here too, even
+        // when the break left no text behind.
+        self.list_continuation_indent = None;
         if self.text.is_empty() {
             return 0;
         }
         let mut word_index = 0;
         let mut count = 0;
-        for line in wrap_line(&self.text, width, false) {
+        self.row_words.clear();
+        let rows = wrap_rows(&self.text, width, false, Some(&mut self.row_words));
+        for (line, row_words) in rows.into_iter().zip(&self.row_words) {
             let first_word = word_index;
-            word_index += words(&line).count();
+            word_index += row_words;
             source_first_lines.push(self.word_sources.get(first_word).copied());
             source_lines.push(self.word_sources.get(word_index.saturating_sub(1)).copied());
             out.push_str(&line);
@@ -1418,7 +1525,6 @@ impl Paragraph {
         }
         self.text.clear();
         self.word_sources.clear();
-        self.list_continuation_indent = None;
         count
     }
 }
@@ -1975,22 +2081,28 @@ pub(crate) fn render_view_with_source_highlighting(
         } else {
             last_visible_was_table = false;
             blank_count = 0;
-            let list_marker = layout
-                .markdown
-                .then(|| markdown_list_marker(line))
-                .flatten();
-            let list_continuation = layout.markdown
-                && list_marker.is_none()
+            let list_marker = list_marker(line, layout.markdown);
+            // Markdown lets an unindented line continue an item lazily. In
+            // Org a line indented less than the item's text ends the item,
+            // and an indented keyword, fixed-width line or rule is never
+            // item text.
+            let list_continuation = list_marker.is_none()
                 && !preserve
                 && style.is_empty()
                 && drawer.is_none()
                 && !text.starts_with('|')
                 && !text.starts_with('>')
                 && !text.starts_with("---")
+                && (layout.markdown
+                    || !(trimmed.starts_with("#+")
+                        || trimmed.starts_with(": ")
+                        || trimmed == ":"
+                        || trimmed.starts_with("-----")))
                 && paragraph.list_continuation_indent.is_some_and(|needed| {
                     let leading = line.bytes().take_while(|byte| *byte == b' ').count();
-                    leading == 0 || leading >= needed
+                    leading >= needed || layout.markdown && leading == 0
                 });
+            let hard_break = break_marker > 0 || layout.markdown && line.ends_with("  ");
             let normal_paragraph = style.is_empty()
                 && !preserve
                 && drawer.is_none()
@@ -2013,23 +2125,28 @@ pub(crate) fn render_view_with_source_highlighting(
                 );
                 paragraph.append(&text, source_line, current_level + 1 + source_indent);
                 paragraph.list_continuation_indent = Some(continuation_indent);
-                if break_marker > 0 || line.ends_with("  ") {
+                if hard_break {
                     row += paragraph.flush(
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
                         fill_width,
                     );
+                    // The item goes on after a hard break: its next line
+                    // starts a row at the item's text column.
+                    paragraph.list_continuation_indent = Some(continuation_indent);
                 }
             } else if list_continuation {
-                paragraph.append(&text, source_line, 0);
-                if break_marker > 0 || line.ends_with("  ") {
+                let needed = paragraph.list_continuation_indent.unwrap_or(0);
+                paragraph.append(&text, source_line, current_level + 1 + needed);
+                if hard_break {
                     row += paragraph.flush(
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
                         fill_width,
                     );
+                    paragraph.list_continuation_indent = Some(needed);
                 }
             } else if normal_paragraph {
                 if paragraph.list_continuation_indent.is_some() {
@@ -2620,6 +2737,120 @@ mod tests {
             .lines()
             .all(|line| super::visible_width(line) <= 48));
         assert!(broken.text.contains("\n    "));
+    }
+
+    fn render_org_at(source: &str, fill_column: usize) -> super::RenderOutput {
+        let layout = ParagraphLayout {
+            fill_column,
+            markdown: false,
+        };
+        render_view_with_layout(source, 100, false, &HashSet::new(), false, layout)
+    }
+
+    fn row_text(view: &super::RenderOutput, line: usize) -> &str {
+        let row = view.row_for_line(line).expect("source line has a row");
+        view.text.lines().nth(row).unwrap()
+    }
+
+    #[test]
+    fn org_list_items_reflow_across_source_line_breaks() {
+        let broken = "* H\n- aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo pppp\n  qqqq rrrr ssss.\n  + nested item that is long enough to wrap past the fill\n    column and continues.\n1. first ordered item that\n   goes on.\n2) second ordered item that\n   goes on.\n";
+        let joined = "* H\n- aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo pppp qqqq rrrr ssss.\n  + nested item that is long enough to wrap past the fill column and continues.\n1. first ordered item that goes on.\n2) second ordered item that goes on.\n";
+        let broken_view = render_org_at(broken, 58);
+        let joined_view = render_org_at(joined, 58);
+        assert_eq!(broken_view.text, joined_view.text);
+        assert!(broken_view.text.contains("oooo pppp qqqq"));
+        assert!(broken_view
+            .text
+            .lines()
+            .all(|line| super::visible_width(line) <= 58));
+        // Wrapped rows hang under the item text.
+        assert!(broken_view.text.contains("\n   "));
+        // Every source line still maps to the row that shows its words.
+        assert!(row_text(&broken_view, 3).contains("qqqq"));
+        assert!(row_text(&broken_view, 5).contains("column"));
+        assert!(row_text(&broken_view, 7).contains("goes on."));
+        assert!(row_text(&broken_view, 9).contains("goes on."));
+        assert_eq!(broken_view.row_for_line(6), broken_view.row_for_line(7));
+    }
+
+    #[test]
+    fn org_list_item_kinds_join_their_continuation_lines() {
+        let view = render_org_at(
+            "* H\n- [ ] a checkbox\n  item\n- term :: a description\n  item\n+ plus\n  item\n  * star\n    item\n",
+            80,
+        );
+        assert!(view.text.contains("– [ ] a checkbox item\n"));
+        assert!(view.text.contains("– term :: a description item\n"));
+        assert!(view.text.contains("➤ plus item\n"));
+        assert!(view.text.contains("• star item\n"));
+    }
+
+    #[test]
+    fn org_list_items_end_where_org_ends_them() {
+        let view = render_org_at(
+            "* H\n- item one\n text indented less than the item\n- item two\nplain paragraph\n1. ordered\n  short indent\n- item three\n* Heading\n  indented body\n",
+            80,
+        );
+        let lines: Vec<&str> = view.text.lines().collect();
+        assert!(lines.contains(&"  – item one"));
+        assert!(lines.contains(&"  – item two"));
+        assert!(lines.contains(&"  plain paragraph"));
+        assert!(lines.contains(&"  1. ordered"));
+        assert!(lines.contains(&"  – item three"));
+        // A `*` at column 0 is a heading, not a bullet.
+        assert!(lines.iter().any(|line| line.contains("Heading")));
+        assert!(!view.text.contains("three Heading"));
+        assert!(!view.text.contains("three indented"));
+        assert!(!view.text.contains("ordered short"));
+    }
+
+    #[test]
+    fn org_list_items_keep_breaks_blocks_and_keyword_lines() {
+        let view = render_org_at(
+            "* H\n- first part\\\\\n  second part\n  third part\n- fixed\n  : width line\n- named\n  #+name: example\n- block\n  #+begin_src sh\n  echo hi\n  #+end_src\n  after block\n- rule\n  -----\n",
+            80,
+        );
+        let lines: Vec<&str> = view.text.lines().collect();
+        assert!(lines.contains(&"  – first part"));
+        assert!(lines.contains(&"    second part third part"));
+        assert!(row_text(&view, 3).contains("second part"));
+        assert!(row_text(&view, 4).contains("third part"));
+        assert!(lines.contains(&"  – fixed"));
+        assert!(lines.contains(&"  – named"));
+        assert!(lines.contains(&"  – block"));
+        assert!(lines.contains(&"  – rule"));
+        assert!(view.text.contains("echo hi"));
+        assert!(!view.text.contains("fixed :"));
+        assert!(!view.text.contains("named #+name"));
+        assert!(!view.text.contains("rule -----"));
+    }
+
+    #[test]
+    fn words_split_like_whitespace_except_no_break_spaces() {
+        let reference = |text: &str| -> Vec<String> {
+            text.split(|ch: char| {
+                ch.is_whitespace() && !matches!(ch, '\u{a0}' | '\u{2007}' | '\u{202f}')
+            })
+            .filter(|word| !word.is_empty())
+            .map(str::to_owned)
+            .collect()
+        };
+        let alphabet = [
+            "a", " ", "\t", "\n", "\r", "\u{b}", "\u{c}", "\u{1c}", "\u{85}", "\u{a0}", "\u{2007}",
+            "\u{202f}", "\u{2003}", "\u{3000}", "é", "界", "\x1b[1m", "👍",
+        ];
+        let mut state = 51_u32;
+        for _ in 0..2000 {
+            let mut text = String::new();
+            for _ in 0..(state % 12) {
+                state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                text.push_str(alphabet[(state >> 16) as usize % alphabet.len()]);
+            }
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let ours: Vec<String> = super::words(&text).map(str::to_owned).collect();
+            assert_eq!(ours, reference(&text), "{text:?}");
+        }
     }
 
     #[test]

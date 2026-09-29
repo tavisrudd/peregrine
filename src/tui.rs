@@ -11045,8 +11045,11 @@ mod tests {
         let source = "* First\n- one\n  wrapped text\n- two\n  - nested\n- three\n\n* Second\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
         app.move_by(1);
-        let line = |app: &App| app.view.source_lines[app.cursor];
+        // The first item's continuation line joins its row, so each row is
+        // read by the source line it starts on.
+        let line = |app: &App| app.view.source_first_lines[app.cursor];
         assert_eq!(line(&app), Some(2));
+        assert_eq!(app.view.source_lines[app.cursor], Some(3));
         app.key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
         assert_eq!(line(&app), Some(4));
         app.key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));

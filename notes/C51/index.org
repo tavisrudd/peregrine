@@ -71,10 +71,15 @@ renders =oooo pppp= alone on a row, then =qqqq rrrr ssss.= on the next.
     =performance.org=, cited in the commit.
   - The workflow checks pass.
 
-* TODO Reflow Org list items
+* DONE Reflow Org list items
 :PROPERTIES:
 :ID:       org:01a0ede1-b981-72bb-83ce-30800854482b
 :ADDED:    [2026-09-29 Tue 08:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 09:32] \\
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Join an Org list item's continuation lines into one paragraph with a

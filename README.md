@@ -75,8 +75,10 @@ UTF-8, or is more than half control characters; any other file opens with its
 stray bytes shown as `?`. A tab in a file name or label
 shows as a space; tabs in file contents expand to the next 8-column stop.
 
-Org and Markdown paragraphs reflow to 80 columns by default, capped at the
-available screen width. `--fill-column N` changes both modes;
+Org and Markdown paragraphs and list items reflow to 80 columns by default,
+capped at the available screen width. A list item's lines join into one
+paragraph that wraps under the item's text; in Org, a line indented less than
+the item's text ends the item, and a `\\` line break starts a new row. `--fill-column N` changes both modes;
 `--org-fill-column N` and `--markdown-fill-column N` override one mode. Source
 blocks and tables keep their own viewport-based layout. As in Org, a
 headline line always starts a heading, even inside a `#+begin_` block, and a
