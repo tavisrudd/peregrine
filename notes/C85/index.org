@@ -33,6 +33,14 @@ header should show the top row's section, not the marker's. Movement
 without scrolling keeps the header on the marker's section. Also find why
 the header was seen empty while the top row was inside a section.
 
+Refined the same day: "When mouse scrolling quickly down or paging down,
+let's make it behave like emacs but when we stop scrolling it should follow
+point." Reading: during a fast wheel run or paging down, the header shows
+the top row's section, as Emacs's =org-sticky-header= does (it follows the
+window start); once scrolling stops (the scroll burst's cooldown ends), the
+header follows point again. Confirm the reading with the user before
+building if anything is unclear.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee4e-b5f0-7bcb-9731-1f294955e2c7
@@ -41,8 +49,8 @@ the header was seen empty while the top row was inside a section.
 
 - Allowed paths: the header breadcrumb in =src/tui.rs=, its tests.
 - Gate: the rule above recorded in the window plan's user decisions;
-  regression tests for scrolling up, scrolling down and moving without
-  scrolling; no empty header while the top row is in a section; a tmux
+  regression tests for scrolling up, a fast wheel run and paging down, the
+  return to point when scrolling stops, and moving without scrolling; no empty header while the top row is in a section; a tmux
   check while scrolling both ways at 100 and 54 columns.
 
 * TODO Header follows the top row when scrolling up
