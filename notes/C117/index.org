@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C117
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User decision 2026-09-29: the source header may keep a shrinking breadcrumb for 250 ms during fast scrolling only; otherwise it updates at once
 :CREATED_BY: Claude Code
@@ -13,6 +13,10 @@
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 15:04]
   Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 16:12]
+  Note: Pace tracker a85f861, header e0ec95b, review fixes ffe0d46..a80bdc3
+  Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C117 — Header minor mode and one input pace
