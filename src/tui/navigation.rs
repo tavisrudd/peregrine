@@ -2423,12 +2423,12 @@ mod tests {
         let mut find = FilePicker::new(&files.a, std::slice::from_ref(&files.b), nav.key());
         find.query = "b.org".to_owned();
         find.refresh();
-        find.show_selection(&mut nav, &messages, HEIGHT);
+        find.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
         find.preview.settle(&mut nav);
         assert_eq!(nav.app.path, files.b);
         find.query = "no-such-candidate".to_owned();
         find.refresh();
-        find.show_selection(&mut nav, &messages, HEIGHT);
+        find.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
         assert_eq!(nav.app.path, files.a, "the stale preview is dropped");
         assert!(!find.preview.waiting());
         let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
@@ -2446,12 +2446,12 @@ mod tests {
 
         let mut buffers =
             FilePicker::marked_buffers(&files.a, std::slice::from_ref(&files.b), nav.key());
-        buffers.show_selection(&mut nav, &messages, HEIGHT);
+        buffers.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
         buffers.preview.settle(&mut nav);
         assert_eq!(nav.app.path, files.b);
         buffers.query = "no-such-candidate".to_owned();
         buffers.refresh();
-        buffers.show_selection(&mut nav, &messages, HEIGHT);
+        buffers.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
         assert_eq!(nav.app.path, files.a);
         buffers.preview.restore(&mut nav);
         assert_eq!(nav.app.path, files.a);

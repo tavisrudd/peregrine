@@ -10193,7 +10193,7 @@ mod tests {
             80,
             24,
         );
-        let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned(), None);
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned());
         let mut messages = super::message_log::MessageLog::default();
         super::report_link_failure(&mut nav, &mut messages, &error);
         assert_eq!(
