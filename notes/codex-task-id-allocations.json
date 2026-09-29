@@ -161,8 +161,17 @@
       "last": 29,
       "purpose": "Log buffer rendering",
       "sequence": 18
+    },
+    {
+      "count": 1,
+      "first": 30,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 30,
+      "purpose": "Bare URLs in source comments",
+      "sequence": 19
     }
   ],
-  "next_id": 30,
+  "next_id": 31,
   "schema": "codex-task-id-allocations-v1"
 }
