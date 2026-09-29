@@ -118,6 +118,10 @@ nice_cmd=("$guarded_cargo")
 
 cd "$build_dir"
 rustc_version="$(rustc -V)"
+# The shared target directory can treat a different tree's sources as fresh,
+# which silently retains a stale binary. Clean this workspace's own crates
+# first; dependencies stay cached, so only org-view and ov-render rebuild.
+"${nice_cmd[@]}" clean --profile "$profile" -p org-view -p ov-render
 "${nice_cmd[@]}" build --locked --profile "$profile" --bin org-view
 profile_dir="$profile"
 [[ "$profile" == dev ]] && profile_dir=debug
