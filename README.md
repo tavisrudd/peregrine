@@ -78,8 +78,9 @@ preferred copy among the tracked ones (or among all, when none is tracked)
 opens: first a path with no hidden directory below the search directory,
 then the one with the fewest directories, then path order. A warning
 naming the opened file and the number of files holding the ID goes to stderr for
-`--print` and `--jump` (the exit status stays 0) and to the echo area for a
-link, with the full list in `*log*`. An ID that no file holds is an error.
+`--print` (the exit status stays 0), and to the echo area on the first frame
+for `--jump` in the viewer and for a followed link, with the full list in
+`*log*`. An ID that no file holds is an error.
 
 Terminal control characters and invalid UTF-8 bytes in file contents, file
 names, outline labels and tool messages are shown as `?` and never reach the terminal as escape

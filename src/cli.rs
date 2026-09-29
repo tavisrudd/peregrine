@@ -160,11 +160,16 @@ pub(crate) fn run() {
             eprintln!("org-view: {error}");
             process::exit(2);
         });
-    if let Some(duplicate) = &resolved.duplicate {
-        eprintln!("org-view: {}", duplicate.details);
-    }
     let file = resolved.path;
     let mode = mode::mode_for(&file);
+    // The document viewer shows the warning itself, where stderr would stay
+    // hidden under it; every other path prints it.
+    let mut duplicate = resolved.duplicate;
+    if !(interactive && mode.document().is_some()) {
+        if let Some(duplicate) = duplicate.take() {
+            eprintln!("org-view: {}", duplicate.details);
+        }
+    }
     if mode.document().is_none() {
         let mut bytes = input_safety::read_text_bytes(&file).unwrap_or_else(|error| {
             eprintln!("{}: {error}", display_home_path(&file));
@@ -289,7 +294,7 @@ pub(crate) fn run() {
             }
         }
     } else if interactive {
-        if let Err(error) = tui::run(&source, &file, initial_target, args.zoom) {
+        if let Err(error) = tui::run(&source, &file, initial_target, args.zoom, duplicate) {
             eprintln!("org-view: {error}");
             process::exit(1);
         }

@@ -7263,11 +7263,20 @@ fn follow_id_elsewhere(
     match result {
         Ok(None) => {}
         Ok(Some(duplicate)) => {
-            messages.push_duplicate_id(&duplicate);
-            nav.echo(format!("{} (M-x messages)", duplicate.summary));
+            announce_duplicate_id(nav, messages, &duplicate);
         }
         Err(error) => nav.echo(format!("Link failed: {error}")),
     }
+}
+
+/// Logs a duplicate ID and shows its one-line summary in the echo area.
+fn announce_duplicate_id(
+    nav: &mut Navigation,
+    messages: &mut MessageLog,
+    duplicate: &crate::paths::DuplicateId,
+) {
+    messages.push_duplicate_id(duplicate);
+    nav.echo(format!("{} (M-x messages)", duplicate.summary));
 }
 
 fn link_search_root(path: &Path) -> &Path {
@@ -7641,14 +7650,15 @@ pub(super) fn run(
     path: &Path,
     target: Option<InitialTarget>,
     zoom: bool,
+    duplicate: Option<crate::paths::DuplicateId>,
 ) -> io::Result<()> {
-    run_interactive(source, path, target, zoom, None, false)
+    run_interactive(source, path, target, zoom, None, false, duplicate)
 }
 
 pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
     let launcher = directory.join(crate::mode::LAUNCHER_NAME);
     let empty = OutlineDocument::from_source(mode_for(&launcher), "", &launcher);
-    run_interactive(&empty, &launcher, None, false, None, true)
+    run_interactive(&empty, &launcher, None, false, None, true, None)
 }
 
 fn run_interactive(
@@ -7658,6 +7668,7 @@ fn run_interactive(
     zoom: bool,
     initial_source_job: Option<WorkerJob<SourceView>>,
     launch_from_directory: bool,
+    duplicate: Option<crate::paths::DuplicateId>,
 ) -> io::Result<()> {
     let result = panic_report::run_capturing(|| {
         run_core(
@@ -7667,6 +7678,7 @@ fn run_interactive(
             zoom,
             initial_source_job,
             launch_from_directory,
+            duplicate,
         )
     });
     // Workers may still wait on children (a project scan, git, delta);
@@ -7717,6 +7729,7 @@ fn run_core(
     zoom: bool,
     initial_source_job: Option<WorkerJob<SourceView>>,
     launch_from_directory: bool,
+    duplicate: Option<crate::paths::DuplicateId>,
 ) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
@@ -7888,6 +7901,10 @@ fn run_core(
         messages.push(format!("Opening {}…", display_home_path(&start_path)));
     } else {
         messages.push_opened(&start_path);
+    }
+    // The warning of the lookup that chose this file, shown on the first frame.
+    if let Some(duplicate) = &duplicate {
+        announce_duplicate_id(&mut nav, &mut messages, duplicate);
     }
     let mut last_echo_path: Option<PathBuf> = None;
     let mut echo_notice: Option<(String, Option<Instant>)> = None;
@@ -9624,7 +9641,7 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
     }
     let job = prepare_initial_source(link, width as usize, height as usize);
     let empty = OutlineDocument::from_source(mode_for(path), "", path);
-    run_interactive(&empty, path, None, false, Some(job), false)
+    run_interactive(&empty, path, None, false, Some(job), false, None)
 }
 
 #[cfg(test)]
@@ -15017,5 +15034,34 @@ mod tests {
             StartupInput::Ignore
         );
         assert_eq!(startup_input(&Event::FocusGained), StartupInput::Ignore);
+    }
+
+    #[test]
+    fn a_start_up_duplicate_id_shows_in_the_echo_area_and_the_message_log() {
+        let path = Path::new("/srv/notes/a.org");
+        let app = App::from_document(
+            &crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "* One\n", path),
+            path,
+            80,
+            24,
+        );
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned(), None);
+        let mut messages = super::message_log::MessageLog::default();
+        let duplicate = crate::paths::DuplicateId {
+            summary: "Duplicate ID in 2 files; opened a.org".to_owned(),
+            details: String::new(),
+            id: "x".to_owned(),
+            root: "/srv/notes".into(),
+            chosen: path.to_owned(),
+            others: vec!["/srv/notes/b.org".into()],
+        };
+        super::announce_duplicate_id(&mut nav, &mut messages, &duplicate);
+        assert_eq!(
+            nav.app.echo_message.as_deref(),
+            Some("Duplicate ID in 2 files; opened a.org (M-x messages)")
+        );
+        assert!(messages
+            .org_source()
+            .contains("Duplicate Org ID \"x\" in 2 files"));
     }
 }
