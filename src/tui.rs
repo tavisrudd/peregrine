@@ -7309,6 +7309,15 @@ fn historical_file_exists(path: &Path, revision: &str) -> bool {
     .is_ok_and(|output| output.success())
 }
 
+/// The error for a link whose target is a directory. The reason comes first,
+/// since the echo area cuts long paths at the edge.
+pub(super) fn directory_link_error(path: &Path) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!("target is a directory: {}", display_home_path(path)),
+    )
+}
+
 fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
     if let Some(revision) = &link.revision {
         let bytes = historical_file_bytes(&link.path, revision)?;
@@ -7325,10 +7334,7 @@ fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
     } else if link.path.is_file() {
         crate::input_safety::read_text_bytes(&link.path)
     } else if link.path.is_dir() {
-        Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("{} is a directory", display_home_path(&link.path)),
-        ))
+        Err(directory_link_error(&link.path))
     } else {
         Err(io::Error::new(
             io::ErrorKind::NotFound,

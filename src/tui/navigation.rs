@@ -16,7 +16,7 @@
 use super::{
     async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob, WorkerPermit},
     buffer::{PickerPanel, PreviewView},
-    display_home_path, file_link_bytes, file_location,
+    file_link_bytes, file_location,
     mark_picker::{file_mark_source, preview_mark, spawn_full_mark_view},
     message_log, org_file_search_target,
     preview::{Landing, Request},
@@ -1025,12 +1025,9 @@ impl Navigation {
         width: usize,
         height: usize,
     ) -> io::Result<SourceLink> {
-        // The reason comes first: the echo area cuts long paths at the edge.
+        // Before any open starts, so the view stays in place.
         if link.revision.is_none() && link.path.is_dir() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("target is a directory: {}", display_home_path(&link.path)),
-            ));
+            return Err(super::directory_link_error(&link.path));
         }
         let key = (link.path.clone(), link.revision.clone());
         let has_target = link.line.is_some() || link.search.is_some();
@@ -1626,7 +1623,7 @@ mod tests {
             search: None,
         })
         .unwrap_err();
-        assert!(read.to_string().ends_with("is a directory"), "{read}");
+        assert_eq!(read.to_string(), error);
     }
 
     #[test]
