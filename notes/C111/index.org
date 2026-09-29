@@ -162,6 +162,15 @@ it: the whole open footprint stayed resident.
    - =matches= can be =Vec<u32>=.
    That cuts the per-file cost to the name bytes plus a few words and
    removes the millions of small chunks that fragment the heap.
+   User direction 2026-09-29: with a listing of this size, do not repeat
+   the directory names. Store the listing as a tree: one table of
+   directories (each a parent index and its own name) and one of files
+   (each a directory index and its base name), all names in one byte
+   arena. A row's full relative path is rebuilt only when it is drawn,
+   previewed or opened. The filter then matches per directory once and
+   reuses that result for every file in it, instead of rescanning the
+   same prefix for each file; measure typing speed on the tree against the
+   flat store.
 3. Regression test: hold the listing store in an =Arc= inside the picker,
    keep a =Weak= to it in the test, drive open, scan merge, =C-g= (and
    separately Enter) through the picker's handler on a =FixtureDir= tree,
