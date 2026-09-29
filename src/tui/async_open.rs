@@ -56,6 +56,23 @@ impl JobControl {
     }
 }
 
+thread_local! {
+    /// The job the current worker thread is running, so child processes
+    /// started deep inside it (`git show` and `delta` behind a source view,
+    /// for example) obey its cancellation and deadline without a permit
+    /// being passed down to them.
+    static CURRENT_JOB: std::cell::RefCell<Option<Arc<JobControl>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `work` with `control` as the thread's current job.
+fn with_job<T>(control: &Arc<JobControl>, work: impl FnOnce() -> T) -> T {
+    let previous = CURRENT_JOB.with(|job| job.replace(Some(Arc::clone(control))));
+    let result = work();
+    CURRENT_JOB.with(|job| *job.borrow_mut() = previous);
+    result
+}
+
 /// Only worker closures receive this capability. Blocking loaders can require
 /// it, so the event loop cannot call them by accident. It also carries the
 /// job's cancellation token and deadline, which child processes started
@@ -296,6 +313,17 @@ pub(super) fn run_command(
     cancel: Option<&AtomicBool>,
     mut on_output: impl FnMut(&[u8]) -> bool,
 ) -> io::Result<ProcessOutput> {
+    // On a worker thread the job's own token and deadline apply as well.
+    let job = CURRENT_JOB.with(|job| job.borrow().clone());
+    let deadline = job
+        .as_ref()
+        .map_or(deadline, |job| deadline.min(job.deadline));
+    let cancelled = || {
+        cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed))
+            || job
+                .as_ref()
+                .is_some_and(|job| job.cancelled.load(Ordering::Relaxed))
+    };
     command
         .stdin(if input.is_some() {
             Stdio::piped()
@@ -342,9 +370,7 @@ pub(super) fn run_command(
             if !stdout_open || at.elapsed() >= PIPE_GRACE {
                 break Ended::Exited(status);
             }
-        } else if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed))
-            || Instant::now() >= deadline
-        {
+        } else if cancelled() || Instant::now() >= deadline {
             // An exit that came first wins: look again before stopping it.
             if child.leader_exited() {
                 continue;
@@ -448,7 +474,8 @@ impl<T: Send + 'static> WorkerJob<T> {
         let spawned = thread::Builder::new()
             .name(thread_name(label))
             .spawn(move || {
-                let _ = send.send(run_guarded(label, || work(&permit)));
+                let result = with_job(&permit.control, || run_guarded(label, || work(&permit)));
+                let _ = send.send(result);
             });
         if let Err(error) = spawned {
             let (send, failed) = mpsc::channel();
@@ -529,7 +556,8 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                     let permit = WorkerPermit {
                         control: Arc::clone(&control),
                     };
-                    let result = run_guarded(label, || work(&permit, request));
+                    let result =
+                        with_job(&control, || run_guarded(label, || work(&permit, request)));
                     if send_results.send((control.generation, result)).is_err() {
                         return;
                     }
@@ -1114,6 +1142,39 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(5);
         while live_groups().contains(&pid) {
             assert!(Instant::now() < deadline, "group {pid} stayed registered");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn children_started_without_a_permit_obey_the_worker_job() {
+        let (pid_send, pid_receive) = mpsc::channel();
+        let job = WorkerJob::spawn("Implicit test", move |_| {
+            let mut command = Command::new("sh");
+            command.args(["-c", "echo $$; exec sleep 30"]);
+            // As git show and delta do: no permit, no cancel flag.
+            run_command(
+                &mut command,
+                None,
+                Instant::now() + Duration::from_secs(30),
+                None,
+                |chunk| {
+                    let _ = pid_send.send(String::from_utf8_lossy(chunk).trim().to_owned());
+                    true
+                },
+            )
+            .map(|output| output.ended)
+            .map_err(|error| error.to_string())
+        });
+        let pid: u32 = pid_receive
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .parse()
+            .unwrap();
+        drop(job);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while process_exists(pid) {
+            assert!(Instant::now() < deadline, "child {pid} outlived its job");
             thread::sleep(Duration::from_millis(5));
         }
     }

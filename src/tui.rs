@@ -7876,7 +7876,9 @@ fn read_text_string(path: &Path) -> io::Result<String> {
 /// even with `--no-gitconfig`.
 const DELTA_LAYOUT_ENV: [&str; 3] = ["DELTA_FEATURES", "DELTA_NAVIGATE", "DELTA_PAGER"];
 
-/// Deadline for each `git` or `delta` run behind a view.
+/// Deadline for each `git` or `delta` run behind a view. These runs pass no
+/// cancel flag of their own: on a worker thread `run_command` also obeys the
+/// running job's cancellation and deadline, so cancelling an open kills them.
 const GIT_DEADLINE: Duration = Duration::from_secs(10);
 
 fn delta_command(width: usize) -> Command {
