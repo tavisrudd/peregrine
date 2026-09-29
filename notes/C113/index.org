@@ -41,6 +41,13 @@ line. The user sees the same loss after folding or unfolding
 (=RET=, =Left=/=Right=, =M-<left>=/=M-<right>=), so the fix covers every
 re-render that keeps point: drawers and folds alike.
 
+User direction the same day: this feels like a general "draw the current
+line and cursor last" issue. Fix it as one rule in the shared frame path:
+every frame applies the current line (and later the cursor) as its final
+step from the window's point, after whatever re-render, bounded render or
+background result produced the rows, instead of patching each command that
+re-renders. Coordinate with C96 (one current-line highlight).
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0eec2-24a7-752f-8d23-040eba3cc854
