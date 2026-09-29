@@ -1016,8 +1016,17 @@
       "last": 124,
       "purpose": "Chosen major mode sticks to the buffer",
       "sequence": 113
+    },
+    {
+      "count": 1,
+      "first": 125,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 125,
+      "purpose": "Generator on the special capability",
+      "sequence": 114
     }
   ],
-  "next_id": 125,
+  "next_id": 126,
   "schema": "codex-task-id-allocations-v1"
 }
