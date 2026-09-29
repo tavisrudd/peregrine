@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C86
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C75 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee53-306c-7439-adf5-1a1c986dcdd6
+:ADDED:    [2026-09-29 Tue 11:00]
+:END:
+#+title: C86 — Duplicate ID warning with --jump
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee53-3074-766e-ac33-ffc0fba688e3
+:ADDED:    [2026-09-29 Tue 11:00]
+:END:
+
+=ov DIR --jump id:X= without =--print= opens the viewer, so the duplicate-ID
+warning written to stderr stays hidden until the viewer exits. Show it in
+the echo area (and the message log) on the first frame instead.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee53-3079-754b-b6db-3695327c0996
+:ADDED:    [2026-09-29 Tue 11:00]
+:END:
+
+- Allowed paths: =src/cli.rs=, the start-up notice path into =tui::run= in
+  =src/tui.rs=, their tests.
+- Gate: the warning shows in the echo area on the first frame and in
+  =M-x messages=; stderr keeps it for =--print=; a tmux check on
+  =examples/link-test= with =--jump id:ov-link-duplicate=.
+
+* TODO Start-up notice in the echo area
+:PROPERTIES:
+:ID:       org:01a0ee53-307e-7b2a-bdf5-04982445f491
+:ADDED:    [2026-09-29 Tue 11:00]
+:END:
+
+Pass the lookup warning into the viewer as a start-up notice.
