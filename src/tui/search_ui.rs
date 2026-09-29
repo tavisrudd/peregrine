@@ -1,6 +1,9 @@
 //! Shared layout and painting rules for every search and mark picker.
 
-use super::{clip_ansi, faces, paint_background_line};
+use super::{
+    ansi_rows::{clip_ansi, paint_background_line},
+    faces,
+};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 use unicode_width::UnicodeWidthChar;
 

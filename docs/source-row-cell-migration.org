@@ -42,7 +42,9 @@ and fallback while typed syntax spans and link hit maps move upstream.
   rows, built from the same syntect regions as the ANSI rows.
 - [X] Landing pulse uses a cell overlay on ASCII source rows.
 - [ ] Source-comment link display and hover use cell hit maps and overlays.
-- [ ] Cell diff presenter replaces the ANSI fallback.
+- [ ] Cell diff presenter replaces the ANSI fallback. This is the next render
+  milestone by user decision of 2026-09-29; the ANSI row helpers it removes
+  are in =src/tui/ansi_rows.rs=.
 
 The live route is deliberately bounded: Unicode, tabs, control characters,
 fold markers, comment links, hover, and syntax outside the Rust typed worker

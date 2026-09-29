@@ -53,8 +53,11 @@ performance, and the workflow rules every session follows.
 - `scripts/retain-bin.sh`, `scripts/bench_ab.py`: retained control executables and the
   interleaved control/candidate comparison; `bench*.py` at the root measure other stages.
 - `crates/ov-render`: cell renderer. Only plain ASCII source rows use it (via
-  `legacy`); other rows use the ANSI string path in `tui.rs`, which has its own
-  copies of the colours. Change both.
+  `legacy`); other rows use the ANSI string path, whose row helpers are in
+  `src/tui/ansi_rows.rs`. That module is retiring: the cell-diff presenter for
+  every row is the next render milestone, so do not add row kinds there. Both
+  paths take UI colours from `src/tui/faces.rs`; Org and Markdown text colours
+  are in `src/render.rs`.
 - Design: `docs/adr-0001-render-system.org`, `docs/window-and-position-plan-2026-09-28.org`,
   `docs/architecture-review-2026-09-26.org`. Backlog: `docs/backlog.org`.
 

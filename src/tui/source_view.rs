@@ -3299,7 +3299,7 @@ impl SourceView {
                 .as_ref()
                 .filter(|pulse| pulse.line == index + 1 && pulse.active(Instant::now()))
             {
-                super::paint_link_pulse(
+                super::ansi_rows::paint_link_pulse(
                     &painted,
                     pulse,
                     Instant::now(),
@@ -3315,12 +3315,12 @@ impl SourceView {
                         .iter()
                         .any(|hit| hit.row == hover_row && hit.start == start && hit.end == end)
                 {
-                    super::paint_link_hover(
+                    super::ansi_rows::paint_link_hover(
                         &painted,
                         start,
                         end,
                         if selected && highlight_current_line {
-                            super::HL_LINE_BACKGROUND
+                            super::ansi_rows::HL_LINE_BACKGROUND
                         } else {
                             "\x1b[49m"
                         },
@@ -3787,21 +3787,21 @@ mod tests {
         view.draw(&mut frame).unwrap();
         assert!(!String::from_utf8(frame)
             .unwrap()
-            .contains(super::super::HL_LINE_BACKGROUND));
+            .contains(super::super::ansi_rows::HL_LINE_BACKGROUND));
 
         view.go_to(2);
         let mut frame = Vec::new();
         view.draw(&mut frame).unwrap();
         assert!(String::from_utf8(frame)
             .unwrap()
-            .contains(super::super::HL_LINE_BACKGROUND));
+            .contains(super::super::ansi_rows::HL_LINE_BACKGROUND));
 
         view.external_picker_rows = Some(5);
         let mut frame = Vec::new();
         view.draw(&mut frame).unwrap();
         assert!(!String::from_utf8(frame)
             .unwrap()
-            .contains(super::super::HL_LINE_BACKGROUND));
+            .contains(super::super::ansi_rows::HL_LINE_BACKGROUND));
         std::fs::remove_file(path).unwrap();
     }
 
@@ -3823,7 +3823,7 @@ mod tests {
         view.draw(&mut frame).unwrap();
         let pending = String::from_utf8(frame).unwrap();
         assert!(pending.contains("let sample = 42;"));
-        assert!(!pending.contains(super::super::HL_LINE_BACKGROUND));
+        assert!(!pending.contains(super::super::ansi_rows::HL_LINE_BACKGROUND));
 
         view.cache.insert(
             0,

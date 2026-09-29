@@ -91,12 +91,16 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1ad-7773-8f21-9f531da3e07d][Controller growth]]
 
-* TODO [#B] Two paint paths
+* DONE [#B] Two paint paths
 :PROPERTIES:
 :ID:       org:01a0eba6-c42f-7658-9aa2-622551f96475
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 08:01] \\
+  The two paths stay until the next render milestone, by user decision of 2026-09-29 (window plan, decision-ansi-retirement): the ANSI source-row path retires, the cell-diff presenter for every row is the milestone right after C10, and typed syntax does not widen to more languages first. C10 puts the ANSI row helpers behind one marked boundary, src/tui/ansi_rows.rs (current-line and hover backgrounds, landing pulse, match highlights, clipping), documented as retiring so the milestone deletes it whole. Its two colour constants now come from faces (SELECTED_LINE and a new LINK_HOVER face), so no UI colour is copied between the paths; the face-field disagreement was already fixed and ansi_strings_match_their_face_fields now also covers LINK_HOVER. The ADR, window plan decision, ov-render README, the source-row migration log and AGENTS.md name the boundary and the milestone; the frame composer, surfaces and theme palette get their first callers in that milestone. No behaviour change: the tmux key script gave identical screens.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1ad-709f-b8b5-3b4e3d22135c][Two paint paths]]
 
 * TODO [#C] Dead code

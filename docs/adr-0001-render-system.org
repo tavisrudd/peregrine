@@ -298,8 +298,13 @@ in the window and position plan):
 the ANSI source-row path retires, and every row kind moves to the
 =ov-render= cell path and cell-diff presenter. That work starts right after
 the C10 structural-drift card, before typed syntax widens to more
-languages. Until it lands, the ANSI row path stays behind one marked
-boundary that the migration deletes whole.
+languages. Until it lands, the ANSI row helpers (current-line and hover
+backgrounds, the landing pulse, match highlights, clipping) stay in
+=src/tui/ansi_rows.rs=, marked as retiring, which the migration deletes
+whole; they take every colour from the named faces in =src/tui/faces.rs=,
+as the cell path does. The milestone also gives the crate's frame
+composer, retained surfaces and theme palette their first callers outside
+=ov-render=.
 
 The current implementation remains authoritative until each migration
 step is measured and integrated. This ADR does not claim live multi-window

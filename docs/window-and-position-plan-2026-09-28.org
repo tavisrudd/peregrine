@@ -190,8 +190,8 @@ Zoom is per window, including when two windows display the same buffer.
   2026-09-29 (decided 2026-09-29). The cell-diff presenter for every row
   kind is the next render milestone and starts right after the C10
   structural-drift card; typed syntax does not widen to more languages
-  before it lands. Until then the ANSI row path stays behind one marked
-  boundary, so the migration can delete it whole.
+  before it lands. Until then the ANSI row helpers stay behind one marked
+  boundary, =src/tui/ansi_rows.rs=, so the migration can delete them whole.
 
 * Source position model
 

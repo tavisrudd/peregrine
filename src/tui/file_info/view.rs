@@ -1,7 +1,12 @@
 //! Width-aware presentation of already fetched file facts. No filesystem or subprocess work.
 
 use super::{model::GitEntry, FileInfo};
-use crate::tui::{clip_ansi, faces, paint_background_line, presenter::frame_move, visible_width};
+use crate::tui::{
+    ansi_rows::{clip_ansi, paint_background_line},
+    faces,
+    presenter::frame_move,
+    visible_width,
+};
 use crossterm::{cursor::MoveTo, queue, style::Print};
 use std::io::{self, Write};
 use unicode_width::UnicodeWidthChar;

@@ -92,8 +92,8 @@ pub(super) const FILE_PICKER_DIRECTORY_DISTANT: FaceSpec = FaceSpec {
     ansi: "\x1b[38;2;154;154;154m",
 };
 
-/// The current line's background. `HL_LINE_BACKGROUND` in `tui.rs` still
-/// repeats this colour for the ANSI row path. Only the background is used.
+/// The current line's background, on both the cell and the ANSI row path.
+/// Only the background is used.
 pub(super) const SELECTED_LINE: FaceSpec = FaceSpec {
     fg: [231, 231, 231],
     bg: Some([38, 38, 38]),
@@ -108,6 +108,15 @@ pub(super) const SEARCH_SELECTED_LINE: FaceSpec = FaceSpec {
     bg: Some([48, 48, 48]),
     attrs: 0,
     ansi: "\x1b[48;2;48;48;48m",
+};
+
+/// The background under a hovered link on ANSI rows. Only the background is
+/// used; the link keeps its own foreground.
+pub(super) const LINK_HOVER: FaceSpec = FaceSpec {
+    fg: [231, 231, 231],
+    bg: Some([64, 61, 57]),
+    attrs: 0,
+    ansi: "\x1b[48;2;64;61;57m",
 };
 
 pub(super) const SEARCH_MATCH: FaceSpec = FaceSpec {
@@ -150,7 +159,12 @@ mod tests {
     use super::*;
 
     /// Faces whose ANSI string sets only the background and attributes.
-    const BACKGROUND_ONLY: [&str; 3] = ["MODELINE_BAR", "SELECTED_LINE", "SEARCH_SELECTED_LINE"];
+    const BACKGROUND_ONLY: [&str; 4] = [
+        "MODELINE_BAR",
+        "SELECTED_LINE",
+        "SEARCH_SELECTED_LINE",
+        "LINK_HOVER",
+    ];
 
     /// The colours and attributes an ANSI string sets.
     fn parse(ansi: &str) -> (Option<[u8; 3]>, Option<[u8; 3]>, u16) {
@@ -214,6 +228,7 @@ mod tests {
             ),
             ("SELECTED_LINE", &SELECTED_LINE),
             ("SEARCH_SELECTED_LINE", &SEARCH_SELECTED_LINE),
+            ("LINK_HOVER", &LINK_HOVER),
             ("SEARCH_MATCH", &SEARCH_MATCH),
             ("SEARCH_CURRENT_MATCH", &SEARCH_CURRENT_MATCH),
             ("SEARCH_LINE", &SEARCH_LINE),
