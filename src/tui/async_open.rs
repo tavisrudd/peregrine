@@ -3,11 +3,7 @@
 use super::{display_home_path, FileLink, SourceMark, SourceView};
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc::{self, Receiver, SyncSender, TryRecvError},
-        Arc,
-    },
+    sync::mpsc::{self, Receiver, TryRecvError},
     thread,
     time::{Duration, Instant},
 };
@@ -27,37 +23,6 @@ pub(super) struct WorkerJob<T> {
     result: Receiver<Result<T, String>>,
     started: Instant,
     label: &'static str,
-}
-
-/// A worker that publishes bounded updates without running its work on the UI thread.
-pub(super) struct StreamJob<T> {
-    updates: Receiver<T>,
-    cancel: Arc<AtomicBool>,
-}
-
-impl<T: Send + 'static> StreamJob<T> {
-    pub(super) fn spawn(
-        work: impl FnOnce(&WorkerPermit, &AtomicBool, SyncSender<T>) + Send + 'static,
-    ) -> Self {
-        let (send, updates) = mpsc::sync_channel(4);
-        let cancel = Arc::new(AtomicBool::new(false));
-        let worker_cancel = Arc::clone(&cancel);
-        thread::spawn(move || {
-            let permit = WorkerPermit(());
-            let _ = catch_unwind(AssertUnwindSafe(|| work(&permit, &worker_cancel, send)));
-        });
-        Self { updates, cancel }
-    }
-
-    pub(super) fn try_recv(&self) -> Result<T, TryRecvError> {
-        self.updates.try_recv()
-    }
-}
-
-impl<T> Drop for StreamJob<T> {
-    fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
-    }
 }
 
 impl<T: Send + 'static> WorkerJob<T> {

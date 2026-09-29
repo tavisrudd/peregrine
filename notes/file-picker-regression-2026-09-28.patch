@@ -1,0 +1,1546 @@
+diff --git a/AGENTS.md b/AGENTS.md
+new file mode 100644
+index 0000000..782d00b
+--- /dev/null
++++ b/AGENTS.md
+@@ -0,0 +1,6 @@
++# UI responsiveness
++
++- Keep filesystem walks, process waits, file reads, syntax parsing, and filtering over unbounded collections off the terminal event loop.
++- Put such work behind `WorkerPermit`, using `WorkerJob` for one result or `StreamJob` for bounded batches. Cancel obsolete jobs when input changes.
++- In the event loop, handle only bounded updates and render only rows visible in the viewport.
++- When changing picker or preview work, test with a large project listing and check that typing remains responsive while results arrive.
+diff --git a/Cargo.lock b/Cargo.lock
+index a0bbece..43827ed 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -281,6 +281,31 @@ dependencies = [
+  "cfg-if",
+ ]
+ 
++[[package]]
++name = "crossbeam-deque"
++version = "0.8.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a"
++dependencies = [
++ "crossbeam-epoch",
++ "crossbeam-utils",
++]
++
++[[package]]
++name = "crossbeam-epoch"
++version = "0.9.21"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
++dependencies = [
++ "crossbeam-utils",
++]
++
++[[package]]
++name = "crossbeam-utils"
++version = "0.8.23"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
++
+ [[package]]
+ name = "crossterm"
+ version = "0.29.0"
+@@ -529,6 +554,22 @@ version = "1.0.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
+ 
++[[package]]
++name = "ignore"
++version = "0.4.33"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "00b69833ed729dc5aa7d19541d96d6cf8e9137194207a04916d658e43168402f"
++dependencies = [
++ "crossbeam-deque",
++ "globset",
++ "log",
++ "memchr",
++ "regex-automata",
++ "same-file",
++ "walkdir",
++ "winapi-util",
++]
++
+ [[package]]
+ name = "indexmap"
+ version = "2.14.2"
+@@ -725,6 +766,7 @@ dependencies = [
+  "chrono",
+  "clap",
+  "crossterm",
++ "ignore",
+  "orgize",
+  "ov-render",
+  "pulldown-cmark",
+diff --git a/Cargo.toml b/Cargo.toml
+index 98c86b2..e9e99d6 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -14,6 +14,7 @@ bat = { version = "=0.26.1", default-features = false, features = ["regex-onig"]
+ chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+ clap = { version = "=4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+ crossterm = "0.29"
++ignore = "0.4.25"
+ orgize = { version = "=0.10.0-alpha.10", default-features = false }
+ ov-render = { path = "crates/ov-render" }
+ pulldown-cmark = { version = "=0.13.0", default-features = false }
+diff --git a/README.md b/README.md
+index edd04ae..a816201 100644
+--- a/README.md
++++ b/README.md
+@@ -55,8 +55,8 @@ location in an editor. Set `OV_EDITOR` to a command and optional arguments;
+ it falls back to `FZFX_EDITOR`, then `EDITOR`, then `emacsclient --no-wait`.
+ The line and column argument follows fzfx's editor conventions, with Emacs
+ syntax by default for `emacsclient`.
+-`x f` opens a project file picker. Recently viewed files appear first; `rg`
+-fills in the other project files in the background, honoring Git ignore rules.
++`x f` opens a project file picker. Recently viewed files appear first; a
++background file walk fills in the other project files, honoring Git ignore rules.
+ A project-root `.fzfxinclude` can list additional ignored files or directories
+ to include, one path per line; blank lines and `#` comments are skipped.
+ Generated caches such as `__pycache__` and `.pyc` are excluded, and binary
+diff --git a/src/tui.rs b/src/tui.rs
+index 1a60a63..445e9d5 100644
+--- a/src/tui.rs
++++ b/src/tui.rs
+@@ -4192,13 +4192,15 @@ impl App {
+         if let Some(search) = self.search.as_ref().filter(|_| !external_menu) {
+             let name = if search.mode == SearchMode::Headings {
+                 format!(
+-                    "{}/{}  Go to heading",
+-                    if search.matches.is_empty() {
+-                        0
+-                    } else {
+-                        search.selected + 1
+-                    },
+-                    search.matches.len()
++                    "{}  Go to heading",
++                    search_ui::selection_counter(
++                        if search.matches.is_empty() {
++                            0
++                        } else {
++                            search.selected + 1
++                        },
++                        Some(search.matches.len())
++                    )
+                 )
+             } else {
+                 format!("Isearch {}", if search.direction >= 0 { "→" } else { "←" })
+@@ -7715,13 +7717,15 @@ impl MarkPicker {
+         let rows = self.rows(height);
+         let panel = PanelRows::after_viewport(body_start, viewport, height);
+         let prompt = format!(
+-            "{SEARCH_PROMPT_STYLE}{}/{}  Marks:\x1b[0m {}",
+-            if self.matches.is_empty() {
+-                0
+-            } else {
+-                self.selected + 1
+-            },
+-            self.matches.len(),
++            "{SEARCH_PROMPT_STYLE}{}  Marks:\x1b[0m {}",
++            search_ui::selection_counter(
++                if self.matches.is_empty() {
++                    0
++                } else {
++                    self.selected + 1
++                },
++                Some(self.matches.len()),
++            ),
+             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
+         );
+         queue!(
+@@ -8393,7 +8397,14 @@ fn run_core(
+                 .flatten()
+                 .min();
+             if let Some(due) = pulse_due {
+-                if !event::poll(due.saturating_duration_since(Instant::now()))? {
++                let picker_waiting = file_picker.as_ref().is_some_and(FilePicker::waiting);
++                let wait = due.saturating_duration_since(Instant::now());
++                let wait = if picker_waiting {
++                    wait.min(Duration::from_millis(8))
++                } else {
++                    wait
++                };
++                if !event::poll(wait)? && !picker_waiting {
+                     continue;
+                 }
+             }
+@@ -8522,10 +8533,22 @@ fn run_core(
+                 }
+             }
+             if let Some(picker) = &mut file_picker {
++                picker.poll_index();
+                 if picker.poll_scan() {
+                     picker.adjust_viewport(&mut app, &mut source_view);
+                     redraw = true;
+-                    continue;
++                }
++                if picker.poll_filter() {
++                    picker.adjust_viewport(&mut app, &mut source_view);
++                    if let Err(error) = picker.preview(
++                        &mut app,
++                        &mut source_view,
++                        &mut stage_rx,
++                        &messages.join("\n"),
++                    ) {
++                        picker.status = Some(format!("Preview failed: {error}"));
++                    }
++                    redraw = true;
+                 }
+                 if let Some(accept) = picker.poll_preview(&mut app, &mut source_view, &mut stage_rx)
+                 {
+@@ -8536,9 +8559,11 @@ fn run_core(
+                         )));
+                     }
+                     redraw = true;
+-                    continue;
+                 }
+             }
++            if redraw && file_picker.is_some() {
++                continue;
++            }
+             if let Some(picker) = &mut mark_picker {
+                 if let Some(result) = picker.poll_source_preview(app.width, app.height) {
+                     match result {
+@@ -8645,7 +8670,7 @@ fn run_core(
+                 redraw = false;
+                 continue;
+             }
+-            if source_view.is_none() && !event::poll(Duration::ZERO)? {
++            if file_picker.is_none() && source_view.is_none() && !event::poll(Duration::ZERO)? {
+                 if app.poll_code_highlighting() {
+                     redraw = true;
+                     continue;
+@@ -8654,15 +8679,17 @@ fn run_core(
+                     continue;
+                 }
+             }
+-            if source_view.is_none()
++            if file_picker.is_none()
++                && source_view.is_none()
+                 && stage_rx.is_none()
+                 && !event::poll(Duration::ZERO)?
+                 && app.prefetch_code_row()
+             {
+                 continue;
+             }
+-            if file_picker.as_ref().is_some_and(FilePicker::waiting)
+-                && !event::poll(Duration::from_millis(30))?
++            if !redraw
++                && file_picker.as_ref().is_some_and(FilePicker::waiting)
++                && !event::poll(Duration::from_millis(8))?
+             {
+                 continue;
+             }
+@@ -9722,10 +9749,6 @@ fn run_core(
+                     if key.code == KeyCode::Esc
+                         || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
+                     {
+-                        if launcher_path.as_deref() == Some(current_path.as_path()) {
+-                            file_picker = Some(picker);
+-                            continue;
+-                        }
+                         picker.restore(&mut app, &mut source_view, &mut stage_rx);
+                         redraw = true;
+                         continue;
+diff --git a/src/tui/async_open.rs b/src/tui/async_open.rs
+index d70c9f2..26dc186 100644
+--- a/src/tui/async_open.rs
++++ b/src/tui/async_open.rs
+@@ -3,7 +3,11 @@
+ use super::{display_home_path, FileLink, SourceMark, SourceView};
+ use std::{
+     panic::{catch_unwind, AssertUnwindSafe},
+-    sync::mpsc::{self, Receiver, TryRecvError},
++    sync::{
++        atomic::{AtomicBool, Ordering},
++        mpsc::{self, Receiver, SyncSender, TryRecvError},
++        Arc,
++    },
+     thread,
+     time::{Duration, Instant},
+ };
+@@ -25,6 +29,37 @@ pub(super) struct WorkerJob<T> {
+     label: &'static str,
+ }
+ 
++/// A worker that publishes bounded updates without running its work on the UI thread.
++pub(super) struct StreamJob<T> {
++    updates: Receiver<T>,
++    cancel: Arc<AtomicBool>,
++}
++
++impl<T: Send + 'static> StreamJob<T> {
++    pub(super) fn spawn(
++        work: impl FnOnce(&WorkerPermit, &AtomicBool, SyncSender<T>) + Send + 'static,
++    ) -> Self {
++        let (send, updates) = mpsc::sync_channel(4);
++        let cancel = Arc::new(AtomicBool::new(false));
++        let worker_cancel = Arc::clone(&cancel);
++        thread::spawn(move || {
++            let permit = WorkerPermit(());
++            let _ = catch_unwind(AssertUnwindSafe(|| work(&permit, &worker_cancel, send)));
++        });
++        Self { updates, cancel }
++    }
++
++    pub(super) fn try_recv(&self) -> Result<T, TryRecvError> {
++        self.updates.try_recv()
++    }
++}
++
++impl<T> Drop for StreamJob<T> {
++    fn drop(&mut self) {
++        self.cancel.store(true, Ordering::Relaxed);
++    }
++}
++
+ impl<T: Send + 'static> WorkerJob<T> {
+     pub(super) fn spawn(
+         label: &'static str,
+diff --git a/src/tui/command_palette.rs b/src/tui/command_palette.rs
+index bb79e21..35c24ea 100644
+--- a/src/tui/command_palette.rs
++++ b/src/tui/command_palette.rs
+@@ -172,13 +172,15 @@ impl CommandPalette {
+         let rows = self.rows(height);
+         let panel = PanelRows::after_viewport(body_start, viewport, height);
+         let prompt = format!(
+-            "{SEARCH_PROMPT_STYLE}{}/{}  M-x:\x1b[0m {}",
+-            if self.matches.is_empty() {
+-                0
+-            } else {
+-                self.selected + 1
+-            },
+-            self.matches.len(),
++            "{SEARCH_PROMPT_STYLE}{}  M-x:\x1b[0m {}",
++            super::search_ui::selection_counter(
++                if self.matches.is_empty() {
++                    0
++                } else {
++                    self.selected + 1
++                },
++                Some(self.matches.len()),
++            ),
+             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
+         );
+         queue!(
+diff --git a/src/tui/file_picker.rs b/src/tui/file_picker.rs
+index acc4a99..56e2631 100644
+--- a/src/tui/file_picker.rs
++++ b/src/tui/file_picker.rs
+@@ -1,6 +1,6 @@
+ //! Project file completion with bounded preview work.
+ 
+-use super::async_open::{WorkerJob, WorkerPermit};
++use super::async_open::{StreamJob, WorkerJob, WorkerPermit};
+ use super::{
+     clip_ansi, completion_rows, faces, file_type_glyph, highlight_ranges, paint_search_prompt,
+     paint_search_row, related_map, search_prompt, visible_width, App, FileLink, HeadingMatcher,
+@@ -9,12 +9,15 @@ use super::{
+ use crate::display_home_path;
+ use crate::document::{project_root, OutlineDocument, ViewKind};
+ use crossterm::{cursor::MoveTo, queue, style::Print};
++use ignore::{WalkBuilder, WalkState};
+ use std::{
+     collections::HashSet,
+     io::{self, Write},
+     path::{Path, PathBuf},
+-    process::Command,
+-    sync::mpsc,
++    sync::{
++        atomic::{AtomicBool, Ordering},
++        mpsc, Arc,
++    },
+ };
+ use unicode_width::UnicodeWidthChar;
+ 
+@@ -33,7 +36,10 @@ const JUNK_DIRECTORIES: &[&str] = &[
+     ".next",
+ ];
+ const JUNK_EXTENSIONS: &[&str] = &[
+-    "pyc", "pyo", "elc", "class", "o", "a", "so", "dylib", "dll", "beam",
++    "pyc", "pyo", "elc", "class", "o", "a", "so", "dylib", "dll", "beam", "exe", "bin", "wasm",
++    "zip", "gz", "xz", "zst", "bz2", "7z", "tar", "jar", "pdf", "png", "jpg", "jpeg", "gif",
++    "webp", "avif", "ico", "mp3", "mp4", "mov", "wav", "flac", "woff", "woff2", "ttf", "otf",
++    "sqlite", "db",
+ ];
+ pub(super) const MESSAGES_PATH: &str = "*Messages*.org";
+ 
+@@ -42,9 +48,11 @@ fn known_junk(path: &Path) -> bool {
+         JUNK_DIRECTORIES
+             .iter()
+             .any(|directory| part.as_os_str() == *directory)
+-    }) || path
+-        .extension()
+-        .is_some_and(|extension| JUNK_EXTENSIONS.iter().any(|junk| extension == *junk))
++    }) || path.extension().is_some_and(|extension| {
++        JUNK_EXTENSIONS
++            .iter()
++            .any(|junk| extension.eq_ignore_ascii_case(junk))
++    })
+ }
+ 
+ #[derive(Clone, Copy)]
+@@ -64,11 +72,17 @@ pub(super) struct FilePicker {
+     root: PathBuf,
+     original_path: PathBuf,
+     candidates: Vec<PathBuf>,
++    search_labels: Vec<Arc<Vec<SearchLabel>>>,
+     matches: Vec<usize>,
+     pub(super) selected: usize,
+     pub(super) query: String,
+     pub(super) input_cursor: usize,
+-    scan_job: Option<WorkerJob<Vec<PathBuf>>>,
++    scan_job: Option<StreamJob<ScanUpdate>>,
++    filter_job: Option<StreamJob<FilterUpdate>>,
++    filter_pending_replace: bool,
++    index_job: Option<StreamJob<Arc<CharIndex>>>,
++    index: Option<Arc<CharIndex>>,
++    filter_end: usize,
+     pub(super) origin: Option<PickerOrigin>,
+     preview_path: Option<PathBuf>,
+     preview_source: Option<OutlineDocument<'static>>,
+@@ -85,6 +99,179 @@ struct LoadedPreview {
+     contents: Option<OutlineDocument<'static>>,
+ }
+ 
++#[derive(Clone)]
++struct SearchLabel {
++    text: String,
++    folded: String,
++    ascii: bool,
++    ascii_chars: u128,
++}
++
++struct CharIndex {
++    labels: Vec<SearchLabel>,
++    chars: [Vec<u64>; 128],
++}
++
++impl CharIndex {
++    fn build(chunks: Vec<Arc<Vec<SearchLabel>>>, cancel: &AtomicBool) -> Option<Self> {
++        let count: usize = chunks.iter().map(|chunk| chunk.len()).sum();
++        let mut index = Self {
++            labels: Vec::with_capacity(count),
++            chars: std::array::from_fn(|_| vec![0_u64; count.div_ceil(64)]),
++        };
++        for label in chunks.iter().flat_map(|chunk| chunk.iter()) {
++            if cancel.load(Ordering::Relaxed) {
++                return None;
++            }
++            let row = index.labels.len();
++            let mut mask = label.ascii_chars;
++            while mask != 0 {
++                let ch = mask.trailing_zeros() as usize;
++                index.chars[ch][row / 64] |= 1_u64 << (row % 64);
++                mask &= mask - 1;
++            }
++            index.labels.push(label.clone());
++        }
++        Some(index)
++    }
++}
++
++enum ScanUpdate {
++    Batch(Vec<(PathBuf, SearchLabel)>),
++    Done,
++    Error(String),
++}
++
++enum FilterUpdate {
++    Batch(Vec<usize>),
++    Done,
++}
++
++fn search_label(root: &Path, path: &Path) -> SearchLabel {
++    let label = if path == Path::new(MESSAGES_PATH) {
++        "*Messages*".to_owned()
++    } else {
++        display_home_path(path.strip_prefix(root).unwrap_or(path))
++    };
++    SearchLabel {
++        ascii_chars: ascii_char_mask(label.as_bytes()),
++        text: label.clone(),
++        folded: label.to_ascii_lowercase(),
++        ascii: label.is_ascii(),
++    }
++}
++
++fn ascii_char_mask(bytes: &[u8]) -> u128 {
++    bytes.iter().fold(0_u128, |mask, byte| {
++        let lower = byte.to_ascii_lowercase();
++        if lower < 128 {
++            mask | (1_u128 << lower)
++        } else {
++            mask
++        }
++    })
++}
++
++fn filter_in_batches(
++    _permit: &WorkerPermit,
++    query: &str,
++    labels: &[Arc<Vec<SearchLabel>>],
++    index: Option<&CharIndex>,
++    offset: usize,
++    cancel: &AtomicBool,
++    send: mpsc::SyncSender<FilterUpdate>,
++) {
++    let matcher = HeadingMatcher::new(query);
++    let plain_terms: Option<Vec<_>> = query
++        .split_whitespace()
++        .map(|term| {
++            term.bytes()
++                .all(|byte| byte.is_ascii_alphanumeric())
++                .then(|| term.to_ascii_lowercase())
++        })
++        .collect();
++    let required_chars = plain_terms.as_ref().map(|terms| {
++        terms
++            .iter()
++            .fold(0_u128, |mask, term| mask | ascii_char_mask(term.as_bytes()))
++    });
++    let mut batch = Vec::new();
++    if let (Some(index), Some(terms), Some(required)) = (index, &plain_terms, required_chars) {
++        let matcher = HeadingMatcher::new(query);
++        for word_index in 0..index.labels.len().div_ceil(64) {
++            if cancel.load(Ordering::Relaxed) {
++                return;
++            }
++            let mut possible = !0_u64;
++            let mut mask = required;
++            while mask != 0 {
++                let ch = mask.trailing_zeros() as usize;
++                possible &= index.chars[ch][word_index];
++                mask &= mask - 1;
++            }
++            while possible != 0 {
++                let row = word_index * 64 + possible.trailing_zeros() as usize;
++                possible &= possible - 1;
++                if row < offset || row >= index.labels.len() {
++                    continue;
++                }
++                let label = &index.labels[row];
++                if if label.ascii {
++                    terms.iter().all(|term| label.folded.contains(term))
++                } else {
++                    matcher.matches(&label.text)
++                } {
++                    batch.push(row);
++                }
++                if batch.len() >= 512
++                    && send
++                        .send(FilterUpdate::Batch(std::mem::take(&mut batch)))
++                        .is_err()
++                {
++                    return;
++                }
++            }
++        }
++        if !batch.is_empty() && send.send(FilterUpdate::Batch(batch)).is_err() {
++            return;
++        }
++        let _ = send.send(FilterUpdate::Done);
++        return;
++    }
++    for (index, label) in labels
++        .iter()
++        .flat_map(|chunk| chunk.iter())
++        .enumerate()
++        .skip(offset)
++    {
++        if index % 256 == 0 && cancel.load(Ordering::Relaxed) {
++            return;
++        }
++        let matched = match &plain_terms {
++            Some(terms) if label.ascii => {
++                label.ascii_chars & required_chars.unwrap_or(0) == required_chars.unwrap_or(0)
++                    && terms.iter().all(|term| label.folded.contains(term))
++            }
++            _ => matcher.matches(&label.text),
++        };
++        if matched {
++            batch.push(index);
++        }
++        if index % 2048 == 2047
++            && !batch.is_empty()
++            && send
++                .send(FilterUpdate::Batch(std::mem::take(&mut batch)))
++                .is_err()
++        {
++            return;
++        }
++    }
++    if !batch.is_empty() && send.send(FilterUpdate::Batch(batch)).is_err() {
++        return;
++    }
++    let _ = send.send(FilterUpdate::Done);
++}
++
+ impl FilePicker {
+     pub(super) fn new(current: &Path, recent: &[PathBuf]) -> Self {
+         let project = project_root(current);
+@@ -105,20 +292,33 @@ impl FilePicker {
+             }
+         }
+         let matches = (0..candidates.len()).collect();
++        let search_labels = vec![Arc::new(
++            candidates
++                .iter()
++                .map(|path| search_label(&root, path))
++                .collect(),
++        )];
+         let scan_root = root.clone();
+-        let scan_job = WorkerJob::spawn("Project scan", move |permit| {
+-            scan_project(permit, &scan_root)
++        let scan_seed = candidates.clone();
++        let scan_job = StreamJob::spawn(move |permit, cancel, send| {
++            scan_project(permit, &scan_root, scan_seed, cancel, send);
+         });
+         Self {
+             kind: PickerKind::ProjectFiles,
+             root,
+             original_path: current.to_owned(),
+             candidates,
++            search_labels,
+             matches,
+             selected: 0,
+             query: String::new(),
+             input_cursor: 0,
+             scan_job: Some(scan_job),
++            filter_job: None,
++            filter_pending_replace: false,
++            index_job: None,
++            index: None,
++            filter_end: 0,
+             origin: None,
+             preview_path: None,
+             preview_source: None,
+@@ -145,16 +345,28 @@ impl FilePicker {
+             }
+         }
+         let matches = (0..candidates.len()).collect();
++        let search_labels = vec![Arc::new(
++            candidates
++                .iter()
++                .map(|path| search_label(&root, path))
++                .collect(),
++        )];
+         Self {
+             kind: PickerKind::MarkedBuffers,
+             root,
+             original_path: current.to_owned(),
+             candidates,
++            search_labels,
+             matches,
+             selected: 0,
+             query: String::new(),
+             input_cursor: 0,
+             scan_job: None,
++            filter_job: None,
++            filter_pending_replace: false,
++            index_job: None,
++            index: None,
++            filter_end: 0,
+             origin: None,
+             preview_path: None,
+             preview_source: None,
+@@ -168,12 +380,19 @@ impl FilePicker {
+     pub(super) fn messages(current: &Path) -> Self {
+         let mut picker = Self::marked_buffers(current, &[]);
+         picker.candidates.push(PathBuf::from(MESSAGES_PATH));
++        picker.search_labels.push(Arc::new(vec![search_label(
++            &picker.root,
++            Path::new(MESSAGES_PATH),
++        )]));
+         picker.matches.push(0);
+         picker
+     }
+ 
+     pub(super) fn waiting(&self) -> bool {
+-        self.scan_job.is_some() || self.pending_preview.is_some()
++        self.scan_job.is_some()
++            || self.filter_job.is_some()
++            || self.index_job.is_some()
++            || self.pending_preview.is_some()
+     }
+ 
+     pub(super) fn is_project_files(&self) -> bool {
+@@ -184,33 +403,38 @@ impl FilePicker {
+         let Some(job) = &self.scan_job else {
+             return false;
+         };
+-        let Some(result) = job.poll() else {
+-            return false;
+-        };
+-        self.scan_job = None;
+-        match result {
+-            Ok(paths) => {
+-                let selected_path = self.selected_path().map(Path::to_owned);
+-                let mut seen: HashSet<_> = self.candidates.iter().cloned().collect();
+-                for path in paths {
+-                    if seen.insert(path.clone()) {
+-                        self.candidates.push(path);
+-                    }
++        match job.try_recv() {
++            Ok(ScanUpdate::Batch(batch)) => {
++                let from = self.candidates.len();
++                let mut labels = Vec::with_capacity(batch.len());
++                for (path, label) in batch {
++                    self.candidates.push(path);
++                    labels.push(label);
+                 }
+-                self.refresh();
+-                if let Some(path) = selected_path {
+-                    if let Some(index) = self
+-                        .matches
+-                        .iter()
+-                        .position(|candidate| self.candidates[*candidate] == path)
+-                    {
+-                        self.selected = index;
+-                    }
++                self.search_labels.push(Arc::new(labels));
++                if self.query.trim().is_empty() && self.filter_job.is_none() {
++                    self.matches.extend(from..self.candidates.len());
++                } else if self.filter_job.is_none() {
++                    self.start_filter(from);
+                 }
++                from < 64
+             }
+-            Err(error) => self.status = Some(error),
++            Ok(ScanUpdate::Done) | Err(mpsc::TryRecvError::Disconnected) => {
++                self.scan_job = None;
++                self.start_index();
++                if self.filter_job.is_none() && self.filter_pending_replace {
++                    self.matches.clear();
++                    self.filter_pending_replace = false;
++                }
++                true
++            }
++            Ok(ScanUpdate::Error(error)) => {
++                self.status = Some(error);
++                self.scan_job = None;
++                true
++            }
++            Err(mpsc::TryRecvError::Empty) => false,
+         }
+-        true
+     }
+ 
+     pub(super) fn rows(&self, height: usize) -> usize {
+@@ -218,12 +442,13 @@ impl FilePicker {
+     }
+ 
+     pub(super) fn panel_rows(&self, height: usize) -> usize {
+-        // Keep the viewport fixed while the project listing arrives from rg.
+-        let rows = if self.is_project_files() && self.scan_job.is_some() {
+-            height / 2
+-        } else {
+-            self.rows(height)
+-        };
++        // Keep the viewport fixed while a scan or filter arrives.
++        let rows =
++            if self.is_project_files() && (self.scan_job.is_some() || self.filter_job.is_some()) {
++                height / 2
++            } else {
++                self.rows(height)
++            };
+         completion_rows(height, rows, height / 2)
+     }
+ 
+@@ -293,8 +518,31 @@ impl FilePicker {
+         }
+         let selected_path = self.selected_path().map(Path::to_owned);
+         self.root = root;
+-        self.candidates.retain(|path| path.starts_with(&self.root));
++        let mut pinned = Vec::new();
++        if let Some(path) = selected_path
++            .as_ref()
++            .filter(|path| path.starts_with(&self.root))
++        {
++            pinned.push(path.clone());
++        }
++        for path in &self.candidates {
++            if pinned.len() >= 64 {
++                break;
++            }
++            if path.starts_with(&self.root) && !pinned.contains(path) {
++                pinned.push(path.clone());
++            }
++        }
++        self.candidates = pinned;
++        self.search_labels = vec![Arc::new(
++            self.candidates
++                .iter()
++                .map(|path| search_label(&self.root, path))
++                .collect(),
++        )];
+         self.query.clear();
++        self.index_job = None;
++        self.index = None;
+         self.input_cursor = 0;
+         self.refresh();
+         if let Some(path) = selected_path {
+@@ -307,8 +555,9 @@ impl FilePicker {
+             }
+         }
+         let scan_root = self.root.clone();
+-        self.scan_job = Some(WorkerJob::spawn("Project scan", move |permit| {
+-            scan_project(permit, &scan_root)
++        let scan_seed = self.candidates.clone();
++        self.scan_job = Some(StreamJob::spawn(move |permit, cancel, send| {
++            scan_project(permit, &scan_root, scan_seed, cancel, send);
+         }));
+         true
+     }
+@@ -320,14 +569,93 @@ impl FilePicker {
+     pub(super) fn refresh(&mut self) {
+         self.status = None;
+         self.pending_accept = false;
+-        let matcher = HeadingMatcher::new(&self.query);
+-        self.matches = self
+-            .candidates
+-            .iter()
+-            .enumerate()
+-            .filter_map(|(index, path)| matcher.matches(&self.label(path)).then_some(index))
+-            .collect();
++        self.filter_job = None;
+         self.selected = 0;
++        if self.query.trim().is_empty() && self.candidates.len() <= 64 {
++            self.matches.clear();
++            self.matches.extend(0..self.candidates.len());
++            self.filter_pending_replace = false;
++            return;
++        }
++        self.filter_pending_replace = true;
++        self.start_filter(0);
++    }
++
++    fn start_filter(&mut self, from: usize) {
++        let query = self.query.clone();
++        let labels = self.search_labels.clone();
++        let index = self.index.clone();
++        self.filter_end = self.candidates.len();
++        self.filter_job = Some(StreamJob::spawn(move |permit, cancel, send| {
++            filter_in_batches(
++                permit,
++                &query,
++                &labels,
++                index.as_deref(),
++                from,
++                cancel,
++                send,
++            );
++        }));
++    }
++
++    fn start_index(&mut self) {
++        let labels = self.search_labels.clone();
++        self.index_job = Some(StreamJob::spawn(move |_permit, cancel, send| {
++            if let Some(index) = CharIndex::build(labels, cancel) {
++                let _ = send.send(Arc::new(index));
++            }
++        }));
++    }
++
++    pub(super) fn poll_index(&mut self) {
++        let Some(job) = &self.index_job else { return };
++        match job.try_recv() {
++            Ok(index) => {
++                self.index = Some(index);
++                self.index_job = None;
++            }
++            Err(mpsc::TryRecvError::Disconnected) => self.index_job = None,
++            Err(mpsc::TryRecvError::Empty) => {}
++        }
++    }
++
++    pub(super) fn poll_filter(&mut self) -> bool {
++        let Some(job) = &self.filter_job else {
++            return false;
++        };
++        let mut changed = false;
++        let mut done = false;
++        for _ in 0..8 {
++            match job.try_recv() {
++                Ok(FilterUpdate::Batch(batch)) => {
++                    let replacing = self.filter_pending_replace;
++                    let before = self.matches.len();
++                    if self.filter_pending_replace {
++                        self.matches.clear();
++                        self.filter_pending_replace = false;
++                    }
++                    self.matches.extend(batch);
++                    changed |= replacing || before < 64 || self.selected + 64 >= before;
++                }
++                Ok(FilterUpdate::Done) | Err(mpsc::TryRecvError::Disconnected) => {
++                    done = true;
++                    break;
++                }
++                Err(mpsc::TryRecvError::Empty) => break,
++            }
++        }
++        if done {
++            self.filter_job = None;
++            if self.filter_end < self.candidates.len() {
++                self.start_filter(self.filter_end);
++            } else if self.scan_job.is_none() && self.filter_pending_replace {
++                self.matches.clear();
++                self.filter_pending_replace = false;
++            }
++            changed = true;
++        }
++        changed
+     }
+ 
+     pub(super) fn step(&mut self, direction: isize, wrap: bool) {
+@@ -368,6 +696,7 @@ impl FilePicker {
+         };
+         if path == self.original_path {
+             self.restore(app, source_view, stage_rx);
++            self.adjust_viewport(app, source_view);
+             return Ok(());
+         }
+         if self.preview_path.as_deref() == Some(&path) {
+@@ -504,14 +833,17 @@ impl FilePicker {
+             ),
+             (PickerKind::MarkedBuffers, _) => "Buffers".to_owned(),
+         };
+-        let prompt = format!(
+-            "{SEARCH_PROMPT_STYLE}{}/{}  {scope}:\x1b[0m {}",
++        let count = super::search_ui::selection_counter(
+             if self.matches.is_empty() {
+                 0
+             } else {
+                 self.selected + 1
+             },
+-            self.matches.len(),
++            (self.scan_job.is_none() && self.filter_job.is_none() && !self.filter_pending_replace)
++                .then_some(self.matches.len()),
++        );
++        let prompt = format!(
++            "{SEARCH_PROMPT_STYLE}{count}  {scope}:\x1b[0m {}",
+             search_prompt(&self.query, self.query[..self.input_cursor].chars().count()),
+         );
+         queue!(
+@@ -684,12 +1016,53 @@ fn preview_end(contents: &str) -> usize {
+     contents[..end].rfind('\n').map_or(end, |index| index + 1)
+ }
+ 
+-fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, String> {
+-    let mut files = rg_files(root, &[], false)?;
++fn scan_project(
++    _permit: &WorkerPermit,
++    root: &Path,
++    seed: Vec<PathBuf>,
++    cancel: &AtomicBool,
++    send: mpsc::SyncSender<ScanUpdate>,
++) {
++    let mut seen: HashSet<PathBuf> = seed.into_iter().collect();
++    let mut batch = Vec::new();
++    let mut first_batch = true;
++    let mut last_send = std::time::Instant::now();
++    let mut emit = |path: PathBuf| {
++        if cancel.load(Ordering::Relaxed) {
++            return false;
++        }
++        if !known_junk(&path) && seen.insert(path.clone()) {
++            batch.push((path.clone(), search_label(root, &path)));
++            let limit = if first_batch { 32 } else { 1024 };
++            if batch.len() >= limit || last_send.elapsed() >= std::time::Duration::from_millis(8) {
++                if send
++                    .send(ScanUpdate::Batch(std::mem::take(&mut batch)))
++                    .is_err()
++                {
++                    return false;
++                }
++                first_batch = false;
++                last_send = std::time::Instant::now();
++            }
++        }
++        true
++    };
++    if let Err(error) = walk_files(root, root, cancel, &mut emit) {
++        let _ = send.send(ScanUpdate::Error(error));
++        return;
++    }
+     let include_file = root.join(".fzfxinclude");
+     if include_file.is_file() {
+-        let source = std::fs::read_to_string(&include_file)
+-            .map_err(|error| format!("Could not read {}: {error}", include_file.display()))?;
++        let source = match std::fs::read_to_string(&include_file) {
++            Ok(source) => source,
++            Err(error) => {
++                let _ = send.send(ScanUpdate::Error(format!(
++                    "Could not read {}: {error}",
++                    include_file.display()
++                )));
++                return;
++            }
++        };
+         let include_paths: Vec<PathBuf> = source
+             .lines()
+             .map(str::trim)
+@@ -698,59 +1071,167 @@ fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, Str
+             .filter(|path| root.join(path).exists())
+             .collect();
+         if !include_paths.is_empty() {
+-            files.extend(rg_files(root, &include_paths, true)?);
++            for path in include_paths {
++                if cancel.load(Ordering::Relaxed) {
++                    return;
++                }
++                if let Err(error) = walk_files_parallel(root, &root.join(path), cancel, &mut emit) {
++                    let _ = send.send(ScanUpdate::Error(error));
++                    return;
++                }
++            }
+         }
+     }
+-    files.retain(|path| !known_junk(path));
+-    files.sort();
+-    files.dedup();
+-    Ok(files)
++    if !batch.is_empty() && send.send(ScanUpdate::Batch(batch)).is_err() {
++        return;
++    }
++    let _ = send.send(ScanUpdate::Done);
+ }
+ 
+-fn rg_files(root: &Path, paths: &[PathBuf], no_ignore: bool) -> Result<Vec<PathBuf>, String> {
+-    let mut command = Command::new("timeout");
+-    command
+-        .args([
+-            "--kill-after=1s",
+-            "10s",
+-            "rg",
+-            "--no-config",
+-            "--files",
+-            "--null",
+-            "--hidden",
+-        ])
+-        .current_dir(root);
+-    if no_ignore {
+-        command.args(["--no-ignore", "-L"]);
+-    }
+-    for directory in JUNK_DIRECTORIES {
+-        command.arg("-g").arg(format!("!**/{directory}/**"));
+-    }
+-    for extension in JUNK_EXTENSIONS {
+-        command.arg("-g").arg(format!("!**/*.{extension}"));
+-    }
+-    if !paths.is_empty() {
+-        command.arg("--").args(paths);
+-    }
+-    let output = command
+-        .output()
+-        .map_err(|error| format!("Could not list project files: {error}"))?;
+-    if output.status.code() == Some(124) {
+-        return Err("Project scan timed out".to_owned());
+-    }
+-    // A followed include symlink can contain inaccessible or disappearing paths.
+-    // ripgrep still writes the files it found; keep those usable results.
+-    let partial_listing = output.status.code() == Some(2) && !output.stdout.is_empty();
+-    if !output.status.success() && output.status.code() != Some(1) && !partial_listing {
+-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+-    }
+-    let files: Vec<PathBuf> = output
+-        .stdout
+-        .split(|byte| *byte == 0)
+-        .filter(|entry| !entry.is_empty())
+-        .map(|entry| root.join(String::from_utf8_lossy(entry).as_ref()))
+-        .collect();
+-    Ok(files)
++fn walk_files(
++    root: &Path,
++    start: &Path,
++    cancel: &AtomicBool,
++    on_file: &mut impl FnMut(PathBuf) -> bool,
++) -> Result<(), String> {
++    let mut builder = WalkBuilder::new(start);
++    builder.hidden(false);
++    builder.filter_entry({
++        let root = root.to_owned();
++        move |entry| !known_junk(entry.path().strip_prefix(&root).unwrap_or(entry.path()))
++    });
++    let mut files = 0;
++    let mut first_error = None;
++    for result in builder.build() {
++        if cancel.load(Ordering::Relaxed) {
++            return Ok(());
++        }
++        match result {
++            Ok(entry) => {
++                let file_type = entry.file_type();
++                if file_type.is_some_and(|kind| kind.is_file())
++                    || file_type.is_some_and(|kind| kind.is_symlink()) && entry.path().is_file()
++                {
++                    files += 1;
++                    if !on_file(entry.into_path()) {
++                        return Ok(());
++                    }
++                }
++            }
++            Err(error) => {
++                first_error.get_or_insert_with(|| error.to_string());
++            }
++        }
++    }
++    if files == 0 {
++        if let Some(error) = first_error {
++            return Err(error);
++        }
++    }
++    Ok(())
++}
++
++struct ParallelWalkBatch {
++    send: mpsc::SyncSender<Result<Vec<PathBuf>, String>>,
++    paths: Vec<PathBuf>,
++    limit: usize,
++}
++
++impl ParallelWalkBatch {
++    fn push(&mut self, path: PathBuf) -> bool {
++        self.paths.push(path);
++        if self.paths.len() < self.limit {
++            return true;
++        }
++        self.limit = 128;
++        self.flush()
++    }
++
++    fn flush(&mut self) -> bool {
++        self.paths.is_empty() || self.send.send(Ok(std::mem::take(&mut self.paths))).is_ok()
++    }
++}
++
++impl Drop for ParallelWalkBatch {
++    fn drop(&mut self) {
++        let _ = self.flush();
++    }
++}
++
++fn walk_files_parallel(
++    root: &Path,
++    start: &Path,
++    cancel: &AtomicBool,
++    on_file: &mut impl FnMut(PathBuf) -> bool,
++) -> Result<(), String> {
++    let mut builder = WalkBuilder::new(start);
++    builder.hidden(false).follow_links(true).threads(8);
++    builder.filter_entry({
++        let root = root.to_owned();
++        move |entry| !known_junk(entry.path().strip_prefix(&root).unwrap_or(entry.path()))
++    });
++    let (send, recv) = mpsc::sync_channel::<Result<Vec<PathBuf>, String>>(16);
++    std::thread::scope(|scope| {
++        scope.spawn(move || {
++            builder.build_parallel().run(|| {
++                let send = send.clone();
++                let mut batch = ParallelWalkBatch {
++                    send,
++                    paths: Vec::with_capacity(128),
++                    limit: 32,
++                };
++                Box::new(move |result: Result<ignore::DirEntry, ignore::Error>| {
++                    if cancel.load(Ordering::Relaxed) {
++                        return WalkState::Quit;
++                    }
++                    match result {
++                        Ok(entry) => {
++                            let file_type = entry.file_type();
++                            if (file_type.is_some_and(|kind| kind.is_file())
++                                || file_type.is_some_and(|kind| kind.is_symlink())
++                                    && entry.path().is_file())
++                                && !batch.push(entry.into_path())
++                            {
++                                return WalkState::Quit;
++                            }
++                        }
++                        Err(error) => {
++                            if batch.send.send(Err(error.to_string())).is_err() {
++                                return WalkState::Quit;
++                            }
++                        }
++                    }
++                    WalkState::Continue
++                })
++            });
++        });
++        let mut files = 0;
++        let mut first_error = None;
++        while let Ok(update) = recv.recv() {
++            if cancel.load(Ordering::Relaxed) {
++                break;
++            }
++            match update {
++                Ok(paths) => {
++                    files += paths.len();
++                    for path in paths {
++                        if !on_file(path) {
++                            return Ok(());
++                        }
++                    }
++                }
++                Err(error) => {
++                    first_error.get_or_insert(error);
++                }
++            }
++        }
++        if files == 0 {
++            if let Some(error) = first_error {
++                return Err(error);
++            }
++        }
++        Ok(())
++    })
+ }
+ 
+ #[cfg(test)]
+@@ -763,6 +1244,25 @@ mod tests {
+         time::SystemTime,
+     };
+ 
++    fn finish_filter(picker: &mut FilePicker) {
++        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
++        while picker.filter_job.is_some() {
++            picker.poll_filter();
++            assert!(std::time::Instant::now() < deadline);
++            std::thread::sleep(std::time::Duration::from_millis(1));
++        }
++    }
++
++    fn finish_scan(picker: &mut FilePicker) {
++        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
++        while picker.scan_job.is_some() {
++            picker.poll_scan();
++            picker.poll_filter();
++            assert!(std::time::Instant::now() < deadline);
++            std::thread::sleep(std::time::Duration::from_millis(1));
++        }
++        finish_filter(picker);
++    }
+ 
+     #[test]
+     fn recent_project_files_are_first_and_match_orderless_terms() {
+@@ -785,11 +1285,144 @@ mod tests {
+         assert_eq!(picker.selected_path(), Some(current.as_path()));
+         picker.query = "rs beta".to_owned();
+         picker.refresh();
++        finish_filter(&mut picker);
+         assert_eq!(picker.match_count(), 1);
+         assert_eq!(picker.selected_path(), Some(recent.as_path()));
+         fs::remove_dir_all(root).unwrap();
+     }
+ 
++    #[test]
++    fn restoring_original_preview_keeps_picker_rows_visible() {
++        let unique = SystemTime::now()
++            .duration_since(SystemTime::UNIX_EPOCH)
++            .unwrap()
++            .as_nanos();
++        let path = std::env::temp_dir().join(format!("ov-picker-restore-{unique}.org"));
++        fs::write(&path, "* Original\n").unwrap();
++        let mut picker = FilePicker::marked_buffers(&path, std::slice::from_ref(&path));
++        let mut app = App::new("* Original\n", &path, 80, 24);
++        let mut source_view = None;
++        let mut stage_rx = None;
++        picker.adjust_viewport(&mut app, &mut source_view);
++        picker.query = " ".to_owned();
++        picker.refresh();
++        finish_filter(&mut picker);
++        picker
++            .preview(&mut app, &mut source_view, &mut stage_rx, "")
++            .unwrap();
++        assert!(app.picker_rows.is_some());
++        fs::remove_file(path).unwrap();
++    }
++
++    #[test]
++    fn a_new_query_discards_batches_from_the_previous_filter() {
++        let mut picker = FilePicker::marked_buffers(Path::new("note.org"), &[]);
++        picker.candidates = (0..8_000)
++            .map(|index| PathBuf::from(format!("/tmp/alpha-{index:05}.org")))
++            .collect();
++        picker.search_labels = vec![std::sync::Arc::new(
++            picker
++                .candidates
++                .iter()
++                .map(|path| super::search_label(&picker.root, path))
++                .collect(),
++        )];
++        picker.query = "alpha".to_owned();
++        picker.refresh();
++        picker.query = "unmatched".to_owned();
++        picker.refresh();
++        finish_filter(&mut picker);
++        assert_eq!(picker.match_count(), 0);
++        picker.query = "alpha".to_owned();
++        picker.refresh();
++        finish_filter(&mut picker);
++        assert_eq!(picker.match_count(), 8_000);
++    }
++
++    #[test]
++    fn large_filter_sends_ordered_result_batches() {
++        let labels: Vec<_> = (0..5_000)
++            .map(|index| {
++                super::search_label(
++                    Path::new("/tmp"),
++                    Path::new(&format!("/tmp/alpha-{index:05}.org")),
++                )
++            })
++            .collect();
++        let labels = vec![std::sync::Arc::new(labels)];
++        let job = super::StreamJob::spawn(move |permit, cancel, send| {
++            super::filter_in_batches(permit, "alpha", &labels, None, 0, cancel, send);
++        });
++        let mut batches = 0;
++        let mut indices = Vec::new();
++        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
++        loop {
++            match job.try_recv() {
++                Ok(super::FilterUpdate::Batch(batch)) => {
++                    batches += 1;
++                    indices.extend(batch);
++                }
++                Ok(super::FilterUpdate::Done) => break,
++                Err(std::sync::mpsc::TryRecvError::Empty) => {
++                    assert!(std::time::Instant::now() < deadline);
++                    std::thread::sleep(std::time::Duration::from_millis(1));
++                }
++                Err(std::sync::mpsc::TryRecvError::Disconnected) => panic!("filter worker stopped"),
++            }
++        }
++        assert!(batches > 1);
++        assert_eq!(indices, (0..5_000).collect::<Vec<_>>());
++    }
++
++    #[test]
++    fn character_index_intersects_terms_without_changing_match_order() {
++        let labels = vec![std::sync::Arc::new(
++            [
++                "alpha.rs",
++                "alpha-beta.rs",
++                "beta-alpha.py",
++                "beta.rs",
++                "αlpha-beta.org",
++            ]
++            .iter()
++            .map(|name| super::search_label(Path::new("/tmp"), &Path::new("/tmp").join(name)))
++            .collect(),
++        )];
++        let cancel = std::sync::atomic::AtomicBool::new(false);
++        let index = std::sync::Arc::new(super::CharIndex::build(labels.clone(), &cancel).unwrap());
++        let collect = |indexed: bool| {
++            let labels = labels.clone();
++            let index = index.clone();
++            let job = super::StreamJob::spawn(move |permit, cancel, send| {
++                super::filter_in_batches(
++                    permit,
++                    "alpha beta",
++                    &labels,
++                    indexed.then_some(index.as_ref()),
++                    0,
++                    cancel,
++                    send,
++                );
++            });
++            let mut rows = Vec::new();
++            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
++            loop {
++                match job.try_recv() {
++                    Ok(super::FilterUpdate::Batch(batch)) => rows.extend(batch),
++                    Ok(super::FilterUpdate::Done) => break,
++                    Err(std::sync::mpsc::TryRecvError::Empty) => {
++                        assert!(std::time::Instant::now() < deadline);
++                        std::thread::yield_now();
++                    }
++                    Err(std::sync::mpsc::TryRecvError::Disconnected) => panic!("filter stopped"),
++                }
++            }
++            rows
++        };
++        assert_eq!(collect(true), collect(false));
++        assert_eq!(collect(true), vec![1, 2]);
++    }
++
+     #[test]
+     fn related_map_alt_root_sets_initial_project_picker_root() {
+         let unique = SystemTime::now()
+@@ -824,11 +1457,7 @@ mod tests {
+         std::os::unix::fs::symlink(".claude/notes", root.join("notes")).unwrap();
+         std::os::unix::fs::symlink("missing", root.join(".claude/notes/broken")).unwrap();
+         let mut picker = FilePicker::from_directory(&root);
+-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+-        while !picker.poll_scan() {
+-            assert!(std::time::Instant::now() < deadline);
+-            std::thread::sleep(std::time::Duration::from_millis(1));
+-        }
++        finish_scan(&mut picker);
+         assert!(picker.status.is_none(), "{:?}", picker.status);
+         assert!(picker
+             .candidates
+@@ -869,9 +1498,11 @@ mod tests {
+         assert_eq!(picker.selected_path(), Some(path.as_path()));
+         picker.query = "no-such-candidate".to_owned();
+         picker.refresh();
++        finish_filter(&mut picker);
+         assert_eq!(picker.match_count(), 0);
+         picker.query = "messages".to_owned();
+         picker.refresh();
++        finish_filter(&mut picker);
+         assert_eq!(picker.match_count(), 0);
+         fs::remove_file(path).unwrap();
+     }
+@@ -903,6 +1534,7 @@ mod tests {
+         let mut picker = FilePicker::marked_buffers(&origin, std::slice::from_ref(&markdown));
+         picker.query = "target.md".to_owned();
+         picker.refresh();
++        finish_filter(&mut picker);
+         let mut app = App::new("* Origin\n", &origin, 80, 24);
+         let mut source_view = None;
+         let mut stage_rx = None;
+@@ -944,6 +1576,7 @@ mod tests {
+         let mut picker = FilePicker::marked_buffers(&origin, &[rust]);
+         picker.query = "sample.rs".to_owned();
+         picker.refresh();
++        finish_filter(&mut picker);
+         let mut app = App::new("* Origin\n", &origin, 80, 12);
+         let mut source_view = None;
+         let mut stage_rx = None;
+@@ -980,7 +1613,15 @@ mod tests {
+         fs::create_dir_all(root.join("__pycache__")).unwrap();
+         fs::create_dir_all(root.join("src")).unwrap();
+         fs::create_dir_all(root.join("notes")).unwrap();
+-        fs::write(root.join(".gitignore"), "ignored.py\nnotes/\n").unwrap();
++        fs::create_dir_all(root.join("notes/scratch")).unwrap();
++        fs::write(
++            root.join(".gitignore"),
++            "ignored.py\nnotes/\nnotes/parent-ignored.org\n",
++        )
++        .unwrap();
++        fs::write(root.join(".ignore"), "ignored-by-ignore.rs\n").unwrap();
++        fs::write(root.join("notes/.gitignore"), "scratch/\n").unwrap();
++        fs::write(root.join("notes/.ignore"), "draft.org\n").unwrap();
+         fs::write(
+             root.join(".fzfxinclude"),
+             "# Include project notes\nnotes\n",
+@@ -988,16 +1629,17 @@ mod tests {
+         .unwrap();
+         fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
+         fs::write(root.join("notes/plan.org"), "* Plan\n").unwrap();
++        fs::write(root.join("notes/parent-ignored.org"), "* Ignore me too\n").unwrap();
++        fs::write(root.join("notes/draft.org"), "* Ignore this draft\n").unwrap();
++        fs::write(root.join("notes/scratch/ignored.org"), "* Ignore me\n").unwrap();
+         fs::write(root.join("notes/cache.pyc"), b"\0bytecode").unwrap();
+         fs::write(root.join("ignored.py"), "print('ignored')\n").unwrap();
++        fs::write(root.join("ignored-by-ignore.rs"), "fn ignored() {}\n").unwrap();
++        fs::write(root.join("picture.PNG"), b"\x89PNG").unwrap();
+         fs::write(root.join("cache.pyc"), b"\0bytecode").unwrap();
+         fs::write(root.join("__pycache__/module.pyc"), b"\0bytecode").unwrap();
+         let mut picker = FilePicker::from_directory(&root);
+-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+-        while !picker.poll_scan() {
+-            assert!(std::time::Instant::now() < deadline);
+-            std::thread::sleep(std::time::Duration::from_millis(1));
+-        }
++        finish_scan(&mut picker);
+         assert!(picker
+             .candidates
+             .iter()
+@@ -1006,10 +1648,30 @@ mod tests {
+             .candidates
+             .iter()
+             .any(|path| path.ends_with("notes/plan.org")));
++        assert!(!picker
++            .candidates
++            .iter()
++            .any(|path| path.ends_with("notes/scratch/ignored.org")));
++        assert!(!picker
++            .candidates
++            .iter()
++            .any(|path| path.ends_with("notes/parent-ignored.org")));
++        assert!(!picker
++            .candidates
++            .iter()
++            .any(|path| path.ends_with("notes/draft.org")));
+         assert!(!picker
+             .candidates
+             .iter()
+             .any(|path| path.ends_with("ignored.py")));
++        assert!(!picker
++            .candidates
++            .iter()
++            .any(|path| path.ends_with("ignored-by-ignore.rs")));
++        assert!(!picker
++            .candidates
++            .iter()
++            .any(|path| path.ends_with("picture.PNG")));
+         assert!(!picker
+             .candidates
+             .iter()
+@@ -1072,11 +1734,13 @@ mod tests {
+         let mut stage_rx = None;
+         picker.query = "one.md".to_owned();
+         picker.refresh();
++        finish_filter(&mut picker);
+         picker
+             .preview(&mut app, &mut source_view, &mut stage_rx, "")
+             .unwrap();
+         picker.query = "two.md".to_owned();
+         picker.refresh();
++        finish_filter(&mut picker);
+         picker
+             .preview(&mut app, &mut source_view, &mut stage_rx, "")
+             .unwrap();
+@@ -1165,6 +1829,7 @@ mod tests {
+         assert_eq!(picker.root, root);
+         picker.query = "example".to_owned();
+         picker.refresh();
++        finish_filter(&mut picker);
+         assert!(picker.selected_child_directory());
+         assert_eq!(picker.root, root.join("outer"));
+         assert!(picker.query.is_empty());
+diff --git a/src/tui/search_ui.rs b/src/tui/search_ui.rs
+index 250a7ff..49e6a8c 100644
+--- a/src/tui/search_ui.rs
++++ b/src/tui/search_ui.rs
+@@ -5,6 +5,13 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventK
+ use unicode_width::UnicodeWidthChar;
+ 
+ pub(super) const PROMPT_STYLE: &str = "\x1b[38;2;194;155;185m";
++
++pub(super) fn selection_counter(selected: usize, total: Option<usize>) -> String {
++    total.map_or_else(
++        || " ".repeat(15),
++        |total| format!("{selected:>7}/{total:<7}"),
++    )
++}
+ const RESULT_BACKGROUND: &str = "\x1b[48;2;14;14;14m";
+ const SELECTED_BACKGROUND: &str = "\x1b[48;2;48;48;48m";
+ 
+@@ -299,6 +306,16 @@ pub(super) fn selected_content(text: &str, width: usize) -> String {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn counter_reserves_the_same_prompt_width_until_results_are_final() {
++        let pending = selection_counter(1, None);
++        let few = selection_counter(1, Some(9));
++        let many = selection_counter(1, Some(123_456));
++        assert!(pending.trim().is_empty());
++        assert_eq!(pending.len(), few.len());
++        assert_eq!(few.len(), many.len());
++    }
++
+     #[test]
+     fn reusable_prompt_buffer_matches_existing_painter() {
+         let mut out = String::with_capacity(128);

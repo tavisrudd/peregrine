@@ -5,13 +5,6 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventK
 use unicode_width::UnicodeWidthChar;
 
 pub(super) const PROMPT_STYLE: &str = "\x1b[38;2;194;155;185m";
-
-pub(super) fn selection_counter(selected: usize, total: Option<usize>) -> String {
-    total.map_or_else(
-        || " ".repeat(15),
-        |total| format!("{selected:>7}/{total:<7}"),
-    )
-}
 const RESULT_BACKGROUND: &str = "\x1b[48;2;14;14;14m";
 const SELECTED_BACKGROUND: &str = "\x1b[48;2;48;48;48m";
 
@@ -305,16 +298,6 @@ pub(super) fn selected_content(text: &str, width: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn counter_reserves_the_same_prompt_width_until_results_are_final() {
-        let pending = selection_counter(1, None);
-        let few = selection_counter(1, Some(9));
-        let many = selection_counter(1, Some(123_456));
-        assert!(pending.trim().is_empty());
-        assert_eq!(pending.len(), few.len());
-        assert_eq!(few.len(), many.len());
-    }
 
     #[test]
     fn reusable_prompt_buffer_matches_existing_painter() {

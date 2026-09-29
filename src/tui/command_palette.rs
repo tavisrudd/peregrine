@@ -172,15 +172,13 @@ impl CommandPalette {
         let rows = self.rows(height);
         let panel = PanelRows::after_viewport(body_start, viewport, height);
         let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}  M-x:\x1b[0m {}",
-            super::search_ui::selection_counter(
-                if self.matches.is_empty() {
-                    0
-                } else {
-                    self.selected + 1
-                },
-                Some(self.matches.len()),
-            ),
+            "{SEARCH_PROMPT_STYLE}{}/{}  M-x:\x1b[0m {}",
+            if self.matches.is_empty() {
+                0
+            } else {
+                self.selected + 1
+            },
+            self.matches.len(),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
         queue!(
