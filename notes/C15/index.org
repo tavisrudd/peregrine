@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C15
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User request 2026-09-28: adopt missing Ergodis perf method (retained controls, A/A nulls, event set, parity, allocation counts)
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-28 Mon 22:57]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+- Card state STARTED → DONE [2026-09-28 Mon 23:31]
+  Note: retain-bin.sh (05b74df, 078f1e6), bench_ab.py (7418d42, af7f842), allocation regressions (9c6b0a1 and the settle fix), performance.org method rules (1a6a7b8, 90e04a9); reviewed and merged onto main.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:

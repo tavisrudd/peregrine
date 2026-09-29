@@ -11,6 +11,7 @@
 Append one short dated line per completed C task, with a link to its report.
 - [2026-09-28 Mon 22:33] [[file-rev:c132d5e:notes/C1/index.org][C1]] — Review report notes/C1/report--code-review-2026-09-28.org; remediation queued as C2-C13
 - [2026-09-28 Mon 23:10] [[file-rev:e0adf04:notes/C2/index.org][C2]] — Clippy fixed in f513078; title row fixed in 0713644 and e0adf04; panic reports fixed in a878105 and 4f01534; long-title panic fixed earlier in 0b3000e. fmt, workspace tests and clippy pass.
+- [2026-09-28 Mon 23:31] [[file-rev:c49aef4:notes/C15/index.org][C15]] — retain-bin.sh (05b74df, 078f1e6), bench_ab.py (7418d42, af7f842), allocation regressions (9c6b0a1 and the settle fix), performance.org method rules (1a6a7b8, 90e04a9); reviewed and merged onto main.
 * meta
 :PROPERTIES:
 :LANE:     org-view
