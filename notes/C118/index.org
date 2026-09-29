@@ -35,8 +35,14 @@ land this before or with C111's listing work. Inside a project the current
 behaviour stays: dot files there are part of the project and ignore files
 decide.
 
-The user does the same in fzfx; match its rule for what counts as a
+The user does the same in fzfx (=~/src/fzfx=); match its rule for what counts as a
 project and which folders stay hidden, and its toggle behaviour.
+
+User idea the same day: outside a project, also limit the scan depth, as
+broot does (it lists a bounded tree and deepens on demand). Consider a
+depth cap with a way to go deeper (a key, or deepening when the query
+names a deeper path), and measure how much of the listing it removes on
+=~= beside hiding dot folders.
 
 * Scope and gate
 :PROPERTIES:
