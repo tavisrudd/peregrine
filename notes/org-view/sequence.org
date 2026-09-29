@@ -22,6 +22,11 @@ own status index and is outside this order.
 - [[file-rev:b8b6ef1:notes/C33/index.org][C33]] — Warm redraw allocations.
 - [[file-rev:b8b6ef1:notes/C34/index.org][C34]] — Large print cost.
 - [[file-rev:b8b6ef1:notes/C35/index.org][C35]] — Markdown print determinism.
+- [[file-rev:783df6a:notes/C36/index.org][C36]] — Heading and link navigation.
+- [[file-rev:783df6a:notes/C37/index.org][C37]] — Source view header and outline pickers.
+- [[file-rev:783df6a:notes/C38/index.org][C38]] — Which-key and file info layout.
+- [[file-rev:783df6a:notes/C39/index.org][C39]] — Paging and resize polish.
+- [[file-rev:783df6a:notes/C40/index.org][C40]] — Binary detection threshold.
 - [[file-rev:c132d5e:notes/C6/index.org][C6]] — Cancellable jobs.
 - [[file-rev:c132d5e:notes/C10/index.org][C10]] — Structural drift.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
