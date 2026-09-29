@@ -70,6 +70,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 16:04] [[file-rev:635a0ad:notes/C99/index.org][C99]] — Heading wrap in 8d46bb1; fast width path 53cc85e; bench_ab 0.99 on C1/README
 - [2026-09-29 Tue 16:12] [[file-rev:0f7876c:notes/C117/index.org][C117]] — Pace tracker a85f861, header e0ec95b, review fixes ffe0d46..a80bdc3
 - [2026-09-29 Tue 16:15] [[file-rev:79670d6:notes/C136/index.org][C136]] — Preview clear in 19386a2
+- [2026-09-29 Tue 16:18] [[file-rev:fbef15e:notes/C133/index.org][C133]] — Hunk header face in 81ad28f
+- [2026-09-29 Tue 16:18] [[file-rev:fbef15e:notes/C135/index.org][C135]] — Short git failures ed84aa3, typed GitFailure 3812ff9
 * meta
 :PROPERTIES:
 :LANE:     org-view

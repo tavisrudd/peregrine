@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C135
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C28 report 2026-09-29: 'git show failed: fatal: path ... does not exist in' boilerplate cannot fit at 54 columns even with the path elided
 :CREATED_BY: Claude-Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 16:06]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 16:18]
+  Note: Short git failures ed84aa3, typed GitFailure 3812ff9
   Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
