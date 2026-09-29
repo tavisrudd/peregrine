@@ -873,6 +873,8 @@ struct App {
     path: PathBuf,
     path_label: String,
     modified_label: Option<String>,
+    /// The file's modification time when this buffer read it.
+    modified: Option<std::time::SystemTime>,
     title: Option<String>,
     folded: HashSet<usize>,
     outline: Vec<OutlineItem>,
@@ -1185,6 +1187,9 @@ impl App {
         let outline = outline_items(source, show_drawers);
         let line_offsets = source_line_offsets(source);
         let source_blocks = source_block_ranges(source);
+        let modified = std::fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .ok();
         let mut app = Self {
             source: Arc::from(source),
             source_byte_base: 0,
@@ -1196,13 +1201,11 @@ impl App {
             } else {
                 display_path(path)
             },
-            modified_label: std::fs::metadata(path)
-                .and_then(|metadata| metadata.modified())
-                .ok()
-                .map(|modified| {
-                    let local: DateTime<Local> = modified.into();
-                    format_modified_label(local, Local::now())
-                }),
+            modified_label: modified.map(|modified| {
+                let local: DateTime<Local> = modified.into();
+                format_modified_label(local, Local::now())
+            }),
+            modified,
             title: document_title(source),
             folded,
             outline,
@@ -2380,6 +2383,8 @@ impl App {
     }
 
     fn adopt_stage(&mut self, mut next: App) {
+        // A stage renders the text this buffer read; it keeps its load time.
+        next.modified = self.modified;
         next.marks = self.marks.clone();
         next.link_landing = self.link_landing;
         next.link_flash = self.link_flash.clone();

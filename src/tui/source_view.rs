@@ -808,6 +808,8 @@ pub(super) struct SourceView {
     path: PathBuf,
     path_label: String,
     modified_label: Option<String>,
+    /// The file's modification time when this view read it.
+    modified: Option<std::time::SystemTime>,
     revision: Option<String>,
     pub(super) total: usize,
     top: usize,
@@ -870,6 +872,11 @@ pub(super) struct SourceView {
 impl SourceView {
     pub(super) fn mark_key(&self) -> (PathBuf, Option<String>) {
         (self.path.clone(), self.revision.clone())
+    }
+
+    /// The file's modification time when this view read it.
+    pub(super) fn modified(&self) -> Option<std::time::SystemTime> {
+        self.modified
     }
 
     pub(super) fn accepts_global_mark_keys(&self) -> bool {
@@ -1009,9 +1016,10 @@ impl SourceView {
             display_path(&path)
         };
         let path_label = crate::input_safety::sanitize_label_owned(path_label);
-        let modified_label = fs::metadata(&path)
+        let modified = fs::metadata(&path)
             .and_then(|metadata| metadata.modified())
-            .ok()
+            .ok();
+        let modified_label = modified
             .map(|modified| super::format_modified_label(modified.into(), chrono::Local::now()));
         let bytes = Arc::new(bytes);
         let (outline_tx, outline_rx) = mpsc::channel();
@@ -1045,6 +1053,7 @@ impl SourceView {
             path: link.path.clone(),
             path_label,
             modified_label,
+            modified,
             revision: link.revision.clone(),
             total,
             top,

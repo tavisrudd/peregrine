@@ -99,8 +99,9 @@ pub(super) struct BufferList {
     buried: Vec<Buried>,
 }
 
-/// The modification time of a working-tree file. A revision never changes.
-fn modified(key: &BufferKey) -> Option<SystemTime> {
+/// The modification time of a working-tree file now. A revision never
+/// changes, so it has none.
+fn modified_now(key: &BufferKey) -> Option<SystemTime> {
     if key.1.is_some() {
         return None;
     }
@@ -109,10 +110,25 @@ fn modified(key: &BufferKey) -> Option<SystemTime> {
         .ok()
 }
 
+impl Buffer {
+    /// The file's modification time when the buffer read it, so an edit
+    /// made while the buffer was on screen is noticed on return too.
+    fn loaded_modified(&self) -> Option<SystemTime> {
+        match self {
+            Buffer::Document(document) => document.app.modified,
+            Buffer::Source(view) => view.modified(),
+        }
+    }
+}
+
 impl BufferList {
     pub(super) fn bury(&mut self, key: BufferKey, buffer: Buffer) {
         self.buried.retain(|entry| entry.key != key);
-        let modified = modified(&key);
+        let modified = if key.1.is_some() {
+            None
+        } else {
+            buffer.loaded_modified()
+        };
         self.buried.push(Buried {
             key,
             buffer,
@@ -121,11 +137,12 @@ impl BufferList {
     }
 
     /// The buffer buried for `key`, unless its file changed on disk after
-    /// it was left; a changed file is dropped so the caller reads it again.
+    /// the buffer read it; a changed file is dropped so the caller reads it
+    /// again.
     pub(super) fn take(&mut self, key: &BufferKey) -> Option<Buffer> {
         let index = self.buried.iter().position(|entry| entry.key == *key)?;
         let entry = self.buried.remove(index);
-        (entry.modified == modified(key)).then_some(entry.buffer)
+        (entry.modified == modified_now(key)).then_some(entry.buffer)
     }
 
     #[cfg(test)]
@@ -1484,6 +1501,30 @@ mod tests {
         assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 40);
         assert!(nav.app.source.is_empty());
         assert!(nav.buffers.contains(&(files.a.clone(), None)));
+    }
+
+    #[test]
+    fn an_edit_saved_while_the_file_is_on_screen_is_read_again() {
+        let files = Files::new("edited-on-screen");
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(open_source(&files.rust)),
+            Leave::FORWARD,
+        );
+        // M-RET, edit and save in the editor while the files are on screen.
+        for path in [&files.rust, &files.b] {
+            let file = fs::File::options().append(true).open(path).unwrap();
+            file.set_modified(SystemTime::now() + Duration::from_secs(60))
+                .unwrap();
+        }
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        assert!(nav.reuse(&(files.rust.clone(), None)).is_none());
+        // A document read after the save comes back as buried.
+        nav.follow_document_link(&files.link(&files.a, None), WIDTH, HEIGHT)
+            .unwrap();
+        assert!(nav.reuse(&(files.b.clone(), None)).is_some());
     }
 
     #[test]
