@@ -34,8 +34,8 @@ performance, and the workflow rules every session follows.
 - Build those shared behaviours as generic interfaces (traits) over the
   object model (session → frames → windows → buffers), not as helpers for
   one view: a buffer exposes its rows, outline, links, point and folds;
-  window behaviours (current-line highlight, pulse, preview, header,
-  movement) are written once against those interfaces. Org, Markdown,
+  window behaviours (current-line highlight, pulse, preview, header, and
+  movement primitives such as point, paging, wheel and tree navigation) are written once against those interfaces. Org, Markdown,
   source and generated buffers such as `*log*` implement them.
 - Custom, per-view implementations are a last resort and need the user's
   explicit OK first: extend the shared interface or add an option instead.
