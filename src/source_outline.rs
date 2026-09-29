@@ -316,6 +316,10 @@ pub(crate) fn is_structural_target(search: &str) -> bool {
         || search.starts_with('#')
 }
 
+fn is_impl(symbol: &Symbol) -> bool {
+    symbol.label.starts_with("impl ") || symbol.label.starts_with("impl<")
+}
+
 fn segment_matches(symbol: &Symbol, wanted: &str) -> bool {
     symbol.name.eq_ignore_ascii_case(wanted)
         || symbol.label.eq_ignore_ascii_case(wanted)
@@ -411,6 +415,12 @@ pub(crate) fn resolve_symbol(symbols: &[Symbol], search: &str) -> Result<Option<
         if parts.len() > 1 {
             found = matching_symbols(symbols, &parts);
         }
+    }
+    // `Foo` names both `struct Foo` and every `impl … Foo`; a path that ends
+    // there means the definition. Impl blocks answer to the type name as a
+    // parent segment (`Foo/new`) or when nothing else is called that.
+    if found.len() > 1 && found.iter().any(|index| !is_impl(&symbols[*index])) {
+        found.retain(|index| !is_impl(&symbols[*index]));
     }
     match found.as_slice() {
         [] => Err(format!("source symbol {query:?} not found")),
@@ -765,5 +775,27 @@ mod tests {
         assert_eq!(structural_name("symbol:a/b/run"), "run");
         assert_eq!(structural_name("#heading:Foo"), "Foo");
         assert_eq!(structural_name("*run"), "run");
+    }
+
+    #[test]
+    fn a_type_name_means_the_definition_not_its_impls() {
+        let generic = parse(
+            Path::new("x.rs"),
+            b"struct Foo<T>(T);\nimpl<T> Foo<T> {\n fn new() {}\n}\nimpl<T> Clone for Foo<T> {\n fn clone(&self) -> Self { todo!() }\n}\n",
+        );
+        assert_eq!(resolve_target(&generic, "symbol:Foo"), Ok(Some(1)));
+        assert_eq!(resolve_target(&generic, "symbol:Foo/new"), Ok(Some(3)));
+        assert_eq!(
+            resolve_target(&generic, "symbol:Clone for Foo"),
+            Ok(Some(5))
+        );
+        let plain = parse(
+            Path::new("x.rs"),
+            b"struct Bar;\nimpl Bar {\n fn go() {}\n}\n",
+        );
+        assert_eq!(resolve_target(&plain, "symbol:Bar"), Ok(Some(1)));
+        assert_eq!(resolve_target(&plain, "*Bar/go"), Ok(Some(3)));
+        let only_impl = parse(Path::new("x.rs"), b"impl Remote {\n fn go() {}\n}\n");
+        assert_eq!(resolve_target(&only_impl, "symbol:Remote"), Ok(Some(1)));
     }
 }

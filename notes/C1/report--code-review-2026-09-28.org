@@ -1022,6 +1022,11 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Confidence: confirmed.
 - Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]].
 - Card: [[file-rev:c132d5e:notes/C9/index.org][C9 Source view fixes]].
+- Follow-up: symbol:Foo became ambiguous between struct Foo and its impl
+  blocks (generic and plain). When several symbols match and some are not impl
+  blocks, the impls are dropped, so the name means the definition; impls still
+  answer as a parent segment (Foo/new) or when no definition exists. Test:
+  a_type_name_means_the_definition_not_its_impls.
 
 *** DONE [#B] Large-file highlighting
 :PROPERTIES:
