@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C130
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-09-29: outline tree for commit views — Summary and meta, Stats, Files > file > hunk
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef46-ecff-7ca6-a5e6-3fa16bfff3cc
+:ADDED:    [2026-09-29 Tue 15:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 15:26]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
+#+title: C130 — Commit view outline
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef46-ed08-7468-a705-118755aebcee
+:ADDED:    [2026-09-29 Tue 15:26]
+:END:
+
+User request 2026-09-29: a commit view (=git-show-mode=, such as
+=commit 86ffdd8=) gets an outline, so the tree view, heading search and
+header work on it as on source files:
+
+#+begin_example
+ * Summary      subject line, with the meta (hash, author, dates) under it
+ * Stats        the diffstat
+ * Files
+   ** src/main.rs
+      *** 1254: struct Cli {     one per hunk, labelled as delta labels it
+      *** ...
+   ** src/tui.rs
+#+end_example
+
+A commit view is a source view whose text is =git show= output, rendered
+by =delta= when installed (=git_show_content= in =src/tui.rs=; the buffer
+text is delta's rows with ANSI stripped) and plain otherwise. Source modes
+answer outline questions through the =Symbols= trait in =src/mode.rs=
+(=symbols(source) -> Vec<Symbol>= with line, end line and depth); generic
+code (tree view, =M-t=, header breadcrumb) already uses it. So the
+commit mode implements =Symbols= with a small parser of its text; no
+per-mode code elsewhere.
+
+The diffstat is not in the text today: =git show= runs without =--stat=.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef46-ed0d-72f9-82d4-97838095c5e0
+:ADDED:    [2026-09-29 Tue 15:26]
+:END:
+
+- Allowed paths: =src/mode.rs= (=GIT_SHOW_MODE= and its =Symbols=
+  implementation), a new module for the commit outline parser if it is
+  more than a screen, =git_show_content= in =src/tui.rs= (adding the
+  diffstat), =README.md= (commit views), tests.
+- Coordinate with C117, which moves the header onto the major mode's
+  outline: implement only the existing =Symbols= trait.
+- Gate: the outline above from both delta output and plain =git show=
+  output (fixtures of each, including a merge commit, a rename, a binary
+  file and a commit with no diff); =t= shows the tree and =M-t= finds a
+  hunk in a tmux check on a real commit of this repository; README says
+  commit views have an outline.
+
+* TODO Commit outline
+:PROPERTIES:
+:ID:       org:01a0ef46-ed12-7f5d-9f49-0d2883f05142
+:ADDED:    [2026-09-29 Tue 15:26]
+:END:
+
+Add the diffstat to the commit text and a =Symbols= implementation for
+=git-show-mode= that parses it into the outline.
