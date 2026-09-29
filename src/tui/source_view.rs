@@ -761,7 +761,7 @@ impl SourceView {
         } else {
             display_path(&path)
         };
-        let path_label = crate::input_safety::sanitize_owned(path_label);
+        let path_label = crate::input_safety::sanitize_label_owned(path_label);
         let modified_label = fs::metadata(&path)
             .and_then(|metadata| metadata.modified())
             .ok()

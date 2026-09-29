@@ -2,7 +2,7 @@
 
 use super::model::{FileFacts, GitEntry};
 use crate::display_home_path;
-use crate::input_safety::sanitize_owned;
+use crate::input_safety::sanitize_label_owned;
 use crate::tui::async_open::WorkerPermit;
 use chrono::{DateTime, Local};
 use std::{
@@ -24,9 +24,9 @@ pub(super) fn load(
     let modified: DateTime<Local> = modified.into();
     let id = selected_id
         .or_else(|| file_org_id(path))
-        .map(sanitize_owned);
+        .map(sanitize_label_owned);
     Ok(FileFacts {
-        path: sanitize_owned(display_home_path(path)),
+        path: display_home_path(path),
         permissions: format!("{:04o}", meta.permissions().mode() & 0o7777),
         modified: modified.format("%Y-%m-%d %H:%M:%S %Z").to_string(),
         id,
@@ -94,7 +94,7 @@ fn git_log(path: &Path) -> Vec<GitEntry> {
             Some(GitEntry {
                 sha: fields.next()?.to_owned(),
                 date: fields.next()?.to_owned(),
-                subject: sanitize_owned(fields.next()?.to_owned()),
+                subject: sanitize_label_owned(fields.next()?.to_owned()),
             })
         })
         .collect()

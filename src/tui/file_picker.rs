@@ -660,7 +660,8 @@ fn message_log_source(messages: &str) -> String {
             } else {
                 "INFO "
             };
-            format!("{level}  {line}")
+            // Messages include panic notices and external tool errors.
+            format!("{level}  {}", crate::input_safety::sanitize_label(line))
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -681,8 +682,12 @@ fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, Str
     let mut files = rg_files(root, &[], false)?;
     let include_file = root.join(".fzfxinclude");
     if include_file.is_file() {
-        let source = std::fs::read_to_string(&include_file)
-            .map_err(|error| format!("Could not read {}: {error}", include_file.display()))?;
+        let source = std::fs::read_to_string(&include_file).map_err(|error| {
+            format!(
+                "Could not read {}: {error}",
+                display_home_path(&include_file)
+            )
+        })?;
         let include_paths: Vec<PathBuf> = source
             .lines()
             .map(str::trim)
@@ -735,7 +740,7 @@ fn rg_files(root: &Path, paths: &[PathBuf], no_ignore: bool) -> Result<Vec<PathB
     // ripgrep still writes the files it found; keep those usable results.
     let partial_listing = output.status.code() == Some(2) && !output.stdout.is_empty();
     if !output.status.success() && output.status.code() != Some(1) && !partial_listing {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+        return Err(crate::input_safety::external_message(&output.stderr));
     }
     let files: Vec<PathBuf> = output
         .stdout
@@ -877,6 +882,10 @@ mod tests {
         assert_eq!(
             message_log_source("Opened note.org\nCould not open missing.org\nLink failed: missing"),
             "INFO   Opened note.org\nERROR  Could not open missing.org\nERROR  Link failed: missing"
+        );
+        assert_eq!(
+            message_log_source("worker failed: \x1b]2;PWNED\x07\tat\rline"),
+            "ERROR  worker failed: ?]2;PWNED? at?line"
         );
         let picker = FilePicker::marked_buffers(Path::new("note.org"), &[]);
         assert_eq!(picker.match_count(), 0);

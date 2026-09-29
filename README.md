@@ -39,6 +39,10 @@ depth. `--zoom --print` renders only the matching subtree. When given a
 directory and an ID target, the CLI uses `rg` to find the owning `.org` file
 and verifies the ID; duplicate IDs are reported as errors.
 
+Terminal control characters in file contents, file names, outline labels and
+tool messages are shown as `?` and never reach the terminal as escape
+sequences. A tab in a file name or label shows as a space.
+
 Org and Markdown paragraphs reflow to 80 columns by default, capped at the
 available screen width. `--fill-column N` changes both modes;
 `--org-fill-column N` and `--markdown-fill-column N` override one mode. Source

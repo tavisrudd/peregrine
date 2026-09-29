@@ -2509,7 +2509,7 @@ fn display_path(path: &Path) -> String {
             || (candidate.join("notes").is_dir() && candidate.join("AGENTS.md").is_file())
     }) {
         if let Ok(relative) = absolute.strip_prefix(root) {
-            return relative.display().to_string();
+            return input_safety::sanitize_label_owned(relative.display().to_string());
         }
     }
     display_home_path(&absolute)
@@ -2517,7 +2517,13 @@ fn display_path(path: &Path) -> String {
 
 /// Abbreviate only absolute paths. This is for display; keep the original
 /// `Path` for loading, links, and history.
+/// A path for display: relative to `$HOME` when below it, with terminal
+/// controls in file names replaced (see `input_safety::sanitize_label`).
 fn display_home_path(path: &Path) -> String {
+    input_safety::sanitize_label_owned(home_relative_path(path))
+}
+
+fn home_relative_path(path: &Path) -> String {
     if path.is_absolute() {
         if let Some(home) = env::var_os("HOME") {
             if let Ok(relative) = path.strip_prefix(Path::new(&home)) {
@@ -2650,7 +2656,7 @@ fn resolve_input_path(path: &Path, target: Option<&tui::InitialTarget>) -> io::R
         return Err(io::Error::other(format!(
             "rg failed while searching {}: {}",
             display_home_path(path),
-            String::from_utf8_lossy(&output.stderr).trim()
+            input_safety::external_message(&output.stderr)
         )));
     }
     let mut found = None;
@@ -3108,6 +3114,28 @@ mod tests {
         let preview = render_document(source, Path::new("/tmp/example.org"), 76, false);
         assert!(preview.starts_with("Visible document title\n/tmp/example.org\n\n"));
         assert!(!preview.contains("COMMENT meta"));
+    }
+
+    #[test]
+    fn display_paths_replace_terminal_controls_in_file_names() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("c-org-evil-name-{}-{nonce}", std::process::id()));
+        fs::create_dir_all(root.join(".git")).unwrap();
+        let evil = root.join("evil\x1b]2;PWNED\x07\r\u{009b}.org");
+        fs::write(&evil, "* Heading\n").unwrap();
+        assert_eq!(display_path(&evil), "evil?]2;PWNED???.org");
+        let home_label = display_home_path(&evil);
+        assert!(home_label.ends_with("evil?]2;PWNED???.org"));
+        let printed = render_document("* Heading\n", &evil, 80, true);
+        assert!(!printed.contains(['\x07', '\r', '\u{009b}']));
+        assert!(!printed.contains("\x1b]"));
+        let plain = render_document("* Heading\n", &evil, 80, false);
+        assert!(plain.contains("evil?]2;PWNED???.org"));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

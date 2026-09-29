@@ -243,8 +243,12 @@ reparse source or refetch file metadata.
   reflow, or a source adapter fails. Rendering errors cannot crash or hang
   the input pump.
 - Untrusted control bytes are sanitized when source or external metadata is
-  loaded, with source offsets preserved. They are never interpreted by the
-  terminal writer as output control sequences.
+  loaded, with source offsets preserved. Labels built from untrusted text
+  (paths, decoded outline keys, =rg= snippets, tool stderr) are sanitized when
+  they are built. They are never interpreted by the terminal writer as output
+  control sequences: as a backstop, the presenter passes each row it emits
+  through =input_safety::sanitize_row=, which keeps only SGR, cursor movement
+  and erase-in-line sequences.
 - Every output write has one owner. A short or failed write does not advance
   the presenter's completed-image baseline; recovery repaints from a known
   terminal state.

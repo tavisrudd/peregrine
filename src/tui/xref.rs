@@ -146,14 +146,11 @@ fn candidate_from_json(line: &str, root: &Path) -> Option<Candidate> {
         root.join(path)
     };
     let line = data.get("line_number")?.as_u64()? as usize;
-    let snippet: String = data
-        .get("lines")?
-        .get("text")?
-        .as_str()?
-        .trim()
-        .chars()
-        .take(180)
-        .collect();
+    let snippet: String =
+        crate::input_safety::sanitize_label(data.get("lines")?.get("text")?.as_str()?.trim())
+            .chars()
+            .take(180)
+            .collect();
     Some(Candidate {
         path,
         line,
@@ -487,6 +484,13 @@ impl Drop for XrefPicker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rg_snippets_lose_terminal_controls() {
+        let line = r#"{"type":"match","data":{"path":{"text":"evil.rs"},"lines":{"text":"fn x() {} // \u001b]2;PWNED\u0007\ttail\r\n"},"line_number":3}}"#;
+        let candidate = candidate_from_json(line, Path::new("/repo")).unwrap();
+        assert_eq!(candidate.snippet, "fn x() {} // ?]2;PWNED? tail");
+    }
 
     #[test]
     fn infer_at_column_and_from_call() {

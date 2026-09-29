@@ -1084,7 +1084,7 @@ impl App {
             path_label: if path == Path::new(file_picker::LOG_PATH) {
                 "*log*".to_owned()
             } else {
-                crate::input_safety::sanitize_owned(display_path(path))
+                display_path(path)
             },
             modified_label: std::fs::metadata(path)
                 .and_then(|metadata| metadata.modified())
@@ -4044,9 +4044,9 @@ fn follow_link_from_path(path: &Path, target: &str) -> io::Result<()> {
     if result.status.success() {
         Ok(())
     } else {
-        Err(io::Error::other(
-            String::from_utf8_lossy(&result.stderr).trim().to_owned(),
-        ))
+        Err(io::Error::other(crate::input_safety::external_message(
+            &result.stderr,
+        )))
     }
 }
 
@@ -4103,9 +4103,9 @@ fn editor_result(result: std::process::Output) -> io::Result<()> {
     if result.status.success() {
         Ok(())
     } else {
-        Err(io::Error::other(
-            String::from_utf8_lossy(&result.stderr).trim().to_owned(),
-        ))
+        Err(io::Error::other(crate::input_safety::external_message(
+            &result.stderr,
+        )))
     }
 }
 
@@ -6692,6 +6692,9 @@ fn split_frame_rows(frame: &[u8], rows: &mut Vec<Vec<u8>>, height: usize) {
 #[derive(Default)]
 struct ScreenPresenter {
     front: Vec<Vec<u8>>,
+    /// Whether each front row passed the output backstop unchanged, so an
+    /// unchanged fixed row can be repainted without scanning it again.
+    front_clean: Vec<bool>,
     back: Vec<Vec<u8>>,
     initialized: bool,
     width: usize,
@@ -6903,6 +6906,7 @@ impl ScreenPresenter {
         paint_prepared_rows(
             output,
             &mut self.front,
+            &mut self.front_clean,
             &mut self.initialized,
             &mut self.width,
             RowPaintOptions {
@@ -6930,6 +6934,7 @@ impl ScreenPresenter {
         paint_prepared_rows(
             output,
             &mut self.front,
+            &mut self.front_clean,
             &mut self.initialized,
             &mut self.width,
             RowPaintOptions {
@@ -7020,6 +7025,7 @@ struct RowPaintOptions {
 fn paint_prepared_rows<'a>(
     output: &mut impl Write,
     front: &mut Vec<Vec<u8>>,
+    front_clean: &mut Vec<bool>,
     initialized: &mut bool,
     stored_width: &mut usize,
     options: RowPaintOptions,
@@ -7036,27 +7042,46 @@ fn paint_prepared_rows<'a>(
     let full = first || front.len() != height || *stored_width != width;
     front.resize_with(height, Vec::new);
     front.truncate(height);
+    front_clean.resize(height, false);
+    front_clean.truncate(height);
     output.write_all(b"\x1b[?2026h")?;
     if first {
         queue!(output, Clear(ClearType::All), Hide)?;
     }
-    for (index, front_row) in front.iter_mut().enumerate().take(height) {
+    for (index, (front_row, clean)) in front
+        .iter_mut()
+        .zip(front_clean.iter_mut())
+        .enumerate()
+        .take(height)
+    {
         let fixed =
             index < header_rows || index == modeline_row || index == height.saturating_sub(1);
         if !ov_render::legacy::inspect_row(full, refresh_body, fixed) {
             continue;
         }
         let row = row_at(index);
-        if !ov_render::legacy::emit_row(full, fixed, front_row != row) {
+        let changed = front_row != row;
+        if !ov_render::legacy::emit_row(full, fixed, changed) {
             continue;
         }
         queue!(output, MoveTo(0, index as u16), ResetColor)?;
-        output.write_all(row)?;
+        // Backstop: a row only reaches the terminal with the escape sequences
+        // the program generates. Only rows whose bytes changed, or that failed
+        // the check before, are scanned.
+        if changed || !*clean {
+            let safe = crate::input_safety::sanitize_row(row);
+            *clean = matches!(safe, std::borrow::Cow::Borrowed(_));
+            output.write_all(&safe)?;
+        } else {
+            output.write_all(row)?;
+        }
         if !fixed {
             queue!(output, ResetColor, Clear(ClearType::UntilNewLine))?;
         }
-        front_row.clear();
-        front_row.extend_from_slice(row);
+        if changed {
+            front_row.clear();
+            front_row.extend_from_slice(row);
+        }
     }
     output.write_all(b"\x1b[?2026l")?;
     output.flush()?;
@@ -7315,7 +7340,7 @@ fn historical_file_bytes(path: &Path, revision: &str) -> io::Result<Vec<u8>> {
     if !output.status.success() {
         return Err(io::Error::other(format!(
             "git show failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
+            crate::input_safety::external_message(&output.stderr)
         )));
     }
     Ok(output.stdout)
@@ -7386,9 +7411,9 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
         ));
     }
     if !shown.status.success() {
-        return Err(io::Error::other(
-            String::from_utf8_lossy(&shown.stderr).trim().to_owned(),
-        ));
+        return Err(io::Error::other(crate::input_safety::external_message(
+            &shown.stderr,
+        )));
     }
     crate::input_safety::sanitize_bytes(&mut shown.stdout);
     let mut delta = Command::new("timeout")
@@ -7425,9 +7450,9 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
         ));
     }
     if !rendered.status.success() {
-        return Err(io::Error::other(
-            String::from_utf8_lossy(&rendered.stderr).trim().to_owned(),
-        ));
+        return Err(io::Error::other(crate::input_safety::external_message(
+            &rendered.stderr,
+        )));
     }
     write_result?;
     let colored: Vec<String> = String::from_utf8_lossy(&rendered.stdout)
@@ -11361,6 +11386,41 @@ mod tests {
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
         assert!(output.windows(6).any(|part| part == b"footer"));
+    }
+
+    #[test]
+    fn presenter_backstop_drops_escapes_the_program_did_not_generate() {
+        let mut presenter = ScreenPresenter::default();
+        let frame =
+            b"\x1b[1;1Hevil\x1b]2;PWNED\x07name\x1b[2;1H\x1b[31mbody\x1b[6n\x1b[0m\x1b[3;1Hmodeline\xc2\x9b2J";
+        let layout = FrameLayout::new(40, 4, 1, 2);
+        for _ in 0..2 {
+            // The second frame repaints the unchanged fixed rows; they must
+            // stay sanitized.
+            let mut output = Vec::new();
+            presenter
+                .present(&mut output, frame, layout, None, None)
+                .unwrap();
+            assert!(!output.windows(2).any(|part| part == b"\x1b]"));
+            assert!(!output.contains(&0x07));
+            assert!(!output.windows(2).any(|part| part == b"\xc2\x9b"));
+            assert!(!output.windows(4).any(|part| part == b"\x1b[6n"));
+            assert!(output.windows(4).any(|part| part == b"name"));
+            assert!(output.windows(11).any(|part| part == b"modeline2J\x1b"));
+        }
+        let mut output = Vec::new();
+        presenter
+            .present(&mut output, frame, layout, None, None)
+            .unwrap();
+        assert!(!output.windows(4).any(|part| part == b"body"));
+        presenter.invalidate();
+        output.clear();
+        presenter
+            .present(&mut output, frame, layout, None, None)
+            .unwrap();
+        assert!(output
+            .windows(13)
+            .any(|part| part == b"\x1b[31mbody\x1b[0m"));
     }
 
     #[test]
