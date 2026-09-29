@@ -134,10 +134,47 @@ fn warm_document_redraw_allocation_ceiling() {
     }
 }
 
+/// Rust source for the source-scroll test: comments, a struct, an enum and
+/// impl blocks with strings, matches and long lines, the same on every run.
+fn rust_source() -> String {
+    let mut source =
+        String::from("//! Allocation regression fixture.\n\nuse std::collections::HashMap;\n\n");
+    for index in 0..40 {
+        source.push_str(&format!(
+            "/// Record {index} keeps a name, a weight and tags; the doc comment is long enough to \
+             pass the right edge at phone width.\n\
+             #[derive(Clone, Debug, Default)]\n\
+             pub struct Record{index} {{\n    name: String,\n    weight: u64,\n    tags: Vec<&'static str>,\n}}\n\n\
+             pub enum Kind{index} {{\n    Plain,\n    Weighted(u64),\n    Tagged {{ tag: &'static str, depth: usize }},\n}}\n\n\
+             impl Record{index} {{\n    pub fn describe(&self, kind: &Kind{index}) -> String {{\n        \
+             match kind {{\n            Kind{index}::Plain => format!(\"{{}} ({index})\", self.name),\n            \
+             Kind{index}::Weighted(extra) => format!(\"{{}} weighs {{}}\", self.name, self.weight + extra),\n            \
+             Kind{index}::Tagged {{ tag, depth }} => format!(\"{{tag}}:{{depth}}:{{}}\", self.tags.join(\",\")),\n        \
+             }}\n    }}\n\n    pub fn index(records: &[Self]) -> HashMap<&str, usize> {{\n        \
+             records.iter().enumerate().map(|(position, record)| (record.name.as_str(), position + {index})).collect()\n    \
+             }}\n}}\n\n"
+        ));
+    }
+    source
+}
+
+/// Write the fixture under the temporary directory with a `.git` marker, so
+/// the view labels it `fixture.rs` whatever the checkout or temporary path:
+/// the label's length changes the allocation count.
+fn rust_fixture() -> PathBuf {
+    let root = std::env::temp_dir().join("ov-alloc-source-scroll");
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    let path = root.join("fixture.rs");
+    let staged = root.join(format!("fixture.rs.{}", std::process::id()));
+    std::fs::write(&staged, rust_source()).unwrap();
+    std::fs::rename(&staged, &path).unwrap();
+    path
+}
+
 #[test]
 fn warm_source_scroll_allocation_ceiling() {
     let link = FileLink {
-        path: Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/keymap.rs"),
+        path: rust_fixture(),
         revision: None,
         line: None,
         search: None,
@@ -180,11 +217,11 @@ fn warm_source_scroll_allocation_ceiling() {
     };
     sweep(&mut view);
     let ((), count) = count_allocations(|| sweep(&mut view));
-    // Measured 2026-09-29 over FRAMES arrow frames at 100x30. The count
-    // follows the scrolled text: adding the C-z binding to keymap.rs moved it
-    // from 4,513 to 4,570 on both the control and the candidate executable.
+    // Measured 2026-09-29 over FRAMES arrow frames at 100x30 on the fixed
+    // fixture, the same in debug and release builds and for any checkout or
+    // temporary directory.
     assert!(
-        count <= 4_570,
+        count <= 4_303,
         "warm source scroll allocations rose: {count}"
     );
 }
