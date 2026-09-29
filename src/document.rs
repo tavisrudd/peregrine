@@ -473,7 +473,7 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
                     commit_root
                         .as_ref()
                         .filter(|_| looks_like_commit(&label))
-                        .map(|root| git_show_virtual_path(root, &label))
+                        .map(|root| crate::mode::git_show_virtual_path(root, &label))
                 })
             });
             if let Some(target) = target {
@@ -579,22 +579,6 @@ fn looks_like_commit(label: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
         && label.bytes().any(|byte| byte.is_ascii_digit())
         && label.bytes().any(|byte| byte.is_ascii_alphabetic())
-}
-
-pub(crate) fn git_show_virtual_path(root: &Path, sha: &str) -> PathBuf {
-    root.join(".git").join("org-view-commit").join(sha)
-}
-
-pub(crate) fn git_show_location(path: &Path) -> Option<(&Path, &str)> {
-    let sha = path.file_name()?.to_str()?;
-    if !(7..=40).contains(&sha.len())
-        || !sha.bytes().all(|byte| byte.is_ascii_hexdigit())
-        || path.parent()?.file_name()? != "org-view-commit"
-        || path.parent()?.parent()?.file_name()? != ".git"
-    {
-        return None;
-    }
-    Some((path.parent()?.parent()?.parent()?, sha))
 }
 
 pub(crate) fn project_root(path: &Path) -> Option<PathBuf> {

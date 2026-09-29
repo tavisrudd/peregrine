@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 /// The path the `*log*` buffer is shown under. The `.org` extension gives
 /// it the Org view; the modeline and pickers call it `*log*`.
-pub(super) const LOG_PATH: &str = "*log*.org";
+pub(super) const LOG_PATH: &str = crate::mode::LOG_PATH;
 
 /// The log keeps this many of the most recent entries.
 pub(super) const LOG_LIMIT: usize = 1000;

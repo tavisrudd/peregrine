@@ -17,7 +17,7 @@ use super::{
     ScreenSize,
 };
 use crate::{
-    document::{git_show_location, OutlineDocument, ViewKind},
+    document::{OutlineDocument, ViewKind},
     mode::mode_for,
     paths::display_path,
     render::{document_title, render_view_with_layout, visible_width},
@@ -224,12 +224,8 @@ pub(super) fn colored_mark_line(
     width: usize,
 ) -> Option<String> {
     if ViewKind::of(path) == ViewKind::Source {
-        if git_show_location(path).is_some() {
-            return source
-                .colored_rows
-                .as_ref()?
-                .get(line.checked_sub(1)?)
-                .cloned();
+        if let Some(rows) = &source.colored_rows {
+            return rows.get(line.checked_sub(1)?).cloned();
         }
         return source.colored_lines.get(&line).cloned();
     }
@@ -313,7 +309,7 @@ fn load_mark_sources(
         .into_iter()
         .map(|(key, marks)| {
             let (path, revision) = &key;
-            let (text, colored_rows) = if git_show_location(path).is_some() {
+            let (text, colored_rows) = if mode_for(path).shows_commit() {
                 git_show_content(path, width).ok().map_or_else(
                     || (String::new(), None),
                     |(bytes, rows)| (String::from_utf8(bytes).unwrap_or_default(), Some(rows)),

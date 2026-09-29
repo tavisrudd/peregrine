@@ -10,7 +10,6 @@ use super::{
     file_picker::FilePicker,
     keymap::{Command as ViewCommand, Mode as KeyMode},
     mark_picker::MarkPicker,
-    message_log,
     navigation::Navigation,
     preview::Preview,
     xref::XrefPicker,
@@ -177,7 +176,8 @@ pub(super) fn command_overlay(
 ) -> Option<Overlay> {
     match command {
         ViewCommand::OpenProjectFile => {
-            let listed_from = if nav.current_path == Path::new(message_log::LOG_PATH) {
+            // A generated buffer has no directory of its own.
+            let listed_from = if nav.major_mode().is_generated() {
                 root_path.to_owned()
             } else {
                 nav.current_path.clone()

@@ -18,7 +18,6 @@ use super::{
     FileMark, HeadingMatcher, LineContext, LinkHit, WordCase, SEARCH_PROMPT_STYLE,
 };
 use super::{buffer, preview::PreviewOptions};
-use crate::document::git_show_location;
 use crate::mode::{mode_for, MajorMode};
 use crate::source_outline::{self, Symbol};
 use crossterm::event::{
@@ -1167,7 +1166,8 @@ impl SourceView {
     }
 
     pub(super) fn open(link: &FileLink, width: usize, height: usize) -> io::Result<Self> {
-        let (mut bytes, delta_rows) = if git_show_location(&link.path).is_some() {
+        let major_mode = mode_for(&link.path);
+        let (mut bytes, delta_rows) = if major_mode.shows_commit() {
             let (plain, colored) = git_show_content(&link.path, width)?;
             (plain, Some(Arc::new(colored)))
         } else {
@@ -1233,8 +1233,8 @@ impl SourceView {
         let viewport = height.saturating_sub(2);
         let top = point.saturating_sub(1).saturating_sub(viewport / 2);
         let path = link.path.clone();
-        let path_label = if let Some((_, sha)) = git_show_location(&path) {
-            format!("commit {sha}")
+        let path_label = if let Some(name) = major_mode.buffer_name(&path) {
+            name
         } else if let Some(revision) = &link.revision {
             format!("{}@{revision}", display_path(&path))
         } else {
@@ -1275,7 +1275,7 @@ impl SourceView {
         let worker_token = Arc::new(());
         spawn_highlight_worker(setup, request_rx, result_tx, Arc::clone(&worker_token))?;
         let mut view = Self {
-            major_mode: mode_for(&link.path),
+            major_mode,
             path: link.path.clone(),
             path_label,
             modified_label,

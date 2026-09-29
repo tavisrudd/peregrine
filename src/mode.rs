@@ -14,7 +14,11 @@
 //! asks the buffer's mode.
 
 use crate::tui::keymap::Command;
-use std::{borrow::Cow, fmt, path::Path};
+use std::{
+    borrow::Cow,
+    fmt,
+    path::{Path, PathBuf},
+};
 
 /// A key sequence in Emacs notation and the command it runs.
 pub(crate) type KeyBinding = (&'static str, Command);
@@ -28,6 +32,7 @@ pub(crate) struct MajorMode {
     /// shadows the same key in a parent's map.
     pub(crate) keys: &'static [KeyBinding],
     document: Option<&'static dyn Document>,
+    special: Option<&'static dyn Special>,
 }
 
 impl MajorMode {
@@ -37,6 +42,7 @@ impl MajorMode {
         parent: None,
         keys: &[],
         document: None,
+        special: None,
     };
 
     /// This mode, then its parent, up to `fundamental-mode`.
@@ -68,6 +74,27 @@ impl MajorMode {
         self.document().map_or(Cow::Borrowed(source), |document| {
             document.prepare(source, path)
         })
+    }
+
+    /// What makes the buffer special, for a buffer the session makes
+    /// rather than a file.
+    fn special(&'static self) -> Option<&'static dyn Special> {
+        self.lineage().find_map(|mode| mode.special)
+    }
+
+    /// The buffer's name when it is not its file's path, such as `*log*`.
+    pub(crate) fn buffer_name(&'static self, path: &Path) -> Option<String> {
+        self.special()?.buffer_name(path)
+    }
+
+    /// Whether the session generates the buffer's text from its own data.
+    pub(crate) fn is_generated(&'static self) -> bool {
+        self.special().is_some_and(|special| special.generated())
+    }
+
+    /// Whether the buffer's text is a commit that `git show` produces.
+    pub(crate) fn shows_commit(&'static self) -> bool {
+        self.special().is_some_and(|special| special.shows_commit())
     }
 
     /// The static `--print` rendering of prepared text: a title header and
@@ -165,6 +192,59 @@ static OUTLINE_KEYS: &[KeyBinding] = &[
 /// `*log*` closes like a menu, besides `q`.
 static LOG_KEYS: &[KeyBinding] = &[("ESC", Command::CloseFile), ("C-g", Command::CloseFile)];
 
+/// A buffer the session makes rather than a file the user visits.
+pub(crate) trait Special: Sync {
+    /// The buffer's name when it is not its file's path.
+    fn buffer_name(&self, _path: &Path) -> Option<String> {
+        None
+    }
+
+    /// Whether the session generates the text from its own data: the
+    /// buffer has no file or directory, a preview copies its text, and it
+    /// is generated again when shown.
+    fn generated(&self) -> bool {
+        false
+    }
+
+    /// Whether the text is a commit that `git show` and delta produce.
+    fn shows_commit(&self) -> bool {
+        false
+    }
+}
+
+struct SpecialBuffer;
+struct LogBuffer;
+struct LauncherBuffer;
+struct CommitBuffer;
+
+impl Special for SpecialBuffer {}
+
+impl Special for LogBuffer {
+    fn buffer_name(&self, _path: &Path) -> Option<String> {
+        Some("*log*".to_owned())
+    }
+
+    fn generated(&self) -> bool {
+        true
+    }
+}
+
+impl Special for LauncherBuffer {
+    fn buffer_name(&self, _path: &Path) -> Option<String> {
+        Some("*files*".to_owned())
+    }
+}
+
+impl Special for CommitBuffer {
+    fn buffer_name(&self, path: &Path) -> Option<String> {
+        git_show_location(path).map(|(_, sha)| format!("commit {sha}"))
+    }
+
+    fn shows_commit(&self) -> bool {
+        true
+    }
+}
+
 pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
     name: "fundamental-mode",
     keys: WINDOW_KEYS,
@@ -182,6 +262,7 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
     parent: Some(&TEXT_MODE),
     keys: OUTLINE_KEYS,
     document: Some(&crate::document::OrgDocument),
+    ..MajorMode::BASE
 };
 
 pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
@@ -189,6 +270,7 @@ pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
     parent: Some(&TEXT_MODE),
     keys: OUTLINE_KEYS,
     document: Some(&crate::document::MarkdownDocument),
+    ..MajorMode::BASE
 };
 
 pub(crate) static PROG_MODE: MajorMode = MajorMode {
@@ -262,6 +344,7 @@ pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
 pub(crate) static SPECIAL_MODE: MajorMode = MajorMode {
     name: "special-mode",
     parent: Some(&FUNDAMENTAL_MODE),
+    special: Some(&SpecialBuffer),
     ..MajorMode::BASE
 };
 
@@ -270,6 +353,7 @@ pub(crate) static LOG_MODE: MajorMode = MajorMode {
     name: "log-mode",
     parent: Some(&ORG_MODE),
     keys: LOG_KEYS,
+    special: Some(&LogBuffer),
     ..MajorMode::BASE
 };
 
@@ -277,6 +361,7 @@ pub(crate) static LOG_MODE: MajorMode = MajorMode {
 pub(crate) static FILES_MODE: MajorMode = MajorMode {
     name: "files-mode",
     parent: Some(&ORG_MODE),
+    special: Some(&LauncherBuffer),
     ..MajorMode::BASE
 };
 
@@ -284,6 +369,7 @@ pub(crate) static FILES_MODE: MajorMode = MajorMode {
 pub(crate) static GIT_SHOW_MODE: MajorMode = MajorMode {
     name: "git-show-mode",
     parent: Some(&SPECIAL_MODE),
+    special: Some(&CommitBuffer),
     ..MajorMode::BASE
 };
 
@@ -325,7 +411,7 @@ enum Pattern {
     Name(&'static str),
     /// The extension, ignoring case.
     Extension(&'static str),
-    /// A commit's virtual path (see [`crate::document::git_show_location`]).
+    /// A commit's virtual path (see [`git_show_location`]).
     Commit,
 }
 
@@ -366,9 +452,27 @@ impl Pattern {
                 .extension()
                 .and_then(|found| found.to_str())
                 .is_some_and(|found| found.eq_ignore_ascii_case(extension)),
-            Self::Commit => crate::document::git_show_location(path).is_some(),
+            Self::Commit => git_show_location(path).is_some(),
         }
     }
+}
+
+/// The virtual path of a commit's buffer in the repository at `root`.
+pub(crate) fn git_show_virtual_path(root: &Path, sha: &str) -> PathBuf {
+    root.join(".git").join("org-view-commit").join(sha)
+}
+
+/// The repository and commit a commit buffer's virtual path names.
+pub(crate) fn git_show_location(path: &Path) -> Option<(&Path, &str)> {
+    let sha = path.file_name()?.to_str()?;
+    if !(7..=40).contains(&sha.len())
+        || !sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+        || path.parent()?.file_name()? != "org-view-commit"
+        || path.parent()?.parent()?.file_name()? != ".git"
+    {
+        return None;
+    }
+    Some((path.parent()?.parent()?.parent()?, sha))
 }
 
 /// The major mode a buffer visiting `path` starts in.
@@ -428,6 +532,22 @@ mod tests {
         assert!(RUST_MODE.document().is_none());
         assert!(GIT_SHOW_MODE.document().is_none());
         assert_eq!(RUST_MODE.prepare("fn main() {}", None), "fn main() {}");
+        assert!(LOG_MODE.is_generated());
+        assert!(!ORG_MODE.is_generated());
+        assert!(GIT_SHOW_MODE.shows_commit());
+        assert_eq!(
+            GIT_SHOW_MODE
+                .buffer_name(Path::new("/repo/.git/org-view-commit/abc1234"))
+                .as_deref(),
+            Some("commit abc1234")
+        );
+        assert_eq!(
+            FILES_MODE
+                .buffer_name(Path::new("/a/*files*.org"))
+                .as_deref(),
+            Some("*files*")
+        );
+        assert_eq!(RUST_MODE.buffer_name(Path::new("src/main.rs")), None);
         assert_eq!(
             LOG_MODE.lineage_names().collect::<Vec<_>>(),
             ["log-mode", "org-mode", "text-mode", "fundamental-mode"]

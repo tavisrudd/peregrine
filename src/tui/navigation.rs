@@ -311,10 +311,10 @@ pub(super) struct Navigation {
 /// How many buffers `[` and `]` step through; older ones drop out.
 const MAX_WINDOW_BUFFERS: usize = 100;
 
-/// Special buffers whose Org text the session generates, such as `*log*`.
+/// Special buffers whose text the session generates, such as `*log*`.
 /// They are dropped when left and generated again when shown.
 fn is_generated(path: &Path) -> bool {
-    path == Path::new(message_log::LOG_PATH)
+    mode_for(path).is_generated()
 }
 
 fn mark_key(mark: &FileMark) -> BufferKey {
@@ -361,7 +361,7 @@ impl Navigation {
     /// from `log` when the log changed since it was last rebuilt. Returns
     /// whether the screen changed.
     pub(super) fn refresh_generated(&mut self, log: &message_log::MessageLog) -> bool {
-        if !is_generated(&self.current_path)
+        if !self.major_mode().is_generated()
             || self.log_built == Some(log.generation())
             || !message_log::refresh_log_buffer(&mut self.app, log)
         {
@@ -373,7 +373,7 @@ impl Navigation {
 
     /// Whether the buffer on screen is a generated one, such as `*log*`.
     pub(super) fn shows_generated(&self) -> bool {
-        is_generated(&self.current_path)
+        self.major_mode().is_generated()
     }
 
     /// The major mode of the buffer on screen.
@@ -434,7 +434,7 @@ impl Navigation {
 
     /// The `*log*` and launcher buffers are generated, not files.
     pub(super) fn is_virtual(&self) -> bool {
-        is_generated(&self.current_path) || self.is_launcher()
+        self.shows_generated() || self.is_launcher()
     }
 
     /// The directory launcher's buffer, which `[` and `]` skip: it cannot
@@ -1112,7 +1112,7 @@ impl Navigation {
     /// Accept a buffer from the file picker, which has put back what the
     /// window showed when it opened: show `next` as `key`.
     pub(super) fn accept_picked(&mut self, key: BufferKey, next: Buffer) {
-        let landing = !self.is_virtual() && key.0 != Path::new(message_log::LOG_PATH);
+        let landing = !self.is_virtual() && !is_generated(&key.0);
         self.switch_buffer(key, next, Leave::FORWARD);
         if landing {
             if let Some(view) = &mut self.source_view {
@@ -2504,7 +2504,7 @@ mod tests {
         let mut log = message_log::MessageLog::default();
         log.push("first".to_owned());
         let contents =
-            OutlineDocument::from_source(&crate::mode::ORG_MODE, &log.org_source(), &log_path)
+            OutlineDocument::from_source(mode_for(&log_path), &log.org_source(), &log_path)
                 .into_owned();
         let app = App::from_document(&contents, &log_path, WIDTH, HEIGHT);
         nav.switch_buffer(

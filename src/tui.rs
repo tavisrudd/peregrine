@@ -1,6 +1,6 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
-use crate::document::{git_show_location, OutlineDocument, ViewKind};
+use crate::document::{OutlineDocument, ViewKind};
 use crate::mode::{mode_for, MajorMode};
 use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
@@ -1303,11 +1303,9 @@ impl App {
             source_blocks,
             major_mode,
             path: path.to_owned(),
-            path_label: if path == Path::new(message_log::LOG_PATH) {
-                "*log*".to_owned()
-            } else {
-                display_path(path)
-            },
+            path_label: major_mode
+                .buffer_name(path)
+                .unwrap_or_else(|| display_path(path)),
             modified_label: modified.map(|modified| {
                 let local: DateTime<Local> = modified.into();
                 format_modified_label(local, Local::now())
@@ -7294,7 +7292,7 @@ fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
         } else {
             Ok(bytes)
         }
-    } else if git_show_location(&link.path).is_some() {
+    } else if mode_for(&link.path).shows_commit() {
         git_show_content(&link.path, 120).map(|(plain, _)| plain)
     } else if link.path.is_file() {
         crate::input_safety::read_text_bytes(&link.path)
@@ -7338,7 +7336,7 @@ fn delta_command(width: usize) -> Command {
 }
 
 fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<String>)> {
-    let (root, sha) = git_show_location(path)
+    let (root, sha) = crate::mode::git_show_location(path)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid commit target"))?;
     let mut command = Command::new("git");
     command.arg("-C").arg(root).args([
@@ -7584,7 +7582,7 @@ pub(super) fn run(
 }
 
 pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
-    let launcher = directory.join("*files*.org");
+    let launcher = directory.join(crate::mode::LAUNCHER_NAME);
     let empty = OutlineDocument::from_source(mode_for(&launcher), "", &launcher);
     run_interactive(&empty, &launcher, None, false, None, true)
 }
@@ -7738,9 +7736,6 @@ fn run_core(
         }
         app
     };
-    if launch_from_directory {
-        app.path_label = "*files*".to_owned();
-    }
     let _guard = TerminalGuard;
     let mut output = io::stdout();
     external::enter_terminal(&mut output)?;
@@ -14194,7 +14189,7 @@ mod tests {
             .output()
             .unwrap();
         let sha = String::from_utf8(output.stdout).unwrap().trim().to_owned();
-        let path = crate::document::git_show_virtual_path(&root, &sha);
+        let path = crate::mode::git_show_virtual_path(&root, &sha);
         let (plain, colored) = super::git_show_content(&path, 80).unwrap();
         assert!(String::from_utf8_lossy(&plain).contains("preview fixture"));
         assert!(String::from_utf8_lossy(&plain).contains("record 1999"));
