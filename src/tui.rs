@@ -1038,7 +1038,7 @@ impl App {
             source_blocks,
             path: path.to_owned(),
             path_label: if path == Path::new(file_picker::LOG_PATH) {
-                "*Log*".to_owned()
+                "*log*".to_owned()
             } else {
                 crate::input_safety::sanitize_owned(display_path(path))
             },
@@ -4641,7 +4641,7 @@ fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize)
 }
 
 fn file_type_glyph(path: &Path) -> (&'static str, &'static faces::FaceSpec) {
-    if path == Path::new("*Log*") || path == Path::new(file_picker::LOG_PATH) {
+    if path == Path::new("*log*") || path == Path::new(file_picker::LOG_PATH) {
         return ("󰍩", &faces::MODELINE_ICON_OTHER);
     }
     match path
@@ -7924,7 +7924,7 @@ pub(super) fn run(
 }
 
 pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
-    let launcher = directory.join("*Files*.org");
+    let launcher = directory.join("*files*.org");
     let empty = OutlineDocument::from_source(ViewKind::Org, "", &launcher);
     run_core(&empty, &launcher, None, false, None, true)
 }
@@ -8014,7 +8014,7 @@ fn run_core(
         app
     };
     if launch_from_directory {
-        app.path_label = "*Files*".to_owned();
+        app.path_label = "*files*".to_owned();
     }
     terminal::enable_raw_mode()?;
     let _guard = TerminalGuard;

@@ -35,7 +35,7 @@ const JUNK_DIRECTORIES: &[&str] = &[
 const JUNK_EXTENSIONS: &[&str] = &[
     "pyc", "pyo", "elc", "class", "o", "a", "so", "dylib", "dll", "beam",
 ];
-pub(super) const LOG_PATH: &str = "*Log*.org";
+pub(super) const LOG_PATH: &str = "*log*.org";
 
 fn known_junk(path: &Path) -> bool {
     path.components().any(|part| {
@@ -130,7 +130,7 @@ impl FilePicker {
     }
 
     pub(super) fn from_directory(directory: &Path) -> Self {
-        Self::new(&directory.join("*Files*.org"), &[])
+        Self::new(&directory.join("*files*.org"), &[])
     }
 
     pub(super) fn marked_buffers(current: &Path, marks: &[PathBuf]) -> Self {
@@ -332,7 +332,7 @@ impl FilePicker {
 
     fn label(&self, path: &Path) -> String {
         if path == Path::new(LOG_PATH) {
-            return "*Log*".to_owned();
+            return "*log*".to_owned();
         }
         display_home_path(path.strip_prefix(&self.root).unwrap_or(path))
     }
@@ -882,7 +882,7 @@ mod tests {
         assert_eq!(picker.match_count(), 0);
         let log = FilePicker::log(Path::new("note.org"));
         assert_eq!(log.match_count(), 1);
-        assert_eq!(log.label(Path::new(super::LOG_PATH)), "*Log*");
+        assert_eq!(log.label(Path::new(super::LOG_PATH)), "*log*");
     }
 
     #[test]
