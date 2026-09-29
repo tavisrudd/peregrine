@@ -122,6 +122,8 @@ performance, and the workflow rules every session follows.
 - `scripts/guarded-cargo`: runs cargo under the host-wide build lock, `choom` and a job cap.
 - `scripts/retain-bin.sh`, `scripts/bench_ab.py`: retained control executables and the
   interleaved control/candidate comparison; `bench*.py` at the root measure other stages.
+- `scripts/pane-shot`: tmux pane to PNG with default colours and full glyphs
+  (`pane-shot SOCKET PANE OUT.png`); the recipe in section 3 uses it.
 - `scripts/frame_check.py`: the frame consistency checker. It scrolls the viewer and toggles
   drawers and folds in a pseudo-terminal, and replays every synchronized update with pyte (run
   it through `nix shell` with a Python that has pyte; the script's docstring has the command).
@@ -303,9 +305,9 @@ PANE=$(choom -n 1000 -- $T new-session -d -s check -x 100 -y 30 -P -F '#{pane_id
   'target/debug/org-view README.md')
 $T send-keys -t "$PANE" '/' 'link' Enter   # type keys as a user would
 $T capture-pane -t "$PANE" -p -J           # read the rendered text
-$T capture-pane -t "$PANE" -p -e | freeze --language text -o "$SCRATCH/wide.png"  # screenshot
+scripts/pane-shot ov-check "$PANE" "$SCRATCH/wide.png"  # screenshot, socket name first
 $T resize-window -t "$PANE" -x 54 -y 30    # check phone width too
-$T capture-pane -t "$PANE" -p -e | freeze --language text -o "$SCRATCH/phone.png"
+scripts/pane-shot ov-check "$PANE" "$SCRATCH/phone.png"
 $T kill-server                             # always stop the private server
 ```
 
@@ -318,12 +320,16 @@ $T kill-server                             # always stop the private server
   `-L <private-socket>` (one socket per agent, such as `ov-check-c4`), and the
   session ends with `kill-server` on that socket. A crash or OOM kill in a
   test then cannot take down the user's sessions. `~/.claude/bin/pane-capture`
-  uses the default server, so pipe `capture-pane -p -e` into `freeze` instead.
+  uses the default server; use `scripts/pane-shot SOCKET PANE OUT.png` instead.
+  It fixes what plain `freeze` gets wrong: freeze ignores SGR 39 and 49
+  (default colours), so text after a styled span kept the span's colour, and
+  its font lacks glyphs such as `ᵢ` and `↳`; the script rewrites those codes
+  and renders through DejaVu Sans Mono.
 - Address panes by ID (`-t %42`), never by the current pane or a window name.
 - Do not use fixed sleeps. Poll the capture until the expected text appears
   (for example 100 tries at 50 ms), and dump the screen when it times out.
-- Look at the screenshot, not only the text: `pane-capture` renders the pane
-  with its colours to a PNG (via `freeze`) that the Read tool displays. Check
+- Look at the screenshot, not only the text: `scripts/pane-shot` renders the
+  pane with its colours to a PNG that the Read tool displays. Check
   alignment, colours, truncation, wrapped rows and stray escape residue, at
   desktop and at phone width.
 - Before clicking links or opening URLs in a test session, put logging stubs

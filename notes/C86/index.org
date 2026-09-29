@@ -42,10 +42,15 @@ the echo area (and the message log) on the first frame instead.
   =M-x messages=; stderr keeps it for =--print=; a tmux check on
   =examples/link-test= with =--jump id:ov-link-duplicate=.
 
-* TODO Start-up notice in the echo area
+* DONE Start-up notice in the echo area
 :PROPERTIES:
 :ID:       org:01a0ee53-307e-7b2a-bdf5-04982445f491
 :ADDED:    [2026-09-29 Tue 11:00]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:26] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Pass the lookup warning into the viewer as a start-up notice.
