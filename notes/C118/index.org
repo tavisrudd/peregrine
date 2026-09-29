@@ -44,6 +44,13 @@ depth cap with a way to go deeper (a key, or deepening when the query
 names a deeper path), and measure how much of the listing it removes on
 =~= beside hiding dot folders.
 
+The user adds how broot handles a huge listing: it shows only the entries
+near the top of the tree until the query narrows it, then shows the deeper
+matches. Outside a project, =x f= could do the same: list the top levels
+at first and reveal deeper entries only once the query selects them. This
+pairs with C111's directory tree, where a directory's subtree can be
+matched and expanded on demand.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0eed6-0396-7243-a0f8-5f97db9266c6
