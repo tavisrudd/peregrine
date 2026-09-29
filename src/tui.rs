@@ -57,7 +57,7 @@ use async_open::{
 };
 use command_palette::{Action as PaletteAction, CommandPalette};
 use file_info::FileInfo;
-use file_picker::{FilePicker, MessageLog};
+use file_picker::{Action as FilePickerAction, FilePicker, MessageLog};
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
 };
@@ -9403,156 +9403,23 @@ fn run_core(
             continue;
         }
         if let Some(mut picker) = overlay.take_file_picker() {
-            if let Some(command) = picker_command {
-                let changed = match command {
-                    ViewCommand::FindFileParentDirectory => picker.parent_directory(),
-                    ViewCommand::FindFileChildDirectory => picker.selected_child_directory(),
-                    ViewCommand::FindFileAnchorDirectory => picker.selected_directory(),
-                    _ => false,
-                };
-                if changed {
-                    if let Err(error) = picker.preview(
-                        &mut nav.app,
-                        &mut nav.source_view,
-                        &mut nav.stage_rx,
-                        &messages,
-                        &mut nav.buffers,
-                    ) {
-                        picker.status = Some(format!("Preview failed: {error}"));
+            match picker.handle(
+                input,
+                picker_command,
+                &mut nav,
+                &mut messages,
+                screen,
+                launcher_path.as_deref(),
+            ) {
+                FilePickerAction::Keep => overlay = Overlay::FilePicker(picker),
+                FilePickerAction::Closed => {}
+                FilePickerAction::Quit => return Ok(()),
+                FilePickerAction::Accepted { new_root } => {
+                    if let Some(new_root) = new_root {
+                        root_path = new_root;
                     }
-                    picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
                 }
-                overlay = Overlay::FilePicker(picker);
-                redraw = true;
-                continue;
             }
-            let mut changed = false;
-            match input {
-                Event::Key(key) if key.kind != KeyEventKind::Release => {
-                    if key.code == KeyCode::Esc
-                        || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
-                    {
-                        if launcher_path.as_deref() == Some(nav.current_path.as_path()) {
-                            return Ok(());
-                        }
-                        picker.restore(
-                            &mut nav.app,
-                            &mut nav.source_view,
-                            &mut nav.stage_rx,
-                            &mut nav.buffers,
-                        );
-                        redraw = true;
-                        continue;
-                    }
-                    if key.code == KeyCode::Enter {
-                        let selected = picker.selected_path().map(Path::to_owned);
-                        if let Some(path) = selected {
-                            if let Err(error) = picker.preview(
-                                &mut nav.app,
-                                &mut nav.source_view,
-                                &mut nav.stage_rx,
-                                &messages,
-                                &mut nav.buffers,
-                            ) {
-                                picker.status = Some(format!("Preview failed: {error}"));
-                                picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
-                                overlay = Overlay::FilePicker(picker);
-                                redraw = true;
-                                continue;
-                            }
-                            if !picker.ready_for(&path) && path != nav.current_path {
-                                picker.pending_accept = true;
-                                overlay = Overlay::FilePicker(picker);
-                                redraw = true;
-                                continue;
-                            }
-                            if let Some(origin) = picker.origin.take() {
-                                if launcher_path.as_deref() == Some(nav.current_path.as_path()) {
-                                    root_path = path.clone();
-                                }
-                                nav.accept_picked(
-                                    origin,
-                                    path,
-                                    picker.take_preview_buried(),
-                                    picker.take_preview_source(),
-                                    screen.width,
-                                    screen.height,
-                                );
-                                messages.push(format!(
-                                    "Opened {}",
-                                    display_home_path(&nav.current_path)
-                                ));
-                            } else {
-                                picker.restore(
-                                    &mut nav.app,
-                                    &mut nav.source_view,
-                                    &mut nav.stage_rx,
-                                    &mut nav.buffers,
-                                );
-                            }
-                        } else {
-                            overlay = Overlay::FilePicker(picker);
-                        }
-                        redraw = true;
-                        continue;
-                    }
-                    if let Some(direction) = search_ui::selection_key_direction(key) {
-                        picker.step(direction, search_ui::selection_key_wrap(key));
-                        changed = true;
-                    } else if source_view::edit_query(
-                        &mut picker.query,
-                        &mut picker.input_cursor,
-                        key,
-                    ) == source_view::QueryEdit::Changed
-                    {
-                        picker.refresh();
-                        changed = true;
-                    }
-                }
-                Event::Mouse(mouse) => {
-                    let (body_start, viewport) = nav.source_view.as_ref().map_or_else(
-                        || (nav.app.header_rows(), nav.app.viewport_height()),
-                        |view| {
-                            let (_, _, start, viewport) = view.panel_geometry();
-                            (start, viewport)
-                        },
-                    );
-                    let panel = PanelRows::after_viewport(body_start, viewport, screen.height);
-                    if let Some(selected) = search_ui::mouse_selection(
-                        mouse.kind,
-                        mouse.row as usize,
-                        picker.candidate_row_start(panel.results),
-                        picker.visible_candidate_rows(screen.height),
-                        picker.match_count(),
-                        picker.selected,
-                    ) {
-                        picker.selected = selected;
-                        changed = true;
-                    }
-                }
-                Event::Resize(width, height) => {
-                    if let Some(view) = &mut nav.source_view {
-                        view.resize(width as usize, height as usize);
-                    } else {
-                        nav.app.reflow(width as usize, height as usize);
-                    }
-                    changed = true;
-                }
-                _ => {}
-            }
-            if changed {
-                if let Err(error) = picker.preview(
-                    &mut nav.app,
-                    &mut nav.source_view,
-                    &mut nav.stage_rx,
-                    &messages,
-                    &mut nav.buffers,
-                ) {
-                    picker.status = Some(format!("Preview failed: {error}"));
-                }
-                picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
-            }
-            overlay = Overlay::FilePicker(picker);
             redraw = true;
             continue;
         }

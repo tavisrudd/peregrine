@@ -1,15 +1,21 @@
 //! Project file completion with bounded preview work.
 
 use super::async_open::{Ended, LatestWorker, WorkerJob, WorkerPermit};
-use super::navigation::{BufferList, PreviewedBuffer};
+use super::navigation::{BufferList, Navigation, PreviewedBuffer};
 use super::{
     clip_ansi, faces, file_type_glyph, fixed_panel_rows, highlight_ranges, paint_search_prompt,
     paint_search_row, related_map, search_prompt, selection_counter, visible_width, App, FileLink,
     HeadingMatcher, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
+use super::{search_ui, source_view, ScreenSize, ViewCommand};
 use crate::document::{project_root, OutlineDocument, ViewKind};
 use crate::paths::display_home_path;
-use crossterm::{cursor::MoveTo, queue, style::Print};
+use crossterm::{
+    cursor::MoveTo,
+    event::{Event, KeyCode, KeyEventKind, KeyModifiers},
+    queue,
+    style::Print,
+};
 use std::os::unix::ffi::OsStrExt;
 use std::{
     collections::HashSet,
@@ -68,6 +74,20 @@ pub(super) struct PickerOrigin {
     pub(super) stage_rx: Option<mpsc::Receiver<App>>,
 }
 
+/// What the event loop does after the picker handled an input.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Action {
+    /// The picker stays open.
+    Keep,
+    /// The picker closed and the window shows what it showed before.
+    Closed,
+    /// Cancelled in the directory launcher at its start: quit the program.
+    Quit,
+    /// The selected file is open in the window. `new_root` is the file the
+    /// directory launcher picked, which becomes the root that `q` returns to.
+    Accepted { new_root: Option<PathBuf> },
+}
+
 pub(super) struct FilePicker {
     kind: PickerKind,
     root: PathBuf,
@@ -112,6 +132,156 @@ struct LoadedPreview {
 }
 
 impl FilePicker {
+    /// Handles one input while the picker is open: a directory command,
+    /// query and selection edits, previews, and accepting or cancelling.
+    /// Previews and an accepted file go through `nav`; the caller keeps the
+    /// picker open on `Keep` and applies the other actions.
+    pub(super) fn handle(
+        &mut self,
+        input: Event,
+        command: Option<ViewCommand>,
+        nav: &mut Navigation,
+        messages: &mut MessageLog,
+        screen: ScreenSize,
+        launcher_path: Option<&Path>,
+    ) -> Action {
+        if let Some(command) = command {
+            let changed = match command {
+                ViewCommand::FindFileParentDirectory => self.parent_directory(),
+                ViewCommand::FindFileChildDirectory => self.selected_child_directory(),
+                ViewCommand::FindFileAnchorDirectory => self.selected_directory(),
+                _ => false,
+            };
+            if changed {
+                if let Err(error) = self.preview(
+                    &mut nav.app,
+                    &mut nav.source_view,
+                    &mut nav.stage_rx,
+                    messages,
+                    &mut nav.buffers,
+                ) {
+                    self.status = Some(format!("Preview failed: {error}"));
+                }
+                self.adjust_viewport(&mut nav.app, &mut nav.source_view);
+            }
+            return Action::Keep;
+        }
+        let mut changed = false;
+        match input {
+            Event::Key(key) if key.kind != KeyEventKind::Release => {
+                if key.code == KeyCode::Esc
+                    || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
+                {
+                    if launcher_path == Some(nav.current_path.as_path()) {
+                        return Action::Quit;
+                    }
+                    self.restore(
+                        &mut nav.app,
+                        &mut nav.source_view,
+                        &mut nav.stage_rx,
+                        &mut nav.buffers,
+                    );
+                    return Action::Closed;
+                }
+                if key.code == KeyCode::Enter {
+                    let selected = self.selected_path().map(Path::to_owned);
+                    if let Some(path) = selected {
+                        if let Err(error) = self.preview(
+                            &mut nav.app,
+                            &mut nav.source_view,
+                            &mut nav.stage_rx,
+                            messages,
+                            &mut nav.buffers,
+                        ) {
+                            self.status = Some(format!("Preview failed: {error}"));
+                            self.adjust_viewport(&mut nav.app, &mut nav.source_view);
+                            return Action::Keep;
+                        }
+                        if !self.ready_for(&path) && path != nav.current_path {
+                            self.pending_accept = true;
+                            return Action::Keep;
+                        }
+                        if let Some(origin) = self.origin.take() {
+                            let new_root = (launcher_path == Some(nav.current_path.as_path()))
+                                .then(|| path.clone());
+                            nav.accept_picked(
+                                origin,
+                                path,
+                                self.take_preview_buried(),
+                                self.take_preview_source(),
+                                screen.width,
+                                screen.height,
+                            );
+                            messages
+                                .push(format!("Opened {}", display_home_path(&nav.current_path)));
+                            return Action::Accepted { new_root };
+                        }
+                        self.restore(
+                            &mut nav.app,
+                            &mut nav.source_view,
+                            &mut nav.stage_rx,
+                            &mut nav.buffers,
+                        );
+                        return Action::Closed;
+                    }
+                    return Action::Keep;
+                }
+                if let Some(direction) = search_ui::selection_key_direction(key) {
+                    self.step(direction, search_ui::selection_key_wrap(key));
+                    changed = true;
+                } else if source_view::edit_query(&mut self.query, &mut self.input_cursor, key)
+                    == source_view::QueryEdit::Changed
+                {
+                    self.refresh();
+                    changed = true;
+                }
+            }
+            Event::Mouse(mouse) => {
+                let (body_start, viewport) = nav.source_view.as_ref().map_or_else(
+                    || (nav.app.header_rows(), nav.app.viewport_height()),
+                    |view| {
+                        let (_, _, start, viewport) = view.panel_geometry();
+                        (start, viewport)
+                    },
+                );
+                let panel = PanelRows::after_viewport(body_start, viewport, screen.height);
+                if let Some(selected) = search_ui::mouse_selection(
+                    mouse.kind,
+                    mouse.row as usize,
+                    self.candidate_row_start(panel.results),
+                    self.visible_candidate_rows(screen.height),
+                    self.match_count(),
+                    self.selected,
+                ) {
+                    self.selected = selected;
+                    changed = true;
+                }
+            }
+            Event::Resize(width, height) => {
+                if let Some(view) = &mut nav.source_view {
+                    view.resize(width as usize, height as usize);
+                } else {
+                    nav.app.reflow(width as usize, height as usize);
+                }
+                changed = true;
+            }
+            _ => {}
+        }
+        if changed {
+            if let Err(error) = self.preview(
+                &mut nav.app,
+                &mut nav.source_view,
+                &mut nav.stage_rx,
+                messages,
+                &mut nav.buffers,
+            ) {
+                self.status = Some(format!("Preview failed: {error}"));
+            }
+            self.adjust_viewport(&mut nav.app, &mut nav.source_view);
+        }
+        Action::Keep
+    }
+
     pub(super) fn new(current: &Path, recent: &[PathBuf]) -> Self {
         let project = project_root(current);
         let root = related_map(current, &super::link_repo_roots(current))
@@ -1063,13 +1233,43 @@ fn normalize_lexically(path: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::{color_directory_segments, BufferList, FilePicker, MessageLog};
-    use crate::tui::{presenter::split_frame_rows, strip_ansi, App, PanelRows};
+    use super::{color_directory_segments, Action, BufferList, FilePicker, MessageLog};
+    use crate::tui::{
+        navigation::Navigation, presenter::split_frame_rows, strip_ansi, App, PanelRows, ScreenSize,
+    };
     use std::{
         fs,
         path::{Path, PathBuf},
         time::SystemTime,
     };
+
+    #[test]
+    fn handle_cancels_to_the_origin_or_quits_the_launcher() {
+        let dir = std::env::temp_dir().join(format!("ov-picker-handle-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.org");
+        fs::write(&file, "* A\n").unwrap();
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let esc = crossterm::event::Event::Key(crossterm::event::KeyEvent::new(
+            crossterm::event::KeyCode::Esc,
+            crossterm::event::KeyModifiers::NONE,
+        ));
+        let mut messages = MessageLog::new(String::new());
+        let app = App::new("* Origin\n", &file, 80, 24);
+        let mut nav = Navigation::new(app, None, false, file.clone(), None);
+        let mut picker = FilePicker::from_directory(&dir);
+        let action = picker.handle(esc.clone(), None, &mut nav, &mut messages, screen, None);
+        assert_eq!(action, Action::Closed);
+        let app = App::new("* Origin\n", &file, 80, 24);
+        let mut nav = Navigation::new(app, None, false, file.clone(), Some(file.clone()));
+        let mut picker = FilePicker::from_directory(&dir);
+        let action = picker.handle(esc, None, &mut nav, &mut messages, screen, Some(&file));
+        assert_eq!(action, Action::Quit);
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn recent_project_files_are_first_and_match_orderless_terms() {
