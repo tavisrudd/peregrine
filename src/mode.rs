@@ -856,7 +856,6 @@ pub(crate) fn mode_for(path: &Path) -> &'static MajorMode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     #[test]
     fn loader_picks_modes_from_file_type_rules() {
@@ -976,90 +975,171 @@ mod tests {
         assert!(!commands().any(|mode| mode == &LOG_MODE));
     }
 
-    /// Only the loader knows file types: no production file but this one
-    /// reads a path's extension, names a file-type extension, names a
-    /// particular mode or compares mode names, and `ViewKind` stays gone.
-    /// A mode's behaviour is asked of its capabilities instead. Allowed:
-    /// the file picker's junk-file filter (a file filter, not a mode), and
-    /// the language names of code blocks and front matter, which are a
-    /// block's language rather than the buffer's mode.
+    /// Only the loader knows file types. Outside `src/mode.rs` no
+    /// production code reads a path's extension, names a file-type
+    /// extension in a comparison, a match arm or a glob, names a particular
+    /// mode, or compares mode names or labels; `ViewKind` stays gone. A
+    /// mode's behaviour is asked of its capabilities instead. The exceptions
+    /// are exact: the file picker's junk-file filter (a file filter, not a
+    /// mode) and the language names of code blocks, which are a block's
+    /// language rather than the buffer's mode.
     #[test]
     fn only_the_loader_names_file_types_or_modes() {
-        fn sources(directory: &Path, found: &mut Vec<PathBuf>) {
-            for entry in std::fs::read_dir(directory).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    sources(&path, found);
-                } else if mode_for(&path) == &RUST_MODE {
-                    found.push(path);
-                }
+        let sources = crate::test_fixtures::SOURCES;
+        assert!(sources.len() > 10, "found {}", sources.len());
+        for (path, text) in sources {
+            // Test-only modules have no production code, and the loader is
+            // the one place that may name file types.
+            let skipped = [
+                "src/mode.rs",
+                "src/alloc_count.rs",
+                "src/test_fixtures.rs",
+                "src/tui/alloc_regression.rs",
+                "src/tui/window_model_spike.rs",
+                "src/tui/source_view/scroll_harness.rs",
+            ];
+            if skipped.contains(path) {
+                continue;
+            }
+            if let Err(violation) = check_production_source(path, text) {
+                panic!("{violation}");
             }
         }
-        // As `production_threads_are_all_named`: a retained test executable
-        // run without its checkout has no source to check.
-        let workspace = match std::env::var_os("CARGO_MANIFEST_DIR") {
-            Some(directory) => PathBuf::from(directory),
-            None => {
-                let built = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-                if !built.join("src").is_dir() {
-                    return;
-                }
-                built
-            }
-        };
-        let src = workspace.join("src");
-        let mut files = Vec::new();
-        sources(&src, &mut files);
-        assert!(files.len() > 10, "found {files:?}");
+    }
+
+    /// Extensions a file type rule might name, besides the loader's own.
+    const COMMON_EXTENSIONS: &[&str] = &[
+        "nix", "yaml", "yml", "sh", "bash", "zsh", "fish", "c", "h", "cc", "cpp", "hpp", "java",
+        "kt", "rb", "lua", "html", "htm", "css", "scss", "xml", "tex", "csv", "tsv", "sql", "zig",
+        "hs", "ml", "clj", "ex", "exs", "erl", "php", "swift", "scala", "dart", "jl", "ini", "cfg",
+        "conf", "lock", "log", "pdf", "png", "svg", "rst", "adoc", "diff", "patch",
+    ];
+
+    /// The one violation of the loader rule in `text`, the production part
+    /// of the file at `path`, if any.
+    fn check_production_source(path: &str, text: &str) -> Result<(), String> {
+        let production = text
+            .find("#[cfg(test)]\nmod tests")
+            .map_or(text, |end| &text[..end]);
         let extensions: Vec<_> = RULES
             .iter()
             .filter_map(|(pattern, _)| match pattern {
                 Pattern::Extension(extension) => Some(regex::escape(extension)),
                 _ => None,
             })
+            .chain(COMMON_EXTENSIONS.iter().map(|name| (*name).to_owned()))
             .collect();
-        let literal = regex::Regex::new(&format!(r#""\*?\.?({})""#, extensions.join("|"))).unwrap();
+        let extension = format!(r"(?:{})", extensions.join("|"));
+        // A string that is an extension, with or without its dot: in a
+        // comparison, as a match arm or alternative, or as a suffix test.
+        let bare = format!(r#""\.?{extension}""#);
+        let file_type = regex::Regex::new(&format!(
+            r"(?:==|!=)\s*{bare}|{bare}\)*\s*(?:==|!=|=>|\|)|\|\s*{bare}|matches!\(.*{bare}|(?:ends_with|strip_suffix|eq_ignore_ascii_case)\(\s*{bare}"
+        ))
+        .unwrap();
+        // Any dotted suffix in a suffix test, and any extension glob.
+        let suffix =
+            regex::Regex::new(r#"(?:ends_with|strip_suffix)\(\s*"\.\w+"|"!?\*\.\w+"|--glob=\*\."#)
+                .unwrap();
+        let reads_extension = regex::Regex::new(r"(?:\.|::)extension\b").unwrap();
         let named_mode = regex::Regex::new(r"\b[A-Z][A-Z_]*_MODE\b").unwrap();
-        // Test-only modules, and the loader itself.
-        let skipped = [
-            "mode.rs",
-            "alloc_count.rs",
-            "alloc_regression.rs",
-            "test_fixtures.rs",
-            "window_model_spike.rs",
-            "scroll_harness.rs",
-        ];
-        let reads_extension = ["tui/file_picker.rs"];
-        let names_block_languages = ["render/code.rs", "document.rs"];
-        for file in files {
-            let relative = file
-                .strip_prefix(&src)
-                .unwrap()
-                .to_string_lossy()
-                .into_owned();
-            if skipped.iter().any(|name| relative.ends_with(name)) {
+        // `.name` or `.label` on either side of a comparison, or matched.
+        let field = r"[\w.&*()]*\.(?:name|label)\b";
+        let compares_names = regex::Regex::new(&format!(
+            r"\.(?:name|label)\s*(?:==|!=)|(?:==|!=)\s*{field}|matches!\(\s*{field}"
+        ))
+        .unwrap();
+        // Exact exceptions: (file, function, what it may do there).
+        let in_function = |name: &str| function_lines(production, name);
+        let junk_filter = if path == "src/tui/file_picker.rs" {
+            in_function("known_junk")
+        } else {
+            0..0
+        };
+        let block_languages = if path == "src/render/code.rs" {
+            in_function("syntax_extension")
+        } else {
+            0..0
+        };
+        const MARKDOWN_BLOCK: &str =
+            r#"markdown: syntax_language.is_some_and(|lang| matches!(lang, "md" | "markdown")),"#;
+        for (index, line) in production.lines().enumerate() {
+            let line = line.trim();
+            if line.starts_with("//") {
                 continue;
             }
-            let text = std::fs::read_to_string(&file).unwrap();
-            let production = text
-                .find("#[cfg(test)]\nmod tests")
-                .map_or(text.as_str(), |end| &text[..end]);
-            for (index, line) in production.lines().enumerate() {
-                let line = line.trim();
-                if line.starts_with("//") {
-                    continue;
-                }
-                let at = format!("{relative}:{}: {line}", index + 1);
-                assert!(!line.contains("ViewKind"), "{at}");
-                assert!(!named_mode.is_match(line), "names a mode: {at}");
-                assert!(!line.contains(".name =="), "compares mode names: {at}");
-                if !reads_extension.contains(&relative.as_str()) {
-                    assert!(!line.contains(".extension("), "reads an extension: {at}");
-                }
-                if !names_block_languages.contains(&relative.as_str()) {
-                    assert!(!literal.is_match(line), "names a file type: {at}");
-                }
+            let at = |what: &str| format!("{what}: {path}:{}: {line}", index + 1);
+            if line.contains("ViewKind") {
+                return Err(at("names ViewKind"));
+            }
+            if named_mode.is_match(line) {
+                return Err(at("names a mode"));
+            }
+            if compares_names.is_match(line) {
+                return Err(at("compares mode names"));
+            }
+            if reads_extension.is_match(line) && !junk_filter.contains(&index) {
+                return Err(at("reads an extension"));
+            }
+            let block_language = block_languages.contains(&index)
+                || path == "src/render/code.rs" && line == MARKDOWN_BLOCK;
+            if (file_type.is_match(line) || suffix.is_match(line)) && !block_language {
+                return Err(at("names a file type"));
             }
         }
+        Ok(())
+    }
+
+    /// The zero-based lines of the function `name` in `source`, from its
+    /// signature to the closing brace at the signature's indentation.
+    fn function_lines(source: &str, name: &str) -> std::ops::Range<usize> {
+        let lines: Vec<_> = source.lines().collect();
+        let signature = format!("fn {name}(");
+        let Some(start) = lines.iter().position(|line| line.contains(&signature)) else {
+            return 0..0;
+        };
+        let indent = lines[start].len() - lines[start].trim_start().len();
+        let end = lines[start..]
+            .iter()
+            .position(|line| line.len() - line.trim_start().len() == indent && line.trim() == "}")
+            .map_or(lines.len(), |offset| start + offset + 1);
+        start..end
+    }
+
+    #[test]
+    fn the_loader_guard_catches_each_kind_of_violation() {
+        let check = |path: &str, line: &str| check_production_source(path, line).is_err();
+        for line in [
+            "let kind = ViewKind::of(path);",
+            "if mode == &ORG_MODE {",
+            "if mode.name == \"org-mode\" {",
+            "if \"org-mode\" == mode.name {",
+            "if matches!(mode.name, \"org-mode\") {",
+            "if mode.label != \"Org\" {",
+            "let found = path.extension();",
+            "let found = path.to_str().and_then(Path::extension);",
+            "Some(\"nix\") => true,",
+            "\"yaml\" | \"yml\" => true,",
+            "if extension == \"org\" {",
+            "if name.ends_with(\".weird\") {",
+            "let glob = \"*.org\";",
+        ] {
+            assert!(check("src/cli.rs", line), "missed: {line}");
+        }
+        // The exceptions are exact.
+        assert!(check(
+            "src/tui/file_picker.rs",
+            "let found = path.extension();"
+        ));
+        assert!(!check(
+            "src/tui/file_picker.rs",
+            "fn known_junk(path: &Path) -> bool {\n    path.extension().is_some()\n}"
+        ));
+        assert!(check("src/render/code.rs", "\"md\" => true,"));
+        assert!(!check(
+            "src/render/code.rs",
+            "fn syntax_extension(language: &str) -> &str {\n    match language {\n        \"md\" => \"md\",\n    }\n}"
+        ));
+        assert!(!check("src/cli.rs", "let label = format!(\"x\");"));
     }
 }

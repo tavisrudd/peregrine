@@ -113,7 +113,9 @@ performance, and the workflow rules every session follows.
 - `src/test_fixtures.rs` (test only): `fixture!` embeds repository files in the test
   executable and `FixtureDir` writes them to a temporary directory, so tests pass from
   a retained test executable run away from its checkout. Tests read no file through
-  `CARGO_MANIFEST_DIR` or the working directory.
+  `CARGO_MANIFEST_DIR` or the working directory. `SOURCES` holds every `src/**/*.rs`
+  file, embedded by `build.rs`, for tests that scan the production source (such as
+  the mode loader's guard).
   `src/tui/alloc_regression.rs`: warm redraw allocation regressions.
 - `scripts/guarded-cargo`: runs cargo under the host-wide build lock, `choom` and a job cap.
 - `scripts/retain-bin.sh`, `scripts/bench_ab.py`: retained control executables and the
