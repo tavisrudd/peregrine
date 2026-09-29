@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C133
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C117 merge check 2026-09-29: delta's hunk line numbers render dark blue, nearly invisible on the background
 :CREATED_BY: Claude-Code
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0ef5a-1a81-7458-9d7f-0cd89f9b052a
 :ADDED:    [2026-09-29 Tue 15:47]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 16:06]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C133 — Readable hunk numbers in commit views
 #+date: 2026-09-29
