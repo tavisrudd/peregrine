@@ -214,6 +214,11 @@ Zoom is per window, including when two windows display the same buffer.
   once several content windows exist. The companion model is the default; a
   global side window can come later as a layout option that shows the
   selected window's companion, with no second tree implementation.
+  Decided with the user the same day: companions per buffer are the
+  default. The window model must also make frame-level companion views
+  easy to add later, such as a directory tree that belongs to the frame or
+  project rather than to one buffer; the companion mechanism takes an
+  owner (buffer or frame) instead of assuming a buffer.
 - <<decision-major-modes>> The major mode is an explicit part of the
   object model (decided 2026-09-29). Only the mode loader knows file types;
   it picks a buffer's mode from file type rules, and later hooks.

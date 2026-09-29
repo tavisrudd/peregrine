@@ -37,7 +37,9 @@ left. Build the tree window against the generic window and buffer
 interfaces (C98's outline capability), not as tree-specific window code.
 Keep the tree's state with the buffer, so the alternative the user raised,
 a global treemacs-style side window following the selected buffer, can
-later be a layout option over the same state.
+later be a layout option over the same state. Give the companion mechanism
+an owner (buffer or frame) so frame-level companions such as a directory
+tree are easy to add later.
 
 This is the first practical test of the multi-window model and its
 per-window viewport and focus rules. The [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org::decision-layout][responsive layout decision]] under
