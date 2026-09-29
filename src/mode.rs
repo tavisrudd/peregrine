@@ -18,7 +18,7 @@ use crate::source_outline::{self, Grammar, Symbol};
 use crate::tui::{faces, faces::FaceSpec, keymap::Command};
 use std::{
     borrow::Cow,
-    fmt,
+    fmt, io,
     path::{Path, PathBuf},
 };
 
@@ -150,9 +150,15 @@ impl MajorMode {
         self.special()?.buffer_name(path)
     }
 
+    /// How the session generates the buffer's text from its own data, for
+    /// a generated buffer such as `*log*`.
+    pub(crate) fn generator(&'static self) -> Option<&'static dyn Generator> {
+        self.special()?.generator()
+    }
+
     /// Whether the session generates the buffer's text from its own data.
     pub(crate) fn is_generated(&'static self) -> bool {
-        self.special().is_some_and(|special| special.generated())
+        self.generator().is_some()
     }
 
     /// Whether the session makes the buffer rather than it visiting a file.
@@ -160,9 +166,20 @@ impl MajorMode {
         self.special().is_some()
     }
 
-    /// Whether the buffer's text is a commit that `git show` produces.
-    pub(crate) fn shows_commit(&'static self) -> bool {
-        self.special().is_some_and(|special| special.shows_commit())
+    /// Whether the buffer is dropped when left (see [`Special::transient`]).
+    pub(crate) fn is_transient(&'static self) -> bool {
+        self.special().is_some_and(|special| special.transient())
+    }
+
+    /// The text of the buffer at `path`, `width` columns wide, for a
+    /// special buffer that a tool produces rather than a file holds, such
+    /// as a commit; `None` for a buffer whose text is its file's.
+    pub(crate) fn load_special(
+        &'static self,
+        path: &Path,
+        width: usize,
+    ) -> Option<io::Result<LoadedText>> {
+        self.special()?.load(path, width)
     }
 
     /// The static `--print` rendering of prepared text: a title header and
@@ -406,46 +423,77 @@ pub(crate) trait KeywordFaces: Sync {
     fn face(&self, keyword: &str) -> Option<&'static str>;
 }
 
-/// A buffer the session makes rather than a file the user visits.
+/// A buffer the session makes rather than a file the user visits. Generic
+/// code asks this capability how to name, make and keep the buffer, and
+/// never names a particular one.
 pub(crate) trait Special: Sync {
     /// The buffer's name when it is not its file's path.
     fn buffer_name(&self, _path: &Path) -> Option<String> {
         None
     }
 
-    /// Whether the session generates the text from its own data: the
-    /// buffer has no file or directory, a preview copies its text, and it
-    /// is generated again when shown.
-    fn generated(&self) -> bool {
-        false
+    /// How the session generates the text from its own data, for a
+    /// generated buffer: it has no file or directory, a preview copies its
+    /// text, and it is generated again when shown or when its data changes.
+    fn generator(&self) -> Option<&dyn Generator> {
+        None
     }
 
-    /// Whether the text is a commit that `git show` and delta produce.
-    fn shows_commit(&self) -> bool {
+    /// The text of the buffer at `path`, `width` columns wide, when a tool
+    /// produces it rather than the buffer's file holding it.
+    fn load(&self, _path: &Path, _width: usize) -> Option<io::Result<LoadedText>> {
+        None
+    }
+
+    /// Whether the buffer is dropped when left: it can be made only once,
+    /// so `q` and `[` `]` never return to it and leaving it records no
+    /// location.
+    fn transient(&self) -> bool {
         false
     }
 }
 
+/// The session's data that generated buffers read, handed to a
+/// [`Generator`] where a generated buffer is shown, stepped to, previewed
+/// or refreshed. A generated buffer that reads other session data adds it
+/// here; the capability stays as it is.
+pub(crate) struct SessionData<'a> {
+    /// The session's messages, which `*log*` shows.
+    pub(crate) log: &'a crate::tui::message_log::MessageLog,
+}
+
+/// How the session makes a generated buffer's text from its data.
+pub(crate) trait Generator: Sync {
+    /// A number that changes whenever the data the text is made from
+    /// changes: a shown buffer is generated again only when it differs from
+    /// the one its text was made at. This runs on every pass of the event
+    /// loop, so it must be cheap.
+    fn version(&self, session: &SessionData) -> u64;
+
+    /// The buffer's text, as its mode reads it.
+    fn generate(&self, session: &SessionData) -> String;
+}
+
+/// A special buffer's text as a tool produced it: the plain text, and the
+/// tool's styled rows of it when it styles them.
+pub(crate) struct LoadedText {
+    pub(crate) plain: Vec<u8>,
+    pub(crate) styled: Option<Vec<String>>,
+}
+
 struct SpecialBuffer;
-struct LogBuffer;
 struct LauncherBuffer;
 struct CommitBuffer;
 
 impl Special for SpecialBuffer {}
 
-impl Special for LogBuffer {
-    fn buffer_name(&self, _path: &Path) -> Option<String> {
-        Some("*log*".to_owned())
-    }
-
-    fn generated(&self) -> bool {
-        true
-    }
-}
-
 impl Special for LauncherBuffer {
     fn buffer_name(&self, _path: &Path) -> Option<String> {
         Some("*files*".to_owned())
+    }
+
+    fn transient(&self) -> bool {
+        true
     }
 }
 
@@ -454,8 +502,13 @@ impl Special for CommitBuffer {
         git_show_location(path).map(|(_, sha)| format!("commit {sha}"))
     }
 
-    fn shows_commit(&self) -> bool {
-        true
+    fn load(&self, path: &Path, width: usize) -> Option<io::Result<LoadedText>> {
+        Some(
+            crate::tui::git_show_content(path, width).map(|(plain, styled)| LoadedText {
+                plain,
+                styled: Some(styled),
+            }),
+        )
     }
 }
 
@@ -689,7 +742,7 @@ pub(crate) static LOG_MODE: MajorMode = MajorMode {
     parent: Some(&ORG_MODE),
     keys: LOG_KEYS,
     keyword_faces: Some(&crate::render::LogLevelFaces),
-    special: Some(&LogBuffer),
+    special: Some(&crate::tui::message_log::LogBuffer),
     ..MajorMode::BASE
 };
 
@@ -716,6 +769,46 @@ pub(crate) static GIT_SHOW_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+/// A second generated buffer, for tests of the generic generated-buffer
+/// code: its text tallies the session's messages.
+#[cfg(test)]
+static TALLY_MODE: MajorMode = MajorMode {
+    name: "tally-mode",
+    label: "Tally",
+    parent: Some(&ORG_MODE),
+    special: Some(&TallyBuffer),
+    ..MajorMode::BASE
+};
+
+/// The virtual path of the test-only tally buffer.
+#[cfg(test)]
+pub(crate) const TALLY_PATH: &str = "*tally*.org";
+
+#[cfg(test)]
+struct TallyBuffer;
+
+#[cfg(test)]
+impl Special for TallyBuffer {
+    fn buffer_name(&self, _path: &Path) -> Option<String> {
+        Some("*tally*".to_owned())
+    }
+
+    fn generator(&self) -> Option<&dyn Generator> {
+        Some(self)
+    }
+}
+
+#[cfg(test)]
+impl Generator for TallyBuffer {
+    fn version(&self, session: &SessionData) -> u64 {
+        session.log.generation()
+    }
+
+    fn generate(&self, session: &SessionData) -> String {
+        format!("* Tally\n{} messages\n", session.log.entry_count())
+    }
+}
+
 /// Every major mode, as the keymap binds their maps.
 pub(crate) static MODES: &[&MajorMode] = &[
     &FUNDAMENTAL_MODE,
@@ -737,6 +830,8 @@ pub(crate) static MODES: &[&MajorMode] = &[
     &LOG_MODE,
     &FILES_MODE,
     &GIT_SHOW_MODE,
+    #[cfg(test)]
+    &TALLY_MODE,
 ];
 
 /// The modes `M-x` offers as commands, each setting the buffer's mode.
@@ -767,6 +862,8 @@ enum Pattern {
 /// picks the mode, and a path no rule matches gets `fundamental-mode`.
 static RULES: &[(Pattern, &MajorMode)] = &[
     (Pattern::Path(LOG_PATH), &LOG_MODE),
+    #[cfg(test)]
+    (Pattern::Path(TALLY_PATH), &TALLY_MODE),
     (Pattern::Name(LAUNCHER_NAME), &FILES_MODE),
     (Pattern::Commit, &GIT_SHOW_MODE),
     (Pattern::Extension("org"), &ORG_MODE),
@@ -935,7 +1032,12 @@ mod tests {
         assert_eq!(org_source_globs(), ["*.org", "*.org_archive"]);
         assert!(LOG_MODE.is_generated());
         assert!(!ORG_MODE.is_generated());
-        assert!(GIT_SHOW_MODE.shows_commit());
+        assert!(GIT_SHOW_MODE
+            .special()
+            .is_some_and(|special| special.load(Path::new("x"), 80).is_some()));
+        assert!(FILES_MODE.is_transient());
+        assert!(!LOG_MODE.is_transient());
+        assert!(TALLY_MODE.is_generated());
         assert_eq!(
             GIT_SHOW_MODE
                 .buffer_name(Path::new("/repo/.git/org-view-commit/abc1234"))
