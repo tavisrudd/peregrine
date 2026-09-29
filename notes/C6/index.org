@@ -100,6 +100,28 @@ Finding: [[id:org:01a0eb90-b1a1-7f77-93da-f6090884419e][Junk-named ancestors]]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1a2-7e95-af7e-7cd2591e70d4][Uncancelled children]]
 
+Items routed to this card with the finding:
+- Every background thread is named =ov-…=: =WorkerJob= and =LatestWorker=
+  name theirs from the job label, and the outline, view update, mark view,
+  stage render and tmux refresh threads use =spawn_named=. The test
+  =production_threads_are_all_named= fails on any unnamed =thread::spawn=
+  outside test code and lists every named thread.
+- A panicking =WorkerJob= reports the same notice as the panic hook
+  (=panic_report::take_thread_notice=), so the job's error no longer replaces
+  the detailed notice with a generic "worker panicked"
+  (=worker_job_errors_keep_the_detailed_panic_notice=).
+
+Performance receipt for the whole card, control =eb3e452= against candidate
+=f527f1d= (release, rustc 1.93.1, core 15, six rotating rounds with an A/A
+null, =~/.cache/org-view/ab/20260929T015939-c6-cancellable-jobs/=): =--print=
+output parity held on every document; per-copy instruction ratios stayed
+within 0.996 to 1.001, and the documents that moved (the window plan at 0.998,
+the synthetic Org file at 1.001 and 0.996) have exact nulls, so these are
+fixed shifts from code layout on a path this card does not change. The
+=source_scroll_harness= medians and 95th percentiles at 100×30 and 54×30 match
+the control within a microsecond, with no frames over 8 ms beyond one in the
+control and its null. The picker keystroke receipt is under the preview task.
+
 * DONE [#B] Timeout drops results
 :PROPERTIES:
 :ID:       org:01a0eba6-bf2f-78dc-b775-1e67294f9eb0
