@@ -33,6 +33,17 @@ scrolls only when the selection passes an edge. Check the other pickers
 (=x b=, =r=, =g m=, =M-x=) for the same jump; the picker selection code is
 shared (=select_index=), so fix it once.
 
+Root cause (coordinator, 2026-09-29): duplication. The panel is placed
+below the previewed buffer's viewport, and that geometry comes from two
+implementations: =App::viewport_height()= for Org and Markdown previews and
+=SourceView::panel_geometry()= for source previews (=file_picker.rs= draw
+and mouse paths). They disagree, so crossing between a document and a
+source candidate moves the panel. Other pickers feed =PanelRows::after_viewport=
+their own per-view numbers too. Fix: one frame-level layout places the
+minibuffer and completion panel and gives the preview its rectangle, for
+drawing and mouse alike; no picker asks the previewed buffer where the
+panel goes.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee95-452c-7879-9e23-831a7fcd4b77
