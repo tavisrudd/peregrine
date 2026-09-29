@@ -530,8 +530,17 @@
       "last": 70,
       "purpose": "Echo area without a background",
       "sequence": 59
+    },
+    {
+      "count": 1,
+      "first": 71,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 71,
+      "purpose": "Consistent frames while scrolling",
+      "sequence": 60
     }
   ],
-  "next_id": 71,
+  "next_id": 72,
   "schema": "codex-task-id-allocations-v1"
 }
