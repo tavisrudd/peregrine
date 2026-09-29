@@ -34,10 +34,15 @@ views=, starts its description two columns left of the others.
 - Gate: every =HELP= description starts in the same column, checked by a
   test.
 
-* TODO Align the help list
+* DONE Align the help list
 :PROPERTIES:
 :ID:       org:01a0ee2c-d2e3-768f-acc3-65973c245f36
 :ADDED:    [2026-09-29 Tue 10:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:10] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Align the entry and add a test that all descriptions share one column.
