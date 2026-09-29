@@ -5029,9 +5029,6 @@ fn prepend_org_title_row(rendered: &mut RenderOutput, row: &str) {
     }
 }
 
-/// The modeline's path label, compacted to `max_width`. A document mode's
-/// file (`drop_extension`) may lose its extension first, since the icon and
-/// the mode name already say what it is.
 /// The modeline name of a buffer, from its identity: the major mode's
 /// buffer name, else the display path with `@revision` for an old revision.
 /// Document and source views share it.
@@ -5050,6 +5047,9 @@ pub(super) fn buffer_label(
     crate::input_safety::sanitize_label_owned(label)
 }
 
+/// The modeline's path label, compacted to `max_width`. A document mode's
+/// file (`drop_extension`) may lose its extension first, since the icon and
+/// the mode name already say what it is.
 fn modeline_file_label(path: &str, max_width: usize, drop_extension: bool) -> String {
     if label_width(path) <= max_width {
         return path.to_owned();
