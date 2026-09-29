@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C92
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C81 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee66-015a-7738-985e-e6b318a3aa3c
+:ADDED:    [2026-09-29 Tue 11:20]
+:END:
+#+title: C92 — Buried symbol link disagrees
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee66-0160-73e8-8ff9-9b3edcb07629
+:ADDED:    [2026-09-29 Tue 11:20]
+:END:
+
+A =symbol:= link that fails against a buried source view is an error (the
+file does not open), while a fresh open of the same link opens the file with
+a notice. The two paths should agree; the fresh-open behaviour is the one
+the README describes.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee66-0164-7237-85a4-6103cc7a2101
+:ADDED:    [2026-09-29 Tue 11:20]
+:END:
+
+- Allowed paths: source link landing in =src/tui/navigation.rs= and
+  =src/tui/source_view.rs=, their tests.
+- Gate: both paths open the file with the notice; a regression test; a tmux
+  check with the link-test "no such symbol" link, visited twice.
+
+* TODO One behaviour for a missing symbol
+:PROPERTIES:
+:ID:       org:01a0ee66-0169-79f3-8073-879a2894e432
+:ADDED:    [2026-09-29 Tue 11:20]
+:END:
+
+Make the buried-view path open the file with the notice, as a fresh open does.
