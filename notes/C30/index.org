@@ -40,10 +40,15 @@ only the =[[...]]= form works.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
 
-* TODO Follow bare URLs in source comments
+* DONE Follow bare URLs in source comments
 :PROPERTIES:
 :ID:       org:01a0ec18-5c76-77c1-a6b4-791aa3d48f56
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 16:31] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Recognise bare =http://= and =https://= URLs in source comments as links

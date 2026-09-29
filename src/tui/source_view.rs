@@ -320,10 +320,31 @@ fn comment_start(raw: &str) -> Option<usize> {
     None
 }
 
-/// Org bracket links inside the comment part of one source line, as display
-/// column ranges of the literal `[[…]]` text. Columns start at `origin`, so
-/// tab stops match the row the line is drawn in. The line itself is never
-/// rewritten: the view styles these ranges in place.
+/// The first bare URL of `raw` at or after byte `from`, as a byte range.
+/// A scheme glued to a word (`xhttp://`) is not a URL.
+fn next_bare_url(raw: &str, from: usize) -> Option<(usize, usize)> {
+    let mut at = from;
+    while let Some(relative) = raw[at..].find("http") {
+        let start = at + relative;
+        let glued = raw[..start]
+            .chars()
+            .next_back()
+            .is_some_and(char::is_alphanumeric);
+        if !glued {
+            if let Some(len) = crate::render::bare_url_len(&raw[start..]) {
+                return Some((start, start + len));
+            }
+        }
+        at = start + 4;
+    }
+    None
+}
+
+/// Links inside the comment part of one source line, as display column
+/// ranges of the literal text: Org bracket links (`[[…]]`) and bare
+/// `http(s)://` URLs. Columns start at `origin`, so tab stops match the row
+/// the line is drawn in. The line itself is never rewritten: the view
+/// styles these ranges in place.
 fn comment_link_spans(raw: &str, origin: usize) -> Vec<LinkHit> {
     let raw = raw.trim_end_matches(['\r', '\n']);
     let mut hits = Vec::new();
@@ -333,31 +354,42 @@ fn comment_link_spans(raw: &str, origin: usize) -> Vec<LinkHit> {
     let mut cursor = comment;
     let mut column = origin;
     let mut column_at = 0;
-    while let Some(relative) = raw[cursor..].find("[[") {
-        let start = cursor + relative;
-        let Some(close) = crate::render::org_link_close(&raw[start + 2..]) else {
-            break;
+    let mut brackets = true;
+    loop {
+        let bracket = brackets.then(|| raw[cursor..].find("[[")).flatten();
+        let bare = next_bare_url(raw, cursor);
+        let (start, end, target) = match (bracket.map(|at| cursor + at), bare) {
+            (Some(open), bare) if bare.is_none_or(|(url, _)| open < url) => {
+                let Some(close) = crate::render::org_link_close(&raw[open + 2..]) else {
+                    brackets = false;
+                    continue;
+                };
+                let end = open + 2 + close + 2;
+                let link = &raw[open + 2..end - 2];
+                let target = link.split_once("][").map_or(link, |(target, _)| target);
+                (open, end, target)
+            }
+            (_, Some((start, end))) => (start, end, &raw[start..end]),
+            _ => break,
         };
-        let end = start + 2 + close + 2;
-        let link = &raw[start + 2..end - 2];
-        let target = link.split_once("][").map_or(link, |(target, _)| target);
-        if !target.trim().is_empty() {
-            for ch in raw[column_at..start].chars() {
-                column = advance_column(column, ch);
-            }
-            let first = column;
-            for ch in raw[start..end].chars() {
-                column = advance_column(column, ch);
-            }
-            column_at = end;
-            hits.push(LinkHit {
-                row: 0,
-                start: first,
-                end: column,
-                target: target.to_owned(),
-            });
-        }
         cursor = end;
+        if target.trim().is_empty() {
+            continue;
+        }
+        for ch in raw[column_at..start].chars() {
+            column = advance_column(column, ch);
+        }
+        let first = column;
+        for ch in raw[start..end].chars() {
+            column = advance_column(column, ch);
+        }
+        column_at = end;
+        hits.push(LinkHit {
+            row: 0,
+            start: first,
+            end: column,
+            target: target.to_owned(),
+        });
     }
     hits
 }
@@ -1225,7 +1257,9 @@ impl SourceView {
         if !bytes.is_empty() {
             line_starts.push(0);
             for (index, byte) in bytes.iter().enumerate() {
-                if *byte == b'[' && bytes.get(index + 1) == Some(&b'[') {
+                if (*byte == b'[' && bytes.get(index + 1) == Some(&b'['))
+                    || (*byte == b'h' && bytes[index..].starts_with(b"http"))
+                {
                     link_lines.insert(line_starts.len());
                 }
                 if *byte == b'\n' && index + 1 < bytes.len() {
@@ -2007,7 +2041,7 @@ impl SourceView {
     }
 
     /// Link spans of a source line at display column 0, cached per line.
-    /// Lines without `[[` never reach the parser.
+    /// Lines without `[[` or `http` never reach the parser.
     fn comment_link_line(&mut self, line: usize) -> Option<&[LinkHit]> {
         if !self.link_lines.contains(&line) {
             return None;
@@ -5458,6 +5492,66 @@ mod tests {
         assert!(view.point <= view.top + view.viewport());
         assert_eq!(view.picker_rows(), 4);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn bare_urls_in_source_comments_are_links() {
+        let targets = |raw: &str| -> Vec<(usize, usize, String)> {
+            comment_link_spans(raw, 0)
+                .into_iter()
+                .map(|hit| (hit.start, hit.end, hit.target))
+                .collect()
+        };
+        assert_eq!(
+            targets("// see https://example.com/rs"),
+            [(7, 29, "https://example.com/rs".to_owned())]
+        );
+        // Sentence punctuation and a closing bracket stay outside the link.
+        assert_eq!(
+            targets("# (see http://x.org/a).")[0].2,
+            "http://x.org/a".to_owned()
+        );
+        assert_eq!(
+            targets("/* https://x.org/a(b) */")[0].2,
+            "https://x.org/a(b)"
+        );
+        // Code is not a comment; a scheme glued to a word is not a URL.
+        assert!(targets("let u = \"https://x.org\";").is_empty());
+        assert!(targets("// xhttps://x.org").is_empty());
+        // A bracket link's own URL is not a second link, and both forms mix.
+        let mixed = targets("// [[https://a.org][a]] and https://b.org, [[file:c.org]]");
+        assert_eq!(
+            mixed.iter().map(|hit| hit.2.as_str()).collect::<Vec<_>>(),
+            ["https://a.org", "https://b.org", "file:c.org"]
+        );
+        // An unclosed bracket does not hide a URL after it.
+        assert_eq!(targets("// [[ open https://x.org")[0].2, "https://x.org");
+        // Tabs move the link to the canvas's tab stop.
+        assert_eq!(targets("\t// https://x.org")[0].0, 11);
+    }
+
+    #[test]
+    fn a_source_view_finds_bare_urls_in_comment_lines_only() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-bare-url-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(
+            &path,
+            "// see https://example.com/rs.\nlet u = \"https://x.org\";\nfn main() {}\n",
+        )
+        .unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let hits = view.comment_link_line(1).unwrap().to_vec();
+        assert_eq!(hits[0].target, "https://example.com/rs");
+        assert!(view.comment_link_line(2).is_none());
+        assert!(view.comment_link_line(3).is_none());
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]
