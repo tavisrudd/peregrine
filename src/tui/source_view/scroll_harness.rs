@@ -1,11 +1,12 @@
 //! Manual source scrolling benchmark: `cargo test --release source_scroll_harness -- --ignored --nocapture`.
 //! Set `OV_SCROLL_FILE` to profile another file, `OV_SCROLL_SWEEP=1` for
 //! bidirectional bursts, and `OV_SCROLL_COLS`/`OV_SCROLL_ROWS` for viewport size.
-//! A sweep asserts the 8 ms frame budget unless `OV_SCROLL_BUDGET=report`, which
+//! A sweep asserts the frame budget (`FRAME_BUDGET`, 8 ms) unless `OV_SCROLL_BUDGET=report`, which
 //! only counts the frames over budget (`over_8ms=`) so a comparison run can
 //! finish every case.
 
 use super::*;
+use crate::tui::frame_timing::FRAME_BUDGET;
 
 #[derive(Clone, Copy)]
 enum ScrollInput {
@@ -155,7 +156,10 @@ fn run_scroll(
         assert!(lowest_line < initial_line, "scroll input did not move up");
     }
     samples.sort_unstable();
-    let over_budget = samples.iter().filter(|sample| **sample >= 8_000).count();
+    let over_budget = samples
+        .iter()
+        .filter(|sample| **sample >= FRAME_BUDGET.as_micros())
+        .count();
     let settle_started = Instant::now();
     let deadline = settle_started + Duration::from_secs(10);
     while missing_visible_chunks(&view) != 0 && Instant::now() < deadline {
@@ -195,7 +199,7 @@ fn run_scroll(
     if sweep_mode == Sweep::AssertBudget {
         assert!(
             over_budget == 0,
-            "source scroll frame exceeded the 8 ms budget"
+            "source scroll frame exceeded the {FRAME_BUDGET:?} budget"
         );
     }
 }
