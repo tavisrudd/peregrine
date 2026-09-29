@@ -165,3 +165,7 @@ Finding: [[id:org:01a0eb90-b1a0-7f51-b00a-0521c64e39e9][Minor source view issues
   median 5.0 ms, after 2.8 to 3.2 ms (one 0.5 ms). On four cores base and fix
   both run near 0.05 ms. The remaining 3 ms matches the base: three busy
   threads on two cores.
+- Follow-up: export default name; (an identifier or member expression) added a
+  spurious "export default" outline entry in TS and JS files; a default export
+  of a name is now skipped, while anonymous default exports keep their entry.
+  Test: default_export_of_a_name_adds_no_entry.

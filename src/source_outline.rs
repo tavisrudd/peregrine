@@ -160,7 +160,12 @@ fn names(node: Node<'_>, source: &[u8]) -> Option<Names> {
         // A named default export is indexed by its own declaration; only an
         // anonymous `export default …` needs an entry here.
         let text = node.utf8_text(source).ok()?;
+        // `export default name;` re-exports something declared elsewhere.
+        let reexport = node
+            .child_by_field_name("value")
+            .is_some_and(|value| matches!(value.kind(), "identifier" | "member_expression"));
         let anonymous = text.starts_with("export default")
+            && !reexport
             && node
                 .child_by_field_name("declaration")
                 .and_then(|declaration| declaration.child_by_field_name("name"))
@@ -797,5 +802,19 @@ mod tests {
         assert_eq!(resolve_target(&plain, "*Bar/go"), Ok(Some(3)));
         let only_impl = parse(Path::new("x.rs"), b"impl Remote {\n fn go() {}\n}\n");
         assert_eq!(resolve_target(&only_impl, "symbol:Remote"), Ok(Some(1)));
+    }
+
+    #[test]
+    fn default_export_of_a_name_adds_no_entry() {
+        for path in ["x.ts", "x.js"] {
+            let symbols = parse(
+                Path::new(path),
+                b"function run() {}\nconst api = { run };\nexport default run;\nexport default api.run;\n",
+            );
+            let labels: Vec<_> = symbols.iter().map(|symbol| symbol.label.as_str()).collect();
+            assert_eq!(labels, ["fn run"], "{path}");
+        }
+        let anonymous = parse(Path::new("x.js"), b"export default () => 1;\n");
+        assert_eq!(anonymous[0].label, "export default");
     }
 }
