@@ -93,10 +93,14 @@ Clicking a mark result currently selects the next row. The search input row
 also accepts clicks as if it were the first result. Make hit testing use the
 displayed result rows and exclude the input and separator rows.
 
-* TODO Fix Markdown table header rule widths
+* DONE Fix Markdown table header rule widths
 :PROPERTIES:
 :ID:       org:36a42b14-99c0-4e4b-966d-e7158c2cc4b6
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:21] \\
+  Done with the C8 table rule fix: the Markdown delimiter row becomes an Org rule, drawn across each column at its displayed width, including wrapped tables (checked in tmux at 54 columns).
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 The horizontal rules under Markdown table headers currently appear as short
 detached segments near the right side of each column. Align each rule with
 its column's displayed width, including wide tables whose cells wrap.

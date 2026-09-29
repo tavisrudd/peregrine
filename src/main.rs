@@ -1714,21 +1714,19 @@ impl Drop for CodeHighlightCache {
     }
 }
 
+/// Whether a table row is an Org rule such as `|---+---|` or `|---|---|`.
+/// The Markdown projection rewrites GitHub delimiter rows into this form.
+fn table_rule(line: &str) -> bool {
+    line.trim().starts_with("|-")
+}
+
 fn table_cells(line: &str) -> Option<std::str::Split<'_, char>> {
     let trimmed = line.trim();
     let inner = trimmed.strip_prefix('|')?.strip_suffix('|')?;
-    if inner.contains('-') && inner.chars().all(|ch| matches!(ch, '-' | '+' | ':' | ' ')) {
+    if table_rule(trimmed) {
         return None;
     }
     Some(inner.split('|'))
-}
-
-fn table_rule(line: &str) -> bool {
-    let trimmed = line.trim();
-    trimmed.starts_with("|-")
-        && trimmed[1..]
-            .chars()
-            .all(|ch| matches!(ch, '-' | '+' | ':' | '|'))
 }
 
 fn fit_table_widths(widths: &mut [usize], available: usize) {
@@ -1990,7 +1988,7 @@ fn render_table_row(
         let cell = cells.next().unwrap_or("");
         let leading = cell.len() - cell.trim_start().len();
         let content = inline_text(cell.trim(), cell_offset + leading, spans, color, labels);
-        let right_align = !cell.trim().is_empty()
+        let right_align = cell.trim().bytes().any(|byte| byte.is_ascii_digit())
             && cell
                 .trim()
                 .chars()
@@ -3574,6 +3572,32 @@ mod tests {
         );
         assert!(plain.contains("Energy is E=mc². Sum a+b, done."), "{plain}");
         assert!(plain.contains("│ $5-$10 │ x²"), "{plain}");
+    }
+
+    #[test]
+    fn table_rules_render_as_rules_for_org_and_markdown() {
+        let org = render("* T\n| a | 1 |\n|---|---|\n| - | -- |\n", 80, false);
+        let rows: Vec<_> = org.lines().skip(1).map(str::trim).collect();
+        assert_eq!(rows, ["│ a │  1 │", "├───┼────┤", "│ - │ -- │"], "{org}");
+        let markdown = ViewKind::Markdown.prepare("| Name | Value |\n| :--- | ---: |\n| a | 1 |\n");
+        let plain = render_view_with_layout(
+            &markdown,
+            80,
+            false,
+            &HashSet::new(),
+            false,
+            ParagraphLayout {
+                fill_column: 80,
+                markdown: true,
+            },
+        )
+        .text;
+        let rows: Vec<_> = plain.lines().map(str::trim).collect();
+        assert_eq!(
+            rows,
+            ["│ Name │ Value │", "├──────┼───────┤", "│ a    │     1 │"],
+            "{plain}"
+        );
     }
 
     #[test]

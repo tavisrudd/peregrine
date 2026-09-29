@@ -211,6 +211,18 @@ fn org_table_row(line: &str) -> String {
     row
 }
 
+/// Rewrite a GitHub delimiter row such as `| --- | :-: |` as an Org rule.
+fn org_table_rule(line: &str) -> String {
+    let trimmed = line.trim();
+    let inner = trimmed.strip_prefix('|').unwrap_or(trimmed);
+    let inner = inner.strip_suffix('|').unwrap_or(inner);
+    let cells: Vec<_> = inner
+        .split('|')
+        .map(|cell| "-".repeat(cell.trim().len().max(3)))
+        .collect();
+    format!("|{}|", cells.join("+"))
+}
+
 fn is_blank(line: &str) -> bool {
     line.trim().is_empty()
 }
@@ -443,6 +455,11 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
                 let end = line_at(range.end.saturating_sub(1));
                 for kind in kinds.iter_mut().take(end + 1).skip(start) {
                     *kind = LineKind::Table;
+                }
+                if start < end {
+                    // The delimiter row becomes an Org rule line.
+                    kinds[start + 1] = LineKind::Literal;
+                    lines[start + 1] = org_table_rule(&lines[start + 1]);
                 }
             }
             _ => {}
@@ -719,7 +736,7 @@ mod tests {
         assert_eq!(lines[9], "\u{200B}: not fixed");
         assert_eq!(lines[10], "Index foo[0] and (x).");
         assert_eq!(lines[12], "| A | B |");
-        assert_eq!(lines[13], "| --|-- |");
+        assert_eq!(lines[13], "|---+---|");
         assert_eq!(lines[17], "#+begin_example");
         assert_eq!(lines[18], ",* literal");
         assert_eq!(lines[19], "#+end_example");

@@ -118,12 +118,16 @@ Finding: [[id:org:01a0eb90-b194-79c5-9341-e91de9f12955][Unescaped Markdown]]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b194-7322-b607-8f6209ad15c0][Dollar math false positives]]
 
-* TODO [#B] Table rule rows
+* DONE [#B] Table rule rows
 :PROPERTIES:
 :ID:       org:01a0eba6-c18a-778a-b6db-4f42f94a0eca
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:21] \\
+  A table row is a rule when it starts with |- as in Org, so |---|---| renders as a rule. The Markdown projection rewrites the GitHub delimiter row (| --- | :---: |) as an Org rule line, so it no longer shows as a data row of right-aligned dashes; a data row such as | - | -- | in an Org file stays data. Right alignment now needs a digit. Test: table_rules_render_as_rules_for_org_and_markdown. tmux at 54 columns with a wrapping Markdown table: the rule spans each column. AGENTS.md link-forms table now renders with a proper rule. perf stat instructions against the previous commit: Org 3251M to 3233M, Markdown 1823M to 1721M (fewer delimiter cells to lay out).
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b195-7573-9f6d-ee7d72cfecbc][Table rule rows]]
 
 * TODO [#B] Piped print colour
