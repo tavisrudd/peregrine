@@ -337,6 +337,22 @@ impl FilePicker {
         display_home_path(path.strip_prefix(&self.root).unwrap_or(path))
     }
 
+    /// The prompt's scope: the root directory's name at phone width, a
+    /// compacted path otherwise.
+    fn scope_label(&self, width: usize) -> String {
+        match (self.kind, width < 64) {
+            (PickerKind::ProjectFiles, true) => {
+                let name = self.root.file_name().unwrap_or_default().to_string_lossy();
+                format!("Find file ({})", crate::input_safety::sanitize_label(&name))
+            }
+            (PickerKind::ProjectFiles, false) => format!(
+                "Find file {}",
+                compact_path_label(&display_home_path(&self.root), width / 3)
+            ),
+            (PickerKind::MarkedBuffers, _) => "Buffers".to_owned(),
+        }
+    }
+
     pub(super) fn adjust_viewport(&self, app: &mut App, source_view: &mut Option<SourceView>) {
         let rows = self.panel_rows(app.height);
         if let Some(view) = source_view {
@@ -485,15 +501,7 @@ impl FilePicker {
         );
         let rows = self.visible_candidate_rows(height);
         let panel = PanelRows::after_viewport(body_start, viewport, height);
-        let name = self.root.file_name().unwrap_or_default().to_string_lossy();
-        let scope = match (self.kind, width < 64) {
-            (PickerKind::ProjectFiles, true) => format!("Find file ({name})"),
-            (PickerKind::ProjectFiles, false) => format!(
-                "Find file {}",
-                compact_path_label(&display_home_path(&self.root), width / 3)
-            ),
-            (PickerKind::MarkedBuffers, _) => "Buffers".to_owned(),
-        };
+        let scope = self.scope_label(width);
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}  {scope}:\x1b[0m {}",
             selection_counter(
@@ -875,6 +883,13 @@ mod tests {
         picker.refresh();
         assert_eq!(picker.match_count(), 0);
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn narrow_prompt_sanitizes_the_root_directory_name() {
+        let picker = FilePicker::from_directory(Path::new("/tmp/ev\x1b[31mRED"));
+        assert_eq!(picker.scope_label(54), "Find file (ev?[31mRED)");
+        assert!(!picker.scope_label(100).contains('\x1b'));
     }
 
     #[test]
