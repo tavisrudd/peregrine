@@ -872,8 +872,17 @@
       "last": 108,
       "purpose": "Mark previews of generated buffers",
       "sequence": 97
+    },
+    {
+      "count": 1,
+      "first": 109,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 109,
+      "purpose": "Deferred event overwrite in resize coalescing",
+      "sequence": 98
     }
   ],
-  "next_id": 109,
+  "next_id": 110,
   "schema": "codex-task-id-allocations-v1"
 }
