@@ -2444,8 +2444,12 @@ fn render(source: &str, width: usize, color: bool) -> String {
 }
 
 fn document_title(source: &str) -> Option<String> {
+    document_title_with_line(source).map(|(title, _)| title)
+}
+
+fn document_title_with_line(source: &str) -> Option<(String, usize)> {
     let mut in_block = false;
-    for line in source.lines() {
+    for (index, line) in source.lines().enumerate() {
         let trimmed = line.trim();
         if starts_ascii_ci(trimmed, "#+begin_") {
             in_block = true;
@@ -2454,7 +2458,7 @@ fn document_title(source: &str) -> Option<String> {
         } else if !in_block {
             if let Some((keyword, value)) = trimmed.split_once(':') {
                 if keyword.eq_ignore_ascii_case("#+title") && !value.trim().is_empty() {
-                    return Some(value.trim().to_owned());
+                    return Some((value.trim().to_owned(), index + 1));
                 }
             }
         }

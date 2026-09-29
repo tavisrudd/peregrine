@@ -1,9 +1,9 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use super::{
-    display_home_path, display_path, document_title, heading_style, render_view,
-    render_view_with_layout, render_view_with_source_highlighting, resolve_input_path, todo_style,
-    visible_source, visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
+    display_home_path, display_path, document_title, document_title_with_line, heading_style,
+    render_view, render_view_with_layout, render_view_with_source_highlighting, resolve_input_path,
+    todo_style, visible_source, visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
 };
 use crate::document::{git_show_location, markdown_anchor_line, OutlineDocument, ViewKind};
 use bat::{
@@ -1221,52 +1221,11 @@ impl App {
         breadcrumb_layout(&hidden, columns, self.header_hover)
     }
 
-    fn header_title(&self, columns: usize) -> Option<(String, usize)> {
-        if ViewKind::of(&self.path) != ViewKind::Org {
-            return None;
-        }
-        let title = distinct_org_title(self)?;
-        let limit = if self.show_breadcrumb() {
-            columns / 2
-        } else {
-            columns
-        };
-        (limit > 7).then(|| {
-            let title = shorten_label(&title, limit - 7);
-            let width = 7 + label_width(&title);
-            (title, width)
-        })
-    }
-
-    fn header_breadcrumb_width(&self, columns: usize) -> usize {
-        self.header_title(columns)
-            .map_or(columns, |(_, title_width)| columns - title_width - 1)
-    }
-
-    fn header_line(&self, columns: usize) -> String {
-        let title = self.header_title(columns);
-        let breadcrumb_width = self.header_breadcrumb_width(columns);
-        let mut line = if self.show_breadcrumb() {
-            self.breadcrumb(breadcrumb_width).0
-        } else {
-            format!("{HEADER_BACKGROUND}{}\x1b[0m", " ".repeat(breadcrumb_width))
-        };
-        if let Some((title, _)) = title {
-            line.push_str(HEADER_BACKGROUND);
-            line.push_str(" \x1b[38;2;137;140;145mTitle:\x1b[0m");
-            line.push_str(HEADER_BACKGROUND);
-            line.push_str("\x1b[1;38;2;210;180;140m ");
-            line.push_str(&title);
-            line.push_str("\x1b[0m");
-        }
-        line
-    }
-
     fn header_mouse(&mut self, mouse: MouseEvent) -> (bool, bool) {
         let row = 0;
         let hit = if mouse.row as usize == row {
             (if self.show_breadcrumb() {
-                self.breadcrumb(self.header_breadcrumb_width(self.width)).1
+                self.breadcrumb(self.width).1
             } else {
                 Vec::new()
             })
@@ -1982,7 +1941,7 @@ impl App {
                     .then_some(offset - first_byte)
             })
             .collect();
-        let rendered = render_view_with_source_highlighting(
+        let mut rendered = render_view_with_source_highlighting(
             &self.source[first_byte..last_byte],
             self.width.saturating_sub(1).max(20),
             true,
@@ -1991,6 +1950,14 @@ impl App {
             false,
             self.paragraph_layout,
         );
+        if first_byte == 0 && ViewKind::of(&self.path) == ViewKind::Org {
+            if let (Some(title), Some((_, line))) = (
+                distinct_org_title(self),
+                document_title_with_line(&self.source[first_byte..last_byte]),
+            ) {
+                prepend_org_title_row(&mut rendered, &title, line);
+            }
+        }
         let local_line = anchor_line - first_line + 1;
         let selected = rendered
             .source_lines
@@ -2448,6 +2415,14 @@ impl App {
             false,
             self.paragraph_layout,
         );
+        if self.source_byte_base == 0 && ViewKind::of(&self.path) == ViewKind::Org {
+            if let (Some(title), Some((_, line))) = (
+                distinct_org_title(self),
+                document_title_with_line(&self.source),
+            ) {
+                prepend_org_title_row(&mut self.view, &title, line);
+            }
+        }
         self.highlighted_code.clear();
         self.highlighted_code
             .resize_with(self.view.code_blocks.len(), || None);
@@ -4050,7 +4025,15 @@ impl App {
             )?;
             return output.flush();
         }
-        queue!(output, MoveTo(0, 0), Print(self.header_line(cols as usize)))?;
+        queue!(
+            output,
+            MoveTo(0, 0),
+            Print(if self.show_breadcrumb() {
+                self.breadcrumb(cols as usize).0
+            } else {
+                format!("{HEADER_BACKGROUND}{}\x1b[0m", " ".repeat(cols as usize))
+            })
+        )?;
         let body_start = self.header_rows();
         let viewport = self.viewport_height();
         let pulse = self
@@ -4450,18 +4433,23 @@ fn distinct_org_title(app: &App) -> Option<String> {
     let Some(first) = app.outline.first().and_then(|item| item.segments.last()) else {
         return Some(title.clone());
     };
-    let first = first.1.as_str();
-    let words = |text: &str| {
-        text.split(|ch: char| !ch.is_alphanumeric())
-            .filter(|part| !part.is_empty())
-            .map(str::to_lowercase)
-            .collect::<HashSet<_>>()
-    };
-    let title_words = words(title);
-    let heading_words = words(first);
-    let shared = title_words.intersection(&heading_words).count();
-    let denominator = title_words.len().max(heading_words.len());
-    (denominator == 0 || shared * 4 < denominator * 3).then(|| title.clone())
+    (!first.1.to_lowercase().contains(&title.to_lowercase())).then(|| title.clone())
+}
+
+fn prepend_org_title_row(rendered: &mut RenderOutput, title: &str, source_line: usize) {
+    rendered.text.insert_str(
+        0,
+        &format!("\x1b[38;2;137;140;145mTitle:\x1b[0m \x1b[1;38;2;210;180;140m{title}\x1b[0m\n"),
+    );
+    rendered.source_first_lines.insert(0, Some(source_line));
+    rendered.source_lines.insert(0, Some(source_line));
+    for heading in &mut rendered.headings {
+        heading.row += 1;
+    }
+    for block in &mut rendered.code_blocks {
+        block.start_row += 1;
+        block.end_row += 1;
+    }
 }
 
 fn modeline_file_label(path: &str, max_width: usize) -> String {
@@ -7969,13 +7957,45 @@ pub(super) fn run(
     target: Option<InitialTarget>,
     zoom: bool,
 ) -> io::Result<()> {
-    run_core(source, path, target, zoom, None, false)
+    run_interactive(source, path, target, zoom, None, false)
 }
 
 pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
     let launcher = directory.join("*files*.org");
     let empty = OutlineDocument::from_source(ViewKind::Org, "", &launcher);
-    run_core(&empty, &launcher, None, false, None, true)
+    run_interactive(&empty, &launcher, None, false, None, true)
+}
+
+fn run_interactive(
+    source: &OutlineDocument<'_>,
+    path: &Path,
+    target: Option<InitialTarget>,
+    zoom: bool,
+    initial_source_job: Option<WorkerJob<SourceView>>,
+    launch_from_directory: bool,
+) -> io::Result<()> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        run_core(
+            source,
+            path,
+            target,
+            zoom,
+            initial_source_job,
+            launch_from_directory,
+        )
+    })) {
+        Ok(result) => result,
+        Err(panic) => {
+            let message = panic
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| panic.downcast_ref::<&str>().copied())
+                .unwrap_or("unknown panic");
+            Err(io::Error::other(format!(
+                "internal error: {message} (terminal restored; set RUST_BACKTRACE=1 for details)"
+            )))
+        }
+    }
 }
 
 fn run_core(
@@ -10844,7 +10864,7 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
     }
     let job = prepare_initial_source(link, width as usize, height as usize);
     let empty = OutlineDocument::from_source(ViewKind::Org, "", path);
-    run_core(&empty, path, None, false, Some(job), false)
+    run_interactive(&empty, path, None, false, Some(job), false)
 }
 
 #[cfg(test)]
@@ -11317,8 +11337,8 @@ mod tests {
     }
 
     #[test]
-    fn distinct_org_title_appears_in_header_with_grey_label() {
-        let distinct = App::new(
+    fn distinct_org_title_is_a_scrollable_first_row() {
+        let mut distinct = App::new(
             "#+TITLE: Project review\n* Root decision\n",
             Path::new("x.org"),
             80,
@@ -11328,10 +11348,12 @@ mod tests {
             super::distinct_org_title(&distinct).as_deref(),
             Some("Project review")
         );
-        let header = distinct.header_line(80);
-        assert!(header.contains("\x1b[38;2;137;140;145mTitle:\x1b[0m"));
-        assert!(header.contains("Project review"));
-        assert_eq!(super::visible_width(&header), 80);
+        assert!(distinct.lines[0].contains("\x1b[38;2;137;140;145mTitle:\x1b[0m"));
+        assert!(distinct.lines[0].contains("Project review"));
+        assert_eq!(distinct.view.source_lines[0], Some(1));
+        assert_eq!(distinct.view.headings[0].row, 1);
+        distinct.top = 1;
+        assert!(!distinct.lines[distinct.top].contains("Title:"));
         let repeated = App::new(
             "#+TITLE: C1221 Provider diagnostic readout\n* TODO C1221 provider diagnostic readout\n",
             Path::new("x.org"),
@@ -11339,7 +11361,34 @@ mod tests {
             24,
         );
         assert_eq!(super::distinct_org_title(&repeated), None);
-        assert!(!repeated.header_line(80).contains("Title:"));
+        assert!(!repeated.lines[0].contains("Title:"));
+    }
+
+    #[test]
+    fn long_org_title_draws_at_narrow_terminal_widths() {
+        let source = format!(
+            "#+TITLE: {}\n* Root decision\nBody.\n",
+            "A proposed rendering architecture with a deliberately long title"
+        );
+        for width in [20, 54, 80] {
+            let mut app = App::new(
+                &source,
+                Path::new("docs/adr-0001-render-system.org"),
+                width,
+                18,
+            );
+            assert!(app.lines[0].contains("Title:"));
+            app.draw(&mut Vec::new()).unwrap();
+            app.top = 1;
+            app.draw(&mut Vec::new()).unwrap();
+        }
+    }
+
+    #[test]
+    fn render_system_adr_draws_at_phone_width() {
+        let source = include_str!("../docs/adr-0001-render-system.org");
+        let mut app = App::new(source, Path::new("docs/adr-0001-render-system.org"), 54, 18);
+        app.draw(&mut Vec::new()).unwrap();
     }
 
     #[test]
@@ -13673,7 +13722,7 @@ mod tests {
     }
 
     #[test]
-    fn header_breadcrumb_preserves_title_fits_and_clicks_ancestors() {
+    fn header_breadcrumb_fits_and_clicks_ancestors() {
         let source = "#+TITLE: Project review\n* Root decision\n** Very long intermediate phase\n*** Current detailed heading\nBody.\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
         app.next_heading();
@@ -13689,10 +13738,9 @@ mod tests {
             .unwrap();
         assert!(app.show_breadcrumb());
         assert_eq!(app.header_rows(), 1);
-        let header = app.header_line(80);
+        let header = app.breadcrumb(80).0;
         assert!(strip_ansi(&header).contains("Root decision"));
-        assert!(header.contains("\x1b[38;2;137;140;145mTitle:\x1b[0m"));
-        assert!(strip_ansi(&header).contains("Project review"));
+        assert!(!header.contains("Title:"));
         assert_eq!(super::visible_width(&header), 80);
         let (wide, hits) = app.breadcrumb(80);
         assert_eq!(hits.len(), 2);
