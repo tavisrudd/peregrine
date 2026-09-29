@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C113
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report 2026-09-29: pressing d d (show, then hide drawers) can leave the current-line highlight invisible until point moves
+:CREATED_BY: Claude Code
+:SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:ID:       org:01a0eec2-249b-7fbe-81c5-85cfbc15ec90
+:ADDED:    [2026-09-29 Tue 13:01]
+:END:
+#+title: C113 — Current line lost after d d
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eec2-24a2-71e5-b1de-ced513559691
+:ADDED:    [2026-09-29 Tue 13:01]
+:END:
+
+The user reports that pressing =d= twice in an Org file (show drawers, then
+hide them again) can leave no current-line highlight on screen; it comes
+back once point moves. This breaks the frame invariant that the active
+window always shows its current line once point has moved.
+
+Starting points: =set_show_drawers= and =stage_show_drawers= in
+=src/tui.rs= re-render and reflow; the bounded render around the viewport
+shows the new drawer state before the background render of the whole file
+lands. The highlight is drawn only on the row whose index equals
+=App::cursor= and when =CurrentLineHighlight::visible= says so. Likely
+causes: point keeps a row index from the other drawer state (so it lands on
+a row that is gone or off screen), or the bounded render's rows do not
+line up with =cursor= until the full render lands.
+
+User direction the same day: the view needs to be redrawn after the drawer
+change, so the frame after the full render lands must repaint the current
+line.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eec2-24a7-752f-8d23-040eba3cc854
+:ADDED:    [2026-09-29 Tue 13:01]
+:END:
+
+- Allowed paths: the drawer toggle, reflow and current-line drawing in
+  =src/tui.rs=, their tests.
+- Gate: after =d d= (and a single =d=) with point on a heading, on a body
+  line and inside a drawer, the current line stays on the same source line
+  and is drawn in every frame; a regression test; the frame checker in
+  =scripts/frame_check.py= (card C71) finds no frame without a current line
+  in a run that toggles drawers.
+
+* TODO Keep the current line through drawer toggles
+:PROPERTIES:
+:ID:       org:01a0eec2-24ac-729a-9749-907e174e343c
+:ADDED:    [2026-09-29 Tue 13:01]
+:END:
+
+Reproduce in a tmux check on an Org file with property drawers, find which
+frame drops the highlight, fix it, and add the regression test.
