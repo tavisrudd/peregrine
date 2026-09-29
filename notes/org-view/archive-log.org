@@ -19,6 +19,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 01:01] [[file-rev:a32338f:notes/C9/index.org][C9]] — Commits on main: 188180c fba88be 7a0dd50 377ae5c f8a5c6a be6cfd3 60f18b5 48e9fb0 60836d2 8bdc9dd ba342c8 99bdc20 . Reviewed; review fixes for the worker error loop, bounded drain, symbol ambiguity, harness cold frame, TS default exports, checkpoint bound and generation note included. Checks pass.
 - [2026-09-29 Tue 01:27] [[file-rev:0f9cf64:notes/C7/index.org][C7]] — Commits on main: ff99a14 3fce1c5 ef7c9f2 af28b50 f26e688 e9e4b4a 9b40ded 2b63aec 9169dc3 56d0faa 0f9cf64 . Reviewed; review follow-ups (process-group stop, mode tracking, failed-leave recovery, input flush, shell words, named opener, detached editors, fixed alloc fixture) included. Checks pass.
 - [2026-09-29 Tue 04:56] [[file-rev:50b3471:notes/C40/index.org][C40]] — Binary rule in 50b3471: NUL, UTF-16 BOM, over 10% invalid UTF-8 or over half control bytes; other text is shown sanitized. Reviewed by the coordinator; checks pass.
+- [2026-09-29 Tue 05:03] [[file-rev:e921f15:notes/C5/index.org][C5]] — Commits on main: d32de1a ea1e023 d3f952e b6567b5 530c54e 9547efb 62746ec 3d3020c e606323 7ffb753 f9bc177 02111b0 c0dbe7f 8a8fc61 4c1ad6e e921f15 . Ported onto main after C7 and C9; reviewed; review fixes (worker shutdown on bury with LRU cap of 16, load-time mtime, narrowed M-t selection, wake flag reset, zoom note) included. Checks pass.
 * meta
 :PROPERTIES:
 :LANE:     org-view

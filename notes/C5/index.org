@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C5
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Consolidate navigation state
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 00:50]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+- Card state STARTED → DONE [2026-09-29 Tue 05:03]
+  Note: Commits on main: d32de1a ea1e023 d3f952e b6567b5 530c54e 9547efb 62746ec 3d3020c e606323 7ffb753 f9bc177 02111b0 c0dbe7f 8a8fc61 4c1ad6e e921f15 . Ported onto main after C7 and C9; reviewed; review fixes (worker shutdown on bury with LRU cap of 16, load-time mtime, narrowed M-t selection, wake flag reset, zoom note) included. Checks pass.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:

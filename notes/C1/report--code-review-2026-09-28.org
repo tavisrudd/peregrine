@@ -1792,11 +1792,15 @@ still fails.
   [[id:org:01a0eb90-b186-7ed2-8d1d-cfc0d1062490][LaTeX stack overflow]],
   [[id:org:01a0eb90-b19b-7b8e-b10f-913562070508][click below end of file]].
 
-** TODO Navigation state
+** DONE Navigation state
 :PROPERTIES:
 :ID: org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 05:03] \\
+  C5 closed; see the archive log.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Write one "switch buffer" helper covering history, view stacks, zoom, folds,
   revision and =current_path=, and replace every copy in =run_core=.
 - Route source-file marks through the prepared-source job; gate zoom keys on
