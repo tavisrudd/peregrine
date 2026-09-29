@@ -93,7 +93,8 @@ const HELP: &[&str] = &[
     "C-l                 center / top / bottom current line",
     "g s / g e           start / end (push mark)",
     "q                   go back a file; quit when none is left",
-    "x q / M--           quit all files",
+    "x q                 quit all files",
+    "M--                 quit all files from anywhere (menus, prompts)",
     "x f / C-x C-f       find a project file with live preview",
     "x b                 switch among marked files",
     "M-x                 search and run a command",
@@ -6957,6 +6958,15 @@ fn ignored_input(input: &Event) -> bool {
         if key.kind == KeyEventKind::Release || matches!(key.code, KeyCode::Modifier(_)))
 }
 
+/// Whether `input` is a key press or repeat (never a release) that the
+/// keymap's override scope binds to quit, such as `M--` in its legacy Alt
+/// and kitty-protocol forms.
+fn override_quits(keymap: &mut Keymap, input: &Event) -> bool {
+    matches!(input, Event::Key(key)
+        if key.kind != KeyEventKind::Release
+            && keymap.override_command(*key) == Some(ViewCommand::Quit))
+}
+
 fn cancels_pending_open(input: &Event) -> bool {
     matches!(input, Event::Key(key) if key.code == KeyCode::Esc
         || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g'))
@@ -8280,6 +8290,12 @@ fn run_core(
         }
         if ignored_input(&input) {
             continue;
+        }
+        // Override keys (`M--` quits) run before startup, overlays, pickers,
+        // prompts and searches see the key. Returning drops every job and
+        // overlay and restores the terminal, exactly like `x q`.
+        if override_quits(&mut keymap, &input) {
+            return Ok(());
         }
         if matches!(input, Event::Key(_) | Event::Mouse(_) | Event::Resize(..)) {
             let now = Instant::now();
@@ -14043,6 +14059,129 @@ mod tests {
             "file:source.rs::symbol:protocol/decode",
         ] {
             assert!(links.iter().any(|link| link == target), "missing {target}");
+        }
+    }
+
+    mod meta_minus_quits {
+        use super::super::{
+            file_info::FileInfo, override_quits, startup_input, url_prompt_answer, FileInfoAction,
+            KeyMode, Keymap, StartupInput, UrlPromptAnswer,
+        };
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+
+        fn meta_minus(modifiers: KeyModifiers, kind: KeyEventKind) -> Event {
+            Event::Key(KeyEvent::new_with_kind(KeyCode::Char('-'), modifiers, kind))
+        }
+
+        /// `M--` quits with the keymap in the modes `run_core` sets for a
+        /// state: legacy `ESC -` and kitty CSI-u presses and repeats, with
+        /// Alt or Meta, also after a pending prefix; a release never quits.
+        fn assert_quits(major: KeyMode, minors: &[KeyMode]) {
+            for modifiers in [KeyModifiers::ALT, KeyModifiers::META] {
+                for kind in [KeyEventKind::Press, KeyEventKind::Repeat] {
+                    let mut keymap = Keymap::document_defaults();
+                    keymap.set_modes(major, minors, &[]);
+                    assert!(override_quits(&mut keymap, &meta_minus(modifiers, kind)));
+                    // After a pending `x` prefix, too.
+                    let mut keymap = Keymap::document_defaults();
+                    keymap.set_modes(major, minors, &[]);
+                    keymap.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+                    assert!(override_quits(&mut keymap, &meta_minus(modifiers, kind)));
+                    assert!(keymap.which_key().is_none(), "the prefix is dropped");
+                }
+            }
+            let mut keymap = Keymap::document_defaults();
+            keymap.set_modes(major, minors, &[]);
+            assert!(!override_quits(
+                &mut keymap,
+                &meta_minus(KeyModifiers::ALT, KeyEventKind::Release)
+            ));
+            assert!(!override_quits(
+                &mut keymap,
+                &Event::Key(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::NONE))
+            ));
+        }
+
+        #[test]
+        fn in_the_document_view() {
+            assert_quits(KeyMode::Org, &[]);
+            assert_quits(KeyMode::Markdown, &[]);
+            assert_quits(KeyMode::Source, &[]);
+            assert_quits(KeyMode::Directory, &[]);
+        }
+
+        #[test]
+        fn in_the_command_palette() {
+            assert_quits(
+                KeyMode::Org,
+                &[KeyMode::Minibuffer, KeyMode::CommandPalette],
+            );
+        }
+
+        #[test]
+        fn in_the_file_picker() {
+            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::FindFile]);
+            assert_quits(
+                KeyMode::Source,
+                &[KeyMode::Minibuffer, KeyMode::BufferSearch],
+            );
+        }
+
+        #[test]
+        fn in_the_mark_pickers() {
+            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::MarkSearch]);
+        }
+
+        #[test]
+        fn in_isearch() {
+            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::Isearch]);
+            assert_quits(KeyMode::Source, &[KeyMode::Minibuffer, KeyMode::Isearch]);
+        }
+
+        #[test]
+        fn in_heading_and_tree_search() {
+            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::HeadingSearch]);
+            assert_quits(
+                KeyMode::Source,
+                &[KeyMode::Minibuffer, KeyMode::HeadingSearch],
+            );
+            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::TreeSearch]);
+            assert_quits(KeyMode::Org, &[KeyMode::Tree]);
+        }
+
+        #[test]
+        fn in_xref() {
+            assert_quits(KeyMode::Source, &[KeyMode::Minibuffer, KeyMode::Xref]);
+        }
+
+        #[test]
+        fn in_help() {
+            assert_quits(KeyMode::Org, &[KeyMode::Help]);
+        }
+
+        #[test]
+        fn in_the_file_info_panel() {
+            // The panel keeps every key it gets, so the override must run first.
+            let mut info = FileInfo::open(std::env::temp_dir(), None);
+            let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
+            assert_eq!(info.handle(&key), FileInfoAction::Keep);
+            assert_quits(KeyMode::Org, &[]);
+        }
+
+        #[test]
+        fn at_the_browser_link_prompt() {
+            // The y/N prompt would cancel on the key, so the override runs first.
+            let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
+            assert_eq!(url_prompt_answer(&key), UrlPromptAnswer::Cancel);
+            assert_quits(KeyMode::Org, &[]);
+        }
+
+        #[test]
+        fn while_the_first_source_view_loads() {
+            // Startup queues every other key for later.
+            let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
+            assert!(matches!(startup_input(&key), StartupInput::Queue));
+            assert_quits(KeyMode::Source, &[]);
         }
     }
 
