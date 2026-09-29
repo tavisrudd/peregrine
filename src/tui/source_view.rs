@@ -3167,6 +3167,12 @@ impl SourceView {
     }
 
     pub(super) fn draw(&mut self, canvas: &mut Canvas) -> io::Result<()> {
+        self.draw_at(canvas, Instant::now())
+    }
+
+    /// `draw` at an explicit time, so the landing pulse and header can be
+    /// composed for a chosen instant instead of the wall clock.
+    fn draw_at(&mut self, canvas: &mut Canvas, now: Instant) -> io::Result<()> {
         self.visible_links.clear();
         let line_context = if self.tree_only() {
             LineContext::Hidden
@@ -3178,7 +3184,7 @@ impl SourceView {
         let highlight_current_line = self
             .current_line_highlight
             .visible(self.point, line_context);
-        self.refresh_header(Instant::now());
+        self.refresh_header(now);
         let header = breadcrumb_layout(&self.header_segments, self.width, self.header_hover).0;
         canvas.text(0, 0, &header, self.width);
         let content_width = self.width.saturating_sub(1);
@@ -3247,7 +3253,6 @@ impl SourceView {
             self.draw_footer(canvas);
             return Ok(());
         }
-        let now = Instant::now();
         for row in 0..self.viewport() {
             let Some(line_number) = self.visible.line_at(self.top + row) else {
                 break;
@@ -3997,12 +4002,19 @@ mod tests {
         };
         let mut view = SourceView::open(&link, 40, 12).unwrap();
         view.cache.clear();
-        let mut pulse = super::super::LinkPulse::new(1, "answer".to_owned());
-        pulse.started = Instant::now() - Duration::from_millis(300);
+        let pulse = super::super::LinkPulse::new(1, "answer".to_owned());
+        // Compose at the pulse's peak (300 ms in) by passing the time, so a
+        // stalled machine cannot move the test past the pulse window.
+        let now = pulse.started + Duration::from_millis(300);
         view.link_flash = Some(pulse);
         let mut frame = Canvas::new(200, 60);
-        view.draw(&mut frame).unwrap();
+        view.draw_at(&mut frame, now).unwrap();
         assert!(frame.ansi().contains("\x1b[48;2;44;93;164manswer"));
+        // A stall of a second between setup and draw is no longer an input.
+        let mut stalled = Canvas::new(200, 60);
+        view.draw_at(&mut stalled, now + Duration::from_secs(1))
+            .unwrap();
+        assert!(!stalled.ansi().contains("\x1b[48;2;44;93;164manswer"));
         std::fs::remove_file(path).unwrap();
     }
 

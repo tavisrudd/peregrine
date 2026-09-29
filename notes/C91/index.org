@@ -34,10 +34,15 @@ pulse window, which a busy machine can miss.
 - Allowed paths: the test and, if needed, an injectable clock for the pulse.
 - Gate: the test does not depend on wall-clock timing.
 
-* TODO Pulse test without wall-clock timing
+* DONE Pulse test without wall-clock timing
 :PROPERTIES:
 :ID:       org:01a0ee65-ffb9-71f7-bb0a-f8c6d57ae66d
 :ADDED:    [2026-09-29 Tue 11:20]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:10] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Drive the pulse with a test clock instead of real time.
