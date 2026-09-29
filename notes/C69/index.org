@@ -28,11 +28,18 @@ in =~/.emacs.d/init.el=. These become ov's Org defaults; no config file.
 
 | Emacs setting                                  | ov before                        | Wanted                                        |
 |------------------------------------------------|----------------------------------|-----------------------------------------------|
-| =org-hide-emphasis-markers nil=                | markers hidden                   | markers shown, with the emphasis face         |
+| =org-hide-emphasis-markers nil=                | markers hidden                   | markers shown in a very dark grey face        |
 | =/…/= removed from =org-emphasis-alist=        | =/ital/= drawn italic            | plain text, slashes kept                      |
 | backticks fontified as =org-code=              | backticks plain                  | code face in paragraphs and list items only   |
 | =org-use-sub-superscripts '{}= with pretty entities | =x_1= and =x_{1}= both raw  | =x_1= raw; =x_{1}= and =x^{2}= as sub/superscript |
 | =org-pretty-entities t=                        | check                            | =\alpha= and other entities as their glyphs   |
+
+Emphasis markers: user decision 2026-09-29. The markers are always shown,
+never hidden, so a marker-handling bug can never swallow text; they are
+drawn in their own face, a very dark grey that is just visible but not
+prominent, while the text between them keeps the emphasis face. The marker
+face is a named face in =src/tui/faces.rs= (or the Org colour table), so it
+can be tuned in one place.
 
 Sub and superscripts: use Unicode sub/superscript characters when every
 character has one; otherwise show the braced content with a sub/superscript
