@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C41
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   Bugs found during C6 and remediation work 2026-09-29
 :CREATED_BY: Claude Code
@@ -19,6 +19,10 @@
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 - Card state WAITING → STARTED [2026-09-29 Tue 09:15]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+- Card state STARTED → DONE [2026-09-29 Tue 09:21]
+  Note: q history fixes 496a2f9, a08707a, 1079de0; mark picker rows dbf1d79; short previews 299b7a7; source view file-local mark picker on g m 076b82f (user decision).
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
