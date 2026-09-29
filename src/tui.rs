@@ -7134,6 +7134,12 @@ fn frame_interval(width: usize) -> Duration {
     }
 }
 
+/// Whether an input at `now` starts a new burst: no input arrived during the
+/// last frame interval. Frame pacing coalesces only the inputs that follow.
+fn starts_input_burst(last_input: Option<Instant>, now: Instant, interval: Duration) -> bool {
+    last_input.is_none_or(|last| now.saturating_duration_since(last) >= interval)
+}
+
 fn frame_wait(deadline: Option<Instant>, now: Instant) -> Duration {
     deadline.map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
 }
@@ -8463,6 +8469,7 @@ fn run_core(
     let mut wheel_ramp = WheelRamp::default();
     let mut page_ramp = PageRamp::default();
     let mut last_resize_input: Option<Instant> = None;
+    let mut last_input: Option<Instant> = None;
     let mut deferred_event: Option<Event> = None;
     let mut fold_return: Option<FoldReturn> = None;
     let mut global_marks = GlobalMarkRing::default();
@@ -9188,6 +9195,15 @@ fn run_core(
         };
         if ignored_input(&input) {
             continue;
+        }
+        if matches!(input, Event::Key(_) | Event::Mouse(_) | Event::Resize(..)) {
+            let now = Instant::now();
+            if starts_input_burst(last_input, now, frame_interval(screen.width)) {
+                // The first input after a pause draws at once, even right
+                // after a background frame; only later inputs are paced.
+                frame_deadline = None;
+            }
+            last_input = Some(now);
         }
         if let Event::Resize(width, height) = input {
             screen = ScreenSize {
@@ -15457,5 +15473,19 @@ mod tests {
             url_prompt_answer(&Event::Resize(80, 24)),
             UrlPromptAnswer::KeepAndHandle
         );
+    }
+
+    #[test]
+    fn first_input_after_a_pause_skips_frame_pacing() {
+        use super::starts_input_burst;
+        let now = Instant::now();
+        let interval = frame_interval(100);
+        assert!(starts_input_burst(None, now, interval));
+        assert!(starts_input_burst(Some(now), now + interval, interval));
+        assert!(!starts_input_burst(
+            Some(now),
+            now + interval - Duration::from_millis(1),
+            interval
+        ));
     }
 }

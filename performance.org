@@ -310,6 +310,11 @@ diagnostic figures, not a terminal frame-latency claim.
   for a clean 640-byte, SGR-heavy 100-column row. In interleaved
   =source_scroll_harness= sweeps on =src/tui.rs= (100×30 and 54×30), frame
   medians stayed within 1 µs of the control and emitted bytes were identical.
+- =run_core= paces terminal frames at 16.7 ms, or 33 ms at 60 columns and
+  below. A key, mouse or resize event that arrives after a frame interval with
+  no input clears the frame deadline and draws at once, even right after a
+  background frame such as the position-notice fade; later inputs of the burst
+  wait for the deadline.
 - The general document presenter still uses =Vec<Vec<u8>>= row storage and
   constructs a frame before diffing it. Move it toward a packed row arena and
   explicit dirty ranges, with retained output parity and a measured gain.

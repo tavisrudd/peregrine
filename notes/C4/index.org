@@ -84,6 +84,37 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b189-73ce-9cde-980226d01246][Release and modifier events]]
 
+** Frame pacing of the first input
+:PROPERTIES:
+:ID:       org:01a0ebef-c034-7ab2-bd15-b244434672cd
+:ADDED:    [2026-09-28 Mon 23:52]
+:END:
+The coordinator asked whether the 16.7 ms frame pacing delays the first input
+of a burst, which performance.org invariant 1 forbids. It did in one case:
+the position notice fades by redrawing every 40 ms, and a key that arrived
+within one frame interval of such a background frame waited for the frame
+deadline, up to 16.7 ms (33 ms at phone width). =run_core= now clears the
+deadline when a key, mouse or resize event arrives after a frame interval with
+no input (=starts_input_burst=), so only later inputs of a burst are paced.
+
+Measured with a pty driver (release builds, 100x30, README.md, Down and Up
+keys), control d9c8559 against the candidate:
+
+| Key timing                               | Control median | Control p95 | Candidate median | Candidate p95 |
+|------------------------------------------+----------------+-------------+------------------+---------------|
+| 200 ms apart                             | 0.24 ms        | 0.30 ms     | 0.78 ms          | 1.77 ms       |
+| Inside the position-notice fade          | 0.29 ms        | 7.28 ms     | 0.24 ms          | 1.66 ms       |
+| Sent 2 ms after the previous frame ends  | 15.22 ms       | 15.30 ms    | 14.79 ms         | 15.83 ms      |
+
+The last row is the delay another agent measured on back-to-back input: a key
+that arrives within one frame interval of the previous input frame is the
+second event of a burst, and pacing it is the coalescing the invariant allows.
+The idle row differs by less than the run-to-run spread on this shared machine.
+The whole C4 change, pacing included, was also compared with bench_ab (receipt
+~/.cache/org-view/ab/20260928T233642-c4-all); --print and the scroll harness
+do not run this code, and their ratios are recorded under the release and
+modifier finding.
+
 * DONE [#A] Source view resize
 :PROPERTIES:
 :ID:       org:01a0eba6-bca6-7524-a8cc-d2a38c858c9b
