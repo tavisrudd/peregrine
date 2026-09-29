@@ -98,8 +98,17 @@
       "last": 22,
       "purpose": "Buffer-local fill column",
       "sequence": 11
+    },
+    {
+      "count": 1,
+      "first": 23,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 23,
+      "purpose": "Anchor backlinks",
+      "sequence": 12
     }
   ],
-  "next_id": 23,
+  "next_id": 24,
   "schema": "codex-task-id-allocations-v1"
 }
