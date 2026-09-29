@@ -1,0 +1,1626 @@
+#+TITLE: org-view code review and remediation plan, 2026-09-28
+#+TODO: TODO STARTED PAUSED WAITING | DONE CANCELLED
+#+STARTUP: overview
+
+* About this review
+:PROPERTIES:
+:ID: org:01a0eb90-b17b-7a73-9263-9c0376072bb8
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+This is a full code review, bug search, and documentation and plans audit of
+=org-view= at commit =b6543ba= plus the uncommitted title-row change in
+=src/main.rs= and =src/tui.rs=. The review split the code into slices: the two
+halves of =src/tui.rs=, the CLI and renderers, the source view and outlines,
+the TUI submodules, the =ov-render= crate with build and benchmark tooling, the
+test suites with recent commits, and the docs and plans.
+
+Most findings were reproduced by running a HEAD build in tmux, a pty driver
+that injects mouse and kitty key sequences, or probe tests in scratch copies of
+the crate. Each finding states its confidence. Line numbers are approximate,
+because =src/tui.rs= was being edited during the review; search for the quoted
+code if a number is off.
+
+Every finding and every plan step is a TODO heading with an ID. Findings link
+to the plan step that fixes them, and plan steps link back to their findings.
+Agents can move a heading through its states with
+=dss/org-agent-todo-by-id= from =~/.emacs.d/lisp/dss-org-agent.el=, which logs
+the agent context with each transition.
+
+Priorities: =[#A]= is a security issue, crash, build break, or a feature that
+does not work; =[#B]= is a wrong result users will hit; =[#C]= is minor,
+cosmetic, or latent.
+
+* Summary
+:PROPERTIES:
+:ID: org:01a0eb90-b17c-79a4-85d1-df8014da5e21
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+- The working tree does not build. The uncommitted title-row change uses
+  let-chains, which need edition 2024, and tests still call the deleted
+  =header_line=. HEAD builds and its tests pass, but HEAD fails the documented
+  =clippy -D warnings= gate because of an empty =if= left in =run_core=. See
+  [[id:org:01a0eb90-b17f-7923-8307-8ca8c0d83ce8][the build-break finding]].
+- Terminal escape injection is the main security theme. File contents are
+  sanitized on load, but file names, JSON outline labels decoded from =\u001b=
+  escapes, and some error messages reach the terminal raw. A crafted file name
+  changed the tmux pane title in testing. See [[id:org:01a0eb90-b182-7078-8b3a-deb3a01e5740][file names]]
+  and [[id:org:01a0eb90-b183-7985-991c-480cd7e86244][JSON labels]].
+- Several advertised features do not work on real terminals. Clicking an http
+  link can never open it, because the mouse release cancels the y/N prompt. On
+  kitty-protocol terminals, key-release and modifier-only events cancel =q=
+  and break key prefixes. Resizing while a source view is open loses the
+  modeline. The =EDITOR= fallback cannot run terminal editors.
+- The Org renderer has document-wide failure modes: one unmatched =\(= or
+  =\[= strips every space from the rest of the file, an unterminated
+  =#+begin_= block swallows every later heading, and Markdown is projected into
+  Org without escaping, so Org-looking text in a fence breaks the outline.
+- Much of the navigation state bug surface comes from one cause: the "switch
+  to another file" state reset is copied in about seven places in =run_core=,
+  and the copies have drifted.
+- Background work cannot be cancelled. =rg= scans outlive the picker, every
+  picker selection move starts an uncancellable full-file parse, and large
+  source files re-highlight from line 1 for every chunk.
+- The plans are sound, but the architecture review's gating first step
+  (splitting =main.rs= into a library and CLI) was skipped while =tui.rs= and
+  =main.rs= kept growing. Four migration sequences overlap with no single
+  roadmap.
+
+The [[id:org:01a0eb90-b1b3-765d-8adb-1c64ebd13ebb][remediation plan]] at the end orders the work.
+
+* Build and test state
+:PROPERTIES:
+:ID: org:01a0eb90-b17d-719f-b76e-69a6f054c569
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+| Tree                             | Build             | Tests                    | Clippy with =-D warnings=           |
+|----------------------------------+-------------------+--------------------------+-------------------------------------|
+| HEAD =b6543ba=                   | passes            | all pass, some ignored   | fails: empty =if= in =run_core=     |
+| Working tree, first snapshot     | bin builds        | fail: =header_line= gone | fails                               |
+| Working tree, later snapshot     | fails: let-chains | cannot compile           | fails                               |
+| HEAD =0b3000e= (title committed) | passes            | all pass, some ignored   | fails: same empty =if=              |
+
+Commit =0b3000e= landed during the review. It moves the title into the body,
+fixing the header panic, and reports main-thread panics after restoring the
+terminal. Panics in background stage threads can still print over the live
+screen.
+
+Plain =cargo test= skips the =ov-render= crate because the workspace has no
+=default-members=; use =cargo test --workspace=.
+
+* Findings
+:PROPERTIES:
+:ID: org:01a0eb90-b17d-792d-a507-e3720fc8a73f
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+** Build and work in progress
+:PROPERTIES:
+:ID: org:01a0eb90-b17e-7b86-9f0e-aedc1849375f
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+*** TODO [#A] Clippy gate fails; the title-row work broke the build mid-review
+:PROPERTIES:
+:ID: org:01a0eb90-b17f-7923-8307-8ca8c0d83ce8
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Status at =0b3000e=: builds and tests pass; the empty =if= (now near
+  =src/tui.rs:8893=) still fails clippy. The rest of this finding describes
+  the uncommitted state during the review.
+- Where: =src/tui.rs= let-chains near lines 1955 and 2421; tests calling
+  =header_line= near lines 11324 and 13686; debug =eprintln!= near 11319;
+  =if matches!(input, Event::Key(_) | Event::Mouse(_)) {}= near 8865.
+- Problem: the crates are edition 2021, so =if … && let …= does not parse. The
+  title-row change deleted =header_title=, =header_breadcrumb_width= and
+  =header_line=, but two tests still call =header_line=. The test
+  =distinct_org_title_appears_in_header_with_grey_label= now has a misleading
+  name and a leftover =eprintln!=. The empty =if= is a remnant of the removed
+  =echo_title= reset and fails =clippy::needless_ifs=.
+- Fix: nest the =if let= (verified: the binary then builds with no warnings and
+  only the title test fails), rewrite the two title tests to assert on the first
+  body row, delete the =eprintln!= and the empty =if=.
+- Confidence: confirmed by compiler output.
+- Plan: [[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Restore a green build]].
+
+*** DONE [#A] HEAD panics drawing the header for a long distinct =#+TITLE=
+:PROPERTIES:
+:ID: org:01a0eb90-b180-7acc-badc-191b3c84b84b
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 22:15] \\
+  Commit 0b3000e removed header_title and header_breadcrumb_width; the title now renders as a body row.
+  Agent: Claude Code
+  Session-ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
+  Model: claude-opus-5-5
+- Where: HEAD =src/tui.rs:1243=, =header_breadcrumb_width=.
+- Problem: with the breadcrumb hidden (the normal opening state),
+  =columns - title_width - 1= underflows when the title is nearly as wide as
+  the screen: 73 or more characters at 80 columns. Debug builds panic; release
+  wraps and =" ".repeat(huge)= aborts.
+- Fix: the uncommitted change deletes this code. If any of commit =b6543ba= is
+  kept, use =saturating_sub=.
+- Confidence: confirmed with a unit test against a HEAD copy.
+- Plan: [[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Restore a green build]].
+
+*** TODO [#B] Title row: non-monotonic source lines, raw markup, untested boundaries
+:PROPERTIES:
+:ID: org:01a0eb90-b180-702e-a496-9ba9de75190f
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =prepend_org_title_row= near =src/tui.rs:4441=; callers near 1953 and
+  2419; =document_title_with_line= in =src/main.rs=.
+- Problem: the synthetic title row takes the source line of the first
+  =#+TITLE=, even when body text or headings come before it. =source_lines=
+  then stops being monotonic, and every "first row at or after line N" lookup
+  lands on row 0: the =d= toggle, =adopt_stage= row mapping, the =--jump line:=
+  fallback and the reflow anchor. With the cursor on body text and =#+TITLE=
+  further down, pressing =d= jumps to the title row. The large-file preview
+  guards with =first_byte == 0= and =reflow= guards with
+  =source_byte_base == 0=, so the two paths can disagree and rows shift by one
+  when the full stage lands. The title is inserted raw: Org links and markup
+  show verbatim, and a long title is not shortened. The title-suppression rule
+  changed from word overlap to substring match with no boundary tests, and the
+  synthetic "Title:" text is now searchable.
+- Fix: give the synthetic row the first rendered row's source line, or =None=
+  with lookups that tolerate it; or only prepend when no rendered row precedes
+  the title line. Pass an explicit "whole document" flag instead of the two
+  guards. Render the title with the inline renderer and =shorten_label=. Add
+  tests for the row shift (headings, code-block highlight, link hits, folds)
+  and for the suppression rule.
+- Confidence: confirmed with probe tests.
+- Status at =0b3000e=: all of the above is still present
+  (=prepend_org_title_row= near =src/tui.rs:4439=). The new test
+  =distinct_org_title_is_a_scrollable_first_row= only covers a title on line 1.
+  The preview path also searches for =#+TITLE= only inside the preview slice,
+  so a title past the 64 KiB window gives the preview no title row while the
+  full render has one.
+- Plan: [[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Restore a green build]].
+
+*** TODO [#B] Interactive panic reports lose the message location and backtrace
+:PROPERTIES:
+:ID: org:01a0eb96-2eb5-7976-86be-a4eb2770d382
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =run_interactive= in =src/tui.rs= (added in =0b3000e=);
+  =install_worker_panic_hook= at =src/main.rs:1130=; =TerminalGuard= near
+  =src/tui.rs:5703=.
+- Problem: the panic hook runs before unwinding, while the viewer still holds
+  the alternate screen and raw mode. The default hook, chained by
+  =install_worker_panic_hook=, prints the message, source location and any
+  backtrace to stderr at that moment, so they land on the alternate screen.
+  Unwinding then drops =TerminalGuard=, and =LeaveAlternateScreen= erases them.
+  =run_interactive= reports only the payload text, without the file and line.
+  Its hint "set RUST_BACKTRACE=1 for details" points at output the user never
+  sees. Panics in background stage threads other than the =ov-highlight-*=
+  workers still print over the live screen.
+- Failure: any panic in =run_core= shows a staircase of raw-mode text for a
+  moment, then the shell shows only "internal error: <message>". Rerunning
+  with =RUST_BACKTRACE=1= produces no visible backtrace.
+- Fix: in =run_interactive=, install a hook that stores the message,
+  =info.location()= and =Backtrace::capture()= in a =Mutex= instead of
+  printing, restore the previous hook after =catch_unwind=, and print the
+  stored report after the terminal is restored. For background threads, route
+  panic output to =*log*= and the echo area instead of stderr.
+- Confidence: confirmed by reading the hook order and guard; not reproduced
+  with a deliberate panic.
+- Plan: [[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Restore a green build]].
+
+** Terminal safety
+:PROPERTIES:
+:ID: org:01a0eb90-b181-715d-9824-bfb495c80109
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+*** TODO [#A] File names reach the terminal unsanitized
+:PROPERTIES:
+:ID: org:01a0eb90-b182-7078-8b3a-deb3a01e5740
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =FilePicker::label= (=src/tui/file_picker.rs:333=); the =x i= path
+  label (=src/tui/file_info.rs:28=, drawn in =file_info/view.rs=); xref paths
+  and =rg= snippets (=src/tui/xref.rs:457=); the =--print= header via
+  =display_path= and error messages using =display_home_path= and =rg= stderr
+  (=src/main.rs= near 2469, 2618, 2720, 2810).
+- Problem: file contents are sanitized, but paths and =rg= snippet text are
+  not. =clip_ansi= passes CSI sequences through and gives ESC and BEL zero
+  width, so they reach the terminal.
+- Failure: a repository file named =evil\e]2;PWNED\a.txt= changed the tmux
+  pane title when =x f= listed it and again from =x i=. The same route allows
+  screen corruption and, on terminals that permit it, OSC 52 clipboard writes.
+  =ov "$f" --plain | cat -v= shows the raw sequence in the header.
+- Fix: pass every displayed path, snippet and external error string through
+  =input_safety::sanitize_owned=. As a backstop, make the output path reject
+  any escape sequence it did not generate (see the plan step).
+- Confidence: confirmed in tmux.
+- Plan: [[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Close terminal escape injection]].
+
+*** TODO [#A] JSON outline labels decode =\u001b= into real control characters
+:PROPERTIES:
+:ID: org:01a0eb90-b183-7985-991c-480cd7e86244
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =json_string= in =src/source_outline/data.rs:23=; printed by the
+  source tree, the imenu picker, the header breadcrumbs and =ov --tree=.
+- Problem: the raw file is sanitized, then =serde_json= decodes the ASCII text
+  =\u001b= into a real ESC byte in the label.
+- Failure: a JSON key ="\u001b]2;PWNED-TITLE\u0007k"= changed the tmux pane
+  title when =t= opened the tree. =ov --tree evil.json= writes the raw bytes.
+- Fix: sanitize =Symbol.label= and =qualified= once in the outline parser, and
+  add a test with =\u001b= and =\u009b= keys.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Close terminal escape injection]].
+
+*** TODO [#B] Bare carriage returns, tabs and bidi controls pass the sanitizer
+:PROPERTIES:
+:ID: org:01a0eb90-b183-7a50-a6dd-c7fd99973e7b
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =src/input_safety.rs:56= allows =\r= and =\t=; =visible_width= in
+  =src/main.rs= ignores =\r=.
+- Problem: a =\r= in the middle of an Org or Markdown line returns the cursor
+  to column 0, so later text overwrites earlier text. The source view drops
+  =\r= in =clip_ansi=, but the Org =--print= path emits it. Bidi overrides
+  (U+202A to U+202E, U+2066 to U+2069) are not neutralized, so terminals with
+  bidi support can reorder displayed text (speculative).
+- Failure: =rm -rf / is dangerous\rSAFE TEXT= displays as =SAFE TEXT …=.
+- Fix: replace a =\r= not followed by =\n= with a same-width placeholder so
+  byte offsets stay stable; expand tabs at render time; consider replacing
+  bidi overrides.
+- Confidence: confirmed for =\r=, speculative for bidi.
+- Plan: [[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Close terminal escape injection]].
+
+*** TODO [#C] =delta= output follows the user's gitconfig
+:PROPERTIES:
+:ID: org:01a0eb90-b184-7b21-beb0-4613dfe98e8d
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: commit views near =src/tui.rs:7238=; =clip_ansi=.
+- Problem: =delta= reads =[delta]= from the user's gitconfig. With
+  =hyperlinks = true= it emits OSC 8, and =clip_ansi= only understands CSI, so
+  it can clip inside an OSC and leave it unterminated. =side-by-side= or
+  =line-numbers= break row alignment.
+- Fix: run =delta --no-gitconfig= (or pass explicit options), and teach
+  =clip_ansi= to skip OSC sequences whole.
+- Confidence: speculative; depends on user config.
+- Plan: [[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Close terminal escape injection]].
+
+** Crashes
+:PROPERTIES:
+:ID: org:01a0eb90-b185-7fb1-82ef-f01d07be97e0
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+*** TODO [#A] =prepare_viewport_preview= underflows on large files
+:PROPERTIES:
+:ID: org:01a0eb90-b186-7db0-8f70-e05a3e983c9e
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =src/tui.rs= near 1941 and 1962.
+- Problem: =(first_byte..last_byte).contains(offset).then_some(offset - first_byte)=
+  evaluates the subtraction eagerly, so any fold above the preview window
+  underflows. Separately, =anchor_line - first_line + 1= underflows when the
+  folded heading is more than about 160 lines above the top, because the
+  backward heading scan is bounded.
+- Failure: a file over 64 KiB with =* Big= followed by 400 body lines; scroll
+  to around row 300 and press Left to fold. Debug panics with "attempt to
+  subtract with overflow". Release wraps, the cursor jumps to the end of the
+  preview, the fold is not shown, and =adopt_stage= maps from the wrong mark.
+- Fix: =.then(|| offset - first_byte)=, and clamp =first_line= to
+  =anchor_line= before computing =local_line=.
+- Confidence: confirmed with a probe test.
+- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Fix crashes and broken core interactions]].
+
+*** TODO [#A] Deeply nested braces in math abort with a stack overflow
+:PROPERTIES:
+:ID: org:01a0eb90-b186-7ed2-8d1d-cfc0d1062490
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: recursive =Parser::sequence= and =argument= in =src/latex.rs:161=,
+  and possibly =pulldown-latex= itself.
+- Failure: a line of =$= followed by 100,000 ={= and =x$= kills the release
+  binary with "thread 'main' has overflowed its stack" (exit 134).
+- Fix: cap nesting depth in the local parser and fall back to raw text; skip
+  math rendering above a size or depth limit.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Fix crashes and broken core interactions]].
+
+** Event loop and navigation state
+:PROPERTIES:
+:ID: org:01a0eb90-b187-7361-b738-bbe1f2958708
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+*** TODO [#A] Resizing while a source view is open leaves the screen on the old size
+:PROPERTIES:
+:ID: org:01a0eb90-b188-729e-9933-77471ff63543
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: the source-view branch of =run_core= (=let close = view.handle(input);=
+  near =src/tui.rs:9523=); the presenter geometry near 8383.
+- Problem: =Event::Resize= in source-view mode only reaches
+  =SourceView::resize=. =app.width= and =app.height= never change, but the
+  presenter, modeline hit test, =OpenJob::start=, xref, =x i= and the mark
+  picker all read them.
+- Failure: =ov src/latex.rs= at 100x30, then resize to 100x40. Rows 30 to 39
+  stay blank, the modeline and echo row disappear, and =C-l= does not restore
+  them. Files opened afterwards are prepared at the old size.
+- Fix: keep one screen-size variable in =run_core= that every consumer reads,
+  and update it before dispatching any resize.
+- Confidence: confirmed in tmux.
+- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Fix crashes and broken core interactions]].
+
+*** TODO [#A] Clicking an http link can never open it
+:PROPERTIES:
+:ID: org:01a0eb90-b188-765e-9f17-a1dfb5596e17
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =Event::Mouse(_) => app.echo_message = None= near =src/tui.rs:9698=
+  and the source-view equivalent near 9491; the prompt is set on
+  =MouseEventKind::Down=.
+- Problem: =pending_url= is taken on every event. The button release that
+  always follows a click, and every motion event under all-motion tracking,
+  cancel the "Open link in browser? y/N" prompt. Keymap commands also run
+  before the prompt is checked, so answering with =q= can quit.
+- Failure: press and release on =[[https://example.com][ex]]=, then press =y=.
+  Nothing launches, in both Org and source views.
+- Fix: keep =pending_url= across mouse up, drag and motion; cancel only on a
+  new mouse press or a key press other than =y=; handle the prompt before
+  keymap dispatch; ignore key-release events.
+- Confidence: confirmed with a pty driver and a stub =xdg-open=.
+- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Fix crashes and broken core interactions]].
+
+*** TODO [#A] Key-release and modifier-only events break =q= and key prefixes
+:PROPERTIES:
+:ID: org:01a0eb90-b189-73ce-9cde-980226d01246
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =if pending_history_source.is_some() && matches!(input, Event::Key(_) | Event::Mouse(_))=
+  near =src/tui.rs:8889=; =Keymap::feed= at =src/tui/keymap.rs:360=; the kitty
+  flags pushed near =src/tui.rs:8066=.
+- Problem: =run_core= pushes =REPORT_EVENT_TYPES= and
+  =REPORT_ALL_KEYS_AS_ESCAPE_CODES=. Kitty, foot, WezTerm and Ghostty then
+  send a release event after every press and a =KeyCode::Modifier= event for
+  a bare Ctrl or Alt press. The release of =q= cancels the pending return to a
+  source file with no message, and the saved location is pushed back, so the
+  next =q= fails the same way. =feed= pushes modifier events onto =pending=,
+  so =C-x=, release Ctrl, press Ctrl, =f= resolves to "undefined". Several
+  =App::key= arms (=q=, =d=, =u=) also match any modifiers, so =C-d= toggles
+  drawers.
+- Fix: filter at the top of the event loop: drop =KeyEventKind::Release= and
+  =KeyCode::Modifier(_)= before any handler sees them, and match modifiers
+  exactly in =App::key=.
+- Confidence: confirmed with injected CSI-u sequences; the keymap part is
+  confirmed in a unit test.
+- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Fix crashes and broken core interactions]].
+
+*** TODO [#A] Org =r= treats a source-file mark as Org and corrupts the buffer on Enter
+:PROPERTIES:
+:ID: org:01a0eb90-b18a-7bea-a838-eebf6bfd992c
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: the Org =r= handler near =src/tui.rs:10259= and mark-picker Enter
+  near 10046.
+- Problem: when the newest mark is a source file, the initial preview renders
+  it through the Org renderer, because =preview_index= is preset and the source
+  branch is skipped. On Enter, =current_path= becomes the =.rs= file while
+  =spawn_full_mark_view= renders the Org file.
+- Failure: follow a link from =a3.org= to =m3.rs=, press =q=, press =r=. The
+  preview shows the Rust file reflowed as Org. Press Enter: the modeline says
+  =m3.rs= and the body shows =a3.org=. Later =M-RET=, links and marks use the
+  wrong path.
+- Fix: route source candidates through the =prepared_source= job path, and
+  handle source marks explicitly on Enter.
+- Confidence: confirmed in tmux.
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+
+*** TODO [#B] The "switch to another file" state reset has drifted across copies
+:PROPERTIES:
+:ID: org:01a0eb90-b18a-7342-86b7-ec78cf88ae12
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: at least seven near-copies in =run_core=: CloseFile, source-view =b=,
+  Org =b=, mark-picker Enter, file-picker Enter, =id:= links and file links.
+- Problem and failures:
+  - =b= from a source view back to an Org mark leaves =source_stack=,
+    =source_returns=, =partial_zoom= and =fold_return= stale, so a later Esc
+    pops an unrelated earlier view (confirmed).
+  - Returning to a =file-rev:= location with =b= or the mark picker drops the
+    revision when the file also exists in the working tree, so the next return
+    shows the current version, and =x i=, =M-RET= and new marks target the
+    working copy with historical line numbers (confirmed).
+  - =x i= inside a source view opened by a link shows the Org file, because
+    =current_path= is not updated; the file-open mtime flash never fires for
+    those views (confirmed).
+  - The source-view =r= error path drops =stage_rx=, so a background load of
+    the underlying Org app never completes (likely).
+- Fix: one "switch buffer" helper that saves and clears the view stacks,
+  resets zoom and fold state, carries the revision, updates =current_path=,
+  and pushes history. Use =file_location(...)= for =x i=.
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+
+*** TODO [#B] Typing =t=, =w= or =u= in a search under =--zoom= opens the tree or widens
+:PROPERTIES:
+:ID: org:01a0eb90-b18b-7fa4-ac9f-2028f0afa326
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: the two =if partial_zoom && key.modifiers.is_empty() && …= blocks near
+  =src/tui.rs:10497= and 10523.
+- Problem: neither block checks whether a search, tree search or help is
+  active, so they run before the minibuffer sees the key. They also rebuild
+  from the =run_core= parameters rather than the current file.
+- Failure: =ov t.org --jump 'heading: Sub A' --zoom=, press =/=, type =t=: the
+  search is discarded and the full tree opens.
+- Fix: gate on no active minibuffer, or route these keys through the keymap.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+
+*** TODO [#B] Internal wake-ups and =C-l= force full repaints and tmux refreshes
+:PROPERTIES:
+:ID: org:01a0eb90-b18c-7641-a860-90aabeb4a501
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: the xref picker queues =Event::FocusGained= as a wake-up near
+  =src/tui.rs:8665=; the focus check near 8813; =refresh_tmux_clients= near
+  6799.
+- Problem: since commits =bc1ac1f= and =a1ae7ba=, a real focus event clears
+  the screen and spawns =tmux list-clients= and =tmux refresh-client=. The
+  synthetic wake-up takes the same path, so every unique =M-.= jump flashes the
+  screen inside tmux. =C-l= in the file picker, where it means "parent
+  directory", also triggers the manual full refresh.
+- Fix: use a dedicated internal wake signal; only treat =C-l= as refresh when
+  no minibuffer or picker is active.
+- Confidence: high, traced by reading; not observed interactively.
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+
+*** TODO [#B] Mark picker: missing editing keys, synchronous loading, wrong labels
+:PROPERTIES:
+:ID: org:01a0eb90-b18c-7f81-a8f6-4d657a845f11
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Problems:
+  - The mark picker hand-rolls query editing and ignores =C-a=, =C-e=, =C-b=,
+    =C-f=, =C-k=, =C-u=, =C-w=, =C-d= and Delete, which the file picker and
+    palette support through =source_view::edit_query= (confirmed).
+  - =MarkPicker::new= reads every marked file on the UI thread, including
+    =git show= and =delta= runs with 10-second timeouts, so =r= can freeze for
+    seconds (likely).
+  - Enter while a source preview is still loading reports "Selected mark could
+    not be previewed" instead of waiting.
+  - =colored_mark_line= treats any Markdown fence as an opener and matches
+    =#+begin_= case-sensitively, so labels render in the wrong context
+    (likely).
+- Fix: use =edit_query=; build labels lazily or on a worker; add an
+  accept-pending flag like =FilePicker.pending_accept=; reuse the renderer's
+  block ranges for labels.
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+
+*** TODO [#B] Editor handoff and external opening
+:PROPERTIES:
+:ID: org:01a0eb90-b18d-7a2e-8cc3-04301bc791e9
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =edit_in_editor= near =src/tui.rs:3954=; =follow_link_from_path= near
+  3958; =xdg-open= spawns near 9447 and 9657.
+- Problems:
+  - Every editor runs through =Command::output()= while raw mode and the
+    alternate screen are active. vim, nvim and nano get no terminal and exit,
+    or the viewer reports success falsely. The README advertises the =EDITOR=
+    fallback, which is usually a terminal editor (confirmed with a stub
+    editor).
+  - An empty =OV_EDITOR= stops the fallback chain and runs =emacsclient=
+    without =--no-wait=, which blocks the UI.
+  - =split_whitespace= breaks quoted arguments such as =emacsclient -a ''=.
+  - Alt-click and external link opening fail for a bare relative path such as
+    =ov x.org=: =Path::new("x.org").parent()= is =Some("")=, and
+    canonicalizing it fails. The CLI never makes the path absolute (confirmed
+    by tracing =resolve_input_path= and =run_core=).
+  - =xdg-open= children are never reaped, leaving a zombie per URL.
+- Fix: suspend the TUI around terminal editors and run them with inherited
+  stdio; treat empty variables as unset; parse the command with shell-word
+  rules; make the input path absolute once at startup; reap children on a
+  thread.
+- Plan: [[id:org:01a0eb90-b1b7-7cfa-95af-dd4b8879b754][Fix editor handoff and external tools]].
+
+** Interactive Org view
+:PROPERTIES:
+:ID: org:01a0eb90-b18e-7b60-8378-e670250a7a35
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+*** TODO [#A] Clicking a search result selects the row below it
+:PROPERTIES:
+:ID: org:01a0eb90-b18e-7a95-9911-afa6a0a929c0
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =App::mouse= passes =body_end + 1= as the first result row (near
+  =src/tui.rs:3826= and 3894); =draw= paints results at
+  =PanelRows::after_viewport(..).results=, which is =body_end + 2=.
+- Failure: =/item= with several matches, click the first painted result, and
+  the second is selected. Clicking the prompt row selects the first result; the
+  last painted row is not clickable. The test
+  =mouse_wheel_scrolls_and_candidate_click_selects= asserts the wrong value.
+  The source view uses =PanelRows= correctly.
+- Fix: use =PanelRows= in both places and correct the test.
+- Confidence: confirmed with a probe test.
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+
+*** TODO [#B] Isearch and heading search ignore narrowing
+:PROPERTIES:
+:ID: org:01a0eb90-b18f-70a7-b826-b378227eef8c
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =matches()= near =src/tui.rs:3220=, =preview_search_candidate= and
+  =preview_outline_candidate= near 3507, =select_heading= near 3015.
+- Failure: narrow to =* B= with =z=, search for text that only exists under
+  =* A=. The preview scrolls outside the narrowed subtree; on RET the cursor
+  snaps back to =B= and the match is lost.
+- Fix: filter matches to =content_range()= or widen on preview; clamp =top= in
+  both preview functions.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+
+*** TODO [#B] Search cache goes stale when a link or mark turns drawers on
+:PROPERTIES:
+:ID: org:01a0eb90-b190-708b-9c13-bb28272b9768
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =reveal_link_target= near =src/tui.rs:1843= and =pop_mark= near 2985
+  set =show_drawers= without clearing =full_view= and =full_plain_lines=; three
+  other sites clear it.
+- Failure: fill the cache with a search, follow a link into a drawer line, then
+  search for a word that exists only in the drawer: zero matches.
+- Fix: one =set_show_drawers= helper used at all five sites.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+
+*** TODO [#B] Help overlay is truncated and cannot scroll
+:PROPERTIES:
+:ID: org:01a0eb90-b190-7a7b-9d0a-cc33b915e69a
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =HELP.iter().take(viewport)= near =src/tui.rs:4052=.
+- Problem: on a 24-row terminal the last part of the list, including the
+  search keys, =d=, =?= and the close keys, is never visible, and any key
+  closes help. =HELP= is hand-written and has drifted from the keymap: it
+  omits =x i=, =C-x b= and =<f7> m=. The source view has no =?= help.
+- Fix: scrollable or two-column help, ideally generated from the keymap.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Bring documentation in line with the code]].
+
+*** TODO [#C] Lower-severity Org view issues
+:PROPERTIES:
+:ID: org:01a0eb90-b191-7b20-a1bb-fd6ab62d83a2
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Editor line and column from a click are wrong on reflowed paragraphs:
+  =mark_at= uses the last source line of the row (=mark_at= near
+  =src/tui.rs:2713=; confirmed).
+- Link pulse and hover paint from the stale main view during a large-file
+  viewport preview (near 4161; likely).
+- =center_cursor=, =pop_mark= and the =d= handler clamp =top= four different
+  ways, and =center_cursor= ignores the narrow start (near 1795).
+- =adopt_stage= does not rebase =search.origin_folded= or
+  =search.origin_candidate= when a partial app becomes the full document
+  (near 2281; likely).
+- =enter_tree= in preview mode uses the stale main cursor (near 1302).
+- Tree search =C-r= ignores direction for the initial selection (near 1448).
+- Tree search draw compiles regexes per visible row per frame (near 4075).
+- Isearch runs several full-document passes per keystroke (near 3464).
+- The breadcrumb path hover text stays in the echo area after the mouse
+  leaves the header (near 1239).
+- =modeline_file_label= strips =.org= but not =.md= (near 4486).
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+
+** Org and Markdown rendering and CLI
+:PROPERTIES:
+:ID: org:01a0eb90-b192-756d-8154-ed8aab51606a
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+*** TODO [#A] One unmatched =\(= or =\[= turns the rest of the document into math
+:PROPERTIES:
+:ID: org:01a0eb90-b192-72e2-811b-b7d3d35f5b4e
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =org_text_with_display_math= at =src/main.rs:701=; the
+  =in_display_math= state near 1954.
+- Problem: display-math state is scanned on raw text with no awareness of code
+  spans, Markdown escapes, paragraph breaks, headings or blocks, and it is
+  never reset. Every later line goes through =latex::fragment=, which strips
+  all spaces.
+- Failure: Org =Use =foo\(= in regex.= or the ordinary Markdown escape
+  =foo\[0]= destroys every following paragraph to the end of the file.
+- Fix: ignore delimiters inside code and verbatim spans; reset on blank lines,
+  headings, blocks and tables; treat =\[= in Markdown as a literal bracket; or
+  use orgize's LaTeX nodes instead of a raw scan.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+
+*** TODO [#A] An unterminated =#+begin_= block swallows every later heading
+:PROPERTIES:
+:ID: org:01a0eb90-b193-701a-847a-befe5d85bf07
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: block handling in =render_view_with_source_highlighting=
+  (=src/main.rs:2045=); =heading_source_section= in =src/tui.rs= uses the same
+  rule.
+- Failure: =* A=, =#+begin_src sh=, =echo hi=, =* B=, =** C= with no end line.
+  =B= and =C= render inside the code box, =--tree= still lists them, and
+  =--jump 'heading: B'= reports no match.
+- Fix: take block boundaries from orgize's block nodes, or end an open block at
+  the next headline.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+
+*** TODO [#A] Markdown is projected into Org without escaping
+:PROPERTIES:
+:ID: org:01a0eb90-b194-79c5-9341-e91de9f12955
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =markdown_outline_source_with_path= and the fence rewrite in
+  =src/document.rs:149= and 220; the =#+= line hiding at =src/main.rs:2257=.
+- Problems:
+  - Org-looking lines inside fences or indented code, such as =#+end_src=,
+    =* heading= or =:PROPERTIES:=, are parsed as Org. An Org snippet in a
+    =```org= fence closes the box early and creates a fake top-level heading.
+  - Any prose line starting with =#+= disappears.
+  - YAML front matter becomes a setext heading, because
+    =ENABLE_YAML_STYLE_METADATA_BLOCKS= is off.
+  - An unterminated fence, or one closed by the end of a list item, overwrites
+    its last content line with =#+end_src=.
+  - Tables without leading pipes merge into one paragraph.
+- Fix: keep a per-line "literal" mask so the renderer skips Org parsing on
+  projected code and prose; enable front-matter and table options; only
+  rewrite a line that is really a closing fence.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+
+*** TODO [#B] =$…$= detection turns shell variables and prices into math
+:PROPERTIES:
+:ID: org:01a0eb90-b194-7322-b607-8f6209ad15c0
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =inline_text= at =src/main.rs:664=.
+- Failure: =Set $HOME/$USER paths= renders as =Set HOME/USER paths=;
+  =$5-$10= renders as =5−10=.
+- Fix: apply Org's border rules and disable ad-hoc =$= math in Markdown.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+
+*** TODO [#B] Table rules with =|= separators render as data rows
+:PROPERTIES:
+:ID: org:01a0eb90-b195-7573-9f6d-ee7d72cfecbc
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =table_cells= at =src/main.rs:1563=; alignment near 1844.
+- Failure: the Org rule =|---|---|= and every GitHub delimiter row
+  =| --- | :---: |= render as a data row of right-aligned dashes.
+- Fix: treat a row as a rule when every cell is empty or matches
+  =:?-+:?=; require a digit for right alignment.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+
+*** TODO [#B] =--print= colours output even when piped
+:PROPERTIES:
+:ID: org:01a0eb90-b196-736b-9521-a5e5d6ec6ad3
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =render_preview(…, !args.plain)= near =src/main.rs:2850=.
+- Problem: the README says =--print= is coloured when stdout is a terminal.
+  Only the =--tree= and =--zoom --print= paths check =is_terminal()=.
+- Fix: check =is_terminal()= in the plain =--print= path too, or document the
+  current behaviour.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+
+*** TODO [#B] The Org line scanners disagree with each other and with orgize
+:PROPERTIES:
+:ID: org:01a0eb90-b196-7ae7-bd8f-485a1be77e0d
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =property_source_section=, =heading_source_section=,
+  =zoom_source_section=, =coderef_source_line= and =anchor_source_line= in
+  =src/tui.rs=, and =table_layouts= in =src/main.rs=.
+- Problems:
+  - =zoom_source_section= compares =:end:= without trimming trailing spaces,
+    so =--jump line:N --zoom= after a drawer ending =:END:  = zooms to the
+    wrong heading and prints the rest of the file (confirmed).
+  - A file-level =:ID:= drawer before the first heading is never found, so
+    org-roam file IDs report "not found" (confirmed).
+  - =--jump '<<t1>>'= matches literal text inside blocks and =<<<radio>>>=
+    targets (confirmed).
+  - =heading_source_section= matches raw heading text, including tags and link
+    markup, while the interactive path uses parsed titles. The same
+    =--jump 'heading: …'= can select different headings depending on file size
+    or =--zoom= (likely).
+  - =table_layouts= closes a block on any =#+end_=, while the renderer needs
+    the matching end (confirmed).
+- Fix: one shared scanner that yields heading, drawer and block events, used by
+  every caller.
+- Plan: [[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Reduce structural drift]].
+
+*** TODO [#B] Directory ID lookup misses files and fails on any =rg= error
+:PROPERTIES:
+:ID: org:01a0eb90-b197-7723-bc0c-65cf4836ae1c
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =resolve_input_path= at =src/main.rs:2600=.
+- Problems: =rg= runs with the user's config and ignore rules, so IDs in
+  gitignored or hidden files are not found and duplicates there go undetected;
+  =*.org= globs are case-sensitive; exit code 2 from one unreadable directory
+  aborts even when matches exist; one non-UTF-8 candidate aborts with a
+  message that names no file; the duplicate error does not list the files.
+- Fix: =--no-config --no-ignore --hidden --glob-case-insensitive=; accept exit
+  code 2 with output; decode lossily; list duplicate locations.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+
+*** TODO [#B] =math_ranges= is quadratic on math-heavy documents
+:PROPERTIES:
+:ID: org:01a0eb90-b198-7288-b6ea-172674f77e17
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =src/main.rs:496=, called from =visible_link_occurrences=.
+- Problem: each iteration re-runs both delimiter searches from the cursor; when
+  one kind is absent the search scans to the end every time. A standalone copy
+  took 5.5 s on 2 MB of =\(x\)= lines.
+- Fix: find the next backslash once and inspect the following byte.
+- Confidence: confirmed on a standalone copy.
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+
+*** TODO [#B] Coloured reflow inserts a stray space and shifts source-line mapping
+:PROPERTIES:
+:ID: org:01a0eb90-b198-74f3-865a-0add9c57827d
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =wrap_line= at =src/main.rs:980= and =Paragraph::flush= near 1100.
+- Problem: after a wrap inside a styled span, =current.trim()= is non-empty
+  because of the escape sequence, so a space is pushed before the next word.
+  The extra token shifts =word_sources=, so later rows map to the wrong source
+  line for search landing, marks and =M-RET=.
+- Fix: track visible text separately from escape sequences.
+- Confidence: confirmed for output, likely for the mapping impact.
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+
+*** TODO [#C] Lower-severity rendering and CLI issues
+:PROPERTIES:
+:ID: org:01a0eb90-b199-7d96-8eff-a4ef1febfbb7
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Markdown heading slugs differ from GitHub for underscores, repeated dashes
+  and duplicate headings (=markdown_slug=, =src/document.rs:377=).
+- Backticked hex-looking words such as dates become commit links without
+  checking the commit exists (=src/document.rs:263=).
+- Tabs in paragraphs and tables misalign because tab stops are relative to the
+  string (=visible_width=).
+- No line breaking for CJK text or long tokens; non-breaking spaces are treated
+  as break points.
+- =--tree --zoom --jump X= ignores =--zoom=, and the =Search= branch of
+  =print_tree= is unreachable.
+- =[[#custom-id]]= without a description shows the raw =#id=.
+- Emphasis spanning a line break shows raw markers.
+- Emoji with joiners or variation selectors are measured per character, which
+  misaligns table cells (likely).
+- A level-1 heading titled =meta= and =COMMENT= subtrees are hidden without
+  mention in the README.
+- Whitespace after a =--jump= prefix is not trimmed, so =id: foo= fails.
+- In-file =#+TODO:= keywords are ignored; priorities and tags are dropped from
+  display.
+- =--width= is floored at 12 for =--print= but at 20 for =--zoom --print=.
+- =markdown_anchor_line= recounts newlines from the start for each heading
+  (speculative).
+- =read_text_bytes= calls =looks_binary= twice on the same sample.
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+
+** Source view and outlines
+:PROPERTIES:
+:ID: org:01a0eb90-b19a-75b4-ac64-03be6186766f
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+*** TODO [#B] Clicking below the end of a file sets point to line 0
+:PROPERTIES:
+:ID: org:01a0eb90-b19b-7b8e-b10f-913562070508
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =line_at(..).unwrap_or(0)= at =src/tui/source_view.rs:2598=.
+- Failure: in an 11-line file, click a blank row: the modeline shows =0/11=, a
+  bogus mark is pushed, and Down skips line 1.
+- Fix: ignore clicks where =line_at= returns =None=.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Fix crashes and broken core interactions]].
+
+*** TODO [#B] Comment lines containing =[[= are re-rendered as Org and change the code shown
+:PROPERTIES:
+:ID: org:01a0eb90-b19b-72b0-89ad-1cf3499e240c
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =render_comment_org_links= at =src/tui/source_view.rs:257=;
+  =restore_comment_color= near 285; search skip near 1707.
+- Problems: any line with =//= anywhere before =[[=, or starting with =#=,
+  =/*= or =*=, is replaced by an Org rendering of the whole line.
+  =w = v[[1]]= after a URL displays as =v1=; =* heading-like [[…]]= in a
+  docstring becomes a heading glyph; link lines shift one column right; tabs
+  collapse; the whole line takes the first token's colour (since =03d69d8=);
+  and isearch skips literal text on those lines. A test at
+  =source_view.rs:4334= asserts the one-column shift.
+- Fix: detect link spans with the link parser and style them in place without
+  rewriting the line.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Fix source view correctness and performance]].
+
+*** TODO [#B] Symbol paths cannot address common targets
+:PROPERTIES:
+:ID: org:01a0eb90-b19c-77c5-a8de-cc14aba46b3f
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =src/source_outline.rs:78=, 100 and 203; =src/source_outline/data.rs:216=.
+- Problems:
+  - Rust trait impls drop the trait name, so =fmt= in =impl Display for Foo=
+    and =impl Debug for Foo= share one path and are always ambiguous; =Foo/new=
+    is not found because the label is =Foo<T>=.
+  - Go methods are not attached to their receiver, so =String()= on two types
+    is ambiguous and =A/String= is not found.
+  - Names containing =/= (Elisp =my/open=, JSON key ="src/lib"=) can never be
+    addressed.
+  - Matching compares the text after the first space, so the JSON key
+    ="user name"= matches =name=; TOML array tables resist lookup.
+- Fix: label trait impls as =impl Trait for Type=; attach Go receivers; store
+  a bare =name= field for matching; try the whole query before splitting on
+  =/=.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Fix source view correctness and performance]].
+
+*** TODO [#B] Highlighting large files re-parses from line 1 per chunk and drops results
+:PROPERTIES:
+:ID: org:01a0eb90-b19e-737f-b12c-8b3f9b32df2a
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: worker at =src/tui/source_view.rs:843=; =request_visible= near 1907;
+  epoch filter near 2058; =typed_syntax.rs:82=.
+- Problems: bat's =line_ranges= highlights all earlier lines to keep state, so
+  chunk N costs O(N) chunks of work. Newer requests bump the epoch, and valid
+  chunk results are dropped and recomputed. =src/tui.rs= itself is now above
+  the 512 KiB full-cache limit: after 30 PageUps near its end, colour arrived
+  831 ms after the burst in a release build. The typed-syntax path reloads bat
+  assets per chunk and runs after each bat chunk, delaying later chunks, and
+  typed rows stop once the full cache completes.
+- Fix: accept chunk results whose width matches regardless of epoch; check for
+  new requests between chunks; checkpoint syntect state per chunk; load assets
+  once per worker.
+- Confidence: confirmed with measurement.
+- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Fix source view correctness and performance]].
+
+*** TODO [#B] Folding the first TOML =[[items]]= hides the rest of the file
+:PROPERTIES:
+:ID: org:01a0eb90-b19e-7e68-a7ea-df18b2b39b29
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =src/source_outline/data.rs:223=.
+- Problem: placing =[items.sub]= extends the =end_line= of every earlier table
+  with a matching prefix, including sibling array elements.
+- Fix: extend only the actual parent chain.
+- Confidence: confirmed in tmux.
+- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Fix source view correctness and performance]].
+
+*** TODO [#B] Resize discards a width-independent syntax cache
+:PROPERTIES:
+:ID: org:01a0eb90-b19f-7f0b-97a0-8849cb0207d6
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =src/tui/source_view.rs:2615=.
+- Problem: bat output without wrapping does not depend on width, but every
+  width change clears the cache and restarts the full-file worker. Resizing
+  in tree view and leaving with Esc leaves the source uncoloured until the
+  next scroll.
+- Fix: drop width from the cache key; call =request_visible()= whenever the
+  tree closes.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Fix source view correctness and performance]].
+
+*** TODO [#C] Lower-severity source view issues
+:PROPERTIES:
+:ID: org:01a0eb90-b1a0-7f51-b00a-0521c64e39e9
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Zooming, then folding an ancestor from the tree, blanks the view
+  (=VisibleLines::rebuild=, confirmed).
+- The editor column and xref identifier use the screen column, which is wrong
+  in tab-indented files (likely).
+- In the tree view, a click on the modeline row selects an off-screen symbol.
+- Outline gaps: TypeScript enums, abstract classes, namespaces and default
+  exports; Rust trait method signatures, =macro_rules!= and unions; Go type
+  aliases; Elisp =defalias= and =cl-defstruct=.
+- =t= can select a different symbol than the header shows for nested
+  functions.
+- Cancelling imenu or isearch previews leaves folds and zoom changed, and
+  imenu Esc restores a stale row index (likely).
+- =::symbol:= links into languages without outlines search for the literal
+  text =symbol:…=, and a missing symbol fails the whole open.
+- Lines over 16 KiB are fed to syntect as empty, which may diverge typed
+  colours from bat (speculative).
+- Outline kinds that can never produce a label: JS/TS
+  =lexical_declaration= and =variable_declaration=, Go =type_declaration=,
+  Python =async_function_definition=, and the =impl_item= fallback.
+- The scroll harness duplicates the eligibility rule with a different line
+  count.
+- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Fix source view correctness and performance]].
+
+** File picker, xref, keymap and file info
+:PROPERTIES:
+:ID: org:01a0eb90-b1a0-7a78-88ac-c6f212df518e
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+*** TODO [#B] Picker shows no results under a directory named =target= or =node_modules=
+:PROPERTIES:
+:ID: org:01a0eb90-b1a1-7f77-93da-f6090884419e
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =known_junk= at =src/tui/file_picker.rs:40=, applied to absolute
+  paths.
+- Failure: =ov= inside =…/target/proj= lists nothing, including the current
+  file. This reproduces the "blank results" symptom from the rolled-back picker
+  experiment through a different cause.
+- Fix: apply =known_junk= to the path relative to the root.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Make background work cancellable]].
+
+*** TODO [#B] =rg= and other child processes are never cancelled
+:PROPERTIES:
+:ID: org:01a0eb90-b1a2-7e95-af7e-7cd2591e70d4
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =src/tui/file_picker.rs:703=; =WorkerJob= in =src/tui/async_open.rs=;
+  =src/tui/xref.rs:177=.
+- Problems: dropping a =WorkerJob= does not stop its thread or child. After
+  =C-l= up to =/= and Esc, a full-filesystem =rg --files= kept running for
+  about 10 seconds, and each =C-l= during a scan starts another. The xref
+  search checks cancellation only between output lines, has no timeout, and
+  one error path drops the child without =wait=. The worker deadline (15 s)
+  is shorter than the worst-case main plus include scan (22 s). GNU =timeout=
+  is a hard runtime dependency.
+- Fix: cancellable jobs that own their =Child= and kill and reap it on drop;
+  enforce deadlines in-process instead of through =timeout=.
+- Confidence: confirmed for the picker, code-read for xref.
+- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Make background work cancellable]].
+
+*** TODO [#B] A scan timeout discards every file already listed
+:PROPERTIES:
+:ID: org:01a0eb90-b1a2-7bfc-b5c5-7a16f586beb6
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =src/tui/file_picker.rs:731=.
+- Problem: exit code 124 returns an error and drops stdout; an include-scan
+  failure drops the successful main listing too. Above a large root the picker
+  shows nothing new.
+- Fix: keep partial output, drop the possibly truncated last entry, and report
+  a partial listing.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Make background work cancellable]].
+
+*** TODO [#B] Every picker selection move starts an uncancellable full-file parse
+:PROPERTIES:
+:ID: org:01a0eb90-b1a3-78fa-b230-6c16c836b54b
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =preview= at =src/tui/file_picker.rs:349= and =load_preview= near 602.
+- Problem: each =C-n=, keystroke or wheel tick spawns a thread that reads and
+  parses the whole file. Holding =C-n= over large Org files left one live
+  thread per press and grew memory. Labels are also recomputed for every
+  candidate on every keystroke.
+- Fix: one preview worker where the latest request wins, a short debounce, a
+  byte cap for previews, and cached labels per root.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Make background work cancellable]].
+
+*** TODO [#B] Enter during a preview is lost when the scan finishes first
+:PROPERTIES:
+:ID: org:01a0eb90-b1a4-75f5-925c-a42eb2bbfb1d
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =refresh= at =src/tui/file_picker.rs:310= clears =pending_accept= and
+  =status=; =poll_scan= calls it.
+- Problems: the deferred Enter is dropped, and a "Preview failed" message
+  disappears when the scan lands. In launcher mode (=ov= with no arguments)
+  nothing is previewed until the user moves.
+- Fix: split =refresh= into re-filtering and interaction reset; preview the
+  selection after a scan changes it.
+- Confidence: confirmed in a scratch test.
+- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Make background work cancellable]].
+
+*** TODO [#C] Lower-severity picker, xref, keymap and file info issues
+:PROPERTIES:
+:ID: org:01a0eb90-b1a4-756d-b894-f7f6c3990591
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- The xref prompt ignores the shared minibuffer editing keys that the keymap
+  test claims every menu inherits (=src/tui/xref.rs:346=).
+- =x i= loses the file-level Org ID for files over 64 KiB when byte 65536
+  splits a character (=file_info/fetch.rs:45=).
+- =x i= shows a "Recent Git commits" header with nothing under it outside a
+  repository; field labels are misaligned by one column; =%Z= prints a numeric
+  offset, not a zone name; the header row leaves the last column unpainted.
+- Non-UTF-8 file names become non-existent paths in the picker and vanish from
+  xref (code-read).
+- =.fzfxinclude= entries with =..= or absolute paths are not normalized and
+  produce duplicates.
+- The =*log*= level is guessed from text, so opening =error-handling.org= is
+  logged as an error; the log grows without bound and is joined on every
+  picker keystroke.
+- The palette's =log= entry shows =M-x= as its binding.
+- =which_key= and =feed= disagree on scope fall-through (latent).
+- =FaceSpec= fields can drift from their ANSI strings; =MODELINE_BAR= already
+  has.
+- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Make background work cancellable]].
+
+** Render crate, build and tooling
+:PROPERTIES:
+:ID: org:01a0eb90-b1a5-7b18-9016-455421ee0161
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+*** TODO [#B] The terminal benchmarks cannot detect a frame
+:PROPERTIES:
+:ID: org:01a0eb90-b1a6-7e82-92c6-722d481d4782
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =bench_tui.py:23=; =bench_scroll.py= and =bench_bursts.py= import the
+  same marker.
+- Problem: frames are detected by the footer colour =\x1b[48;2;24;26;30m=,
+  which commit =9149425= removed. =bench_tui.py= times out with "no first
+  frame". Only =bench.py= still works.
+- Fix: detect the end of synchronized output (=\x1b[?2026l=) or an
+  environment-gated marker.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Repair tooling and build hygiene]].
+
+*** TODO [#B] =nix flake check= fails on x86_64-darwin
+:PROPERTIES:
+:ID: org:01a0eb90-b1a6-7f3b-b744-afa3c95c46d6
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =flake.nix:8=.
+- Problem: the locked nixpkgs dropped x86_64-darwin, so evaluating that system
+  throws. Linux outputs build.
+- Fix: remove the system or filter the list.
+- Confidence: confirmed.
+- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Repair tooling and build hygiene]].
+
+*** TODO [#B] =FrameComposer= has no notion of double-width glyphs
+:PROPERTIES:
+:ID: org:01a0eb90-b1a7-7ecc-9334-a5ef8032a1d0
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Where: =DiffRuns::next=, =fill= and =blit_window= in
+  =crates/ov-render/src/surface.rs=; no width flag in =StyledCell=.
+- Problem: overwriting the right half of a wide glyph emits a run starting at
+  that half. A real terminal blanks the whole glyph, but the retained image
+  still records it. Latent until the composer is wired in.
+- Fix: define wide-lead and continuation flags; widen dirty runs to glyph
+  boundaries; repair orphaned halves at rectangle edges.
+- Confidence: confirmed in a scratch crate.
+- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Repair tooling and build hygiene]].
+
+*** TODO [#C] Lower-severity render crate issues
+:PROPERTIES:
+:ID: org:01a0eb90-b1a8-7f47-a88f-02ce2c093104
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- A full dirty-rectangle set fails the update instead of merging, which the
+  ADR calls for.
+- A bad face ID leaves paint output half-written.
+- =Face= has no "terminal default" channel; the live adapter uses sentinel IDs
+  that =ThemePalette= would reject.
+- Attribute bit meanings are not defined by the crate; overline is silently
+  dropped in the cell path.
+- The cell path and the ANSI path copy the same colour literals.
+- =blit_window= does not clip, which the ADR assigns to the composer.
+- Diff runs come out in insertion order, not row-major.
+- =OverlayLayer.priority= is validated but never used.
+- The live cell adapter calls =reserve= in the paint path, against the ADR.
+- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Repair tooling and build hygiene]].
+
+*** TODO [#C] Build and benchmark hygiene
+:PROPERTIES:
+:ID: org:01a0eb90-b1a8-732e-8975-d3d2fe5cca7b
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- =cargo test= and the Nix check phase skip =ov-render=; add
+  =default-members= or =--workspace=.
+- =bench.py= crashes on =<not supported>= counters and on hybrid-CPU event
+  names.
+- Benchmarks have no discarded warm-up round; =paint.rs= takes one sample;
+  scripts assume the repo root as working directory.
+- No =[profile.release]= tuning and no profiling profile with line tables for
+  =perf record --call-graph dwarf=.
+- No declared =rust-version=.
+- The flake uses an indirect =nixpkgs= reference, puts test tools in
+  =nativeBuildInputs=, duplicates the version, and wraps =xdg-utils= on
+  darwin, where the code still calls =xdg-open=.
+- Exact version pins such as ~=0.26.1~ have no recorded reason (the orgize alpha pin is
+  justified).
+- =.gitignore= misses =/result= and =/result-*=.
+- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Repair tooling and build hygiene]].
+
+** Tests
+:PROPERTIES:
+:ID: org:01a0eb90-b1a9-7335-8805-bb8334f160d8
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+*** TODO [#B] Tests that lock in bugs or cannot fail
+:PROPERTIES:
+:ID: org:01a0eb90-b1aa-70f4-8c40-f0acb3adfc96
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- =mouse_wheel_scrolls_and_candidate_click_selects= asserts the off-by-one
+  click row (see [[id:org:01a0eb90-b18e-7a95-9911-afa6a0a929c0][the search click finding]]).
+- =source_view.rs:4334= asserts the one-column shift on comment link lines.
+- =open_notice_is_in_echo_row_and_navigation_clears_it= feeds a literal
+  "Opened …" string, so it passes whatever the product does; opens no longer
+  reach the echo row.
+- =commit_target_renders_git_show_through_delta= never checks that =delta= ran.
+- The title test's new =!header.contains("Title:")= assertion is vacuous.
+- =restore_comment_color='s test inserts a synthetic row, so it cannot catch
+  the whole-line recolouring.
+- Plan: [[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Strengthen the test suite]].
+
+*** TODO [#B] Coverage gaps on risky paths
+:PROPERTIES:
+:ID: org:01a0eb90-b1aa-7e71-8562-86f7170a9504
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- =run_core= has no direct tests, so =q=, =x q=, Esc from a source view,
+  Alt-click, picker RET, =b=, buffer switching, message routing, focus and
+  resize handling are untested.
+- The editor fallback order and per-editor argument styles are untested;
+  extract a pure function that returns the command and table-test it.
+- No tests for long titles, JSON control characters, trait-impl or Go
+  receiver resolution, TOML sibling arrays, resize in tree mode, zoom plus
+  ancestor fold, or key-release events.
+- CLI combinations of =--print=, =--plain= and =--zoom= are untested.
+- Fixtures lack IDs inside source blocks, file-level IDs, =:CUSTOM_ID:=,
+  =.ov-related-map= files and Markdown with ID-like strings.
+- The scroll harness measures frame time but not time until colour arrives.
+- Plan: [[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Strengthen the test suite]].
+
+*** TODO [#C] Brittle and duplicated tests
+:PROPERTIES:
+:ID: org:01a0eb90-b1ab-750c-9905-dcf0de731b1d
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Many assertions compare raw truecolour escape strings, and production code
+  repeats the same literals without named constants, so a palette change
+  breaks unrelated tests.
+- =line_search_layout_and_initial_match_are_shared= in =src/tui.rs= duplicates
+  a test in =src/tui/search_ui.rs=.
+- =marked_buffers_hide_messages_and_deduplicate_files= still says "messages".
+- =render_system_adr_draws_at_phone_width= (added in =0b3000e=) renders
+  =docs/adr-0001-render-system.org= through =include_str!=, so the test's input
+  changes whenever that doc is edited; use a small fixture that reproduces the
+  original failure.
+- ID lookup tests fail rather than skip without =rg=; git tests use the
+  developer's global git config; temp directories are removed only on success.
+- Plan: [[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Strengthen the test suite]].
+
+** Design and structure
+:PROPERTIES:
+:ID: org:01a0eb90-b1ac-72ad-b9f5-2a3f43d5ce8b
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+*** TODO [#B] =run_core= and =App= keep absorbing features
+:PROPERTIES:
+:ID: org:01a0eb90-b1ad-7773-8f21-9f531da3e07d
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- =App= mixes document, view cache, search, tree, preview and prefetch state.
+  Mode flags such as =tree_only=, =help=, =search=, =tree_search= and
+  =viewport_preview= are independent, so illegal combinations are
+  representable, and several =unwrap()= calls depend on them.
+- Logic is duplicated and drifting: the drawer toggle sequence, source-line to
+  row mapping with =>== in some places and =row_contains_line= in others, top
+  clamping, and the file-switch reset (see
+  [[id:org:01a0eb90-b18a-7342-86b7-ec78cf88ae12][the file-switch finding]]).
+- Most single-letter keys bypass =Keymap=, so which-key and =where_is= cannot
+  describe them, and context scopes are never set outside tests.
+- =main.rs= still acts as the library hub; =tui.rs= imports its private
+  helpers.
+- Plan: [[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Reduce structural drift]].
+
+*** TODO [#B] Two paint paths run side by side with separate colours
+:PROPERTIES:
+:ID: org:01a0eb90-b1ad-709f-b8b5-3b4e3d22135c
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Plain ASCII source rows go through =ov-render=; non-ASCII, linked and folded
+  rows in the same view use the ANSI path. Colours are copied between them,
+  and =faces.rs= fields already disagree with their ANSI strings. The frame
+  composer, surfaces and theme palette have no callers outside the crate.
+- Risk: without a retirement date for the ANSI source path, each new language
+  or row type adds a parity burden on both paths.
+- Plan: [[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Reduce structural drift]].
+
+*** TODO [#C] Dead and unreachable code
+:PROPERTIES:
+:ID: org:01a0eb90-b1ae-7392-876f-15d7bee5b20f
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- The raw Alt-Enter "follow link" branch near =src/tui.rs:10313= never runs,
+  because =M-RET= is bound to the editor first.
+- The =Char('g')= arm of =App::key= is shadowed by the =g= prefix.
+- Interactive tree narrowing (=zoom_root=) is only reachable from
+  =print_tree=.
+- The =Search= branch of =print_tree=.
+- Outline kinds that never produce labels (see
+  [[id:org:01a0eb90-b1a0-7f51-b00a-0521c64e39e9][the source view list]]).
+- =header_rows()= always returns 1.
+- Checked and fine: =window_model_spike.rs= is =#[cfg(test)]= only, and no
+  leftovers of the rolled-back picker experiment remain.
+- Plan: [[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Reduce structural drift]].
+
+* Documentation and plans audit
+:PROPERTIES:
+:ID: org:01a0eb90-b1af-7137-8313-96b1c6732e8e
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+** TODO [#B] README errors and omissions
+:PROPERTIES:
+:ID: org:01a0eb90-b1af-79fe-ac81-2c8a1bef73e7
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Wrong: "Alt-Enter opens a link externally" (Alt-Enter is =M-RET=, the
+  editor); "=--print= writes a colored preview when stdout is a terminal";
+  "=M-x messages=" (now =log=).
+- Stale: the outline language list omits JSON, TOML and Elisp; the Develop
+  commands omit =--workspace=; =--tree= on source files prints line numbers,
+  not IDs; the picker exclusion list is much broader than stated.
+- Missing: runtime tools other than =rg= (=timeout=, =git=, =delta=,
+  =xdg-open=, =emacsclient=); the =--search=, =--width=, =--tui= and =--bench=
+  flags; =FZF_PREVIEW_COLUMNS= and =FZFX_EDITOR_HANDLE_POS_ARGS_LIKE=; =M-.=,
+  =M--=, =C-x C-f= and =s= in file info; the =c-org-preview= alias behaviour;
+  the http link confirmation; the in-body "Title:" row; a link to
+  =performance.org=.
+- Readability: the Use section is one long paragraph. Split it into command
+  line, keys per mode, links, configuration files, environment and runtime
+  dependencies.
+- Package descriptions in =Cargo.toml=, =flake.nix= and clap predate source
+  file support.
+- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Bring documentation in line with the code]].
+
+** TODO [#B] Plan status and contradictions
+:PROPERTIES:
+:ID: org:01a0eb90-b1b0-72d4-9521-3cc2969495e2
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Architecture review (=docs/architecture-review-2026-09-26.org=): the gating
+  first step, moving rendering and CLI out of =main.rs= into =lib.rs= and
+  =cli.rs=, was not done, and both files have grown since. Navigation and
+  keymap work, named faces, and =WorkerJob= deadlines are partial. The
+  document model, backend contract, extension language and state store are not
+  started. It says =M-.= is unimplemented in one section and describes the
+  implementation in another, still names =*messages*=, and still says "one
+  content window", which the window plan supersedes without a pointer.
+- Window and position plan (=docs/window-and-position-plan-2026-09-28.org=):
+  none of its steps has started outside the test-only spike, and every finding
+  marked open is still open. It lists "=App::draw= may reflow" as a current
+  gap, which its own earlier text and the code show is fixed. Interim items
+  still open: the Babel highlight whole-block clone, =WorkerJob= without
+  cancellation, and synchronous =SourceView::resize=.
+- Render ADR (=docs/adr-0001-render-system.org=): step 1 is partial; steps 2
+  to 5 are not started. Its status paragraph is stale, and it and the window
+  plan use two names for the same presenter.
+- =performance.org=: the rules are valid, but its "current implementation"
+  section predates =ov-render=, the output cap and the migration log.
+- Dated measurement docs describe superseded resize and frame-rate behaviour
+  without a note, and the source scroll profile depends on private files.
+- Resolved after the review: the window-model decisions are now recorded
+  under "User decisions, 2026-09-28" in the window plan. Folds and zoom are
+  window-owned; links open in the current window; a real cursor is wanted
+  after the position model; window operations do not exist yet; multi-frame
+  comes later but stays explicit in the model; layout is responsive, with
+  tree and contents side by side when wide and stacked at phone width. Still
+  open: scripting language and state-store format.
+- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Bring documentation in line with the code]].
+
+** TODO [#C] Backlog out of date
+:PROPERTIES:
+:ID: org:01a0eb90-b1b1-701c-835c-49da5ae909b1
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Done but still TODO: "Correct mark menu mouse row mapping" (=56a10ec=).
+- Probably done: "Move point before scrolling on arrows"; mostly done: "Keep
+  multiline LaTeX spans intact".
+- Duplicated elsewhere: "Tree and contents side by side" (window plan),
+  "raw/pretty =M-r=" (Pandoc spike, no cross-link), source comment link hover
+  (cell migration doc). Xref follow-ups and the picker retry live outside the
+  backlog, so it is not the single list of open work.
+- Some items lack ID drawers.
+- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Bring documentation in line with the code]].
+
+** TODO [#C] Documentation hygiene
+:PROPERTIES:
+:ID: org:01a0eb90-b1b1-7ee1-a886-2cef191ea254
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Docs mix =.md= and =.org=; =performance.org= sits at the root while its
+  companions are in =docs/=; =notes/= is a third location.
+- Living plans and dated logs are mixed, and living plans carry dates in their
+  names.
+- No single roadmap orders the four overlapping migration sequences.
+- Missing: a current architecture overview, a keymap reference, and a
+  configuration and link reference.
+- Several docs contain line and test counts, against the project's docs rule.
+- The picker rollback note does not say that its patch no longer applies to
+  HEAD, or which parts are worth salvaging (the nested-ignore walker).
+- =AGENTS.md= was deleted by the rollback commit; restored in =f75dc42=.
+- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Bring documentation in line with the code]].
+
+** Assessment of the planned direction
+:PROPERTIES:
+:ID: org:01a0eb90-b1b2-7109-8bbe-774aed10544d
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+The target architecture is sound: buffer, window and frame separation,
+source-anchored positions, one terminal writer that diffs against the last
+completed image, and generation-tagged job results. The measurement discipline
+in =performance.org= is a strength.
+
+The risks are about ordering:
+- The structural prerequisite was skipped while =run_core= absorbed every new
+  feature, which makes the window-state extraction more expensive each time.
+- The ANSI and cell paint paths now coexist with no retirement date.
+- Concurrency infrastructure should come before concurrent features; the
+  picker rollback is the example.
+- Side-by-side tree and contents can ship with the current line indicator
+  before the real cursor, which gives a visible result sooner. The cursor
+  then follows the source-position model, as the user decisions require.
+- The responsive layout decision means the tree and contents split changes
+  orientation with frame width, so its axis must be a layout policy rather
+  than a fixed direction stored in the split tree.
+- All keys should go through the keymap before the keymap is split per
+  window.
+- The 8 ms target has only in-memory and pty measurements; nothing measures
+  over tmux or SSH, where bytes per frame likely dominate.
+- Multi-frame support has no near-term consumer, but the user wants it kept
+  explicit in the plan and model. Keep =FrameId= and frame-local state in the
+  types now; defer cross-frame minibuffer behaviour until frames exist.
+
+* Remediation plan
+:PROPERTIES:
+:ID: org:01a0eb90-b1b3-765d-8adb-1c64ebd13ebb
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+The steps are in order. Each step should land as small commits with the
+workflow checks from =AGENTS.md= passing. Findings link back here, so a
+finding's state and its step's state can be tracked together.
+
+** TODO Restore a green build
+:PROPERTIES:
+:ID: org:01a0eb90-b1b3-7123-bd6b-fd041c244988
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+The title-row change landed in =0b3000e= and tests pass; the clippy gate
+still fails.
+- Delete the empty =if=, and confirm fmt, workspace tests and clippy pass.
+- Fix the title row's source line so lookups stay monotonic, render and
+  shorten the title, and add row-shift and suppression tests.
+- Capture panic reports in a scoped hook and print them after the terminal is
+  restored, so the location and backtrace survive; add a test that panics
+  inside =run_interactive= and checks the reported location.
+- Fixes: [[id:org:01a0eb90-b17f-7923-8307-8ca8c0d83ce8][build break]],
+  [[id:org:01a0eb90-b180-7acc-badc-191b3c84b84b][long-title panic]],
+  [[id:org:01a0eb90-b180-702e-a496-9ba9de75190f][title row issues]],
+  [[id:org:01a0eb96-2eb5-7976-86be-a4eb2770d382][panic reports]].
+
+** TODO Close terminal escape injection
+:PROPERTIES:
+:ID: org:01a0eb90-b1b4-73d4-9668-57d60367f500
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Sanitize at every place untrusted text becomes a label: paths, =rg=
+  snippets and stderr, decoded outline labels, and error strings.
+- Add a backstop: the final row writer should only pass escape sequences the
+  program generated (SGR and cursor movement) and replace any other ESC, BEL
+  or C1 byte. With that in place, a missed call site cannot reach the
+  terminal.
+- Neutralize bare =\r=; teach =clip_ansi= to skip OSC whole; run =delta=
+  without the user's gitconfig.
+- Add tests with ESC, BEL, =\u001b= JSON keys and =\r= in file names and
+  contents.
+- Fixes: [[id:org:01a0eb90-b182-7078-8b3a-deb3a01e5740][file names]], [[id:org:01a0eb90-b183-7985-991c-480cd7e86244][JSON labels]],
+  [[id:org:01a0eb90-b183-7a50-a6dd-c7fd99973e7b][carriage returns]], [[id:org:01a0eb90-b184-7b21-beb0-4613dfe98e8d][delta config]].
+
+** TODO Fix crashes and broken core interactions
+:PROPERTIES:
+:ID: org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Filter input once at the top of the event loop: drop key-release and
+  modifier-only events, match modifiers exactly.
+- Keep one screen size in =run_core= and update it on every resize.
+- Keep the URL prompt across mouse release and motion, and handle it before
+  keymap dispatch.
+- Fix the preview underflow, the LaTeX depth limit and the click below the
+  end of a file.
+- Fixes: [[id:org:01a0eb90-b189-73ce-9cde-980226d01246][release and modifier events]],
+  [[id:org:01a0eb90-b188-729e-9933-77471ff63543][source view resize]], [[id:org:01a0eb90-b188-765e-9f17-a1dfb5596e17][URL prompt]],
+  [[id:org:01a0eb90-b186-7db0-8f70-e05a3e983c9e][preview underflow]],
+  [[id:org:01a0eb90-b186-7ed2-8d1d-cfc0d1062490][LaTeX stack overflow]],
+  [[id:org:01a0eb90-b19b-7b8e-b10f-913562070508][click below end of file]].
+
+** TODO Consolidate navigation state
+:PROPERTIES:
+:ID: org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Write one "switch buffer" helper covering history, view stacks, zoom, folds,
+  revision and =current_path=, and replace every copy in =run_core=.
+- Route source-file marks through the prepared-source job; gate zoom keys on
+  no active minibuffer; use a dedicated wake signal instead of
+  =FocusGained=.
+- Share query editing (=edit_query=) across the mark picker and xref; build
+  mark labels off the UI thread.
+- Fix search click rows, search under narrowing, and the drawer cache with
+  shared helpers (=PanelRows=, =set_show_drawers=, one =clamp_top=).
+- Fixes: [[id:org:01a0eb90-b18a-7342-86b7-ec78cf88ae12][file-switch drift]],
+  [[id:org:01a0eb90-b18a-7bea-a838-eebf6bfd992c][source marks in =r=]],
+  [[id:org:01a0eb90-b18b-7fa4-ac9f-2028f0afa326][zoom keys in search]],
+  [[id:org:01a0eb90-b18c-7641-a860-90aabeb4a501][focus and =C-l= repaints]],
+  [[id:org:01a0eb90-b18c-7f81-a8f6-4d657a845f11][mark picker]],
+  [[id:org:01a0eb90-b18e-7a95-9911-afa6a0a929c0][search click row]],
+  [[id:org:01a0eb90-b18f-70a7-b826-b378227eef8c][search under narrowing]],
+  [[id:org:01a0eb90-b190-708b-9c13-bb28272b9768][stale drawer cache]],
+  [[id:org:01a0eb90-b191-7b20-a1bb-fd6ab62d83a2][lower-severity Org view issues]].
+
+** TODO Make background work cancellable
+:PROPERTIES:
+:ID: org:01a0eb90-b1b6-7168-8cb6-e03544645409
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+Build the shared job infrastructure first, then fix the picker on top of it.
+This is the order the rolled-back picker experiment skipped.
+- Give =WorkerJob= a cancellation token and generation, name its threads, and
+  let jobs own child processes that are killed and reaped on drop.
+- Enforce deadlines in-process so GNU =timeout= is no longer required.
+- Picker: relative junk filtering, partial results on timeout, one
+  latest-wins preview worker with a debounce, cached labels, and a =refresh=
+  split that keeps a pending Enter.
+- Test with the acceptance checks from
+  =notes/file-picker-regression-2026-09-28.md= on a large synthetic listing
+  before measuring speed.
+- Fixes: [[id:org:01a0eb90-b1a1-7f77-93da-f6090884419e][junk ancestors]],
+  [[id:org:01a0eb90-b1a2-7e95-af7e-7cd2591e70d4][uncancelled children]],
+  [[id:org:01a0eb90-b1a2-7bfc-b5c5-7a16f586beb6][timeout drops results]],
+  [[id:org:01a0eb90-b1a3-78fa-b230-6c16c836b54b][preview threads]],
+  [[id:org:01a0eb90-b1a4-75f5-925c-a42eb2bbfb1d][lost Enter]],
+  [[id:org:01a0eb90-b1a4-756d-b894-f7f6c3990591][lower-severity picker issues]].
+
+** TODO Fix editor handoff and external tools
+:PROPERTIES:
+:ID: org:01a0eb90-b1b7-7cfa-95af-dd4b8879b754
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Suspend and restore the TUI around terminal editors; treat empty variables
+  as unset; parse editor commands with shell-word rules.
+- Make the input path absolute at startup; reap =xdg-open= children.
+- Fall back to plain =git show= without =delta=, and document every runtime
+  tool.
+- Fixes: [[id:org:01a0eb90-b18d-7a2e-8cc3-04301bc791e9][editor handoff and external opening]].
+
+** TODO Fix rendering correctness
+:PROPERTIES:
+:ID: org:01a0eb90-b1b8-7430-8244-70549e9420ef
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Make display math span-aware and resettable; take block boundaries from
+  orgize; add a literal mask to the Markdown projection.
+- Fix =$= borders, table rules, =--print= colour detection, the reflow space,
+  the =math_ranges= scan and the =rg= lookup flags.
+- Work through the lower-severity list as each area is touched.
+- Fixes: [[id:org:01a0eb90-b192-72e2-811b-b7d3d35f5b4e][math mode]],
+  [[id:org:01a0eb90-b193-701a-847a-befe5d85bf07][unterminated blocks]],
+  [[id:org:01a0eb90-b194-79c5-9341-e91de9f12955][Markdown projection]],
+  [[id:org:01a0eb90-b194-7322-b607-8f6209ad15c0][dollar math]], [[id:org:01a0eb90-b195-7573-9f6d-ee7d72cfecbc][table rules]],
+  [[id:org:01a0eb90-b196-736b-9521-a5e5d6ec6ad3][print colour]],
+  [[id:org:01a0eb90-b197-7723-bc0c-65cf4836ae1c][ID lookup]],
+  [[id:org:01a0eb90-b198-7288-b6ea-172674f77e17][quadratic math scan]],
+  [[id:org:01a0eb90-b198-74f3-865a-0add9c57827d][reflow space]],
+  [[id:org:01a0eb90-b199-7d96-8eff-a4ef1febfbb7][lower-severity rendering issues]].
+
+** TODO Fix source view correctness and performance
+:PROPERTIES:
+:ID: org:01a0eb90-b1b8-7f93-9514-0954863c2d14
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Style comment links in place instead of re-rendering lines.
+- Fix symbol labels and matching: trait impls, Go receivers, a bare name
+  field, and names containing =/=.
+- Keep valid highlight chunks, check for new requests between chunks,
+  checkpoint syntect state, load assets once, and keep the cache across
+  resizes.
+- Fix the TOML fold range and the lower-severity list.
+- Fixes: [[id:org:01a0eb90-b19b-72b0-89ad-1cf3499e240c][comment link lines]],
+  [[id:org:01a0eb90-b19c-77c5-a8de-cc14aba46b3f][symbol paths]],
+  [[id:org:01a0eb90-b19e-737f-b12c-8b3f9b32df2a][highlight re-parsing]],
+  [[id:org:01a0eb90-b19e-7e68-a7ea-df18b2b39b29][TOML folds]], [[id:org:01a0eb90-b19f-7f0b-97a0-8849cb0207d6][resize cache]],
+  [[id:org:01a0eb90-b1a0-7f51-b00a-0521c64e39e9][lower-severity source view issues]].
+
+** TODO Reduce structural drift
+:PROPERTIES:
+:ID: org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+Pause feature work in =run_core= until the mechanical extraction is done;
+fixes are the exception.
+- Do the architecture review's skipped first step: move the CLI to =cli.rs=
+  and rendering to a library module, and move =ScreenPresenter= and the
+  overlay handlers out of =tui.rs=.
+- Replace the independent mode flags in =App= with a mode enum.
+- Write one shared Org line scanner for headings, drawers and blocks.
+- Route all keys through the keymap before the per-window keymap split.
+- Set a retirement date for the ANSI source-row path, and make the cell-diff
+  presenter for all rows the next render milestone before widening typed
+  syntax to more languages.
+- Delete the dead branches.
+- Fixes: [[id:org:01a0eb90-b1ad-7773-8f21-9f531da3e07d][controller growth]],
+  [[id:org:01a0eb90-b1ad-709f-b8b5-3b4e3d22135c][two paint paths]],
+  [[id:org:01a0eb90-b1ae-7392-876f-15d7bee5b20f][dead code]],
+  [[id:org:01a0eb90-b196-7ae7-bd8f-485a1be77e0d][scanner drift]].
+
+** TODO Strengthen the test suite
+:PROPERTIES:
+:ID: org:01a0eb90-b1b9-7a12-9267-663c205a4cb3
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Correct the tests that lock in bugs, and delete or rename tests that cannot
+  fail.
+- Extract testable functions from =run_core= (file switching, message
+  routing, editor command construction) and cover them.
+- Assert on stripped text or named face constants instead of raw escape
+  strings.
+- Add the missing fixtures and make tool-dependent tests skip cleanly.
+- Every fix in the steps above should add its regression test in the same
+  commit.
+- Fixes: [[id:org:01a0eb90-b1aa-70f4-8c40-f0acb3adfc96][wrong tests]], [[id:org:01a0eb90-b1aa-7e71-8562-86f7170a9504][coverage gaps]],
+  [[id:org:01a0eb90-b1ab-750c-9905-dcf0de731b1d][brittle tests]].
+
+** TODO Repair tooling and build hygiene
+:PROPERTIES:
+:ID: org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Fix the benchmark frame marker and the =perf= parser; add warm-up rounds.
+- Fix the flake system list; add =default-members=; add release and
+  profiling profiles, =rust-version= and =.gitignore= entries.
+- Handle wide glyphs in =FrameComposer= before it is wired into the TUI.
+- Fixes: [[id:org:01a0eb90-b1a6-7e82-92c6-722d481d4782][benchmarks]], [[id:org:01a0eb90-b1a6-7f3b-b744-afa3c95c46d6][flake]],
+  [[id:org:01a0eb90-b1a7-7ecc-9334-a5ef8032a1d0][wide glyphs]], [[id:org:01a0eb90-b1a8-7f47-a88f-02ce2c093104][render crate issues]],
+  [[id:org:01a0eb90-b1a8-732e-8975-d3d2fe5cca7b][build hygiene]].
+
+** TODO Bring documentation in line with the code
+:PROPERTIES:
+:ID: org:01a0eb90-b1bb-74d3-ad71-b482182fb290
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+- Correct the README errors and restructure the Use section into tables.
+- Generate the =?= help from the keymap, make it scrollable, and add help to
+  the source view.
+- Write =docs/roadmap.org= with one ordered sequence that links each step to
+  its source doc, and links the "User decisions" section of the window plan
+  as the decision log.
+- Add status lines and "superseded by" pointers to the architecture review,
+  window plan and ADR; fix their contradictions; update =performance.org='s
+  current-state section.
+- Update the backlog, split living plans from dated logs, remove counts from
+  docs, and note in the picker rollback note that its patch no longer applies
+  to HEAD.
+- Fixes: [[id:org:01a0eb90-b1af-79fe-ac81-2c8a1bef73e7][README]], [[id:org:01a0eb90-b1b0-72d4-9521-3cc2969495e2][plans]],
+  [[id:org:01a0eb90-b1b1-701c-835c-49da5ae909b1][backlog]], [[id:org:01a0eb90-b1b1-7ee1-a886-2cef191ea254][hygiene]],
+  [[id:org:01a0eb90-b190-7a7b-9d0a-cc33b915e69a][help overlay]].

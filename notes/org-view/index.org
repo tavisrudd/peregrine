@@ -1,0 +1,52 @@
+#+title: org-view lane
+#+date: 2026-09-28
+#+startup: overview
+
+* Lane
+:PROPERTIES:
+:ID:       org:01a0eba3-caca-78b3-9009-61bfc18657bb
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+This is the sole org-view lane. Each C task has one =notes/C<ID>/index.org=
+card. The lane directories contain tracked symlinks to those card directories:
+
+- =active/C<ID>= means work is in progress.
+- =next/C<ID>= means open work that is not currently active. A card may still
+  have a dependency or user decision gate.
+- A completed card has no status symlink and a =DONE= state.
+
+Move one symlink to change state, through =c set=. Do not keep a second status
+list in this file. [[file:sequence.org][The forward sequence]] orders only
+explicitly prioritized next cards; other =next/= cards are unranked. Scope,
+gates and next actions live in the cards. [[file:archive-log.org][The lane
+archive log]] records closeouts.
+
+* Routing context
+:PROPERTIES:
+:ID:       org:01a0eba3-cad6-73dc-b661-29dc84667058
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+- Product direction and workflow rules: =AGENTS.md=.
+- Performance rules: =performance.org=; read before input, drawing, cache or
+  background-work changes.
+- Window, position and layout design, including the user decisions:
+  =docs/window-and-position-plan-2026-09-28.org=.
+- Render system: =docs/adr-0001-render-system.org=.
+- The 2026-09-28 code review and remediation plan:
+  =notes/C1/report--code-review-2026-09-28.org=. Remediation cards link to its
+  findings by Org ID; when a card fixes a finding, move that finding to =DONE=
+  with =dss/org-agent-todo-by-id=.
+- Older feature ideas remain in =docs/backlog.org= until they become cards.
+
+* meta
+:PROPERTIES:
+:LANE:     org-view
+:KIND:     lane-entry
+:ID:       org:01a0eba3-cadc-7023-b0cc-98b29da536bb
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+This file contains stable routing rules. Change it when the lane boundary or
+context route changes, not when a C task changes state.

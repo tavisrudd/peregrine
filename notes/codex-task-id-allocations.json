@@ -1,0 +1,15 @@
+{
+  "allocations": [
+    {
+      "count": 1,
+      "first": 1,
+      "kind": "legacy-bootstrap",
+      "lane": "org-view",
+      "last": 1,
+      "purpose": "Bootstrap: C1 is the 2026-09-28 code review and remediation plan.",
+      "sequence": 1
+    }
+  ],
+  "next_id": 2,
+  "schema": "codex-task-id-allocations-v1"
+}

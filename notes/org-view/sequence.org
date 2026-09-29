@@ -1,0 +1,24 @@
+#+title: org-view forward sequence
+#+date: 2026-09-28
+#+startup: overview
+
+* Forward priority order
+:PROPERTIES:
+:ID:       org:01a0eba3-e5cb-7616-8d24-a1644ab0ac6a
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+Take the first card whose gate is met. =WAITING= cards keep their rank but
+cannot start until the stated decision or predecessor lands. Active work has its
+own status index and is outside this order.
+
+* meta
+:PROPERTIES:
+:LANE:     org-view
+:KIND:     lane-sequence
+:ID:       org:01a0eba3-e5d0-704b-a42b-168340cd259d
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+Rank only open =next/= cards. Remove a card's line when it starts or closes;
+record history in the archive log, not here.

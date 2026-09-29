@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User request: full code review, bug search, docs and plans audit
+:CREATED_BY: Claude Code
+:SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
+:ID:       org:01a0eba3-cd3e-73f5-b8f4-97b8b05c875a
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+#+title: C1 — Code review, bug search, and remediation plan (2026-09-28)
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eba3-cd46-7658-b87a-9cc03cf1dcaf
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+A full review of org-view at =b6543ba=: code, bug search, tests, docs and
+plans. Findings were reproduced where possible and each carries a confidence.
+The report is [[file:report--code-review-2026-09-28.org][the code review and
+remediation plan]]. Every finding and plan step there has an Org ID; findings
+link to their plan step and each step links back.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eba3-cd4b-7029-8f35-395c36e7dd65
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+- Allowed paths: =notes/C1/=, =AGENTS.md=, the window plan's user decisions.
+- Gate: the report exists with verified findings and an ordered remediation
+  plan, and each plan step is queued as its own card in the =org-view= lane.
+
+* TODO Queue the remediation plan as cards
+:PROPERTIES:
+:ID:       org:01a0eba3-cd50-7cc6-afe7-6743bd4bcdf1
+:ADDED:    [2026-09-28 Mon 22:29]
+:END:
+
+Each plan step became one card, C2 to C13, ranked in the lane sequence in plan
+order.

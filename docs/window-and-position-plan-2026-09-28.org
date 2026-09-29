@@ -102,12 +102,30 @@ error. Project identity can be shared by buffers, but a window's currently
 displayed buffer must determine which project commands act on.
 
 Zoom is per window, including when two windows display the same buffer.
-Assumptions still requiring user review: whether folds are per-window (my
-proposal, useful for outline/detail side by side) or buffer-wide like many
-Emacs overlays; whether a link opens in the selected window by default or
-prefers another visible window; whether a nonselected point gets a visible
-software cursor; and which resize keys and mouse divider gestures to ship.
-None is needed to validate the data/layout spike.
+
+** User decisions, 2026-09-28
+
+- Folds are owned by the window, like zoom. Two windows on one buffer fold
+  independently.
+- A followed link opens in the current window. Contents buffers have only one
+  window today; revisit the target rule when a second contents window exists.
+- A real cursor is wanted. Today there is only a line indicator. The cursor
+  needs =SourcePos= and hit maps that cover hidden, inserted and wide text
+  first (see the red-team gates), so it follows the position model rather
+  than preceding it.
+- Window operations (split, delete, resize, other-window) are not supported
+  yet. Resize keys and mouse divider gestures are decided when window
+  operations land.
+- Multiple frames come later, but keep =FrameId= and frame-local state
+  explicit in the plan and the model now, so adding frames does not reshape
+  window or buffer identity.
+- Layout is responsive. Tree and contents sit side by side on wide terminals
+  and stack top and bottom at phone width. Fall back to the selected window
+  alone only when neither arrangement fits. The split orientation for this
+  pair is therefore a layout policy computed from frame size, not a fixed axis
+  stored in the split tree.
+- There is one user so far, and the project is days old. Behaviour can change
+  without migration or compatibility shims.
 
 * Source position model
 
@@ -280,9 +298,11 @@ remaining child, preserving that child's window ID and viewport. The test
 spike implements nested splitting and resizing, but not deletion or live
 commands yet.
 
-Small-terminal behavior proposed for review: retain the full split tree in
-memory, temporarily display only the selected leaf when minimum body sizes
-cannot fit, and restore the layout as soon as dimensions allow. Do not delete
+Small-terminal behavior (decided; see the user decisions above): first
+re-orient responsive pairs such as tree and contents from side by side to a
+top and bottom stack; only when that cannot fit either, retain the full split
+tree in memory, temporarily display only the selected leaf, and restore the
+layout as soon as dimensions allow. Do not delete
 panes or lose their point/viewport merely because an SSH client is narrow.
 The selected pane must always have one body row when the terminal can show
 any document. Split commands themselves should report insufficient space
