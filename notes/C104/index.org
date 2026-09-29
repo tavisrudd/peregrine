@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C104
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29: x f menu position jumps up going from the 2nd row back to the first
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee95-451f-72d3-8f8a-4f131188a87c
 :ADDED:    [2026-09-29 Tue 12:12]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 12:12]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C104 — Find-file menu jumps at the top
 #+date: 2026-09-29
