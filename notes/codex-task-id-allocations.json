@@ -62,8 +62,17 @@
       "last": 18,
       "purpose": "Hidden link targets",
       "sequence": 7
+    },
+    {
+      "count": 1,
+      "first": 19,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 19,
+      "purpose": "Source outline parents in header",
+      "sequence": 8
     }
   ],
-  "next_id": 19,
+  "next_id": 20,
   "schema": "codex-task-id-allocations-v1"
 }
