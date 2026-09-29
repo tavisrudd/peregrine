@@ -89,8 +89,17 @@
       "last": 21,
       "purpose": "YAML block scalar highlighting",
       "sequence": 10
+    },
+    {
+      "count": 1,
+      "first": 22,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 22,
+      "purpose": "Buffer-local fill column",
+      "sequence": 11
     }
   ],
-  "next_id": 22,
+  "next_id": 23,
   "schema": "codex-task-id-allocations-v1"
 }
