@@ -75,12 +75,16 @@ They depend on the build directory, for example through
 =CARGO_MANIFEST_DIR=, a relative path or the working directory. Make them
 independent of it.
 
-* TODO Print instruction count shift at 54 columns
+* DONE Print instruction count shift at 54 columns
 :PROPERTIES:
 :ID:       org:01a0ed1c-8789-72a5-a7a4-1e8a01e87cc5
 :ADDED:    [2026-09-29 Tue 05:21]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 09:15] \\
+  Finding: the shift is heap layout set by the input path, not code placement. Rebuilding control 6229172 with an unrelated HELP text change (dangling commit a835c69, retained as org-view-a835c6921ac0) repeated the control's counts exactly at every path length tried and gave 1.00000 on every document (~/.cache/org-view/ab/20260929T091304-c45-harmless-layouts/). Rerunning the C6 port pair (6229172 against 0406e03) with a different receipt label turned 1.0088 at 54 columns into 0.9957, with exact nulls both times. With one binary on one content, the per-copy count on the synthetic Org file ranged 12.197 to 12.390 G instructions at 54 columns (1.6 per cent) and 11.992 to 12.075 G at 100 (0.7 per cent) as only the corpus path length changed; environment size moved nothing, and glibc malloc tunables alone moved it 0.25 per cent. Same-length paths with different directory lengths also differ. Callgrind puts the difference in glibc malloc (free-list scans, consolidation); native perf sampling also shows Oniguruma match_at and search_in_range moving. Across seven path lengths the C6 pair's ratio ranged 0.985 to 1.006 at 54 columns and 0.996 to 1.007 at 100. Fix: bench_ab.py rotates rounds through --layouts corpus path lengths (default 6), shows the control's own per-copy range over rounds as the layout band, compares output parity per layout (the header shows the path), and reads the corpus from a content-addressed ~/.cache/org-view/ab-corpus/<digest>/ so receipts with different labels repeat every figure (checked: c45-a2 and c45-longer-label-b2 both gave 1.00131 [0.99741, 1.01064] at 54 columns). performance.org records the input path rule, the band and the harness change.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 The synthetic Org =--print= instruction count moved 0.9% at 54 columns in
 the C6 port, with no code change on that path.
 
