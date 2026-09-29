@@ -1,5 +1,7 @@
 # Viewport rendering review (2026-09-26)
 
+Frame detection in the pseudo-terminal scripts is superseded by `performance.org` under "Measurement and acceptance".
+
 ## Design
 
 The first interactive frame parses a bounded source prefix (8 KiB, ending at a

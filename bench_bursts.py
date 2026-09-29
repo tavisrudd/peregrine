@@ -19,7 +19,7 @@ import time
 
 from bench import source_heavy_fixture
 from bench_scroll import Viewer
-from bench_tui import FOOTER_LEAD
+from bench_tui import FRAME_END
 
 
 def collect(viewer: Viewer, quiet_ms: int = 100):
@@ -70,8 +70,8 @@ def run(binary: Path, document: Path, cycles: int, perf: str | None, artifact: P
         resize(viewer, 43, 121)
         first_frame, _ = viewer.frame(timeout=10)
         first_resize_ms = (time.perf_counter_ns() - first_start) / 1_000_000
-        if FOOTER_LEAD not in first_frame:
-            raise RuntimeError("first resize did not paint a footer")
+        if b"\x1b[?2026h" not in first_frame:
+            raise RuntimeError("first resize did not paint a synchronized frame")
         profiler = profile(viewer, perf, artifact)
         try:
             resize_results = []
@@ -84,7 +84,7 @@ def run(binary: Path, document: Path, cycles: int, perf: str | None, artifact: P
                 last_input = time.perf_counter_ns()
                 output, last_byte = collect(viewer)
                 resize_results.append({
-                    "frames": output.count(FOOTER_LEAD),
+                    "frames": output.count(FRAME_END),
                     "full_clears": output.count(b"\x1b[2J"),
                     "bytes": len(output),
                     "burst_to_last_frame_ms": round((last_byte - start) / 1_000_000, 3) if last_byte else None,
@@ -102,7 +102,7 @@ def run(binary: Path, document: Path, cycles: int, perf: str | None, artifact: P
             wheel_output, _ = collect(viewer)
             wheel = {
                 "events": 50,
-                "frames": wheel_output.count(FOOTER_LEAD),
+                "frames": wheel_output.count(FRAME_END),
                 "full_clears": wheel_output.count(b"\x1b[2J"),
                 "bytes": len(wheel_output),
             }
@@ -119,7 +119,7 @@ def run(binary: Path, document: Path, cycles: int, perf: str | None, artifact: P
             sender.join()
             paced_wheel = {
                 "events": 100,
-                "frames": paced_output.count(FOOTER_LEAD),
+                "frames": paced_output.count(FRAME_END),
                 "duration_ms": round((paced_last - paced_start) / 1_000_000, 3),
                 "full_clears": paced_output.count(b"\x1b[2J"),
             }

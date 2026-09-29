@@ -69,12 +69,16 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
      "Fixed in COMMIT.")'
 #+end_src
 
-* TODO [#B] Broken PTY benchmarks
+* DONE [#B] Broken PTY benchmarks
 :PROPERTIES:
 :ID:       org:01a0eba6-c664-79e1-ad0a-8ced041a5547
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 22:59] \\
+  Benchmarks detect a frame by the end of synchronized output (ESC [ ? 2026 l) and a ready view by 150 ms of quiet after a frame; bench_scroll uses the current keys (TAB then Left to fold each heading, g s for the top). Regression test: bench_test.py (python3 -m unittest bench_test) drives the built binary: first and ready frames, one complete frame per key, fold setup.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1a6-7e82-92c6-722d481d4782][Broken PTY benchmarks]]
 
 * TODO [#B] Flake darwin failure

@@ -253,6 +253,17 @@ instead of failing, so a comparison run finishes every case. =OV_SCROLL_COLS= an
 =OV_SCROLL_ROWS= select the terminal size. For a large local Rust case, use
 =OV_SCROLL_FILE=src/tui.rs OV_SCROLL_SWEEP=1 cargo test --release source_scroll_harness -- --ignored --nocapture=.
 
+The pseudo-terminal scripts =bench_tui.py=, =bench_scroll.py= and
+=bench_bursts.py= run the release binary at 120×44. A frame is everything up
+to the end of synchronized output (=ESC [ ? 2026 l=), which every TUI frame
+emits. A ready view is the last frame before the viewer stays quiet for
+150 ms, so ready timings include background staging but not that quiet
+window. Events sent back to back wait for the frame pacing interval (about
+16.7 ms when wide, 33.3 ms at phone width); pass =--interval-ms= above that
+interval to measure the paint path alone. =python3 -m unittest bench_test=
+checks that frame detection and fold setup still work against the built
+binary.
+
 On 2026-09-27, the debug-build harness on =src/tui/source_view.rs= (100×30,
 134,735 bytes) found that 80 cold Page Down events left visible syntax pending
 for 1,465 ms before the Rust full-cache change. With the background full-cache

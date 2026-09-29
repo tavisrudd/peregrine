@@ -2,7 +2,7 @@
 """Profile completed TUI frames while scrolling a source-heavy Org document.
 
 Runs the real viewer in a PTY. Fold setup and background loading finish before
-measurement. Each sample is one input event through a completed footer frame.
+measurement. Each sample is one input event through the end of its first complete frame.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import termios
 import time
 
 from bench import source_heavy_fixture
-from bench_tui import FOOTER_LEAD, child_terminal
+from bench_tui import FRAME_END, child_terminal, read_more, settle
 
 
 KEYS = {
@@ -58,34 +58,18 @@ class Viewer:
         os.close(self.master)
 
     def frame(self, ready=False, timeout=15):
+        """Return the next complete frame, or with ready, every frame until the viewer settles."""
         deadline = time.monotonic() + timeout
-        observed = 0
-        while True:
-            start = self.pending.find(FOOTER_LEAD)
-            if start >= 0:
-                end = self.pending.find(b"\x1b[0m", start + len(FOOTER_LEAD))
-                if end >= 0:
-                    end += len(b"\x1b[0m")
-                    if b"\x1b[?2026h" in self.pending[:start]:
-                        release = self.pending.find(b"\x1b[?2026l", end)
-                        if release < 0:
-                            end = -1
-                        else:
-                            end = release + len(b"\x1b[?2026l")
-                if end > 0:
-                    frame = bytes(self.pending[:end])
-                    del self.pending[:end]
-                    if not ready or (b"Loading" not in frame[start:end] and b"Updating" not in frame[start:end]):
-                        return frame, observed + len(frame)
-                    observed += len(frame)
-                    continue
-            remaining = deadline - time.monotonic()
-            if remaining <= 0 or not select.select([self.master], [], [], remaining)[0]:
-                raise TimeoutError(f"viewer frame timeout, pid={self.process.pid}, bytes={len(self.pending)}")
-            try:
-                self.pending.extend(os.read(self.master, 1 << 20))
-            except OSError as error:
-                raise RuntimeError(f"viewer exited: {self.process.poll()}") from error
+        while FRAME_END not in self.pending:
+            read_more(self.master, self.pending, deadline, "frame")
+        if ready:
+            settle(self.master, self.pending, deadline)
+            end = self.pending.rfind(FRAME_END) + len(FRAME_END)
+        else:
+            end = self.pending.find(FRAME_END) + len(FRAME_END)
+        frame = bytes(self.pending[:end])
+        del self.pending[:end]
+        return frame, len(frame)
 
     def key(self, key: bytes, ready=False):
         # A prior background redraw may have arrived since the last event.
@@ -101,14 +85,12 @@ class Viewer:
         self.pending.clear()
 
     def fold_all(self, headings=80):
-        # The initial cursor is already on Item 0. Tab selects the next one.
-        for index in range(headings):
-            if index:
-                self.key(b"\t", ready=True)
-            _, _, frame = self.key(b"\x1b[D", ready=True)
-            if b"Updating" in frame or b"Loading" in frame:
-                raise RuntimeError(f"fold {index} did not settle")
-        _, _, frame = self.key(b"g", ready=True)
+        # The view opens above Item 0. Tab selects each heading in turn and
+        # Left folds it.
+        for _ in range(headings):
+            self.key(b"\t", ready=True)
+            self.key(b"\x1b[D", ready=True)
+        _, _, frame = self.key(b"gs", ready=True)
         if b"Item 30" not in frame or b"source block 0" in frame:
             raise RuntimeError("fold setup did not produce the expected compact outline")
 
@@ -125,7 +107,7 @@ def summary(values):
 
 def measure(viewer: Viewer, method: str, events: int, folded: bool, interval_ms: float, perf: str | None, artifact: Path):
     down, up = KEYS[method]
-    viewer.key(b"g", ready=True)
+    viewer.key(b"gs", ready=True)
     profiler = None
     if perf:
         command = ["perf", perf, "-p", str(viewer.process.pid), "-o", str(artifact)]

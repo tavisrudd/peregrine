@@ -20,13 +20,60 @@ import time
 from bench import fixture, source_heavy_fixture
 
 
-FOOTER = b"\x1b[48;2;24;26;30m"
-FOOTER_LEAD = FOOTER + b"\x1b[38;2;100;143;108m"
+# Every TUI frame is wrapped in synchronized output (DEC mode 2026) and ends
+# with this reset, so it marks a complete frame independent of colours or text.
+FRAME_END = b"\x1b[?2026l"
+# A ready view is the last frame before the viewer stays quiet this long:
+# background staging repaints as it goes and then stops.
+SETTLE_MS = 150
 
 
 def child_terminal(slave: int) -> None:
     os.setsid()
     fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+
+
+def read_more(master: int, output: bytearray, deadline: float, what: str) -> None:
+    """Append available viewer output, or raise once the deadline passes."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0 or not select.select([master], [], [], remaining)[0]:
+        raise TimeoutError(f"no {what} within the deadline, bytes={len(output)}, tail={bytes(output[-200:])!r}")
+    try:
+        chunk = os.read(master, 1 << 20)
+    except OSError as error:
+        raise RuntimeError(f"viewer exited before {what}: bytes={len(output)}, tail={bytes(output[-300:])!r}") from error
+    if not chunk:
+        raise RuntimeError(f"viewer closed its terminal before {what}")
+    output.extend(chunk)
+
+
+def settle(master: int, output: bytearray, deadline: float, settle_ms: float = SETTLE_MS) -> int | None:
+    """Read until the viewer is quiet for settle_ms after a complete frame.
+
+    Returns the perf_counter_ns time at which the last complete frame arrived,
+    or None when no frame ended while settling.
+    """
+    last_frame = None
+    quiet_until = time.monotonic() + settle_ms / 1000
+    while True:
+        remaining = min(quiet_until, deadline) - time.monotonic()
+        if remaining > 0 and select.select([master], [], [], remaining)[0]:
+            before = len(output)
+            try:
+                chunk = os.read(master, 1 << 20)
+            except OSError as error:
+                raise RuntimeError("viewer exited while settling") from error
+            output.extend(chunk)
+            if FRAME_END in output[max(0, before - len(FRAME_END)):]:
+                last_frame = time.perf_counter_ns()
+            quiet_until = time.monotonic() + settle_ms / 1000
+            continue
+        if time.monotonic() >= deadline:
+            raise TimeoutError("viewer never went quiet")
+        if output.endswith(FRAME_END) or last_frame is None:
+            return last_frame
+        # Quiet in the middle of a frame: keep waiting for its end.
+        quiet_until = time.monotonic() + settle_ms / 1000
 
 
 def frame_time(binary: Path, document: Path, jump: str | None, expected: bytes, ready: bool = False) -> float:
@@ -48,39 +95,15 @@ def frame_time(binary: Path, document: Path, jump: str | None, expected: bytes, 
     output = bytearray()
     try:
         deadline = time.monotonic() + 30
-        inspected = 0
-        while True:
-            if ready:
-                status = None
-                while (start_of_footer := output.find(FOOTER_LEAD, inspected)) >= 0:
-                    end_of_footer = output.find(b"\x1b[0m", start_of_footer + len(FOOTER_LEAD))
-                    if end_of_footer < 0:
-                        break
-                    status = output[start_of_footer:end_of_footer]
-                    inspected = end_of_footer + len(b"\x1b[0m")
-                    if b"Loading" not in status and expected in output:
-                        break
-                if status is not None and b"Loading" not in status and expected in output:
-                    break
-            elif FOOTER in output:
-                break
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError(f"no {'ready' if ready else 'first'} frame from {binary}")
-            if not select.select([master], [], [], remaining)[0]:
-                raise TimeoutError(f"no {'ready' if ready else 'first'} frame from {binary}")
-            try:
-                output.extend(os.read(master, 1 << 20))
-            except OSError as error:
-                raise RuntimeError(
-                    f"viewer exited before first frame: exit={process.poll()}, "
-                    f"bytes={len(output)}, alt_screen={b'[?1049h' in output}, "
-                    f"footer_colors={output.count(b'[48;2;24;26;30m')}, tail={output[-300:]!r}"
-                ) from error
-        elapsed = (time.perf_counter_ns() - start) / 1_000_000
+        what = "ready frame" if ready else "first frame"
+        while FRAME_END not in output or (ready and expected not in output):
+            read_more(master, output, deadline, what)
+        end = time.perf_counter_ns()
+        if ready:
+            end = settle(master, output, deadline) or end
         if expected not in output:
             raise RuntimeError(f"frame from {binary} did not contain {expected!r}")
-        return elapsed
+        return (end - start) / 1_000_000
     finally:
         process.send_signal(signal.SIGTERM)
         try:
