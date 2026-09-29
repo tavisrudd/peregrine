@@ -1,0 +1,96 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C117
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User decision 2026-09-29: the source header may keep a shrinking breadcrumb for 250 ms during fast scrolling only; otherwise it updates at once
+:CREATED_BY: Claude Code
+:SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:ID:       org:01a0eed1-effa-750d-9754-9bbc8c6084af
+:ADDED:    [2026-09-29 Tue 13:18]
+:END:
+#+title: C117 — Header minor mode and one input pace
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eed1-f001-7b70-adc4-59d9893eb397
+:ADDED:    [2026-09-29 Tue 13:18]
+:END:
+
+User decision 2026-09-29, after C71 narrowed the source header hold: while
+scrolling fast, the header may keep a shrinking breadcrumb (point reaching
+top level, or a symbol's line scrolling into view, even when point has left
+that symbol) for 250 ms, which stops the header flickering empty when a
+fast scroll crosses top-level code with no outline. When not scrolling
+fast, the header always shows the current state at once.
+
+User direction the same day: build this as generic interfaces, with minor
+modes that work through their parent major mode, as in Emacs, where
+=which-function-mode= or a breadcrumb header line asks the major mode's
+imenu for its symbols. The header is one minor mode: it asks the buffer's
+major mode for the outline enclosing point (Org headings, tree-sitter
+symbols, =*log*= entries), owns the breadcrumb, the fast-scroll hold and the
+top-row rule of C85, and draws the header row for any window.
+
+Duplicates to merge, found while building the hold:
+- The header breadcrumb: =App::breadcrumb_segments= in =src/tui.rs= and
+  =SourceView::header_breadcrumb_segments= with =refresh_header= and
+  =HEADER_SCROLL_HOLD= in =src/tui/source_view.rs=; only the source copy
+  has a hold.
+- Input pace, "is input arriving fast": =PageRamp= (page presses in one
+  direction within 80 ms) and =WheelRamp= (wheel gap tiers of 15, 30 and
+  55 ms, and its tail timer) in =src/tui.rs=, the resize coalescing check
+  (resizes within 60 ms) and =starts_input_burst= (input within one frame
+  interval) in the event loop. The header hold needs the same answer. One
+  window-level pace tracker records motions (kind, direction, time); the
+  ramps, resize coalescing and the header ask it with their own thresholds
+  as options.
+
+A draft of the hold alone (a new =ScrollPace= type used only by the source
+view, the fifth pace check) is kept outside the repository at
+=~/.cache/org-view/c117-draft.patch=, relative to =54386a4=; it was not
+landed because it added a duplicate.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eed1-f006-7c20-a5c2-f88cd3c177cf
+:ADDED:    [2026-09-29 Tue 13:18]
+:END:
+
+- Allowed paths: the header code and input pace code in =src/tui.rs= and
+  =src/tui/source_view.rs=, a new module for the header minor mode and one
+  for input pace, the event loop's burst and resize checks, =AGENTS.md=
+  architecture map, =docs/window-and-position-plan-2026-09-28.org= user
+  decisions, tests.
+- Starts after C98 (major mode in the object model); coordinate with C85
+  (Org header follows the top row), C96 and C97.
+- Gate: one header implementation for Org, Markdown and source windows,
+  asking the major mode for the enclosing outline; one input pace tracker
+  used by the page ramp, wheel ramp, resize coalescing and the header; the
+  250 ms hold applies only while scrolling fast (regression tests for fast
+  and slow motion); the decision recorded in the window plan; the frame
+  checker (=scripts/frame_check.py=) accepts a held header only within the
+  hold; the scroll harness in =bench_ab.py= shows no regression.
+
+* TODO Header minor mode over the major mode
+:PROPERTIES:
+:ID:       org:01a0eed1-f00a-7d9c-9840-d03239075ade
+:ADDED:    [2026-09-29 Tue 13:18]
+:END:
+
+Define the outline question the major mode answers (the symbols enclosing a
+line, with their lines and depths), move the header breadcrumb, hold and
+drawing into one minor mode used by every window, and delete both copies.
+
+* TODO One input pace tracker
+:PROPERTIES:
+:ID:       org:01a0eed4-1105-784e-b9fa-1b435972e1b4
+:ADDED:    [2026-09-29 Tue 13:21]
+:END:
+
+Replace the four pace checks and the header's need with one tracker, with
+per-use thresholds as options; keep the ramps' behaviour unchanged.
