@@ -138,7 +138,9 @@ instruction ratios were 0.999 to 1.002, except the synthetic Org file at
 1.0022 (100 columns) and 1.0088 (54 columns) against exact nulls. The
 =--print= path runs none of this card's code, and the same document moved
 the other way (0.996) against the pre-port base, so this is read as a code
-layout shift; it is recorded, not explained. Picker keystroke latency on the
+layout shift; it is recorded, not explained. Superseded by C45: the shift is
+heap layout set by the input path length, within the band =bench_ab.py= now
+measures. Picker keystroke latency on the
 50,000-file listing: control median 17.6 ms (p95 19.4), null 17.8 (20.2),
 candidate 8.1 (11.1), =~/.cache/org-view/ab/20260929T051820-c6-port-keylat/=.
 

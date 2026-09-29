@@ -76,6 +76,10 @@ Remove the allocations in =breadcrumb_layout= and
 =App::breadcrumb_segments= by caching segments per heading. Lower the
 ceiling.
 
+Also found by C45: with an absolute file path, the header label allocates
+once more per frame at width 100 than with a project-relative path (3,720
+against 3,700 over 20 frames). Cache the label so both cost the same.
+
 * TODO Source view allocations
 :PROPERTIES:
 :ID:       org:01a0ec18-6091-7ad7-93d7-a2da6b2383f8

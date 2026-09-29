@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C45
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   Bugs found during C6 and remediation work 2026-09-29
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 08:37]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+- Card state STARTED → DONE [2026-09-29 Tue 09:16]
+  Note: Fixtures embedded so tests pass from a retained test binary anywhere (542e3e1); the --print instruction shift is heap layout set by the input path, and bench_ab.py now rotates corpus paths and reports the band (efde23e).
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
