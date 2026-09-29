@@ -80,8 +80,17 @@
       "last": 20,
       "purpose": "Syntax colors for source tree nodes",
       "sequence": 9
+    },
+    {
+      "count": 1,
+      "first": 21,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 21,
+      "purpose": "YAML block scalar highlighting",
+      "sequence": 10
     }
   ],
-  "next_id": 21,
+  "next_id": 22,
   "schema": "codex-task-id-allocations-v1"
 }
