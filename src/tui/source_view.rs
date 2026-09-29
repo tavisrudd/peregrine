@@ -15,8 +15,9 @@ use super::{
     file_link_bytes, first_visible_match, git_show_content, half_page, initial_search_selection,
     line_search_result_rows, next_word_end, previous_char_boundary, previous_word_start,
     query_ranges, search_line_in_bytes, search_prompt, strip_ansi, CurrentLineHighlight, FileLink,
-    HeadingMatcher, LinkHit, WordCase, SEARCH_PROMPT_STYLE,
+    FileMark, HeadingMatcher, LineContext, LinkHit, WordCase, SEARCH_PROMPT_STYLE,
 };
+use super::{buffer, preview::PreviewOptions};
 use crate::document::git_show_location;
 use crate::source_outline::{self, Symbol};
 use crossterm::event::{
@@ -1086,8 +1087,15 @@ impl SourceView {
             origin: self.current_mark(),
             layout: self.fold_layout(),
         });
+        self.current_line_highlight.in_picker = PreviewOptions::FILE_MARKS.current_line;
         self.refresh_mark_picker();
         true
+    }
+
+    /// A picker previews locations in this view: an outside one (`x f`,
+    /// `x b`, `r`) or its own mark picker (`g m`).
+    pub(super) fn previewing(&self) -> bool {
+        self.external_picker_rows.is_some() || self.mark_picker.is_some()
     }
 
     pub(super) fn accepts_global_mark_keys(&self) -> bool {
@@ -2350,6 +2358,9 @@ impl SourceView {
     }
 
     pub(super) fn first_viewport_ready(&self) -> bool {
+        if self.tree_only() {
+            return true;
+        }
         let end = (self.top + self.viewport()).min(self.visible.len);
         (self.top..end).all(|row| {
             self.visible
@@ -3130,10 +3141,16 @@ impl SourceView {
 
     pub(super) fn draw(&mut self, canvas: &mut Canvas) -> io::Result<()> {
         self.visible_links.clear();
-        let highlight_current_line = self.current_line_highlight.visible(
-            self.point,
-            self.tree_only() || self.external_picker_rows.is_some() || self.mark_picker.is_some(),
-        );
+        let line_context = if self.tree_only() {
+            LineContext::Hidden
+        } else if self.previewing() {
+            LineContext::Picker
+        } else {
+            LineContext::Normal
+        };
+        let highlight_current_line = self
+            .current_line_highlight
+            .visible(self.point, line_context);
         self.refresh_header(Instant::now());
         let header = breadcrumb_layout(&self.header_segments, self.width, self.header_hover).0;
         canvas.text(0, 0, &header, self.width);
@@ -3569,6 +3586,54 @@ impl SourceView {
             && self.tree_search().is_none()
             && self.picker.is_none()
             && self.mark_picker.is_none()
+    }
+}
+
+impl buffer::StyledRows for SourceView {
+    fn visible_rows_styled(&mut self) -> bool {
+        self.poll();
+        if !self.highlighting {
+            // Suspended, or the worker could not start: rows stay plain.
+            return true;
+        }
+        self.request_visible();
+        self.first_viewport_ready()
+    }
+}
+
+impl buffer::PickerPanel for SourceView {
+    fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
+        self.set_external_picker_rows(picker.map(|picker| picker.rows));
+        self.current_line_highlight.in_picker = picker.is_some_and(|picker| picker.current_line);
+    }
+}
+
+impl buffer::Fit for SourceView {
+    fn fitted(&self) -> (usize, usize) {
+        (self.width, self.height)
+    }
+
+    fn fit(&mut self, width: usize, height: usize) {
+        if (self.width, self.height) != (width, height) {
+            self.resize(width, height);
+        }
+    }
+}
+
+impl buffer::LandOnMark for SourceView {
+    fn land_on_mark(&mut self, mark: &FileMark) -> bool {
+        self.restore_external_mark(mark.source_mark());
+        true
+    }
+}
+
+impl buffer::Highlighting for SourceView {
+    fn pause_highlighting(&mut self) {
+        self.suspend_highlighting();
+    }
+
+    fn restart_highlighting(&mut self) {
+        self.resume_highlighting();
     }
 }
 
@@ -4169,6 +4234,60 @@ mod tests {
         );
         assert!(!view.accepts_global_mark_keys());
         assert_eq!(view.mark_picker.as_ref().unwrap().matches, vec![0]);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn g_m_previews_a_far_mark_with_the_current_line_once_it_is_coloured() {
+        use super::buffer::{hold_for_styling, StyledRows};
+        // Past the whole-file pass, so rows far down are highlighted only
+        // when asked for.
+        let contents = (1..=40_000)
+            .map(|line| format!("fn item_{line}() -> usize {{ {line} }}\n"))
+            .collect::<String>();
+        let (mut view, path) = open_ready("file-marks-far", "rs", &contents, Some(1));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !view.first_viewport_ready() {
+            assert!(
+                Instant::now() < deadline,
+                "the first rows were not highlighted"
+            );
+            view.poll();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        view.push_mark(SourceMark {
+            line: 1,
+            screen_offset: 0,
+        });
+        view.push_mark(SourceMark {
+            line: 39_000,
+            screen_offset: 3,
+        });
+        assert!(view.open_file_mark_picker());
+        assert!(view.previewing());
+        assert_eq!(
+            view.current_line_highlight.in_picker,
+            PreviewOptions::FILE_MARKS.current_line
+        );
+        // The picker moved to the far mark in place; the frame is held until
+        // its rows are coloured, never drawn plain.
+        view.restore_external_mark(SourceMark {
+            line: 39_000,
+            screen_offset: 3,
+        });
+        let mut since = None;
+        let now = Instant::now();
+        assert!(hold_for_styling(&mut view, &mut since, now));
+        while !view.visible_rows_styled() {
+            assert!(Instant::now() < deadline + Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(!hold_for_styling(&mut view, &mut since, Instant::now()));
+        assert!(view.first_viewport_has_syntax_color());
+        // `g m` previews a location: its line is highlighted.
+        let mut frame = Canvas::new(80, 24);
+        view.draw(&mut frame).unwrap();
+        assert!(frame.ansi().contains(faces::SELECTED_LINE.ansi));
         std::fs::remove_file(path).unwrap();
     }
 

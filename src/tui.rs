@@ -31,6 +31,7 @@ use unicode_width::UnicodeWidthChar;
 #[cfg(test)]
 mod alloc_regression;
 mod async_open;
+mod buffer;
 mod canvas;
 mod command_palette;
 mod external;
@@ -45,6 +46,7 @@ mod navigation;
 mod overlay;
 mod panic_report;
 mod presenter;
+mod preview;
 mod resize_events;
 mod search_ui;
 mod source_view;
@@ -65,9 +67,7 @@ use frame_timing::{FrameTimer, Trigger};
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
 };
-use mark_picker::{
-    file_mark_source, open_mark_picker, Action as MarkPickerAction, MarkPicker, MarkPreview,
-};
+use mark_picker::{open_mark_picker, Action as MarkPickerAction};
 use message_log::MessageLog;
 use navigation::{Navigation, PendingVisit, Return, SourceLink};
 use overlay::{command_overlay, Overlay};
@@ -290,7 +290,7 @@ struct Mark {
     screen_offset: usize,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 struct FileMark {
     path: PathBuf,
     revision: Option<String>,
@@ -830,20 +830,32 @@ struct App {
     code_hold_since: Option<Instant>,
 }
 
-/// A frame whose code blocks on screen still wait for their highlight
-/// worker is held back, keeping the previous screen whole, so a Babel block
-/// is never drawn plain and then coloured (performance.org, frame invariant
-/// 2: consistency outranks the frame budget). This is only a safety bound
-/// for a pathologically slow block; past it the rows are drawn plain until
-/// colour arrives.
-const CODE_HOLD_LIMIT: Duration = Duration::from_secs(1);
 /// How often a held frame looks for the colour while it waits for input.
+/// A frame is held while its rows on screen are not styled yet, at most
+/// `buffer::STYLE_HOLD_LIMIT` (see `buffer::hold_for_styling`).
 const CODE_HOLD_POLL: Duration = Duration::from_millis(1);
 
+/// The current-line highlight, shared by every view. It appears once point
+/// has moved from where the view opened, and never in a view that only
+/// previews text, unless the picker previewing it asks for the line
+/// (`in_picker`, a preview knob).
 #[derive(Default)]
 struct CurrentLineHighlight {
     initial_point: Option<usize>,
     activated: bool,
+    /// Shown while a picker previews this view.
+    in_picker: bool,
+}
+
+/// What the view on screen is doing, for the current-line highlight.
+#[derive(Clone, Copy)]
+enum LineContext {
+    /// Ordinary viewing: the highlight appears once point moves.
+    Normal,
+    /// A picker previews this view: `in_picker` decides.
+    Picker,
+    /// A view that only previews, such as a viewport preview or the tree.
+    Hidden,
 }
 
 impl App {
@@ -952,9 +964,17 @@ impl App {
 }
 
 impl CurrentLineHighlight {
-    fn visible(&mut self, point: usize, previewing: bool) -> bool {
-        if previewing {
-            return false;
+    fn visible(&mut self, point: usize, context: LineContext) -> bool {
+        match context {
+            LineContext::Hidden => return false,
+            LineContext::Picker if !self.in_picker => return false,
+            LineContext::Picker => {
+                // The line stays highlighted once the preview is kept.
+                self.initial_point.get_or_insert(point);
+                self.activated = true;
+                return true;
+            }
+            LineContext::Normal => {}
         }
         match self.initial_point {
             Some(initial) if initial != point => self.activated = true,
@@ -962,6 +982,51 @@ impl CurrentLineHighlight {
             _ => {}
         }
         self.activated
+    }
+}
+
+impl buffer::StyledRows for App {
+    fn visible_rows_styled(&mut self) -> bool {
+        !self.visible_code_waiting()
+    }
+}
+
+impl buffer::PickerPanel for App {
+    fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
+        self.picker_rows = picker.map(|picker| picker.rows);
+        self.current_line_highlight.in_picker = picker.is_some_and(|picker| picker.current_line);
+    }
+}
+
+impl buffer::Fit for App {
+    fn fitted(&self) -> (usize, usize) {
+        (self.width, self.height)
+    }
+
+    fn fit(&mut self, width: usize, height: usize) {
+        if (self.width, self.height) != (width, height) {
+            self.reflow(width, height);
+        }
+    }
+}
+
+impl buffer::LandOnMark for App {
+    fn land_on_mark(&mut self, mark: &FileMark) -> bool {
+        self.marks.push(mark.mark);
+        if self.pop_mark() {
+            self.center_cursor();
+            true
+        } else {
+            // `pop_mark` keeps a mark it could not reach.
+            self.marks.pop();
+            false
+        }
+    }
+}
+
+impl buffer::Highlighting for App {
+    fn pause_highlighting(&mut self) {
+        self.release_code_highlighting();
     }
 }
 
@@ -2829,14 +2894,12 @@ impl App {
 
     /// Whether to hold this frame back, keeping the previous screen whole,
     /// because code blocks on screen are still being highlighted (see
-    /// `CODE_HOLD_LIMIT`). Starts their workers.
+    /// `buffer::hold_for_styling`). Starts their workers.
     fn hold_for_code_highlighting(&mut self, now: Instant) -> bool {
-        if !self.visible_code_waiting() {
-            self.code_hold_since = None;
-            return false;
-        }
-        let since = *self.code_hold_since.get_or_insert(now);
-        now.saturating_duration_since(since) < CODE_HOLD_LIMIT
+        let mut since = self.code_hold_since.take();
+        let hold = buffer::hold_for_styling(self, &mut since, now);
+        self.code_hold_since = since;
+        hold
     }
 
     /// Start highlighting every code block with a row on screen and report
@@ -4506,10 +4569,16 @@ impl App {
             .filter(|pulse| pulse.active(now))
             .cloned();
         let external_menu = self.picker_rows.is_some();
-        let highlight_current_line = self.current_line_highlight.visible(
-            self.cursor,
-            external_menu || self.viewport_preview.is_some(),
-        );
+        let line_context = if self.viewport_preview.is_some() {
+            LineContext::Hidden
+        } else if external_menu {
+            LineContext::Picker
+        } else {
+            LineContext::Normal
+        };
+        let highlight_current_line = self
+            .current_line_highlight
+            .visible(self.cursor, line_context);
         let searching = self.search().is_some() && !external_menu;
         let query = if external_menu {
             String::new()
@@ -7046,12 +7115,16 @@ fn frame_report(
 /// Shows `*log*` (`g l`, `M-x messages`) through the buffer picker, which
 /// accepts it at once; already on `*log*`, it stays, as Emacs's
 /// `view-echo-area-messages` does.
-fn open_log(nav: &mut Navigation, deferred_event: &mut Option<Event>) -> Option<Overlay> {
+fn open_log(
+    nav: &mut Navigation,
+    deferred_event: &mut Option<Event>,
+    height: usize,
+) -> Option<Overlay> {
     if nav.buffer_key_mode() == Some(KeyMode::Log) {
         return None;
     }
-    let picker = FilePicker::log(&nav.current_path);
-    picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
+    let mut picker = FilePicker::log(&nav.current_path, nav.key());
+    picker.adjust_viewport(nav, height);
     *deferred_event = Some(Event::Key(KeyEvent::new(
         KeyCode::Enter,
         KeyModifiers::NONE,
@@ -7678,8 +7751,9 @@ fn run_core(
     let mut startup_queue: VecDeque<Event> = VecDeque::new();
     // The one minibuffer menu or panel over the window, if any.
     let mut overlay = if launch_from_directory {
-        let picker = FilePicker::from_directory(path.parent().unwrap_or(Path::new(".")));
-        picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
+        let mut picker =
+            FilePicker::from_directory(path.parent().unwrap_or(Path::new(".")), nav.key());
+        picker.adjust_viewport(&mut nav, screen.height);
         Overlay::FilePicker(Box::new(picker))
     } else {
         Overlay::None
@@ -7687,6 +7761,9 @@ fn run_core(
     let mut pending_source_open: Option<OpenJob> = None;
     // A return by `q` or `b` to a source file that is being read again.
     let mut pending_visit: Option<PendingVisit> = None;
+    // When the frame of a source view that a picker moved in place was
+    // first held for its rows' colour (see `buffer::hold_for_styling`).
+    let mut preview_hold_since: Option<Instant> = None;
     let mut recent_files = if launch_from_directory {
         Vec::new()
     } else {
@@ -7926,19 +8003,26 @@ fn run_core(
                 }
                 frame_timer.add_paced(pacing.elapsed());
             }
-            // A document frame whose code blocks on screen are still being
-            // highlighted is held, keeping the previous screen whole, so
-            // they are never drawn plain first. Input is still handled.
-            let document_drawn = nav.source_view.is_none()
-                && match &overlay {
-                    Overlay::FileInfo(_) => false,
-                    Overlay::MarkPicker(picker) => picker.preview_index.is_some(),
-                    _ => true,
+            // A frame whose rows on screen are not styled yet is held,
+            // keeping the previous screen whole, so they are never drawn
+            // plain first: a document's code blocks, and a source view that
+            // a picker moved in place. Input is still handled.
+            let window_held = early_event.is_none()
+                && match &mut nav.source_view {
+                    Some(view) => {
+                        view.previewing()
+                            && buffer::hold_for_styling(
+                                view,
+                                &mut preview_hold_since,
+                                Instant::now(),
+                            )
+                    }
+                    None => {
+                        !matches!(overlay, Overlay::FileInfo(_))
+                            && nav.app.hold_for_code_highlighting(Instant::now())
+                    }
                 };
-            if early_event.is_none()
-                && document_drawn
-                && nav.app.hold_for_code_highlighting(Instant::now())
-            {
+            if window_held {
                 frame_timer.hold(Instant::now());
                 if let Some(input) = deferred_event.take() {
                     early_event = Some(input);
@@ -7964,23 +8048,8 @@ fn run_core(
                 if let Overlay::FileInfo(info) = &mut overlay {
                     frame.copy_from(info.cached_canvas(screen_width, screen_height)?);
                 } else {
-                    // The document a mark picker opened from stays on screen
-                    // until the newest mark's source preview is ready.
-                    let origin = match &mut overlay {
-                        Overlay::MarkPicker(picker)
-                            if nav.source_view.is_none() && picker.preview_index.is_none() =>
-                        {
-                            Some(picker)
-                        }
-                        _ => None,
-                    };
                     if let Some(view) = nav.source_view.as_mut() {
                         view.draw(&mut frame)?;
-                    } else if let Some(picker) = origin {
-                        match picker.origin_source_view.as_mut() {
-                            Some(view) => view.draw(&mut frame)?,
-                            None => picker.origin.draw(&mut frame)?,
-                        }
                     } else {
                         nav.app.draw(&mut frame)?;
                     }
@@ -7995,7 +8064,8 @@ fn run_core(
                 let left_echo = match &overlay {
                     Overlay::FilePicker(picker) => picker.echo(),
                     Overlay::Xref(picker) => picker.error_message(),
-                    Overlay::MarkPicker(_) | Overlay::CommandPalette(_) => None,
+                    Overlay::MarkPicker(picker) => picker.preview.error.as_deref(),
+                    Overlay::CommandPalette(_) => None,
                     Overlay::None | Overlay::FileInfo(_) => echo_notice
                         .as_ref()
                         .map(|(message, _)| message.as_str())
@@ -8163,31 +8233,7 @@ fn run_core(
                     }
                     // The scan may have changed the selection (in launcher
                     // mode it makes the first one); preview it.
-                    if let Err(error) = picker.preview(
-                        &mut nav.app,
-                        &mut nav.source_view,
-                        &mut nav.stage_rx,
-                        &messages,
-                        &mut nav.buffers,
-                    ) {
-                        picker.status = Some(format!("Preview failed: {error}"));
-                    }
-                    picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
-                    redraw = true;
-                    continue;
-                }
-                if let Some(accept) = picker.poll_preview(
-                    &mut nav.app,
-                    &mut nav.source_view,
-                    &mut nav.stage_rx,
-                    &mut nav.buffers,
-                ) {
-                    if accept {
-                        deferred_event = Some(Event::Key(KeyEvent::new(
-                            KeyCode::Enter,
-                            KeyModifiers::NONE,
-                        )));
-                    }
+                    picker.show_selection(&mut nav, &messages, screen.height);
                     redraw = true;
                     continue;
                 }
@@ -8197,31 +8243,28 @@ fn run_core(
                     redraw = true;
                     continue;
                 }
-                if let Some(result) = picker.poll_source_preview(screen.width, screen.height) {
-                    match result {
-                        Ok(MarkPreview::Source(next)) => {
-                            if let Some(view) = nav.source_view.replace(next) {
-                                picker.source_views.insert(view.mark_key(), view);
-                            }
-                            if std::mem::take(&mut picker.pending_accept) {
-                                // Enter came while this preview loaded.
-                                deferred_event = Some(Event::Key(KeyEvent::new(
-                                    KeyCode::Enter,
-                                    KeyModifiers::NONE,
-                                )));
-                            }
-                        }
-                        Ok(MarkPreview::Outline(_)) => unreachable!(),
-                        Err(error) => {
-                            nav.app.echo_message = Some(format!("Mark preview failed: {error}"));
-                        }
+            }
+            // The one preview pipeline of every picker: take a loaded
+            // preview, and publish it once its rows are styled.
+            if let Some(preview) = overlay.preview_mut() {
+                if let Some(accept) = preview.poll(&mut nav) {
+                    if accept {
+                        // Enter came while this preview was readied.
+                        deferred_event = Some(Event::Key(KeyEvent::new(
+                            KeyCode::Enter,
+                            KeyModifiers::NONE,
+                        )));
                     }
                     redraw = true;
                     continue;
                 }
-                if (picker.pending_source.is_some() || picker.label_job.is_some())
-                    && !event::poll(Duration::from_millis(16))?
-                {
+                let interval = preview.poll_interval();
+                if preview.waiting() && !event::poll(interval)? {
+                    continue;
+                }
+            }
+            if let Overlay::MarkPicker(picker) = &mut overlay {
+                if picker.label_job.is_some() && !event::poll(Duration::from_millis(16))? {
                     continue;
                 }
             }
@@ -8574,6 +8617,7 @@ fn run_core(
                         &mut nav,
                         &root_path,
                         &recent_files,
+                        screen.height,
                     ) {
                         overlay = opened;
                     }
@@ -8648,9 +8692,13 @@ fn run_core(
                         | ViewCommand::OpenMarkedBuffer
                         | ViewCommand::FileInfo),
                     ) => {
-                        if let Some(opened) =
-                            command_overlay(command, &mut nav, &root_path, &recent_files)
-                        {
+                        if let Some(opened) = command_overlay(
+                            command,
+                            &mut nav,
+                            &root_path,
+                            &recent_files,
+                            screen.height,
+                        ) {
                             overlay = opened;
                         }
                         redraw = true;
@@ -8755,7 +8803,8 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::ShowLog) => {
-                        if let Some(opened) = open_log(&mut nav, &mut deferred_event) {
+                        if let Some(opened) = open_log(&mut nav, &mut deferred_event, screen.height)
+                        {
                             overlay = opened;
                         }
                         redraw = true;
@@ -8919,52 +8968,9 @@ fn run_core(
                 {
                     let view = nav.source_view.as_mut().unwrap();
                     nav.global_marks.leave_source(view, false);
-                    if nav.global_marks.earlier_files.is_empty() {
-                        view.set_echo_message("Mark ring is empty".to_owned());
-                    } else {
-                        let (path, revision) = view.mark_key();
-                        let saved = nav.global_marks.earlier_files.last().unwrap().clone();
-                        let origin_view = nav.source_view.take().unwrap();
-                        let (width, height) = (screen.width, screen.height);
-                        let origin =
-                            std::mem::replace(&mut nav.app, App::new("", &path, width, height));
-                        let mut picker = MarkPicker::new(
-                            origin,
-                            Some(origin_view),
-                            nav.stage_rx.take(),
-                            &nav.global_marks,
-                            &path,
-                            revision.as_deref(),
-                            "",
-                        );
-                        let rows = picker.rows(screen.height);
-                        if let Some(view) = &mut picker.origin_source_view {
-                            view.set_external_picker_rows(Some(rows));
-                        }
-                        picker.preview_index = None;
-                        let empty = OutlineDocument::from_source(ViewKind::Org, "", &path);
-                        match picker.preview(
-                            &path,
-                            revision.as_deref(),
-                            &empty,
-                            screen.width,
-                            screen.height,
-                        ) {
-                            Ok(Some(MarkPreview::Source(next))) => nav.source_view = Some(next),
-                            Ok(Some(MarkPreview::Outline(next))) => nav.app = next,
-                            Ok(None) => {}
-                            Err(_) => {
-                                nav.source_view = picker.origin_source_view.take();
-                                nav.app = picker.origin;
-                                nav.stage_rx = picker.origin_stage_rx;
-                                redraw = true;
-                                continue;
-                            }
-                        }
-                        picker.preview_source = (ViewKind::of(&saved.path) != ViewKind::Source)
-                            .then(|| file_mark_source(&saved).ok())
-                            .flatten();
-                        overlay = Overlay::MarkPicker(Box::new(picker));
+                    match open_mark_picker(&mut nav, source, screen.height) {
+                        Ok(picker) => overlay = Overlay::MarkPicker(Box::new(picker)),
+                        Err(message) => nav.echo(message),
                     }
                     redraw = true;
                     continue;
@@ -9093,13 +9099,13 @@ fn run_core(
                 PaletteAction::Keep => overlay = Overlay::CommandPalette(palette),
                 PaletteAction::Cancel => {}
                 PaletteAction::Run(ViewCommand::ShowLog) => {
-                    if let Some(opened) = open_log(&mut nav, &mut deferred_event) {
+                    if let Some(opened) = open_log(&mut nav, &mut deferred_event, screen.height) {
                         overlay = opened;
                     }
                 }
                 PaletteAction::Run(command) => {
                     if let Some(opened) =
-                        command_overlay(command, &mut nav, &root_path, &recent_files)
+                        command_overlay(command, &mut nav, &root_path, &recent_files, screen.height)
                     {
                         overlay = opened;
                     } else {
@@ -9132,7 +9138,7 @@ fn run_core(
             continue;
         }
         if let Some(picker) = overlay.take_mark_picker() {
-            match picker.handle(input, &mut nav, source, screen) {
+            match picker.handle(input, &mut nav, screen) {
                 MarkPickerAction::Keep(picker) => overlay = Overlay::MarkPicker(picker),
                 MarkPickerAction::Closed => {}
                 MarkPickerAction::Accepted(visit) => {
@@ -9150,7 +9156,7 @@ fn run_core(
                 && nav.app.tree_search().is_none()
                 && !nav.app.help()
             {
-                match open_mark_picker(&mut nav, source, screen.width, screen.height) {
+                match open_mark_picker(&mut nav, source, screen.height) {
                     Ok(picker) => overlay = Overlay::MarkPicker(Box::new(picker)),
                     Err(message) => nav.app.echo_message = Some(message),
                 }
@@ -9510,8 +9516,9 @@ mod tests {
         line_search_result_rows, link_target_needle, match_ranges, parse_jump, print_tree,
         print_zoomed_contents, stage_ends, strip_ansi, App, Canvas, HeadingMatcher, InitialTarget,
         JumpTarget, LinkPulse, PageRamp, ScrollBurst, SearchMode, ViewKind, WheelRamp, WordCase,
-        CODE_HOLD_LIMIT, HEADER_ROWS,
+        HEADER_ROWS,
     };
+    use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
         KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -13802,12 +13809,7 @@ mod tests {
         let third = app.current_mark().unwrap();
         app.marks = vec![first, second, third];
         let mut picker = super::mark_picker::MarkPicker::new(
-            app,
-            None,
-            None,
-            &super::GlobalMarkRing::default(),
-            Path::new("a.org"),
-            None,
+            &test_nav(app, &super::GlobalMarkRing::default(), Path::new("a.org")),
             source,
         );
         assert_eq!(picker.matches, vec![2, 1, 0]);
@@ -13845,12 +13847,7 @@ mod tests {
         let second = origin.current_mark().unwrap();
         origin.marks = vec![first, second];
         let mut picker = super::mark_picker::MarkPicker::new(
-            origin,
-            None,
-            None,
-            &super::GlobalMarkRing::default(),
-            path,
-            None,
+            &test_nav(origin, &super::GlobalMarkRing::default(), path),
             source,
         );
         let mut preview = App::new(source, path, 80, 24);
@@ -13874,6 +13871,17 @@ mod tests {
             rows,
         ));
         assert_eq!(picker.selected, 1);
+    }
+
+    /// A window on `app` at `path`, with `ring` as its global mark ring.
+    fn test_nav(
+        app: App,
+        ring: &super::GlobalMarkRing,
+        path: &Path,
+    ) -> super::navigation::Navigation {
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned(), None);
+        nav.global_marks.earlier_files = ring.earlier_files.clone();
+        nav
     }
 
     #[test]
@@ -13902,18 +13910,13 @@ mod tests {
     #[test]
     fn mark_picker_shows_marked_body_line_and_searches_it() {
         let source = "* Parent\n** Child\nFirst body line\nSecond unique line\n";
-        let mut app = App::new(source, Path::new("same.org"), 80, 24);
+        let path = std::env::temp_dir().join(format!("ov-mark-body-{}.org", std::process::id()));
+        std::fs::write(&path, source).unwrap();
+        let mut app = App::new(source, &path, 80, 24);
         let mark = app.mark_for_line(4, 0, 2).unwrap();
         app.marks.push(mark);
-        let mut picker = super::mark_picker::MarkPicker::new(
-            app,
-            None,
-            None,
-            &super::GlobalMarkRing::default(),
-            Path::new("same.org"),
-            None,
-            source,
-        );
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.clone(), None);
+        let mut picker = super::mark_picker::MarkPicker::new(&nav, source);
         assert_eq!(picker.labels[0].line, "Second unique line");
         assert_eq!(picker.labels[0].context, "Child");
         picker.query = "unique".to_owned();
@@ -13927,19 +13930,14 @@ mod tests {
         let screen = super::strip_ansi(&drawn.ansi());
         assert!(screen.contains("Second unique line"));
         assert!(screen.contains("· Child"));
-        picker.preview_index = None;
-        let document = crate::document::OutlineDocument::from_source(
-            ViewKind::Org,
-            source,
-            Path::new("same.org"),
-        );
-        let preview = picker
-            .preview(Path::new("same.org"), None, &document, 80, 24)
-            .unwrap()
-            .unwrap();
-        assert!(
-            matches!(preview, super::mark_picker::MarkPreview::Outline(app) if app.current_mark().unwrap().source_line == 4)
-        );
+        // The preview of the mark lands on its line, which it highlights.
+        picker.show_selection(&mut nav, 24);
+        picker.preview.settle(&mut nav);
+        assert_eq!(nav.app.current_mark().unwrap().source_line, 4);
+        let mut drawn = Canvas::new(80, 24);
+        nav.app.draw(&mut drawn).unwrap();
+        assert!(drawn.ansi().contains(super::faces::SELECTED_LINE.ansi));
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
@@ -13950,15 +13948,8 @@ mod tests {
         let source = ViewKind::Markdown.prepare(raw).into_owned();
         let mut app = App::new(&source, &path, 80, 24);
         app.marks.push(app.mark_for_line(2, 0, 1).unwrap());
-        let mut picker = super::mark_picker::MarkPicker::new(
-            app,
-            None,
-            None,
-            &super::GlobalMarkRing::default(),
-            &path,
-            None,
-            &source,
-        );
+        let nav = super::navigation::Navigation::new(app, None, false, path.clone(), None);
+        let mut picker = super::mark_picker::MarkPicker::new(&nav, &source);
         // The raw Markdown line is read off the UI thread.
         assert_eq!(picker.labels[0].line, "…");
         assert!(picker.label_job.is_some());
@@ -13988,29 +13979,22 @@ mod tests {
         );
         ring.source_landing(&source);
         assert_eq!(ring.earlier_files.len(), 2);
-        let mut picker =
-            super::mark_picker::MarkPicker::new(outline, None, None, &ring, &path, None, "");
+        let mut nav = super::navigation::Navigation::new(
+            outline,
+            None,
+            false,
+            std::path::PathBuf::from("origin.org"),
+            None,
+        );
+        nav.global_marks = ring;
+        let mut picker = super::mark_picker::MarkPicker::new(&nav, "");
         assert_eq!(picker.matches, vec![1, 0]);
-        picker.preview_index = None;
-        let empty = crate::document::OutlineDocument::from_source(ViewKind::Org, "", &path);
-        assert!(picker
-            .preview(&path, None, &empty, 80, 24)
-            .unwrap()
-            .is_none());
-        let deadline = Instant::now() + Duration::from_secs(5);
-        loop {
-            if let Some(preview) = picker.poll_source_preview(80, 24) {
-                assert!(
-                    matches!(preview.unwrap(), super::mark_picker::MarkPreview::Source(view) if view.mark().line == 2 && view.first_viewport_ready())
-                );
-                break;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "source mark preview did not finish"
-            );
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        picker.show_selection(&mut nav, 24);
+        assert!(nav.source_view.is_none(), "shown only once highlighted");
+        picker.preview.settle(&mut nav);
+        let view = nav.source_view.as_ref().unwrap();
+        assert!(view.mark().line == 2 && view.first_viewport_ready());
+        let mut ring = std::mem::take(&mut nav.global_marks);
         ring.leave_source(&mut source, false);
         ring.discard_current_at(&path, None, 2);
         assert_eq!(ring.take().unwrap().path, Path::new("origin.org"));
@@ -14148,12 +14132,7 @@ mod tests {
         );
         let app = App::new("* A\n", Path::new("a.org"), 80, 24);
         let picker = super::mark_picker::MarkPicker::new(
-            app,
-            None,
-            None,
-            &super::GlobalMarkRing::default(),
-            Path::new("a.org"),
-            None,
+            &test_nav(app, &super::GlobalMarkRing::default(), Path::new("a.org")),
             "* A\n",
         );
         let half = super::half_page(picker.rows(24)) as isize;
@@ -14183,12 +14162,7 @@ mod tests {
         ));
         let app = App::new("* Here\n", Path::new("here.org"), 80, 24);
         let mut picker = super::mark_picker::MarkPicker::new(
-            app,
-            None,
-            None,
-            &ring,
-            Path::new("here.org"),
-            None,
+            &test_nav(app, &ring, Path::new("here.org")),
             "* Here\n",
         );
         assert_eq!(picker.labels[0].line, "…");

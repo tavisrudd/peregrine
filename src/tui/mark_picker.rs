@@ -2,10 +2,11 @@
 //! previews of each mark's file, and loading mark sources off the UI thread.
 
 use super::{
-    async_open::{prepare_existing_source, prepared_source, spawn_named, WorkerJob, WorkerPermit},
+    async_open::{spawn_named, WorkerJob, WorkerPermit},
     canvas::Canvas,
     file_link_bytes, git_show_content, half_page, modeline_file_label,
-    navigation::{MarkOrigin, Navigation, Visit},
+    navigation::{Navigation, Visit},
+    preview::{Landing, Preview, PreviewOptions, Target},
     promote_mark, search_prompt,
     search_ui::{
         self, draw_prompt, draw_result, first_visible_match, fixed_panel_rows, selection_counter,
@@ -13,8 +14,8 @@ use super::{
     },
     source_block_ranges, source_line_offsets, source_view,
     source_view::SourceView,
-    strip_ansi, wheel_direction, zoom_source_section, App, FileLink, FileMark, GlobalMarkRing,
-    HeadingMatcher, InitialTarget, JumpTarget, ScreenSize,
+    strip_ansi, wheel_direction, zoom_source_section, App, FileLink, FileMark, HeadingMatcher,
+    InitialTarget, JumpTarget, ScreenSize,
 };
 use crate::{
     document::{git_show_location, OutlineDocument, ViewKind},
@@ -44,9 +45,6 @@ pub(super) enum Action {
 }
 
 pub(super) struct MarkPicker {
-    pub(super) origin: App,
-    pub(super) origin_source_view: Option<SourceView>,
-    pub(super) origin_stage_rx: Option<mpsc::Receiver<App>>,
     pub(super) candidates: Vec<FileMark>,
     pub(super) labels: Vec<MarkLabel>,
     pub(super) sources: HashMap<(PathBuf, Option<String>), MarkSource>,
@@ -54,12 +52,8 @@ pub(super) struct MarkPicker {
     pub(super) selected: usize,
     pub(super) query: String,
     pub(super) input_cursor: usize,
-    pub(super) preview_source: Option<OutlineDocument<'static>>,
-    pub(super) preview_index: Option<usize>,
-    pub(super) source_views: HashMap<(PathBuf, Option<String>), SourceView>,
-    pub(super) pending_source: Option<(usize, WorkerJob<SourceView>)>,
-    /// Enter was pressed while the selected source mark's preview loaded.
-    pub(super) pending_accept: bool,
+    /// The selected mark's preview in the window.
+    pub(super) preview: Preview,
     /// Labels for marks in other files, read off the UI thread.
     pub(super) label_job: Option<WorkerJob<Vec<LoadedMarkSource>>>,
 }
@@ -73,14 +67,6 @@ pub(super) struct LoadedMarkSource {
     key: (PathBuf, Option<String>),
     source: MarkSource,
     labels: Vec<(usize, MarkLabel)>,
-}
-
-// A preview is a short-lived return value that moves once into the window;
-// boxing the larger variant would only add an allocation per preview.
-#[allow(clippy::large_enum_variant)]
-pub(super) enum MarkPreview {
-    Outline(App),
-    Source(SourceView),
 }
 
 impl SearchSelection for MarkPicker {
@@ -541,15 +527,14 @@ pub(super) fn spawn_full_mark_view(
 }
 
 impl MarkPicker {
-    /// Handles one input while the picker is open. The picker owns the
-    /// window it opened from, so it takes itself by value: `Keep` hands it
-    /// back, `Closed` has put the origin back in `nav`, and `Accepted` has
-    /// shown the chosen mark, leaving the visit for the caller to settle.
+    /// Handles one input while the picker is open. The picker takes itself
+    /// by value: `Keep` hands it back, `Closed` has put the window it opened
+    /// from back in `nav`, and `Accepted` has shown the chosen mark, leaving
+    /// the visit for the caller to settle.
     pub(super) fn handle(
         mut self: Box<Self>,
         input: Event,
         nav: &mut Navigation,
-        source: &OutlineDocument<'_>,
         screen: ScreenSize,
     ) -> Action {
         let mut refresh_preview = false;
@@ -558,56 +543,35 @@ impl MarkPicker {
                 if key.code == KeyCode::Esc
                     || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
                 {
-                    nav.app = self.origin;
-                    nav.app.picker_rows = None;
-                    nav.source_view = self.origin_source_view;
-                    if let Some(view) = &mut nav.source_view {
-                        view.set_external_picker_rows(None);
-                    }
-                    nav.stage_rx = self.origin_stage_rx;
+                    self.preview.restore(nav);
                     return Action::Closed;
                 }
                 if key.code == KeyCode::Enter {
-                    if let Some(&index) = self.matches.get(self.selected) {
-                        if self.preview_index != Some(index) {
-                            if self
-                                .pending_source
-                                .as_ref()
-                                .is_some_and(|(pending, _)| *pending == index)
-                            {
-                                // Accept once the source preview is ready.
-                                self.pending_accept = true;
-                            } else {
-                                nav.app.echo_message =
-                                    Some("Selected mark could not be previewed".to_owned());
-                            }
-                            return Action::Keep(self);
+                    let Some(&index) = self.matches.get(self.selected) else {
+                        self.preview.restore(nav);
+                        return Action::Closed;
+                    };
+                    if !self.preview.shows(&self.target(index)) {
+                        if self.preview.waiting() {
+                            // Accept once the preview is ready.
+                            self.preview.pending_accept = true;
+                        } else {
+                            nav.echo("Selected mark could not be previewed".to_owned());
                         }
-                        let mut ordered = std::mem::take(&mut self.candidates);
-                        promote_mark(&mut ordered, index);
-                        let selected = ordered.pop().unwrap();
-                        let visit = nav.accept_mark(
-                            MarkOrigin {
-                                app: self.origin,
-                                source_view: self.origin_source_view,
-                                stage_rx: self.origin_stage_rx,
-                            },
-                            selected,
-                            ordered,
-                            self.preview_source.take(),
-                            screen.width,
-                            screen.height,
-                        );
-                        return Action::Accepted(visit);
+                        return Action::Keep(self);
                     }
-                    nav.app = self.origin;
-                    nav.app.picker_rows = None;
-                    nav.source_view = self.origin_source_view;
-                    if let Some(view) = &mut nav.source_view {
-                        view.set_external_picker_rows(None);
-                    }
-                    nav.stage_rx = self.origin_stage_rx;
-                    return Action::Closed;
+                    let mut ordered = std::mem::take(&mut self.candidates);
+                    promote_mark(&mut ordered, index);
+                    let selected = ordered.pop().unwrap();
+                    let key = (selected.path.clone(), selected.revision.clone());
+                    let fresh = self
+                        .preview
+                        .accept(nav)
+                        .filter(|(shown, _)| *shown == key)
+                        .map(|(_, buffer)| buffer);
+                    let visit =
+                        nav.accept_mark(selected, ordered, fresh, screen.width, screen.height);
+                    return Action::Accepted(visit);
                 }
                 if let Some(direction) = search_ui::selection_key_direction(key) {
                     self.step(direction, search_ui::selection_key_wrap(key));
@@ -626,24 +590,8 @@ impl MarkPicker {
                 for label in &mut self.labels {
                     label.colored = None;
                 }
-                let rows = self.rows(screen.height);
-                nav.app.picker_rows = Some(rows);
-                nav.app.reflow(screen.width, screen.height);
-                nav.app.center_cursor();
-                if self.preview_index.is_none() && self.origin_source_view.is_none() {
-                    self.origin.picker_rows = Some(rows);
-                    self.origin.reflow(screen.width, screen.height);
-                    self.origin.ensure_visible();
-                }
-                // The origin view is drawn while no mark is previewed, so
-                // it follows the screen too.
-                for view in [nav.source_view.as_mut(), self.origin_source_view.as_mut()]
-                    .into_iter()
-                    .flatten()
-                {
-                    view.resize(screen.width, screen.height);
-                    view.set_external_picker_rows(Some(rows));
-                }
+                self.preview.resize(nav, screen.width, screen.height);
+                refresh_preview = true;
             }
             Event::Mouse(mouse) => {
                 refresh_preview = self.mouse(
@@ -663,47 +611,38 @@ impl MarkPicker {
             _ => {}
         }
         if refresh_preview {
-            self.pending_accept = false;
-            let current_source = nav.document(source);
-            match self.preview(
-                &nav.current_path,
-                nav.current_revision.as_deref(),
-                current_source,
-                screen.width,
-                screen.height,
-            ) {
-                Ok(Some(MarkPreview::Outline(next))) => {
-                    if let Some(view) = nav.source_view.take() {
-                        self.source_views.insert(view.mark_key(), view);
-                    }
-                    nav.app = next;
-                }
-                Ok(Some(MarkPreview::Source(next))) => {
-                    if let Some(view) = nav.source_view.replace(next) {
-                        self.source_views.insert(view.mark_key(), view);
-                    }
-                }
-                Ok(None) => {
-                    nav.app.picker_rows = Some(self.rows(screen.height));
-                    nav.app.center_cursor();
-                }
-                Err(error) => nav.app.echo_message = Some(format!("Mark preview failed: {error}")),
-            }
+            self.preview.pending_accept = false;
+            self.show_selection(nav, screen.height);
         }
         Action::Keep(self)
     }
 
-    pub(super) fn new(
-        origin: App,
-        origin_source_view: Option<SourceView>,
-        origin_stage_rx: Option<mpsc::Receiver<App>>,
-        global: &GlobalMarkRing,
-        current_path: &Path,
-        current_revision: Option<&str>,
-        current_source: &str,
-    ) -> Self {
-        let mut candidates = global.earlier_files.clone();
-        candidates.extend(origin.marks.iter().copied().map(|mark| FileMark {
+    /// The preview target of candidate `index`: its file, at the mark.
+    fn target(&self, index: usize) -> Target {
+        let saved = &self.candidates[index];
+        Target {
+            key: (saved.path.clone(), saved.revision.clone()),
+            landing: Landing::Mark(saved.clone()),
+            text: None,
+        }
+    }
+
+    /// Preview the selected mark, leaving room for the picker below it.
+    pub(super) fn show_selection(&mut self, nav: &mut Navigation, height: usize) {
+        self.preview.set_picker_rows(nav, self.rows(height));
+        if let Some(&index) = self.matches.get(self.selected) {
+            let target = self.target(index);
+            self.preview.select(target, nav);
+        }
+    }
+
+    /// The picker over the global ring and the marks of the buffer on
+    /// screen in `nav`, whose document text is `current_source`.
+    pub(super) fn new(nav: &Navigation, current_source: &str) -> Self {
+        let current_path = nav.current_path.as_path();
+        let current_revision = nav.current_revision.as_deref();
+        let mut candidates = nav.global_marks.earlier_files.clone();
+        candidates.extend(nav.app.marks.iter().copied().map(|mark| FileMark {
             path: current_path.to_owned(),
             revision: current_revision.map(str::to_owned),
             mark,
@@ -737,18 +676,14 @@ impl MarkPicker {
                 }
             })
             .collect();
-        let width = origin.width;
+        let width = nav.app.width;
         let label_job = (!pending.is_empty()).then(|| {
             WorkerJob::spawn("Mark labels", move |permit| {
                 Ok(load_mark_sources(permit, pending, width))
             })
         });
         let matches = (0..candidates.len()).rev().collect();
-        let preview_index = candidates.len().checked_sub(1);
         Self {
-            origin,
-            origin_source_view,
-            origin_stage_rx,
             candidates,
             labels,
             sources,
@@ -756,11 +691,7 @@ impl MarkPicker {
             selected: 0,
             query: String::new(),
             input_cursor: 0,
-            preview_source: None,
-            preview_index,
-            source_views: HashMap::new(),
-            pending_source: None,
-            pending_accept: false,
+            preview: Preview::new(PreviewOptions::MARKS, nav.key()),
             label_job,
         }
     }
@@ -808,24 +739,7 @@ impl MarkPicker {
         fixed_panel_rows(height, height / 2)
     }
 
-    /// What is on screen: the origin until a mark is previewed, then the
-    /// preview in `app` or `source_view`.
-    fn shown<'a>(
-        &'a self,
-        app: &'a App,
-        source_view: Option<&'a SourceView>,
-    ) -> (&'a App, Option<&'a SourceView>) {
-        if source_view.is_some() || self.preview_index.is_some() {
-            return (app, source_view);
-        }
-        match &self.origin_source_view {
-            Some(view) => (app, Some(view)),
-            None => (&self.origin, None),
-        }
-    }
-
     pub(super) fn panel_rows(&self, app: &App, source_view: Option<&SourceView>) -> PanelRows {
-        let (app, source_view) = self.shown(app, source_view);
         let (body_start, viewport, height) = source_view.map_or_else(
             || (super::HEADER_ROWS, app.viewport_height(), app.height),
             |view| {
@@ -851,110 +765,12 @@ impl MarkPicker {
         }
     }
 
-    pub(super) fn preview(
-        &mut self,
-        current_path: &Path,
-        current_revision: Option<&str>,
-        current_source: &OutlineDocument<'_>,
-        width: usize,
-        height: usize,
-    ) -> io::Result<Option<MarkPreview>> {
-        let Some(&index) = self.matches.get(self.selected) else {
-            return Ok(None);
-        };
-        if self.preview_index == Some(index) {
-            return Ok(None);
-        }
-        let saved = &self.candidates[index];
-        if ViewKind::of(&saved.path) == ViewKind::Source {
-            self.preview_source = None;
-            let key = (saved.path.clone(), saved.revision.clone());
-            if self
-                .pending_source
-                .as_ref()
-                .is_some_and(|(pending, _)| *pending == index)
-            {
-                return Ok(None);
-            }
-            let rows = Some(self.rows(height));
-            let mark = saved.source_mark();
-            let job = if let Some(view) = self.source_views.remove(&key) {
-                prepare_existing_source(view, mark, width, height, rows)
-            } else {
-                prepared_source(
-                    FileLink {
-                        path: saved.path.clone(),
-                        revision: saved.revision.clone(),
-                        line: None,
-                        search: None,
-                    },
-                    mark,
-                    width,
-                    height,
-                    rows,
-                )
-            };
-            self.pending_source = Some((index, job));
-            Ok(None)
-        } else if saved.path == current_path && saved.revision.as_deref() == current_revision {
-            self.pending_source = None;
-            self.preview_source = None;
-            let app = preview_mark(saved, current_source, width, height, self.rows(height));
-            self.preview_index = Some(index);
-            Ok(Some(MarkPreview::Outline(app)))
-        } else {
-            self.pending_source = None;
-            let source = file_mark_source(saved)?;
-            let app = preview_mark(saved, &source, width, height, self.rows(height));
-            self.preview_source = Some(source);
-            self.preview_index = Some(index);
-            Ok(Some(MarkPreview::Outline(app)))
-        }
-    }
-
-    pub(super) fn poll_source_preview(
-        &mut self,
-        width: usize,
-        height: usize,
-    ) -> Option<Result<MarkPreview, String>> {
-        let (index, job) = self.pending_source.as_ref()?;
-        let result = job.poll()?;
-        let index = *index;
-        self.pending_source = None;
-        if self.matches.get(self.selected) != Some(&index) {
-            return None;
-        }
-        match result {
-            Ok(view) => {
-                let (prepared_width, prepared_height, _, _) = view.panel_geometry();
-                if (prepared_width, prepared_height) != (width, height) {
-                    let rows = self.rows(height);
-                    self.pending_source = Some((
-                        index,
-                        prepare_existing_source(
-                            view,
-                            self.candidates[index].source_mark(),
-                            width,
-                            height,
-                            Some(rows),
-                        ),
-                    ));
-                    return None;
-                }
-                self.preview_index = Some(index);
-                Some(Ok(MarkPreview::Source(view)))
-            }
-            Err(error) => Some(Err(error)),
-        }
-    }
-
     pub(super) fn draw(
         &mut self,
         canvas: &mut Canvas,
         app: &App,
         source_view: Option<&SourceView>,
     ) -> io::Result<()> {
-        let (app, source_view) = self.shown(app, source_view);
         let (width, height) = source_view.map_or((app.width, app.height), |view| {
             let (width, height, _, _) = view.panel_geometry();
             (width, height)
@@ -1069,80 +885,18 @@ fn drop_repeated_marks(candidates: &mut Vec<FileMark>) {
     }
 }
 
-/// Open the mark picker from a document on `r`, previewing the newest mark.
-/// A source-file mark is prepared off the UI thread like any source preview;
-/// the document stays on screen until it is ready.
+/// Open the mark picker on `r`, previewing the newest mark: the last of the
+/// buffer's own marks, or else the last in the global ring. The window's
+/// view stays on screen until that preview is ready.
 pub(super) fn open_mark_picker(
     nav: &mut Navigation,
     startup: &OutlineDocument<'_>,
-    width: usize,
     height: usize,
 ) -> Result<MarkPicker, String> {
-    let saved = nav
-        .app
-        .marks
-        .last()
-        .copied()
-        .map(|mark| FileMark {
-            path: nav.current_path.clone(),
-            revision: nav.current_revision.clone(),
-            mark,
-        })
-        .or_else(|| nav.global_marks.earlier_files.last().cloned())
-        .ok_or_else(|| "Mark ring is empty".to_owned())?;
-    let current_source = nav.switched_source.as_ref().unwrap_or(startup);
-    let here = saved.path == nav.current_path && saved.revision == nav.current_revision;
-    if ViewKind::of(&saved.path) == ViewKind::Source {
-        let placeholder = App::new("", &nav.current_path, width, height);
-        let origin = std::mem::replace(&mut nav.app, placeholder);
-        let mut picker = MarkPicker::new(
-            origin,
-            None,
-            nav.stage_rx.take(),
-            &nav.global_marks,
-            &nav.current_path,
-            nav.current_revision.as_deref(),
-            current_source,
-        );
-        picker.origin.picker_rows = Some(picker.rows(height));
-        picker.origin.ensure_visible();
-        picker.preview_index = None;
-        if let Err(error) = picker.preview(
-            &nav.current_path,
-            nav.current_revision.as_deref(),
-            current_source,
-            width,
-            height,
-        ) {
-            nav.app = picker.origin;
-            nav.app.picker_rows = None;
-            nav.stage_rx = picker.origin_stage_rx;
-            return Err(format!("Mark preview failed: {error}"));
-        }
-        return Ok(picker);
+    if nav.app.marks.is_empty() && nav.global_marks.earlier_files.is_empty() {
+        return Err("Mark ring is empty".to_owned());
     }
-    let owned = if here {
-        None
-    } else {
-        Some(file_mark_source(&saved).map_err(|_| "Could not open latest mark".to_owned())?)
-    };
-    let preview = preview_mark(
-        &saved,
-        owned.as_ref().unwrap_or(current_source),
-        width,
-        height,
-        MarkPicker::rows_for_height(height),
-    );
-    let origin = std::mem::replace(&mut nav.app, preview);
-    let mut picker = MarkPicker::new(
-        origin,
-        None,
-        nav.stage_rx.take(),
-        &nav.global_marks,
-        &nav.current_path,
-        nav.current_revision.as_deref(),
-        current_source,
-    );
-    picker.preview_source = owned;
+    let mut picker = MarkPicker::new(nav, nav.document(startup));
+    picker.show_selection(nav, height);
     Ok(picker)
 }

@@ -371,7 +371,8 @@ diagnostic figures, not a terminal frame-latency claim.
   arrives, so a block is never drawn plain and then coloured. This covers
   the first frame, relayouts (resize, folds, drawers), viewport previews,
   buffers shown again and scrolling into a block that prefetch did not
-  reach. The hold gives up after one second, a safety bound for a
+  reach. The hold (=buffer::hold_for_styling=, shared with source views a
+  picker moves in place) gives up after one second, a safety bound for a
   pathologically slow block, and then draws the rows plain until the colour
   arrives. A worker highlights its whole block before returning any row, so
   a very long block holds the frame for all of it.
@@ -394,7 +395,9 @@ diagnostic figures, not a terminal frame-latency claim.
   from the same regions, for every Rust row.
   Rows are highlighted without wrapping, so the syntax cache and the full
   pass survive every resize.
-  A buried source view drops its worker and highlighted rows. A link, =q=
+  A buried source view drops its worker and highlighted rows. A picker
+  preview of it restarts the worker and shows it once its rows on screen
+  are highlighted (see the preview pipeline below). A link, =q=
   or =b= back to it restarts the worker in a background job and shows the
   view only once the rows on screen are highlighted, so the previous screen
   stays until then and the first frame is never plain text. Link pulse
@@ -406,14 +409,29 @@ diagnostic figures, not a terminal frame-latency claim.
   dropped or out of time. Each child leads its own process group, which is
   killed before the child is reaped, also after a normal exit, so nothing it
   started in the background survives it; when the session ends, normally or
-  by a panic, every group still running is killed. The =x f= picker previews through one
-  =LatestWorker=, with no debounce: at most one load runs at a time, the
-  next one starts as soon as it ends and takes the newest selection, and a
-  request replaced before it started never runs. A load the selection
-  moved past while it ran still shows when it lands, so the preview follows
-  a held key or a wheel run; one still running 200 ms after it was
-  replaced is cancelled, so a slow file cannot hold back the selection the
-  user stops on. The
+  by a panic, every group still running is killed. A =LatestWorker=
+  runs one request at a time and takes the newest one waiting; a newer
+  request cancels the one running, which stops at its next cancellation
+  check, with no grace period.
+- Every picker that previews a buffer in the window (=x f=, =x b=, the
+  =*log*= and =r=) goes through the one pipeline in =src/tui/preview.rs=,
+  with per-picker knobs (=PreviewOptions=; today only the current-line
+  highlight, off in =x f= and on in =x b=, =r= and =g m=). A selection is
+  the window's own buffer (shown at once), the buffer already previewed
+  (point moves in place), a load the preview kept (up to four), a buried
+  buffer as it was left (its highlighting restarted) or else a load on one
+  =LatestWorker=. The candidate is readied off screen and published only
+  once its rows on screen are styled, at most one publish per terminal
+  frame interval (60 a second, 30 at phone width), so the previous preview
+  stays whole. A candidate whose selection the picker moved past is shown
+  only when the next selection arrives, if it is ready by then, so the
+  preview follows a held key; once input stops, only the landed selection
+  is published. Point moved in place (=g m=, a mark in the file =r=
+  previews) holds the frame the same way until its rows are coloured. Both
+  holds give up after one second. The document render of a load (the
+  first 64 KiB, or a mark's section) is one batch between cancellation
+  checks; highlighting runs on the view's own workers, which stop at their
+  next chunk or block when the view is dropped or buried. The
   preview renders at most the first 64 KiB of an Org or Markdown file; the
   whole file is still read, since accepting the preview keeps it. Candidate
   labels are computed once per candidate and root, not on every keystroke.

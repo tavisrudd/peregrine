@@ -12,9 +12,10 @@ use super::{
     mark_picker::MarkPicker,
     message_log,
     navigation::Navigation,
+    preview::Preview,
     source_view::SourceView,
     xref::XrefPicker,
-    App, GlobalMarkRing, ScreenSize,
+    App, ScreenSize,
 };
 use std::{
     io,
@@ -90,6 +91,15 @@ impl Overlay {
         }
     }
 
+    /// The preview of a picker that previews its selection in the window.
+    pub(super) fn preview_mut(&mut self) -> Option<&mut Preview> {
+        match self {
+            Self::FilePicker(picker) => Some(&mut picker.preview),
+            Self::MarkPicker(picker) => Some(&mut picker.preview),
+            _ => None,
+        }
+    }
+
     pub(super) fn take_file_picker(&mut self) -> Option<Box<FilePicker>> {
         match std::mem::take(self) {
             Self::FilePicker(picker) => Some(picker),
@@ -132,35 +142,33 @@ impl Overlay {
 }
 
 fn project_file_picker(
-    app: &mut App,
-    source_view: &mut Option<SourceView>,
-    current_path: &Path,
-    current_revision: Option<&str>,
+    nav: &mut Navigation,
+    listed_from: &Path,
     recent_files: &[PathBuf],
+    height: usize,
 ) -> FilePicker {
-    let current = file_location(app, source_view.as_ref(), current_path, current_revision);
+    let current = file_location(
+        &nav.app,
+        nav.source_view.as_ref(),
+        listed_from,
+        nav.current_revision.as_deref(),
+    );
     let recent: Vec<_> = recent_files.iter().rev().cloned().collect();
-    let picker = FilePicker::new(&current.path, &recent);
-    picker.adjust_viewport(app, source_view);
+    let mut picker = FilePicker::new(&current.path, &recent, nav.key());
+    picker.adjust_viewport(nav, height);
     picker
 }
 
-fn marked_buffer_picker(
-    app: &mut App,
-    source_view: &mut Option<SourceView>,
-    current_path: &Path,
-    current_revision: Option<&str>,
-    global_marks: &GlobalMarkRing,
-) -> FilePicker {
-    let current = file_location(app, source_view.as_ref(), current_path, current_revision);
-    let paths: Vec<_> = global_marks
+fn marked_buffer_picker(nav: &mut Navigation, height: usize) -> FilePicker {
+    let paths: Vec<_> = nav
+        .global_marks
         .earlier_files
         .iter()
         .rev()
         .map(|mark| mark.path.clone())
         .collect();
-    let picker = FilePicker::marked_buffers(&current.path, &paths);
-    picker.adjust_viewport(app, source_view);
+    let mut picker = FilePicker::marked_buffers(&nav.current_path, &paths, nav.key());
+    picker.adjust_viewport(nav, height);
     picker
 }
 
@@ -171,25 +179,24 @@ pub(super) fn command_overlay(
     nav: &mut Navigation,
     root_path: &Path,
     recent_files: &[PathBuf],
+    height: usize,
 ) -> Option<Overlay> {
     match command {
-        ViewCommand::OpenProjectFile => Some(Overlay::FilePicker(Box::new(project_file_picker(
-            &mut nav.app,
-            &mut nav.source_view,
-            if nav.current_path == Path::new(message_log::LOG_PATH) {
-                root_path
+        ViewCommand::OpenProjectFile => {
+            let listed_from = if nav.current_path == Path::new(message_log::LOG_PATH) {
+                root_path.to_owned()
             } else {
-                &nav.current_path
-            },
-            nav.current_revision.as_deref(),
-            recent_files,
-        )))),
+                nav.current_path.clone()
+            };
+            Some(Overlay::FilePicker(Box::new(project_file_picker(
+                nav,
+                &listed_from,
+                recent_files,
+                height,
+            ))))
+        }
         ViewCommand::OpenMarkedBuffer => Some(Overlay::FilePicker(Box::new(marked_buffer_picker(
-            &mut nav.app,
-            &mut nav.source_view,
-            &nav.current_path,
-            nav.current_revision.as_deref(),
-            &nav.global_marks,
+            nav, height,
         )))),
         ViewCommand::FileInfo => {
             let selected_id = if nav.source_view.is_none() {

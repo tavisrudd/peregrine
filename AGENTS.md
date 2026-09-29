@@ -74,7 +74,11 @@ performance, and the workflow rules every session follows.
 - `src/paths.rs`: display paths and input resolution, including the `rg` Org ID lookup.
 - `src/tui.rs`: `App`, event loop, drawing, most modes; `HELP` is the `?` list.
 - `src/tui/keymap.rs`: named commands and key sequences. Bind new keys here.
-- `src/tui/mark_picker.rs`: the global mark ring picker (`r`), its labels and previews.
+- `src/tui/mark_picker.rs`: the global mark ring picker (`r`) and its labels.
+- `src/tui/preview.rs`: the one preview pipeline of every picker (`x f`, `x b`, `*log*`,
+  `r`), with per-picker knobs in `PreviewOptions`; `src/tui/buffer.rs`: the small traits
+  a view implements for it (styled rows, picker panel, fit, landing on a mark,
+  highlighting). The loader that picks a view for a file is `navigation::load_preview`.
 - `src/tui/message_log.rs`: `MessageLog`, the `*log*` ring buffer of typed entries, and
   its Org rendering (one heading per entry).
 - `src/tui/overlay.rs`: `Overlay`, the frame's one menu or panel, and the commands that

@@ -1,0 +1,566 @@
+//! The one preview pipeline behind every picker that previews a buffer in
+//! the window: `x f` (project files), `x b` (marked buffers), the `*log*`
+//! and `r` (the global mark ring). `g m`, which previews marks inside the
+//! source view on screen, uses the same frame hold for its in-place moves.
+//!
+//! A picker names a [`Target`] for its selection and sets its behaviour
+//! once with [`PreviewOptions`]. The pipeline finds the buffer: the window's
+//! own when the target is the buffer on screen, one this preview kept after
+//! moving past it, a buried buffer as it was left, or else a load on the
+//! one latest-wins worker ([`LatestWorker`]), which cancels a load the
+//! selection moved past at its next check. The candidate is readied off
+//! screen and published only once its rows on screen are styled
+//! (`buffer::StyledRows`), so the previous preview stays whole until then
+//! (performance.org, frame invariant 2), bounded by `STYLE_HOLD_LIMIT`. A
+//! target in the buffer already previewed moves point in place, and the
+//! event loop holds that frame the same way.
+//!
+//! Publishing is paced to the terminal frame interval (60 a second, 30 at
+//! phone width), and only the newest ready candidate is shown. A candidate
+//! for a selection the picker moved past may still be shown while input
+//! keeps arriving, when the next selection comes, so the preview follows a
+//! held key; once input stops, only the landed selection is ever published.
+//!
+//! Nothing here depends on the buffer's mode: the views answer through the
+//! small traits in `buffer.rs`, and only the loader in `navigation.rs`
+//! picks a view for a file.
+
+use super::{
+    async_open::{Latest, LatestWorker},
+    buffer::{PickerRows, STYLE_HOLD_LIMIT},
+    file_picker::PickerOrigin,
+    navigation::{load_preview, Buffer, BufferKey, Navigation, PreviewedBuffer},
+    FileMark,
+};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+/// A picker's preview behaviour, set once per picker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct PreviewOptions {
+    /// Draw the current-line highlight on the previewed line: on for
+    /// pickers that preview a location in a file, off for one that
+    /// previews a file in general.
+    pub(super) current_line: bool,
+}
+
+impl PreviewOptions {
+    /// `x f` previews a file in general.
+    pub(super) const FIND_FILE: Self = Self {
+        current_line: false,
+    };
+    /// `x b` previews a buffer at its point.
+    pub(super) const BUFFERS: Self = Self { current_line: true };
+    /// `r` previews a mark.
+    pub(super) const MARKS: Self = Self { current_line: true };
+    /// `g m` previews a mark in the source view on screen.
+    pub(super) const FILE_MARKS: Self = Self { current_line: true };
+}
+
+/// Where a preview puts point in a buffer it loads.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Landing {
+    /// The start of the file; a buried buffer shows as it was left.
+    Start,
+    /// The end, for a generated buffer that grows at the bottom (`*log*`).
+    End,
+    /// A saved mark.
+    Mark(FileMark),
+}
+
+/// What a picker previews: a buffer, where to land in it and, for a
+/// generated buffer that is no file on disk (`*log*`), its text.
+#[derive(Clone)]
+pub(super) struct Target {
+    pub(super) key: BufferKey,
+    pub(super) landing: Landing,
+    pub(super) text: Option<Arc<String>>,
+}
+
+impl Target {
+    fn same(&self, other: &Target) -> bool {
+        self.key == other.key && self.landing == other.landing
+    }
+}
+
+/// A load for the worker.
+pub(super) struct Request {
+    pub(super) target: Target,
+    pub(super) width: usize,
+    pub(super) height: usize,
+    pub(super) picker: PickerRows,
+}
+
+/// A buffer the worker loaded for `target`.
+pub(super) struct Loaded {
+    target: Target,
+    buffer: Buffer,
+}
+
+/// Where a candidate or a shown preview came from, which decides where it
+/// goes when the preview moves on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Kept {
+    /// Buried: it goes back to the buffer list as it is.
+    Buried,
+    /// Loaded for the preview: kept a while in case the selection returns.
+    Loaded,
+}
+
+/// A buffer being readied off screen.
+struct Pending {
+    target: Target,
+    buffer: Buffer,
+    kept: Kept,
+    since: Instant,
+}
+
+/// The preview in the window, and the parts of its buffer the window does
+/// not hold.
+struct Shown {
+    target: Target,
+    rest: PreviewedBuffer,
+    kept: Kept,
+}
+
+/// Loaded previews kept after the selection moved on, so returning to one
+/// is instant and keeps its highlighting.
+const KEPT_LOADS: usize = 4;
+
+pub(super) struct Preview {
+    options: PreviewOptions,
+    /// The window's buffer when the picker opened.
+    origin_key: BufferKey,
+    /// What the window showed when the picker opened, while a preview is
+    /// in the window instead.
+    origin: Option<PickerOrigin>,
+    /// Rows the picker takes below the window.
+    rows: usize,
+    shown: Option<Shown>,
+    /// The selection's buffer, being readied off screen.
+    pending: Option<Pending>,
+    /// A buffer for a selection the picker moved past, still readying. It
+    /// is shown only when the next selection comes, if it is ready by then.
+    superseded: Option<Pending>,
+    kept: Vec<(Target, Buffer)>,
+    worker: Option<LatestWorker<Request, Loaded>>,
+    /// The latest load asked of the worker, until it lands.
+    requested: Option<Target>,
+    /// The latest target the picker selected.
+    selected: Option<Target>,
+    /// When a candidate was last published, for the frame pacing.
+    published: Option<Instant>,
+    /// Enter was pressed while the selection's preview was being readied.
+    pub(super) pending_accept: bool,
+    /// Why the latest preview failed.
+    pub(super) error: Option<String>,
+}
+
+impl Preview {
+    pub(super) fn new(options: PreviewOptions, origin_key: BufferKey) -> Self {
+        Self {
+            options,
+            origin_key,
+            origin: None,
+            rows: 0,
+            shown: None,
+            pending: None,
+            superseded: None,
+            kept: Vec::new(),
+            worker: None,
+            requested: None,
+            selected: None,
+            published: None,
+            pending_accept: false,
+            error: None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn options(&self) -> PreviewOptions {
+        self.options
+    }
+
+    /// The picker panel below the window, with this picker's knobs.
+    fn picker(&self) -> PickerRows {
+        PickerRows {
+            rows: self.rows,
+            current_line: self.options.current_line,
+        }
+    }
+
+    /// Leave room below the window for `rows` picker rows.
+    pub(super) fn set_picker_rows(&mut self, nav: &mut Navigation, rows: usize) {
+        self.rows = rows;
+        nav.window_mut().set_picker(Some(self.picker()));
+    }
+
+    /// Something is being loaded or readied for the selection.
+    pub(super) fn waiting(&self) -> bool {
+        self.pending.is_some() || self.worker.as_ref().is_some_and(LatestWorker::pending)
+    }
+
+    /// The window shows `key`'s preview, or `key` is the window's own
+    /// buffer shown as it was.
+    pub(super) fn ready_for(&self, key: &BufferKey) -> bool {
+        match &self.shown {
+            Some(shown) => shown.target.key == *key,
+            None => *key == self.origin_key,
+        }
+    }
+
+    /// The window shows the preview of `target`.
+    pub(super) fn shows(&self, target: &Target) -> bool {
+        self.shown
+            .as_ref()
+            .is_some_and(|shown| shown.target.same(target))
+    }
+
+    fn is_selected(&self, target: &Target) -> bool {
+        self.selected
+            .as_ref()
+            .is_some_and(|selected| selected.same(target))
+    }
+
+    /// Preview `target`, the picker's new selection.
+    pub(super) fn select(&mut self, target: Target, nav: &mut Navigation) {
+        self.error = None;
+        if self.is_selected(&target) {
+            return;
+        }
+        self.selected = Some(target.clone());
+        if let Some(pending) = self.pending.take() {
+            self.supersede(nav, pending);
+        }
+        let picker = self.picker();
+        if target.key == self.origin_key && !is_mark(&target) {
+            // The window's own buffer, shown as it was.
+            self.stop_loading(nav);
+            self.show_origin(nav);
+            nav.window_mut().set_picker(Some(picker));
+            return;
+        }
+        if let Some(shown) = &self.shown {
+            if shown.target.key == target.key {
+                let landed = match &target.landing {
+                    Landing::Mark(mark) => nav.window_mut().land_on_mark(mark),
+                    _ => shown.target.landing == target.landing,
+                };
+                if landed {
+                    // In place; the event loop holds the frame until the
+                    // rows are styled.
+                    self.shown.as_mut().unwrap().target = target;
+                    self.stop_loading(nav);
+                    return;
+                }
+            }
+        }
+        // Input is still arriving: the selection moved past a candidate,
+        // which is shown now if it is ready, so the preview follows the run.
+        self.follow_run(nav);
+        if let Some(index) = self
+            .kept
+            .iter()
+            .position(|(kept, _)| kept.key == target.key)
+        {
+            let (_, mut buffer) = self.kept.remove(index);
+            let landed = match &target.landing {
+                Landing::Mark(mark) => buffer.view_mut().land_on_mark(mark),
+                _ => true,
+            };
+            if landed {
+                self.cancel_worker();
+                self.set_pending(target, buffer, Kept::Loaded);
+                return;
+            }
+        }
+        if target.landing == Landing::Start {
+            if let Some(mut buffer) = nav.buffers.take(&target.key) {
+                self.cancel_worker();
+                buffer.view_mut().restart_highlighting();
+                self.set_pending(target, buffer, Kept::Buried);
+                return;
+            }
+        }
+        let (width, height) = nav.window_mut().fitted();
+        self.worker
+            .get_or_insert_with(|| {
+                LatestWorker::spawn("Preview", |permit, request: Request| {
+                    let buffer = load_preview(permit, &request)?;
+                    Ok(Loaded {
+                        target: request.target,
+                        buffer,
+                    })
+                })
+            })
+            .request(Request {
+                target: target.clone(),
+                width,
+                height,
+                picker,
+            });
+        self.requested = Some(target);
+    }
+
+    /// Take a loaded preview and ready the selection's candidate; publish it
+    /// once its rows are styled and the frame pacing allows. `Some(accept)`
+    /// when the window changed, with `accept` when Enter waited for it.
+    pub(super) fn poll(&mut self, nav: &mut Navigation) -> Option<bool> {
+        let mut changed = false;
+        if let Some(result) = self.worker.as_mut().and_then(LatestWorker::poll) {
+            match result {
+                Latest::Current(Ok(loaded)) => {
+                    self.requested = None;
+                    self.set_pending(loaded.target, loaded.buffer, Kept::Loaded);
+                }
+                Latest::Stale(loaded) => {
+                    // Finished before its cancel landed: shown only if the
+                    // selection moves again while it is ready.
+                    let pending = self.pending_for(loaded.target, loaded.buffer, Kept::Loaded);
+                    self.supersede(nav, pending);
+                }
+                Latest::Current(Err(error)) => {
+                    self.requested = None;
+                    // Selecting it again tries again.
+                    let failed = self.selected.take();
+                    let what = failed.as_ref().map_or_else(
+                        || "<unknown>".to_owned(),
+                        |target| crate::paths::display_home_path(&target.key.0),
+                    );
+                    self.error = Some(format!("Preview failed for {what}: {error}"));
+                    self.pending_accept = false;
+                    changed = true;
+                }
+            }
+        }
+        let size = nav.window_mut().fitted();
+        let picker = self.picker();
+        let Some(pending) = &mut self.pending else {
+            return changed.then_some(false);
+        };
+        let view = pending.buffer.view_mut();
+        if view.fitted() != size {
+            view.fit(size.0, size.1);
+        }
+        view.set_picker(Some(picker));
+        let ready = view.visible_rows_styled() || pending.since.elapsed() >= STYLE_HOLD_LIMIT;
+        if !ready || !self.frame_allows(size.0) {
+            return changed.then_some(false);
+        }
+        let pending = self.pending.take().unwrap();
+        // Nothing older is shown after the selection's own preview.
+        if let Some(superseded) = self.superseded.take() {
+            self.put_away(nav, superseded.target, superseded.buffer, superseded.kept);
+        }
+        self.install(nav, pending);
+        Some(std::mem::take(&mut self.pending_accept))
+    }
+
+    /// How long to wait for input before polling again while waiting.
+    pub(super) fn poll_interval(&self) -> Duration {
+        if self.pending.is_some() {
+            Duration::from_millis(1)
+        } else {
+            Duration::from_millis(16)
+        }
+    }
+
+    /// Whether a candidate may be published now: at most one per terminal
+    /// frame interval, so a burst of ready results shows only the newest.
+    fn frame_allows(&self, width: usize) -> bool {
+        self.published
+            .is_none_or(|published| published.elapsed() >= super::frame_interval(width))
+    }
+
+    /// Show the superseded candidate if it is ready and the frame pacing
+    /// allows; called only when a new selection arrives.
+    fn follow_run(&mut self, nav: &mut Navigation) {
+        let size = nav.window_mut().fitted();
+        if !self.frame_allows(size.0) {
+            return;
+        }
+        let picker = self.picker();
+        let Some(superseded) = &mut self.superseded else {
+            return;
+        };
+        let view = superseded.buffer.view_mut();
+        if view.fitted() != size {
+            view.fit(size.0, size.1);
+        }
+        view.set_picker(Some(picker));
+        if view.visible_rows_styled() {
+            let superseded = self.superseded.take().unwrap();
+            self.install(nav, superseded);
+        } else if superseded.since.elapsed() >= STYLE_HOLD_LIMIT {
+            let superseded = self.superseded.take().unwrap();
+            self.put_away(nav, superseded.target, superseded.buffer, superseded.kept);
+        }
+    }
+
+    fn pending_for(&self, target: Target, buffer: Buffer, kept: Kept) -> Pending {
+        Pending {
+            target,
+            buffer,
+            kept,
+            since: Instant::now(),
+        }
+    }
+
+    /// Ready `buffer` for the selection `target` off screen.
+    fn set_pending(&mut self, target: Target, buffer: Buffer, kept: Kept) {
+        debug_assert!(self.pending.is_none(), "one candidate per selection");
+        self.pending = Some(self.pending_for(target, buffer, kept));
+    }
+
+    /// Keep `pending`, whose selection the picker moved past, as the one
+    /// superseded candidate.
+    fn supersede(&mut self, nav: &mut Navigation, pending: Pending) {
+        if let Some(older) = self.superseded.replace(pending) {
+            self.put_away(nav, older.target, older.buffer, older.kept);
+        }
+    }
+
+    /// Where a buffer the preview moved past goes.
+    fn put_away(&mut self, nav: &mut Navigation, target: Target, buffer: Buffer, kept: Kept) {
+        match kept {
+            Kept::Buried => nav.buffers.bury(target.key, buffer),
+            Kept::Loaded => {
+                self.kept.retain(|(old, _)| old.key != target.key);
+                if self.kept.len() == KEPT_LOADS {
+                    self.kept.remove(0);
+                }
+                self.kept.push((target, buffer));
+            }
+        }
+    }
+
+    /// Show `pending` in the window. The window's own buffer moves to the
+    /// origin the first time; a preview shown before is put away.
+    fn install(&mut self, nav: &mut Navigation, pending: Pending) {
+        let (rest, app, view, stage_rx) =
+            PreviewedBuffer::split(pending.target.key.clone(), pending.buffer);
+        let (shown_app, shown_view, shown_stage) = nav.replace_window(app, view, stage_rx);
+        match self.shown.take() {
+            None => {
+                self.origin = Some(PickerOrigin {
+                    app: shown_app,
+                    source_view: shown_view,
+                    stage_rx: shown_stage,
+                });
+            }
+            Some(shown) => {
+                let (_, buffer) = shown.rest.join(shown_app, shown_view, shown_stage);
+                self.put_away(nav, shown.target, buffer, shown.kept);
+            }
+        }
+        self.shown = Some(Shown {
+            target: pending.target,
+            rest,
+            kept: pending.kept,
+        });
+        self.published = Some(Instant::now());
+    }
+
+    /// Put the window's own buffer back on screen; a preview there is put
+    /// away.
+    fn show_origin(&mut self, nav: &mut Navigation) {
+        let Some(origin) = self.origin.take() else {
+            return;
+        };
+        let size = nav.window_mut().fitted();
+        let (shown_app, shown_view, shown_stage) =
+            nav.replace_window(origin.app, origin.source_view, origin.stage_rx);
+        if nav.window_mut().fitted() != size {
+            nav.window_mut().fit(size.0, size.1);
+        }
+        if let Some(shown) = self.shown.take() {
+            let (_, buffer) = shown.rest.join(shown_app, shown_view, shown_stage);
+            self.put_away(nav, shown.target, buffer, shown.kept);
+        }
+    }
+
+    fn cancel_worker(&mut self) {
+        if let Some(worker) = &mut self.worker {
+            worker.cancel();
+        }
+        self.requested = None;
+    }
+
+    /// Stop every load and put the candidates being readied away.
+    fn stop_loading(&mut self, nav: &mut Navigation) {
+        self.cancel_worker();
+        for pending in [self.pending.take(), self.superseded.take()]
+            .into_iter()
+            .flatten()
+        {
+            self.put_away(nav, pending.target, pending.buffer, pending.kept);
+        }
+    }
+
+    /// Close without keeping the preview: the window shows what it showed
+    /// when the picker opened, and buried buffers go back to the list.
+    pub(super) fn restore(&mut self, nav: &mut Navigation) {
+        self.stop_loading(nav);
+        self.show_origin(nav);
+        self.kept.clear();
+        self.selected = None;
+        self.pending_accept = false;
+        nav.window_mut().set_picker(None);
+    }
+
+    /// Close keeping the preview: the window shows what it showed when the
+    /// picker opened, and the previewed buffer comes back for the picker to
+    /// show as its choice, with its key. A buffer loaded for the preview
+    /// holds only part of a document; its whole text renders in the
+    /// background. `None` when the window's own buffer was on screen.
+    pub(super) fn accept(&mut self, nav: &mut Navigation) -> Option<(BufferKey, Buffer)> {
+        self.stop_loading(nav);
+        let shown = self.shown.take();
+        let origin = self.origin.take();
+        self.kept.clear();
+        self.selected = None;
+        self.pending_accept = false;
+        let (shown, origin) = match (shown, origin) {
+            (Some(shown), Some(origin)) => (shown, origin),
+            (_, origin) => {
+                if let Some(origin) = origin {
+                    nav.replace_window(origin.app, origin.source_view, origin.stage_rx);
+                }
+                nav.window_mut().set_picker(None);
+                return None;
+            }
+        };
+        let (width, height) = nav.window_mut().fitted();
+        let (app, view, stage_rx) =
+            nav.replace_window(origin.app, origin.source_view, origin.stage_rx);
+        nav.window_mut().set_picker(None);
+        let (key, mut buffer) = shown.rest.join(app, view, stage_rx);
+        buffer.view_mut().set_picker(None);
+        if shown.kept == Kept::Loaded {
+            buffer = buffer.completed(&key.0, width, height);
+        }
+        Some((key, buffer))
+    }
+
+    /// Poll until nothing is loading or being readied.
+    #[cfg(test)]
+    pub(super) fn settle(&mut self, nav: &mut Navigation) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.waiting() {
+            self.poll(nav);
+            assert!(Instant::now() < deadline, "the preview did not settle");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// The window resized to `width` by `height`.
+    pub(super) fn resize(&mut self, nav: &mut Navigation, width: usize, height: usize) {
+        nav.window_mut().fit(width, height);
+    }
+}
+
+fn is_mark(target: &Target) -> bool {
+    matches!(target.landing, Landing::Mark(_))
+}

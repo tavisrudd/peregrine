@@ -15,11 +15,14 @@
 
 use super::keymap::Mode as KeyMode;
 use super::{
-    async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob},
-    file_location, file_picker,
-    mark_picker::{file_mark_source, spawn_full_mark_view},
-    message_log, org_file_search_target, App, FileLink, FileMark, FoldReturn, GlobalMarkRing,
-    InitialTarget, JumpTarget, Mark, SourceView,
+    async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob, WorkerPermit},
+    buffer::{PickerPanel, PreviewView},
+    file_link_bytes, file_location,
+    mark_picker::{file_mark_source, preview_mark, spawn_full_mark_view},
+    message_log, org_file_search_target,
+    preview::{Landing, Request},
+    App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget, JumpTarget, Mark,
+    SourceView,
 };
 use crate::document::{markdown_anchor_line, OutlineDocument, ViewKind};
 use std::{
@@ -122,6 +125,30 @@ fn modified_now(key: &BufferKey) -> Option<SystemTime> {
 }
 
 impl Buffer {
+    /// The view the buffer shows, through the interfaces every view shares.
+    pub(super) fn view_mut(&mut self) -> &mut dyn PreviewView {
+        match self {
+            Buffer::Document(document) => &mut document.app,
+            Buffer::Source(view) => view,
+        }
+    }
+
+    /// A buffer loaded for a preview, about to be kept: a document view that
+    /// holds only part of its text renders the whole in the background.
+    pub(super) fn completed(self, path: &Path, width: usize, height: usize) -> Self {
+        match self {
+            Buffer::Document(DocumentBuffer {
+                app,
+                source: Some(source),
+                stage_rx: None,
+                ..
+            }) => Buffer::Document(DocumentBuffer::completed_in_background(
+                app, source, path, width, height,
+            )),
+            other => other,
+        }
+    }
+
     /// The file's modification time when the buffer read it, so an edit
     /// made while the buffer was on screen is noticed on return too.
     fn loaded_modified(&self) -> Option<SystemTime> {
@@ -136,10 +163,7 @@ impl BufferList {
     pub(super) fn bury(&mut self, key: BufferKey, mut buffer: Buffer) {
         // A buried buffer keeps its view state, not its worker threads or
         // highlighted rows; showing it again highlights what is on screen.
-        match &mut buffer {
-            Buffer::Document(document) => document.app.release_code_highlighting(),
-            Buffer::Source(view) => view.suspend_highlighting(),
-        }
+        buffer.view_mut().pause_highlighting();
         self.buried.retain(|entry| entry.key != key);
         if self.buried.len() >= MAX_BURIED {
             self.buried.remove(0);
@@ -355,6 +379,29 @@ impl Navigation {
 
     pub(super) fn key(&self) -> BufferKey {
         (self.current_path.clone(), self.current_revision.clone())
+    }
+
+    /// The view on screen: the source view, or else the document.
+    pub(super) fn window_mut(&mut self) -> &mut dyn PreviewView {
+        match &mut self.source_view {
+            Some(view) => view,
+            None => &mut self.app,
+        }
+    }
+
+    /// Put another view on screen for a preview, leaving the file on screen
+    /// as it is, and return the view it replaces.
+    pub(super) fn replace_window(
+        &mut self,
+        app: App,
+        source_view: Option<SourceView>,
+        stage_rx: Option<mpsc::Receiver<App>>,
+    ) -> (App, Option<SourceView>, Option<mpsc::Receiver<App>>) {
+        (
+            std::mem::replace(&mut self.app, app),
+            std::mem::replace(&mut self.source_view, source_view),
+            std::mem::replace(&mut self.stage_rx, stage_rx),
+        )
     }
 
     pub(super) fn shows(&self, key: &BufferKey) -> bool {
@@ -972,13 +1019,6 @@ impl Navigation {
     }
 }
 
-/// What the window showed when the mark picker opened.
-pub(super) struct MarkOrigin {
-    pub(super) app: App,
-    pub(super) source_view: Option<SourceView>,
-    pub(super) stage_rx: Option<mpsc::Receiver<App>>,
-}
-
 /// The parts of a buried document buffer that stay with the file picker
 /// while it previews that buffer: the window holds the rest.
 pub(super) struct PreviewedBuffer {
@@ -1008,8 +1048,7 @@ impl PreviewedBuffer {
                 previewed.fold_return = document.fold_return;
                 (previewed, document.app, None, document.stage_rx)
             }
-            Buffer::Source(mut view) => {
-                view.resume_highlighting();
+            Buffer::Source(view) => {
                 let app = App::new("", &previewed.key.0, view.panel_geometry().0, view.height);
                 (previewed, app, Some(view), None)
             }
@@ -1041,84 +1080,34 @@ impl PreviewedBuffer {
 }
 
 impl Navigation {
-    /// Accept a mark from the mark picker. The window shows the mark's
-    /// preview; `origin` is what it showed when the picker opened, and
-    /// `ring` the global ring without the accepted mark.
+    /// Accept a mark from the mark picker. The picker has put back what
+    /// the window showed when it opened; `ring` is the global ring without
+    /// the accepted mark, and `fresh` the mark's preview, if it showed the
+    /// marked file.
     pub(super) fn accept_mark(
         &mut self,
-        origin: MarkOrigin,
         selected: FileMark,
         ring: Vec<FileMark>,
-        preview_source: Option<OutlineDocument<'static>>,
+        fresh: Option<Buffer>,
         width: usize,
         height: usize,
     ) -> Visit {
-        let mut preview_app = std::mem::replace(&mut self.app, origin.app);
-        let preview_view = std::mem::replace(&mut self.source_view, origin.source_view);
-        self.stage_rx = origin.stage_rx;
-        self.app.picker_rows = None;
-        if let Some(view) = &mut self.source_view {
-            view.set_external_picker_rows(None);
-        }
         // The picker listed the origin's own marks; the ring now holds them.
         self.app.marks.clear();
         self.global_marks.earlier_files = ring;
-        let key = (selected.path.clone(), selected.revision.clone());
-        let fresh = match preview_view {
-            Some(view) if view.mark_key() == key => Some(Buffer::Source(view)),
-            Some(_) => None,
-            None => preview_source
-                .filter(|_| preview_app.path == selected.path)
-                .map(|source| {
-                    preview_app.picker_rows = None;
-                    preview_app.center_cursor();
-                    Buffer::Document(DocumentBuffer::completed_in_background(
-                        preview_app,
-                        source,
-                        &selected.path,
-                        width,
-                        height,
-                    ))
-                }),
-        };
+        let fresh = fresh.map(|mut buffer| {
+            // Centre the mark in the view the picker panel no longer shares.
+            buffer.view_mut().land_on_mark(&selected);
+            buffer
+        });
         self.visit_with(selected, Return::MarkRing, fresh, width, height)
     }
 
-    /// Accept a file from the file picker. The window shows the file's
-    /// preview; `origin` is what it showed when the picker opened. A buried
-    /// buffer the picker previewed comes with `previewed`; a file read for
-    /// the preview comes with its whole text in `contents`.
-    pub(super) fn accept_picked(
-        &mut self,
-        origin: file_picker::PickerOrigin,
-        path: PathBuf,
-        previewed: Option<PreviewedBuffer>,
-        contents: Option<OutlineDocument<'static>>,
-        width: usize,
-        height: usize,
-    ) {
-        let app = std::mem::replace(&mut self.app, origin.app);
-        let view = std::mem::replace(&mut self.source_view, origin.source_view);
-        let stage_rx = std::mem::replace(&mut self.stage_rx, origin.stage_rx);
-        let next = if let Some(previewed) = previewed {
-            previewed.join(app, view, stage_rx).1
-        } else if let Some(view) = view {
-            Buffer::Source(view)
-        } else if let Some(contents) = contents {
-            Buffer::Document(DocumentBuffer::completed_in_background(
-                app, contents, &path, width, height,
-            ))
-        } else {
-            Buffer::Document(DocumentBuffer {
-                app,
-                source: None,
-                stage_rx,
-                partial_zoom: false,
-                fold_return: None,
-            })
-        };
-        let landing = !self.is_virtual() && path != Path::new(message_log::LOG_PATH);
-        self.switch_buffer((path, None), next, Leave::FORWARD);
+    /// Accept a buffer from the file picker, which has put back what the
+    /// window showed when it opened: show `next` as `key`.
+    pub(super) fn accept_picked(&mut self, key: BufferKey, next: Buffer) {
+        let landing = !self.is_virtual() && key.0 != Path::new(message_log::LOG_PATH);
+        self.switch_buffer(key, next, Leave::FORWARD);
         if landing {
             if let Some(view) = &mut self.source_view {
                 view.record_landing_mark();
@@ -1127,6 +1116,87 @@ impl Navigation {
             }
         }
     }
+}
+
+/// How much of an Org or Markdown file a preview from its start renders;
+/// the whole file is still read, since keeping the preview keeps it.
+const PREVIEW_BYTES: usize = 64 * 1024;
+
+/// Load the buffer a picker previews, at its landing, off the UI thread.
+/// The one place a preview picks a view for a file: a source view, whose
+/// rows on screen are highlighted before it returns, or a document view.
+pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
+    let Request {
+        target,
+        width,
+        height,
+        picker,
+    } = request;
+    let (width, height) = (*width, *height);
+    let path = &target.key.0;
+    let link = FileLink {
+        path: path.clone(),
+        revision: target.key.1.clone(),
+        line: None,
+        search: None,
+    };
+    if target.text.is_none() && ViewKind::of(path) == ViewKind::Source {
+        let mut view = SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
+        view.set_picker(Some(*picker));
+        if let Landing::Mark(mark) = &target.landing {
+            view.restore_external_mark(mark.source_mark());
+        }
+        view.wait_for_first_viewport(permit)?;
+        return Ok(Buffer::Source(view));
+    }
+    let read;
+    let raw = match &target.text {
+        Some(text) => text.as_str(),
+        None => {
+            read = String::from_utf8(file_link_bytes(&link).map_err(|error| error.to_string())?)
+                .map_err(|error| error.to_string())?;
+            read.as_str()
+        }
+    };
+    // A newer selection cancels this request; stop between stages.
+    permit.check()?;
+    let contents = OutlineDocument::from_source(ViewKind::of(path), raw, path).into_owned();
+    permit.check()?;
+    let mut app = match &target.landing {
+        Landing::Mark(mark) => preview_mark(mark, &contents, width, height, picker.rows),
+        Landing::Start => {
+            let end = preview_end(&contents);
+            App::from_document(&contents.section(0..end), path, width, height)
+        }
+        Landing::End => {
+            let mut app = App::from_document(&contents, path, width, height);
+            app.set_picker(Some(*picker));
+            app.cursor = app.content_range().1.saturating_sub(1);
+            app.top = app
+                .cursor
+                .saturating_sub(app.viewport_height().saturating_sub(1));
+            app
+        }
+    };
+    app.set_picker(Some(*picker));
+    Ok(Buffer::Document(DocumentBuffer {
+        app,
+        source: Some(contents),
+        stage_rx: None,
+        partial_zoom: false,
+        fold_return: None,
+    }))
+}
+
+fn preview_end(contents: &str) -> usize {
+    if contents.len() <= PREVIEW_BYTES {
+        return contents.len();
+    }
+    let mut end = PREVIEW_BYTES;
+    while !contents.is_char_boundary(end) {
+        end -= 1;
+    }
+    contents[..end].rfind('\n').map_or(end, |index| index + 1)
 }
 
 /// Put point on a mark in a document buffer.
@@ -1185,7 +1255,8 @@ mod tests {
     use crate::tui::{
         file_link_target,
         file_picker::FilePicker,
-        mark_picker::{open_mark_picker, preview_mark, Action as MarkPickerAction, MarkPreview},
+        mark_picker::{open_mark_picker, preview_mark, Action as MarkPickerAction},
+        message_log::MessageLog,
     };
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use std::time::{Duration, Instant};
@@ -1490,7 +1561,7 @@ mod tests {
         let mut ring = nav.global_marks.earlier_files.clone();
         let selected = ring.pop().unwrap();
         assert_eq!(selected.path, files.a);
-        // The picker shows a preview of the mark in place of the origin.
+        // The picker previewed the mark and put the origin back.
         let preview_document = open_document(&files.a);
         let preview = preview_mark(
             &selected,
@@ -1499,19 +1570,11 @@ mod tests {
             HEIGHT,
             6,
         );
-        let origin = MarkOrigin {
-            app: std::mem::replace(&mut nav.app, preview),
-            source_view: nav.source_view.take(),
-            stage_rx: nav.stage_rx.take(),
-        };
-        let visit = nav.accept_mark(
-            origin,
-            selected,
-            ring,
-            preview_document.source,
-            WIDTH,
-            HEIGHT,
-        );
+        let fresh = Buffer::Document(DocumentBuffer::new(
+            preview,
+            preview_document.source.unwrap(),
+        ));
+        let visit = nav.accept_mark(selected, ring, Some(fresh), WIDTH, HEIGHT);
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, files.a);
         let (now_folded, now_cursor, _, now_drawers, _, _) = document_state(&nav.app);
@@ -1546,19 +1609,11 @@ mod tests {
             HEIGHT,
             6,
         );
-        let origin = MarkOrigin {
-            app: std::mem::replace(&mut nav.app, preview),
-            source_view: nav.source_view.take(),
-            stage_rx: nav.stage_rx.take(),
-        };
-        let visit = nav.accept_mark(
-            origin,
-            selected,
-            ring,
-            preview_document.source,
-            WIDTH,
-            HEIGHT,
-        );
+        let fresh = Buffer::Document(DocumentBuffer::new(
+            preview,
+            preview_document.source.unwrap(),
+        ));
+        let visit = nav.accept_mark(selected, ring, Some(fresh), WIDTH, HEIGHT);
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, files.b);
 
@@ -1602,7 +1657,7 @@ mod tests {
         assert!(unique.len() < recorded.len(), "{recorded:?}");
 
         let startup = OutlineDocument::from_source(ViewKind::Org, "", &files.a);
-        let picker = open_mark_picker(&mut nav, &startup, WIDTH, HEIGHT).unwrap();
+        let picker = open_mark_picker(&mut nav, &startup, HEIGHT).unwrap();
         let listed: Vec<_> = picker.candidates.iter().map(line_of).collect();
         let mut unique = listed.clone();
         unique.sort();
@@ -1684,22 +1739,17 @@ mod tests {
         let left = document_state(&nav.app);
         nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
             .unwrap();
-        let mut picker = FilePicker::new(&files.b, std::slice::from_ref(&files.a));
+        let mut picker = FilePicker::new(&files.b, std::slice::from_ref(&files.a), nav.key());
         picker.query = "a.org".to_owned();
         picker.refresh();
         assert_eq!(picker.selected_path(), Some(files.a.as_path()));
-        picker
-            .preview(
-                &mut nav.app,
-                &mut nav.source_view,
-                &mut nav.stage_rx,
-                &crate::tui::message_log::MessageLog::default(),
-                &mut nav.buffers,
-            )
-            .unwrap();
-        // The preview is the buried buffer itself, shown at once.
-        assert!(picker.ready_for(&files.a));
+        let messages = MessageLog::default();
+        picker.show_selection(&mut nav, &messages, HEIGHT);
+        // The preview is the buried buffer itself, shown once its rows on
+        // screen are styled.
         assert!(!nav.buffers.contains(&(files.a.clone(), None)));
+        picker.preview.settle(&mut nav);
+        assert!(picker.preview.ready_for(&(files.a.clone(), None)));
         let (folded, cursor, top, drawers, narrowed, search) = left.clone();
         let (now_folded, now_cursor, now_top, now_drawers, now_narrowed, now_search) =
             document_state(&nav.app);
@@ -1716,33 +1766,15 @@ mod tests {
         assert!(now_top <= top);
 
         // Cancelling puts the previewed buffer back where it was buried.
-        picker.restore(
-            &mut nav.app,
-            &mut nav.source_view,
-            &mut nav.stage_rx,
-            &mut nav.buffers,
-        );
+        picker.preview.restore(&mut nav);
         assert_eq!(nav.current_path, files.b);
+        assert_eq!(nav.app.path, files.b);
         assert!(nav.buffers.contains(&(files.a.clone(), None)));
 
-        picker
-            .preview(
-                &mut nav.app,
-                &mut nav.source_view,
-                &mut nav.stage_rx,
-                &crate::tui::message_log::MessageLog::default(),
-                &mut nav.buffers,
-            )
-            .unwrap();
-        let origin = picker.origin.take().unwrap();
-        nav.accept_picked(
-            origin,
-            files.a.clone(),
-            picker.take_preview_buried(),
-            picker.take_preview_source(),
-            WIDTH,
-            HEIGHT,
-        );
+        picker.show_selection(&mut nav, &messages, HEIGHT);
+        picker.preview.settle(&mut nav);
+        let (key, buffer) = picker.preview.accept(&mut nav).unwrap();
+        nav.accept_picked(key, buffer);
         assert_eq!(nav.current_path, files.a);
         let (now_folded, now_cursor, now_top, now_drawers, now_narrowed, _) =
             document_state(&nav.app);
@@ -1997,6 +2029,94 @@ mod tests {
     }
 
     #[test]
+    fn the_buffer_list_shows_a_buried_source_view_once_its_rows_are_highlighted() {
+        // `x b` onto a buried Rust buffer used to paint it plain first.
+        let files = Files::new("buffers-buried-source");
+        let mut nav = navigation_at(&files.a);
+        let mut view = open_source(&files.rust);
+        view.restore_external_mark(crate::tui::SourceMark {
+            line: 40,
+            screen_offset: 3,
+        });
+        let rust = (files.rust.clone(), None);
+        nav.switch_buffer(rust.clone(), Buffer::Source(view), Leave::FORWARD);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        assert!(nav.buffers.contains(&rust));
+        let mut picker =
+            FilePicker::marked_buffers(&files.b, std::slice::from_ref(&files.rust), nav.key());
+        picker.show_selection(&mut nav, &MessageLog::default(), HEIGHT);
+        // Taken from the list, but b.org stays whole until the rows are
+        // coloured.
+        assert!(!nav.buffers.contains(&rust));
+        assert!(nav.source_view.is_none());
+        assert_eq!(nav.app.path, files.b);
+        picker.preview.settle(&mut nav);
+        let view = nav.source_view.as_mut().unwrap();
+        assert_eq!(view.mark().line, 40, "shown as it was left");
+        assert!(first_frame_is_highlighted(view));
+        // Its line is highlighted: `x b` previews a location.
+        let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
+        view.draw(&mut frame).unwrap();
+        assert!(frame.ansi().contains(crate::tui::faces::SELECTED_LINE.ansi));
+        // Cancelling puts it back in the list, as it was left.
+        picker.preview.restore(&mut nav);
+        assert_eq!(nav.app.path, files.b);
+        assert!(nav.source_view.is_none());
+        let Some(Buffer::Source(view)) = nav.buffers.take(&rust) else {
+            panic!("the previewed buffer goes back to the list");
+        };
+        assert_eq!(view.mark().line, 40);
+    }
+
+    #[test]
+    fn each_picker_sets_its_preview_knobs() {
+        use crate::tui::preview::PreviewOptions;
+        let files = Files::new("preview-knobs");
+        let nav = navigation_at(&files.a);
+        let find = FilePicker::new(&files.a, &[], nav.key());
+        assert_eq!(find.preview.options(), PreviewOptions::FIND_FILE);
+        const { assert!(!PreviewOptions::FIND_FILE.current_line) };
+        let buffers = FilePicker::marked_buffers(&files.a, &[], nav.key());
+        assert_eq!(buffers.preview.options(), PreviewOptions::BUFFERS);
+        const { assert!(PreviewOptions::BUFFERS.current_line) };
+        let marks = crate::tui::mark_picker::MarkPicker::new(&nav, "");
+        assert_eq!(marks.preview.options(), PreviewOptions::MARKS);
+        const { assert!(PreviewOptions::MARKS.current_line) };
+        const { assert!(PreviewOptions::FILE_MARKS.current_line) };
+    }
+
+    #[test]
+    fn find_file_previews_a_file_without_the_current_line_and_buffers_with_it() {
+        let files = Files::new("preview-line");
+        let selected_line = |nav: &mut Navigation| {
+            let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
+            nav.app.draw(&mut frame).unwrap();
+            frame.ansi().contains(crate::tui::faces::SELECTED_LINE.ansi)
+        };
+        let mut nav = navigation_at(&files.a);
+        let messages = MessageLog::default();
+        let mut find = FilePicker::new(&files.a, std::slice::from_ref(&files.b), nav.key());
+        find.query = "b.org".to_owned();
+        find.refresh();
+        find.show_selection(&mut nav, &messages, HEIGHT);
+        find.preview.settle(&mut nav);
+        assert_eq!(nav.app.path, files.b);
+        assert!(!selected_line(&mut nav), "x f previews a file in general");
+        find.preview.restore(&mut nav);
+        assert_eq!(nav.app.path, files.a);
+
+        let mut buffers =
+            FilePicker::marked_buffers(&files.a, std::slice::from_ref(&files.b), nav.key());
+        buffers.show_selection(&mut nav, &messages, HEIGHT);
+        buffers.preview.settle(&mut nav);
+        assert_eq!(nav.app.path, files.b);
+        assert!(selected_line(&mut nav), "x b previews a location");
+        buffers.preview.restore(&mut nav);
+        assert!(!selected_line(&mut nav), "the origin draws as it did");
+    }
+
+    #[test]
     fn a_source_file_without_a_buried_view_opens_off_the_ui_thread() {
         let files = Files::new("source-open");
         let mut nav = navigation_at(&files.a);
@@ -2051,15 +2171,17 @@ mod tests {
             },
         ));
         let startup = OutlineDocument::from_source(ViewKind::Org, "", &files.a);
-        let picker = open_mark_picker(&mut nav, &startup, WIDTH, HEIGHT).unwrap();
-        assert!(nav.app.source.is_empty());
+        let picker = open_mark_picker(&mut nav, &startup, HEIGHT).unwrap();
+        // The document stays on screen while the source preview loads.
+        assert!(picker.preview.waiting());
+        assert!(!nav.app.source.is_empty());
         let esc = Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         let screen = crate::tui::ScreenSize {
             width: WIDTH,
             height: HEIGHT,
         };
         assert!(matches!(
-            Box::new(picker).handle(esc, &mut nav, &startup, screen),
+            Box::new(picker).handle(esc, &mut nav, screen),
             MarkPickerAction::Closed
         ));
         assert_eq!(nav.app.path, files.a);
@@ -2080,34 +2202,26 @@ mod tests {
             },
         ));
         let startup = OutlineDocument::from_source(ViewKind::Org, "", &files.a);
-        let mut picker = open_mark_picker(&mut nav, &startup, WIDTH, HEIGHT).unwrap();
+        let mut picker = open_mark_picker(&mut nav, &startup, HEIGHT).unwrap();
         // The Org renderer never sees the Rust file: the document stays on
         // screen while the source preview is prepared.
-        assert_eq!(picker.preview_index, None);
-        assert!(picker.pending_source.is_some());
-        assert_eq!(picker.origin.path, files.a);
-        assert!(nav.app.source.is_empty());
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let preview = loop {
-            if let Some(result) = picker.poll_source_preview(WIDTH, HEIGHT) {
-                break result.unwrap();
-            }
-            assert!(Instant::now() < deadline, "source preview did not finish");
-            std::thread::sleep(Duration::from_millis(1));
-        };
-        let MarkPreview::Source(view) = preview else {
-            panic!("a source mark previews as source");
-        };
+        assert!(picker.preview.waiting());
+        assert!(nav.source_view.is_none());
+        assert_eq!(nav.app.path, files.a);
+        picker.preview.settle(&mut nav);
+        let view = nav
+            .source_view
+            .as_ref()
+            .expect("a source mark previews as source");
         assert_eq!(view.mark().line, 40);
-        nav.source_view = Some(view);
+        assert!(view.first_viewport_ready());
 
         let enter = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         let screen = crate::tui::ScreenSize {
             width: WIDTH,
             height: HEIGHT,
         };
-        let MarkPickerAction::Accepted(visit) =
-            Box::new(picker).handle(enter, &mut nav, &startup, screen)
+        let MarkPickerAction::Accepted(visit) = Box::new(picker).handle(enter, &mut nav, screen)
         else {
             panic!("Enter on a previewed mark accepts it");
         };

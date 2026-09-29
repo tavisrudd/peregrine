@@ -515,26 +515,21 @@ impl<T> Drop for WorkerJob<T> {
 /// A request and the job control that cancels it.
 type Request<R> = (Arc<JobControl>, R);
 
-/// How long a superseded load may keep running. Past this it is cancelled,
-/// so one slow file cannot hold back the selection the user stopped on.
-const SUPERSEDED_GRACE: Duration = Duration::from_millis(200);
-
 /// One named worker thread for requests where the latest one matters most,
 /// such as the preview of the selected picker candidate. The worker runs
 /// one request at a time and always takes the newest one waiting, so
-/// requests a newer one replaced before they started never run. A request
-/// already running when a newer one arrives finishes (unless it runs past
-/// [`SUPERSEDED_GRACE`]) and its result is still delivered, marked stale,
-/// so a held movement key shows each result as it lands; the next load
-/// starts as soon as the previous one ends. There is no debounce.
+/// requests a newer one replaced before they started never run. A newer
+/// request cancels the one running, which stops at its next check of the
+/// cancellation token; a result that was already finished is still
+/// delivered, marked stale, for the caller to show or drop. There is no
+/// debounce and no grace period.
 pub(super) struct LatestWorker<R, T> {
     requests: Sender<Request<R>>,
     results: Receiver<(u64, Result<T, String>)>,
-    /// The generation the worker last started.
+    /// The generation the worker last started, which tests wait on.
+    #[cfg(test)]
     started: Arc<AtomicU64>,
     current: Option<Arc<JobControl>>,
-    /// A request a newer one replaced while it was running, and when.
-    superseded: Option<(Arc<JobControl>, Instant)>,
     /// The newest generation delivered, so an older result never replaces
     /// a newer one.
     delivered: u64,
@@ -569,9 +564,8 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                         next = newer;
                     }
                     let (control, request) = next;
-                    // Publish the start before the cancellation check: the
-                    // UI cancels a request it sees as not started, and this
-                    // order makes such a request either skip or stop early.
+                    // Publish the start (tests wait on it), then skip a
+                    // request cancelled while it waited.
                     worker_started.store(control.generation, Ordering::SeqCst);
                     if control.cancelled.load(Ordering::SeqCst) {
                         continue;
@@ -589,27 +583,19 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         Self {
             requests,
             results,
+            #[cfg(test)]
             started,
             current: None,
-            superseded: None,
             delivered: 0,
             label,
         }
     }
 
-    /// Makes `request` the latest one and returns its generation. A request
-    /// still waiting is dropped; one already running goes on (see the type).
+    /// Makes `request` the latest one and returns its generation. The one
+    /// before it is cancelled, waiting or running (see the type).
     pub(super) fn request(&mut self, request: R) -> u64 {
         if let Some(previous) = self.current.take() {
-            if self.started.load(Ordering::SeqCst) == previous.generation {
-                // Running: let it finish, bounded by the grace period. Any
-                // request superseded before it has already finished.
-                if let Some((older, _)) = self.superseded.replace((previous, Instant::now())) {
-                    older.cancel();
-                }
-            } else {
-                previous.cancel();
-            }
+            previous.cancel();
         }
         let control = JobControl::new(OPEN_DEADLINE);
         let generation = control.generation;
@@ -618,28 +604,20 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         generation
     }
 
-    /// The next result to show, if one is ready: a stale result of a
-    /// superseded request that was running, or the latest request's result.
-    /// Failures of superseded requests and results older than one already
-    /// delivered are dropped.
+    /// The next result, if one is ready: a stale result of a request that
+    /// finished before a newer one cancelled it, or the latest request's
+    /// result. Failures of superseded requests and results older than one
+    /// already delivered are dropped.
     pub(super) fn poll(&mut self) -> Option<Latest<T>> {
         let current = self.current.as_ref()?;
         loop {
             match self.results.try_recv() {
                 Ok((generation, result)) if generation == current.generation => {
                     self.current = None;
-                    self.superseded = None;
                     self.delivered = generation;
                     return Some(Latest::Current(result));
                 }
                 Ok((generation, result)) => {
-                    if self
-                        .superseded
-                        .as_ref()
-                        .is_some_and(|(control, _)| control.generation == generation)
-                    {
-                        self.superseded = None;
-                    }
                     if generation <= self.delivered {
                         continue;
                     }
@@ -649,12 +627,6 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                     }
                 }
                 Err(TryRecvError::Empty) => {
-                    if let Some((control, since)) = &self.superseded {
-                        if since.elapsed() >= SUPERSEDED_GRACE {
-                            control.cancel();
-                            self.superseded = None;
-                        }
-                    }
                     if Instant::now() < current.deadline + DEADLINE_GRACE {
                         return None;
                     }
@@ -663,7 +635,6 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                 }
                 Err(TryRecvError::Disconnected) => {
                     self.current = None;
-                    self.superseded = None;
                     return Some(Latest::Current(Err(format!(
                         "{} worker stopped",
                         self.label
@@ -679,14 +650,10 @@ impl<R, T> LatestWorker<R, T> {
         self.current.is_some()
     }
 
-    /// Cancels the latest request and a superseded one still running;
-    /// neither result is delivered, even one that is already on its way.
+    /// Cancels the latest request; no result older than it is delivered,
+    /// even one that is already on its way.
     pub(super) fn cancel(&mut self) {
         if let Some(control) = self.current.take() {
-            control.cancel();
-            self.delivered = self.delivered.max(control.generation);
-        }
-        if let Some((control, _)) = self.superseded.take() {
             control.cancel();
             self.delivered = self.delivered.max(control.generation);
         }
@@ -1256,7 +1223,7 @@ mod tests {
     }
 
     #[test]
-    fn a_slow_superseded_load_is_cancelled_after_the_grace() {
+    fn a_superseded_load_is_cancelled_at_its_next_check() {
         let mut worker = LatestWorker::spawn("Slow test", |permit, value: u32| {
             let deadline = Instant::now() + Duration::from_secs(5);
             while value == 1 && Instant::now() < deadline {
@@ -1271,7 +1238,7 @@ mod tests {
         worker.request(2);
         assert_eq!(next_latest(&mut worker), Latest::Current(Ok(2)));
         assert!(
-            started.elapsed() < SUPERSEDED_GRACE + Duration::from_secs(1),
+            started.elapsed() < Duration::from_millis(100),
             "the slow load held the latest one for {:?}",
             started.elapsed()
         );

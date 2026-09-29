@@ -76,10 +76,15 @@ highlight: off in =x f= (it previews a file in general), on in =r=, =g m= and
   =notes/file-picker-regression-2026-09-28.md=; =bench_ab.py= key latency
   and scroll harness show no regression.
 
-* TODO Inventory the preview paths
+* DONE Inventory the preview paths
 :PROPERTIES:
 :ID:       org:01a0ee73-2f72-7c1f-ae19-6705a2477551
 :ADDED:    [2026-09-29 Tue 11:35]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 12:23] \\
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 List every picker preview path, what it shares, and why =x b= flashes.
@@ -126,10 +131,15 @@ the selection moved on, and kept a superseded load running for 200 ms.
 Reproduced with the same capture: after the last key at 54 columns the
 control showed six previews in turn before the landed one.
 
-* TODO One pipeline for every picker
+* DONE One pipeline for every picker
 :PROPERTIES:
 :ID:       org:01a0ee73-309d-7949-b73c-a443b4694fe7
 :ADDED:    [2026-09-29 Tue 11:35]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 12:23] \\
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Move every picker onto one preview pipeline that publishes only styled
