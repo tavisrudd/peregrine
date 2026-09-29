@@ -47,8 +47,8 @@ this file states the TUI-specific rules and current migration state.
 6. Replace untrusted terminal controls once when loading or adapting file and
    metadata input. Preserve byte offsets needed for jumps and links. Never scan
    whole document text for escape sequences in the frame loop. The one
-   exception is the output backstop, which scans only the rows the presenter
-   emits.
+   exception is the frame canvas, which decodes only the visible text it is
+   given and keeps SGR alone.
 7. Startup is ready for work within 7 ms of launch and paints its first
    frame within 16 ms of launch, with configuration and extensions installed; this is the user's
    budget, not a measured floor. Before the first frame the process only maps
@@ -293,15 +293,23 @@ diagnostic figures, not a terminal frame-latency claim.
 :END:
 
 - =x i= collects complete metadata and recent Git records in a deadline-bound
-  worker. Its render cache is a flat byte arena with row offsets, keyed by
-  screen size and skin. Echo-only updates reuse that cache; SIGWINCH and a skin
-  change rebuild layout from the records without I/O.
-- A release-build microbenchmark of 100,000 warm =x i= presenter calls on
-  2026-09-27 measured 161.5 ns per call. =perf stat= counted 52.6 million
-  cycles, 270.8 million instructions, and 19,242 cache misses for the entire
-  test process. This is an echo-only cache-hit benchmark, not a full redraw or
-  input-latency claim. Reproduce with the ignored
-  =profile_warm_info_presenter= test under =perf stat=.
+  worker. Its render cache is a retained canvas, keyed by screen size and
+  skin, that each frame copies. Echo-only updates reuse that cache; SIGWINCH
+  and a skin change redraw it from the records without I/O.
+- Every row is cells. Each frame the views draw into one =Canvas=: styled
+  text (renderer rows, bat and delta output, labels built from faces) is
+  decoded once as it is written, and row effects are style patches over cell
+  ranges. =ScreenPresenter::present= stages the canvas in an
+  =ov_render::FrameComposer= by swapping cell buffers (a whole-frame commit
+  swaps front and back too, so a warm frame copies no cells), emits each changed row from its first to its
+  last changed cell (a row holding a zero-width cluster, now or on the
+  terminal, is written whole from its first column, since terminals may
+  size clusters differently), turns trailing default blanks into one erase
+  in line, and commits the image only after the write succeeds. Canvas
+  colours are a palette of compact IDs that resets, with a full repaint,
+  once it holds more than 30,000 colours. There is no separate output
+  backstop: nothing but decoded glyphs and SGR the presenter generates
+  reaches the terminal.
 - The release profile uses thin LTO and one codegen unit. On 2026-09-28
   (rustc 1.93.1, one pinned core, seven interleaved rounds after a warm-up,
   output identical) it cut instructions by 3.7% on =--print= of the render
@@ -309,14 +317,6 @@ diagnostic figures, not a terminal frame-latency claim.
   and cycles by 4.7%, 10.0% and 4.6%, against A/A differences under 0.6%.
   A clean release build takes about twice as long. =cargo build --profile
   profiling= adds line tables for =perf record --call-graph dwarf=.
-- The presenter's output backstop (=input_safety::sanitize_row=) scans each
-  row it emits: rows whose bytes changed, and fixed rows that failed the check
-  before. Unchanged rows, including repainted clean fixed rows, are not
-  scanned, and a clean row is written without copying. A release-build run of
-  the ignored =profile_row_backstop= test on 2026-09-28 measured about 305 ns
-  for a clean 640-byte, SGR-heavy 100-column row. In interleaved
-  =source_scroll_harness= sweeps on =src/tui.rs= (100×30 and 54×30), frame
-  medians stayed within 1 µs of the control and emitted bytes were identical.
 - =run_core= paces terminal frames at 16.7 ms, or 33 ms at 60 columns and
   below. A key, mouse or resize event that arrives after a frame interval with
   no input clears the frame deadline and draws at once, even right after a
@@ -401,13 +401,12 @@ diagnostic figures, not a terminal frame-latency claim.
     54×30.
   - =SourceView::draw= plus =present= on warm arrow scrolling in
     =src/tui/keymap.rs= at 100×30.
-  - The allocating call sites, largest first: =clip_ansi= once or more per
-    visible row (most of the total in both views); =paint_background_line=
-    via =paint_hl_line=; a closure inside =App::draw=; =modeline=,
-    =modeline_parts=, =modeline_file_label= and =file_type_glyph= each frame;
-    =breadcrumb_layout= and =App::breadcrumb_segments=; and, in the source
-    view, =SourceView::request_visible= and =header_breadcrumb_segments= via
-    =refresh_header=. Lower a ceiling in the same commit that removes
+  - The allocating call sites: the labels still built as strings each frame,
+    =modeline=, =modeline_parts=, =modeline_file_label= and =file_type_glyph=;
+    =breadcrumb_layout= and =App::breadcrumb_segments=; the active query copy
+    in =App::draw=; and, in the source view, =SourceView::request_visible= and
+    =header_breadcrumb_segments= via =refresh_header=. Row painting itself
+    no longer allocates once the canvas is warm. Lower a ceiling in the same commit that removes
     allocations; never raise one to let a change pass.
 - Prior measurements and corpora are in =docs/viewport-performance-2026-09-26.md=
   and =docs/performance-review-2026-09-26.md=. Extend those with new retained

@@ -39,8 +39,13 @@ performance, and the workflow rules every session follows.
 - `src/tui/mark_picker.rs`: the global mark ring picker (`r`), its labels and previews.
 - `src/tui/overlay.rs`: `Overlay`, the frame's one menu or panel, and the commands that
   open one. Each picker's input handler lives with the picker and returns an `Action`.
-- `src/tui/presenter.rs`: `ScreenPresenter`, the only terminal writer: row diff, backstop,
-  synchronized update, pointer shape, `TerminalGuard`.
+- `src/tui/canvas.rs`: `Canvas`, the frame's cells. Every view, menu and panel draws
+  into it; styled text is decoded into cells once (SGR only; other escapes and
+  controls dropped), and row effects (current line, matches, hover, pulse) are
+  style patches over cell ranges.
+- `src/tui/presenter.rs`: `ScreenPresenter`, the only terminal writer: stages the
+  canvas in `ov_render::FrameComposer`, encodes changed cells, synchronized update,
+  pointer shape, `TerminalGuard`.
 - `src/tui/navigation.rs`: what the window shows, `q` history, the global mark ring
   and buried buffers. Every file switch goes through `Navigation::switch_buffer`.
 - `src/tui/source_view.rs`, `src/source_outline.rs`: source view, tree-sitter outlines.
@@ -54,12 +59,9 @@ performance, and the workflow rules every session follows.
 - `scripts/guarded-cargo`: runs cargo under the host-wide build lock, `choom` and a job cap.
 - `scripts/retain-bin.sh`, `scripts/bench_ab.py`: retained control executables and the
   interleaved control/candidate comparison; `bench*.py` at the root measure other stages.
-- `crates/ov-render`: cell renderer. Only plain ASCII source rows use it (via
-  `legacy`); other rows use the ANSI string path, whose row helpers are in
-  `src/tui/ansi_rows.rs`. That module is retiring: the cell-diff presenter for
-  every row is the next render milestone, so do not add row kinds there. Both
-  paths take UI colours from `src/tui/faces.rs`; Org and Markdown text colours
-  are in `src/render.rs`.
+- `crates/ov-render`: cell types, `WindowSurface` and `FrameComposer`, which the
+  canvas and presenter use for every row. UI colours come from the one face table
+  in `src/tui/faces.rs`; Org and Markdown text colours are in `src/render.rs`.
 - Design: `docs/adr-0001-render-system.org`, `docs/window-and-position-plan-2026-09-28.org`,
   `docs/architecture-review-2026-09-26.org`. Backlog: `docs/backlog.org`.
 

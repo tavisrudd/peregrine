@@ -111,7 +111,7 @@ fn run_scroll(
     let mut samples = Vec::with_capacity(steps);
     let mut misses = 0;
     let mut emitted_bytes = 0;
-    let mut frame = Vec::with_capacity(16 * 1024);
+    let mut frame = super::super::Canvas::default();
     let mut painted = Vec::with_capacity(16 * 1024);
     let mut presenter = super::super::ScreenPresenter::default();
     // Slowest frame: total, step, and its handle, poll and draw parts (µs).
@@ -125,19 +125,13 @@ fn run_scroll(
         let polled = Instant::now();
         lowest_line = lowest_line.min(view.point);
         highest_line = highest_line.max(view.point);
-        frame.clear();
+        frame.begin_frame(width, height);
         view.draw(&mut frame).expect("draw source frame");
+        super::super::draw_echo_area(&mut frame, None, None, None);
         let drawn = Instant::now();
         painted.clear();
-        let (_, _, body_start, viewport) = view.panel_geometry();
         presenter
-            .present(
-                &mut painted,
-                &frame,
-                super::super::FrameLayout::new(width, height, 1, body_start + viewport),
-                None,
-                None,
-            )
+            .present(&mut painted, &mut frame)
             .expect("paint source frame");
         emitted_bytes += painted.len();
         let total = started.elapsed().as_micros();

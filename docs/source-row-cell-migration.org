@@ -2,6 +2,9 @@
 #+DATE: 2026-09-28
 #+OPTIONS: toc:nil
 
+Superseded by card C46 (2026-09-29): every row, not only ASCII source rows,
+is now drawn as canvas cells, and the ANSI row path is deleted.
+
 * Objective
 
 Move a real visible source row through =ov-render= without decoding bat's ANSI

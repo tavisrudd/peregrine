@@ -4,8 +4,8 @@ mod fetch;
 mod model;
 mod view;
 use model::FileFacts;
-pub(in crate::tui) use view::InfoRenderCache;
-use view::{InfoSkin, RenderWorkspace};
+use view::InfoRenderCache;
+use view::InfoSkin;
 
 use super::async_open::WorkerJob;
 use crate::paths::display_home_path;
@@ -29,10 +29,9 @@ pub(super) struct FileInfo {
     error: Option<String>,
     path: String,
     skin: InfoSkin,
-    render_cache: Option<InfoRenderCache>,
-    render_workspace: RenderWorkspace,
+    /// Boxed: the retained canvas would make every overlay value large.
+    render_cache: Option<Box<InfoRenderCache>>,
     render_dirty: bool,
-    render_epoch: u64,
 }
 
 impl FileInfo {
@@ -48,9 +47,7 @@ impl FileInfo {
             path: label,
             skin: InfoSkin::Neutral,
             render_cache: None,
-            render_workspace: RenderWorkspace::default(),
             render_dirty: true,
-            render_epoch: 0,
         }
     }
 

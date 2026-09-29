@@ -3,13 +3,13 @@
 
 use super::{
     async_open::{prepare_existing_source, prepared_source, spawn_named, WorkerJob, WorkerPermit},
-    file_link_bytes, git_show_content, half_page, highlight_ranges, modeline_file_label,
+    canvas::Canvas,
+    file_link_bytes, git_show_content, half_page, modeline_file_label,
     navigation::{MarkOrigin, Navigation, Visit},
     promote_mark, search_prompt,
     search_ui::{
-        self, first_visible_match, fixed_panel_rows, prompt as paint_search_prompt,
-        result as paint_search_row, selection_counter, stepped_index, PanelRows, SearchSelection,
-        PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+        self, draw_prompt, draw_result, first_visible_match, fixed_panel_rows, selection_counter,
+        stepped_index, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
     source_block_ranges, source_line_offsets, source_view,
     source_view::SourceView,
@@ -25,15 +25,10 @@ use bat::{
     line_range::{LineRange, LineRanges},
     Input, PrettyPrinter,
 };
-use crossterm::{
-    cursor::MoveTo,
-    event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
-    queue,
-    style::Print,
-};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::{
     collections::{HashMap, HashSet},
-    io::{self, Write},
+    io,
     path::{Path, PathBuf},
     sync::mpsc,
 };
@@ -937,7 +932,7 @@ impl MarkPicker {
 
     pub(super) fn draw(
         &mut self,
-        output: &mut impl Write,
+        canvas: &mut Canvas,
         app: &App,
         source_view: Option<&SourceView>,
     ) -> io::Result<()> {
@@ -953,11 +948,7 @@ impl MarkPicker {
             selection_counter(self.selected, self.matches.len(), self.candidates.len()),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
-        queue!(
-            output,
-            MoveTo(0, panel.prompt as u16),
-            Print(paint_search_prompt(&prompt, width))
-        )?;
+        draw_prompt(canvas, panel.prompt, &prompt, width);
         let first = first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = HeadingMatcher::new(&self.query);
         let single_file = self.matches.first().is_some_and(|first| {
@@ -1001,24 +992,24 @@ impl MarkPicker {
             };
             let plain = strip_ansi(&colored);
             let ranges = matcher.ranges(&plain).unwrap_or_default();
-            let colored = highlight_ranges(&colored, ranges, first + screen_row == self.selected);
-            let colored = paint_search_row(
+            draw_result(
+                canvas,
+                panel.results + screen_row,
                 &colored,
                 width.saturating_sub(1),
                 first + screen_row == self.selected,
+                &ranges,
             );
-            queue!(
-                output,
-                MoveTo(0, (panel.results + screen_row) as u16),
-                Print(colored)
-            )?;
         }
         for row in self.matches.len().saturating_sub(first).min(rows)..rows {
-            queue!(
-                output,
-                MoveTo(0, (panel.results + row) as u16),
-                Print(paint_search_row("", width.saturating_sub(1), false))
-            )?;
+            draw_result(
+                canvas,
+                panel.results + row,
+                "",
+                width.saturating_sub(1),
+                false,
+                &[],
+            );
         }
         Ok(())
     }

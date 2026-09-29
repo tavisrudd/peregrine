@@ -5,24 +5,22 @@ This crate is the first implementation slice of [ADR 0001](../../docs/adr-0001-r
 Implemented now:
 
 - `PaintPlan` validates a bounded, prepared window segment, its face IDs, and its overlay streams. Layers apply in slice order, so a later layer wins a channel it shares with an earlier one.
-- `Face` defines the attribute bits (`BOLD`, `UNDERLINE`, `OVERLINE`) that every terminal writer maps the same way, and `Face::DEFAULT_COLOR`, the terminal's own default colour, which `ThemePalette` accepts in any face.
+- `Face` defines the attribute bits (`BOLD`, `DIM`, `ITALIC`, `UNDERLINE`, `REVERSE`, `STRIKE`, `OVERLINE`) that every terminal writer maps the same way, and `Face::DEFAULT_COLOR`, the terminal's own default colour, which `ThemePalette` accepts in any face.
 - `PaintScratch` owns reusable output cells and layer cursors. `paint` never grows them.
 - Painting seeks to the requested range, combines overlays at span boundaries, and writes cells sequentially. A search background preserves a syntax foreground.
 - `NameCatalog` assigns stable IDs for named faces and color roles; a `ThemePalette` resolves them for one theme generation. Painting reads compact face/color IDs and never looks up names.
-- `WindowSurface` and `FrameComposer` model retained cells, bounded dirty rectangles, changed-cell runs in row-major order, and a front image that advances only after a successful write. Blits and fills clip to the frame. When the dirty set is full, a new rectangle merges with the one whose union grows least instead of failing.
+- `WindowSurface` and `FrameComposer` model retained cells, bounded dirty rectangles, changed-cell runs in row-major order, and a front image that advances only after a successful write. Blits and fills clip to the frame. `stage_frame` stages a whole-frame surface by swapping buffers, and a whole-frame commit swaps front and back; the staged image is restored only before a later partial write. When the dirty set is full, a new rectangle merges with the one whose union grows least instead of failing.
 - Wide glyphs are a `StyledCell::WIDE_LEAD` cell followed by a `StyledCell::WIDE_CONTINUATION` cell. When a blit or fill cuts one half of a wide glyph, the composer marks the other half `StyledCell::ERASED` (a space in that cell's style), as a terminal blanks it. Diff runs always hold whole glyphs; writers print each lead and skip its continuation. The crate reserves the flag bits in `StyledCell::RESERVED_FLAGS`; callers may use the others.
-- `legacy` holds the existing ANSI-row presenter's inspect/emit decisions. The TUI calls these functions as the first parity bridge.
 
-The current TUI mostly renders ANSI rows through `App` and `SourceView`. Visible ASCII source rows can now pass through `PaintPlan` with background-prepared Rust syntax faces, selected-line, isearch, and landing-pulse overlays. The source-view adapter encodes those cells at the terminal boundary. Syntax outside the bounded typed worker, linked, folded, Unicode, and link-hover rows still use the ANSI path; see the [migration work log](../../docs/source-row-cell-migration.org). `ThemePalette` is a resolved snapshot; face inheritance, user customization, and general terminal-color encoding still need adapters. Named IDs remain stable across snapshots so those adapters can be added without changing paint records.
+The TUI draws every row, Org, Markdown and source text, header, modeline, echo area, pickers, help and panels, into one frame canvas (`src/tui/canvas.rs`), a `WindowSurface` of `StyledCell` records whose `glyph` holds a character, or an offset into the canvas cluster arena for a base character with zero-width followers. The canvas decodes styled text into cells as it is written and applies row effects as in-place patches; `ScreenPresenter` stages it in a `FrameComposer` with `stage_frame`, which swaps buffers instead of copying, encodes the changed runs and commits only after a successful write. `PaintPlan` and `ThemePalette` have no live caller yet: the canvas resolves arbitrary truecolour from styled text into its own compact colour IDs.
 
 | Existing path | Migration state |
 |---|---|
-| `ScreenPresenter` row inspect/emit policy | Routed through `ov_render::legacy`; existing presenter tests protect parity. |
-| `ScreenPresenter` front/back ANSI bytes and terminal writes | Still legacy (`src/tui/presenter.rs`); the cell-diff presenter for every row is the next render milestone (user decision of 2026-09-29). |
-| `SourceView` visible ASCII rows | Live cell path with source-byte glyph offsets, bounded paint scratch, and background-prepared syntax runs where eligible. |
-| `App` and `SourceView` source/display maps and syntax styling | Other syntax and shaped rows still legacy, painted by `src/tui/ansi_rows.rs`, which the next render milestone deletes. Typed spans do not widen to more languages before that milestone. |
-| Search, selection, link hover, and target pulse | Selected-line, isearch, and target pulse overlays live for ASCII source rows; source-comment links and hover still legacy. |
-| Window splits, frame composition, named faces and theme switch | Modeled by core types; not connected to the live TUI. |
+| `ScreenPresenter` terminal writes | Cell diff through `FrameComposer` for every row (`src/tui/presenter.rs`). |
+| `SourceView` rows | Canvas cells: typed syntax runs for printable ASCII rows, bat's styled rows decoded for the rest. |
+| `App` rows and UI labels | Canvas cells decoded from the renderer's styled rows and from labels built with `src/tui/faces.rs`. Typed runs from the renderer are future work. |
+| Search, selection, link hover, and target pulse | Canvas patches for every row, one path for both views. |
+| Window splits, named faces and theme switch | Modeled by core types; not connected to the live TUI. Frame composition is live for the one window. |
 
 Follow-on slices should move one shared presentation feature at a time, with output parity and the performance gates in the ADR. In particular, add source/display hit maps and a single search/pulse style path before removing either viewer's existing renderer.
 

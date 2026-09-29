@@ -6,8 +6,9 @@
 
 Proposed for user review. This records my design decision and tradeoffs; it
 is not an approved interface. The [[file-rev:c132d5e:crates/ov-render/README.md][ov-render]] crate models the first pure cell,
-overlay, theme-palette, and retained-surface slice, but the current TUI
-still paints ANSI rows.
+overlay, theme-palette, and retained-surface slice. Every row of the TUI is
+now cells: the views draw into one frame canvas, and the presenter diffs it
+through the crate's frame composer.
 The requirements to preserve are the user's: fast read-only navigation,
 Emacs-like windows and faces, responsive input on a phone over SSH as well as
 a large local terminal, an 8 ms interactive frame budget, and no blocking
@@ -246,9 +247,10 @@ reparse source or refetch file metadata.
   loaded, with source offsets preserved. Labels built from untrusted text
   (paths, decoded outline keys, =rg= snippets, tool stderr) are sanitized when
   they are built. They are never interpreted by the terminal writer as output
-  control sequences: as a backstop, the presenter passes each row it emits
-  through =input_safety::sanitize_row=, which keeps only SGR and
-  erase-in-line sequences, so nothing in a row can move the cursor out of it.
+  control sequences: the frame canvas decodes only SGR from the text it is
+  given and drops every other escape sequence and control character, so a
+  cell holds only a glyph and a style, and the presenter emits nothing but
+  those glyphs and the SGR and cursor moves it generates.
 - Every output write has one owner. A short or failed write does not advance
   the presenter's completed-image baseline; recovery repaints from a known
   terminal state.
@@ -292,23 +294,30 @@ with one face resolution path. The incremental sequence is:
 5. Remove direct ANSI writes and old full-view reconstruction paths only
    after output parity and perf gates pass.
 
-Next render milestone (user decision of 2026-09-29, recorded as
+The ANSI row path is retired (user decision of 2026-09-29, recorded as
 [[file-rev:c11fef4:docs/window-and-position-plan-2026-09-28.org::decision-ansi-retirement][the ANSI retirement decision]]
-in the window and position plan):
-the ANSI source-row path retires, and every row kind moves to the
-=ov-render= cell path and cell-diff presenter. That work starts right after
-the C10 structural-drift card, before typed syntax widens to more
-languages. Until it lands, the ANSI row helpers (current-line and hover
-backgrounds, the landing pulse, match highlights, clipping) stay in
-=src/tui/ansi_rows.rs=, marked as retiring, which the migration deletes
-whole; they take every colour from the named faces in =src/tui/faces.rs=,
-as the cell path does. The milestone also gives the crate's frame
-composer, retained surfaces and theme palette their first callers outside
-=ov-render=.
+in the window and position plan; done in card C46). Every row kind, Org,
+Markdown and source rows, the header, modeline, echo area, pickers, help and
+the file information panel, is drawn into one frame canvas
+(=src/tui/canvas.rs=), a =WindowSurface= of =StyledCell= records. Styled
+text, which the Org and Markdown renderer, bat and delta still produce, is
+decoded into cells once as it is written; row effects (current line,
+search matches, link hover, landing pulse, picker backgrounds) are style
+patches over cell ranges, with colours from the one face table in
+=src/tui/faces.rs=. The presenter stages the canvas in the crate's
+=FrameComposer= by swapping buffers and encodes only changed cells. The row helpers that edited
+escape sequences in place, the per-row clipping pass and the row backstop
+are gone. The canvas does not use =PaintPlan= or =ThemePalette=: it
+resolves arbitrary truecolour from styled text into a palette of compact
+colour IDs, and patches cells in place. Moving the renderer and syntax
+adapters to emit typed runs instead of styled text is the next step toward
+the prepared segments described above.
 
 The current implementation remains authoritative until each migration
 step is measured and integrated. This ADR does not claim live multi-window
-support or an already allocation-free paint path.
+support or an allocation-free draw path: row painting is allocation-free
+once warm, but labels such as the modeline are still built as strings each
+frame.
 
 * Acceptance and measurement
 

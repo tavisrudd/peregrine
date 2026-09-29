@@ -1,18 +1,15 @@
 //! Orderless command completion in the minibuffer panel.
 
 use super::{
-    clip_ansi, fixed_panel_rows, highlight_ranges, paint_search_prompt, paint_search_row,
-    search_prompt, selection_counter, App, HeadingMatcher, PanelRows, SourceView, ViewCommand,
+    canvas::Canvas,
+    fixed_panel_rows, search_prompt,
+    search_ui::{draw_prompt, draw_result},
+    selection_counter, App, HeadingMatcher, PanelRows, SourceView, ViewCommand,
     SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view};
-use crossterm::{
-    cursor::MoveTo,
-    event::{Event, KeyCode, KeyEventKind, KeyModifiers},
-    queue,
-    style::Print,
-};
-use std::io::{self, Write};
+use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use std::io;
 
 struct Entry {
     name: &'static str,
@@ -271,7 +268,7 @@ impl CommandPalette {
 
     pub(super) fn draw(
         &self,
-        output: &mut impl Write,
+        canvas: &mut Canvas,
         app: &App,
         source_view: Option<&SourceView>,
     ) -> io::Result<()> {
@@ -293,11 +290,7 @@ impl CommandPalette {
             selection_counter(self.selected, self.matches.len(), ENTRIES.len()),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
-        queue!(
-            output,
-            MoveTo(0, panel.prompt as u16),
-            Print(paint_search_prompt(&prompt, width))
-        )?;
+        draw_prompt(canvas, panel.prompt, &prompt, width);
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = HeadingMatcher::new(&self.query);
         let keys = ENTRIES
@@ -327,28 +320,24 @@ impl CommandPalette {
                     ),
                 )
             };
-            let highlighted = highlight_ranges(
+            draw_result(
+                canvas,
+                panel.results + display_row,
                 &label,
-                matcher.ranges(&plain).unwrap_or_default(),
-                first + display_row == self.selected,
-            );
-            let row = paint_search_row(
-                &highlighted,
                 width.saturating_sub(1),
                 first + display_row == self.selected,
+                &matcher.ranges(&plain).unwrap_or_default(),
             );
-            queue!(
-                output,
-                MoveTo(0, (panel.results + display_row) as u16),
-                Print(clip_ansi(&row, width))
-            )?;
         }
         for row in self.matches.len().saturating_sub(first).min(rows)..rows {
-            queue!(
-                output,
-                MoveTo(0, (panel.results + row) as u16),
-                Print(paint_search_row("", width.saturating_sub(1), false))
-            )?;
+            draw_result(
+                canvas,
+                panel.results + row,
+                "",
+                width.saturating_sub(1),
+                false,
+                &[],
+            );
         }
         Ok(())
     }

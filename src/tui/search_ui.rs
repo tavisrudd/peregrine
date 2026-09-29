@@ -1,15 +1,12 @@
 //! Shared layout and painting rules for every search and mark picker.
 
 use super::{
-    ansi_rows::{clip_ansi, paint_background_line},
+    canvas::{Canvas, Patch},
     faces,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
-use unicode_width::UnicodeWidthChar;
 
-pub(super) const PROMPT_STYLE: &str = "\x1b[38;2;194;155;185m";
-const RESULT_BACKGROUND: &str = "\x1b[48;2;14;14;14m";
-const SELECTED_BACKGROUND: &str = "\x1b[48;2;24;24;24m";
+pub(super) const PROMPT_STYLE: &str = faces::SEARCH_PROMPT.ansi;
 
 #[derive(Clone, Copy)]
 pub(super) struct PanelRows {
@@ -242,88 +239,89 @@ pub(super) trait SearchSelection {
     }
 }
 
-pub(super) fn prompt(text: &str, width: usize) -> String {
-    paint_background_line(&clip_ansi(text, width), width, RESULT_BACKGROUND)
+/// Draw a minibuffer or echo row: `text` on the result background across
+/// the whole width.
+pub(super) fn draw_prompt(canvas: &mut Canvas, row: usize, text: &str, width: usize) {
+    // Mapped for the echo area's landing pulse.
+    canvas.text_mapped(row, 0, text, width);
+    canvas.fill_background(row, 0, width, faces::SEARCH_RESULT.bg.unwrap());
 }
 
-pub(super) fn prompt_into(out: &mut String, text: &str, width: usize) {
-    out.clear();
-    out.push_str(RESULT_BACKGROUND);
-    let mut chars = text.chars().peekable();
-    let mut cells = 0;
-    while let Some(ch) = chars.next() {
-        if ch == '\x1b' && chars.peek() == Some(&'[') {
-            out.push(ch);
-            out.push(chars.next().unwrap());
-            let mut reset = true;
-            for code in chars.by_ref() {
-                out.push(code);
-                if code == 'm' {
-                    break;
-                }
-                reset &= code == '0';
-            }
-            if reset {
-                out.push_str(RESULT_BACKGROUND);
-            }
-            continue;
-        }
-        let size = ch.width().unwrap_or(0);
-        if cells + size > width {
-            break;
-        }
-        out.push(ch);
-        cells += size;
-    }
-    out.push_str("\x1b[0m");
-    out.push_str(RESULT_BACKGROUND);
-    for _ in cells..width {
-        out.push(' ');
-    }
-    out.push_str("\x1b[0m");
+/// The search match face, for the selected result or line or another.
+pub(super) fn match_patch(selected: bool) -> Patch {
+    Patch::face(if selected {
+        &faces::SEARCH_CURRENT_MATCH
+    } else {
+        &faces::SEARCH_MATCH
+    })
 }
 
-pub(super) fn result(text: &str, width: usize, selected: bool) -> String {
-    let clipped = clip_ansi(text, width.saturating_sub(2));
-    let mut text = String::with_capacity(clipped.len() + 32);
+/// Start a picker result row with its selection marker; returns the column
+/// its content starts at.
+pub(super) fn begin_result(canvas: &mut Canvas, row: usize, selected: bool) -> usize {
     if selected {
-        text.push_str(faces::SEARCH_MARKER.ansi);
-        text.push_str("»\x1b[0m ");
-    } else {
-        text.push_str("  ");
+        canvas.text_face(row, 0, "»", 1, &faces::SEARCH_MARKER);
     }
-    text.push_str(&clipped);
-    let background = if selected {
-        SELECTED_BACKGROUND
-    } else {
-        RESULT_BACKGROUND
-    };
-    paint_background_line(&text, width, background)
+    2
 }
 
-pub(super) fn selected_content(text: &str, width: usize) -> String {
-    paint_background_line(text, width, SELECTED_BACKGROUND)
+/// Finish a picker result row `width` columns wide: its background.
+pub(super) fn end_result(canvas: &mut Canvas, row: usize, width: usize, selected: bool) {
+    let face = if selected {
+        &faces::SEARCH_SELECTED_RESULT
+    } else {
+        &faces::SEARCH_RESULT
+    };
+    canvas.fill_background(row, 0, width, face.bg.unwrap());
+}
+
+/// A picker result row `width` columns wide showing styled `text`, with
+/// the character ranges `matches` of its plain text highlighted.
+pub(super) fn draw_result(
+    canvas: &mut Canvas,
+    row: usize,
+    text: &str,
+    width: usize,
+    selected: bool,
+    matches: &[(usize, usize)],
+) {
+    let column = begin_result(canvas, row, selected);
+    canvas.text_mapped(row, column, text, width.saturating_sub(column));
+    canvas.patch_chars(row, matches, match_patch(selected));
+    end_result(canvas, row, width, selected);
+}
+
+/// A line search result row: the line indicator, then styled `text` with
+/// the matches of `query` highlighted. Tabs in `text` expand from the start
+/// of the row's content, as the whole row is one piece of text.
+pub(super) fn draw_line_result(
+    canvas: &mut Canvas,
+    row: usize,
+    indicator: &str,
+    text: &str,
+    query: &str,
+    width: usize,
+    selected: bool,
+) {
+    let offset = super::strip_ansi(indicator).chars().count() + 1;
+    let mut ranges = super::query_ranges(&super::strip_ansi(text), query);
+    for range in &mut ranges {
+        range.0 += offset;
+        range.1 += offset;
+    }
+    draw_result(
+        canvas,
+        row,
+        &format!("{indicator} {text}"),
+        width,
+        selected,
+        &ranges,
+    );
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn reusable_prompt_buffer_matches_existing_painter() {
-        let mut out = String::with_capacity(128);
-        for text in [
-            "",
-            "Marks: 2/9",
-            "\x1b[38;2;194;155;185mIsearch:\x1b[0m term",
-        ] {
-            prompt_into(&mut out, text, 32);
-            assert_eq!(out, prompt(text, 32));
-            let pointer = out.as_ptr();
-            prompt_into(&mut out, text, 32);
-            assert_eq!(pointer, out.as_ptr());
-        }
-    }
 
     #[test]
     fn layout_and_selection_wrap_consistently() {
@@ -342,10 +340,20 @@ mod tests {
 
     #[test]
     fn minibuffer_uses_neutral_backgrounds_and_a_selected_row() {
-        assert!(prompt("Isearch:", 20).starts_with(RESULT_BACKGROUND));
-        assert!(result("match", 20, false).starts_with(RESULT_BACKGROUND));
-        assert!(result("match", 20, true).starts_with(SELECTED_BACKGROUND));
-        assert!(result("match", 20, true).contains("»"));
+        let mut canvas = Canvas::new(24, 3);
+        draw_prompt(&mut canvas, 0, "Isearch:", 20);
+        draw_result(&mut canvas, 1, "match here", 20, false, &[]);
+        draw_result(&mut canvas, 2, "match here", 20, true, &[(0, 5)]);
+        let background =
+            |row: usize, column: usize| canvas.palette.rgb_of(canvas.row(row)[column].bg);
+        assert_eq!(background(0, 19), faces::SEARCH_RESULT.bg);
+        assert_eq!(background(0, 20), None);
+        assert_eq!(background(1, 0), faces::SEARCH_RESULT.bg);
+        assert_eq!(background(2, 0), faces::SEARCH_SELECTED_RESULT.bg);
+        assert_eq!(background(2, 2), faces::SEARCH_CURRENT_MATCH.bg);
+        assert_eq!(background(2, 7), faces::SEARCH_SELECTED_RESULT.bg);
+        assert!(canvas.row_text(2).starts_with("» match here"));
+        assert!(canvas.row_text(1).starts_with("  match here"));
     }
 
     #[test]

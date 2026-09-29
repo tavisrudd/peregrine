@@ -26,27 +26,17 @@ fn document() -> String {
     source
 }
 
-fn layout(app: &App) -> FrameLayout {
-    FrameLayout::new(
-        app.width,
-        app.height,
-        super::HEADER_ROWS,
-        super::HEADER_ROWS + app.viewport_height(),
-    )
-}
-
 fn document_frame(
     app: &mut App,
     presenter: &mut ScreenPresenter,
-    frame: &mut Vec<u8>,
+    frame: &mut Canvas,
     painted: &mut Vec<u8>,
 ) {
-    frame.clear();
+    frame.begin_frame(app.width, app.height);
     app.draw(frame).unwrap();
+    super::draw_echo_area(frame, None, Some("echo"), None);
     painted.clear();
-    presenter
-        .present(painted, frame, layout(app), None, Some("echo"))
-        .unwrap();
+    presenter.present(painted, frame).unwrap();
 }
 
 /// Redraws until every source block highlight started by drawing has arrived
@@ -54,7 +44,7 @@ fn document_frame(
 fn settle_highlighting(
     app: &mut App,
     presenter: &mut ScreenPresenter,
-    frame: &mut Vec<u8>,
+    frame: &mut Canvas,
     painted: &mut Vec<u8>,
 ) {
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -72,7 +62,7 @@ fn settle_highlighting(
 fn page_sweep(
     app: &mut App,
     presenter: &mut ScreenPresenter,
-    frame: &mut Vec<u8>,
+    frame: &mut Canvas,
     painted: &mut Vec<u8>,
     warm_up: bool,
 ) {
@@ -91,17 +81,17 @@ fn page_sweep(
 fn warm_presenter_repaint_does_not_allocate() {
     let mut app = App::new(&document(), Path::new("alloc.org"), 100, 30);
     let mut presenter = ScreenPresenter::default();
-    let mut frame = Vec::with_capacity(64 * 1024);
+    let mut frame = Canvas::default();
     let mut painted = Vec::with_capacity(64 * 1024);
     document_frame(&mut app, &mut presenter, &mut frame, &mut painted);
     document_frame(&mut app, &mut presenter, &mut frame, &mut painted);
-    let layout = layout(&app);
     let ((), count) = count_allocations(|| {
         for _ in 0..FRAMES {
             painted.clear();
-            presenter
-                .present(&mut painted, &frame, layout, None, Some("echo"))
-                .unwrap();
+            // Each present takes the canvas's cells and hands back the
+            // previous image, so the loop alternates two different frames
+            // and every present encodes changed rows.
+            presenter.present(&mut painted, &mut frame).unwrap();
         }
     });
     assert_eq!(count, 0, "warm ScreenPresenter::present allocated");
@@ -109,13 +99,14 @@ fn warm_presenter_repaint_does_not_allocate() {
 
 #[test]
 fn warm_document_redraw_allocation_ceiling() {
-    // Measured 2026-09-28: (width, unchanged frames, paging frames), FRAMES
-    // each, identical over 100 runs once the warm-up waits for the source
-    // block highlight threads.
-    for (width, unchanged_ceiling, paging_ceiling) in [(100, 3_700, 3_569), (54, 3_500, 3_681)] {
+    // Measured 2026-09-29 after rows became canvas cells: (width, unchanged
+    // frames, paging frames), FRAMES each, identical over repeated runs once
+    // the warm-up waits for the source block highlight threads. What remains
+    // is the header, modeline and prompt labels built as strings each frame.
+    for (width, unchanged_ceiling, paging_ceiling) in [(100, 240, 348), (54, 240, 339)] {
         let mut app = App::new(&document(), Path::new("alloc.org"), width, 30);
         let mut presenter = ScreenPresenter::default();
-        let mut frame = Vec::with_capacity(64 * 1024);
+        let mut frame = Canvas::default();
         let mut painted = Vec::with_capacity(64 * 1024);
         document_frame(&mut app, &mut presenter, &mut frame, &mut painted);
         settle_highlighting(&mut app, &mut presenter, &mut frame, &mut painted);
@@ -190,7 +181,7 @@ fn warm_source_scroll_allocation_ceiling() {
     assert!(view.is_fully_cached(), "full source cache did not arrive");
     view.go_to(300);
     let mut presenter = ScreenPresenter::default();
-    let mut frame = Vec::with_capacity(64 * 1024);
+    let mut frame = Canvas::default();
     let mut painted = Vec::with_capacity(64 * 1024);
     let mut sweep = |view: &mut SourceView| {
         for step in 0..FRAMES {
@@ -201,28 +192,17 @@ fn warm_source_scroll_allocation_ceiling() {
             };
             view.handle(Event::Key(KeyEvent::new(code, KeyModifiers::NONE)));
             view.poll();
-            frame.clear();
+            frame.begin_frame(width, height);
             view.draw(&mut frame).unwrap();
+            super::draw_echo_area(&mut frame, None, None, None);
             painted.clear();
-            let (_, _, body_start, viewport) = view.panel_geometry();
-            presenter
-                .present(
-                    &mut painted,
-                    &frame,
-                    FrameLayout::new(width, height, 1, body_start + viewport),
-                    None,
-                    None,
-                )
-                .unwrap();
+            presenter.present(&mut painted, &mut frame).unwrap();
         }
     };
     sweep(&mut view);
     let ((), count) = count_allocations(|| sweep(&mut view));
-    // Measured 2026-09-29 over FRAMES arrow frames at 100x30 on the fixed
-    // fixture, the same in debug and release builds and for any checkout or
+    // Measured 2026-09-29, after rows became canvas cells, over FRAMES arrow
+    // frames at 100x30 on the fixed fixture, the same for any checkout or
     // temporary directory.
-    assert!(
-        count <= 4_303,
-        "warm source scroll allocations rose: {count}"
-    );
+    assert!(count <= 360, "warm source scroll allocations rose: {count}");
 }

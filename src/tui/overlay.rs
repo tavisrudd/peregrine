@@ -3,6 +3,7 @@
 //! window, and the commands that open one.
 
 use super::{
+    canvas::Canvas,
     command_palette::CommandPalette,
     file_info::FileInfo,
     file_location,
@@ -74,7 +75,7 @@ impl Overlay {
     /// panel is presented on its own and draws nothing here.
     pub(super) fn draw(
         &mut self,
-        frame: &mut Vec<u8>,
+        frame: &mut Canvas,
         app: &App,
         source_view: Option<&SourceView>,
         screen: ScreenSize,

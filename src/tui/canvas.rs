@@ -1,0 +1,1031 @@
+//! The frame canvas: every row of a frame as `ov_render` cells.
+//!
+//! Every view, menu and panel draws into one `Canvas`; the presenter diffs
+//! it against what the terminal last showed and encodes only the changed
+//! cells. Styled text (the renderer's rows, bat and delta output, and UI
+//! labels built from `faces`) is decoded once, when it is written: SGR
+//! sequences set the cell style, every other escape sequence and control
+//! character is dropped, tabs expand to eight-column stops, and a wide glyph
+//! takes a lead cell and a continuation cell. Row effects (the current line,
+//! search matches, link hover, the landing pulse, picker backgrounds) are
+//! style patches over cell ranges, applied after the text is written.
+
+use super::faces::FaceSpec;
+use crate::input_safety::escape_end;
+use ov_render::{Face, GlyphArenaId, StyledCell, WindowSurface};
+use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
+use unicode_width::UnicodeWidthChar;
+
+/// Cell flag: `glyph` is a byte offset into the canvas cluster arena, and
+/// the arena handle's slot holds the cluster's byte length. A cluster is a
+/// base character followed by zero-width characters (combining marks,
+/// variation selectors, joiners).
+pub(super) const CLUSTER: u16 = 1;
+
+/// The terminal's own default colour.
+pub(super) const DEFAULT_COLOR: u16 = Face::DEFAULT_COLOR;
+
+/// A truecolour palette value; indexed colours are the bare index.
+const RGB_TAG: u32 = 1 << 24;
+
+/// Cluster bytes kept per cell; further zero-width characters are dropped.
+const MAX_CLUSTER_BYTES: usize = 32;
+
+const BLANK: StyledCell = StyledCell {
+    glyph: b' ' as u32,
+    arena: GlyphArenaId::from_parts(0, 0),
+    fg: DEFAULT_COLOR,
+    bg: DEFAULT_COLOR,
+    attrs: 0,
+    flags: 0,
+};
+
+/// A cell's colours and attributes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Style {
+    pub fg: u16,
+    pub bg: u16,
+    pub attrs: u16,
+}
+
+impl Style {
+    pub(super) const PLAIN: Self = Self {
+        fg: DEFAULT_COLOR,
+        bg: DEFAULT_COLOR,
+        attrs: 0,
+    };
+
+    pub(super) fn of(cell: &StyledCell) -> Self {
+        Self {
+            fg: cell.fg,
+            bg: cell.bg,
+            attrs: cell.attrs,
+        }
+    }
+}
+
+/// Multiplicative hash for the palette's `u32` keys.
+#[derive(Default)]
+struct ColorHasher(u64);
+
+impl Hasher for ColorHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+
+    fn write_u32(&mut self, value: u32) {
+        self.0 = u64::from(value).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+}
+
+/// Terminal colours by compact ID, so a cell stays sixteen bytes. IDs are
+/// stable until the palette is reset between frames; the reset bumps
+/// `generation`, and the presenter then repaints every cell.
+#[derive(Default)]
+pub(super) struct Palette {
+    values: Vec<u32>,
+    ids: HashMap<u32, u16, BuildHasherDefault<ColorHasher>>,
+    generation: u64,
+}
+
+impl Palette {
+    /// Colours kept before `Canvas::begin_frame` resets the palette. A
+    /// frame cannot add more than one colour per channel of each cell.
+    const RESET_AT: usize = 30_000;
+
+    pub(super) fn rgb(&mut self, [red, green, blue]: [u8; 3]) -> u16 {
+        self.id(RGB_TAG | u32::from(red) << 16 | u32::from(green) << 8 | u32::from(blue))
+    }
+
+    pub(super) fn indexed(&mut self, index: u8) -> u16 {
+        self.id(u32::from(index))
+    }
+
+    fn id(&mut self, value: u32) -> u16 {
+        if let Some(&id) = self.ids.get(&value) {
+            return id;
+        }
+        let Ok(id) = u16::try_from(self.values.len()) else {
+            return DEFAULT_COLOR;
+        };
+        if id == DEFAULT_COLOR {
+            return DEFAULT_COLOR;
+        }
+        self.values.push(value);
+        self.ids.insert(value, id);
+        id
+    }
+
+    /// The truecolour value of `id`, if it is one.
+    pub(super) fn rgb_of(&self, id: u16) -> Option<[u8; 3]> {
+        let value = *self.values.get(usize::from(id))?;
+        (value & RGB_TAG != 0).then_some([(value >> 16) as u8, (value >> 8) as u8, value as u8])
+    }
+
+    pub(super) fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn reset_if_full(&mut self) {
+        if self.values.len() > Self::RESET_AT {
+            self.values.clear();
+            self.ids.clear();
+            self.generation += 1;
+        }
+    }
+
+    /// Append the SGR parameters that select `id` on `channel` (38 or 48).
+    fn write_color(&self, out: &mut Vec<u8>, channel: u8, id: u16) {
+        let Some(&value) = self.values.get(usize::from(id)) else {
+            return;
+        };
+        out.extend_from_slice(b"\x1b[");
+        push_decimal(out, u32::from(channel));
+        if value & RGB_TAG != 0 {
+            out.extend_from_slice(b";2;");
+            push_decimal(out, (value >> 16) & 0xFF);
+            out.push(b';');
+            push_decimal(out, (value >> 8) & 0xFF);
+            out.push(b';');
+            push_decimal(out, value & 0xFF);
+        } else {
+            out.extend_from_slice(b";5;");
+            push_decimal(out, value);
+        }
+        out.push(b'm');
+    }
+}
+
+fn push_decimal(out: &mut Vec<u8>, value: u32) {
+    if value >= 10 {
+        push_decimal(out, value / 10);
+    }
+    out.push(b'0' + (value % 10) as u8);
+}
+
+/// Where one character of the last `Canvas::text` call landed.
+#[derive(Clone, Copy)]
+struct CharColumns {
+    /// Byte offset in `Canvas::plain`.
+    byte: u32,
+    start: u16,
+    end: u16,
+}
+
+/// Colours and attributes a patch sets over a cell range. `None` keeps the
+/// cell's own channel; `attrs` are added.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Patch {
+    pub fg: Option<[u8; 3]>,
+    pub bg: Option<[u8; 3]>,
+    pub attrs: u16,
+}
+
+impl Patch {
+    pub(super) const fn background(rgb: [u8; 3]) -> Self {
+        Self {
+            fg: None,
+            bg: Some(rgb),
+            attrs: 0,
+        }
+    }
+
+    /// Every channel of `face` that it sets.
+    pub(super) const fn face(face: &FaceSpec) -> Self {
+        Self {
+            fg: face.fg,
+            bg: face.bg,
+            attrs: face.attrs,
+        }
+    }
+}
+
+pub(super) struct Canvas {
+    surface: WindowSurface,
+    clusters: String,
+    /// Changes every frame, so a cluster cell never compares equal to the
+    /// previous frame's cell at the same arena offset.
+    generation: u16,
+    cluster_rows: Vec<bool>,
+    pub(super) palette: Palette,
+    /// The plain text of the last `text` call, up to where it was clipped,
+    /// with the columns of each of its characters.
+    plain: String,
+    columns: Vec<CharColumns>,
+    remap: Vec<u16>,
+}
+
+impl Default for Canvas {
+    fn default() -> Self {
+        Self::new(0, 0)
+    }
+}
+
+impl Canvas {
+    pub(super) fn new(width: usize, height: usize) -> Self {
+        let mut canvas = Self {
+            surface: WindowSurface::new(0, 0).expect("empty surface"),
+            clusters: String::new(),
+            generation: 0,
+            cluster_rows: Vec::new(),
+            palette: Palette::default(),
+            plain: String::new(),
+            columns: Vec::new(),
+            remap: Vec::new(),
+        };
+        canvas.begin_frame(width, height);
+        canvas
+    }
+
+    /// Clear every cell for a new frame of `width` by `height`. Allocates
+    /// only when the size changes.
+    pub(super) fn begin_frame(&mut self, width: usize, height: usize) {
+        if self.surface.width() != width || self.surface.height() != height {
+            self.surface = WindowSurface::new(width, height)
+                .unwrap_or_else(|_| WindowSurface::new(0, 0).expect("empty surface"));
+            self.cluster_rows.resize(self.surface.height(), false);
+            self.cluster_rows.truncate(self.surface.height());
+        }
+        self.surface.cells_mut().fill(BLANK);
+        self.cluster_rows.fill(false);
+        self.clusters.clear();
+        self.generation = self.generation.wrapping_add(1);
+        self.palette.reset_if_full();
+        self.plain.clear();
+        self.columns.clear();
+    }
+
+    pub(super) fn width(&self) -> usize {
+        self.surface.width()
+    }
+
+    pub(super) fn height(&self) -> usize {
+        self.surface.height()
+    }
+
+    /// The cells, for the presenter to stage; see `ScreenPresenter::present`.
+    pub(super) fn surface_mut(&mut self) -> &mut WindowSurface {
+        &mut self.surface
+    }
+
+    pub(super) fn row(&self, y: usize) -> &[StyledCell] {
+        let width = self.width();
+        &self.surface.cells()[y * width..(y + 1) * width]
+    }
+
+    fn row_mut(&mut self, y: usize) -> &mut [StyledCell] {
+        let width = self.width();
+        &mut self.surface.cells_mut()[y * width..(y + 1) * width]
+    }
+
+    /// Whether row `y` holds a cluster, whose width a terminal may count
+    /// differently from `unicode-width`.
+    pub(super) fn has_cluster(&self, y: usize) -> bool {
+        self.cluster_rows.get(y).copied().unwrap_or(false)
+    }
+
+    /// The text of `cell`, or `None` for a continuation cell.
+    pub(super) fn glyph<'a>(
+        &'a self,
+        cell: &StyledCell,
+        scratch: &'a mut [u8; 4],
+    ) -> Option<&'a str> {
+        if cell.is_wide_continuation() {
+            return None;
+        }
+        if cell.flags & StyledCell::ERASED != 0 {
+            return Some(" ");
+        }
+        if cell.flags & CLUSTER != 0 {
+            let start = cell.glyph as usize;
+            let end = start + usize::from(cell.arena.slot());
+            return Some(self.clusters.get(start..end).unwrap_or(" "));
+        }
+        if cell.glyph == 0 {
+            return Some(" ");
+        }
+        Some(
+            char::from_u32(cell.glyph)
+                .unwrap_or(' ')
+                .encode_utf8(scratch),
+        )
+    }
+
+    /// Write styled text at column `x` of row `y`, at most `max` columns
+    /// wide and never past the right edge. Returns the column after the
+    /// last cell written. The text starts in the plain style; SGR sequences
+    /// change it. It records no character map: use `text_mapped` when
+    /// patches or the pulse need to find characters of this text.
+    pub(super) fn text(&mut self, y: usize, x: usize, styled: &str, max: usize) -> usize {
+        self.write_text(y, x, styled, max, false)
+    }
+
+    /// `text`, recording `plain` and the columns of each character for
+    /// `patch_chars`, `char_columns`, `byte_columns` and `pulse_columns`.
+    pub(super) fn text_mapped(&mut self, y: usize, x: usize, styled: &str, max: usize) -> usize {
+        self.write_text(y, x, styled, max, true)
+    }
+
+    fn write_text(&mut self, y: usize, x: usize, styled: &str, max: usize, mapped: bool) -> usize {
+        self.plain.clear();
+        self.columns.clear();
+        let width = self.width();
+        if y >= self.height() || x >= width {
+            return x;
+        }
+        let limit = x.saturating_add(max).min(width);
+        self.erase_cut_lead(y, x);
+        let bytes = styled.as_bytes();
+        let mut style = Style::PLAIN;
+        let mut column = x;
+        let mut last_glyph: Option<usize> = None;
+        let mut index = 0;
+        while index < bytes.len() {
+            let byte = bytes[index];
+            if byte == 0x1B {
+                let end = escape_end(bytes, index);
+                if let Some(params) = sgr_params(&bytes[index..end]) {
+                    apply_sgr(params, &mut style, &mut self.palette);
+                }
+                index = end;
+                continue;
+            }
+            if !mapped && (b' '..=b'~').contains(&byte) {
+                // Printable ASCII: one cell per byte until anything else.
+                let run = bytes[index..]
+                    .iter()
+                    .take(limit - column)
+                    .take_while(|byte| (b' '..=b'~').contains(*byte))
+                    .count();
+                if run == 0 {
+                    break;
+                }
+                let row = self.row_mut(y);
+                for (cell, byte) in row[column..column + run]
+                    .iter_mut()
+                    .zip(&bytes[index..index + run])
+                {
+                    *cell = styled_cell(u32::from(*byte), style, 0);
+                }
+                column += run;
+                index += run;
+                last_glyph = Some(column - 1);
+                continue;
+            }
+            let ch = if byte < 0x80 {
+                byte as char
+            } else {
+                styled[index..].chars().next().unwrap_or('\u{FFFD}')
+            };
+            let next = index + ch.len_utf8();
+            if ch == '\n' {
+                break;
+            }
+            if mapped {
+                self.columns.push(CharColumns {
+                    byte: self.plain.len() as u32,
+                    start: column as u16,
+                    end: column as u16,
+                });
+                self.plain.push(ch);
+            }
+            index = next;
+            if ch == '\t' {
+                let spaces = (8 - (column - x) % 8).min(limit - column);
+                for cell in &mut self.row_mut(y)[column..column + spaces] {
+                    *cell = styled_cell(b' ' as u32, style, 0);
+                }
+                column += spaces;
+                last_glyph = None;
+                if mapped {
+                    self.columns.last_mut().unwrap().end = column as u16;
+                }
+                if column == limit {
+                    break;
+                }
+                continue;
+            }
+            if is_dropped_control(ch) {
+                continue;
+            }
+            let size = ch.width().unwrap_or(0);
+            if size == 0 {
+                if let Some(at) = last_glyph {
+                    self.append_to_cluster(y, at, ch);
+                }
+                continue;
+            }
+            if column + size > limit {
+                if mapped {
+                    self.columns.pop();
+                    self.plain.truncate(self.plain.len() - ch.len_utf8());
+                }
+                break;
+            }
+            let row = self.row_mut(y);
+            if size == 2 {
+                row[column] = styled_cell(ch as u32, style, StyledCell::WIDE_LEAD);
+                row[column + 1] = styled_cell(0, style, StyledCell::WIDE_CONTINUATION);
+            } else {
+                row[column] = styled_cell(ch as u32, style, 0);
+            }
+            last_glyph = Some(column);
+            column += size;
+            if mapped {
+                self.columns.last_mut().unwrap().end = column as u16;
+            }
+        }
+        self.erase_cut_continuation(y, column);
+        column
+    }
+
+    /// Write `text` in one style, as `text_mapped` does for unstyled text.
+    pub(super) fn text_styled(
+        &mut self,
+        y: usize,
+        x: usize,
+        text: &str,
+        max: usize,
+        style: Style,
+    ) -> usize {
+        let end = self.write_text(y, x, text, max, true);
+        self.set_style(y, x, end, style);
+        end
+    }
+
+    /// Write `text` in `face`.
+    pub(super) fn text_face(
+        &mut self,
+        y: usize,
+        x: usize,
+        text: &str,
+        max: usize,
+        face: &FaceSpec,
+    ) -> usize {
+        let style = self.style_of(face);
+        self.text_styled(y, x, text, max, style)
+    }
+
+    /// The canvas style of `face`.
+    pub(super) fn style_of(&mut self, face: &FaceSpec) -> Style {
+        Style {
+            fg: face.fg.map_or(DEFAULT_COLOR, |rgb| self.palette.rgb(rgb)),
+            bg: face.bg.map_or(DEFAULT_COLOR, |rgb| self.palette.rgb(rgb)),
+            attrs: face.attrs,
+        }
+    }
+
+    /// A wide glyph whose continuation is at `x` loses its lead to a write
+    /// starting there; blank the lead, as a terminal does.
+    fn erase_cut_lead(&mut self, y: usize, x: usize) {
+        if x > 0 && x < self.width() && self.row(y)[x].is_wide_continuation() {
+            let row = self.row_mut(y);
+            row[x - 1] = row[x - 1].erased();
+        }
+    }
+
+    /// A write ending at `x` over a wide glyph's lead leaves its
+    /// continuation alone; blank it.
+    fn erase_cut_continuation(&mut self, y: usize, x: usize) {
+        if x < self.width() && self.row(y)[x].is_wide_continuation() {
+            let row = self.row_mut(y);
+            row[x] = row[x].erased();
+        }
+    }
+
+    fn append_to_cluster(&mut self, y: usize, at: usize, ch: char) {
+        let cell = self.row(y)[at];
+        if cell.flags & CLUSTER != 0 {
+            let start = cell.glyph as usize;
+            let len = usize::from(cell.arena.slot());
+            if len + ch.len_utf8() > MAX_CLUSTER_BYTES {
+                return;
+            }
+            if start + len != self.clusters.len() {
+                let copied = self.clusters.len();
+                self.clusters.extend_from_within(start..start + len);
+                self.row_mut(y)[at].glyph = copied as u32;
+            }
+            self.clusters.push(ch);
+            let generation = self.generation;
+            self.row_mut(y)[at].arena =
+                GlyphArenaId::from_parts((len + ch.len_utf8()) as u16, generation);
+        } else {
+            let start = self.clusters.len();
+            self.clusters
+                .push(char::from_u32(cell.glyph).unwrap_or(' '));
+            self.clusters.push(ch);
+            let len = self.clusters.len() - start;
+            let generation = self.generation;
+            let target = &mut self.row_mut(y)[at];
+            target.glyph = start as u32;
+            target.flags |= CLUSTER;
+            target.arena = GlyphArenaId::from_parts(len as u16, generation);
+            self.cluster_rows[y] = true;
+        }
+    }
+
+    /// The plain text of the last `text` call, up to where it was clipped.
+    pub(super) fn plain(&self) -> &str {
+        &self.plain
+    }
+
+    /// The columns covered by characters `from..to` of the last `text`
+    /// call, or `None` when none of them was written.
+    pub(super) fn char_columns(&self, from: usize, to: usize) -> Option<(usize, usize)> {
+        let first = self.columns.get(from)?;
+        let last = self
+            .columns
+            .get(to.min(self.columns.len()).checked_sub(1)?)?;
+        (to > from).then_some((usize::from(first.start), usize::from(last.end)))
+    }
+
+    /// The columns covered by bytes `from..to` of `plain`.
+    pub(super) fn byte_columns(&self, from: usize, to: usize) -> Option<(usize, usize)> {
+        let first = self
+            .columns
+            .partition_point(|char| (char.byte as usize) < from);
+        let end = self
+            .columns
+            .partition_point(|char| (char.byte as usize) < to);
+        self.char_columns(first, end)
+    }
+
+    /// Give columns `from..to` of row `y` exactly `style`.
+    pub(super) fn set_style(&mut self, y: usize, from: usize, to: usize, style: Style) {
+        if y >= self.height() {
+            return;
+        }
+        let to = to.min(self.width());
+        for cell in &mut self.row_mut(y)[from.min(to)..to] {
+            cell.fg = style.fg;
+            cell.bg = style.bg;
+            cell.attrs = style.attrs;
+        }
+    }
+
+    /// Apply `patch` to columns `from..to` of row `y`.
+    pub(super) fn patch(&mut self, y: usize, from: usize, to: usize, patch: Patch) {
+        if y >= self.height() {
+            return;
+        }
+        let to = to.min(self.width());
+        if from >= to {
+            return;
+        }
+        let fg = patch.fg.map(|rgb| self.palette.rgb(rgb));
+        let bg = patch.bg.map(|rgb| self.palette.rgb(rgb));
+        for cell in &mut self.row_mut(y)[from..to] {
+            if let Some(fg) = fg {
+                cell.fg = fg;
+            }
+            if let Some(bg) = bg {
+                cell.bg = bg;
+            }
+            cell.attrs |= patch.attrs;
+        }
+    }
+
+    /// Apply `patch` to each range of characters of the last `text` call.
+    /// Ranges are character offsets into `plain`, end exclusive.
+    pub(super) fn patch_chars(&mut self, y: usize, ranges: &[(usize, usize)], patch: Patch) {
+        for &(from, to) in ranges {
+            if let Some((start, end)) = self.char_columns(from, to) {
+                self.patch(y, start, end, patch);
+            }
+        }
+    }
+
+    /// Give every cell in columns `from..to` of row `y` that has the
+    /// default background the background `rgb`.
+    pub(super) fn fill_background(&mut self, y: usize, from: usize, to: usize, rgb: [u8; 3]) {
+        if y >= self.height() {
+            return;
+        }
+        let to = to.min(self.width());
+        let bg = self.palette.rgb(rgb);
+        for cell in &mut self.row_mut(y)[from.min(to)..to] {
+            if cell.bg == DEFAULT_COLOR {
+                cell.bg = bg;
+            }
+        }
+    }
+
+    /// Paint the landing pulse's background over columns `from..to`, and
+    /// lighten a blue truecolour foreground by `strength`, so a link stays
+    /// readable on the pulse.
+    pub(super) fn pulse(&mut self, y: usize, from: usize, to: usize, rgb: [u8; 3], strength: f32) {
+        if y >= self.height() {
+            return;
+        }
+        let to = to.min(self.width());
+        let bg = self.palette.rgb(rgb);
+        for column in from.min(to)..to {
+            let cell = self.row(y)[column];
+            let fg = self
+                .palette
+                .rgb_of(cell.fg)
+                .and_then(|fg| pulse_foreground(fg, strength))
+                .map(|fg| self.palette.rgb(fg));
+            let cell = &mut self.row_mut(y)[column];
+            cell.bg = bg;
+            if let Some(fg) = fg {
+                cell.fg = fg;
+            }
+        }
+    }
+
+    /// The columns the landing pulse covers in the last `text` call: the
+    /// first occurrence of `needle`, or the text without surrounding blanks
+    /// when `needle` is empty.
+    pub(super) fn pulse_columns(&self, needle: &str) -> Option<(usize, usize)> {
+        if needle.is_empty() {
+            let trimmed = self.plain.trim_end();
+            let content = trimmed.trim_start();
+            if content.is_empty() {
+                return None;
+            }
+            let start = trimmed.len() - content.len();
+            self.byte_columns(start, trimmed.len())
+        } else {
+            let start = self.plain.find(needle)?;
+            self.byte_columns(start, start + needle.len())
+        }
+    }
+
+    /// Copy `other`, a canvas of the same size, into this one: cells,
+    /// clusters and colours.
+    pub(super) fn copy_from(&mut self, other: &Canvas) {
+        if other.width() != self.width() || other.height() != self.height() {
+            return;
+        }
+        self.remap.clear();
+        self.remap.resize(other.palette.values.len(), DEFAULT_COLOR);
+        for (id, value) in other.palette.values.iter().enumerate() {
+            self.remap[id] = self.palette.id(*value);
+        }
+        let generation = self.generation;
+        let clusters_base = self.clusters.len();
+        self.clusters.push_str(&other.clusters);
+        let remap = &self.remap;
+        let map = |id: u16| remap.get(usize::from(id)).copied().unwrap_or(DEFAULT_COLOR);
+        for (target, source) in self
+            .surface
+            .cells_mut()
+            .iter_mut()
+            .zip(other.surface.cells())
+        {
+            *target = StyledCell {
+                fg: map(source.fg),
+                bg: map(source.bg),
+                ..*source
+            };
+            if source.flags & CLUSTER != 0 {
+                target.glyph = source.glyph + clusters_base as u32;
+                target.arena = GlyphArenaId::from_parts(source.arena.slot(), generation);
+            }
+        }
+        self.cluster_rows.copy_from_slice(&other.cluster_rows);
+    }
+
+    /// Append `cells` of this canvas to `out` as terminal output: SGR when
+    /// the style changes, then each glyph. `current` is the style the
+    /// terminal has, `None` when unknown.
+    pub(super) fn encode(
+        &self,
+        cells: &[StyledCell],
+        current: &mut Option<Style>,
+        out: &mut Vec<u8>,
+    ) {
+        let mut scratch = [0; 4];
+        for cell in cells {
+            let style = Style::of(cell);
+            if *current != Some(style) {
+                self.write_style(style, out);
+                *current = Some(style);
+            }
+            if cell.flags == 0 && (u32::from(b' ')..0x7F).contains(&cell.glyph) {
+                out.push(cell.glyph as u8);
+            } else if let Some(glyph) = self.glyph(cell, &mut scratch) {
+                out.extend_from_slice(glyph.as_bytes());
+            }
+        }
+    }
+
+    fn write_style(&self, style: Style, out: &mut Vec<u8>) {
+        out.extend_from_slice(b"\x1b[0m");
+        if style.fg != DEFAULT_COLOR {
+            self.palette.write_color(out, 38, style.fg);
+        }
+        for (bit, code) in ATTRIBUTE_CODES {
+            if style.attrs & bit != 0 {
+                out.extend_from_slice(code);
+            }
+        }
+        if style.bg != DEFAULT_COLOR {
+            self.palette.write_color(out, 48, style.bg);
+        }
+    }
+
+    /// Row `y` as its glyphs, without styles.
+    #[cfg(test)]
+    pub(super) fn row_text(&self, y: usize) -> String {
+        let mut scratch = [0; 4];
+        let mut text = String::new();
+        for cell in self.row(y) {
+            if let Some(glyph) = self.glyph(cell, &mut scratch) {
+                text.push_str(glyph);
+            }
+        }
+        text
+    }
+
+    /// Row `y` encoded as the terminal receives it, ending with a reset.
+    #[cfg(test)]
+    pub(super) fn row_ansi(&self, y: usize) -> String {
+        let mut out = Vec::new();
+        let mut current = Some(Style::PLAIN);
+        self.encode(self.row(y), &mut current, &mut out);
+        out.extend_from_slice(b"\x1b[0m");
+        String::from_utf8(out).unwrap()
+    }
+
+    /// Every row, each after a cursor move to its start.
+    #[cfg(test)]
+    pub(super) fn ansi(&self) -> String {
+        (0..self.height())
+            .map(|y| format!("\x1b[{};1H{}", y + 1, self.row_ansi(y)))
+            .collect()
+    }
+
+    /// Every row's text, one line each.
+    #[cfg(test)]
+    pub(super) fn text_rows(&self) -> Vec<String> {
+        (0..self.height()).map(|y| self.row_text(y)).collect()
+    }
+}
+
+const ATTRIBUTE_CODES: [(u16, &[u8]); 7] = [
+    (Face::BOLD, b"\x1b[1m"),
+    (Face::DIM, b"\x1b[2m"),
+    (Face::ITALIC, b"\x1b[3m"),
+    (Face::UNDERLINE, b"\x1b[4m"),
+    (Face::REVERSE, b"\x1b[7m"),
+    (Face::STRIKE, b"\x1b[9m"),
+    (Face::OVERLINE, b"\x1b[53m"),
+];
+
+const fn styled_cell(glyph: u32, style: Style, flags: u16) -> StyledCell {
+    StyledCell {
+        glyph,
+        arena: GlyphArenaId::from_parts(0, 0),
+        fg: style.fg,
+        bg: style.bg,
+        attrs: style.attrs,
+        flags,
+    }
+}
+
+/// Characters that never reach a cell: C0 and C1 controls, DEL, and the
+/// bidirectional embedding, override and isolate controls.
+fn is_dropped_control(ch: char) -> bool {
+    matches!(ch, '\0'..='\x1f' | '\x7f'..='\u{9f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// The parameters of an SGR sequence, or `None` for any other escape.
+fn sgr_params(sequence: &[u8]) -> Option<&[u8]> {
+    let params = sequence.strip_prefix(b"\x1b[")?.strip_suffix(b"m")?;
+    params
+        .iter()
+        .all(|byte| byte.is_ascii_digit() || *byte == b';' || *byte == b':')
+        .then_some(params)
+}
+
+fn apply_sgr(params: &[u8], style: &mut Style, palette: &mut Palette) {
+    let mut values = params
+        .split(|byte| *byte == b';' || *byte == b':')
+        .map(|digits| {
+            digits.iter().fold(0u32, |value, digit| {
+                value
+                    .saturating_mul(10)
+                    .saturating_add(u32::from(digit - b'0'))
+            })
+        });
+    // "\x1b[m" has one empty parameter, which is 0.
+    while let Some(code) = values.next() {
+        match code {
+            0 => *style = Style::PLAIN,
+            1 => style.attrs |= Face::BOLD,
+            2 => style.attrs |= Face::DIM,
+            3 => style.attrs |= Face::ITALIC,
+            4 => style.attrs |= Face::UNDERLINE,
+            7 => style.attrs |= Face::REVERSE,
+            9 => style.attrs |= Face::STRIKE,
+            22 => style.attrs &= !(Face::BOLD | Face::DIM),
+            23 => style.attrs &= !Face::ITALIC,
+            24 => style.attrs &= !Face::UNDERLINE,
+            27 => style.attrs &= !Face::REVERSE,
+            29 => style.attrs &= !Face::STRIKE,
+            53 => style.attrs |= Face::OVERLINE,
+            55 => style.attrs &= !Face::OVERLINE,
+            30..=37 => style.fg = palette.indexed((code - 30) as u8),
+            90..=97 => style.fg = palette.indexed((code - 90 + 8) as u8),
+            39 => style.fg = DEFAULT_COLOR,
+            40..=47 => style.bg = palette.indexed((code - 40) as u8),
+            100..=107 => style.bg = palette.indexed((code - 100 + 8) as u8),
+            49 => style.bg = DEFAULT_COLOR,
+            38 | 48 => {
+                let color = match values.next() {
+                    Some(5) => values
+                        .next()
+                        .map(|index| palette.indexed(index.min(255) as u8)),
+                    Some(2) => {
+                        let rgb = [values.next(), values.next(), values.next()];
+                        match rgb {
+                            [Some(red), Some(green), Some(blue)] => Some(palette.rgb([
+                                red.min(255) as u8,
+                                green.min(255) as u8,
+                                blue.min(255) as u8,
+                            ])),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                if let Some(color) = color {
+                    if code == 38 {
+                        style.fg = color;
+                    } else {
+                        style.bg = color;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A blue link foreground lightened towards white by `strength`, or `None`
+/// when the colour is not blue enough to need it.
+fn pulse_foreground([red, green, blue]: [u8; 3], strength: f32) -> Option<[u8; 3]> {
+    if strength <= 0.0 || blue <= red.saturating_add(25) || blue <= green.saturating_add(20) {
+        return None;
+    }
+    let lighten = |original: u8, target: f32| {
+        (f32::from(original) + (target - f32::from(original)) * strength).round() as u8
+    };
+    Some([
+        lighten(red, 235.0),
+        lighten(green, 242.0),
+        lighten(blue, 255.0),
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn canvas(width: usize) -> Canvas {
+        Canvas::new(width, 2)
+    }
+
+    #[test]
+    fn styled_text_becomes_cells_and_other_escapes_are_dropped() {
+        let mut canvas = canvas(20);
+        let end = canvas.text(
+            0,
+            0,
+            "a\x1b]2;PWNED\x07b\x1b(0c\x1b[2Kd\x1b[6n\x1b[31me\x1b[0m\u{9b}f\u{202e}g\r",
+            20,
+        );
+        // ESC ( is dropped with its next byte, as the old row backstop did.
+        assert_eq!(canvas.row_text(0).trim_end(), "ab0cdefg");
+        assert_eq!(end, 8);
+        let red = canvas.row(0)[5];
+        assert_eq!(canvas.palette.values[usize::from(red.fg)], 1);
+        assert_eq!(canvas.row(0)[6].fg, DEFAULT_COLOR);
+    }
+
+    #[test]
+    fn hostile_text_keeps_only_its_glyphs_and_colours() {
+        let mut canvas = canvas(40);
+        canvas.text(
+            0,
+            0,
+            "a\x1b]2;PWNED\x07b\x1b]52;c;eA==\x1b\\c\x1b[6nd\x1b[?1049le\x07f\rg\th\u{009b}2Ji\u{202E}j\x1b(0k\x1bPtmux;x\x1b\\l\x1b",
+            40,
+        );
+        assert_eq!(canvas.row_text(0).trim_end(), "abcdefg h2Jij0kl");
+        canvas.text(
+            1,
+            0,
+            "a\x1b[1;1Hb\x1b[3Cc\x1b[5;9fd\x1b[2Ae\x1b[10Gf\x1b[2dg",
+            40,
+        );
+        assert_eq!(canvas.row_text(1).trim_end(), "abcdefg");
+    }
+
+    #[test]
+    fn tabs_expand_to_stops_and_clip_at_the_limit() {
+        let mut canvas = canvas(30);
+        canvas.text(
+            0,
+            0,
+            "\x1b[32mround\torder\tbackend\tvery-long-value\r\x1b[0m",
+            24,
+        );
+        let text = canvas.row_text(0);
+        assert!(text.starts_with("round   order   backend "));
+        assert!(canvas.row(0)[23].fg != DEFAULT_COLOR);
+        assert_eq!(canvas.row(0)[24], BLANK);
+    }
+
+    #[test]
+    fn wide_glyphs_take_two_cells_and_never_split_at_the_limit() {
+        let mut canvas = canvas(10);
+        let end = canvas.text(0, 0, "a漢字b", 4);
+        assert_eq!(end, 3);
+        let row = canvas.row(0);
+        assert!(row[1].is_wide_lead() && row[2].is_wide_continuation());
+        assert_eq!(canvas.row_text(0), "a漢       ");
+        // Overwriting half of a wide glyph blanks the other half.
+        canvas.text(0, 2, "x", 1);
+        assert_eq!(canvas.row_text(0), "a x       ");
+    }
+
+    #[test]
+    fn zero_width_characters_join_their_base_cell() {
+        let mut canvas = canvas(10);
+        canvas.text_mapped(0, 0, "e\u{301}x❤\u{fe0f}", 10);
+        assert!(canvas.has_cluster(0));
+        assert_eq!(canvas.row_text(0).trim_end(), "e\u{301}x❤\u{fe0f}");
+        assert_eq!(canvas.char_columns(2, 3), Some((1, 2)));
+    }
+
+    #[test]
+    fn patches_follow_character_columns() {
+        let mut canvas = canvas(20);
+        canvas.text_mapped(0, 2, "\x1b[1mBanana\x1b[0m bread", 18);
+        canvas.patch_chars(0, &[(0, 6)], Patch::background([139, 0, 0]));
+        let row = canvas.row_ansi(0);
+        assert!(
+            row.contains("\x1b[0m\x1b[1m\x1b[48;2;139;0;0mBanana"),
+            "{row:?}"
+        );
+        canvas.fill_background(0, 0, 20, [24, 24, 24]);
+        let row = canvas.row(0);
+        assert_eq!(canvas.palette.rgb_of(row[0].bg), Some([24, 24, 24]));
+        assert_eq!(canvas.palette.rgb_of(row[2].bg), Some([139, 0, 0]));
+        assert_eq!(canvas.palette.rgb_of(row[19].bg), Some([24, 24, 24]));
+    }
+
+    #[test]
+    fn pulse_lightens_blue_links_only() {
+        let mut canvas = canvas(20);
+        canvas.text_mapped(0, 0, "go \x1b[38;2;81;175;239mLink\x1b[0m here", 20);
+        let (from, to) = canvas.pulse_columns("Link here").unwrap();
+        assert_eq!((from, to), (3, 12));
+        canvas.pulse(0, from, to, [44, 93, 164], 1.0);
+        let row = canvas.row(0);
+        assert_eq!(canvas.palette.rgb_of(row[3].fg), Some([235, 242, 255]));
+        assert_eq!(row[8].fg, DEFAULT_COLOR);
+        assert_eq!(canvas.palette.rgb_of(row[8].bg), Some([44, 93, 164]));
+        assert_eq!(canvas.pulse_columns(""), Some((0, 12)));
+    }
+
+    #[test]
+    fn copies_remap_colours_and_clusters() {
+        let mut source = canvas(8);
+        source.text(0, 0, "\x1b[38;2;1;2;3mé\u{301}", 8);
+        let mut target = canvas(8);
+        target.text(1, 0, "\x1b[38;2;9;9;9mz", 8);
+        target.begin_frame(8, 2);
+        target.copy_from(&source);
+        assert_eq!(target.row_text(0).trim_end(), "é\u{301}");
+        assert_eq!(target.palette.rgb_of(target.row(0)[0].fg), Some([1, 2, 3]));
+    }
+
+    #[test]
+    fn warm_text_and_patches_do_not_allocate() {
+        let mut canvas = canvas(40);
+        let line = "\x1b[38;2;81;175;239mLink\x1b[0m e\u{301} 漢字\tend";
+        canvas.text(0, 0, line, 39);
+        canvas.patch(0, 0, 4, Patch::background([64, 61, 57]));
+        let ((), count) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..10 {
+                canvas.begin_frame(40, 2);
+                canvas.text(0, 0, line, 39);
+                canvas.patch(0, 0, 4, Patch::background([64, 61, 57]));
+                canvas.fill_background(0, 0, 39, [38, 38, 38]);
+            }
+        });
+        assert_eq!(count, 0);
+    }
+}

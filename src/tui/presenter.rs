@@ -1,16 +1,22 @@
 //! The terminal presenter: the only code that writes to the terminal. It
-//! splits a prepared frame into rows, diffs them against what the terminal
-//! last showed, sanitizes each changed row and emits it inside a
-//! synchronized update.
+//! stages a drawn canvas in an `ov_render::FrameComposer`, diffs its cells
+//! against what the terminal last showed, and encodes the changed cells
+//! inside a synchronized update. Canvas cells hold no control characters or
+//! escape sequences: the canvas decodes styled text when it is written.
 
-use super::{async_open::spawn_named, external, file_info::InfoRenderCache, search_ui, ScreenSize};
+use super::{
+    async_open::spawn_named,
+    canvas::{self, Canvas, Style},
+    external, ScreenSize,
+};
 use crossterm::{
-    cursor::{Hide, MoveTo},
+    cursor::Hide,
     event::Event,
     execute, queue,
-    style::{Print, ResetColor},
+    style::Print,
     terminal::{self, Clear, ClearType},
 };
+use ov_render::{FrameComposer, StyledCell};
 use std::{
     io::{self, Write},
     process::{Command, Stdio},
@@ -33,74 +39,28 @@ impl Drop for TerminalGuard {
     }
 }
 
-pub(super) fn frame_move(frame: &[u8], start: usize) -> Option<(usize, usize)> {
-    if !frame.get(start..)?.starts_with(b"\x1b[") {
-        return None;
-    }
-    let mut index = start + 2;
-    let mut row = 0usize;
-    let mut digits = 0;
-    while let Some(byte @ b'0'..=b'9') = frame.get(index).copied() {
-        row = row.checked_mul(10)?.checked_add((byte - b'0') as usize)?;
-        index += 1;
-        digits += 1;
-    }
-    if digits == 0 || frame.get(index) != Some(&b';') {
-        return None;
-    }
-    index += 1;
-    if frame.get(index..index + 2) != Some(&b"1H"[..]) {
-        return None;
-    }
-    (row > 0).then_some((index + 2, row - 1))
-}
-
-pub(super) fn split_frame_rows(frame: &[u8], rows: &mut Vec<Vec<u8>>, height: usize) {
-    rows.resize_with(height, Vec::new);
-    rows.truncate(height);
-    for row in rows.iter_mut() {
-        row.clear();
-    }
-    let mut current: Option<usize> = None;
-    let mut segment = 0;
-    let mut index = 0;
-    while index < frame.len() {
-        if let Some((next, row)) = frame_move(frame, index) {
-            if let Some(current) = current {
-                rows[current].extend_from_slice(&frame[segment..index]);
-            }
-            current = (row < height).then_some(row);
-            segment = next;
-            index = next;
-        } else {
-            index += 1;
-        }
-    }
-    if let Some(current) = current {
-        rows[current].extend_from_slice(&frame[segment..]);
-    }
-}
+/// The number of separate dirty rectangles a frame tracks; the canvas is
+/// blitted whole, so one is enough.
+const DIRTY_RECTANGLES: usize = 1;
 
 #[derive(Default)]
 pub(super) struct ScreenPresenter {
-    pub(super) front: Vec<Vec<u8>>,
-    /// Whether each front row passed the output backstop unchanged, so an
-    /// unchanged fixed row can be repainted without scanning it again.
-    front_clean: Vec<bool>,
-    back: Vec<Vec<u8>>,
+    composer: Option<FrameComposer>,
+    /// Whether each row the terminal shows holds a cluster.
+    front_clusters: Vec<bool>,
+    palette_generation: u64,
     initialized: bool,
-    width: usize,
-    last_info_frame: Option<(u64, usize, usize)>,
-    echo_text: String,
-    echo_row: String,
-    echo_width: usize,
     pointer_hand: bool,
+    /// One row's encoded output, reused across frames.
+    bytes: Vec<u8>,
 }
 
 impl ScreenPresenter {
     pub(super) fn invalidate(&mut self) {
         self.initialized = false;
-        self.last_info_frame = None;
+        if let Some(composer) = &mut self.composer {
+            composer.terminal_state_unknown();
+        }
     }
 
     /// Forget everything the terminal showed, after another program had it.
@@ -127,88 +87,129 @@ impl ScreenPresenter {
         Ok(())
     }
 
-    fn prepare_echo(&mut self, text: &str, width: usize) {
-        if self.echo_text != text || self.echo_width != width {
-            self.echo_text.clear();
-            self.echo_text.push_str(text);
-            search_ui::prompt_into(&mut self.echo_row, text, width);
-            self.echo_width = width;
-        }
-    }
-
+    /// Write the cells of `canvas` that differ from what the terminal shows,
+    /// inside one synchronized update. The terminal's image advances only
+    /// when the whole write succeeds. The canvas's cells move into the
+    /// composer without a copy, so the canvas must be drawn again (after
+    /// `Canvas::begin_frame`) before it is presented again.
     pub(super) fn present(
         &mut self,
         output: &mut impl Write,
-        frame: &[u8],
-        layout: FrameLayout,
-        which_key: Option<&str>,
-        echo: Option<&str>,
+        canvas: &mut Canvas,
     ) -> io::Result<()> {
-        let FrameLayout {
-            width,
-            height,
-            header_rows,
-            modeline_row,
-        } = layout;
-        self.last_info_frame = None;
-        split_frame_rows(frame, &mut self.back, height);
-        if height > 0 {
-            self.prepare_echo(which_key.or(echo).unwrap_or(""), width);
-            self.back[height - 1].clear();
-            self.back[height - 1].extend_from_slice(self.echo_row.as_bytes());
+        let (width, height) = (canvas.width(), canvas.height());
+        let composer = match &mut self.composer {
+            Some(composer) if composer.size() == (width, height) => composer,
+            slot => {
+                self.front_clusters.clear();
+                slot.insert(
+                    FrameComposer::new(width, height, DIRTY_RECTANGLES)
+                        .map_err(|_| io::Error::other("frame too large"))?,
+                )
+            }
+        };
+        if self.palette_generation != canvas.palette.generation() {
+            self.palette_generation = canvas.palette.generation();
+            composer.terminal_state_unknown();
         }
-        paint_prepared_rows(
+        composer
+            .stage_frame(canvas.surface_mut())
+            .map_err(|_| io::Error::other("canvas does not fit the frame"))?;
+        let written = write_frame(
             output,
-            &mut self.front,
-            &mut self.front_clean,
-            &mut self.initialized,
-            &mut self.width,
-            RowPaintOptions {
-                width,
-                height,
-                header_rows,
-                modeline_row,
-                refresh_body: true,
-            },
-            |index| &self.back[index],
-        )
-    }
-
-    pub(super) fn present_info(
-        &mut self,
-        output: &mut impl Write,
-        cache: &InfoRenderCache,
-        echo: Option<&str>,
-    ) -> io::Result<()> {
-        let width = cache.width();
-        let height = cache.height();
-        self.prepare_echo(echo.unwrap_or(""), width);
-        let key = (cache.epoch(), width, height);
-        let refresh_body = self.last_info_frame != Some(key);
-        paint_prepared_rows(
-            output,
-            &mut self.front,
-            &mut self.front_clean,
-            &mut self.initialized,
-            &mut self.width,
-            RowPaintOptions {
-                width,
-                height,
-                header_rows: 1,
-                modeline_row: height.saturating_sub(2),
-                refresh_body,
-            },
-            |index| {
-                if index == height.saturating_sub(1) {
-                    self.echo_row.as_bytes()
-                } else {
-                    cache.row(index)
-                }
-            },
-        )?;
-        self.last_info_frame = Some(key);
+            composer,
+            canvas,
+            &self.front_clusters,
+            !self.initialized,
+            &mut self.bytes,
+        );
+        if written.is_err() {
+            composer.discard_pending();
+            composer.terminal_state_unknown();
+            return written;
+        }
+        composer.commit();
+        self.initialized = true;
+        self.front_clusters.clear();
+        self.front_clusters
+            .extend((0..height).map(|row| canvas.has_cluster(row)));
         Ok(())
     }
+}
+
+/// Emit each changed row of `composer` from its first to its last changed
+/// cell. A row holding a cluster, now or on the terminal, is written whole
+/// from its first column: a terminal may give a cluster a different width,
+/// and only a whole-row write keeps the rest of that row where it was.
+/// Trailing default blanks at the row end become one erase in line.
+fn write_frame(
+    output: &mut impl Write,
+    composer: &FrameComposer,
+    canvas: &Canvas,
+    front_clusters: &[bool],
+    clear: bool,
+    bytes: &mut Vec<u8>,
+) -> io::Result<()> {
+    output.write_all(b"\x1b[?2026h")?;
+    if clear {
+        queue!(output, Clear(ClearType::All), Hide)?;
+    }
+    let width = canvas.width();
+    let mut pending: Option<(usize, usize, usize)> = None;
+    let mut flush = |row: usize, from: usize, to: usize, output: &mut dyn Write| {
+        let whole = canvas.has_cluster(row) || front_clusters.get(row).copied().unwrap_or(false);
+        let (from, to) = if whole { (0, width) } else { (from, to) };
+        let cells = &composer.row(row)[from..to];
+        let kept = if to == width {
+            cells.len()
+                - cells
+                    .iter()
+                    .rev()
+                    .take_while(|cell| is_default_blank(cell))
+                    .count()
+        } else {
+            cells.len()
+        };
+        bytes.clear();
+        push_move(bytes, row, from);
+        let mut current = None;
+        canvas.encode(&cells[..kept], &mut current, bytes);
+        if kept < cells.len() {
+            bytes.extend_from_slice(b"\x1b[0m\x1b[K");
+        }
+        output.write_all(bytes)
+    };
+    for run in composer.diff() {
+        let end = run.x + run.cells.len();
+        match &mut pending {
+            Some((row, _, to)) if *row == run.y => *to = end,
+            _ => {
+                if let Some((row, from, to)) = pending.take() {
+                    flush(row, from, to, output)?;
+                }
+                pending = Some((run.y, run.x, end));
+            }
+        }
+    }
+    if let Some((row, from, to)) = pending {
+        flush(row, from, to, output)?;
+    }
+    output.write_all(b"\x1b[0m\x1b[?2026l")?;
+    output.flush()
+}
+
+fn is_default_blank(cell: &StyledCell) -> bool {
+    Style::of(cell) == Style::PLAIN
+        && !cell.is_wide_continuation()
+        && (cell.glyph == u32::from(b' ')
+            || cell.glyph == 0
+            || cell.flags & StyledCell::ERASED != 0)
+        && cell.flags & canvas::CLUSTER == 0
+}
+
+fn push_move(bytes: &mut Vec<u8>, row: usize, column: usize) {
+    use std::io::Write as _;
+    let _ = write!(bytes, "\x1b[{};{}H", row + 1, column + 1);
 }
 
 /// Take the screen back after the terminal was released: repaint every row,
@@ -267,215 +268,109 @@ pub(super) fn refresh_tmux_clients() {
     });
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct FrameLayout {
-    width: usize,
-    height: usize,
-    header_rows: usize,
-    modeline_row: usize,
-}
-
-impl FrameLayout {
-    pub(super) const fn new(
-        width: usize,
-        height: usize,
-        header_rows: usize,
-        modeline_row: usize,
-    ) -> Self {
-        Self {
-            width,
-            height,
-            header_rows,
-            modeline_row,
-        }
-    }
-}
-
-struct RowPaintOptions {
-    width: usize,
-    height: usize,
-    header_rows: usize,
-    modeline_row: usize,
-    refresh_body: bool,
-}
-
-fn paint_prepared_rows<'a>(
-    output: &mut impl Write,
-    front: &mut Vec<Vec<u8>>,
-    front_clean: &mut Vec<bool>,
-    initialized: &mut bool,
-    stored_width: &mut usize,
-    options: RowPaintOptions,
-    row_at: impl Fn(usize) -> &'a [u8],
-) -> io::Result<()> {
-    let RowPaintOptions {
-        width,
-        height,
-        header_rows,
-        modeline_row,
-        refresh_body,
-    } = options;
-    let first = !*initialized;
-    let full = first || front.len() != height || *stored_width != width;
-    front.resize_with(height, Vec::new);
-    front.truncate(height);
-    front_clean.resize(height, false);
-    front_clean.truncate(height);
-    output.write_all(b"\x1b[?2026h")?;
-    if first {
-        queue!(output, Clear(ClearType::All), Hide)?;
-    }
-    for (index, (front_row, clean)) in front
-        .iter_mut()
-        .zip(front_clean.iter_mut())
-        .enumerate()
-        .take(height)
-    {
-        let fixed =
-            index < header_rows || index == modeline_row || index == height.saturating_sub(1);
-        if !ov_render::legacy::inspect_row(full, refresh_body, fixed) {
-            continue;
-        }
-        let row = row_at(index);
-        let changed = front_row != row;
-        if !ov_render::legacy::emit_row(full, fixed, changed) {
-            continue;
-        }
-        queue!(output, MoveTo(0, index as u16), ResetColor)?;
-        // Backstop: a row only reaches the terminal with the escape sequences
-        // the program generates. Only rows whose bytes changed, or that failed
-        // the check before, are scanned.
-        if changed || !*clean {
-            let safe = crate::input_safety::sanitize_row(row);
-            *clean = matches!(safe, std::borrow::Cow::Borrowed(_));
-            output.write_all(&safe)?;
-        } else {
-            output.write_all(row)?;
-        }
-        if !fixed {
-            queue!(output, ResetColor, Clear(ClearType::UntilNewLine))?;
-        }
-        if changed {
-            front_row.clear();
-            front_row.extend_from_slice(row);
-        }
-    }
-    output.write_all(b"\x1b[?2026l")?;
-    output.flush()?;
-    *initialized = true;
-    *stored_width = width;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn retained_header_and_footer_are_repainted_without_clearing() {
-        let mut presenter = ScreenPresenter::default();
-        let frame = b"\x1b[1;1Hheader\x1b[2;1Hbody\x1b[3;1Hfooter";
-        let mut output = Vec::new();
-        presenter
-            .present(
-                &mut output,
-                frame,
-                FrameLayout::new(10, 4, 1, 2),
-                None,
-                None,
-            )
-            .unwrap();
-        assert!(output.windows(4).any(|part| part == b"\x1b[2J"));
-        output.clear();
-        presenter
-            .present(
-                &mut output,
-                frame,
-                FrameLayout::new(10, 4, 1, 2),
-                None,
-                None,
-            )
-            .unwrap();
-        assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
-        assert!(output.windows(6).any(|part| part == b"header"));
-        assert!(output.windows(6).any(|part| part == b"footer"));
-        assert!(!output.windows(4).any(|part| part == b"body"));
-        let mut rows = Vec::new();
-        split_frame_rows(frame, &mut rows, 4);
-        assert_eq!(rows[0], b"header");
-        assert_eq!(rows[1], b"body");
-        assert_eq!(rows[2], b"footer");
-        output.clear();
-        presenter
-            .present(
-                &mut output,
-                frame,
-                FrameLayout::new(11, 4, 1, 2),
-                None,
-                None,
-            )
-            .unwrap();
-        assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
-        assert!(output.windows(6).any(|part| part == b"header"));
-        assert!(output.windows(6).any(|part| part == b"footer"));
-    }
-
-    #[test]
-    fn presenter_backstop_drops_escapes_the_program_did_not_generate() {
-        let mut presenter = ScreenPresenter::default();
-        let frame =
-            b"\x1b[1;1Hevil\x1b]2;PWNED\x07name\x1b[2;1H\x1b[31mbody\x1b[6n\x1b[0m\x1b[3;1Hmodeline\xc2\x9b2J";
-        let layout = FrameLayout::new(40, 4, 1, 2);
-        for _ in 0..2 {
-            // The second frame repaints the unchanged fixed rows; they must
-            // stay sanitized.
-            let mut output = Vec::new();
-            presenter
-                .present(&mut output, frame, layout, None, None)
-                .unwrap();
-            assert!(!output.windows(2).any(|part| part == b"\x1b]"));
-            assert!(!output.contains(&0x07));
-            assert!(!output.windows(2).any(|part| part == b"\xc2\x9b"));
-            assert!(!output.windows(4).any(|part| part == b"\x1b[6n"));
-            assert!(output.windows(4).any(|part| part == b"name"));
-            assert!(output.windows(11).any(|part| part == b"modeline2J\x1b"));
+    fn frame(rows: &[&str], width: usize, height: usize) -> Canvas {
+        let mut canvas = Canvas::new(width, height);
+        for (row, text) in rows.iter().enumerate() {
+            canvas.text(row, 0, text, width);
         }
+        canvas
+    }
+
+    fn present(presenter: &mut ScreenPresenter, mut canvas: Canvas) -> Vec<u8> {
         let mut output = Vec::new();
-        presenter
-            .present(&mut output, frame, layout, None, None)
-            .unwrap();
-        assert!(!output.windows(4).any(|part| part == b"body"));
-        presenter.invalidate();
-        output.clear();
-        presenter
-            .present(&mut output, frame, layout, None, None)
-            .unwrap();
-        assert!(output
-            .windows(13)
-            .any(|part| part == b"\x1b[31mbody\x1b[0m"));
+        presenter.present(&mut output, &mut canvas).unwrap();
+        output
+    }
+
+    fn contains(output: &[u8], part: &[u8]) -> bool {
+        output.windows(part.len()).any(|window| window == part)
     }
 
     #[test]
-    fn invalidating_presenter_repaints_unchanged_body_after_terminal_reset() {
+    fn only_changed_cells_reach_the_terminal() {
         let mut presenter = ScreenPresenter::default();
-        let frame = b"\x1b[1;1Hheader\x1b[2;1Hbody\x1b[3;1Hmodeline";
-        let layout = FrameLayout::new(20, 4, 1, 2);
-        presenter
-            .present(&mut Vec::new(), frame, layout, None, None)
-            .unwrap();
-        let mut output = Vec::new();
-        presenter
-            .present(&mut output, frame, layout, None, None)
-            .unwrap();
-        assert!(!output.windows(4).any(|part| part == b"body"));
+        let canvas = || frame(&["header", "body", "footer"], 10, 4);
+        let output = present(&mut presenter, canvas());
+        assert!(contains(&output, b"\x1b[2J"));
+        assert!(contains(&output, b"header") && contains(&output, b"footer"));
+        let output = present(&mut presenter, canvas());
+        assert!(!contains(&output, b"\x1b[2J"));
+        assert!(!contains(&output, b"header") && !contains(&output, b"body"));
+        let changed = frame(&["header", "bodY", "footer"], 10, 4);
+        let output = present(&mut presenter, changed);
+        assert!(
+            contains(&output, b"\x1b[2;4H\x1b[0mY"),
+            "{:?}",
+            String::from_utf8_lossy(&output)
+        );
+        assert!(!contains(&output, b"header"));
+        // A new size repaints every row without clearing the screen.
+        let wider = frame(&["header", "bodY", "footer"], 11, 4);
+        let output = present(&mut presenter, wider);
+        assert!(!contains(&output, b"\x1b[2J"));
+        assert!(contains(&output, b"header") && contains(&output, b"footer"));
+    }
 
+    #[test]
+    fn escapes_in_text_never_reach_the_terminal() {
+        let mut presenter = ScreenPresenter::default();
+        let canvas = frame(
+            &[
+                "evil\x1b]2;PWNED\x07name",
+                "\x1b[31mbody\x1b[6n\x1b[0m",
+                "modeline\u{9b}2J",
+            ],
+            40,
+            4,
+        );
+        let output = present(&mut presenter, canvas);
+        assert!(!contains(&output, b"\x1b]"));
+        assert!(!output.contains(&0x07));
+        assert!(!contains(&output, b"\xc2\x9b"));
+        assert!(!contains(&output, b"\x1b[6n"));
+        assert!(contains(&output, b"evilname"));
+        assert!(contains(&output, b"modeline2J"));
+        assert!(contains(&output, b"\x1b[0m\x1b[38;5;1mbody"));
+    }
+
+    #[test]
+    fn invalidating_presenter_repaints_unchanged_rows_after_terminal_reset() {
+        let mut presenter = ScreenPresenter::default();
+        let canvas = || frame(&["header", "body", "modeline"], 20, 4);
+        present(&mut presenter, canvas());
+        assert!(!contains(&present(&mut presenter, canvas()), b"body"));
         presenter.invalidate();
-        output.clear();
-        presenter
-            .present(&mut output, frame, layout, None, None)
-            .unwrap();
-        assert!(output.windows(4).any(|part| part == b"\x1b[2J"));
-        assert!(output.windows(4).any(|part| part == b"body"));
+        let output = present(&mut presenter, canvas());
+        assert!(contains(&output, b"\x1b[2J"));
+        assert!(contains(&output, b"body"));
+    }
+
+    #[test]
+    fn trailing_blanks_become_one_erase_and_cluster_rows_are_written_whole() {
+        let mut presenter = ScreenPresenter::default();
+        present(&mut presenter, frame(&["abc", "x❤\u{fe0f}yz"], 40, 3));
+        let output = present(&mut presenter, frame(&["abC", "x❤\u{fe0f}yZ"], 40, 3));
+        let text = String::from_utf8_lossy(&output);
+        assert!(text.contains("\x1b[1;3H\x1b[0mC"), "{text:?}");
+        // The row with a cluster starts at its first column.
+        assert!(
+            text.contains("\x1b[2;1H\x1b[0mx❤\u{fe0f}yZ\x1b[0m\x1b[K"),
+            "{text:?}"
+        );
+        assert!(!text.contains("  "));
+    }
+
+    #[test]
+    fn wide_glyph_changes_rewrite_the_whole_glyph() {
+        let mut presenter = ScreenPresenter::default();
+        present(&mut presenter, frame(&["a漢b"], 10, 2));
+        let output = present(&mut presenter, frame(&["a字b"], 10, 2));
+        let text = String::from_utf8_lossy(&output);
+        assert!(text.contains("\x1b[1;2H\x1b[0m字"), "{text:?}");
     }
 
     #[test]

@@ -1,44 +1,37 @@
 use super::async_open::{spawn_named, WorkerPermit};
-mod cell_row;
 mod highlight;
 mod typed_syntax;
+use super::canvas::{self, Canvas, Patch, Style};
+use super::faces::{self, FaceSpec};
 use super::keymap::typed_char;
 use super::search_ui::{
-    contains_rotated_match, line_indicator, rebase_line_matches, rotate_line_matches,
-    selection_counter, selection_key_direction, selection_key_wrap, switch_line_match_direction,
-    wheel_direction, PanelRows, SearchSelection,
+    contains_rotated_match, draw_line_result, draw_prompt, draw_result, line_indicator,
+    match_patch, rebase_line_matches, rotate_line_matches, selection_counter,
+    selection_key_direction, selection_key_wrap, switch_line_match_direction, wheel_direction,
+    PanelRows, SearchSelection,
 };
 use super::{
-    breadcrumb_layout, change_next_word_case, char_to_byte, clip_ansi, complete_search_word,
-    display_path, file_link_bytes, first_visible_match, git_show_content, half_page,
-    highlight_matches, highlight_ranges, initial_search_selection, line_search_result_rows,
-    next_word_end, paint_hl_line, paint_search_prompt, paint_search_row, paint_search_selected,
-    previous_char_boundary, previous_word_start, search_line_in_bytes, search_prompt,
-    CurrentLineHighlight, FileLink, HeadingMatcher, LinkHit, WordCase, SEARCH_PROMPT_STYLE,
+    breadcrumb_layout, change_next_word_case, char_to_byte, complete_search_word, display_path,
+    file_link_bytes, first_visible_match, git_show_content, half_page, initial_search_selection,
+    line_search_result_rows, next_word_end, previous_char_boundary, previous_word_start,
+    query_ranges, search_line_in_bytes, search_prompt, strip_ansi, CurrentLineHighlight, FileLink,
+    HeadingMatcher, LinkHit, WordCase, SEARCH_PROMPT_STYLE,
 };
 use crate::document::git_show_location;
 use crate::source_outline::{self, Symbol};
-use cell_row::{CellPulse, CellRowScratch, RowEffects};
-use crossterm::{
-    cursor::MoveTo,
-    event::{
-        Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent,
-        MouseEventKind,
-    },
-    queue,
-    style::Print,
+use crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use regex::bytes::RegexBuilder;
 use std::{
     collections::{HashMap, HashSet},
-    fs,
-    io::{self, Write},
+    fs, io,
     path::{Path, PathBuf},
     sync::{mpsc, Arc},
     thread,
     time::{Duration, Instant},
 };
-use typed_syntax::SyntaxChunk;
+use typed_syntax::{SyntaxChunk, SyntaxRow};
 use unicode_width::UnicodeWidthChar;
 
 const CHUNK: usize = 128;
@@ -268,7 +261,7 @@ pub(super) enum QueryEdit {
 const COMMENT_LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
 
 /// Advance a display column over one character, expanding tabs to the same
-/// eight-column stops that `clip_ansi` uses.
+/// eight-column stops the canvas uses.
 fn advance_column(column: usize, ch: char) -> usize {
     if ch == '\t' {
         column + 8 - column % 8
@@ -869,7 +862,6 @@ pub(super) struct SourceView {
     mode: SourceMode,
     cache: HashMap<usize, Vec<String>>,
     typed_cache: HashMap<usize, SyntaxChunk>,
-    cell_row: CellRowScratch,
     pending: HashSet<usize>,
     request: mpsc::Sender<Request>,
     result: mpsc::Receiver<HighlightResult>,
@@ -1262,7 +1254,6 @@ impl SourceView {
             mode: SourceMode::Source,
             cache: HashMap::new(),
             typed_cache: HashMap::new(),
-            cell_row: CellRowScratch::with_width(width.saturating_sub(1)),
             pending: HashSet::new(),
             request: request_tx,
             result: result_rx,
@@ -3017,10 +3008,6 @@ impl SourceView {
     }
 
     pub(super) fn resize(&mut self, width: usize, height: usize) {
-        if self.width != width {
-            // Rows paint at width - 1; grow the cell scratch here, not while painting.
-            self.cell_row.prepare(width.saturating_sub(1));
-        }
         // Rows are highlighted without wrapping, so they do not depend on the
         // width: the cache and the full pass survive every resize.
         self.width = width;
@@ -3087,7 +3074,7 @@ impl SourceView {
         self.request_visible();
     }
 
-    pub(super) fn draw(&mut self, output: &mut impl Write) -> io::Result<()> {
+    pub(super) fn draw(&mut self, canvas: &mut Canvas) -> io::Result<()> {
         self.visible_links.clear();
         let highlight_current_line = self.current_line_highlight.visible(
             self.point,
@@ -3095,7 +3082,8 @@ impl SourceView {
         );
         self.refresh_header(Instant::now());
         let header = breadcrumb_layout(&self.header_segments, self.width, self.header_hover).0;
-        queue!(output, MoveTo(0, 0), Print(header))?;
+        canvas.text(0, 0, &header, self.width);
+        let content_width = self.width.saturating_sub(1);
         if self.tree_only() {
             let rows = self.tree_rows();
             if self.outline.is_empty() && rows > 0 && self.external_picker_rows.is_none() {
@@ -3104,16 +3092,25 @@ impl SourceView {
                 } else {
                     "Parsing outline…"
                 };
-                queue!(output, MoveTo(0, 1), Print(status))?;
+                canvas.text(1, 0, status, self.width);
             }
+            let tree_search = self
+                .tree_search()
+                .filter(|_| self.external_picker_rows.is_none());
+            // One matcher per frame, not one per row.
+            let matcher = tree_search
+                .filter(|search| !search.query.is_empty())
+                .map(|search| HeadingMatcher::new(&search.query));
             for row in 0..rows {
                 let Some(symbol) = self.outline.get(self.tree_top + row) else {
                     break;
                 };
                 let text = format!(
-                    "\x1b[38;2;125;128;136m{:>5}\x1b[0m  {}\x1b[38;2;82;174;223m{}{}\x1b[0m",
+                    "{}{:>5}\x1b[0m  {}{}{}{}\x1b[0m",
+                    faces::SEARCH_LINE.ansi,
                     symbol.line,
                     "  ".repeat(symbol.depth.min(24)),
+                    SYMBOL_STYLE,
                     if self.folded.contains(&(self.tree_top + row)) {
                         "▸ "
                     } else {
@@ -3121,40 +3118,22 @@ impl SourceView {
                     },
                     symbol.label
                 );
-                let text = if let Some(search) = self
-                    .tree_search()
-                    .filter(|_| self.external_picker_rows.is_none())
-                {
-                    if search.query.is_empty() {
-                        text
+                let selected = self.tree_top + row == self.tree_selected;
+                canvas.text_mapped(row + 1, 0, &text, content_width);
+                if let Some(matcher) = &matcher {
+                    let ranges = matcher.ranges(&strip_ansi(&text)).unwrap_or_default();
+                    canvas.patch_chars(row + 1, &ranges, match_patch(selected));
+                }
+                if selected {
+                    let face = if tree_search.is_some() {
+                        &faces::SEARCH_SELECTED_RESULT
                     } else {
-                        let matcher = HeadingMatcher::new(&search.query);
-                        let plain = super::strip_ansi(&text);
-                        highlight_ranges(
-                            &text,
-                            matcher.ranges(&plain).unwrap_or_default(),
-                            self.tree_top + row == self.tree_selected,
-                        )
-                    }
-                } else {
-                    text
-                };
-                let text = clip_ansi(&text, self.width.saturating_sub(1));
-                let text = if self.tree_top + row == self.tree_selected {
-                    if self.tree_search().is_some() && self.external_picker_rows.is_none() {
-                        paint_search_selected(&text, self.width.saturating_sub(1))
-                    } else {
-                        paint_hl_line(&text, self.width.saturating_sub(1))
-                    }
-                } else {
-                    text
-                };
-                queue!(output, MoveTo(0, (row + 1) as u16), Print(text))?;
+                        &faces::SELECTED_LINE
+                    };
+                    canvas.fill_background(row + 1, 0, content_width, face.bg.unwrap());
+                }
             }
-            if let Some(search) = self
-                .tree_search()
-                .filter(|_| self.external_picker_rows.is_none())
-            {
+            if let Some(search) = tree_search {
                 let panel = PanelRows::after_viewport(1, rows, self.height);
                 let prompt = format!(
                     "{SEARCH_PROMPT_STYLE}{} Tree search {}: \x1b[0m{}",
@@ -3165,26 +3144,29 @@ impl SourceView {
                         search.query[..search.input_cursor].chars().count(),
                     )
                 );
-                queue!(
-                    output,
-                    MoveTo(0, panel.prompt as u16),
-                    Print(paint_search_prompt(&prompt, self.width))
-                )?;
+                draw_prompt(canvas, panel.prompt, &prompt, self.width);
             }
-            return self.draw_footer(output);
+            self.draw_footer(canvas);
+            return Ok(());
         }
+        let now = Instant::now();
         for row in 0..self.viewport() {
             let Some(line_number) = self.visible.line_at(self.top + row) else {
                 break;
             };
+            let screen_row = row + 1;
             let index = line_number - 1;
             let linked = self.comment_link_line(line_number).is_some();
-            if linked {
-                self.visible_links
-                    .extend(self.comment_links[&line_number].iter().map(|hit| LinkHit {
-                        row: row + 1,
-                        ..hit.clone()
-                    }));
+            let links = linked.then(|| &self.comment_links[&line_number]);
+            let search = self
+                .mode
+                .search()
+                .filter(|_| self.external_picker_rows.is_none());
+            if let Some(links) = links {
+                self.visible_links.extend(links.iter().map(|hit| LinkHit {
+                    row: screen_row,
+                    ..hit.clone()
+                }));
             }
             let chunk = index / CHUNK;
             let offset = index % CHUNK;
@@ -3193,145 +3175,95 @@ impl SourceView {
                 .typed_cache
                 .get(&chunk)
                 .and_then(|rows| rows.row(offset));
-            // ASCII rows use prepared syntax faces when available, or plain
-            // cells while highlighting is pending. Preserve bat's display
-            // for rows needing shaping, links, folds, or transient effects.
-            if (line.is_none() || syntax.is_some())
-                && !linked
-                && !self.fold_markers.contains(&line_number)
-                && self
-                    .hovered_link
-                    .is_none_or(|(hover_row, _, _)| hover_row != row + 1)
-            {
-                let start = self.line_starts[index];
-                let end = self
-                    .line_starts
-                    .get(index + 1)
-                    .copied()
-                    .unwrap_or(self.source.len());
-                let raw = &self.source[start..end];
-                let search = self
-                    .mode
-                    .search()
-                    .filter(|_| self.external_picker_rows.is_none());
-                let query = search
-                    .filter(|search| {
-                        contains_rotated_match(&search.matches, search.wrap_start, line_number)
-                    })
-                    .map(|search| search.query.as_str());
-                let selected = line_number == self.point;
-                let selected_background = selected
-                    && (highlight_current_line || search.is_some() && self.mark_picker.is_none());
-                let now = Instant::now();
-                let pulse = self
-                    .link_flash
-                    .as_ref()
-                    .filter(|pulse| pulse.line == line_number && pulse.active(now))
-                    .map(|pulse| CellPulse {
-                        needle: &pulse.needle,
-                        rgb: pulse.background_rgb(now, selected_background),
-                        strength: pulse.strength(now),
-                    });
-                if let Some(painted) = self.cell_row.render(
-                    raw,
-                    self.width.saturating_sub(1),
-                    RowEffects {
-                        selected: selected_background,
-                        searching: search.is_some(),
-                        query,
-                        pulse,
-                    },
-                    syntax,
-                ) {
-                    queue!(output, MoveTo(0, (row + 1) as u16), Print(painted))?;
-                    continue;
-                }
-            }
-            let raw = self.source_line_text(line_number);
-            let text = line.map_or(raw.trim_end_matches(['\r', '\n']), String::as_str);
-            let painted = if linked {
-                clip_ansi(
-                    &style_link_columns(text, &self.comment_links[&line_number], 0),
-                    self.width.saturating_sub(1),
-                )
+            let folded = self.fold_markers.contains(&line_number);
+            let width = if folded {
+                self.width.saturating_sub(3)
             } else {
-                clip_ansi(text, self.width.saturating_sub(1))
+                content_width
             };
-            let painted = if self.fold_markers.contains(&line_number) {
-                format!(
-                    "{} \x1b[38;2;110;112;118m…\x1b[0m",
-                    clip_ansi(&painted, self.width.saturating_sub(3))
-                )
-            } else {
-                painted
-            };
-            let painted = if let Some(search) = self
-                .search()
-                .filter(|_| self.external_picker_rows.is_none())
-            {
-                if !search.query.is_empty()
-                    && contains_rotated_match(&search.matches, search.wrap_start, index + 1)
-                {
-                    highlight_matches(&painted, &search.query, index + 1 == self.point)
-                } else {
-                    painted
-                }
-            } else {
-                painted
-            };
-            let selected = index + 1 == self.point;
-            let painted = if selected
-                && (highlight_current_line
-                    || (self.search().is_some()
-                        && self.external_picker_rows.is_none()
-                        && self.mark_picker.is_none()))
-            {
-                if self.search().is_some() && self.external_picker_rows.is_none() {
-                    paint_search_selected(&painted, self.width.saturating_sub(1))
-                } else {
-                    paint_hl_line(&painted, self.width.saturating_sub(1))
-                }
-            } else {
-                painted
-            };
-            let painted = if let Some(pulse) = self
+            let matched = search.filter(|search| {
+                !search.query.is_empty()
+                    && contains_rotated_match(&search.matches, search.wrap_start, line_number)
+            });
+            let pulse = self
                 .link_flash
                 .as_ref()
-                .filter(|pulse| pulse.line == index + 1 && pulse.active(Instant::now()))
-            {
-                super::ansi_rows::paint_link_pulse(
-                    &painted,
-                    pulse,
-                    Instant::now(),
-                    selected && highlight_current_line,
-                )
+                .filter(|pulse| pulse.line == line_number && pulse.active(now));
+            // Only a row with matches or the pulse needs its character map.
+            let write = if matched.is_some() || pulse.is_some() {
+                Canvas::text_mapped
             } else {
-                painted
+                Canvas::text
             };
-            let painted = if let Some((hover_row, start, end)) = self.hovered_link {
-                if hover_row == row + 1
+            // Linked rows show their link styling over bat's colours; plain
+            // rows use the prepared syntax faces, else bat's colours, else
+            // the plain source while highlighting is pending.
+            let end = match (links, syntax, line) {
+                (Some(links), _, _) => {
+                    let raw = self.source_line_text(line_number);
+                    let text = line.map_or(raw.trim_end_matches(['\r', '\n']), String::as_str);
+                    write(
+                        canvas,
+                        screen_row,
+                        0,
+                        &style_link_columns(text, links, 0),
+                        width,
+                    )
+                }
+                (None, Some(syntax), _) => {
+                    let end = write(canvas, screen_row, 0, self.source_line_bytes(index), width);
+                    paint_syntax(canvas, screen_row, end, syntax);
+                    end
+                }
+                (None, None, Some(line)) => write(canvas, screen_row, 0, line, width),
+                (None, None, None) => {
+                    write(canvas, screen_row, 0, self.source_line_bytes(index), width)
+                }
+            };
+            let selected = line_number == self.point;
+            if let Some(search) = matched {
+                let ranges = query_ranges(canvas.plain(), &search.query);
+                canvas.patch_chars(screen_row, &ranges, match_patch(selected));
+            }
+            let pulse = pulse.and_then(|pulse| Some((pulse, canvas.pulse_columns(&pulse.needle)?)));
+            if folded {
+                let column = canvas.text(screen_row, end, " ", 1);
+                canvas.text_face(screen_row, column, "…", 1, &FOLD_MARKER);
+            }
+            let selected_background = selected
+                && (highlight_current_line || search.is_some() && self.mark_picker.is_none());
+            if selected_background {
+                let face = if search.is_some() {
+                    &faces::SEARCH_SELECTED_LINE
+                } else {
+                    &faces::SELECTED_LINE
+                };
+                canvas.fill_background(screen_row, 0, content_width, face.bg.unwrap());
+            }
+            if let Some((pulse, (from, to))) = pulse {
+                canvas.pulse(
+                    screen_row,
+                    from,
+                    to,
+                    pulse.background_rgb(now, selected_background),
+                    pulse.strength(now),
+                );
+            }
+            if let Some((hover_row, start, end)) = self.hovered_link {
+                if hover_row == screen_row
                     && self
                         .visible_links
                         .iter()
                         .any(|hit| hit.row == hover_row && hit.start == start && hit.end == end)
                 {
-                    super::ansi_rows::paint_link_hover(
-                        &painted,
+                    canvas.patch(
+                        screen_row,
                         start,
                         end,
-                        if selected && highlight_current_line {
-                            super::ansi_rows::HL_LINE_BACKGROUND
-                        } else {
-                            "\x1b[49m"
-                        },
-                    )
-                } else {
-                    painted
+                        Patch::background(faces::LINK_HOVER.bg.unwrap()),
+                    );
                 }
-            } else {
-                painted
-            };
-            queue!(output, MoveTo(0, (row + 1) as u16), Print(painted))?;
+            }
         }
         let panel = PanelRows::after_viewport(1, self.viewport(), self.height);
         if let Some(picker) = self
@@ -3348,37 +3280,33 @@ impl SourceView {
                     picker.query[..picker.input_cursor].chars().count()
                 )
             );
-            queue!(
-                output,
-                MoveTo(0, panel.prompt as u16),
-                Print(paint_search_prompt(&prompt, self.width))
-            )?;
+            draw_prompt(canvas, panel.prompt, &prompt, self.width);
             let list_rows = self.picker_rows();
             let start = first_visible_match(picker.matches.len(), picker.selected, list_rows);
             let matcher = HeadingMatcher::new(&picker.query);
             for row in 0..list_rows {
-                let text = picker
-                    .matches
-                    .get(start + row)
-                    .map_or(String::new(), |index| {
-                        let symbol = &self.outline[*index];
-                        let selected = picker.matches.get(picker.selected) == Some(index);
-                        let plain = format!("{:>5}  {}", symbol.line, symbol.qualified);
-                        let colored = format!(
-                            "\x1b[38;2;125;128;136m{:>5}\x1b[0m  \x1b[38;2;82;174;223m{}\x1b[0m",
-                            symbol.line, symbol.qualified
-                        );
-                        highlight_ranges(
-                            &colored,
-                            matcher.ranges(&plain).unwrap_or_default(),
-                            selected,
-                        )
-                    });
-                let selected = picker.matches.get(picker.selected)
-                    == picker.matches.get(start + row)
-                    && picker.matches.get(start + row).is_some();
-                let text = paint_search_row(&text, self.width.saturating_sub(1), selected);
-                queue!(output, MoveTo(0, (first_row + row) as u16), Print(text))?;
+                let Some(index) = picker.matches.get(start + row) else {
+                    draw_result(canvas, first_row + row, "", content_width, false, &[]);
+                    continue;
+                };
+                let symbol = &self.outline[*index];
+                let selected = picker.matches.get(picker.selected) == Some(index);
+                let plain = format!("{:>5}  {}", symbol.line, symbol.qualified);
+                let colored = format!(
+                    "{}{:>5}\x1b[0m  {SYMBOL_STYLE}{}\x1b[0m",
+                    faces::SEARCH_LINE.ansi,
+                    symbol.line,
+                    symbol.qualified
+                );
+                let ranges = matcher.ranges(&plain).unwrap_or_default();
+                draw_result(
+                    canvas,
+                    first_row + row,
+                    &colored,
+                    content_width,
+                    selected,
+                    &ranges,
+                );
             }
         }
         if let Some(picker) = self
@@ -3396,11 +3324,7 @@ impl SourceView {
                     picker.query[..picker.input_cursor].chars().count()
                 )
             );
-            queue!(
-                output,
-                MoveTo(0, panel.prompt as u16),
-                Print(paint_search_prompt(&prompt, self.width))
-            )?;
+            draw_prompt(canvas, panel.prompt, &prompt, self.width);
             let rows = self.picker_rows();
             let first = first_visible_match(count, picker.selected, rows);
             let matcher = HeadingMatcher::new(&picker.query);
@@ -3413,26 +3337,20 @@ impl SourceView {
                 if line.trim().is_empty() {
                     line = "⟨blank line⟩".to_owned();
                 }
-                let plain = format!("{:>5}  {}", mark.line, super::strip_ansi(&line));
-                let colored = format!("\x1b[38;2;125;128;136m{:>5}\x1b[0m  {line}", mark.line);
-                let colored = highlight_ranges(
+                let plain = format!("{:>5}  {}", mark.line, strip_ansi(&line));
+                let colored = format!("{}{:>5}\x1b[0m  {line}", faces::SEARCH_LINE.ansi, mark.line);
+                let ranges = matcher.ranges(&plain).unwrap_or_default();
+                draw_result(
+                    canvas,
+                    first_row + row,
                     &colored,
-                    matcher.ranges(&plain).unwrap_or_default(),
+                    content_width,
                     first + row == picker.selected,
+                    &ranges,
                 );
-                let colored = paint_search_row(
-                    &colored,
-                    self.width.saturating_sub(1),
-                    first + row == picker.selected,
-                );
-                queue!(output, MoveTo(0, (first_row + row) as u16), Print(colored))?;
             }
             for row in count.saturating_sub(first).min(rows)..rows {
-                queue!(
-                    output,
-                    MoveTo(0, (first_row + row) as u16),
-                    Print(paint_search_row("", self.width.saturating_sub(1), false))
-                )?;
+                draw_result(canvas, first_row + row, "", content_width, false, &[]);
             }
         }
         if let Some(search) = self
@@ -3451,11 +3369,7 @@ impl SourceView {
                     search.query[..search.input_cursor].chars().count()
                 )
             );
-            queue!(
-                output,
-                MoveTo(0, panel.prompt as u16),
-                Print(paint_search_prompt(&prompt, self.width))
-            )?;
+            draw_prompt(canvas, panel.prompt, &prompt, self.width);
             let rows = self.picker_rows();
             let first = first_visible_match(count, search.selected, rows);
             for (row, &line) in search.matches[first..].iter().take(rows).enumerate() {
@@ -3465,42 +3379,89 @@ impl SourceView {
                 let (text, hits) = self.list_source_line(line, origin, first_row + row, 2);
                 self.visible_links.extend(hits);
                 let selected = first + row == search.selected;
-                let content = highlight_matches(&text, &search.query, selected);
-                let colored = format!(
-                    "{} {content}",
-                    line_indicator(
-                        line,
-                        self.total,
-                        if search.reverse {
-                            line > search.anchor_line
-                        } else {
-                            line < search.anchor_line
-                        }
-                    )
+                let screen_row = first_row + row;
+                let indicator = line_indicator(
+                    line,
+                    self.total,
+                    if search.reverse {
+                        line > search.anchor_line
+                    } else {
+                        line < search.anchor_line
+                    },
                 );
-                let colored = paint_search_row(&colored, self.width.saturating_sub(1), selected);
-                queue!(output, MoveTo(0, (first_row + row) as u16), Print(colored))?;
+                draw_line_result(
+                    canvas,
+                    screen_row,
+                    &indicator,
+                    &text,
+                    &search.query,
+                    content_width,
+                    selected,
+                );
             }
             for row in count.saturating_sub(first).min(rows)..rows {
-                queue!(
-                    output,
-                    MoveTo(0, (first_row + row) as u16),
-                    Print(paint_search_row("", self.width.saturating_sub(1), false))
-                )?;
+                draw_result(canvas, first_row + row, "", content_width, false, &[]);
             }
         }
-        self.draw_footer(output)
+        self.draw_footer(canvas);
+        Ok(())
     }
 
-    fn draw_footer(&self, output: &mut impl Write) -> io::Result<()> {
+    fn draw_footer(&self, canvas: &mut Canvas) {
         let footer = super::modeline(self, self.width);
         let (_, _, body_start, viewport) = self.panel_geometry();
-        queue!(
-            output,
-            MoveTo(0, (body_start + viewport) as u16),
-            Print(footer)
-        )?;
-        Ok(())
+        canvas.text(body_start + viewport, 0, &footer, self.width);
+    }
+
+    /// Line `index` of the source, without its line ending.
+    fn source_line_bytes(&self, index: usize) -> &str {
+        let start = self.line_starts[index];
+        let end = self
+            .line_starts
+            .get(index + 1)
+            .copied()
+            .unwrap_or(self.source.len());
+        std::str::from_utf8(&self.source[start..end]).unwrap_or("")
+    }
+}
+
+/// Symbol names in the outline and imenu.
+const SYMBOL_STYLE: &str = "\x1b[38;2;82;174;223m";
+
+/// The ellipsis after a folded definition's first line.
+const FOLD_MARKER: FaceSpec = FaceSpec {
+    fg: Some([110, 112, 118]),
+    bg: None,
+    attrs: 0,
+    ansi: "\x1b[38;2;110;112;118m",
+};
+
+/// Colour columns `..end` of `row`, already holding the row's plain ASCII
+/// text, from the prepared syntax runs.
+fn paint_syntax(canvas: &mut Canvas, row: usize, end: usize, syntax: SyntaxRow<'_>) {
+    for run in syntax.runs {
+        let from = run.start as usize;
+        let to = (run.end as usize).min(end);
+        if from >= to {
+            continue;
+        }
+        let Some(face) = syntax.faces.get(usize::from(run.face)) else {
+            continue;
+        };
+        let color = |canvas: &mut Canvas, id: u16| match id {
+            // Colour 0 is the terminal default; the others are the chunk's.
+            0 | ov_render::Face::DEFAULT_COLOR => canvas::DEFAULT_COLOR,
+            _ => syntax
+                .colors
+                .get(usize::from(id))
+                .map_or(canvas::DEFAULT_COLOR, |rgb| canvas.palette.rgb(*rgb)),
+        };
+        let style = Style {
+            fg: color(canvas, face.fg),
+            bg: color(canvas, face.bg),
+            attrs: face.attrs,
+        };
+        canvas.set_style(row, from, to, style);
     }
 }
 
@@ -3563,6 +3524,7 @@ mod scroll_harness;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ov_render::StyledCell;
 
     #[test]
     fn a_failed_full_pass_reports_once_and_goes_quiet() {
@@ -3783,25 +3745,25 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        assert!(!String::from_utf8(frame)
-            .unwrap()
-            .contains(super::super::ansi_rows::HL_LINE_BACKGROUND));
+        assert!(!frame
+            .ansi()
+            .contains(super::super::faces::SELECTED_LINE.ansi));
 
         view.go_to(2);
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        assert!(String::from_utf8(frame)
-            .unwrap()
-            .contains(super::super::ansi_rows::HL_LINE_BACKGROUND));
+        assert!(frame
+            .ansi()
+            .contains(super::super::faces::SELECTED_LINE.ansi));
 
         view.external_picker_rows = Some(5);
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        assert!(!String::from_utf8(frame)
-            .unwrap()
-            .contains(super::super::ansi_rows::HL_LINE_BACKGROUND));
+        assert!(!frame
+            .ansi()
+            .contains(super::super::faces::SELECTED_LINE.ansi));
         std::fs::remove_file(path).unwrap();
     }
 
@@ -3819,19 +3781,19 @@ mod tests {
         };
         let mut view = SourceView::open(&link, 40, 12).unwrap();
         view.cache.clear();
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        let pending = String::from_utf8(frame).unwrap();
+        let pending = frame.ansi();
         assert!(pending.contains("let sample = 42;"));
-        assert!(!pending.contains(super::super::ansi_rows::HL_LINE_BACKGROUND));
+        assert!(!pending.contains(super::super::faces::SELECTED_LINE.ansi));
 
         view.cache.insert(
             0,
             vec!["\x1b[38;2;125;200;125mlet sample = 42;\x1b[0m".to_owned()],
         );
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        let cached = String::from_utf8(frame).unwrap();
+        let cached = frame.ansi();
         assert!(cached.contains("\x1b[38;2;125;200;125mlet sample = 42;"));
         std::fs::remove_file(path).unwrap();
     }
@@ -3859,22 +3821,13 @@ mod tests {
             .get(&0)
             .and_then(|chunk| chunk.row(0))
             .unwrap();
-        let expected = view
-            .cell_row
-            .render(
-                b"let answer = 42;\n",
-                39,
-                RowEffects {
-                    selected: false,
-                    ..RowEffects::default()
-                },
-                Some(row),
-            )
-            .unwrap()
-            .to_owned();
-        let mut frame = Vec::new();
+        let mut expected = Canvas::new(40, 1);
+        let end = expected.text(0, 0, "let answer = 42;", 39);
+        paint_syntax(&mut expected, 0, end, row);
+        let mut frame = Canvas::new(40, 12);
         view.draw(&mut frame).unwrap();
-        assert!(String::from_utf8_lossy(&frame).contains(&expected));
+        assert_eq!(frame.row_ansi(1), expected.row_ansi(0));
+        assert!(frame.row(1)[0].fg != canvas::DEFAULT_COLOR);
         std::fs::remove_file(path).unwrap();
     }
 
@@ -3895,9 +3848,9 @@ mod tests {
         let mut pulse = super::super::LinkPulse::new(1, "answer".to_owned());
         pulse.started = Instant::now() - Duration::from_millis(300);
         view.link_flash = Some(pulse);
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        assert!(String::from_utf8_lossy(&frame).contains("\x1b[48;2;44;93;164manswer"));
+        assert!(frame.ansi().contains("\x1b[48;2;44;93;164manswer"));
         std::fs::remove_file(path).unwrap();
     }
 
@@ -3918,9 +3871,9 @@ mod tests {
         };
         let mut view = SourceView::open(&link, 80, 20).unwrap();
         view.cache.clear();
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        assert!(String::from_utf8_lossy(&frame).contains("sample-0"));
+        assert!(frame.ansi().contains("sample-0"));
         let deadline = Instant::now() + Duration::from_secs(5);
         while !view.fully_cached && Instant::now() < deadline {
             view.poll();
@@ -3951,9 +3904,9 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 20).unwrap();
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        assert!(String::from_utf8_lossy(&frame).contains("sample_"));
+        assert!(frame.ansi().contains("sample_"));
         let deadline = Instant::now() + Duration::from_secs(5);
         while !view.fully_cached && Instant::now() < deadline {
             view.poll();
@@ -4084,10 +4037,11 @@ mod tests {
             std::thread::yield_now();
         }
         assert_eq!(view.cache.get(&0).map(Vec::len), Some(3));
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        assert!(!frame.contains(&b'\t'));
-        assert!(!frame.contains(&b'\r'));
+        let frame = frame.ansi();
+        assert!(!frame.contains('\t'));
+        assert!(!frame.contains('\r'));
         std::fs::remove_file(path).unwrap();
     }
 
@@ -4392,9 +4346,9 @@ mod tests {
             view.poll();
         }
         assert!(!view.waiting());
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        let frame = String::from_utf8_lossy(&frame);
+        let frame = frame.ansi();
         assert!(frame.contains("item_200"));
         assert!(!frame.contains("\x1b[48;2;38;38;38m"));
         std::fs::remove_file(path).unwrap();
@@ -4748,9 +4702,9 @@ mod tests {
             view.colored_source_line(10).contains("\x1b[38;2;"),
             "mark results should reuse bat syntax colors"
         );
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        assert!(String::from_utf8_lossy(&frame).contains("item_10"));
+        assert!(frame.ansi().contains("item_10"));
         view.handle(key(KeyCode::Esc));
         assert_eq!(view.point, 40);
         view.handle(key(KeyCode::Char('r')));
@@ -4926,9 +4880,9 @@ mod tests {
         let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
         view.handle(key(KeyCode::Char('t')));
         assert!(view.tree_only());
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        let frame = String::from_utf8(frame).unwrap();
+        let frame = frame.ansi();
         assert!(frame.contains("fn first"));
         assert!(frame.contains("fn second"));
         view.handle(Event::Mouse(crossterm::event::MouseEvent {
@@ -4959,9 +4913,9 @@ mod tests {
         for ch in "inner".chars() {
             view.handle(key(KeyCode::Char(ch)));
         }
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        assert!(String::from_utf8_lossy(&frame).contains("\x1b[48;2;139;0;0m"));
+        assert!(frame.ansi().contains("\x1b[48;2;139;0;0m"));
         view.handle(key(KeyCode::Esc));
         assert!(!view.handle(Event::Key(KeyEvent::new(
             KeyCode::Char('g'),
@@ -5177,7 +5131,7 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].target, "file:other.org::*Target");
         assert_eq!((hits[0].start, hits[0].end), (7, 46));
-        // A tab before the link moves it to the same stop clip_ansi uses.
+        // A tab before the link moves it to the same stop the canvas uses.
         let tabbed = view.comment_link_line(2).unwrap().to_vec();
         assert_eq!(tabbed[0].target, "file:x.org");
         assert_eq!((tabbed[0].start, tabbed[0].end), (24, 41));
@@ -5187,34 +5141,52 @@ mod tests {
 
         let comment = "\x1b[38;2;117;113;94m";
         let bat_row = format!("{comment}// See [[file:other.org::*Target][the target]].\x1b[0m");
-        let styled = clip_ansi(&style_link_columns(&bat_row, &hits, 0), 79);
+        let styled = style_link_columns(&bat_row, &hits, 0);
         assert_eq!(
             crate::tui::strip_ansi(&styled),
             "// See [[file:other.org::*Target][the target]]."
         );
         assert!(styled.starts_with(&format!("{comment}// See {COMMENT_LINK_STYLE}[[file:")));
         assert!(styled.contains(&format!("]]\x1b[0m{comment}.")));
-        let tab_row = clip_ansi(
+        let mut row = Canvas::new(80, 1);
+        row.text(
+            0,
+            0,
             &style_link_columns("\tx(); // tab\t[[file:x.org][x]] tail", &tabbed, 0),
             79,
         );
+        let tab_row = row.row_text(0);
         assert_eq!(
-            crate::tui::strip_ansi(&tab_row),
+            tab_row.trim_end(),
             "        x(); // tab     [[file:x.org][x]] tail"
         );
-        assert_eq!(
-            crate::tui::strip_ansi(&tab_row).find("[[").unwrap(),
-            tabbed[0].start
-        );
+        assert_eq!(tab_row.find("[[").unwrap(), tabbed[0].start);
 
         view.cache.insert(0, vec![bat_row.clone()]);
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        let frame = String::from_utf8(frame).unwrap();
-        assert!(frame.contains(&format!(
-            " * heading-like {COMMENT_LINK_STYLE}[[file:y.org][y]]\x1b[0m in a docstring"
-        )));
-        assert!(frame.contains("w = v[[1]];"));
+        let rows = frame.text_rows();
+        let row = rows
+            .iter()
+            .position(|row| row.contains(" * heading-like [[file:y.org][y]] in a docstring"))
+            .unwrap();
+        let start = rows[row].find("[[file:y.org").unwrap();
+        let end = start + "[[file:y.org][y]]".len();
+        let link = frame.row(row)[start];
+        assert_eq!(
+            link.attrs,
+            ov_render::Face::BOLD | ov_render::Face::UNDERLINE
+        );
+        assert_eq!(frame.palette.rgb_of(link.fg), Some([81, 175, 239]));
+        assert_eq!(
+            frame.row(row)[end - 1],
+            StyledCell {
+                glyph: ']' as u32,
+                ..link
+            }
+        );
+        assert_eq!(frame.row(row)[end].attrs, 0);
+        assert!(rows.iter().any(|row| row.contains("w = v[[1]];")));
         view.handle(Event::Mouse(crossterm::event::MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: hits[0].start as u16,

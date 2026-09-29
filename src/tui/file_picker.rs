@@ -3,23 +3,20 @@
 use super::async_open::{Ended, LatestWorker, WorkerJob, WorkerPermit};
 use super::navigation::{BufferList, Navigation, PreviewedBuffer};
 use super::{
-    clip_ansi, faces, file_type_glyph, fixed_panel_rows, highlight_ranges, paint_search_prompt,
-    paint_search_row, related_map, search_prompt, selection_counter, visible_width, App, FileLink,
-    HeadingMatcher, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
+    canvas::Canvas,
+    faces, file_type_glyph, fixed_panel_rows, related_map, search_prompt,
+    search_ui::{begin_result, draw_prompt, draw_result, end_result, match_patch},
+    selection_counter, visible_width, App, FileLink, HeadingMatcher, PanelRows, SourceView,
+    SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view, ScreenSize, ViewCommand};
 use crate::document::{project_root, OutlineDocument, ViewKind};
 use crate::paths::display_home_path;
-use crossterm::{
-    cursor::MoveTo,
-    event::{Event, KeyCode, KeyEventKind, KeyModifiers},
-    queue,
-    style::Print,
-};
+use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use std::os::unix::ffi::OsStrExt;
 use std::{
     collections::HashSet,
-    io::{self, Write},
+    io,
     path::{Path, PathBuf},
     process::Command,
     sync::mpsc,
@@ -796,7 +793,7 @@ impl FilePicker {
 
     pub(super) fn draw(
         &self,
-        output: &mut impl Write,
+        canvas: &mut Canvas,
         app: &App,
         source_view: Option<&SourceView>,
     ) -> io::Result<()> {
@@ -827,11 +824,7 @@ impl FilePicker {
             ),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count()),
         );
-        queue!(
-            output,
-            MoveTo(0, panel.prompt as u16),
-            Print(paint_search_prompt(&prompt, width))
-        )?;
+        draw_prompt(canvas, panel.prompt, &prompt, width);
         let candidates_start = self.candidate_row_start(panel.results);
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = HeadingMatcher::new(&self.query);
@@ -846,33 +839,42 @@ impl FilePicker {
                 content_width.saturating_sub(if show_icon { icon_width } else { 0 }),
             );
             let styled_label = color_directory_segments(&label);
-            let highlighted = highlight_ranges(
+            let row = candidates_start + display_row;
+            let selected = first + display_row == self.selected;
+            let content_width = width.saturating_sub(1);
+            let mut column = begin_result(canvas, row, selected);
+            if show_icon {
+                column = canvas.text_face(
+                    row,
+                    column,
+                    glyph,
+                    content_width.saturating_sub(column),
+                    icon_face,
+                );
+                column = canvas.text(row, column, " ", content_width.saturating_sub(column));
+            }
+            canvas.text_mapped(
+                row,
+                column,
                 &styled_label,
-                matcher.ranges(&label).unwrap_or_default(),
-                first + display_row == self.selected,
+                content_width.saturating_sub(column),
             );
-            let highlighted = if show_icon {
-                format!("{}{glyph}\x1b[0m {highlighted}", icon_face.ansi)
-            } else {
-                highlighted
-            };
-            let row = paint_search_row(
-                &highlighted,
-                width.saturating_sub(1),
-                first + display_row == self.selected,
+            canvas.patch_chars(
+                row,
+                &matcher.ranges(&label).unwrap_or_default(),
+                match_patch(selected),
             );
-            queue!(
-                output,
-                MoveTo(0, (candidates_start + display_row) as u16),
-                Print(clip_ansi(&row, width))
-            )?;
+            end_result(canvas, row, content_width, selected);
         }
         for row in self.matches.len().saturating_sub(first).min(rows)..rows {
-            queue!(
-                output,
-                MoveTo(0, (candidates_start + row) as u16),
-                Print(paint_search_row("", width.saturating_sub(1), false))
-            )?;
+            draw_result(
+                canvas,
+                candidates_start + row,
+                "",
+                width.saturating_sub(1),
+                false,
+                &[],
+            );
         }
         Ok(())
     }
@@ -1235,7 +1237,7 @@ fn normalize_lexically(path: &Path) -> PathBuf {
 mod tests {
     use super::{color_directory_segments, Action, BufferList, FilePicker, MessageLog};
     use crate::tui::{
-        navigation::Navigation, presenter::split_frame_rows, strip_ansi, App, PanelRows, ScreenSize,
+        canvas::Canvas, navigation::Navigation, strip_ansi, App, PanelRows, ScreenSize,
     };
     use std::{
         fs,
@@ -1559,11 +1561,9 @@ mod tests {
         }
         let mut view = source_view.unwrap();
         assert!(view.first_viewport_ready());
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(80, 12);
         view.draw(&mut frame).unwrap();
-        let mut rows = Vec::new();
-        split_frame_rows(&frame, &mut rows, 12);
-        assert!(String::from_utf8_lossy(&rows[1]).contains("\x1b[38;2;"));
+        assert!(frame.row_ansi(1).contains("\x1b[38;2;"));
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1722,12 +1722,10 @@ mod tests {
         let mut source_view = None;
         picker.adjust_viewport(&mut app, &mut source_view);
         let panel = PanelRows::after_viewport(crate::tui::HEADER_ROWS, app.viewport_height(), 20);
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(80, 20);
         picker.draw(&mut frame, &app, None).unwrap();
-        let mut rows = Vec::new();
-        split_frame_rows(&frame, &mut rows, 20);
-        let prompt = strip_ansi(&String::from_utf8_lossy(&rows[panel.prompt]));
-        let candidates = strip_ansi(&String::from_utf8_lossy(&rows[panel.results]));
+        let prompt = strip_ansi(&frame.row_ansi(panel.prompt));
+        let candidates = strip_ansi(&frame.row_ansi(panel.results));
         assert!(prompt.contains("search"));
         assert!(!prompt.contains("Preview failed"));
         assert!(!candidates.contains("Preview failed"));
@@ -1747,12 +1745,15 @@ mod tests {
         let mut source_view = None;
         picker.adjust_viewport(&mut app, &mut source_view);
         let panel = PanelRows::after_viewport(crate::tui::HEADER_ROWS, app.viewport_height(), 20);
-        let mut frame = Vec::new();
+        let mut frame = Canvas::new(80, 20);
         picker.draw(&mut frame, &app, None).unwrap();
-        let mut rows = Vec::new();
-        split_frame_rows(&frame, &mut rows, 20);
-        let result = String::from_utf8_lossy(&rows[panel.results]);
-        assert!(result.contains("\x1b[38;2;222;143;74m"));
+        let result = frame.row_ansi(panel.results);
+        let icon = frame.row(panel.results)[2];
+        assert_eq!(
+            frame.palette.rgb_of(icon.fg),
+            Some([222, 143, 74]),
+            "{result:?}"
+        );
         assert!(strip_ansi(&result).starts_with("»  "));
         fs::remove_file(path).unwrap();
     }

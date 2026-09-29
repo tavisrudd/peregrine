@@ -1630,9 +1630,9 @@ mod tests {
             view.poll();
             std::thread::sleep(Duration::from_millis(1));
         }
-        let mut frame = Vec::new();
+        let mut frame = crate::tui::canvas::Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        assert!(String::from_utf8_lossy(&frame).contains("\x1b[38;"));
+        assert!(frame.ansi().contains("\x1b[38;"));
     }
 
     #[test]

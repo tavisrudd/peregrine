@@ -55,19 +55,29 @@ behind one boundary so that this card can remove it.
   scroll harness and =bench_ab.py= show no regression; the workflow checks
   pass.
 
-* TODO Cell rows for every view
+* DONE Cell rows for every view
 :PROPERTIES:
 :ID:       org:01a0ed8a-4742-7579-9260-db805119394c
 :ADDED:    [2026-09-29 Tue 06:00]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 09:50] \\
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Render Org, Markdown, source (all rows, not only plain ASCII), header,
 modeline, echo area, pickers and overlays as cell rows through one presenter.
 
-* TODO Remove the ANSI string path
+* DONE Remove the ANSI string path
 :PROPERTIES:
 :ID:       org:01a0ed8a-7c05-7506-993a-807e877f4f46
 :ADDED:    [2026-09-29 Tue 07:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 09:50] \\
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Delete the ANSI row builders, =clip_ansi= on the paint path, and the

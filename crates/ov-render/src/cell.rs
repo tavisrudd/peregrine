@@ -39,6 +39,10 @@ impl Face {
     pub const BOLD: u16 = 1;
     pub const UNDERLINE: u16 = 1 << 1;
     pub const OVERLINE: u16 = 1 << 2;
+    pub const ITALIC: u16 = 1 << 3;
+    pub const DIM: u16 = 1 << 4;
+    pub const REVERSE: u16 = 1 << 5;
+    pub const STRIKE: u16 = 1 << 6;
 }
 
 /// A pre-shaped cell in a bounded window segment.
@@ -54,7 +58,7 @@ pub struct BaseCell {
 }
 
 /// The final cell written by the window painter.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default)]
 #[repr(C)]
 pub struct StyledCell {
     pub glyph: u32,
@@ -65,7 +69,29 @@ pub struct StyledCell {
     pub flags: u16,
 }
 
+/// Cells compare as two machine words, which keeps frame diffs a short
+/// loop; the result is the same as comparing every field.
+impl PartialEq for StyledCell {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.words() == other.words()
+    }
+}
+
+impl Eq for StyledCell {}
+
 impl StyledCell {
+    #[inline]
+    fn words(&self) -> (u64, u64) {
+        (
+            u64::from(self.glyph) | u64::from(self.arena.0) << 32,
+            u64::from(self.fg)
+                | u64::from(self.bg) << 16
+                | u64::from(self.attrs) << 32
+                | u64::from(self.flags) << 48,
+        )
+    }
+
     /// The first cell of a glyph two columns wide. The next cell in the row
     /// must carry [`Self::WIDE_CONTINUATION`]; the lead holds the glyph and
     /// style for both columns.

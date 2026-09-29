@@ -2,13 +2,11 @@
 
 use super::{model::GitEntry, FileInfo};
 use crate::tui::{
-    ansi_rows::{clip_ansi, paint_background_line},
-    faces,
-    presenter::frame_move,
-    visible_width,
+    canvas::{Canvas, Patch, Style},
+    faces, visible_width,
 };
-use crossterm::{cursor::MoveTo, queue, style::Print};
-use std::io::{self, Write};
+use ov_render::Face;
+use std::io;
 use unicode_width::UnicodeWidthChar;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -18,59 +16,11 @@ pub(super) enum InfoSkin {
     Warm,
 }
 
-#[derive(Clone, Copy, Default)]
-#[repr(C)]
-struct RowSpan {
-    start: u32,
-    end: u32,
-}
-
-const _: () = assert!(std::mem::size_of::<RowSpan>() == 8 && std::mem::align_of::<RowSpan>() == 4);
-
-#[repr(C, align(64))]
+/// The panel's cells for one size and skin, drawn once per change of facts,
+/// size or skin; every frame copies them.
 pub(in crate::tui) struct InfoRenderCache {
-    bytes: Vec<u8>,
-    spans: Vec<RowSpan>,
-    epoch: u64,
-    width: u16,
-    height: u16,
+    canvas: Canvas,
     skin: InfoSkin,
-}
-
-pub(super) struct RenderWorkspace {
-    frame: Vec<u8>,
-    ranges: Vec<(usize, usize)>,
-}
-
-impl Default for RenderWorkspace {
-    fn default() -> Self {
-        Self {
-            frame: Vec::with_capacity(16 * 1024),
-            ranges: Vec::with_capacity(128),
-        }
-    }
-}
-
-const _: () = assert!(
-    std::mem::size_of::<InfoRenderCache>() == 64 && std::mem::align_of::<InfoRenderCache>() == 64
-);
-
-impl InfoRenderCache {
-    pub(in crate::tui) fn row(&self, index: usize) -> &[u8] {
-        let span = self.spans[index];
-        &self.bytes[span.start as usize..span.end as usize]
-    }
-
-    pub(in crate::tui) fn width(&self) -> usize {
-        self.width as usize
-    }
-    pub(in crate::tui) fn height(&self) -> usize {
-        self.height as usize
-    }
-
-    pub(in crate::tui) fn epoch(&self) -> u64 {
-        self.epoch
-    }
 }
 
 impl InfoSkin {
@@ -88,117 +38,95 @@ impl InfoSkin {
         }
     }
 
-    fn header_bg(self) -> &'static str {
+    fn header_bg(self) -> [u8; 3] {
         match self {
-            Self::Neutral => "\x1b[48;2;30;30;30m",
-            Self::Warm => "\x1b[48;2;42;35;31m",
+            Self::Neutral => [30, 30, 30],
+            Self::Warm => [42, 35, 31],
         }
     }
 
-    fn title_fg(self) -> &'static str {
+    fn title_fg(self) -> [u8; 3] {
         match self {
-            Self::Neutral => "\x1b[1;38;2;210;180;140m",
-            Self::Warm => "\x1b[1;38;2;222;178;123m",
+            Self::Neutral => [210, 180, 140],
+            Self::Warm => [222, 178, 123],
         }
     }
 
-    fn section_fg(self) -> &'static str {
+    fn section_fg(self) -> [u8; 3] {
         match self {
-            Self::Neutral => "\x1b[38;2;145;145;145m",
-            Self::Warm => "\x1b[38;2;173;148;130m",
+            Self::Neutral => [145, 145, 145],
+            Self::Warm => [173, 148, 130],
         }
     }
 
-    fn sha_fg(self) -> &'static str {
+    fn sha_fg(self) -> [u8; 3] {
         match self {
-            Self::Neutral => "\x1b[38;2;130;175;130m",
-            Self::Warm => "\x1b[38;2;178;167;112m",
+            Self::Neutral => [130, 175, 130],
+            Self::Warm => [178, 167, 112],
         }
     }
 
-    fn modeline_bg(self) -> &'static str {
+    /// The modeline band: the shared modeline face, or a warm band.
+    fn modeline(self) -> Patch {
         match self {
-            Self::Neutral => faces::MODELINE_BAR.ansi,
-            Self::Warm => "\x1b[48;2;37;31;29m",
+            Self::Neutral => Patch::face(&faces::MODELINE_BAR),
+            Self::Warm => Patch::background([37, 31, 29]),
         }
     }
 }
 
+fn foreground(canvas: &mut Canvas, rgb: [u8; 3], attrs: u16) -> Style {
+    Style {
+        fg: canvas.palette.rgb(rgb),
+        attrs,
+        ..Style::PLAIN
+    }
+}
+
 impl FileInfo {
-    pub(in crate::tui) fn cached_rows(
+    /// The panel's cells at `width` by `height`, drawn again only when the
+    /// facts, the size or the skin changed.
+    pub(in crate::tui) fn cached_canvas(
         &mut self,
         width: usize,
         height: usize,
-    ) -> io::Result<&InfoRenderCache> {
+    ) -> io::Result<&Canvas> {
+        u16::try_from(width).map_err(|_| io::Error::other("terminal width is too large"))?;
+        u16::try_from(height).map_err(|_| io::Error::other("terminal height is too large"))?;
         let stale = self.render_dirty
             || self.render_cache.as_ref().is_none_or(|cache| {
-                cache.width() != width || cache.height() != height || cache.skin != self.skin
+                cache.canvas.width() != width
+                    || cache.canvas.height() != height
+                    || cache.skin != self.skin
             });
         if stale {
-            let width = u16::try_from(width)
-                .map_err(|_| io::Error::other("terminal width is too large"))?;
-            let height = u16::try_from(height)
-                .map_err(|_| io::Error::other("terminal height is too large"))?;
-            let mut workspace = std::mem::take(&mut self.render_workspace);
-            workspace.frame.clear();
-            let rendered =
-                self.render_uncached(&mut workspace.frame, width as usize, height as usize);
-            if let Err(error) = rendered {
-                self.render_workspace = workspace;
-                return Err(error);
-            }
-            let mut cache = self.render_cache.take().unwrap_or(InfoRenderCache {
-                bytes: Vec::with_capacity(16 * 1024),
-                spans: Vec::with_capacity(128),
-                epoch: 0,
-                width,
-                height,
-                skin: self.skin,
+            let mut cache = self.render_cache.take().unwrap_or_else(|| {
+                Box::new(InfoRenderCache {
+                    canvas: Canvas::default(),
+                    skin: self.skin,
+                })
             });
-            let packed = pack_frame_rows(
-                &workspace.frame,
-                height as usize,
-                &mut workspace.ranges,
-                &mut cache.bytes,
-                &mut cache.spans,
-            );
-            self.render_workspace = workspace;
-            if let Err(error) = packed {
-                self.render_cache = Some(cache);
-                return Err(error);
-            }
-            self.render_epoch = self.render_epoch.wrapping_add(1);
-            cache.width = width;
-            cache.height = height;
+            cache.canvas.begin_frame(width, height);
+            self.render(&mut cache.canvas);
             cache.skin = self.skin;
-            cache.epoch = self.render_epoch;
             self.render_dirty = false;
             self.render_cache = Some(cache);
         }
-        Ok(self.render_cache.as_ref().unwrap())
+        Ok(&self.render_cache.as_ref().unwrap().canvas)
     }
 
-    fn render_uncached(
-        &self,
-        output: &mut impl Write,
-        width: usize,
-        height: usize,
-    ) -> io::Result<()> {
+    fn render(&self, canvas: &mut Canvas) {
+        let (width, height) = (canvas.width(), canvas.height());
         if height == 0 {
-            return Ok(());
+            return;
         }
         let content_width = width.saturating_sub(1);
-        let title = format!("{}File info\x1b[0m  {}", self.skin.title_fg(), self.path);
+        let title = foreground(canvas, self.skin.title_fg(), Face::BOLD);
+        let column = canvas.text_styled(0, 0, "File info", content_width, title);
+        let column = canvas.text(0, column, "  ", content_width.saturating_sub(column));
+        canvas.text(0, column, &self.path, content_width.saturating_sub(column));
         // The header band spans every column, the last one included.
-        queue!(
-            output,
-            MoveTo(0, 0),
-            Print(paint_background_line(
-                &clip_ansi(&title, content_width),
-                width,
-                self.skin.header_bg()
-            ))
-        )?;
+        canvas.fill_background(0, 0, width, self.skin.header_bg());
         let modeline_row = height.saturating_sub(2);
         if let Some(facts) = &self.facts {
             let mut lines = Vec::new();
@@ -214,99 +142,27 @@ impl FileInfo {
             let space = modeline_row.saturating_sub(1);
             let log_count = facts.git.len().min(5).min(space.saturating_sub(1));
             let log_start = modeline_row.saturating_sub(log_count + 1);
-            for (row, line) in lines
-                .into_iter()
-                .enumerate()
-                .take(log_start.saturating_sub(1))
-            {
-                queue!(
-                    output,
-                    MoveTo(0, (row + 1) as u16),
-                    Print(clip_ansi(&line, content_width))
-                )?;
+            for (row, line) in lines.iter().enumerate().take(log_start.saturating_sub(1)) {
+                canvas.text(row + 1, 0, line, content_width);
             }
             // Outside a repository there are no commits and no header.
             if log_count > 0 && log_start > 0 && log_start < modeline_row {
-                queue!(
-                    output,
-                    MoveTo(0, log_start as u16),
-                    Print(format!(
-                        "{}Recent Git commits\x1b[0m",
-                        self.skin.section_fg()
-                    ))
-                )?;
+                let section = foreground(canvas, self.skin.section_fg(), 0);
+                canvas.text_styled(log_start, 0, "Recent Git commits", width, section);
             }
             for (row, entry) in facts.git.iter().take(log_count).enumerate() {
-                let line = git_line(entry, content_width, self.skin);
-                queue!(output, MoveTo(0, (log_start + row + 1) as u16), Print(line))?;
+                git_line(canvas, log_start + row + 1, entry, content_width, self.skin);
             }
         } else {
             let status = self.error.as_deref().unwrap_or("Loading file information…");
-            queue!(
-                output,
-                MoveTo(0, 2),
-                Print(clip_ansi(status, content_width))
-            )?;
+            canvas.text(2, 0, status, content_width);
         }
         if height >= 2 {
-            let bg = self.skin.modeline_bg();
-            queue!(
-                output,
-                MoveTo(0, modeline_row as u16),
-                Print(format!(
-                    "{bg}\x1b[38;2;153;155;159m{}\x1b[0m{bg}{}\x1b[0m",
-                    clip_ansi(&self.path, content_width),
-                    " ".repeat(content_width.saturating_sub(visible_width(&self.path)))
-                ))
-            )?;
-        }
-        Ok(())
-    }
-}
-
-fn pack_frame_rows(
-    frame: &[u8],
-    height: usize,
-    ranges: &mut Vec<(usize, usize)>,
-    bytes: &mut Vec<u8>,
-    spans: &mut Vec<RowSpan>,
-) -> io::Result<()> {
-    ranges.clear();
-    ranges.resize(height, (0, 0));
-    bytes.clear();
-    spans.clear();
-    bytes.reserve(frame.len());
-    spans.reserve(height);
-    let mut current = None;
-    let mut segment = 0;
-    let mut index = 0;
-    while index < frame.len() {
-        if let Some((next, row)) = frame_move(frame, index) {
-            if let Some(row) = current {
-                ranges[row] = (segment, index);
-            }
-            current = (row < height).then_some(row);
-            segment = next;
-            index = next;
-        } else {
-            index += 1;
+            let path = foreground(canvas, [153, 155, 159], 0);
+            canvas.text_styled(modeline_row, 0, &self.path, content_width, path);
+            canvas.patch(modeline_row, 0, content_width, self.skin.modeline());
         }
     }
-    if let Some(row) = current {
-        ranges[row] = (segment, frame.len());
-    }
-    for &(start, end) in ranges.iter() {
-        let offset = u32::try_from(bytes.len())
-            .map_err(|_| io::Error::other("file info frame exceeds 4 GiB"))?;
-        bytes.extend_from_slice(&frame[start..end]);
-        let next = u32::try_from(bytes.len())
-            .map_err(|_| io::Error::other("file info frame exceeds 4 GiB"))?;
-        spans.push(RowSpan {
-            start: offset,
-            end: next,
-        });
-    }
-    Ok(())
 }
 
 /// Field values start after the longest label ("Permissions") and two spaces.
@@ -331,25 +187,22 @@ fn wrapped_field(name: &str, value: &str, width: usize) -> Vec<String> {
     result
 }
 
-fn git_line(entry: &GitEntry, width: usize, skin: InfoSkin) -> String {
-    let show_date = width >= 56;
-    let date = if show_date {
-        format!("  {}", entry.date)
-    } else {
-        String::new()
-    };
-    let prefix = format!("{}{}\x1b[0m{}  ", skin.sha_fg(), entry.sha, date);
-    let subject_width = width.saturating_sub(visible_width(&prefix));
-    clip_ansi(
-        &format!("{prefix}{}", clip_ansi(&entry.subject, subject_width)),
-        width,
-    )
+/// Draw one commit on `row`: its short hash, its date when there is room,
+/// and as much of its subject as fits in `width` columns.
+fn git_line(canvas: &mut Canvas, row: usize, entry: &GitEntry, width: usize, skin: InfoSkin) {
+    let sha = foreground(canvas, skin.sha_fg(), 0);
+    let mut column = canvas.text_styled(row, 0, &entry.sha, width, sha);
+    if width >= 56 {
+        column = canvas.text(row, column, "  ", width.saturating_sub(column));
+        column = canvas.text(row, column, &entry.date, width.saturating_sub(column));
+    }
+    column = canvas.text(row, column, "  ", width.saturating_sub(column));
+    canvas.text(row, column, &entry.subject, width.saturating_sub(column));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tui::{strip_ansi, ScreenPresenter};
 
     fn fixture() -> FileInfo {
         FileInfo {
@@ -369,9 +222,7 @@ mod tests {
             path: "~/src/project/notes/a-long-file.org".to_owned(),
             skin: InfoSkin::Neutral,
             render_cache: None,
-            render_workspace: RenderWorkspace::default(),
             render_dirty: true,
-            render_epoch: 0,
         }
     }
 
@@ -382,100 +233,48 @@ mod tests {
             date: "2026-09-27".to_owned(),
             subject: "A long commit subject about the preview renderer".to_owned(),
         };
-        assert!(visible_width(&git_line(&entry, 24, InfoSkin::Neutral)) <= 24);
-        assert!(visible_width(&git_line(&entry, 80, InfoSkin::Neutral)) <= 80);
-        assert!(!git_line(&entry, 24, InfoSkin::Neutral).contains(&entry.date));
-        assert!(git_line(&entry, 80, InfoSkin::Neutral).contains(&entry.date));
+        let mut canvas = Canvas::new(90, 2);
+        git_line(&mut canvas, 0, &entry, 24, InfoSkin::Neutral);
+        git_line(&mut canvas, 1, &entry, 80, InfoSkin::Neutral);
+        let narrow = canvas.row_text(0);
+        let wide = canvas.row_text(1);
+        assert!(visible_width(narrow.trim_end()) <= 24);
+        assert!(visible_width(wide.trim_end()) <= 80);
+        assert!(!narrow.contains(&entry.date));
+        assert!(wide.contains(&entry.date));
         assert_eq!(wrapped_field("Path", "a-very-long-name", 18).len(), 4);
     }
 
     #[test]
     fn cached_facts_reflow_and_reskin_without_refetching() {
         let mut info = fixture();
-        let narrow = info.cached_rows(32, 16).unwrap().bytes.clone();
-        let cached = info.render_cache.as_ref().unwrap().bytes.as_ptr();
-        let again = info.cached_rows(32, 16).unwrap().bytes.clone();
-        assert_eq!(narrow, again);
-        assert_eq!(cached, info.render_cache.as_ref().unwrap().bytes.as_ptr());
-        let rows = info.cached_rows(32, 16).unwrap();
-        assert_eq!(visible_width(&String::from_utf8_lossy(rows.row(0))), 32);
-        assert!((1..16).all(|row| visible_width(&String::from_utf8_lossy(rows.row(row))) <= 31));
-        assert!(rows.row(14).starts_with(b"\x1b[48"));
+        let narrow = info.cached_canvas(32, 16).unwrap().text_rows();
+        let cached = info.cached_canvas(32, 16).unwrap() as *const Canvas;
+        assert_eq!(narrow, info.cached_canvas(32, 16).unwrap().text_rows());
+        assert_eq!(cached, info.cached_canvas(32, 16).unwrap() as *const Canvas);
+        let canvas = info.cached_canvas(32, 16).unwrap();
+        // The header band covers every column; other rows leave the last one.
+        assert!(canvas
+            .row(0)
+            .iter()
+            .all(|cell| cell.bg != Face::DEFAULT_COLOR));
+        assert!((1..16).all(|row| canvas.row_text(row).ends_with(' ')));
+        assert!(canvas.row(14)[0].bg != Face::DEFAULT_COLOR);
 
-        let wide = info.cached_rows(80, 16).unwrap().bytes.clone();
-        assert!(String::from_utf8_lossy(&wide).contains("2026-09-26"));
-        assert!(String::from_utf8_lossy(&wide).contains("Keep complete commit subjects"));
+        let wide = info.cached_canvas(80, 16).unwrap().ansi();
+        let wide_text = info.cached_canvas(80, 16).unwrap().text_rows().join("\n");
+        assert!(wide_text.contains("2026-09-26"));
+        assert!(wide_text.contains("Keep complete commit subjects"));
+        assert_eq!(wide_text.matches("abc1234").count(), 1);
         assert_eq!(info.cycle_skin(), "Warm");
-        let warm = info.cached_rows(80, 16).unwrap().bytes.clone();
+        let warm = info.cached_canvas(80, 16).unwrap().ansi();
         assert_ne!(wide, warm);
-        assert_eq!(
-            strip_ansi(&String::from_utf8_lossy(&wide))
-                .matches("abc1234")
-                .count(),
-            1
-        );
-    }
-
-    #[test]
-    fn warm_info_presenter_reuses_all_row_and_output_capacity() {
-        let mut info = fixture();
-        let cache = info.cached_rows(80, 24).unwrap();
-        let mut presenter = ScreenPresenter::default();
-        let mut output = Vec::with_capacity(4096);
-        presenter
-            .present_info(&mut output, cache, Some("Opened file"))
-            .unwrap();
-        let row_capacities: Vec<_> = presenter.front.iter().map(Vec::capacity).collect();
-        let output_capacity = output.capacity();
-        let cache_bytes = cache.bytes.as_ptr();
-        for _ in 0..1000 {
-            output.clear();
-            presenter
-                .present_info(&mut output, cache, Some("Opened file"))
-                .unwrap();
-        }
-        assert_eq!(output.capacity(), output_capacity);
-        assert_eq!(
-            presenter
-                .front
-                .iter()
-                .map(Vec::capacity)
-                .collect::<Vec<_>>(),
-            row_capacities
-        );
-        assert_eq!(cache.bytes.as_ptr(), cache_bytes);
-    }
-
-    #[test]
-    #[ignore = "manual perf stat and latency profile"]
-    fn profile_warm_info_presenter() {
-        let mut info = fixture();
-        let cache = info.cached_rows(80, 24).unwrap();
-        let mut presenter = ScreenPresenter::default();
-        let mut output = Vec::with_capacity(4096);
-        presenter
-            .present_info(&mut output, cache, Some("Opened file"))
-            .unwrap();
-        let start = std::time::Instant::now();
-        for _ in 0..100_000 {
-            output.clear();
-            presenter
-                .present_info(&mut output, cache, Some("Opened file"))
-                .unwrap();
-            std::hint::black_box(output.len());
-        }
-        eprintln!(
-            "warm info frame: {:.1} ns",
-            start.elapsed().as_nanos() as f64 / 100_000.0
-        );
     }
 
     #[test]
     fn fields_align_and_no_commit_header_without_commits() {
         let mut info = fixture();
-        let text = strip_ansi(&String::from_utf8_lossy(
-            &info.cached_rows(80, 16).unwrap().bytes,
-        ));
+        let text = info.cached_canvas(80, 16).unwrap().text_rows().join("\n");
         let column = |label: &str| {
             let start = text.find(label).unwrap();
             let rest = &text[start + label.len()..];
@@ -487,9 +286,7 @@ mod tests {
         assert!(text.contains("Recent Git commits"));
         info.facts.as_mut().unwrap().git.clear();
         info.render_dirty = true;
-        let text = strip_ansi(&String::from_utf8_lossy(
-            &info.cached_rows(80, 16).unwrap().bytes,
-        ));
+        let text = info.cached_canvas(80, 16).unwrap().text_rows().join("\n");
         assert!(!text.contains("Recent Git commits"), "{text}");
     }
 }

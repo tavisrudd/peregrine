@@ -107,6 +107,9 @@ pub struct FrameComposer {
     dirty: Vec<Rect>,
     initialized: bool,
     force_full: bool,
+    /// `back` holds an older image than `front` after a commit that swapped
+    /// the two instead of copying; a partial write must first restore it.
+    back_stale: bool,
 }
 
 impl FrameComposer {
@@ -123,6 +126,7 @@ impl FrameComposer {
             dirty: Vec::with_capacity(dirty_capacity),
             initialized: false,
             force_full: true,
+            back_stale: false,
         })
     }
 
@@ -131,6 +135,36 @@ impl FrameComposer {
     }
     pub fn dirty_count(&self) -> usize {
         self.dirty.len()
+    }
+
+    /// Row `y` of the staged image.
+    pub fn row(&self, y: usize) -> &[StyledCell] {
+        &self.back[y * self.width..(y + 1) * self.width]
+    }
+
+    /// Stage `window`, a surface the size of the whole frame, by exchanging
+    /// its cells with the staged image instead of copying them. `window`
+    /// then holds the cells of an earlier frame, which the caller repaints
+    /// before staging it again.
+    pub fn stage_frame(&mut self, window: &mut WindowSurface) -> Result<(), SurfaceError> {
+        if window.width != self.width || window.height != self.height {
+            return Err(SurfaceError::InvalidRect);
+        }
+        let whole = Rect::new(0, 0, self.width, self.height);
+        self.mark_dirty(whole)?;
+        std::mem::swap(&mut self.back, &mut window.cells);
+        self.back_stale = false;
+        self.repair_wide_edges(whole);
+        Ok(())
+    }
+
+    /// Make the staged image equal the completed one again before a
+    /// partial write, after a commit that swapped them.
+    fn restore_back(&mut self) {
+        if self.back_stale {
+            self.back.copy_from_slice(&self.front);
+            self.back_stale = false;
+        }
     }
 
     /// The part of `rect` inside the frame, or `None` when none of it is.
@@ -210,6 +244,7 @@ impl FrameComposer {
         let Some(global) = self.clip(Rect::new(x, y, local.width, local.height)) else {
             return Ok(());
         };
+        self.restore_back();
         self.mark_dirty(self.with_edge_columns(global))?;
         for row in 0..global.height {
             let src = (local.y + row) * window.width + local.x;
@@ -229,6 +264,7 @@ impl FrameComposer {
         let Some(rect) = self.clip(rect) else {
             return Ok(());
         };
+        self.restore_back();
         self.mark_dirty(self.with_edge_columns(rect))?;
         let cell = StyledCell {
             flags: cell.flags & !(StyledCell::WIDE_LEAD | StyledCell::WIDE_CONTINUATION),
@@ -325,10 +361,14 @@ impl FrameComposer {
         self.force_full = true;
     }
 
-    /// Call only after a successful complete terminal write.
+    /// Call only after a successful complete terminal write. A commit of
+    /// the whole frame swaps the two images instead of copying; the staged
+    /// image is restored only if a later partial write needs it.
     pub fn commit(&mut self) {
-        if !self.initialized || self.force_full {
-            self.front.copy_from_slice(&self.back);
+        let whole = Rect::new(0, 0, self.width, self.height);
+        if !self.initialized || self.force_full || self.dirty.as_slice() == [whole] {
+            std::mem::swap(&mut self.front, &mut self.back);
+            self.back_stale = true;
             self.initialized = true;
             self.force_full = false;
             self.dirty.clear();
@@ -399,26 +439,31 @@ impl<'a> Iterator for DiffRuns<'a> {
                 continue;
             }
             let row_start = self.y * self.frame.width;
-            while self.x < rect.right()
-                && self.frame.front[row_start + self.x] == self.frame.back[row_start + self.x]
-            {
-                self.x += 1;
-            }
-            if self.x >= rect.right() {
-                continue;
-            }
+            let right = rect.right();
+            let front = &self.frame.front[row_start..row_start + right];
             let back = &self.frame.back[row_start..row_start + self.frame.width];
+            match front[self.x..]
+                .iter()
+                .zip(&back[self.x..right])
+                .position(|(front, back)| front != back)
+            {
+                Some(offset) => self.x += offset,
+                None => {
+                    self.x = right;
+                    continue;
+                }
+            }
             let mut start = self.x;
             // The staged image keeps wide glyphs whole, so a continuation
             // always follows its lead in the same row.
             if back[start].is_wide_continuation() && start > 0 {
                 start -= 1;
             }
-            while self.x < rect.right()
-                && self.frame.front[row_start + self.x] != self.frame.back[row_start + self.x]
-            {
-                self.x += 1;
-            }
+            self.x += front[self.x..]
+                .iter()
+                .zip(&back[self.x..right])
+                .position(|(front, back)| front == back)
+                .unwrap_or(right - self.x);
             if self.x < self.frame.width && back[self.x].is_wide_continuation() {
                 self.x += 1;
             }
@@ -774,6 +819,35 @@ mod tests {
         assert_glyphs_whole(&frame);
         assert_eq!(frame.diff().count(), 0);
     }
+
+    #[test]
+    fn staged_frames_swap_buffers_and_partial_writes_see_the_last_image() {
+        let mut window = WindowSurface::new(3, 1).unwrap();
+        window
+            .cells_mut()
+            .copy_from_slice(&[cell(1), cell(2), cell(3)]);
+        let mut frame = FrameComposer::new(3, 1, 1).unwrap();
+        frame.stage_frame(&mut window).unwrap();
+        assert_eq!(frame.diff().count(), 1);
+        frame.commit();
+        // Same content again: nothing to emit.
+        window
+            .cells_mut()
+            .copy_from_slice(&[cell(1), cell(2), cell(3)]);
+        frame.stage_frame(&mut window).unwrap();
+        assert_eq!(frame.diff().count(), 0);
+        frame.commit();
+        // A partial fill after a swapped commit starts from the last image.
+        frame.fill(Rect::new(1, 0, 1, 1), cell(9)).unwrap();
+        let runs: Vec<_> = frame.diff().collect();
+        assert_eq!(runs.len(), 1);
+        assert_eq!((runs[0].x, runs[0].cells), (1, &[cell(9)][..]));
+        assert_eq!(frame.row(0), &[cell(1), cell(9), cell(3)]);
+        assert_eq!(
+            frame.stage_frame(&mut WindowSurface::new(2, 1).unwrap()),
+            Err(SurfaceError::InvalidRect)
+        );
+    }
 }
 
 #[cfg(test)]
@@ -926,7 +1000,11 @@ mod fuzz {
                         let ly = r.n(wh);
                         let local = Rect::new(lx, ly, 1 + r.n(ww - lx), 1 + r.n(wh - ly));
                         let wr = Rect::new(r.n(w + 1), r.n(h + 1), ww, wh);
-                        frame.blit_window(wr, &win, local).unwrap();
+                        if ww == w && wh == h && r.n(2) == 0 {
+                            frame.stage_frame(&mut win).unwrap();
+                        } else {
+                            frame.blit_window(wr, &win, local).unwrap();
+                        }
                     }
                 }
                 // invariant
@@ -962,10 +1040,14 @@ mod fuzz {
                         let want: Vec<T> = line.iter().map(|c| expected(*c)).collect();
                         assert_eq!(screen[y], want, "seed {seed} row {y}");
                     }
-                    assert_eq!(
-                        frame.front, frame.back,
-                        "seed {seed}: front/back diverge after commit"
-                    );
+                    // A whole-frame commit swaps the images; the staged one is
+                    // then restored before the next partial write.
+                    if !frame.back_stale {
+                        assert_eq!(
+                            frame.front, frame.back,
+                            "seed {seed}: front/back diverge after commit"
+                        );
+                    }
                 }
             }
         }

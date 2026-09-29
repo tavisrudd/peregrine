@@ -99,7 +99,7 @@ impl TypedChunkBuilder {
     }
 
     /// Add one source line. Rows that are too long for highlighting or not
-    /// printable ASCII keep the legacy display path.
+    /// printable ASCII show bat's styled rows instead.
     pub(super) fn push_line(&mut self, line: &str, regions: &[(Style, &str)], too_long: bool) {
         let visible = line.trim_end_matches(['\r', '\n']);
         if self.failed || too_long || !visible.bytes().all(|byte| (b' '..=b'~').contains(&byte)) {
@@ -185,7 +185,6 @@ impl TypedChunkBuilder {
 
 #[cfg(test)]
 mod tests {
-    use super::super::cell_row::{CellRowScratch, RowEffects};
     use super::super::highlight::highlight_lines;
     use super::*;
     use std::path::Path;
@@ -270,10 +269,12 @@ mod tests {
         let source = b"let answer = 42;\n";
         let path = Path::new("source.rs");
         let typed = highlight_chunk(source, path, 1, 1).unwrap();
-        let mut cells = CellRowScratch::with_width(80);
-        let rendered = cells
-            .render(source, 80, RowEffects::default(), typed.row(0))
-            .unwrap();
+        let mut canvas = crate::tui::canvas::Canvas::new(80, 1);
+        let end = canvas.text(0, 0, "let answer = 42;", 80);
+        super::super::paint_syntax(&mut canvas, 0, end, typed.row(0).unwrap());
+        let mut encoded = Vec::new();
+        canvas.encode(&canvas.row(0)[..end], &mut None, &mut encoded);
+        let rendered = &String::from_utf8(encoded).unwrap();
         let mut bat = PrettyPrinter::new();
         bat.line_numbers(false)
             .grid(false)

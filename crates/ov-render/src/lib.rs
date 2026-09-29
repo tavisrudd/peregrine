@@ -7,7 +7,6 @@
 #![forbid(unsafe_code)]
 
 mod cell;
-pub mod legacy;
 mod overlay;
 mod scratch;
 mod surface;

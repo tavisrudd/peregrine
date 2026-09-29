@@ -3,22 +3,19 @@
 
 use super::async_open::{Ended, WorkerJob, WorkerPermit};
 use super::{
-    clip_ansi, first_visible_match, fixed_panel_rows, half_page, paint_search_prompt,
-    paint_search_row, search_prompt, selection_counter, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
+    canvas::Canvas,
+    first_visible_match, fixed_panel_rows, half_page, search_prompt,
+    search_ui::{draw_prompt, draw_result},
+    selection_counter, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
 use crate::document::project_root;
 use crate::paths::display_home_path;
-use crossterm::{
-    cursor::MoveTo,
-    event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind},
-    queue,
-    style::Print,
-};
+use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind};
 use regex::Regex;
 use serde_json::Value;
 use std::{
     collections::HashSet,
-    io::{self, Write},
+    io,
     path::{Path, PathBuf},
     process::Command,
     time::Duration,
@@ -436,12 +433,7 @@ impl XrefPicker {
         Action::Keep
     }
 
-    pub(super) fn draw(
-        &self,
-        output: &mut impl Write,
-        width: usize,
-        height: usize,
-    ) -> io::Result<()> {
+    pub(super) fn draw(&self, canvas: &mut Canvas, width: usize, height: usize) -> io::Result<()> {
         let rows = self.rows(height);
         let panel = PanelRows::after_viewport(1, height.saturating_sub(3 + rows), height);
         let prompt = format!(
@@ -449,11 +441,7 @@ impl XrefPicker {
             selection_counter(self.selected, self.results.len(), 99_999),
             search_prompt(&self.query, self.query[..self.cursor].chars().count())
         );
-        queue!(
-            output,
-            MoveTo(0, panel.prompt as u16),
-            Print(paint_search_prompt(&prompt, width))
-        )?;
+        draw_prompt(canvas, panel.prompt, &prompt, width);
         let first = first_visible_match(self.results.len(), self.selected, rows);
         for row in 0..rows {
             let text = if let Some(candidate) = self.results.get(first + row) {
@@ -470,12 +458,14 @@ impl XrefPicker {
             } else {
                 String::new()
             };
-            let text = paint_search_row(
-                &clip_ansi(&text, width.saturating_sub(1)),
+            draw_result(
+                canvas,
+                panel.results + row,
+                &text,
                 width.saturating_sub(1),
                 first + row == self.selected && first + row < self.results.len(),
+                &[],
             );
-            queue!(output, MoveTo(0, (panel.results + row) as u16), Print(text))?;
         }
         Ok(())
     }

@@ -2,9 +2,10 @@
 //! the input boundary, keeping byte offsets stable so links, outlines, and
 //! search locations still refer to source bytes. Labels built from untrusted
 //! text (paths, decoded outline keys, external tool messages) use
-//! [`sanitize_label`]. As a backstop, the terminal row writer passes each row
-//! it emits through [`sanitize_row`], which keeps only the SGR and cursor
-//! sequences the program generates.
+//! [`sanitize_label`]. As a backstop, the frame canvas decodes only SGR
+//! sequences from the text it is given and drops every other escape
+//! sequence and control character, so nothing can reach the terminal
+//! except the cells the program drew.
 
 use std::{
     borrow::Cow,
@@ -246,82 +247,6 @@ pub(crate) fn escape_end(row: &[u8], start: usize) -> usize {
     }
 }
 
-/// End of the allowed CSI sequence at `start`, if it is one. The only escape
-/// sequences a row may carry are CSI with numeric parameters ending in SGR
-/// (`m`) or erase in line (`K`). The program never moves the cursor inside a
-/// row: `split_frame_rows` turns its cursor moves into row boundaries, so
-/// anything that still moves the cursor came from untrusted text and would
-/// escape its row.
-fn allowed_escape_end(row: &[u8], start: usize) -> Option<usize> {
-    if row.get(start + 1) != Some(&b'[') {
-        return None;
-    }
-    let mut index = start + 2;
-    while let Some(&byte) = row.get(index) {
-        if byte.is_ascii_digit() || byte == b';' || byte == b':' {
-            index += 1;
-            continue;
-        }
-        return matches!(byte, b'm' | b'K').then_some(index + 1);
-    }
-    None
-}
-
-fn row_byte_needs_check(byte: u8) -> bool {
-    byte < 0x20 || byte == 0x7F || byte == 0xC2 || byte == 0xE2
-}
-
-/// Next region of `row` at or after `index` that must not reach the terminal,
-/// with its replacement.
-fn row_hazard(row: &[u8], mut index: usize) -> Option<(usize, usize, &'static [u8])> {
-    loop {
-        index += row
-            .get(index..)?
-            .iter()
-            .position(|byte| row_byte_needs_check(*byte))?;
-        match row[index] {
-            0x1B => match allowed_escape_end(row, index) {
-                Some(end) => index = end,
-                None => return Some((index, escape_end(row, index), b"")),
-            },
-            b'\t' => return Some((index, index + 1, b" ")),
-            0x00..=0x1F | 0x7F => return Some((index, index + 1, b"")),
-            0xC2 if row
-                .get(index + 1)
-                .is_some_and(|next| (0x80..=0x9F).contains(next)) =>
-            {
-                return Some((index, index + 2, b""));
-            }
-            0xE2 if bidi_control_at(row, index) => return Some((index, index + 3, b"")),
-            _ => index += 1,
-        }
-    }
-}
-
-/// Output backstop for one terminal row. Pass SGR and erase in line; drop
-/// every other escape sequence (whole, so the width the row was
-/// clipped to stays right), and every other C0, DEL, C1 and bidi control. A
-/// tab becomes one space. A clean row is returned borrowed without copying.
-pub(crate) fn sanitize_row(row: &[u8]) -> Cow<'_, [u8]> {
-    let Some(mut hazard) = row_hazard(row, 0) else {
-        return Cow::Borrowed(row);
-    };
-    let mut safe = Vec::with_capacity(row.len());
-    let mut copied = 0;
-    loop {
-        let (start, end, replacement) = hazard;
-        safe.extend_from_slice(&row[copied..start]);
-        safe.extend_from_slice(replacement);
-        copied = end;
-        match row_hazard(row, end) {
-            Some(next) => hazard = next,
-            None => break,
-        }
-    }
-    safe.extend_from_slice(&row[copied..]);
-    Cow::Owned(safe)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -383,56 +308,6 @@ mod tests {
         assert_eq!(
             external_message(b"fatal: bad\x1b]2;x\x07\nhint: more\n"),
             "fatal: bad?]2;x? hint: more"
-        );
-    }
-
-    #[test]
-    fn row_backstop_keeps_program_sequences_and_drops_the_rest() {
-        let clean = "\x1b[1;38;2;81;175;239mHeading\x1b[0m text\x1b[K".as_bytes();
-        assert!(matches!(sanitize_row(clean), Cow::Borrowed(_)));
-        let hostile = "a\x1b]2;PWNED\x07b\x1b]52;c;eA==\x1b\\c\x1b[6nd\x1b[?1049le\x07f\rg\th\u{009b}2Ji\u{202E}j\x1b(0k\x1bPtmux;x\x1b\\l\x1b".as_bytes();
-        let safe = sanitize_row(hostile);
-        assert_eq!(
-            String::from_utf8(safe.into_owned()).unwrap(),
-            "abcdefg h2Jij0kl"
-        );
-        let moves = sanitize_row(b"a\x1b[1;1Hb\x1b[3Cc\x1b[5;9fd\x1b[2Ae\x1b[10Gf\x1b[2dg");
-        assert_eq!(&*moves, b"abcdefg");
-        let sgr_kept = sanitize_row(b"\x1b[31mred\x07\x1b[0m");
-        assert_eq!(&*sgr_kept, b"\x1b[31mred\x1b[0m");
-    }
-
-    #[test]
-    fn row_backstop_does_not_copy_clean_rows() {
-        let row = "\x1b[48;2;44;93;164m ● heading — tail \x1b[0m".as_bytes();
-        let safe = sanitize_row(row);
-        assert!(matches!(safe, Cow::Borrowed(borrowed) if std::ptr::eq(borrowed, row)));
-    }
-
-    /// Cost of the row backstop on a clean, SGR-heavy 100-column row. Run with
-    /// `cargo test --release profile_row_backstop -- --ignored --nocapture`.
-    #[test]
-    #[ignore]
-    fn profile_row_backstop() {
-        let mut row = String::new();
-        for word in 0..20 {
-            row.push_str(&format!("\x1b[38;2;{word};175;239mword{word} ● \x1b[0m"));
-        }
-        let rounds = 1_000_000;
-        let started = std::time::Instant::now();
-        let mut clean = 0;
-        for _ in 0..rounds {
-            clean += usize::from(matches!(
-                sanitize_row(std::hint::black_box(row.as_bytes())),
-                Cow::Borrowed(_)
-            ));
-        }
-        let elapsed = started.elapsed();
-        assert_eq!(clean, rounds);
-        println!(
-            "row_bytes={} ns_per_row={:.1}",
-            row.len(),
-            elapsed.as_nanos() as f64 / rounds as f64
         );
     }
 
