@@ -215,8 +215,17 @@
       "last": 35,
       "purpose": "Markdown print determinism",
       "sequence": 24
+    },
+    {
+      "count": 1,
+      "first": 36,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 36,
+      "purpose": "Heading and link navigation",
+      "sequence": 25
     }
   ],
-  "next_id": 36,
+  "next_id": 37,
   "schema": "codex-task-id-allocations-v1"
 }
