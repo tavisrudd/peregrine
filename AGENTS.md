@@ -26,6 +26,34 @@ performance, and the workflow rules every session follows.
 
 ## Architecture
 
+- One implementation per behaviour. A feature shared by several views or
+  pickers (preview, current-line highlight, landing pulse, search matches,
+  echo messages) lives in one place; where uses differ, they set explicit
+  options on it rather than copying it. When you find two copies, record
+  them on a card to merge.
+- Build those shared behaviours as generic interfaces (traits) over the
+  object model (session → frames → windows → buffers), not as helpers for
+  one view: a buffer exposes its rows, outline, links, point and folds;
+  window behaviours (current-line highlight, pulse, preview, header, and
+  movement primitives such as point, paging, wheel and tree navigation)
+  are written once against those interfaces. Org, Markdown, source and
+  generated buffers such as `*log*` implement them.
+- The major mode is an explicit part of the object model: every buffer
+  has one. Only the mode-loading code knows about file types: it picks a
+  buffer's major mode from the file type rules (like Emacs's
+  `auto-mode-alist`; later also hooks). Everything after that delegates to
+  the mode; nothing else branches on extensions, file types or view kinds.
+- As in Emacs, generic commands use APIs that each major mode exposes,
+  the way `beginning-of-defun`, `outline-next-heading` and imenu call a
+  mode's `beginning-of-defun-function`, `outline-regexp` and
+  `imenu-create-index-function`. Org mode supplies headings and list items,
+  source modes their tree-sitter symbols, `*log*` its entries; the generic
+  primitive owns the behaviour, the mode only answers questions about its
+  text.
+- Custom, per-view implementations are a last resort and need the user's
+  explicit OK first: extend the shared interface or add an option instead.
+  If neither works, stop, ask with the reason, and record the answer on the
+  card before writing one.
 - `src/main.rs`: module list and `main`, which calls `cli::run`.
 - `src/cli.rs`: arguments, `--print`/`--tree`/`--jump`/`--zoom` output, print or TUI choice.
 - `src/render.rs`: the Org/Markdown renderer (`render_view*`, inline markup, drawers,

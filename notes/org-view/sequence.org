@@ -13,6 +13,10 @@ cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
 - [[file-rev:489f574:notes/C71/index.org][C71]] — Consistent frames while scrolling (user report, after C46).
+- [[file-rev:38c8bd8:notes/C98/index.org][C98]] — Major mode in the object model (before C96, C97).
+- [[file-rev:dbce79b:notes/C96/index.org][C96]] — One current-line highlight (after C95; settles C60).
+- [[file-rev:7ebbcb9:notes/C97/index.org][C97]] — One set of movement primitives (after C93).
+- [[file-rev:414d5f0:notes/C94/index.org][C94]] — Plain source rows after a jump (frame invariant 2).
 - [[file-rev:515a7ec:notes/C66/index.org][C66]] — Link labels in source comments (user report, after C46).
 - [[file-rev:39dca9c:notes/C47/index.org][C47]] — Modal confirmation for opening links.
 - [[file-rev:b8b6ef1:notes/C28/index.org][C28]] — Echo area truncation.
@@ -54,6 +58,8 @@ own status index and is outside this order.
 - [[file-rev:b9b356c:notes/C87/index.org][C87]] — Screenshot recipe keeps default colours.
 - [[file-rev:b9b356c:notes/C88/index.org][C88]] — Slashes swallow overlapping emphasis.
 - [[file-rev:958ddc0:notes/C89/index.org][C89]] — Echo pulse covers the timestamp.
+- [[file-rev:d37ef70:notes/C91/index.org][C91]] — Landing pulse test timing.
+- [[file-rev:d37ef70:notes/C92/index.org][C92]] — Buried symbol link disagrees.
 - [[file-rev:1f74488:notes/C48/index.org][C48]] — Org render and test gaps.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
 - [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.

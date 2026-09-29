@@ -27,6 +27,14 @@ architectural plan. Run it after the ANSI retirement (C46), the test suite
 (C11) and docs currency (C13), so it reviews the codebase as it then stands.
 Write the review and the plan as =notes/C49/report--….org= files.
 
+User direction 2026-09-29: build generic interfaces on top of the object
+model as work lands, not only in the plan. Shared behaviours (preview,
+current-line highlight, pulse, header, movement, echo and log) are traits
+over session, frame, window and buffer; the plan names those traits and the
+order to extract the remaining ones, with the major mode as an explicit
+object (C98) that only the mode loader chooses from file type rules; (see "One implementation per behaviour"
+in =AGENTS.md=; C95 and C96 are the first).
+
 The architectural plan designs the domain model and internal API. Read the
 "User decisions" section of
 [[file-rev:977cb9d:docs/window-and-position-plan-2026-09-28.org][the window plan]]

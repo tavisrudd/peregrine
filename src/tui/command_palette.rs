@@ -44,6 +44,18 @@ const ENTRIES: &[Entry] = &[
         command: ViewCommand::ShowLog,
     },
     Entry {
+        name: "previous-buffer",
+        binding: "[",
+        detail: "Step back through the buffers this window showed",
+        command: ViewCommand::PreviousBuffer,
+    },
+    Entry {
+        name: "next-buffer",
+        binding: "]",
+        detail: "Step forward through the buffers this window showed",
+        command: ViewCommand::NextBuffer,
+    },
+    Entry {
         name: "suspend-frame",
         binding: "C-z",
         detail: "Suspend to the shell; fg resumes",

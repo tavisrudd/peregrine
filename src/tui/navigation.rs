@@ -8,7 +8,12 @@
 //! position, zoom, drawer visibility and search state, and
 //! [`Navigation::reuse`] hands it back exactly as it was left. Only a file
 //! that changed on disk after it was left is read again.
+//!
+//! The window also keeps the buffers it has shown, most recent first, for
+//! `[` and `]` ([`Navigation::step_buffer`]). Stepping walks that order
+//! without changing it; every other switch puts the buffer it shows first.
 
+use super::keymap::Mode as KeyMode;
 use super::{
     async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob},
     file_location, file_picker,
@@ -160,7 +165,6 @@ impl BufferList {
         (entry.modified == modified_now(key)).then_some(entry.buffer)
     }
 
-    #[cfg(test)]
     pub(super) fn contains(&self, key: &BufferKey) -> bool {
         self.buried.iter().any(|entry| entry.key == *key)
     }
@@ -173,6 +177,8 @@ pub(super) struct Leave {
     history: bool,
     /// The point joins the global mark ring after the buffer's own marks.
     point: bool,
+    /// `[` and `]`: the window's buffer order stays as it is.
+    step: bool,
 }
 
 impl Leave {
@@ -180,17 +186,27 @@ impl Leave {
     pub(super) const FORWARD: Self = Self {
         history: true,
         point: true,
+        step: false,
     };
     /// `q`, which walks back through the history.
     pub(super) const BACK: Self = Self {
         history: false,
         point: false,
+        step: false,
     };
     /// `b` and the mark picker: `q` comes back to the file left, but the
     /// point does not join the ring the mark came from.
     pub(super) const TO_MARK: Self = Self {
         history: true,
         point: false,
+        step: false,
+    };
+    /// `[` and `]`, which step through the window's buffers as Emacs's
+    /// `previous-buffer` and `next-buffer` do: no `q` history, no mark.
+    pub(super) const STEP: Self = Self {
+        history: false,
+        point: false,
+        step: true,
     };
 }
 
@@ -201,6 +217,8 @@ pub(super) enum Return {
     History,
     /// `b`: point goes to the mark, which pulses.
     MarkRing,
+    /// `[` and `]`: the buffer comes back as it was left.
+    Step,
 }
 
 impl Return {
@@ -209,6 +227,7 @@ impl Return {
         match self {
             Return::History => Leave::BACK,
             Return::MarkRing => Leave::TO_MARK,
+            Return::Step => Leave::STEP,
         }
     }
 }
@@ -253,10 +272,33 @@ pub(super) struct Navigation {
     pub(super) file_history: Vec<FileMark>,
     pub(super) global_marks: GlobalMarkRing,
     pub(super) buffers: BufferList,
+    /// Every buffer the window has shown, most recently shown first, each
+    /// at the location it was left; `[` and `]` step through it.
+    window_buffers: Vec<FileMark>,
+    /// Where the buffer on screen sits in `window_buffers`.
+    window_step: usize,
     /// The directory launcher's buffer, which has no file to return to.
     launcher: Option<PathBuf>,
-    /// For a generated buffer on screen, the version of its data it shows.
-    generated_from: Option<u64>,
+    /// The log version the one `*log*` buffer (shown or buried) was last
+    /// rebuilt from.
+    log_built: Option<u64>,
+}
+
+/// How many buffers `[` and `]` step through; older ones drop out.
+const MAX_WINDOW_BUFFERS: usize = 100;
+
+/// Special buffers whose Org text the session generates, such as `*log*`.
+/// They are dropped when left and generated again when shown.
+fn is_generated(path: &Path) -> bool {
+    path == Path::new(message_log::LOG_PATH)
+}
+
+fn mark_key(mark: &FileMark) -> BufferKey {
+    (mark.path.clone(), mark.revision.clone())
+}
+
+fn marks_key(mark: &FileMark, key: &BufferKey) -> bool {
+    mark.path == key.0 && mark.revision == key.1
 }
 
 impl Navigation {
@@ -267,7 +309,7 @@ impl Navigation {
         current_path: PathBuf,
         launcher: Option<PathBuf>,
     ) -> Self {
-        Self {
+        let mut nav = Self {
             app,
             source_view: None,
             current_path,
@@ -279,23 +321,36 @@ impl Navigation {
             file_history: Vec::new(),
             global_marks: GlobalMarkRing::default(),
             buffers: BufferList::default(),
+            window_buffers: Vec::new(),
+            window_step: 0,
             launcher,
-            generated_from: None,
+            log_built: None,
+        };
+        if !nav.is_launcher() {
+            let shown = nav.location();
+            nav.window_buffers.push(shown);
         }
+        nav
     }
 
     /// A generated buffer on screen follows its data: `*log*` is rebuilt
-    /// from `log` when the log changed since the buffer was built. Returns
+    /// from `log` when the log changed since it was last rebuilt. Returns
     /// whether the screen changed.
     pub(super) fn refresh_generated(&mut self, log: &message_log::MessageLog) -> bool {
-        if self.current_path != Path::new(message_log::LOG_PATH)
-            || self.generated_from == Some(log.generation())
+        if !is_generated(&self.current_path)
+            || self.log_built == Some(log.generation())
             || !message_log::refresh_log_buffer(&mut self.app, log)
         {
             return false;
         }
-        self.generated_from = Some(log.generation());
+        self.log_built = Some(log.generation());
         true
+    }
+
+    /// The key mode the buffer on screen adds: `*log*` closes on `ESC`
+    /// and `C-g`.
+    pub(super) fn buffer_key_mode(&self) -> Option<KeyMode> {
+        is_generated(&self.current_path).then_some(KeyMode::Log)
     }
 
     pub(super) fn key(&self) -> BufferKey {
@@ -326,14 +381,13 @@ impl Navigation {
 
     /// The `*log*` and launcher buffers are generated, not files.
     pub(super) fn is_virtual(&self) -> bool {
-        self.current_path == Path::new(message_log::LOG_PATH)
-            || self.launcher.as_deref() == Some(self.current_path.as_path())
+        is_generated(&self.current_path) || self.is_launcher()
     }
 
-    /// The launcher is dropped when left and never returned to; `*log*`,
-    /// though generated, is buried and kept in the history like a file, so
-    /// `q` from a file opened by its link goes back to it (the event loop
-    /// refreshes it when shown).
+    /// The directory launcher's buffer, which `[` and `]` skip: it cannot
+    /// be generated again. It is dropped when left and never returned to;
+    /// `*log*`, though generated, is buried and kept in the history like a
+    /// file, so `q` from a file opened by its link goes back to it.
     fn is_launcher(&self) -> bool {
         self.launcher.as_deref() == Some(self.current_path.as_path())
     }
@@ -426,21 +480,143 @@ impl Navigation {
             }
         }
         (self.current_path, self.current_revision) = key;
-        self.generated_from = None;
     }
 
     /// The one way the window changes buffer: record the location left as
     /// `leave` says, bury that buffer as it is, and show `next` as `key`.
     pub(super) fn switch_buffer(&mut self, key: BufferKey, next: Buffer, leave: Leave) {
-        if leave.history && !self.is_launcher() {
-            let location = self.location();
-            self.file_history.push(location);
+        let left = (!self.is_launcher()).then(|| self.location());
+        if leave.history {
+            if let Some(location) = &left {
+                self.file_history.push(location.clone());
+            }
         }
         self.leave_marks(leave.point);
         if let Some((key, buffer)) = self.take_shown() {
             self.buffers.bury(key, buffer);
         }
         self.show(key, next);
+        self.record_shown(left, leave.step);
+    }
+
+    /// Keep the window's buffer order after a switch: the buffer left keeps
+    /// the location it was left at. A step keeps the order; any other
+    /// switch puts the buffer shown first and the buffer left after it.
+    fn record_shown(&mut self, left: Option<FileMark>, step: bool) {
+        let shown = self.key();
+        if step {
+            if let Some(left) = &left {
+                let left_key = mark_key(left);
+                if let Some(entry) = self
+                    .window_buffers
+                    .iter_mut()
+                    .find(|entry| marks_key(entry, &left_key))
+                {
+                    *entry = left.clone();
+                }
+            }
+            if let Some(index) = self
+                .window_buffers
+                .iter()
+                .position(|entry| marks_key(entry, &shown))
+            {
+                self.window_step = index;
+                return;
+            }
+        }
+        let location = self.location();
+        let left = left.filter(|left| !marks_key(left, &shown));
+        let left_key = left.as_ref().map(mark_key);
+        self.window_buffers.retain(|entry| {
+            !marks_key(entry, &shown) && left_key.as_ref().is_none_or(|key| !marks_key(entry, key))
+        });
+        if let Some(left) = left {
+            self.window_buffers.insert(0, left);
+        }
+        if !self.is_launcher() {
+            self.window_buffers.insert(0, location);
+        }
+        self.window_buffers.truncate(MAX_WINDOW_BUFFERS);
+        self.window_step = 0;
+    }
+
+    /// `[` (`back`) and `]`: show the buffer before or after the one on
+    /// screen in the window's buffer order, most recent first, wrapping at
+    /// either end. The order stays as it is while stepping, so `[` `[` `]`
+    /// walks back two buffers and forward one. Neither the `q` history nor
+    /// the mark ring changes. A step whose source view was still being
+    /// prepared when the key arrived continues from that buffer (`from`).
+    /// Every kind of buffer takes part: files come back from the buried
+    /// list or are read again, and a generated buffer such as `*log*` gets
+    /// its Org text from `generate`. `None` when there is no other buffer,
+    /// which the echo area says.
+    pub(super) fn step_buffer(
+        &mut self,
+        back: bool,
+        from: Option<&BufferKey>,
+        generate: impl FnOnce(&Path) -> Option<String>,
+        width: usize,
+        height: usize,
+    ) -> Option<Visit> {
+        let here = self.key();
+        let len = self.window_buffers.len();
+        if len < 2 {
+            self.echo("No other buffer".to_owned());
+            return None;
+        }
+        let base = from
+            .and_then(|key| {
+                self.window_buffers
+                    .iter()
+                    .position(|entry| marks_key(entry, key))
+            })
+            .unwrap_or(self.window_step);
+        let index = if back {
+            (base + 1) % len
+        } else {
+            (base + len - 1) % len
+        };
+        let saved = self.window_buffers[index].clone();
+        if marks_key(&saved, &here) {
+            self.window_step = index;
+            return Some(Visit::Shown);
+        }
+        // A buried generated buffer comes back like a file, and
+        // `refresh_generated` rebuilds it only if its data changed.
+        if is_generated(&saved.path) && !self.buffers.contains(&mark_key(&saved)) {
+            let Some(text) = generate(&saved.path) else {
+                return Some(Visit::Failed(saved, "Could not generate buffer".to_owned()));
+            };
+            let contents =
+                OutlineDocument::from_source(ViewKind::Org, &text, &saved.path).into_owned();
+            let mut app = App::from_document(&contents, &saved.path, width, height);
+            if !land_on_mark(&mut app, saved.mark) {
+                app.cursor = app.content_range().1.saturating_sub(1);
+                app.ensure_visible();
+            }
+            let key = mark_key(&saved);
+            self.switch_buffer(
+                key,
+                Buffer::Document(DocumentBuffer::new(app, contents)),
+                Leave::STEP,
+            );
+            return Some(Visit::Shown);
+        }
+        Some(self.visit(saved, Return::Step, width, height))
+    }
+
+    /// Drop a buffer that could not be shown again from the window's order.
+    fn forget_window_buffer(&mut self, key: &BufferKey) {
+        if self.shows(key) {
+            return;
+        }
+        self.window_buffers.retain(|entry| !marks_key(entry, key));
+        let here = self.key();
+        self.window_step = self
+            .window_buffers
+            .iter()
+            .position(|entry| marks_key(entry, &here))
+            .unwrap_or(0);
     }
 
     /// The buffer buried for `key`, exactly as it was left.
@@ -527,7 +703,7 @@ impl Navigation {
             Ok(contents) => contents,
             Err(error) => {
                 let what = match route {
-                    Return::History => "file",
+                    Return::History | Return::Step => "file",
                     Return::MarkRing => "mark",
                 };
                 return Visit::Failed(saved, format!("Could not reopen {what}: {error}"));
@@ -595,10 +771,13 @@ impl Navigation {
 
     /// A return to `saved` failed. A history location is dropped, so the
     /// next `q` goes further back and `q` still quits once the history is
-    /// empty; a mark goes back to the ring.
+    /// empty; a mark goes back to the ring; a buffer `[` or `]` could not
+    /// show again drops out of the window's buffer order.
     pub(super) fn return_failed(&mut self, saved: FileMark, route: Return) {
-        if route == Return::MarkRing {
-            self.global_marks.push(saved);
+        match route {
+            Return::History => {}
+            Return::MarkRing => self.global_marks.push(saved),
+            Return::Step => self.forget_window_buffer(&mark_key(&saved)),
         }
     }
 
@@ -607,6 +786,9 @@ impl Navigation {
         match route {
             Return::History => self.file_history.push(saved),
             Return::MarkRing => self.global_marks.push(saved),
+            // A step is not queued anywhere; the next `[` or `]` continues
+            // from it (see `step_buffer`).
+            Return::Step => {}
         }
     }
 
@@ -2040,5 +2222,193 @@ mod tests {
         file.set_modified(SystemTime::now() + Duration::from_secs(60))
             .unwrap();
         assert!(nav.reuse(&(files.a.clone(), None)).is_none());
+    }
+
+    fn window_order(nav: &Navigation) -> Vec<PathBuf> {
+        nav.window_buffers
+            .iter()
+            .map(|entry| entry.path.clone())
+            .collect()
+    }
+
+    fn step(nav: &mut Navigation, back: bool) {
+        let visit = nav
+            .step_buffer(back, None, |_| unreachable!("no log"), WIDTH, HEIGHT)
+            .expect("another buffer");
+        finish_pending_visit(nav, visit);
+    }
+
+    #[test]
+    fn brackets_walk_the_window_buffers_without_reordering_them() {
+        let files = Files::new("step");
+        let mut nav = navigation_at(&files.a);
+        arrange_a(&mut nav.app);
+        let left_a = document_state(&nav.app);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        nav.app.set_fold(Some(true));
+        let left_b = document_state(&nav.app);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(open_source(&files.rust)),
+            Leave::FORWARD,
+        );
+        let view = nav.source_view.as_mut().unwrap();
+        view.handle(Event::Key(key(KeyCode::Enter)));
+        view.go_to(40);
+        let left_rust = view.view_state();
+        let order = vec![files.rust.clone(), files.b.clone(), files.a.clone()];
+        assert_eq!(window_order(&nav), order);
+        let history = nav.file_history.len();
+
+        // `[` `[` walks back two, `]` `]` forward again, each as left.
+        step(&mut nav, true);
+        assert_eq!(nav.current_path, files.b);
+        assert_eq!(document_state(&nav.app), left_b);
+        step(&mut nav, true);
+        assert_eq!(nav.current_path, files.a);
+        assert_eq!(document_state(&nav.app), left_a);
+        step(&mut nav, false);
+        assert_eq!(nav.current_path, files.b);
+        assert_eq!(document_state(&nav.app), left_b);
+        step(&mut nav, false);
+        assert_eq!(nav.current_path, files.rust);
+        assert_eq!(nav.source_view.as_ref().unwrap().view_state(), left_rust);
+        assert_eq!(window_order(&nav), order);
+        // Stepping records no `q` history.
+        assert_eq!(nav.file_history.len(), history);
+
+        // Both ends wrap.
+        step(&mut nav, false);
+        assert_eq!(nav.current_path, files.a);
+        step(&mut nav, true);
+        assert_eq!(nav.current_path, files.rust);
+        assert_eq!(window_order(&nav), order);
+    }
+
+    #[test]
+    fn another_switch_after_stepping_puts_its_buffer_first() {
+        let files = Files::new("step-switch");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(open_source(&files.rust)),
+            Leave::FORWARD,
+        );
+        step(&mut nav, true);
+        step(&mut nav, true);
+        assert_eq!(nav.current_path, files.a);
+        // A link from the stepped-to buffer: the link's buffer first, then
+        // the one it left, then the rest in their old order.
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        assert_eq!(
+            window_order(&nav),
+            vec![files.b.clone(), files.a.clone(), files.rust.clone()]
+        );
+        step(&mut nav, true);
+        assert_eq!(nav.current_path, files.a);
+        // `q` still walks the link history, which the steps left alone:
+        // b.org was left by a link last, from a.org.
+        step(&mut nav, false);
+        assert_eq!(nav.current_path, files.b);
+        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(nav.current_path, files.a);
+        assert_eq!(
+            window_order(&nav),
+            vec![files.a.clone(), files.b.clone(), files.rust.clone()]
+        );
+    }
+
+    #[test]
+    fn the_log_takes_part_and_is_rebuilt_only_when_it_changed() {
+        let files = Files::new("step-log");
+        let mut nav = navigation_at(&files.a);
+        let log_path = PathBuf::from(message_log::LOG_PATH);
+        let mut log = message_log::MessageLog::default();
+        log.push("first".to_owned());
+        let contents =
+            OutlineDocument::from_source(ViewKind::Org, &log.org_source(), &log_path).into_owned();
+        let app = App::from_document(&contents, &log_path, WIDTH, HEIGHT);
+        nav.switch_buffer(
+            (log_path.clone(), None),
+            Buffer::Document(DocumentBuffer::new(app, contents)),
+            Leave::FORWARD,
+        );
+        assert!(nav.refresh_generated(&log));
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        assert_eq!(
+            window_order(&nav),
+            vec![files.b.clone(), log_path.clone(), files.a.clone()]
+        );
+        // Unchanged, the buried log comes back as it was left.
+        let visit = nav
+            .step_buffer(true, None, |_| panic!("the log is buried"), WIDTH, HEIGHT)
+            .unwrap();
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, log_path);
+        assert!(!nav.refresh_generated(&log));
+        // A new entry rebuilds it once.
+        log.push("second".to_owned());
+        assert!(nav.refresh_generated(&log));
+        assert!(nav.app.source.contains("second"));
+        assert!(!nav.refresh_generated(&log));
+        step(&mut nav, true);
+        assert_eq!(nav.current_path, files.a);
+    }
+
+    #[test]
+    fn a_step_continues_from_a_cancelled_one_and_one_buffer_has_no_other() {
+        let files = Files::new("step-cancel");
+        let mut nav = navigation_at(&files.a);
+        assert!(nav
+            .step_buffer(true, None, |_| None, WIDTH, HEIGHT)
+            .is_none());
+        assert_eq!(nav.app.echo_message.as_deref(), Some("No other buffer"));
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(open_source(&files.rust)),
+            Leave::FORWARD,
+        );
+        // A `[` whose target (b.org) never showed: the next `[` goes on.
+        let visit = nav
+            .step_buffer(
+                true,
+                Some(&(files.b.clone(), None)),
+                |_| None,
+                WIDTH,
+                HEIGHT,
+            )
+            .unwrap();
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(nav.current_path, files.a);
+    }
+
+    #[test]
+    fn a_buffer_that_cannot_be_read_again_drops_out_of_the_order() {
+        let files = Files::new("step-gone");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        step(&mut nav, true);
+        fs::remove_file(&files.b).unwrap();
+        let visit = nav
+            .step_buffer(false, None, |_| None, WIDTH, HEIGHT)
+            .unwrap();
+        let Visit::Failed(saved, message) = visit else {
+            panic!("b.org is gone");
+        };
+        assert!(message.starts_with("Could not reopen file"), "{message}");
+        nav.return_failed(saved, Return::Step);
+        assert_eq!(window_order(&nav), vec![files.a.clone()]);
+        assert!(nav
+            .step_buffer(true, None, |_| None, WIDTH, HEIGHT)
+            .is_none());
     }
 }

@@ -170,6 +170,16 @@ position, narrowing, drawer visibility and search. `b` and the mark picker
 then move point to the mark, and a link to its target. A file changed on disk
 since ov read it, such as one saved from `M-RET`, is read again, and so is
 one left longer ago than the last sixteen files. `g s` and `g e` jump to the start and end.
+`[` (`previous-buffer`) and `]` (`next-buffer`) step through the buffers the
+window has shown, most recent first, as in Emacs: Org, Markdown and source
+files and `*log*` alike, wrapping at either end. Stepping does not reorder
+them, so `[ [ ]` goes back two buffers and forward one; any other switch (a
+link, `q`, `b`, a picker) puts the buffer it shows first. Each buffer comes
+back as it was left, with its folds and point; `*log*` also takes in any
+newer messages. Stepping adds nothing to the `q` history and puts
+no mark on the ring, so `q` still goes back along the links you followed and
+`b` still returns to the last mark. In Org and Markdown `k` and `j` move by
+list item.
 `C-l` cycles the current line through the center, top and bottom and repaints
 the whole screen, which also refreshes every tmux client showing the pane; in
 a minibuffer or picker it keeps that menu's meaning. `M-RET` opens the current
@@ -219,7 +229,9 @@ time (with its UTC offset), available Org ID, and recent Git commits (outside
 a Git repository that section is left out). `q`, `ESC`, or `C-g` closes it.
 The file facts are fetched once; its layout adapts to terminal resizes.
 Clicking a source file link opens a syntax-highlighted source view inside `ov`;
-arrows, PageUp/PageDown, and the mouse wheel scroll it. `C-s`, `C-r`, or `/`
+as in Org and Markdown, arrows, PageUp/PageDown and Space move point, and the view
+scrolls only when point would leave it; the mouse wheel scrolls the view and
+keeps point on screen. `C-s`, `C-r`, or `/`
 searches source text; `M-t` searches symbols; `r` searches every mark in the
 global ring, this file's included; `g m` searches only the marks set in
 this view since it was shown or since the last `r` (in an Org or Markdown

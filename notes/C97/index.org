@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C97
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User direction 2026-09-29: cursor and tree navigation are one implementation
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee78-7ca7-71ab-af91-bb684fd5e2ff
+:ADDED:    [2026-09-29 Tue 11:41]
+:END:
+#+title: C97 — One set of movement primitives
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee78-7cae-76b4-ad9d-cedc789875ef
+:ADDED:    [2026-09-29 Tue 11:41]
+:END:
+
+Movement is implemented several times: =App::move_by= for documents and two
+more =move_by= in =src/tui.rs= (the tree and outline lists), and since C16
+=SourceView::move_point= and =scroll= in =src/tui/source_view.rs=. Pickers
+share a small =select_index= trait (=src/tui/search_ui.rs=). The user wants
+movement primitives (point up and down, paging, edges and scrolling, wheel
+runs, bursts, tree navigation, picker selection) written once against the
+window and buffer interfaces, with options where uses differ, per the
+"one implementation per behaviour" rule in =AGENTS.md=. Custom per-view
+movement needs the user's explicit OK.
+
+User direction, same day: the primitives use APIs that each file type's
+major mode exposes, as in Emacs (=beginning-of-defun= calls the mode's
+=beginning-of-defun-function=, outline motion uses =outline-regexp=, imenu
+calls =imenu-create-index-function=). Org mode answers with headings and
+list items, source modes with tree-sitter symbols, =*log*= with its entries;
+the primitive owns scrolling, edges and history, the mode only locates
+things in its text.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee78-7cb3-738c-aafc-ee649e7f3358
+:ADDED:    [2026-09-29 Tue 11:41]
+:END:
+
+- Allowed paths: movement in =src/tui.rs=, =src/tui/source_view.rs=,
+  =src/tui/search_ui.rs=, the pickers, =src/tui/keymap.rs= command dispatch,
+  =AGENTS.md= architecture map, tests.
+- Starts after C93 merges (it adds buffer stepping); coordinate with C96
+  (current-line highlight) and C85 (header follows the top row).
+- Gate: an inventory of today's movement code under the first task; one
+  movement implementation used by documents, source views, the tree, the
+  outline and pickers; behaviour unchanged unless listed as a deliberate
+  fix; tests per view; a tmux check of held keys, paging and wheel runs in
+  each; =bench_ab.py= scroll harness shows no regression.
+
+* TODO Inventory the movement code
+:PROPERTIES:
+:ID:       org:01a0ee78-7cb8-7552-bfbc-34c80d820437
+:ADDED:    [2026-09-29 Tue 11:41]
+:END:
+
+List every movement implementation, what differs, and why.
+
+* TODO One movement implementation
+:PROPERTIES:
+:ID:       org:01a0ee78-7dfe-7db7-a8e1-710cf97acfda
+:ADDED:    [2026-09-29 Tue 11:41]
+:END:
+
+Move every view, the tree and the pickers onto one set of movement
+primitives with options.

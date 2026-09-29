@@ -127,6 +127,8 @@ pub(super) enum Command {
     Widen,
     ToggleHelp,
     PopMark,
+    PreviousBuffer,
+    NextBuffer,
     LineDown,
     LineUp,
     PageDown,
@@ -318,6 +320,8 @@ impl Keymap {
             ("t", Command::ToggleTree),
             ("r", Command::ShowMarks),
             ("b", Command::PopMark),
+            ("[", Command::PreviousBuffer),
+            ("]", Command::NextBuffer),
             ("z", Command::NarrowToSubtree),
             ("w", Command::Widen),
             ("l", Command::NextSibling),
@@ -342,9 +346,7 @@ impl Keymap {
                 ("<backtab>", Command::PreviousHeading),
                 ("S-<backtab>", Command::PreviousHeading),
                 ("k", Command::NextItem),
-                ("]", Command::NextItem),
                 ("j", Command::PreviousItem),
-                ("[", Command::PreviousItem),
                 ("RET", Command::ToggleFold),
                 ("<left>", Command::FoldEntry),
                 ("<right>", Command::UnfoldEntry),
@@ -596,6 +598,8 @@ impl Command {
             Self::Widen => "widen",
             Self::ToggleHelp => "help",
             Self::PopMark => "undo fold or pop mark",
+            Self::PreviousBuffer => "previous buffer",
+            Self::NextBuffer => "next buffer",
             Self::LineDown => "next line",
             Self::LineUp => "previous line",
             Self::PageDown => "next page",
@@ -853,6 +857,28 @@ mod tests {
         );
         assert_eq!(kbd("g s").unwrap(), vec![plain('g'), plain('s')]);
         assert!(kbd("C-").is_err());
+    }
+
+    #[test]
+    fn brackets_step_buffers_and_j_k_keep_item_moves() {
+        let mut map = Keymap::document_defaults();
+        for major in [Mode::Org, Mode::Markdown, Mode::Source] {
+            map.set_modes(major, &[], &[]);
+            for (ch, command) in [('[', Command::PreviousBuffer), (']', Command::NextBuffer)] {
+                assert_eq!(
+                    map.feed(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)),
+                    Resolution::Command(command),
+                    "{ch} in {major:?}"
+                );
+            }
+        }
+        for major in [Mode::Org, Mode::Markdown] {
+            let scope = Scope::Major(major);
+            assert_eq!(map.where_is(scope, Command::NextItem), vec!["k"]);
+            assert_eq!(map.where_is(scope, Command::PreviousItem), vec!["j"]);
+        }
+        assert!(!Command::PreviousBuffer.passes_key_through());
+        assert!(!Command::NextBuffer.passes_key_through());
     }
 
     #[test]
@@ -1152,7 +1178,7 @@ mod tests {
         ]
         .into_iter()
         .chain(
-            "kj][lnhpuztwdb?r/"
+            "kjlnhpuztwdb?r/"
                 .chars()
                 .map(|ch| press(KeyCode::Char(ch), none)),
         );

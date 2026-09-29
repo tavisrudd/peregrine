@@ -1007,7 +1007,6 @@ fn load_preview(
     })
 }
 
-/// Entries kept in the in-memory `*log*`; older ones are dropped.
 fn preview_end(contents: &str) -> usize {
     if contents.len() <= PREVIEW_BYTES {
         return contents.len();

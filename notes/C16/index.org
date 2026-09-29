@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C16
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Move point before scrolling on arrow keys
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 11:09]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+- Card state STARTED → DONE [2026-09-29 Tue 11:32]
+  Note: Source view keys move point within the viewport (cd4ce16).
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
@@ -71,10 +75,16 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
-* TODO Point moves within the viewport
+* DONE Point moves within the viewport
 :PROPERTIES:
 :ID:       org:01a0ebbe-6291-7b59-a8bc-cdaa69089bae
 :ADDED:    [2026-09-28 Mon 22:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 11:31] \\
+  Source view arrows, j/k, PageUp/PageDown and Space move point and scroll only at the edges; the wheel scrolls and keeps point on screen. Tests: arrow_keys_move_point_within_the_viewport_and_scroll_at_the_edges, source_page_keys_move_point_and_wheel_keeps_it_on_screen.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Make Up and Down move the selected line and scroll only at the viewport
@@ -82,11 +92,105 @@ edges in Org, Markdown and source buffers. Add a regression test that
 presses Down from the top of a viewport and checks the scroll offset is
 unchanged until point reaches the last visible row.
 
-* TODO Menus keep their selection keys
+** Result
+:PROPERTIES:
+:ID:       org:01a0ee65-ef87-76c9-b099-01d7eaa03e7d
+:ADDED:    [2026-09-29 Tue 11:20]
+:END:
+
+The source view now follows the Org and Markdown rule (=App::move_by= and
+=App::apply_scroll_burst= in =src/tui.rs=). Arrow keys, =j=/=k=,
+PageUp/PageDown and Space call =SourceView::move_point=: point moves, and the
+view scrolls only when point would leave it, just far enough to keep point on
+the edge row, with no scroll margin (the document views have none). Point on
+the last line shows the end-of-file padding. The mouse wheel calls
+=SourceView::scroll=: the view moves and point stays on its line while that
+line is visible, otherwise it sits on the nearest edge row, so a wheel run
+down leaves point on the top row and a run up on the bottom row, which is
+the premise of the header rule on C85. Coalesced key and wheel bursts in
+=run_core= go through =SourceView::apply_scroll_burst= with the same split.
+Space now pages by the viewport height instead of the terminal height less
+three, which differed while a panel was open.
+
+Searches, mark jumps, =g s= / =g e=, link landing and folds keep their own
+rules (centre on the target, or keep point's screen row); they already
+worked with point anywhere in the viewport.
+
+Tests: =arrow_keys_move_point_within_the_viewport_and_scroll_at_the_edges=,
+=source_page_keys_move_point_and_wheel_keeps_it_on_screen=.
+
+tmux, =src/tui/keymap.rs= at 100x30, Down pressed six times from the top:
+the highlight is on body row 7 (line 7) and the first body row is still
+line 1. After 26 more presses, point 33 is on the last body row and the
+first body row is line 7: the view scrolled one line per press at the edge.
+
+#+begin_example
+     2
+     3	/// Text from CSI-u without alternate key codes is reported as an unshifted
+    27	        '0' => ')',
+    28	        '-' => '_',          <- highlighted
+    29	 src/tui/keymap.rs
+    30	33/1181
+#+end_example
+
+tmux, =src/tui.rs= at 54x30: thirty Downs leave point 31 on the last body
+row with line 5 on top; 28 Ups walk the highlight back to the top row
+without scrolling, then scroll to line 3 on top.
+
+#+begin_example
+     1
+     2	use crate::document::{git_show_location, OutlineDocum   <- highlighted
+     3	use crate::paths::resolve_input_path;
+     4	use crate::paths::{display_home_path, display_path};
+    29	 src/tui.rs
+#+end_example
+
+Also checked: wheel down five notches (highlight on the top row), =C-s fn
+run_core= RET then Down Down PageDown (point moves within the view), fold
+with Left then Down, 30x10, and =G= Up Down (end-of-file padding).
+
+Performance: =move_point= adds a few comparisons per key and no per-row or
+per-frame work, so the estimate is no measurable change. =bench_ab.py=,
+control 35f97f7 clean, candidate 35f97f7 with this diff, rustc 1.93.1, core
+13 (scroll on 13,14), six rounds, load 2.9 to 8.7, receipt
+=~/.cache/org-view/ab/20260929T112007-c16-point/receipt.json=:
+
+- =--print= parity ok on every document; per-copy instruction ratios
+  0.997 to 1.001, inside the control's own spread over paths: a wash, as
+  expected, since =--print= does not reach this code.
+- =source_scroll_harness= on =src/tui.rs=, frame p50/p95 µs control /
+  candidate / null: 100x30 arrow 7/8, 7/9, 7/8; page 8/10, 9/10.5, 8/10;
+  wheel 7/8, 7/8, 7/8. 54x30 arrow 6/6, 6/7, 6/6; page 7/8, 8/8, 7/8; wheel
+  6/6, 6/7, 6/6. No frame over 8 ms on any arm. Differences are one
+  microsecond at the timer's resolution under a rising load: a wash.
+- Wheel parity differs by design: the harness reports the range of point
+  lines, and the wheel no longer drags point along with the view.
+
+* DONE Menus keep their selection keys
 :PROPERTIES:
 :ID:       org:01a0ebbf-d383-773b-a2fb-310e462b0460
 :ADDED:    [2026-09-28 Mon 23:00]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 11:31] \\
+  Menus keep Up/Down selection; source mark picker test extended; M-x palette checked in tmux.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:END:
 
 Check that pickers, the mark menu and the command palette still move
 their selection on Up and Down, and add a test for one of them.
+
+** Result
+:PROPERTIES:
+:ID:       org:01a0ee70-06bd-7b05-be72-a1e60a319690
+:ADDED:    [2026-09-29 Tue 11:31]
+:END:
+
+Menus handle their keys before the source view's movement keys, and this
+change does not touch those paths. The source mark picker test
+=source_mark_picker_routes_wheel_by_pane_and_follows_display_order= now also
+presses Down, Down, Up and checks that the menu selection moves and point
+follows the previewed mark. tmux at 100x30 on =src/tui/keymap.rs=: =M-x=
+then Down Down moves the palette's =»= marker down two entries; Esc closes
+it and leaves the source view as it was.

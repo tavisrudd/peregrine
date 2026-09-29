@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C94
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C16 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee70-c438-7f42-b2c6-0b2cdf892fc1
+:ADDED:    [2026-09-29 Tue 11:32]
+:END:
+#+title: C94 — Plain source rows after a jump
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee70-c43f-760b-8873-979ed06ead69
+:ADDED:    [2026-09-29 Tue 11:32]
+:END:
+
+After a search jump in a large source file (=src/tui.rs= at 54 columns),
+the newly visible rows show briefly without syntax colour. That breaks frame
+invariant 2 in =performance.org=: a frame draws one state whole, and holding
+the previous frame beats painting plain rows. C64 did this for Babel blocks
+in documents; the source view needs the same hold for any jump that shows
+rows the highlight worker has not reached (search, =g e=, marks, links,
+paging far).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee70-c444-77e8-bd29-6ee79519168f
+:ADDED:    [2026-09-29 Tue 11:32]
+:END:
+
+- Allowed paths: the source view draw decision in =src/tui.rs= and
+  =src/tui/source_view.rs= and its highlight worker, =performance.org=, tests.
+- Gate: no frame shows a plain source row after any jump (frame checker from
+  C71, or raw-byte capture replayed per frame); the hold is bounded as in
+  C64; the scroll harness shows no regression.
+
+* TODO Hold the frame until jumped-to rows are coloured
+:PROPERTIES:
+:ID:       org:01a0ee70-c449-7a8c-85f2-9b5cdda5ce3d
+:ADDED:    [2026-09-29 Tue 11:32]
+:END:
+
+Hold the previous frame until the target rows are highlighted, as C64 does for Babel blocks.
