@@ -17,8 +17,17 @@
       "last": 13,
       "purpose": "Remediation plan steps from the C1 code review",
       "sequence": 2
+    },
+    {
+      "count": 1,
+      "first": 14,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 14,
+      "purpose": "Render Mermaid blocks",
+      "sequence": 3
     }
   ],
-  "next_id": 14,
+  "next_id": 15,
   "schema": "codex-task-id-allocations-v1"
 }
