@@ -611,8 +611,17 @@
       "last": 79,
       "purpose": "Buried worker test race",
       "sequence": 68
+    },
+    {
+      "count": 1,
+      "first": 80,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 80,
+      "purpose": "Silent link failures",
+      "sequence": 69
     }
   ],
-  "next_id": 80,
+  "next_id": 81,
   "schema": "codex-task-id-allocations-v1"
 }
