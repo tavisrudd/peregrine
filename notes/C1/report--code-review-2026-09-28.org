@@ -751,11 +751,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
 - Card: [[file-rev:c132d5e:notes/C8/index.org][C8 Rendering fixes]].
 
-*** TODO [#B] Dollar math false positives
+*** DONE [#B] Dollar math false positives
 :PROPERTIES:
 :ID: org:01a0eb90-b194-7322-b607-8f6209ad15c0
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:19] \\
+  The ad-hoc dollar scan in inline_text now applies Org border rules: the opening $ is not escaped or next to another $, the body does not start with whitespace or ,;. nor end with whitespace or ,. and the closing $ is followed by whitespace, punctuation or the end of the line. Set $HOME/$USER paths and $5-$10 stay literal; $E=mc^2$. still renders (orgize alone rejects math before punctuation, so the supplement stays). Markdown uses the same rules instead of turning math off, so GitHub-style $x^2$ still renders while prices and shell variables stay text. Test: dollar_math_follows_org_border_rules. Repo docs and examples/latex.org render the same as before; tmux at 54 columns checked. perf stat instructions against the previous commit: 3.5 MB Org 3269M to 3251M, Markdown 1825M to 1823M.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =inline_text= at =src/main.rs:664=.
 - Failure: =Set $HOME/$USER paths= renders as =Set HOME/USER paths=;
   =$5-$10= renders as =5−10=.

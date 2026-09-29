@@ -758,29 +758,47 @@ fn inline_text(
         }
         search_from = end;
     }
+    // orgize rejects `$x$` before punctuation, which Org accepts, so find
+    // single-dollar math again with Org's border rules. `$HOME/$USER` and
+    // `$5-$10` fail them: the closing `$` is followed by a letter or digit.
     let bytes = line.as_bytes();
-    let mut start = None;
-    for (index, byte) in bytes.iter().enumerate() {
-        if *byte != b'$' || (index > 0 && bytes[index - 1] == b'\\') {
+    let mut index = 0;
+    while let Some(relative) = bytes[index..].iter().position(|byte| *byte == b'$') {
+        let open = index + relative;
+        index = open + 1;
+        if (open > 0 && matches!(bytes[open - 1], b'$' | b'\\'))
+            || bytes.get(open + 1) == Some(&b'$')
+            || line_spans.iter().any(|(span_start, span_end, kind)| {
+                matches!(
+                    kind,
+                    SyntaxKind::CODE | SyntaxKind::VERBATIM | SyntaxKind::LATEX_FRAGMENT
+                ) && *span_start <= offset + open
+                    && offset + open < *span_end
+            })
+        {
             continue;
         }
-        if line_spans.iter().any(|(span_start, span_end, kind)| {
-            matches!(kind, SyntaxKind::CODE | SyntaxKind::VERBATIM)
-                && *span_start <= offset + index
-                && offset + index < *span_end
-        }) {
-            continue;
-        }
-        if let Some(open) = start.take() {
-            if open + 1 < index && bytes[open + 1] != b' ' && bytes[index - 1] != b' ' {
-                line_spans.push((
-                    offset + open,
-                    offset + index + 1,
-                    SyntaxKind::LATEX_FRAGMENT,
-                ));
-            }
-        } else {
-            start = Some(index);
+        let Some(close) = bytes[open + 1..]
+            .iter()
+            .position(|byte| *byte == b'$')
+            .map(|relative| open + 1 + relative)
+        else {
+            break;
+        };
+        let first = bytes[open + 1];
+        let last = bytes[close - 1];
+        let after = line[close + 1..].chars().next();
+        if close > open + 1
+            && !matches!(first, b' ' | b'\t' | b',' | b';' | b'.')
+            && !matches!(last, b' ' | b'\t' | b',' | b'.')
+            && after.is_none_or(|ch| ch.is_whitespace() || ch.is_ascii_punctuation())
+        {
+            line_spans.push((
+                offset + open,
+                offset + close + 1,
+                SyntaxKind::LATEX_FRAGMENT,
+            ));
+            index = close + 1;
         }
     }
     line_spans.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
@@ -3544,6 +3562,18 @@ mod tests {
         let source = "* Math\n$x\\in\\mathbb{R}$ and ~ $literal$ ~\n";
         let view = render_view(source, 80, false, &HashSet::new(), false);
         assert!(view.text.contains("x∈ℝ"));
+    }
+
+    #[test]
+    fn dollar_math_follows_org_border_rules() {
+        let source = "* Shell\nSet $HOME/$USER paths. Costs $5-$10 today.\nEnergy is $E=mc^2$. Sum $a+b$, done.\n| $5-$10 | $x^2$ |\n";
+        let plain = render(source, 100, false);
+        assert!(
+            plain.contains("Set $HOME/$USER paths. Costs $5-$10 today."),
+            "{plain}"
+        );
+        assert!(plain.contains("Energy is E=mc². Sum a+b, done."), "{plain}");
+        assert!(plain.contains("│ $5-$10 │ x²"), "{plain}");
     }
 
     #[test]
