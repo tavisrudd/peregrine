@@ -7,7 +7,7 @@
 
 use ov_render::Face;
 
-pub(super) struct FaceSpec {
+pub(crate) struct FaceSpec {
     pub fg: Option<[u8; 3]>,
     pub bg: Option<[u8; 3]>,
     pub attrs: u16,
@@ -18,7 +18,7 @@ pub(super) struct FaceSpec {
 macro_rules! face {
     ($(#[$doc:meta])* $name:ident, fg($r:literal, $g:literal, $b:literal)) => {
         $(#[$doc])*
-        pub(super) const $name: FaceSpec = FaceSpec {
+        pub(crate) const $name: FaceSpec = FaceSpec {
             fg: Some([$r, $g, $b]),
             bg: None,
             attrs: 0,
@@ -27,7 +27,7 @@ macro_rules! face {
     };
     ($(#[$doc:meta])* $name:ident, fg($r:literal, $g:literal, $b:literal), bold) => {
         $(#[$doc])*
-        pub(super) const $name: FaceSpec = FaceSpec {
+        pub(crate) const $name: FaceSpec = FaceSpec {
             fg: Some([$r, $g, $b]),
             bg: None,
             attrs: Face::BOLD,
@@ -36,7 +36,7 @@ macro_rules! face {
     };
     ($(#[$doc:meta])* $name:ident, bg($r:literal, $g:literal, $b:literal)) => {
         $(#[$doc])*
-        pub(super) const $name: FaceSpec = FaceSpec {
+        pub(crate) const $name: FaceSpec = FaceSpec {
             fg: None,
             bg: Some([$r, $g, $b]),
             attrs: 0,
@@ -46,7 +46,7 @@ macro_rules! face {
     ($(#[$doc:meta])* $name:ident,
      fg($r:literal, $g:literal, $b:literal), bg($br:literal, $bg:literal, $bb:literal)) => {
         $(#[$doc])*
-        pub(super) const $name: FaceSpec = FaceSpec {
+        pub(crate) const $name: FaceSpec = FaceSpec {
             fg: Some([$r, $g, $b]),
             bg: Some([$br, $bg, $bb]),
             attrs: 0,
@@ -59,7 +59,7 @@ macro_rules! face {
     ($(#[$doc:meta])* $name:ident,
      fg($r:literal, $g:literal, $b:literal), bg($br:literal, $bg:literal, $bb:literal), bold) => {
         $(#[$doc])*
-        pub(super) const $name: FaceSpec = FaceSpec {
+        pub(crate) const $name: FaceSpec = FaceSpec {
             fg: Some([$r, $g, $b]),
             bg: Some([$br, $bg, $bb]),
             attrs: Face::BOLD,

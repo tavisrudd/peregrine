@@ -6,7 +6,7 @@ use super::navigation::{BufferKey, Navigation};
 use super::preview::{Landing, Preview, PreviewOptions, Target};
 use super::{
     canvas::Canvas,
-    faces, file_type_glyph, fixed_panel_rows, related_map, search_prompt,
+    faces, fixed_panel_rows, related_map, search_prompt,
     search_ui::{begin_result, draw_prompt, draw_result, end_result, match_patch},
     selection_counter, visible_width, App, HeadingMatcher, PanelRows, SourceView,
     SEARCH_PROMPT_STYLE,
@@ -548,7 +548,10 @@ impl FilePicker {
         let matcher = HeadingMatcher::new(&self.query);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             let path = &self.candidates[index];
-            let (glyph, icon_face) = file_type_glyph(path);
+            let crate::mode::Icon {
+                glyph,
+                face: icon_face,
+            } = mode_for(path).icon();
             let content_width = width.saturating_sub(3);
             let icon_width = visible_width(glyph) + 1;
             let show_icon = content_width > icon_width;

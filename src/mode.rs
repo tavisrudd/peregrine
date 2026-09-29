@@ -13,7 +13,7 @@
 //! and this module is the only code that names file types. Everything else
 //! asks the buffer's mode.
 
-use crate::tui::keymap::Command;
+use crate::tui::{faces, faces::FaceSpec, keymap::Command};
 use std::{
     borrow::Cow,
     fmt,
@@ -31,8 +31,16 @@ pub(crate) struct MajorMode {
     /// The keys this mode adds to the keys it inherits; a key bound here
     /// shadows the same key in a parent's map.
     pub(crate) keys: &'static [KeyBinding],
+    icon: Option<Icon>,
     document: Option<&'static dyn Document>,
     special: Option<&'static dyn Special>,
+}
+
+/// A mode's icon in the modeline and the file pickers.
+#[derive(Clone, Copy)]
+pub(crate) struct Icon {
+    pub(crate) glyph: &'static str,
+    pub(crate) face: &'static FaceSpec,
 }
 
 impl MajorMode {
@@ -41,6 +49,7 @@ impl MajorMode {
         name: "",
         parent: None,
         keys: &[],
+        icon: None,
         document: None,
         special: None,
     };
@@ -74,6 +83,13 @@ impl MajorMode {
         self.document().map_or(Cow::Borrowed(source), |document| {
             document.prepare(source, path)
         })
+    }
+
+    /// The icon of the nearest mode in the lineage that has one.
+    pub(crate) fn icon(&'static self) -> Icon {
+        self.lineage()
+            .find_map(|mode| mode.icon)
+            .expect("fundamental-mode has an icon")
     }
 
     /// What makes the buffer special, for a buffer the session makes
@@ -248,6 +264,10 @@ impl Special for CommitBuffer {
 pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
     name: "fundamental-mode",
     keys: WINDOW_KEYS,
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_OTHER,
+    }),
     ..MajorMode::BASE
 };
 
@@ -259,6 +279,10 @@ pub(crate) static TEXT_MODE: MajorMode = MajorMode {
 
 pub(crate) static ORG_MODE: MajorMode = MajorMode {
     name: "org-mode",
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_ORG,
+    }),
     parent: Some(&TEXT_MODE),
     keys: OUTLINE_KEYS,
     document: Some(&crate::document::OrgDocument),
@@ -267,6 +291,10 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
 
 pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
     name: "markdown-mode",
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_MARKDOWN,
+    }),
     parent: Some(&TEXT_MODE),
     keys: OUTLINE_KEYS,
     document: Some(&crate::document::MarkdownDocument),
@@ -281,18 +309,30 @@ pub(crate) static PROG_MODE: MajorMode = MajorMode {
 
 pub(crate) static RUST_MODE: MajorMode = MajorMode {
     name: "rust-mode",
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_RUST,
+    }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
 
 pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     name: "python-mode",
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_PYTHON,
+    }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
 
 pub(crate) static JS_MODE: MajorMode = MajorMode {
     name: "js-mode",
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_JAVASCRIPT,
+    }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -306,6 +346,10 @@ pub(crate) static JS_MODULE_MODE: MajorMode = MajorMode {
 
 pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     name: "typescript-mode",
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_TYPESCRIPT,
+    }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -324,18 +368,30 @@ pub(crate) static GO_MODE: MajorMode = MajorMode {
 
 pub(crate) static JSON_MODE: MajorMode = MajorMode {
     name: "json-mode",
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_JSON,
+    }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
 
 pub(crate) static TOML_MODE: MajorMode = MajorMode {
     name: "toml-mode",
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_TOML,
+    }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
 
 pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
     name: "emacs-lisp-mode",
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_ELISP,
+    }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
@@ -351,6 +407,10 @@ pub(crate) static SPECIAL_MODE: MajorMode = MajorMode {
 /// `*log*`: the session's messages as Org text.
 pub(crate) static LOG_MODE: MajorMode = MajorMode {
     name: "log-mode",
+    icon: Some(Icon {
+        glyph: "󰍩",
+        face: &faces::MODELINE_ICON_OTHER,
+    }),
     parent: Some(&ORG_MODE),
     keys: LOG_KEYS,
     special: Some(&LogBuffer),
@@ -360,6 +420,10 @@ pub(crate) static LOG_MODE: MajorMode = MajorMode {
 /// `*files*`: the directory launcher behind the file picker.
 pub(crate) static FILES_MODE: MajorMode = MajorMode {
     name: "files-mode",
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_OTHER,
+    }),
     parent: Some(&ORG_MODE),
     special: Some(&LauncherBuffer),
     ..MajorMode::BASE
@@ -532,6 +596,10 @@ mod tests {
         assert!(RUST_MODE.document().is_none());
         assert!(GIT_SHOW_MODE.document().is_none());
         assert_eq!(RUST_MODE.prepare("fn main() {}", None), "fn main() {}");
+        assert_eq!(TSX_MODE.icon().glyph, TYPESCRIPT_MODE.icon().glyph);
+        assert_eq!(JS_MODULE_MODE.icon().glyph, JS_MODE.icon().glyph);
+        assert_eq!(FILES_MODE.icon().glyph, FUNDAMENTAL_MODE.icon().glyph);
+        assert_eq!(GO_MODE.icon().glyph, FUNDAMENTAL_MODE.icon().glyph);
         assert!(LOG_MODE.is_generated());
         assert!(!ORG_MODE.is_generated());
         assert!(GIT_SHOW_MODE.shows_commit());

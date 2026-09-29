@@ -36,7 +36,7 @@ mod buffer;
 mod canvas;
 mod command_palette;
 mod external;
-mod faces;
+pub(crate) mod faces;
 mod file_info;
 mod file_picker;
 mod frame_timing;
@@ -5121,11 +5121,17 @@ fn compact_current_year_prefix(basename: &str) -> Option<String> {
 
 trait ModelineData {
     fn modeline_path(&self) -> &str;
+    /// The buffer's major mode, whose icon the modeline shows.
+    fn modeline_mode(&self) -> &'static MajorMode;
 }
 
 impl ModelineData for App {
     fn modeline_path(&self) -> &str {
         &self.path_label
+    }
+
+    fn modeline_mode(&self) -> &'static MajorMode {
+        self.major_mode
     }
 }
 
@@ -5246,7 +5252,10 @@ impl PositionData for App {
 fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize) {
     let path = buffer.modeline_path();
     let width = columns.saturating_sub(1);
-    let (glyph, icon_face) = file_type_glyph(Path::new(path));
+    let crate::mode::Icon {
+        glyph,
+        face: icon_face,
+    } = buffer.modeline_mode().icon();
     let glyph_width = visible_width(glyph) + 1;
     let show_glyph = width >= glyph_width + 4;
     let label = modeline_file_label(
@@ -5269,30 +5278,6 @@ fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize)
     };
     let padding = width.saturating_sub(visible_width(&label));
     (label, padding)
-}
-
-fn file_type_glyph(path: &Path) -> (&'static str, &'static faces::FaceSpec) {
-    if path == Path::new("*log*") || path == Path::new(message_log::LOG_PATH) {
-        return ("󰍩", &faces::MODELINE_ICON_OTHER);
-    }
-    match path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "org" | "org_archive" => ("", &faces::MODELINE_ICON_ORG),
-        "md" | "markdown" => ("", &faces::MODELINE_ICON_MARKDOWN),
-        "rs" => ("", &faces::MODELINE_ICON_RUST),
-        "py" => ("", &faces::MODELINE_ICON_PYTHON),
-        "js" | "mjs" | "jsx" => ("", &faces::MODELINE_ICON_JAVASCRIPT),
-        "ts" | "tsx" => ("", &faces::MODELINE_ICON_TYPESCRIPT),
-        "json" => ("", &faces::MODELINE_ICON_JSON),
-        "toml" => ("", &faces::MODELINE_ICON_TOML),
-        "el" => ("", &faces::MODELINE_ICON_ELISP),
-        _ => ("", &faces::MODELINE_ICON_OTHER),
-    }
 }
 
 fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
@@ -9754,6 +9739,10 @@ mod tests {
         fn modeline_path(&self) -> &str {
             self.path
         }
+
+        fn modeline_mode(&self) -> &'static crate::mode::MajorMode {
+            crate::mode::mode_for(Path::new(self.path))
+        }
     }
 
     fn test_modeline(path: &str, columns: usize) -> String {
@@ -13463,11 +13452,30 @@ mod tests {
 
     #[test]
     fn modeline_glyphs_follow_file_type_and_yield_to_narrow_paths() {
-        assert_eq!(super::file_type_glyph(Path::new("src/main.rs")).0, "");
-        assert_eq!(super::file_type_glyph(Path::new("README.md")).0, "");
-        assert_eq!(super::file_type_glyph(Path::new("notes/card.org")).0, "");
+        // The icon is the buffer's mode's, whatever its label says.
+        let log = strip_ansi(&super::modeline(
+            &ModelineFixture {
+                path: crate::mode::LOG_PATH,
+            },
+            40,
+        ));
+        assert!(log.starts_with("󰍩 "), "{log}");
         assert_eq!(
-            super::file_type_glyph(Path::new("README.md")).1.fg,
+            crate::mode::mode_for(Path::new("src/main.rs")).icon().glyph,
+            ""
+        );
+        assert_eq!(
+            crate::mode::mode_for(Path::new("README.md")).icon().glyph,
+            ""
+        );
+        assert_eq!(
+            crate::mode::mode_for(Path::new("notes/card.org"))
+                .icon()
+                .glyph,
+            ""
+        );
+        assert_eq!(
+            crate::mode::mode_for(Path::new("README.md")).icon().face.fg,
             Some([84, 166, 219])
         );
         let narrow = strip_ansi(&test_modeline("x.rs", 5));

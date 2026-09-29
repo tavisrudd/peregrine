@@ -3560,6 +3560,10 @@ fn paint_syntax(canvas: &mut Canvas, row: usize, end: usize, syntax: SyntaxRow<'
 }
 
 impl super::ModelineData for SourceView {
+    fn modeline_mode(&self) -> &'static MajorMode {
+        self.major_mode
+    }
+
     fn modeline_path(&self) -> &str {
         &self.path_label
     }
