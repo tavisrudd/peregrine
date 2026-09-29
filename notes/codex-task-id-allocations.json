@@ -692,8 +692,17 @@
       "last": 88,
       "purpose": "Slashes swallow overlapping emphasis",
       "sequence": 77
+    },
+    {
+      "count": 1,
+      "first": 89,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 89,
+      "purpose": "Echo pulse covers the timestamp",
+      "sequence": 78
     }
   ],
-  "next_id": 89,
+  "next_id": 90,
   "schema": "codex-task-id-allocations-v1"
 }
