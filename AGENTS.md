@@ -78,7 +78,9 @@ performance, and the workflow rules every session follows.
   every text lookup that runs without a full parse; follows the renderer's rules.
 - `src/paths.rs`: display paths and input resolution, including the `rg` Org ID lookup.
 - `src/tui.rs`: `App`, event loop, drawing, most modes; `HELP` is the `?` list.
-- `src/tui/keymap.rs`: named commands and key sequences. Bind new keys here.
+- `src/tui/keymap.rs`: named commands and key sequences, and the global and minor-mode
+  maps. Bind new keys here; a major mode's own keys are in its descriptor in
+  `src/mode.rs`, and the keymap searches the maps of the mode and its parents.
 - `src/tui/mark_picker.rs`: the global mark ring picker (`r`) and its labels.
 - `src/tui/preview.rs`: the one preview pipeline of every picker (`x f`, `x b`, `*log*`,
   `r`), with per-picker knobs in `PreviewOptions`; `src/tui/buffer.rs`: the small traits

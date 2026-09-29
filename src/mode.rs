@@ -13,13 +13,20 @@
 //! and this module is the only code that names file types. Everything else
 //! asks the buffer's mode.
 
+use crate::tui::keymap::Command;
 use std::{borrow::Cow, fmt, path::Path};
+
+/// A key sequence in Emacs notation and the command it runs.
+pub(crate) type KeyBinding = (&'static str, Command);
 
 /// One major mode. Modes are compared by identity.
 pub(crate) struct MajorMode {
     /// The command name, as `M-x` lists it.
     pub(crate) name: &'static str,
     parent: Option<&'static MajorMode>,
+    /// The keys this mode adds to the keys it inherits; a key bound here
+    /// shadows the same key in a parent's map.
+    pub(crate) keys: &'static [KeyBinding],
     document: Option<&'static dyn Document>,
 }
 
@@ -28,12 +35,19 @@ impl MajorMode {
     const BASE: Self = Self {
         name: "",
         parent: None,
+        keys: &[],
         document: None,
     };
 
     /// This mode, then its parent, up to `fundamental-mode`.
     fn lineage(&'static self) -> impl Iterator<Item = &'static MajorMode> {
         std::iter::successors(Some(self), |mode| mode.parent)
+    }
+
+    /// This mode, then each mode it derives from, as the keymap searches
+    /// their maps.
+    pub(crate) fn lineage_names(&'static self) -> impl Iterator<Item = &'static str> {
+        self.lineage().map(|mode| mode.name)
     }
 
     /// Whether this mode is `ancestor` or derives from it.
@@ -104,8 +118,56 @@ pub(crate) trait Document: Sync {
     }
 }
 
+/// The window keys every buffer has: `fundamental-mode`'s map.
+static WINDOW_KEYS: &[KeyBinding] = &[
+    ("t", Command::ToggleTree),
+    ("r", Command::ShowMarks),
+    ("b", Command::PopMark),
+    ("[", Command::PreviousBuffer),
+    ("]", Command::NextBuffer),
+    ("z", Command::NarrowToSubtree),
+    ("w", Command::Widen),
+    ("l", Command::NextSibling),
+    ("n", Command::NextSibling),
+    ("h", Command::PreviousSibling),
+    ("p", Command::PreviousSibling),
+    ("u", Command::UpHeading),
+    ("/", Command::IsearchForward),
+    ("C-s", Command::IsearchForward),
+    ("C-r", Command::IsearchReverse),
+    ("C-l", Command::Recenter),
+    ("SPC", Command::PageDown),
+    ("<down>", Command::LineDown),
+    ("<up>", Command::LineUp),
+    ("<next>", Command::HalfPageDown),
+    ("<prior>", Command::HalfPageUp),
+    ("k", Command::LineDown),
+    ("j", Command::LineUp),
+    ("M-t", Command::SearchHeadings),
+    ("M-<right>", Command::FoldChildren),
+    ("M-<left>", Command::UnfoldChildren),
+];
+
+/// The outline keys of a document mode: headings, items and folds.
+static OUTLINE_KEYS: &[KeyBinding] = &[
+    ("TAB", Command::NextHeading),
+    ("<backtab>", Command::PreviousHeading),
+    ("S-<backtab>", Command::PreviousHeading),
+    ("k", Command::NextItem),
+    ("j", Command::PreviousItem),
+    ("RET", Command::ToggleFold),
+    ("<left>", Command::FoldEntry),
+    ("<right>", Command::UnfoldEntry),
+    ("d", Command::ToggleDrawers),
+    ("?", Command::ToggleHelp),
+];
+
+/// `*log*` closes like a menu, besides `q`.
+static LOG_KEYS: &[KeyBinding] = &[("ESC", Command::CloseFile), ("C-g", Command::CloseFile)];
+
 pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
     name: "fundamental-mode",
+    keys: WINDOW_KEYS,
     ..MajorMode::BASE
 };
 
@@ -118,12 +180,14 @@ pub(crate) static TEXT_MODE: MajorMode = MajorMode {
 pub(crate) static ORG_MODE: MajorMode = MajorMode {
     name: "org-mode",
     parent: Some(&TEXT_MODE),
+    keys: OUTLINE_KEYS,
     document: Some(&crate::document::OrgDocument),
 };
 
 pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
     name: "markdown-mode",
     parent: Some(&TEXT_MODE),
+    keys: OUTLINE_KEYS,
     document: Some(&crate::document::MarkdownDocument),
 };
 
@@ -205,6 +269,7 @@ pub(crate) static SPECIAL_MODE: MajorMode = MajorMode {
 pub(crate) static LOG_MODE: MajorMode = MajorMode {
     name: "log-mode",
     parent: Some(&ORG_MODE),
+    keys: LOG_KEYS,
     ..MajorMode::BASE
 };
 
@@ -221,6 +286,29 @@ pub(crate) static GIT_SHOW_MODE: MajorMode = MajorMode {
     parent: Some(&SPECIAL_MODE),
     ..MajorMode::BASE
 };
+
+/// Every major mode, as the keymap binds their maps.
+pub(crate) static MODES: &[&MajorMode] = &[
+    &FUNDAMENTAL_MODE,
+    &TEXT_MODE,
+    &ORG_MODE,
+    &MARKDOWN_MODE,
+    &PROG_MODE,
+    &RUST_MODE,
+    &PYTHON_MODE,
+    &JS_MODE,
+    &JS_MODULE_MODE,
+    &TYPESCRIPT_MODE,
+    &TSX_MODE,
+    &GO_MODE,
+    &JSON_MODE,
+    &TOML_MODE,
+    &EMACS_LISP_MODE,
+    &SPECIAL_MODE,
+    &LOG_MODE,
+    &FILES_MODE,
+    &GIT_SHOW_MODE,
+];
 
 /// The virtual path of the `*log*` buffer.
 pub(crate) const LOG_PATH: &str = "*log*.org";
@@ -340,5 +428,25 @@ mod tests {
         assert!(RUST_MODE.document().is_none());
         assert!(GIT_SHOW_MODE.document().is_none());
         assert_eq!(RUST_MODE.prepare("fn main() {}", None), "fn main() {}");
+        assert_eq!(
+            LOG_MODE.lineage_names().collect::<Vec<_>>(),
+            ["log-mode", "org-mode", "text-mode", "fundamental-mode"]
+        );
+    }
+
+    #[test]
+    fn every_mode_is_registered_once_with_a_unique_name() {
+        for (index, mode) in MODES.iter().enumerate() {
+            assert!(
+                MODES[index + 1..]
+                    .iter()
+                    .all(|other| other.name != mode.name),
+                "{mode:?}"
+            );
+            assert!(mode.derives_from(&FUNDAMENTAL_MODE), "{mode:?}");
+        }
+        for (_, mode) in RULES {
+            assert!(MODES.contains(mode), "{mode:?}");
+        }
     }
 }

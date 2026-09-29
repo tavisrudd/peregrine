@@ -148,10 +148,15 @@ Recorded as =decision-mode-mechanism= in the window plan: static mode
 descriptors with a parent chain and capability slots of small traits with
 default methods.
 
-* TODO Mode loader and major mode objects
+* DONE Mode loader and major mode objects
 :PROPERTIES:
 :ID:       org:01a0ee7c-120d-7726-9b12-368ccf2d3ae6
 :ADDED:    [2026-09-29 Tue 11:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 14:12] \\
+  Agent: Claude Code
+  Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 
 One loader picks a buffer's major mode from file type rules; buffers carry

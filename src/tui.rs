@@ -40,7 +40,7 @@ mod faces;
 mod file_info;
 mod file_picker;
 mod frame_timing;
-mod keymap;
+pub(crate) mod keymap;
 mod mark_picker;
 mod message_log;
 mod navigation;
@@ -7148,7 +7148,7 @@ fn frame_report(
         phases,
         context: frame_timing::FrameContext {
             // Before the first input no mode is set yet.
-            view: keymap.innermost_mode().map_or("first frame", KeyMode::name),
+            view: keymap.innermost_mode().unwrap_or("first frame"),
             file: frame_timing::report_path(location.path, Some(location.mark.source_line)),
             window: format!("{}x{}", screen.width, screen.height),
             rows_written: written.rows,
@@ -7166,7 +7166,7 @@ fn open_log(
     deferred_event: &mut Option<Event>,
     height: usize,
 ) -> Option<Overlay> {
-    if nav.buffer_key_mode() == Some(KeyMode::Log) {
+    if nav.shows_generated() {
         return None;
     }
     let mut picker = FilePicker::log(&nav.current_path, nav.key());
@@ -8693,15 +8693,7 @@ fn run_core(
                 }
             }
         }
-        let major = if nav.source_view.is_some() {
-            KeyMode::Source
-        } else {
-            match ViewKind::of(&nav.current_path) {
-                ViewKind::Org => KeyMode::Org,
-                ViewKind::Markdown => KeyMode::Markdown,
-                ViewKind::Source => KeyMode::Source,
-            }
-        };
+        let major = nav.major_mode();
         let overlay_mode = overlay.key_mode();
         let minor = if overlay_mode.is_some() {
             overlay_mode
@@ -8717,10 +8709,8 @@ fn run_core(
             } else {
                 KeyMode::HeadingSearch
             })
-        } else if nav.app.tree_only() {
-            Some(KeyMode::Tree)
         } else {
-            nav.buffer_key_mode()
+            nav.app.tree_only().then_some(KeyMode::Tree)
         };
         let minors: Vec<_> = minor.map_or_else(Vec::new, |mode| {
             if matches!(
@@ -14413,7 +14403,7 @@ mod tests {
         /// `M--` quits with the keymap in the modes `run_core` sets for a
         /// state: legacy `ESC -` and kitty CSI-u presses and repeats, with
         /// Alt or Meta, also after a pending prefix; a release never quits.
-        fn assert_quits(major: KeyMode, minors: &[KeyMode]) {
+        fn assert_quits(major: &'static crate::mode::MajorMode, minors: &[KeyMode]) {
             for modifiers in [KeyModifiers::ALT, KeyModifiers::META] {
                 for kind in [KeyEventKind::Press, KeyEventKind::Repeat] {
                     let mut keymap = Keymap::document_defaults();
@@ -14441,59 +14431,80 @@ mod tests {
 
         #[test]
         fn in_the_document_view() {
-            assert_quits(KeyMode::Org, &[]);
-            assert_quits(KeyMode::Markdown, &[]);
-            assert_quits(KeyMode::Source, &[]);
-            assert_quits(KeyMode::Directory, &[]);
+            assert_quits(&crate::mode::ORG_MODE, &[]);
+            assert_quits(&crate::mode::MARKDOWN_MODE, &[]);
+            assert_quits(&crate::mode::RUST_MODE, &[]);
+            assert_quits(&crate::mode::LOG_MODE, &[]);
         }
 
         #[test]
         fn in_the_command_palette() {
             assert_quits(
-                KeyMode::Org,
+                &crate::mode::ORG_MODE,
                 &[KeyMode::Minibuffer, KeyMode::CommandPalette],
             );
         }
 
         #[test]
         fn in_the_file_picker() {
-            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::FindFile]);
             assert_quits(
-                KeyMode::Source,
+                &crate::mode::ORG_MODE,
+                &[KeyMode::Minibuffer, KeyMode::FindFile],
+            );
+            assert_quits(
+                &crate::mode::RUST_MODE,
                 &[KeyMode::Minibuffer, KeyMode::BufferSearch],
             );
         }
 
         #[test]
         fn in_the_mark_pickers() {
-            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::MarkSearch]);
+            assert_quits(
+                &crate::mode::ORG_MODE,
+                &[KeyMode::Minibuffer, KeyMode::MarkSearch],
+            );
         }
 
         #[test]
         fn in_isearch() {
-            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::Isearch]);
-            assert_quits(KeyMode::Source, &[KeyMode::Minibuffer, KeyMode::Isearch]);
+            assert_quits(
+                &crate::mode::ORG_MODE,
+                &[KeyMode::Minibuffer, KeyMode::Isearch],
+            );
+            assert_quits(
+                &crate::mode::RUST_MODE,
+                &[KeyMode::Minibuffer, KeyMode::Isearch],
+            );
         }
 
         #[test]
         fn in_heading_and_tree_search() {
-            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::HeadingSearch]);
             assert_quits(
-                KeyMode::Source,
+                &crate::mode::ORG_MODE,
                 &[KeyMode::Minibuffer, KeyMode::HeadingSearch],
             );
-            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::TreeSearch]);
-            assert_quits(KeyMode::Org, &[KeyMode::Tree]);
+            assert_quits(
+                &crate::mode::RUST_MODE,
+                &[KeyMode::Minibuffer, KeyMode::HeadingSearch],
+            );
+            assert_quits(
+                &crate::mode::ORG_MODE,
+                &[KeyMode::Minibuffer, KeyMode::TreeSearch],
+            );
+            assert_quits(&crate::mode::ORG_MODE, &[KeyMode::Tree]);
         }
 
         #[test]
         fn in_xref() {
-            assert_quits(KeyMode::Source, &[KeyMode::Minibuffer, KeyMode::Xref]);
+            assert_quits(
+                &crate::mode::RUST_MODE,
+                &[KeyMode::Minibuffer, KeyMode::Xref],
+            );
         }
 
         #[test]
         fn in_help() {
-            assert_quits(KeyMode::Org, &[KeyMode::Help]);
+            assert_quits(&crate::mode::ORG_MODE, &[KeyMode::Help]);
         }
 
         #[test]
@@ -14502,7 +14513,7 @@ mod tests {
             let mut info = FileInfo::open(std::env::temp_dir(), None);
             let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
             assert_eq!(info.handle(&key), FileInfoAction::Keep);
-            assert_quits(KeyMode::Org, &[]);
+            assert_quits(&crate::mode::ORG_MODE, &[]);
         }
 
         #[test]
@@ -14510,7 +14521,7 @@ mod tests {
             // The y/N prompt would cancel on the key, so the override runs first.
             let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
             assert_eq!(url_prompt_answer(&key), UrlPromptAnswer::Cancel);
-            assert_quits(KeyMode::Org, &[]);
+            assert_quits(&crate::mode::ORG_MODE, &[]);
         }
 
         #[test]
@@ -14518,13 +14529,13 @@ mod tests {
             // Startup queues every other key for later.
             let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
             assert!(matches!(startup_input(&key), StartupInput::Queue));
-            assert_quits(KeyMode::Source, &[]);
+            assert_quits(&crate::mode::RUST_MODE, &[]);
         }
     }
 
     #[test]
     fn release_and_modifier_events_are_dropped_before_dispatch() {
-        use super::{ignored_input, KeyEventKind, KeyMode, KeyResolution, Keymap, ViewCommand};
+        use super::{ignored_input, KeyEventKind, KeyResolution, Keymap, ViewCommand};
         use crossterm::event::{Event, ModifierKeyCode};
         let press = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
         let release = |code, modifiers| {
@@ -14554,7 +14565,7 @@ mod tests {
         // C-x, release everything, press Ctrl again, then C-f: the keymap sees
         // only the two chords and resolves the command.
         let mut keymap = Keymap::document_defaults();
-        keymap.set_modes(KeyMode::Org, &[], &[]);
+        keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
         let mut last = None;
         for event in [
             press(bare_ctrl, ctrl),

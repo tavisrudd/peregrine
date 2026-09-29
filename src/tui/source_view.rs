@@ -19,6 +19,7 @@ use super::{
 };
 use super::{buffer, preview::PreviewOptions};
 use crate::document::git_show_location;
+use crate::mode::{mode_for, MajorMode};
 use crate::source_outline::{self, Symbol};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -849,6 +850,8 @@ impl SourceMode {
 }
 
 pub(super) struct SourceView {
+    /// The buffer's major mode.
+    pub(super) major_mode: &'static MajorMode,
     path: PathBuf,
     path_label: String,
     modified_label: Option<String>,
@@ -1272,6 +1275,7 @@ impl SourceView {
         let worker_token = Arc::new(());
         spawn_highlight_worker(setup, request_rx, result_tx, Arc::clone(&worker_token))?;
         let mut view = Self {
+            major_mode: mode_for(&link.path),
             path: link.path.clone(),
             path_label,
             modified_label,

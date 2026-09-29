@@ -13,7 +13,6 @@
 //! `[` and `]` ([`Navigation::step_buffer`]). Stepping walks that order
 //! without changing it; every other switch puts the buffer it shows first.
 
-use super::keymap::Mode as KeyMode;
 use super::{
     async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob, WorkerPermit},
     buffer::{PickerPanel, PreviewView},
@@ -25,7 +24,7 @@ use super::{
     SourceView,
 };
 use crate::document::{markdown_anchor_line, OutlineDocument, ViewKind};
-use crate::mode::mode_for;
+use crate::mode::{mode_for, MajorMode};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -372,10 +371,16 @@ impl Navigation {
         true
     }
 
-    /// The key mode the buffer on screen adds: `*log*` closes on `ESC`
-    /// and `C-g`.
-    pub(super) fn buffer_key_mode(&self) -> Option<KeyMode> {
-        is_generated(&self.current_path).then_some(KeyMode::Log)
+    /// Whether the buffer on screen is a generated one, such as `*log*`.
+    pub(super) fn shows_generated(&self) -> bool {
+        is_generated(&self.current_path)
+    }
+
+    /// The major mode of the buffer on screen.
+    pub(super) fn major_mode(&self) -> &'static MajorMode {
+        self.source_view
+            .as_ref()
+            .map_or(self.app.major_mode, |view| view.major_mode)
     }
 
     pub(super) fn key(&self) -> BufferKey {
