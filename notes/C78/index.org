@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C78
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User request 2026-09-29: M-- in the global keymap so it quits even in a completion menu
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee43-7d6b-741f-9cfc-3c2d28cc63dc
+:ADDED:    [2026-09-29 Tue 10:43]
+:END:
+#+title: C78 — M-- quits from anywhere
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee43-7d71-7a7e-8805-c060bc593296
+:ADDED:    [2026-09-29 Tue 10:43]
+:END:
+
+=M--= quits org-view (with =x q=), but only from the view keymaps. Pickers,
+completion menus, =M-x=, search, help, file info and prompts have their own
+input handlers, so =M--= does nothing there. The user wants it global: one
+key that closes ov from any state.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee43-7d75-7b80-9857-7872354f1bda
+:ADDED:    [2026-09-29 Tue 10:43]
+:END:
+
+- Allowed paths: =src/tui/keymap.rs= (a global scope if it has none), the
+  event dispatch in =src/tui.rs= ahead of overlay and picker handlers,
+  =src/tui/overlay.rs=, =README.md=, =HELP=, their tests.
+- Gate: =M--= (legacy Alt and kitty-protocol forms) quits from every overlay,
+  picker, minibuffer, search, prompt and the link confirmation, restoring
+  the terminal; a regression test per state; a tmux check that the shell is
+  clean afterwards; the workflow checks pass.
+
+* TODO Global M--
+:PROPERTIES:
+:ID:       org:01a0ee43-7d79-739e-a2f8-303bb2872dfa
+:ADDED:    [2026-09-29 Tue 10:43]
+:END:
+
+Resolve =M--= before any overlay or picker sees the key.
