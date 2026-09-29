@@ -1669,11 +1669,15 @@ finding's state and its step's state can be tracked together.
  (C11 tests and C13 docs also land alongside every earlier step)
 #+end_example
 
-** TODO Green build
+** DONE Green build
 :PROPERTIES:
 :ID: org:01a0eb90-b1b3-7123-bd6b-fd041c244988
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:08] \\
+  C2 closed; see the archive log.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 The title-row change landed in =0b3000e= and tests pass; the clippy gate
 still fails.
 - Delete the empty =if=, and confirm fmt, workspace tests and clippy pass.
@@ -1688,11 +1692,15 @@ still fails.
   [[id:org:01a0eb90-b180-702e-a496-9ba9de75190f][title row issues]],
   [[id:org:01a0eb96-2eb5-7976-86be-a4eb2770d382][panic reports]].
 
-** TODO Escape injection
+** DONE Escape injection
 :PROPERTIES:
 :ID: org:01a0eb90-b1b4-73d4-9668-57d60367f500
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:08] \\
+  C3 closed; see the archive log.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Sanitize at every place untrusted text becomes a label: paths, =rg=
   snippets and stderr, decoded outline labels, and error strings.
 - Add a backstop: the final row writer should only pass escape sequences the
@@ -1707,11 +1715,15 @@ still fails.
 - Fixes: [[id:org:01a0eb90-b182-7078-8b3a-deb3a01e5740][file names]], [[id:org:01a0eb90-b183-7985-991c-480cd7e86244][JSON labels]],
   [[id:org:01a0eb90-b183-7a50-a6dd-c7fd99973e7b][carriage returns]], [[id:org:01a0eb90-b184-7b21-beb0-4613dfe98e8d][delta config]].
 
-** TODO Crashes and core input
+** DONE Crashes and core input
 :PROPERTIES:
 :ID: org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:08] \\
+  C4 closed; see the archive log.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Filter input once at the top of the event loop: drop key-release and
   modifier-only events, match modifiers exactly.
 - Keep one screen size in =run_core= and update it on every resize.
@@ -1788,11 +1800,15 @@ This is the order the rolled-back picker experiment skipped.
 - Card: [[file-rev:c132d5e:notes/C7/index.org][C7]].
 - Fixes: [[id:org:01a0eb90-b18d-7a2e-8cc3-04301bc791e9][editor handoff and external opening]].
 
-** TODO Rendering fixes
+** DONE Rendering fixes
 :PROPERTIES:
 :ID: org:01a0eb90-b1b8-7430-8244-70549e9420ef
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:08] \\
+  C8 closed; see the archive log.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Make display math span-aware and resettable; take block boundaries from
   orgize; add a literal mask to the Markdown projection.
 - Fix =$= borders, table rules, =--print= colour detection, the reflow space,
@@ -1809,11 +1825,15 @@ This is the order the rolled-back picker experiment skipped.
   [[id:org:01a0eb90-b198-74f3-865a-0add9c57827d][reflow space]],
   [[id:org:01a0eb90-b199-7d96-8eff-a4ef1febfbb7][lower-severity rendering issues]].
 
-** TODO Source view fixes
+** DONE Source view fixes
 :PROPERTIES:
 :ID: org:01a0eb90-b1b8-7f93-9514-0954863c2d14
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:08] \\
+  C9 closed; see the archive log.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Style comment links in place instead of re-rendering lines.
 - Fix symbol labels and matching: trait impls, Go receivers, a bare name
   field, and names containing =/=.
@@ -1869,11 +1889,15 @@ fixes are the exception.
 - Fixes: [[id:org:01a0eb90-b1aa-70f4-8c40-f0acb3adfc96][wrong tests]], [[id:org:01a0eb90-b1aa-7e71-8562-86f7170a9504][coverage gaps]],
   [[id:org:01a0eb90-b1ab-750c-9905-dcf0de731b1d][brittle tests]].
 
-** TODO Tooling and build
+** DONE Tooling and build
 :PROPERTIES:
 :ID: org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:08] \\
+  C12 closed; see the archive log.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Fix the benchmark frame marker and the =perf= parser; add warm-up rounds.
 - Fix the flake system list; add =default-members=; add release and
   profiling profiles, =rust-version= and =.gitignore= entries.
