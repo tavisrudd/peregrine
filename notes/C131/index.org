@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C131
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C86 report 2026-09-29: note_echo logs the echo text as an INFO entry, so a duplicate ID warning (and a followed link's) shows twice in *log*
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef48-8017-7490-85a1-e02568d17074
+:ADDED:    [2026-09-29 Tue 15:28]
+:END:
+#+title: C131 — Echo notices logged twice
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef48-801f-7d99-b18d-6c44b486dcef
+:ADDED:    [2026-09-29 Tue 15:28]
+:END:
+
+=note_echo= in =src/tui.rs= logs every echo text as its own INFO entry in
+=*log*=. When the echo comes from an event that already logs a typed entry,
+such as a duplicate Org ID (a WARN entry listing the files) or a followed
+link, the log shows the event twice: the typed entry and an INFO line
+repeating its summary. Repro: =ov examples/link-test --jump
+id:ov-link-duplicate=, then =M-x messages=.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef48-8024-75ad-a37f-525e0e29ab9d
+:ADDED:    [2026-09-29 Tue 15:28]
+:END:
+
+- Allowed paths: =note_echo= and the echo notice path in =src/tui.rs=,
+  =src/tui/message_log.rs=, tests.
+- Gate: an event logs one entry; plain echo notices still log once; a
+  test.
+
+* TODO One log entry per event
+:PROPERTIES:
+:ID:       org:01a0ef48-8028-7218-b06a-0ad574bca748
+:ADDED:    [2026-09-29 Tue 15:28]
+:END:
+
+Skip the INFO copy when the echo belongs to an event that logged its own
+entry.
