@@ -1341,6 +1341,60 @@ impl SourceView {
         self.rebuild_visibility(screen_offset);
     }
 
+    /// `M-<right>` and `M-<left>`: fold or unfold every symbol nested in the
+    /// symbol at point, at every depth, leaving that symbol open. A top-level
+    /// symbol with nothing nested in it, or point outside every symbol,
+    /// applies to every symbol in the file. Returns false when a nested
+    /// symbol has nothing nested in it.
+    fn set_child_folds(&mut self, fold: bool) -> bool {
+        let index = self.current_symbol_index();
+        let subtree = index.map(|index| {
+            let depth = self.outline[index].depth;
+            let end = self.outline[index + 1..]
+                .iter()
+                .position(|symbol| symbol.depth <= depth)
+                .map_or(self.outline.len(), |count| index + 1 + count);
+            (index, end)
+        });
+        let (root, range) = match subtree {
+            Some((index, end)) if end > index + 1 => (Some(index), index + 1..end),
+            Some((index, _)) if self.parent_index(index).is_some() => return false,
+            _ => (None, 0..self.outline.len()),
+        };
+        let screen_offset = self.visible_row().saturating_sub(self.top);
+        let mut changed = root.is_some_and(|root| self.folded.remove(&root));
+        for index in range {
+            let symbol = &self.outline[index];
+            if symbol.end_line <= symbol.line {
+                continue;
+            }
+            changed |= if fold {
+                self.folded.insert(index)
+            } else {
+                self.folded.remove(&index)
+            };
+        }
+        if !changed {
+            return true;
+        }
+        if fold {
+            // Point inside a folded symbol moves to its first line, as a
+            // single fold does.
+            let point = self.point;
+            if let Some(symbol) = self
+                .folded
+                .iter()
+                .map(|index| &self.outline[*index])
+                .filter(|symbol| point > symbol.line && point <= symbol.end_line)
+                .min_by_key(|symbol| symbol.line)
+            {
+                self.point = symbol.line;
+            }
+        }
+        self.rebuild_visibility(screen_offset);
+        true
+    }
+
     fn zoom_to(&mut self, index: usize) {
         if let Some(line) = self.outline.get(index).map(|symbol| symbol.line) {
             self.push_mark(self.current_mark());
@@ -2762,6 +2816,14 @@ impl SourceView {
                     }
                 }
                 if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('g') {
+                    return false;
+                }
+                if key.modifiers == KeyModifiers::ALT
+                    && matches!(key.code, KeyCode::Left | KeyCode::Right)
+                {
+                    if !self.set_child_folds(key.code == KeyCode::Right) {
+                        self.echo_message = Some("No nested symbols".to_owned());
+                    }
                     return false;
                 }
                 // Shift only makes another character, so S-<down> is not <down>.
@@ -4302,6 +4364,42 @@ mod tests {
 
     fn key(view: &mut SourceView, code: KeyCode, modifiers: KeyModifiers) {
         view.handle(Event::Key(KeyEvent::new(code, modifiers)));
+    }
+
+    #[test]
+    fn alt_arrows_fold_and_unfold_every_nested_symbol() {
+        let source = "impl Thing {\n    fn a() {\n        let x = 1;\n    }\n    fn b() {\n        let y = 2;\n    }\n}\nfn lone() {\n    let z = 3;\n}\n";
+        let (mut view, path) = open_ready("child-folds", "rs", source, Some(1));
+        let lines: Vec<_> = view.outline.iter().map(|symbol| symbol.line).collect();
+        assert_eq!(lines, [1, 2, 5, 9]);
+        let visible = |view: &SourceView| {
+            (0..view.visible.len)
+                .filter_map(|row| view.visible.line_at(row))
+                .collect::<Vec<_>>()
+        };
+        // On the impl: both methods fold, the impl stays open.
+        key(&mut view, KeyCode::Right, KeyModifiers::ALT);
+        assert_eq!(view.folded, HashSet::from([1, 2]));
+        assert_eq!(visible(&view), [1, 2, 5, 8, 9, 10, 11]);
+        key(&mut view, KeyCode::Left, KeyModifiers::ALT);
+        assert!(view.folded.is_empty());
+        // Inside a method, which has nothing nested in it.
+        view.jump_to(3);
+        key(&mut view, KeyCode::Right, KeyModifiers::ALT);
+        assert!(view.folded.is_empty());
+        assert_eq!(view.echo_message(), Some("No nested symbols"));
+        // A top-level symbol with nothing nested applies to the whole file.
+        view.jump_to(10);
+        key(&mut view, KeyCode::Right, KeyModifiers::ALT);
+        assert_eq!(view.folded, HashSet::from([0, 1, 2, 3]));
+        assert_eq!(visible(&view), [1, 9]);
+        assert_eq!(view.point, 9);
+        key(&mut view, KeyCode::Left, KeyModifiers::ALT);
+        assert!(view.folded.is_empty());
+        // Plain arrows still fold and unfold only the symbol at point.
+        key(&mut view, KeyCode::Left, KeyModifiers::NONE);
+        assert_eq!(view.folded, HashSet::from([3]));
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

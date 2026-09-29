@@ -85,6 +85,8 @@ pub(super) enum Command {
     ToggleTree,
     ShowMarks,
     ToggleDrawers,
+    FoldChildren,
+    UnfoldChildren,
     Recenter,
     MenuNext,
     MenuPrevious,
@@ -203,6 +205,10 @@ impl Keymap {
             .unwrap();
         for mode in [Mode::Org, Mode::Markdown, Mode::Source] {
             map.bind_kbd_in(Scope::Major(mode), "M-t", Command::SearchHeadings)
+                .unwrap();
+            map.bind_kbd_in(Scope::Major(mode), "M-<right>", Command::FoldChildren)
+                .unwrap();
+            map.bind_kbd_in(Scope::Major(mode), "M-<left>", Command::UnfoldChildren)
                 .unwrap();
         }
         for mode in [
@@ -421,6 +427,8 @@ impl Command {
             Self::ToggleTree => "tree",
             Self::ShowMarks => "marks",
             Self::ToggleDrawers => "drawers",
+            Self::FoldChildren => "fold children",
+            Self::UnfoldChildren => "unfold children",
             Self::Recenter => "recenter",
             Self::MenuNext => "next result",
             Self::MenuPrevious => "previous result",
@@ -759,6 +767,39 @@ mod tests {
                 Resolution::Command(Command::MenuNext)
             );
         }
+    }
+
+    #[test]
+    fn alt_arrows_fold_children_in_document_modes_only() {
+        let mut map = Keymap::document_defaults();
+        for mode in [Mode::Org, Mode::Markdown, Mode::Source] {
+            map.set_modes(mode, &[], &[]);
+            // Kitty reports Alt as Meta when it is mapped that way.
+            for modifiers in [KeyModifiers::ALT, KeyModifiers::META] {
+                assert_eq!(
+                    map.feed(KeyEvent::new(KeyCode::Right, modifiers)),
+                    Resolution::Command(Command::FoldChildren)
+                );
+                assert_eq!(
+                    map.feed(KeyEvent::new(KeyCode::Left, modifiers)),
+                    Resolution::Command(Command::UnfoldChildren)
+                );
+            }
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE)),
+                Resolution::Unbound
+            );
+        }
+        map.set_modes(Mode::Org, &[Mode::Minibuffer, Mode::Isearch], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Right, KeyModifiers::ALT)),
+            Resolution::Unbound
+        );
+        map.set_modes(Mode::Directory, &[], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Right, KeyModifiers::ALT)),
+            Resolution::Unbound
+        );
     }
 
     #[test]

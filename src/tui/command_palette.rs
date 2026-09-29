@@ -83,6 +83,18 @@ const ENTRIES: &[Entry] = &[
         command: ViewCommand::ToggleDrawers,
     },
     Entry {
+        name: "fold-children",
+        binding: "M-<right>",
+        detail: "Collapse every heading under this one",
+        command: ViewCommand::FoldChildren,
+    },
+    Entry {
+        name: "unfold-children",
+        binding: "M-<left>",
+        detail: "Expand every heading under this one",
+        command: ViewCommand::UnfoldChildren,
+    },
+    Entry {
         name: "recenter-top-bottom",
         binding: "C-l",
         detail: "Cycle the point through viewport positions",
@@ -190,21 +202,29 @@ impl CommandPalette {
         )?;
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = HeadingMatcher::new(&self.query);
+        let keys = ENTRIES
+            .iter()
+            .map(|entry| entry.binding.len())
+            .max()
+            .unwrap_or(0);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             let entry = &ENTRIES[index];
             let (plain, label) = if width < 56 {
                 (
-                    format!("{:<5}  {}", entry.binding, entry.name),
+                    format!("{:<keys$}  {}", entry.binding, entry.name),
                     format!(
-                        "{SEARCH_PROMPT_STYLE}{:<5}\x1b[0m  {}",
+                        "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {}",
                         entry.binding, entry.name
                     ),
                 )
             } else {
                 (
-                    format!("{:<5}  {:<22}  {}", entry.binding, entry.name, entry.detail),
                     format!(
-                        "{SEARCH_PROMPT_STYLE}{:<5}\x1b[0m  {:<22}  \x1b[38;2;137;140;145m{}\x1b[0m",
+                        "{:<keys$}  {:<22}  {}",
+                        entry.binding, entry.name, entry.detail
+                    ),
+                    format!(
+                        "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {:<22}  \x1b[38;2;137;140;145m{}\x1b[0m",
                         entry.binding, entry.name, entry.detail
                     ),
                 )

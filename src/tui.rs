@@ -102,6 +102,7 @@ const HELP: &[&str] = &[
     "t                   full heading tree / return to contents",
     "z / w               narrow contents to subtree / widen",
     "Left / Right        fold / expand current entry",
+    "M-Right / M-Left    fold / expand every child; on a childless top entry, all",
     "M-t                 search headings; press again to clear and restore origin",
     "/, C-s, C-r         incremental search with matching lines below",
     "Search: arrows, C-n/p, C-s/r select; M-Up/Down wrap; RET accepts",
@@ -2217,8 +2218,27 @@ impl App {
             || self.search.is_some()
             || self.help
             || key.kind == KeyEventKind::Release
-            || !key.modifiers.is_empty()
         {
+            return None;
+        }
+        if key.modifiers == KeyModifiers::ALT
+            && matches!(key.code, KeyCode::Left | KeyCode::Right)
+            && !self.tree_only
+        {
+            // A nested heading without children falls through to `key`,
+            // which says so.
+            let folded =
+                self.child_folds(self.outline_index_at_cursor(), key.code == KeyCode::Right)?;
+            if folded == self.folded {
+                return None;
+            }
+            let row = self
+                .heading_at_cursor()
+                .map_or(self.cursor, |heading| heading.row);
+            let source_line = self.view.source_lines.get(row).copied().flatten();
+            return Some((self.show_drawers, folded, source_line));
+        }
+        if !key.modifiers.is_empty() {
             return None;
         }
         let mut folded = self.folded.clone();
@@ -2252,10 +2272,36 @@ impl App {
         &self,
         key: KeyEvent,
     ) -> Option<(bool, HashSet<usize>, Option<usize>)> {
-        if key.kind == KeyEventKind::Release || !key.modifiers.is_empty() {
+        if key.kind == KeyEventKind::Release {
             return None;
         }
         let preview = self.viewport_preview.as_ref()?;
+        if key.modifiers == KeyModifiers::ALT && matches!(key.code, KeyCode::Left | KeyCode::Right)
+        {
+            let line = preview.source_line();
+            let index = line
+                .and_then(|line| self.source_line_offsets.get(line - 1))
+                .and_then(|offset| {
+                    self.outline
+                        .partition_point(|heading| heading.offset <= *offset)
+                        .checked_sub(1)
+                });
+            let folded = self.child_folds(index, key.code == KeyCode::Right)?;
+            if folded == self.folded {
+                return None;
+            }
+            let line = index
+                .map(|index| {
+                    let offset = self.outline[index].offset;
+                    self.source_line_offsets
+                        .partition_point(|start| *start <= offset)
+                })
+                .or(line);
+            return Some((self.show_drawers, folded, line));
+        }
+        if !key.modifiers.is_empty() {
+            return None;
+        }
         let mut folded = self.folded.clone();
         if key.code == KeyCode::Char('d') {
             return Some((!self.show_drawers, folded, preview.source_line()));
@@ -3578,6 +3624,71 @@ impl App {
         self.select_heading(offset);
     }
 
+    /// The buffer's folds after a child-fold command on the outline item at
+    /// `index`: `fold` closes every heading below it, at every depth, so it
+    /// shows only its direct children, each collapsed; otherwise every
+    /// heading below it opens. The heading itself stays open. A top-level
+    /// heading with no children, or no heading (point above the first one),
+    /// applies to every heading in the document, or in the narrowed subtree.
+    /// `None` when `index` is a nested heading with no children.
+    fn child_folds(&self, index: Option<usize>, fold: bool) -> Option<HashSet<usize>> {
+        let mut folded = self.folded.clone();
+        let mut set = |offset: usize| {
+            if fold {
+                folded.insert(offset);
+            } else {
+                folded.remove(&offset);
+            }
+        };
+        let subtree = index.map(|index| {
+            let level = self.outline[index].level;
+            let end = self.outline[index + 1..]
+                .iter()
+                .position(|item| item.level <= level)
+                .map_or(self.outline.len(), |count| index + 1 + count);
+            (index, end)
+        });
+        match subtree {
+            Some((index, end)) if end > index + 1 => {
+                for item in &self.outline[index + 1..end] {
+                    set(item.offset);
+                }
+                folded.remove(&self.outline[index].offset);
+            }
+            Some((index, _)) if self.outline[index].parent.is_some() => return None,
+            _ => {
+                for (index, item) in self.outline.iter().enumerate() {
+                    if self.outline_item_in_narrowing(index) {
+                        set(item.offset);
+                    }
+                }
+            }
+        }
+        Some(folded)
+    }
+
+    fn outline_index_at_cursor(&self) -> Option<usize> {
+        let offset = self.heading_at_cursor()?.offset;
+        self.outline.iter().position(|item| item.offset == offset)
+    }
+
+    /// `M-<right>` and `M-<left>`: fold or unfold every child heading of
+    /// the heading at point; see [`App::child_folds`].
+    fn set_child_folds(&mut self, fold: bool) {
+        let heading = self.heading_at_cursor().map(|heading| heading.offset);
+        let Some(folded) = self.child_folds(self.outline_index_at_cursor(), fold) else {
+            self.echo_message = Some("No child headings".to_owned());
+            return;
+        };
+        if folded != self.folded {
+            self.folded = folded;
+            self.reflow(self.width, self.height);
+        }
+        if let Some(offset) = heading {
+            self.select_heading(offset);
+        }
+    }
+
     /// Rows matching `query`, within the narrowed subtree when narrowed.
     fn matches(&self, query: &str) -> Vec<usize> {
         if query.is_empty() {
@@ -4088,6 +4199,14 @@ impl App {
             (KeyModifiers::ALT, KeyCode::Char('t')) => self.start_outline_search(),
             (KeyModifiers::CONTROL, KeyCode::Char('s')) => self.start_search(1),
             (KeyModifiers::CONTROL, KeyCode::Char('r')) => self.start_search(-1),
+            (KeyModifiers::ALT, KeyCode::Right) => {
+                self.set_child_folds(true);
+                return false;
+            }
+            (KeyModifiers::ALT, KeyCode::Left) => {
+                self.set_child_folds(false);
+                return false;
+            }
             _ => {}
         }
         let code = if let Some(ch) = typed_char(key) {
@@ -8777,6 +8896,8 @@ fn palette_event(command: ViewCommand) -> Option<Event> {
         ViewCommand::ToggleTree => (KeyCode::Char('t'), KeyModifiers::NONE),
         ViewCommand::ShowMarks => (KeyCode::Char('r'), KeyModifiers::NONE),
         ViewCommand::ToggleDrawers => (KeyCode::Char('d'), KeyModifiers::NONE),
+        ViewCommand::FoldChildren => (KeyCode::Right, KeyModifiers::ALT),
+        ViewCommand::UnfoldChildren => (KeyCode::Left, KeyModifiers::ALT),
         ViewCommand::Recenter => (KeyCode::Char('l'), KeyModifiers::CONTROL),
         ViewCommand::FindDefinition => (KeyCode::Char('.'), KeyModifiers::ALT),
         ViewCommand::Suspend => (KeyCode::Char('z'), KeyModifiers::CONTROL),
@@ -13543,6 +13664,127 @@ mod tests {
         assert!(app.search.is_none());
         app.enter_tree();
         assert_eq!(app.tree_cache.as_ref().unwrap().lines.len(), 3);
+    }
+
+    const CHILD_FOLD_ORG: &str = "Preamble\n* Alpha\nalpha body\n** Alpha one\none body\n*** Deep\ndeep body\n** Alpha two\ntwo body\n* Beta\nbeta body\n* Gamma\ngamma body\n";
+
+    fn alt(app: &mut App, code: KeyCode) {
+        app.key(KeyEvent::new(code, KeyModifiers::ALT));
+    }
+
+    fn outline_offset(app: &App, title: &str) -> usize {
+        app.outline
+            .iter()
+            .find(|item| item.path.ends_with(title))
+            .unwrap()
+            .offset
+    }
+
+    #[test]
+    fn alt_right_folds_every_child_and_alt_left_unfolds_every_depth() {
+        let mut app = App::new(CHILD_FOLD_ORG, Path::new("children.org"), 80, 24);
+        let alpha = outline_offset(&app, "Alpha");
+        let [one, deep, two] = ["Alpha one", "Deep", "Alpha two"].map(|t| outline_offset(&app, t));
+        app.select_heading(alpha);
+        alt(&mut app, KeyCode::Right);
+        assert_eq!(app.folded, HashSet::from([one, deep, two]));
+        let text = plain_rows(&app).join("\n");
+        for shown in ["alpha body", "Alpha one", "Alpha two", "beta body"] {
+            assert!(text.contains(shown), "{shown} hidden:\n{text}");
+        }
+        for hidden in ["one body", "Deep", "two body"] {
+            assert!(!text.contains(hidden), "{hidden} shown:\n{text}");
+        }
+        assert_eq!(app.heading_at_cursor().unwrap().offset, alpha);
+
+        // Unfolding reaches every depth, and opens the heading itself.
+        app.folded = HashSet::from([alpha, deep]);
+        app.reflow(app.width, app.height);
+        app.select_heading(alpha);
+        alt(&mut app, KeyCode::Left);
+        assert!(app.folded.is_empty());
+        assert!(plain_rows(&app).join("\n").contains("deep body"));
+
+        // A nested heading with no children leaves the folds alone.
+        app.select_heading(two);
+        alt(&mut app, KeyCode::Right);
+        assert!(app.folded.is_empty());
+        assert_eq!(app.echo_message.as_deref(), Some("No child headings"));
+
+        // Plain arrows keep folding only the heading at point.
+        app.select_heading(alpha);
+        app.key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+        assert_eq!(app.folded, HashSet::from([alpha]));
+        app.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+        assert!(app.folded.is_empty());
+    }
+
+    #[test]
+    fn alt_arrows_on_a_childless_top_heading_or_the_preamble_apply_to_every_heading() {
+        let mut app = App::new(CHILD_FOLD_ORG, Path::new("children.org"), 80, 24);
+        let every: HashSet<_> = app.outline.iter().map(|item| item.offset).collect();
+        let gamma = outline_offset(&app, "Gamma");
+        app.select_heading(gamma);
+        alt(&mut app, KeyCode::Right);
+        assert_eq!(app.folded, every);
+        let rows: Vec<_> = plain_rows(&app)
+            .into_iter()
+            .filter(|row| !row.trim().is_empty())
+            .collect();
+        assert_eq!(rows.len(), 4, "{rows:?}");
+        assert!(rows[0].contains("Preamble"));
+        assert_eq!(app.heading_at_cursor().unwrap().offset, gamma);
+
+        // Above the first heading, M-<left> opens everything again.
+        app.cursor = 0;
+        alt(&mut app, KeyCode::Left);
+        assert!(app.folded.is_empty());
+        assert_eq!(app.cursor, 0);
+        assert!(plain_rows(&app).join("\n").contains("deep body"));
+        alt(&mut app, KeyCode::Right);
+        assert_eq!(app.folded, every);
+    }
+
+    #[test]
+    fn markdown_alt_arrows_fold_children() {
+        let raw = "# Parent\nintro\n## Child\nchild body\n### Grandchild\ngrand body\n# Other\nother body\n";
+        let mut app = App::new(raw, Path::new("children.md"), 80, 24);
+        let parent = outline_offset(&app, "Parent");
+        app.select_heading(parent);
+        alt(&mut app, KeyCode::Right);
+        let text = plain_rows(&app).join("\n");
+        assert!(text.contains("Child") && text.contains("intro"));
+        assert!(!text.contains("child body") && !text.contains("Grandchild"));
+        assert!(text.contains("other body"));
+        alt(&mut app, KeyCode::Left);
+        assert!(plain_rows(&app).join("\n").contains("grand body"));
+        assert!(app.folded.is_empty());
+    }
+
+    #[test]
+    fn large_file_alt_arrows_go_through_the_staged_fold_path() {
+        let mut source = String::from("* Big\n** Inner\n");
+        for line in 0..400 {
+            source.push_str(&format!("Body line {line} {}\n", "x".repeat(200)));
+        }
+        source.push_str("** Second\nTail\n");
+        assert!(source.len() > 64 * 1024);
+        let mut app = App::new(&source, Path::new("big.org"), 80, 24);
+        let [inner, second] = ["Inner", "Second"].map(|t| outline_offset(&app, t));
+        let (show_drawers, folded, anchor) = app
+            .viewport_change(KeyEvent::new(KeyCode::Right, KeyModifiers::ALT))
+            .unwrap();
+        assert_eq!(show_drawers, app.show_drawers);
+        assert_eq!(folded, HashSet::from([inner, second]));
+        assert_eq!(anchor, Some(1));
+        app.folded = folded;
+        assert!(app
+            .viewport_change(KeyEvent::new(KeyCode::Right, KeyModifiers::ALT))
+            .is_none());
+        let (_, folded, _) = app
+            .viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::ALT))
+            .unwrap();
+        assert!(folded.is_empty());
     }
 
     #[test]
