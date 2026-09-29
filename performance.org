@@ -90,9 +90,11 @@ this file states the TUI-specific rules and current migration state.
    source change of a task, at the revision the tree carries. Diagnose a small
    delta by rerunning both retained executables, not by rebuilding.
 4. Interleave runs: every round runs control, candidate and an A/A null
-   (control against itself), and the arm order reverses each round, so box
-   load and thermal drift fall on every arm alike. A null away from 1.0 means
-   the run is broken; do not read the candidate.
+   (control against itself), and successive rounds cycle through all six
+   orders of those three arms, so the candidate runs first, second and third
+   equally often and box load and thermal drift fall on every arm alike. One
+   discarded warm-up run per arm and case precedes the measured rounds. A
+   null away from 1.0 means the run is broken; do not read the candidate.
 5. Pin each run to one core with =taskset -c N= (a core no other session is
    using) and record the load average during the rounds. Cycle and wall
    intervals widen with load; instruction counts do not. Instruction ratios
@@ -165,14 +167,19 @@ workloads. Its default corpus is the main repository documents plus a
 generated multi-megabyte Org file with long source blocks and wrapping tables
 (=source_heavy_fixture= in =bench.py=, =--synthetic-blocks= sets its size).
 Each document is printed at widths 100 and 54, at N and 2N, with three arms
-per round in alternating order, pinned to =--cpu= (default 18) with address
-randomization off. It fails when output hashes differ between arms. With
-=--control-tests= and =--candidate-tests= it also alternates the
+per round in the rotating order of rule 4 after one discarded warm-up, pinned
+to =--cpu= (default 18) with address randomization off. It exits nonzero when
+output hashes or scroll parity differ between arms, when an arm has no scroll
+results for a case, or when a scroll run fails; =--allow-diff= reports these
+without failing. With
+=--control-tests= and =--candidate-tests= it also runs the
 =source_scroll_harness= sweep at 100×30 and 54×30 and reports p50, p95 and
 frames over 8 ms; that harness's background syntax worker shares the pinned
 core with the UI thread (=--scroll-cpus= widens it), so frames over budget in
 cold cases reflect that preemption on every arm. It writes =receipt.json=,
-=summary.txt= and raw rows to =~/.cache/org-view/ab/<stamp>-<label>/=.
+=summary.txt=, raw rows and its own copies of the corpus to
+=~/.cache/org-view/ab/<stamp>-<label>/=; documents are keyed by their index
+and source path, so two documents with the same file name stay apart.
 
 #+begin_src sh
 B=~/.cache/org-view/bin

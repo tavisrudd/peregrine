@@ -128,8 +128,9 @@ average, and writes a receipt. It covers =--print= workloads and drives the
 =source_scroll_harness= for draw-path changes.
 
 =scripts/bench_ab.py CONTROL CANDIDATE= runs three arms per round (control,
-candidate, and control again as the A/A null), reversing the order every
-round. Each run is pinned with =taskset -c 18= (=--cpu=), runs with address
+candidate, and control again as the A/A null), cycling through all six
+orders of the three arms so the candidate takes every position, after one
+discarded warm-up run per arm and case. Each run is pinned with =taskset -c 18= (=--cpu=), runs with address
 randomization off (=setarch -R=; =--aslr= keeps it) and is counted with
 =perf stat -x, -e instructions,cycles,branches,branch-misses,page-faults,minor-faults=.
 The default corpus is six repository documents plus a generated Org file of
@@ -137,16 +138,18 @@ The default corpus is six repository documents plus a generated Org file of
 =source_heavy_fixture= in =bench.py=); each is printed with =--print= at
 widths 100 and 54, at size N and at 2N (the content twice), and the per-copy
 figure is the 2N minus N difference, which removes startup. Every run's
-stdout is hashed; a hash that differs between arms fails the run unless
-=--allow-diff= is given. The receipt records the load average per round, the
+stdout is hashed. The script exits nonzero when a hash or the scroll parity
+differs between arms, when an arm has no scroll results for a case, or when
+a scroll run fails, unless =--allow-diff= is given. The receipt records the load average per round, the
 minimum enabled fraction, =perf_event_paranoid=, and each arm's measured
 sha256 matched to its =MANIFEST.tsv= row (revision, dirty flag, rustc,
 profile). With =--control-tests= and =--candidate-tests= (test executables
-from =retain-bin.sh --tests=) it also alternates the ignored
+from =retain-bin.sh --tests=) it also rotates the ignored
 =source_scroll_harness= in sweep mode at 100×30 and 54×30 and reports p50, p95
 and frames over 8 ms, checking that every arm visits the same lines and, for
-warm cases, emits the same bytes. Receipts, raw rows and the generated corpus
-live under =~/.cache/org-view/ab/=.
+warm cases, emits the same bytes. Documents are keyed by index and source
+path. Receipts, raw rows and the corpus copies live in one directory per
+receipt under =~/.cache/org-view/ab/=.
 
 Supporting changes: the scroll harness gained =OV_SCROLL_BUDGET=report=,
 which counts frames over budget (=over_8ms==) instead of failing, so a
