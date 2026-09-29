@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C132
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User decision 2026-09-29: *help* is a generated buffer with its own mode, not an overlay; movement hides the overlay and the header shows the underlying document's outline
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef57-918b-7d8c-9e41-df301573e828
+:ADDED:    [2026-09-29 Tue 15:44]
+:END:
+#+title: C132 — Help as a buffer
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef57-9197-7bd4-a86d-b47d2ac1f72a
+:ADDED:    [2026-09-29 Tue 15:44]
+:END:
+
+User decision 2026-09-29: help is a =*help*= buffer with its own major
+mode, not an overlay drawn over the current window. Today =?= draws the
+=HELP= list over the window: any movement key hides it, it cannot scroll
+(C129), and the header keeps showing the outline of the document
+underneath.
+
+As a generated buffer, like =*log*=, help gets movement, paging, search,
+folds, the tree, =M-t= and a header of its own sections from the shared
+window code, with nothing help-specific. =?= switches to =*help*= (and
+back with =q=, like =*log*=). Its text is generated Org through the
+=OrgNode= serializer: one heading per section (movement, search, links,
+folds, windows, ...) and the keys as lines or a table, wrapped by the
+renderer at phone width.
+
+Recommended: generate the key list from the keymap (named commands, their
+doc strings and bindings), as Emacs's =describe-bindings= does, so help
+cannot drift from the bindings; the static =HELP= list and its tests go
+away. The README must still list the same keys.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef57-919c-7d74-9ab3-8c72231911ac
+:ADDED:    [2026-09-29 Tue 15:44]
+:END:
+
+- Starts after C125 (special buffers generate their text through their
+  mode; its gate is a second generated buffer) and C117 (the header minor
+  mode).
+- Allowed paths: =src/mode.rs= (the help mode and its special
+  capability), =src/tui/keymap.rs= (command docs), =src/tui.rs= (remove
+  the overlay and =HELP=), =src/tui/navigation.rs=, a new module for the
+  help generator, =README.md=, =AGENTS.md=, tests.
+- Gate: =?= shows =*help*= as a buffer in the window; movement, paging,
+  search and =t= work in it; the header shows help's own sections; =q=
+  returns to the previous buffer; readable at 54 and 30 columns; no
+  help-specific drawing code remains; tmux screenshots.
+- Replaces C129 (scrollable help overlay).
+
+* TODO Help buffer and mode
+:PROPERTIES:
+:ID:       org:01a0ef57-91a1-7442-a1d8-eb38232168a1
+:ADDED:    [2026-09-29 Tue 15:44]
+:END:
+
+Add the help mode and generator, switch =?= to it, delete the overlay.

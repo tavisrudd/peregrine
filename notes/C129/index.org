@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C129
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C128 report 2026-09-29: the ? help list cannot scroll; entries past the screen height are unreachable, more so once wrapped at phone width
 :CREATED_BY: Claude-Code
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0ef3d-f125-7f9c-9e03-1472915d2352
 :ADDED:    [2026-09-29 Tue 15:16]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-09-29 Tue 15:45]
+  Note: Superseded by C132: help becomes a buffer
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C129 — Help list scrolls
 #+date: 2026-09-29
