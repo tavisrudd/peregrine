@@ -404,8 +404,17 @@
       "last": 56,
       "purpose": "Binary exits on first tmux launch",
       "sequence": 45
+    },
+    {
+      "count": 1,
+      "first": 57,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 57,
+      "purpose": "Unstyled flash on Org to Rust link",
+      "sequence": 46
     }
   ],
-  "next_id": 57,
+  "next_id": 58,
   "schema": "codex-task-id-allocations-v1"
 }
