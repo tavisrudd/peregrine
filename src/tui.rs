@@ -5729,19 +5729,45 @@ fn paint_background_line(text: &str, width: usize, background: &str) -> String {
     out
 }
 
+/// Clip styled text to `max_width` columns. CSI sequences pass through with
+/// zero width, ending at their final byte. OSC, DCS, APC, PM and SOS strings
+/// (for example `delta` hyperlinks) are dropped whole, so clipping can never
+/// leave one unterminated; any other escape is dropped with its next character.
 fn clip_ansi(text: &str, max_width: usize) -> String {
     let mut out = String::new();
     let mut used = 0;
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
-        if ch == '\x1b' && chars.peek() == Some(&'[') {
-            out.push(ch);
-            out.push(chars.next().unwrap());
-            for code in chars.by_ref() {
-                out.push(code);
-                if code == 'm' {
-                    break;
+        if ch == '\x1b' {
+            match chars.peek() {
+                Some('[') => {
+                    out.push(ch);
+                    out.push(chars.next().unwrap());
+                    for code in chars.by_ref() {
+                        out.push(code);
+                        if ('\x40'..='\x7e').contains(&code) {
+                            break;
+                        }
+                    }
                 }
+                Some(']' | 'P' | '_' | '^' | 'X') => {
+                    chars.next();
+                    while let Some(code) = chars.next() {
+                        if code == '\x07' {
+                            break;
+                        }
+                        if code == '\x1b' {
+                            if chars.peek() == Some(&'\\') {
+                                chars.next();
+                            }
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    chars.next();
+                }
+                None => {}
             }
             continue;
         }
@@ -7421,6 +7447,9 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
             "--kill-after=1s",
             "10s",
             "delta",
+            // Ignore the user's [delta] gitconfig: hyperlinks, side-by-side
+            // and line numbers would break the row layout.
+            "--no-gitconfig",
             "--paging=never",
             "--width",
             &width.max(20).to_string(),
@@ -11248,6 +11277,20 @@ mod tests {
 
     fn test_modeline(path: &str, columns: usize) -> String {
         super::modeline(&ModelineFixture { path }, columns)
+    }
+
+    #[test]
+    fn clipping_skips_osc_hyperlinks_whole() {
+        // A delta hyperlink around the file name, clipped inside the link.
+        let source =
+            "\x1b[34m\x1b]8;;file:///repo/src/main.rs\x1b\\src/main.rs\x1b]8;;\x1b\\\x1b[0m tail";
+        let clipped = super::clip_ansi(source, 6);
+        assert_eq!(strip_ansi(&clipped), "src/ma");
+        assert!(!clipped.contains("\x1b]"));
+        assert!(!clipped.contains("file://"));
+        let titled = super::clip_ansi("a\x1b]2;PWNED\x07b\x1b(0c\x1b[2Kd", 10);
+        // ESC ( is dropped with its next character, as the row backstop does.
+        assert_eq!(titled, "ab0c\x1b[2Kd\x1b[0m");
     }
 
     #[test]

@@ -113,6 +113,9 @@ target declarations by hierarchy, for example
 `[[file:source.rs::symbol:graph/algorithms/shortest_route][route]]`. A unique
 name also works as `::*shortest_route`; ambiguous names require their parent
 path. The source view hides line numbers and highlights the selected line.
+A commit hash in Markdown backticks links to a commit view: `git show` output
+colored by `delta`, which runs with `--no-gitconfig` so personal `[delta]`
+settings such as hyperlinks or side-by-side cannot break the layout.
 
 For `file-rev:` links, `ov` tries the document's repository and enclosing Git
 repositories before reporting a missing revision. A `.ov-related-map` file next

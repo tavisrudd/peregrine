@@ -111,10 +111,14 @@ Finding: [[id:org:01a0eb90-b183-7985-991c-480cd7e86244][JSON label escapes]]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b183-7a50-a6dd-c7fd99973e7b][Bare CR, tab and bidi]]
 
-* TODO [#C] =delta= user config
+* DONE [#C] =delta= user config
 :PROPERTIES:
 :ID:       org:01a0eba6-bb96-7579-904a-c593b3f4139c
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:29] \\
+  Fixed: the commit view runs delta with --no-gitconfig, so [delta] settings (hyperlinks, side-by-side, line-numbers) no longer reach the rows. clip_ansi now ends CSI at any final byte and drops OSC, DCS, APC, PM and SOS strings whole (terminated by BEL or ST), and drops any other escape with its next character, matching the row backstop. Test: clipping_skips_osc_hyperlinks_whole. tmux with GIT_CONFIG_GLOBAL pointing at a [delta] hyperlinks/side-by-side/line-numbers config: control showed 16 OSC 8 sequences on screen and lost the file names; candidate showed 0 and printed added: evil\033]2;PWNED\a.org, at 100 and 54 columns. Perf: clip_ansi runs per body row; source_scroll_harness instruction counts (taskset core 23, 5 interleaved runs, A/A pair) were 3000-3082M candidate vs 3042-3119M control and control2, a wash; frame medians within A/A noise on a loaded machine (load average 12).
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b184-7b21-beb0-4613dfe98e8d][=delta= user config]]
