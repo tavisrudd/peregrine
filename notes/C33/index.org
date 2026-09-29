@@ -86,12 +86,16 @@ Remove the allocations in =request_visible= and
 =header_breadcrumb_segments= in the source view. Lower the ceiling to
 zero.
 
-* TODO Fixed fixture for the source-scroll test
+* DONE Fixed fixture for the source-scroll test
 :PROPERTIES:
 :ID:       org:01a0ec40-f19c-7541-83f9-861bc10664bd
 :ADDED:    [2026-09-29 Tue 01:21]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:27] \\
+  Done in C7 commit 0f9cf64: the test scrolls a generated fixture with a fixed label.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 The warm source-scroll allocation test in =src/tui/alloc_regression.rs=
 scrolls =src/tui/keymap.rs= itself, so its allocation count changes when
 that file changes, and it depends on the length of the build directory's

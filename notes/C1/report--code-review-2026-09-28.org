@@ -1800,11 +1800,15 @@ This is the order the rolled-back picker experiment skipped.
   [[id:org:01a0eb90-b1a4-75f5-925c-a42eb2bbfb1d][lost Enter]],
   [[id:org:01a0eb90-b1a4-756d-b894-f7f6c3990591][lower-severity picker issues]].
 
-** TODO Editor and external tools
+** DONE Editor and external tools
 :PROPERTIES:
 :ID: org:01a0eb90-b1b7-7cfa-95af-dd4b8879b754
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:27] \\
+  C7 closed; see the archive log.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Suspend and restore the TUI around terminal editors; treat empty variables
   as unset; parse editor commands with shell-word rules.
 - Make the input path absolute at startup; reap =xdg-open= children.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C7
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Fix editor handoff and external tools
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 00:50]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+- Card state STARTED → DONE [2026-09-29 Tue 01:27]
+  Note: Commits on main: ff99a14 3fce1c5 ef7c9f2 af28b50 f26e688 e9e4b4a 9b40ded 2b63aec 9169dc3 56d0faa 0f9cf64 . Reviewed; review follow-ups (process-group stop, mode tracking, failed-leave recovery, input flush, shell words, named opener, detached editors, fixed alloc fixture) included. Checks pass.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
