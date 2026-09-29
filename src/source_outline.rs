@@ -1,7 +1,7 @@
 //! Imenu-style symbol outlines for source files. The parser runs once at open;
 //! scrolling and highlighting never traverse a syntax tree.
 
-use std::path::Path;
+use crate::mode::{MajorMode, Symbols};
 use tree_sitter::{Language, Node, Parser};
 
 mod data;
@@ -43,24 +43,29 @@ fn bare_type(text: &str) -> String {
     base.rsplit("::").next().unwrap_or(base).to_owned()
 }
 
-fn language(path: &Path) -> Option<Language> {
-    match path.extension()?.to_str()? {
-        "rs" => Some(tree_sitter_rust::LANGUAGE.into()),
-        "py" => Some(tree_sitter_python::LANGUAGE.into()),
-        "js" | "jsx" | "mjs" | "cjs" => Some(tree_sitter_javascript::LANGUAGE.into()),
-        "ts" | "mts" | "cts" => Some(tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()),
-        "tsx" => Some(tree_sitter_typescript::LANGUAGE_TSX.into()),
-        "go" => Some(tree_sitter_go::LANGUAGE.into()),
-        "json" | "jsonc" => Some(tree_sitter_json::LANGUAGE.into()),
-        "toml" => Some(tree_sitter_toml_ng::LANGUAGE.into()),
-        "el" => Some(tree_sitter_elisp::LANGUAGE.into()),
-        _ => None,
+/// A mode's symbol outline from a tree-sitter grammar: the grammar and the
+/// function that walks its syntax tree into symbols. Each language's
+/// descriptor in `crate::mode` carries one.
+pub(crate) struct Grammar {
+    pub(crate) language: fn() -> Language,
+    pub(crate) outline: fn(Node<'_>, &[u8]) -> Vec<Symbol>,
+}
+
+impl Symbols for Grammar {
+    fn symbols(&self, source: &[u8]) -> Vec<Symbol> {
+        let mut parser = Parser::new();
+        if parser.set_language(&(self.language)()).is_err() {
+            return Vec::new();
+        }
+        let Some(tree) = parser.parse(source, None) else {
+            return Vec::new();
+        };
+        (self.outline)(tree.root_node(), source)
     }
 }
 
-pub(crate) fn supports(path: &Path) -> bool {
-    language(path).is_some()
-}
+pub(crate) use data::{json as json_outline, toml as toml_outline};
+pub(crate) use elisp::outline as elisp_outline;
 
 fn declaration(kind: &str) -> bool {
     matches!(
@@ -226,9 +231,12 @@ fn names(node: Node<'_>, source: &[u8]) -> Option<Names> {
 
 /// Parse the symbol outline. Labels are sanitized here once: JSON decoding
 /// can turn the text `\u001b` into a real ESC byte even though the source
-/// bytes were already sanitized.
-pub(crate) fn parse(path: &Path, source: &[u8]) -> Vec<Symbol> {
-    let mut symbols = parse_raw(path, source);
+/// bytes were already sanitized. A mode without a symbol outline has no
+/// symbols.
+pub(crate) fn parse(mode: &'static MajorMode, source: &[u8]) -> Vec<Symbol> {
+    let mut symbols = mode
+        .symbols()
+        .map_or_else(Vec::new, |outline| outline.symbols(source));
     for symbol in &mut symbols {
         sanitize_symbol_text(&mut symbol.label);
         sanitize_symbol_text(&mut symbol.qualified);
@@ -242,26 +250,12 @@ fn sanitize_symbol_text(text: &mut String) {
     }
 }
 
-fn parse_raw(path: &Path, source: &[u8]) -> Vec<Symbol> {
-    let Some(language) = language(path) else {
-        return Vec::new();
-    };
-    let mut parser = Parser::new();
-    if parser.set_language(&language).is_err() {
-        return Vec::new();
-    }
-    let Some(tree) = parser.parse(source, None) else {
-        return Vec::new();
-    };
-    match path.extension().and_then(|extension| extension.to_str()) {
-        Some("json" | "jsonc") => return data::json(tree.root_node(), source),
-        Some("toml") => return data::toml(tree.root_node(), source),
-        Some("el") => return elisp::outline(tree.root_node(), source),
-        _ => {}
-    }
+/// The declaration outline of the languages whose symbols are nested
+/// declarations (Rust, Python, JavaScript, TypeScript, Go).
+pub(crate) fn declarations(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
+    let mut cursor = root.walk();
     let mut result = Vec::new();
     let mut ancestors = Vec::<String>::new();
-    let mut cursor = tree.walk();
     let mut parent_depths = Vec::new();
     let mut depth = 0usize;
     loop {
@@ -443,6 +437,12 @@ pub(crate) fn resolve_target(symbols: &[Symbol], search: &str) -> Result<Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
+
+    /// The outline of `source` in the mode the loader picks for `path`.
+    fn parse(path: &Path, source: &[u8]) -> Vec<Symbol> {
+        super::parse(crate::mode::mode_for(path), source)
+    }
 
     #[test]
     fn rust_outline_preserves_hierarchy_and_lines() {

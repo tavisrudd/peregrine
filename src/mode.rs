@@ -13,6 +13,7 @@
 //! and this module is the only code that names file types. Everything else
 //! asks the buffer's mode.
 
+use crate::source_outline::{self, Grammar, Symbol};
 use crate::tui::{faces, faces::FaceSpec, keymap::Command};
 use std::{
     borrow::Cow,
@@ -33,6 +34,7 @@ pub(crate) struct MajorMode {
     pub(crate) keys: &'static [KeyBinding],
     icon: Option<Icon>,
     document: Option<&'static dyn Document>,
+    symbols: Option<&'static dyn Symbols>,
     special: Option<&'static dyn Special>,
 }
 
@@ -51,6 +53,7 @@ impl MajorMode {
         keys: &[],
         icon: None,
         document: None,
+        symbols: None,
         special: None,
     };
 
@@ -90,6 +93,11 @@ impl MajorMode {
         self.lineage()
             .find_map(|mode| mode.icon)
             .expect("fundamental-mode has an icon")
+    }
+
+    /// The symbol outline of the buffer's text, for modes that have one.
+    pub(crate) fn symbols(&'static self) -> Option<&'static dyn Symbols> {
+        self.lineage().find_map(|mode| mode.symbols)
     }
 
     /// What makes the buffer special, for a buffer the session makes
@@ -208,6 +216,12 @@ static OUTLINE_KEYS: &[KeyBinding] = &[
 /// `*log*` closes like a menu, besides `q`.
 static LOG_KEYS: &[KeyBinding] = &[("ESC", Command::CloseFile), ("C-g", Command::CloseFile)];
 
+/// A mode whose text has a symbol outline, as imenu's index.
+pub(crate) trait Symbols: Sync {
+    /// The symbols of `source`, in order, with their nesting depth.
+    fn symbols(&self, source: &[u8]) -> Vec<Symbol>;
+}
+
 /// A buffer the session makes rather than a file the user visits.
 pub(crate) trait Special: Sync {
     /// The buffer's name when it is not its file's path.
@@ -309,6 +323,10 @@ pub(crate) static PROG_MODE: MajorMode = MajorMode {
 
 pub(crate) static RUST_MODE: MajorMode = MajorMode {
     name: "rust-mode",
+    symbols: Some(&Grammar {
+        language: || tree_sitter_rust::LANGUAGE.into(),
+        outline: source_outline::declarations,
+    }),
     icon: Some(Icon {
         glyph: "",
         face: &faces::MODELINE_ICON_RUST,
@@ -319,6 +337,10 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
 
 pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     name: "python-mode",
+    symbols: Some(&Grammar {
+        language: || tree_sitter_python::LANGUAGE.into(),
+        outline: source_outline::declarations,
+    }),
     icon: Some(Icon {
         glyph: "",
         face: &faces::MODELINE_ICON_PYTHON,
@@ -329,6 +351,10 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
 
 pub(crate) static JS_MODE: MajorMode = MajorMode {
     name: "js-mode",
+    symbols: Some(&Grammar {
+        language: || tree_sitter_javascript::LANGUAGE.into(),
+        outline: source_outline::declarations,
+    }),
     icon: Some(Icon {
         glyph: "",
         face: &faces::MODELINE_ICON_JAVASCRIPT,
@@ -346,6 +372,10 @@ pub(crate) static JS_MODULE_MODE: MajorMode = MajorMode {
 
 pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     name: "typescript-mode",
+    symbols: Some(&Grammar {
+        language: || tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+        outline: source_outline::declarations,
+    }),
     icon: Some(Icon {
         glyph: "",
         face: &faces::MODELINE_ICON_TYPESCRIPT,
@@ -356,18 +386,30 @@ pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
 
 pub(crate) static TSX_MODE: MajorMode = MajorMode {
     name: "tsx-mode",
+    symbols: Some(&Grammar {
+        language: || tree_sitter_typescript::LANGUAGE_TSX.into(),
+        outline: source_outline::declarations,
+    }),
     parent: Some(&TYPESCRIPT_MODE),
     ..MajorMode::BASE
 };
 
 pub(crate) static GO_MODE: MajorMode = MajorMode {
     name: "go-mode",
+    symbols: Some(&Grammar {
+        language: || tree_sitter_go::LANGUAGE.into(),
+        outline: source_outline::declarations,
+    }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
 };
 
 pub(crate) static JSON_MODE: MajorMode = MajorMode {
     name: "json-mode",
+    symbols: Some(&Grammar {
+        language: || tree_sitter_json::LANGUAGE.into(),
+        outline: source_outline::json_outline,
+    }),
     icon: Some(Icon {
         glyph: "",
         face: &faces::MODELINE_ICON_JSON,
@@ -378,6 +420,10 @@ pub(crate) static JSON_MODE: MajorMode = MajorMode {
 
 pub(crate) static TOML_MODE: MajorMode = MajorMode {
     name: "toml-mode",
+    symbols: Some(&Grammar {
+        language: || tree_sitter_toml_ng::LANGUAGE.into(),
+        outline: source_outline::toml_outline,
+    }),
     icon: Some(Icon {
         glyph: "",
         face: &faces::MODELINE_ICON_TOML,
@@ -388,6 +434,10 @@ pub(crate) static TOML_MODE: MajorMode = MajorMode {
 
 pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
     name: "emacs-lisp-mode",
+    symbols: Some(&Grammar {
+        language: || tree_sitter_elisp::LANGUAGE.into(),
+        outline: source_outline::elisp_outline,
+    }),
     icon: Some(Icon {
         glyph: "",
         face: &faces::MODELINE_ICON_ELISP,
@@ -600,6 +650,10 @@ mod tests {
         assert_eq!(JS_MODULE_MODE.icon().glyph, JS_MODE.icon().glyph);
         assert_eq!(FILES_MODE.icon().glyph, FUNDAMENTAL_MODE.icon().glyph);
         assert_eq!(GO_MODE.icon().glyph, FUNDAMENTAL_MODE.icon().glyph);
+        assert!(TSX_MODE.symbols().is_some());
+        assert!(JS_MODULE_MODE.symbols().is_some());
+        assert!(PROG_MODE.symbols().is_none());
+        assert!(ORG_MODE.symbols().is_none());
         assert!(LOG_MODE.is_generated());
         assert!(!ORG_MODE.is_generated());
         assert!(GIT_SHOW_MODE.shows_commit());

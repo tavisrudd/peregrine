@@ -98,7 +98,7 @@ fn visit(node: Node<'_>, source: &[u8], depth: usize, parent: &str, result: &mut
     }
 }
 
-pub(super) fn outline(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
+pub(crate) fn outline(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
     let mut result = Vec::new();
     let mut cursor = root.walk();
     for node in root.named_children(&mut cursor) {

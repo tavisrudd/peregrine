@@ -1197,8 +1197,8 @@ impl SourceView {
                 // Languages without an outline, or a symbol the outline does
                 // not have, fall back to the first line naming the symbol;
                 // the file still opens, and the echo area says why.
-                let resolved = if source_outline::supports(&link.path) {
-                    let symbols = source_outline::parse(&link.path, &bytes);
+                let resolved = if major_mode.symbols().is_some() {
+                    let symbols = source_outline::parse(major_mode, &bytes);
                     let resolved = source_outline::resolve_target(&symbols, search);
                     initial_outline = Some(symbols);
                     resolved.and_then(|line| {
@@ -1249,12 +1249,11 @@ impl SourceView {
         let bytes = Arc::new(bytes);
         let (outline_tx, outline_rx) = mpsc::channel();
         let outline_bytes = Arc::clone(&bytes);
-        let outline_path = path.clone();
         if let Some(symbols) = initial_outline {
             let _ = outline_tx.send(prepare_outline(symbols, total));
         } else {
             spawn_named("ov-source-outline", move || {
-                let symbols = source_outline::parse(&outline_path, &outline_bytes);
+                let symbols = source_outline::parse(major_mode, &outline_bytes);
                 let _ = outline_tx.send(prepare_outline(symbols, total));
             });
         }
@@ -3122,7 +3121,7 @@ impl SourceView {
             return Some(line_in_file(line, self.total));
         }
         let search = link.search.as_deref().unwrap_or("1");
-        if source_outline::is_structural_target(search) && source_outline::supports(&self.path) {
+        if source_outline::is_structural_target(search) && self.major_mode.symbols().is_some() {
             if !self.outline_ready {
                 return None;
             }

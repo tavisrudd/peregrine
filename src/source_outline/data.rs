@@ -148,7 +148,7 @@ fn json_children(
     }
 }
 
-pub(super) fn json(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
+pub(crate) fn json(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
     let mut result = Vec::new();
     if let Some(value) = root.named_child(0) {
         json_children(value, source, 0, "", &mut result);
@@ -210,7 +210,7 @@ fn table_name(node: Node<'_>, source: &[u8]) -> Option<String> {
     None
 }
 
-pub(super) fn toml(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
+pub(crate) fn toml(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
     let mut result = Vec::new();
     // Each table's key path, its outline index, and its parent table's
     // position in this list.

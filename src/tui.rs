@@ -9526,7 +9526,7 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
         Some(InitialTarget::Search(query)) => link.search = Some(query),
         Some(InitialTarget::Jump(JumpTarget::Heading(query))) => {
             let bytes = crate::input_safety::read_text_bytes(path)?;
-            let symbols = crate::source_outline::parse(path, &bytes);
+            let symbols = crate::source_outline::parse(mode_for(path), &bytes);
             link.line =
                 crate::source_outline::resolve_target(&symbols, &format!("heading:{query}"))
                     .map_err(io::Error::other)?;

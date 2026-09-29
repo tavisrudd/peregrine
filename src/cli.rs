@@ -172,7 +172,7 @@ pub(crate) fn run() {
         });
         input_safety::sanitize_bytes(&mut bytes);
         if args.tree {
-            let symbols = source_outline::parse(&file, &bytes);
+            let symbols = source_outline::parse(mode, &bytes);
             let mut output = io::stdout().lock();
             for symbol in symbols {
                 if let Err(error) = writeln!(
@@ -190,7 +190,7 @@ pub(crate) fn run() {
                 }
             }
         } else if args.zoom && (args.print || args.plain) {
-            let symbols = source_outline::parse(&file, &bytes);
+            let symbols = source_outline::parse(mode, &bytes);
             let selection = match initial_target.as_ref() {
                 Some(tui::InitialTarget::Jump(tui::JumpTarget::Heading(query))) => {
                     source_outline::resolve_symbol(&symbols, &format!("heading:{query}"))
