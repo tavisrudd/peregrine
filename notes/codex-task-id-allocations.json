@@ -341,8 +341,17 @@
       "last": 49,
       "purpose": "Full review and architecture plan",
       "sequence": 38
+    },
+    {
+      "count": 1,
+      "first": 50,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 50,
+      "purpose": "Zoomed sections lose custom TODO keywords",
+      "sequence": 39
     }
   ],
-  "next_id": 50,
+  "next_id": 51,
   "schema": "codex-task-id-allocations-v1"
 }
