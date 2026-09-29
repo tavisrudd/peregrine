@@ -188,8 +188,17 @@
       "last": 32,
       "purpose": "Markdown literal gaps",
       "sequence": 21
+    },
+    {
+      "count": 1,
+      "first": 33,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 33,
+      "purpose": "Warm redraw allocations",
+      "sequence": 22
     }
   ],
-  "next_id": 33,
+  "next_id": 34,
   "schema": "codex-task-id-allocations-v1"
 }
