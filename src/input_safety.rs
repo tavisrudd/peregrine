@@ -43,7 +43,9 @@ pub(crate) fn read_text_bytes(path: &Path) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::with_capacity(sampled);
     bytes.extend_from_slice(&sample[..sampled]);
     file.read_to_end(&mut bytes)?;
-    if looks_binary(&bytes) {
+    // The sample check already covered the first block unless the first read
+    // came back short.
+    if sampled < TEXT_SAMPLE_BYTES && bytes.len() > sampled && looks_binary(&bytes) {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "binary file"));
     }
     replace_invalid_utf8(&mut bytes);

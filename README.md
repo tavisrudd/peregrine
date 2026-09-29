@@ -58,7 +58,15 @@ block with no `#+end_` line before the next heading shows as plain text.
 Inside a block, the comma Org uses to quote a `*` or `#+` line is not shown.
 Markdown code fences, indented code, YAML or TOML front matter and tables are
 shown as boxes and tables; Org syntax inside Markdown code or prose stays
-literal text.
+literal text. Markdown heading links use GitHub's anchors, including `-1`,
+`-2` for repeated headings.
+
+Headings show their TODO keyword, `[#A]` priority and `:tags:`. Keywords
+declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are recognized
+alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED. A level-1
+heading titled `meta` is always hidden, and `COMMENT` subtrees are hidden
+until drawers are shown (`d`). `--tree --zoom --jump TARGET` prints only the
+target's subtree.
 
 An interactive Org view shows the document's `#+TITLE` as a `Title:` row above
 the contents, with links shown by their labels and emphasis markers removed.

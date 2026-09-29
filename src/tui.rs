@@ -151,6 +151,7 @@ pub(super) fn parse_jump(input: &str) -> Result<JumpTarget, String> {
     }
     if let Some(line) = input.strip_prefix("line:") {
         return line
+            .trim()
             .parse::<usize>()
             .ok()
             .filter(|line| *line > 0)
@@ -158,11 +159,13 @@ pub(super) fn parse_jump(input: &str) -> Result<JumpTarget, String> {
             .ok_or_else(|| "--jump line: needs a positive raw line number".to_owned());
     }
     if let Some(id) = input.strip_prefix("id:") {
+        let id = id.trim();
         return (!id.is_empty())
             .then(|| JumpTarget::Id(id.to_owned()))
             .ok_or_else(|| "--jump id: needs an Org ID".to_owned());
     }
     if let Some(heading) = input.strip_prefix("heading:") {
+        let heading = heading.trim();
         return (!heading.is_empty())
             .then(|| JumpTarget::Heading(heading.to_owned()))
             .ok_or_else(|| "--jump heading: needs text".to_owned());
@@ -960,7 +963,7 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
         let offset = heading.offset;
         let level = heading.level;
         let title = headings.title(heading).to_owned();
-        let keyword = heading.keyword.as_str().map(str::to_owned);
+        let keyword = headings.keyword(heading, source).map(str::to_owned);
         if super::excluded_overlaps(&excluded, &mut excluded_cursor, offset, offset + 1) {
             continue;
         }
@@ -5929,31 +5932,11 @@ fn stage_ends(source: &str) -> Vec<usize> {
 
 pub(super) fn print_tree(
     source: &OutlineDocument<'_>,
-    path: &Path,
     width: usize,
     target: Option<InitialTarget>,
     zoom: bool,
     color: bool,
 ) -> io::Result<String> {
-    if matches!(target, Some(InitialTarget::Search(_))) {
-        let mut app = App::from_document(source, path, width, 40);
-        app.apply_initial_target(target.as_ref().unwrap())?;
-        app.enter_tree();
-        let tree = app.tree_cache.as_mut().unwrap();
-        if zoom {
-            tree.narrow();
-        }
-        let mut output = String::new();
-        for line in &tree.lines[tree.range_start..tree.range_end] {
-            if color {
-                output.push_str(line);
-            } else {
-                output.push_str(&strip_ansi(line));
-            }
-            output.push('\n');
-        }
-        return Ok(output);
-    }
     let target_offset = match target.as_ref() {
         Some(target @ InitialTarget::Jump(JumpTarget::Line(line)))
             if *line > 0 && *line <= source.lines().count() =>
@@ -5966,7 +5949,12 @@ pub(super) fn print_tree(
             let section = zoom_source_section(source, target)?;
             Some(section.as_ptr() as usize - source.as_ptr() as usize)
         }
-        Some(InitialTarget::Search(_)) => unreachable!(),
+        Some(InitialTarget::Search(_)) => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "--tree takes --jump, not --search",
+            ))
+        }
         None => None,
     };
     let mut outline = outline_items(source, false);
@@ -6006,7 +5994,8 @@ pub(super) fn print_zoomed_contents(
     let target =
         target.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "--zoom needs --jump"))?;
     let section = zoom_source_section(source, &target)?;
-    let render_width = width.saturating_sub(1).max(20);
+    // Same floor as the full `--print` preview.
+    let render_width = width.max(12);
     let layout = crate::ParagraphLayout::for_path(path);
     let mut output =
         render_view_with_layout(section, render_width, color, &HashSet::new(), false, layout).text;
@@ -12243,8 +12232,18 @@ mod tests {
         assert_eq!(app.content_range(), (0, app.lines.len()));
 
         let document = crate::document::OutlineDocument::from_source(ViewKind::Org, source, path);
-        let full = print_tree(&document, path, 80, None, false, false).unwrap();
+        let full = print_tree(&document, 80, None, false, false).unwrap();
         assert!(full.contains("[org:root]"));
+        let child_tree = print_tree(
+            &document,
+            80,
+            Some(InitialTarget::Jump(JumpTarget::Id("org:child".into()))),
+            true,
+            false,
+        )
+        .unwrap();
+        assert!(child_tree.contains("[org:child]"), "{child_tree}");
+        assert!(!child_tree.contains("[org:root]"), "{child_tree}");
         assert!(full.contains("[org:child]"));
         assert!(!full.contains("body."));
         assert!(!full.contains('\x1b'));
@@ -12418,6 +12417,19 @@ mod tests {
         assert!(super::source_block_ranges(source).is_empty());
         let closed = "* A\n#+begin_src sh\necho hi\n#+end_src\n* B\n";
         assert_eq!(super::source_block_ranges(closed), [(4, 37)]);
+    }
+
+    #[test]
+    fn jump_prefixes_ignore_spaces_after_the_colon() {
+        assert!(matches!(super::parse_jump("id: org:x"), Ok(JumpTarget::Id(id)) if id == "org:x"));
+        assert!(matches!(
+            super::parse_jump("line: 7"),
+            Ok(JumpTarget::Line(7))
+        ));
+        assert!(matches!(
+            super::parse_jump("heading: B"),
+            Ok(JumpTarget::Heading(text)) if text == "B"
+        ));
     }
 
     #[test]

@@ -466,8 +466,9 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
         }
     }
     let mut heading_targets = HashMap::new();
+    let mut slugs = HashMap::new();
     for (_, _, _, title, id) in &headings {
-        heading_targets.insert(markdown_slug(title), title.clone());
+        heading_targets.insert(unique_slug(&mut slugs, title), title.clone());
         if let Some(id) = id {
             heading_targets.insert(id.to_owned(), title.clone());
         }
@@ -488,10 +489,7 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
                 markdown_code_file_target(path, commit_root.as_deref(), &label).or_else(|| {
                     commit_root
                         .as_ref()
-                        .filter(|_| {
-                            (7..=40).contains(&label.len())
-                                && label.bytes().all(|byte| byte.is_ascii_hexdigit())
-                        })
+                        .filter(|_| looks_like_commit(&label))
                         .map(|root| git_show_virtual_path(root, &label))
                 })
             });
@@ -582,6 +580,20 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
     prepared
 }
 
+/// A backticked word that reads as an abbreviated commit hash: 7 to 40
+/// lowercase hex characters with at least one digit and one letter, so dates
+/// such as `20260928` and words such as `deadbeef` or `facade` stay text.
+/// Whether the commit exists is only checked when the link is followed, so
+/// loading a file never runs Git.
+fn looks_like_commit(label: &str) -> bool {
+    (7..=40).contains(&label.len())
+        && label
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        && label.bytes().any(|byte| byte.is_ascii_digit())
+        && label.bytes().any(|byte| byte.is_ascii_alphabetic())
+}
+
 pub(crate) fn git_show_virtual_path(root: &Path, sha: &str) -> PathBuf {
     root.join(".git").join("org-view-commit").join(sha)
 }
@@ -635,16 +647,34 @@ fn markdown_code_file_target(
     candidate.is_file().then_some(candidate)
 }
 
+/// GitHub's heading anchor: lowercase letters and digits, `-` and `_` kept,
+/// each space a `-`, other punctuation dropped.
 fn markdown_slug(title: &str) -> String {
-    let mut slug = String::new();
-    for ch in title.chars() {
+    let mut slug = String::with_capacity(title.len());
+    for ch in title.trim().chars() {
         if ch.is_alphanumeric() {
             slug.extend(ch.to_lowercase());
-        } else if (ch.is_whitespace() || ch == '-') && !slug.is_empty() && !slug.ends_with('-') {
+        } else if ch == '-' || ch == '_' {
+            slug.push(ch);
+        } else if ch == ' ' {
             slug.push('-');
         }
     }
-    slug.trim_end_matches('-').to_owned()
+    slug
+}
+
+/// GitHub numbers repeated anchors `intro`, `intro-1`, `intro-2`, the way
+/// github-slugger does. `seen` holds every anchor handed out so far.
+fn unique_slug(seen: &mut HashMap<String, usize>, title: &str) -> String {
+    let original = markdown_slug(title);
+    let mut result = original.clone();
+    while seen.contains_key(&result) {
+        let count = seen.entry(original.clone()).or_insert(0);
+        *count += 1;
+        result = format!("{original}-{count}");
+    }
+    seen.insert(result.clone(), 0);
+    result
 }
 
 fn markdown_link_target(destination: &str, headings: &HashMap<String, String>) -> String {
@@ -670,22 +700,26 @@ pub(crate) fn markdown_anchor_line(source: &str, anchor: &str) -> Option<usize> 
     let mut title = String::new();
     let mut start_line = None;
     let mut explicit_id = None;
+    let mut slugs = HashMap::new();
+    // Count newlines incrementally: headings arrive in source order.
+    let mut counted = 0;
+    let mut line = 1;
     for (event, range) in Parser::new_ext(source, markdown_options()).into_offset_iter() {
         match event {
             Event::Start(Tag::Heading { id, .. }) => {
-                start_line = Some(
-                    source[..range.start]
-                        .bytes()
-                        .filter(|byte| *byte == b'\n')
-                        .count()
-                        + 1,
-                );
+                line += source.as_bytes()[counted..range.start]
+                    .iter()
+                    .filter(|byte| **byte == b'\n')
+                    .count();
+                counted = range.start;
+                start_line = Some(line);
                 title.clear();
                 explicit_id = id.map(|id| id.into_string());
             }
             Event::Text(text) | Event::Code(text) if start_line.is_some() => title.push_str(&text),
             Event::End(TagEnd::Heading(_)) => {
-                if (markdown_slug(&title) == wanted || explicit_id.as_deref() == Some(wanted))
+                let slug = unique_slug(&mut slugs, &title);
+                if (slug == wanted || explicit_id.as_deref() == Some(wanted))
                     && start_line.is_some()
                 {
                     return start_line;
@@ -754,6 +788,19 @@ mod tests {
         let in_list = markdown_outline_source("- item\n  ```sh\n  echo in\n- next\n");
         assert!(in_list.contains("  echo in\n"), "{in_list}");
         assert!(!in_list.contains("#+end_src"), "{in_list}");
+    }
+
+    #[test]
+    fn markdown_slugs_match_github() {
+        assert_eq!(
+            super::markdown_slug("snake_case  and -- dashes!"),
+            "snake_case--and----dashes"
+        );
+        let source = "# Intro\n# Intro\n# Intro 1\n[a](#intro-1)\n";
+        assert_eq!(super::markdown_anchor_line(source, "#intro-1"), Some(2));
+        assert_eq!(super::markdown_anchor_line(source, "#intro-1-1"), Some(3));
+        let view = markdown_outline_source("# A_b\n[x](#a_b)\n");
+        assert!(view.contains("[[*A_b][x]]"), "{view}");
     }
 
     #[test]
@@ -833,20 +880,48 @@ mod tests {
             .status()
             .unwrap()
             .success());
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args(["rev-parse", "--short", "HEAD"])
-            .output()
-            .unwrap();
-        let sha = String::from_utf8(output.stdout).unwrap().trim().to_owned();
-        let source = format!("`{sha}` and `{sha}` and `not-a-sha`\n");
+        let head = || {
+            let output = Command::new("git")
+                .arg("-C")
+                .arg(&root)
+                .args(["rev-parse", "--short", "HEAD"])
+                .output()
+                .unwrap();
+            String::from_utf8(output.stdout).unwrap().trim().to_owned()
+        };
+        let mut sha = head();
+        // A hash with no digit or no letter is not linked; commit again until
+        // this repository has one that is.
+        while !super::looks_like_commit(&sha) {
+            assert!(Command::new("git")
+                .arg("-C")
+                .arg(&root)
+                .args([
+                    "-c",
+                    "commit.gpgsign=false",
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    "commit",
+                    "--allow-empty",
+                    "-qm",
+                    "again"
+                ])
+                .status()
+                .unwrap()
+                .success());
+            sha = head();
+        }
+        let source = format!("`{sha}` and `{sha}` and `not-a-sha` and `20260928`\n");
         let view = ViewKind::Markdown
             .prepare_with_path(&source, &root.join("note.md"))
             .into_owned();
         assert_eq!(view.matches("[[file:").count(), 2);
         assert!(view.contains(&format!("org-view-commit/{sha}")));
         assert!(view.contains("`not-a-sha`"));
+        assert!(view.contains("`20260928`"));
+        assert!(!super::looks_like_commit("deadbeef"));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

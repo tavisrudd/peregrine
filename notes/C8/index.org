@@ -178,10 +178,14 @@ Finding: [[id:org:01a0eb90-b198-7288-b6ea-172674f77e17][Quadratic math scan]]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b198-74f3-865a-0add9c57827d][Reflow stray space]]
 
-* TODO [#C] Minor rendering issues
+* DONE [#C] Minor rendering issues
 :PROPERTIES:
 :ID:       org:01a0eba6-c1a2-74ca-be68-68747350e90a
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:32] \\
+  Fixed: Markdown slugs follow GitHub (underscores and every dash kept, each space a dash, repeats numbered -1, -2) in both the projection and markdown_anchor_line, which now counts newlines incrementally. Backticked commit links need 7 to 40 lowercase hex characters with a digit and a letter, so dates and words stay text; existence is still only checked when the link is followed, to keep Git off the load path. Tabs in plain rows expand from the row start and table cells treat them as spaces. No-break spaces no longer break rows. --tree --zoom --jump prints only the target subtree, and the unreachable search branch of print_tree is replaced by an error. [[#custom-id]] without a description shows the heading title. visible_width measures text runs as strings, and table-cell wrapping keeps ZWJ, variation-selector and skin-tone sequences as one glyph (width 2, as in kitty and other grapheme-aware terminals; a terminal that draws each part separately still shows them wider). README now mentions the hidden meta heading and COMMENT subtrees. --jump line:, id: and heading: trim spaces after the colon. #+TODO, #+SEQ_TODO and #+TYP_TODO keywords are recognized, and headings show priority cookies and tags. --zoom --print uses the same width floor (12) as --print. read_text_bytes checks the full text only when the first read came back short. Not fixed: line breaking for CJK text and single tokens wider than the row, because breaking inside a word needs the word-to-source-line mapping in Paragraph::flush to count pieces, which belongs with the cell renderer work; emphasis spanning a line break, because orgize spans that cross lines need per-line pieces in render_range. Tests: minor_rendering_fixes, markdown_slugs_match_github, markdown_backtick_commit_resolves_once_to_embedded_target, jump_prefixes_ignore_spaces_after_the_colon, and a zoomed print_tree check. tmux at 54 columns.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b199-7d96-8eff-a4ef1febfbb7][Minor rendering issues]]

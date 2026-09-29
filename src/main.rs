@@ -36,7 +36,7 @@ use syntect::{
     highlighting::{Color, ThemeSet},
     parsing::SyntaxSet,
 };
-use unicode_width::UnicodeWidthChar;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 type Range = (usize, usize);
 type InlineSpan = (usize, usize, SyntaxKind);
@@ -75,23 +75,30 @@ enum TodoKeyword {
     Waiting,
     Done,
     Cancelled,
+    /// A keyword from the file's own `#+TODO:` line, not yet done.
+    OtherTodo,
+    /// A done keyword from the file's own `#+TODO:` line.
+    OtherDone,
 }
 
 impl TodoKeyword {
-    fn from_str(value: Option<&str>) -> Self {
+    fn from_str(value: Option<&str>, done: bool) -> Self {
         match value {
             Some("TODO") => Self::Todo,
             Some("STARTED") => Self::Started,
             Some("WAITING") => Self::Waiting,
             Some("DONE") => Self::Done,
             Some("CANCELLED") => Self::Cancelled,
-            _ => Self::None,
+            Some(_) if done => Self::OtherDone,
+            Some(_) => Self::OtherTodo,
+            None => Self::None,
         }
     }
 
+    /// The built-in keyword's text; `None` for no keyword or a file's own.
     fn as_str(self) -> Option<&'static str> {
         match self {
-            Self::None => None,
+            Self::None | Self::OtherTodo | Self::OtherDone => None,
             Self::Todo => Some("TODO"),
             Self::Started => Some("STARTED"),
             Self::Waiting => Some("WAITING"),
@@ -99,6 +106,54 @@ impl TodoKeyword {
             Self::Cancelled => Some("CANCELLED"),
         }
     }
+
+    /// The built-in keyword whose face a file's own keyword borrows.
+    fn face(self) -> Option<&'static str> {
+        match self {
+            Self::OtherTodo => Some("TODO"),
+            Self::OtherDone => Some("DONE"),
+            other => other.as_str(),
+        }
+    }
+}
+
+/// TODO keywords for the parser: the built-in set plus any declared on the
+/// file's `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` lines (`A B | C`).
+fn todo_keywords(source: &str) -> (Vec<String>, Vec<String>) {
+    let mut todo: Vec<String> = ["TODO", "STARTED", "WAITING"].map(String::from).into();
+    let mut done: Vec<String> = ["DONE", "CANCELLED"].map(String::from).into();
+    for (at, _) in source.match_indices("#+") {
+        if at > 0 && source.as_bytes()[at - 1] != b'\n' {
+            continue;
+        }
+        let line = source[at..].lines().next().unwrap_or("");
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        if !["#+todo", "#+seq_todo", "#+typ_todo"]
+            .iter()
+            .any(|name| key.eq_ignore_ascii_case(name))
+        {
+            continue;
+        }
+        let (active, finished) = value.split_once('|').unwrap_or((value, ""));
+        let mut active: Vec<_> = active.split_whitespace().collect();
+        let mut finished: Vec<_> = finished.split_whitespace().collect();
+        if finished.is_empty() {
+            // Without a bar the last keyword is the done state.
+            finished.extend(active.pop());
+        }
+        for (list, words) in [(&mut todo, active), (&mut done, finished)] {
+            for word in words {
+                // Drop fast-access keys such as `NEXT(n)`.
+                let word = word.split('(').next().unwrap_or(word);
+                if !word.is_empty() && !list.iter().any(|known| known == word) {
+                    list.push(word.to_owned());
+                }
+            }
+        }
+    }
+    (todo, done)
 }
 
 #[repr(C)]
@@ -108,11 +163,15 @@ struct HeadingMeta {
     title_offset: usize,
     title_len: usize,
     title_start: usize,
+    /// Bytes of `:tags:` stored in the arena right after the title.
+    tags_len: usize,
     keyword: TodoKeyword,
+    /// Priority cookie letter, such as `b'A'` for `[#A]`; 0 for none.
+    priority: u8,
     folded: bool,
 }
 
-const _: () = assert!(std::mem::size_of::<HeadingMeta>() == 6 * std::mem::size_of::<usize>());
+const _: () = assert!(std::mem::size_of::<HeadingMeta>() == 7 * std::mem::size_of::<usize>());
 
 #[derive(Default)]
 struct HeadingArena {
@@ -123,6 +182,22 @@ struct HeadingArena {
 impl HeadingArena {
     fn title(&self, item: &HeadingMeta) -> &str {
         &self.titles[item.title_offset..item.title_offset + item.title_len]
+    }
+
+    fn tags(&self, item: &HeadingMeta) -> &str {
+        let start = item.title_offset + item.title_len;
+        &self.titles[start..start + item.tags_len]
+    }
+
+    /// The heading's TODO keyword as written, including a file's own.
+    fn keyword<'a>(&self, item: &HeadingMeta, source: &'a str) -> Option<&'a str> {
+        if item.keyword == TodoKeyword::None {
+            return None;
+        }
+        source
+            .get(item.offset + item.level..)?
+            .split_whitespace()
+            .next()
     }
 
     fn before(&self, offset: usize) -> Option<&HeadingMeta> {
@@ -290,6 +365,8 @@ fn todo_style(keyword: &str) -> &'static str {
 }
 
 const ORG_COMMENT_COLOR: &str = "\x1b[38;2;96;101;111m";
+const ORG_PRIORITY_COLOR: &str = "\x1b[38;2;255;165;0m";
+const ORG_TAG_COLOR: &str = "\x1b[38;2;98;104;110m";
 
 fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
     match keyword {
@@ -306,10 +383,7 @@ fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
 
 fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> OrgStructure {
     let config = ParseConfig {
-        todo_keywords: (
-            vec!["TODO".into(), "STARTED".into(), "WAITING".into()],
-            vec!["DONE".into(), "CANCELLED".into()],
-        ),
+        todo_keywords: todo_keywords(source),
         ..Default::default()
     };
     let org = config.parse(source);
@@ -355,7 +429,8 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
             } else {
                 let title = headline.title_raw();
                 let title = title.trim();
-                let keyword = TodoKeyword::from_str(headline.todo_keyword().as_deref());
+                let keyword =
+                    TodoKeyword::from_str(headline.todo_keyword().as_deref(), headline.is_done());
                 let line_end = source[start..]
                     .find('\n')
                     .map_or(source.len(), |n| start + n);
@@ -369,13 +444,28 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
                 }
                 let title_offset = headings.titles.len();
                 headings.titles.push_str(title);
+                let mut tags_len = 0;
+                for tag in headline.tags() {
+                    if tags_len == 0 {
+                        headings.titles.push(':');
+                        tags_len = 1;
+                    }
+                    headings.titles.push_str(&tag);
+                    headings.titles.push(':');
+                    tags_len += tag.len() + 1;
+                }
                 headings.items.push(HeadingMeta {
                     offset: start,
                     level: headline.level(),
                     title_offset,
                     title_len: title.len(),
                     title_start,
+                    tags_len,
                     keyword,
+                    priority: headline
+                        .priority()
+                        .and_then(|priority| priority.bytes().next())
+                        .unwrap_or(0),
                     folded: is_folded,
                 });
             }
@@ -560,7 +650,9 @@ fn link_labels(
             if color {
                 out.push_str("\x1b[1;4;38;2;81;175;239m");
             }
-            out.push_str(link);
+            // A link without a description shows its target, or the heading
+            // a `#custom-id` target names.
+            out.push_str(link_label(link, "", labels));
             if color {
                 out.push_str("\x1b[0m");
             }
@@ -1036,6 +1128,13 @@ fn render_drawer_line(
     )
 }
 
+/// Words for reflow: split at whitespace except no-break spaces, which keep
+/// their neighbours on one row.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|ch: char| ch.is_whitespace() && !matches!(ch, '\u{a0}' | '\u{2007}' | '\u{202f}'))
+        .filter(|word| !word.is_empty())
+}
+
 fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
     if preserve || visible_width(line) <= width || line.trim_start().starts_with('|') {
         return vec![line.to_owned()];
@@ -1067,7 +1166,7 @@ fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
     // Track words, not `current.trim()`: a row continued inside a styled
     // span starts with an escape sequence but holds no word yet.
     let mut row_has_words = false;
-    for word in line.split_whitespace() {
+    for word in words(line) {
         let separator = usize::from(row_has_words);
         if visible_width(&current) + visible_width(word) + separator > width && row_has_words {
             if !active_style.is_empty() {
@@ -1111,25 +1210,77 @@ fn update_active_sgr(active: &mut String, text: &str) {
     }
 }
 
+/// A table cell with its tabs as single spaces. Byte offsets are unchanged,
+/// and a tab has no fixed width inside a cell.
+fn untab(text: &str) -> Cow<'_, str> {
+    if text.contains('\t') {
+        Cow::Owned(text.replace('\t', " "))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
+/// Expand tabs to spaces at 8-column stops measured from the start of the
+/// row, so the row looks the same wherever the window draws it.
+fn expand_tabs(row: &str) -> Cow<'_, str> {
+    if !row.contains('\t') {
+        return Cow::Borrowed(row);
+    }
+    let mut out = String::with_capacity(row.len() + 8);
+    let mut rest = row;
+    let mut column = 0;
+    while let Some(tab) = rest.find('\t') {
+        column += visible_width(&rest[..tab]);
+        out.push_str(&rest[..tab]);
+        let spaces = 8 - column % 8;
+        out.extend(std::iter::repeat_n(' ', spaces));
+        column += spaces;
+        rest = &rest[tab + 1..];
+    }
+    out.push_str(rest);
+    Cow::Owned(out)
+}
+
+/// Terminal columns of `text`, skipping SGR escapes. Runs of text are
+/// measured as strings so emoji joined by ZWJ or given a variation selector
+/// count as the one glyph a terminal draws.
 fn visible_width(text: &str) -> usize {
     let mut count = 0;
-    let mut chars = text.chars();
-    while let Some(ch) = chars.next() {
-        if ch == '\x1b' && chars.next() == Some('[') {
-            for code in chars.by_ref() {
-                if code == 'm' {
-                    break;
+    let mut rest = text;
+    while !rest.is_empty() {
+        let run_end = rest.find(['\x1b', '\t', '\r']).unwrap_or(rest.len());
+        count += UnicodeWidthStr::width(&rest[..run_end]);
+        rest = &rest[run_end..];
+        let mut chars = rest.chars();
+        match chars.next() {
+            Some('\x1b') => {
+                if chars.next() == Some('[') {
+                    for code in chars.by_ref() {
+                        if code == 'm' {
+                            break;
+                        }
+                    }
                 }
+                rest = chars.as_str();
             }
-        } else if ch == '\t' {
-            count += 8 - count % 8;
-        } else if ch == '\r' {
-            continue;
-        } else {
-            count += ch.width().unwrap_or(0);
+            Some('\t') => {
+                count += 8 - count % 8;
+                rest = chars.as_str();
+            }
+            Some(_) => rest = chars.as_str(),
+            None => {}
         }
     }
     count
+}
+
+/// Whether `ch` joins the glyph before it: a zero-width joiner, a variation
+/// selector or an emoji skin-tone modifier.
+fn joins_previous(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{200d}' | '\u{fe0e}' | '\u{fe0f}' | '\u{1f3fb}'..='\u{1f3ff}'
+    )
 }
 
 fn push_formatted(
@@ -1143,6 +1294,7 @@ fn push_formatted(
     let pieces = wrap_line(text, width, preserve);
     let count = pieces.len();
     for piece in pieces {
+        let piece = expand_tabs(&piece);
         if color && !style.is_empty() {
             out.push_str(style);
             out.push_str(&piece);
@@ -1170,10 +1322,8 @@ impl Paragraph {
             self.text.push(' ');
         }
         self.text.push_str(text.trim());
-        self.word_sources.extend(std::iter::repeat_n(
-            source_line,
-            text.split_whitespace().count(),
-        ));
+        self.word_sources
+            .extend(std::iter::repeat_n(source_line, words(text).count()));
     }
 
     fn flush(
@@ -1190,7 +1340,7 @@ impl Paragraph {
         let mut count = 0;
         for line in wrap_line(&self.text, width, false) {
             let first_word = word_index;
-            word_index += line.split_whitespace().count();
+            word_index += words(&line).count();
             source_first_lines.push(self.word_sources.get(first_word).copied());
             source_lines.push(self.word_sources.get(word_index.saturating_sub(1)).copied());
             out.push_str(&line);
@@ -1755,7 +1905,7 @@ fn table_layouts(
                         widths.push(0);
                     }
                     widths[index] = widths[index].max(visible_width(&inline_text(
-                        cell.trim(),
+                        &untab(cell.trim()),
                         cell_offset + cell.len() - cell.trim_start().len(),
                         spans,
                         false,
@@ -1836,27 +1986,43 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
             }
         }
         let ch = rest.chars().next().unwrap();
-        glyphs.push((ch, style.clone()));
-        rest = &rest[ch.len_utf8()..];
+        let at = content.len() - rest.len();
+        let end = at + ch.len_utf8();
+        // Keep an emoji sequence together as one glyph when its parts are
+        // adjacent in `content`.
+        let joined = glyphs.last().is_some_and(|(previous, _): &(&str, String)| {
+            (joins_previous(ch) || previous.ends_with('\u{200d}'))
+                && previous.as_ptr() as usize + previous.len() == content[at..].as_ptr() as usize
+        });
+        if joined {
+            let (previous, _) = glyphs.last_mut().unwrap();
+            let start = previous.as_ptr() as usize - content.as_ptr() as usize;
+            *previous = &content[start..end];
+        } else {
+            glyphs.push((&content[at..end], style.clone()));
+        }
+        rest = &content[end..];
     }
-    let mut rows = Vec::<Vec<(char, String)>>::new();
-    let mut current = Vec::<(char, String)>::new();
+    let glyph_width = |glyph: &str| UnicodeWidthStr::width(glyph);
+    let is_space = |glyph: &str| glyph.starts_with(char::is_whitespace);
+    let mut rows = Vec::<Vec<(&str, String)>>::new();
+    let mut current = Vec::<(&str, String)>::new();
     let mut columns = 0;
     for glyph in glyphs {
-        let char_width = glyph.0.width().unwrap_or(0);
+        let char_width = glyph_width(glyph.0);
         if columns + char_width > width && !current.is_empty() {
-            if let Some(split) = current.iter().rposition(|(ch, _)| ch.is_whitespace()) {
+            if let Some(split) = current.iter().rposition(|(glyph, _)| is_space(glyph)) {
                 if split > 0 {
                     let mut carry = current.split_off(split + 1);
                     current.pop();
                     rows.push(std::mem::take(&mut current));
                     let leading = carry
                         .iter()
-                        .take_while(|(ch, _)| ch.is_whitespace())
+                        .take_while(|(glyph, _)| is_space(glyph))
                         .count();
                     carry.drain(..leading);
                     current = carry;
-                    columns = current.iter().map(|(ch, _)| ch.width().unwrap_or(0)).sum();
+                    columns = current.iter().map(|(glyph, _)| glyph_width(glyph)).sum();
                 } else {
                     rows.push(std::mem::take(&mut current));
                     columns = 0;
@@ -1870,7 +2036,7 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
                 columns = 0;
             }
         }
-        if current.is_empty() && glyph.0.is_whitespace() {
+        if current.is_empty() && is_space(glyph.0) {
             continue;
         }
         columns += char_width;
@@ -1903,7 +2069,7 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
                     }
                     active = style;
                 }
-                rendered.push(*ch);
+                rendered.push_str(ch);
             }
             if !active.is_empty() {
                 rendered.push_str("\x1b[0m");
@@ -1945,7 +2111,13 @@ fn render_table_row(
     for width in widths {
         let cell = cells.next().unwrap_or("");
         let leading = cell.len() - cell.trim_start().len();
-        let content = inline_text(cell.trim(), cell_offset + leading, spans, color, labels);
+        let content = inline_text(
+            &untab(cell.trim()),
+            cell_offset + leading,
+            spans,
+            color,
+            labels,
+        );
         let right_align = cell.trim().bytes().any(|byte| byte.is_ascii_digit())
             && cell
                 .trim()
@@ -2338,10 +2510,11 @@ fn render_view_with_source_highlighting(
         let (text, preserve) = if let Some(heading) = heading {
             let level = heading.level;
             let title = headings.title(heading);
-            let keyword = heading.keyword.as_str();
+            let keyword = headings.keyword(heading, source);
+            let face = heading.keyword.face();
             let title_start = heading.title_start;
             current_level = level;
-            style = heading_style(level, keyword == Some("DONE"));
+            style = heading_style(level, face == Some("DONE"));
             let mut headline = String::new();
             for _ in 1..level {
                 if color {
@@ -2355,7 +2528,7 @@ fn render_view_with_source_highlighting(
             if color {
                 headline.push_str(heading_style(level, false));
             }
-            headline.push_str(heading_bullet(level, keyword));
+            headline.push_str(heading_bullet(level, heading.keyword.as_str()));
             if color {
                 headline.push_str("\x1b[0m");
                 headline.push_str(style);
@@ -2363,9 +2536,22 @@ fn render_view_with_source_highlighting(
             headline.push(' ');
             if let Some(word) = keyword {
                 if color {
-                    headline.push_str(todo_style(word));
+                    headline.push_str(todo_style(face.unwrap_or("")));
                 }
                 headline.push_str(word);
+                if color {
+                    headline.push_str("\x1b[0m");
+                    headline.push_str(style);
+                }
+                headline.push(' ');
+            }
+            if heading.priority != 0 {
+                if color {
+                    headline.push_str(ORG_PRIORITY_COLOR);
+                }
+                headline.push_str("[#");
+                headline.push(char::from(heading.priority));
+                headline.push(']');
                 if color {
                     headline.push_str("\x1b[0m");
                     headline.push_str(style);
@@ -2389,6 +2575,17 @@ fn render_view_with_source_highlighting(
                 }
             } else {
                 headline.push_str(&inline_text(title, title_start, &inline, color, &labels));
+            }
+            let tags = headings.tags(heading);
+            if !tags.is_empty() {
+                headline.push_str("  ");
+                if color {
+                    headline.push_str(ORG_TAG_COLOR);
+                }
+                headline.push_str(tags);
+                if color {
+                    headline.push_str("\x1b[0m");
+                }
             }
             if heading.folded {
                 headline.push_str(" ⤷");
@@ -3033,7 +3230,7 @@ fn main() {
     if print_view {
         let color = args.print && !args.plain && io::stdout().is_terminal();
         let result = if args.tree {
-            tui::print_tree(&source, &file, width, initial_target, false, color)
+            tui::print_tree(&source, width, initial_target, args.zoom, color)
         } else {
             tui::print_zoomed_contents(&source, &file, width, initial_target, color)
         };
@@ -3127,6 +3324,56 @@ mod tests {
         assert_eq!(view.source_lines[gamma], Some(3), "{plain:?}");
         let last = plain.len() - 1;
         assert_eq!(view.source_first_lines[last], Some(3), "{plain:?}");
+    }
+
+    #[test]
+    fn minor_rendering_fixes() {
+        // A link without a description to a CUSTOM_ID shows the heading.
+        let source = "* Target\n:PROPERTIES:\n:CUSTOM_ID: here\n:END:\nSee [[#here]].\n";
+        assert!(render(source, 80, false).contains("See Target."));
+        // Tabs expand from the row start; table cells treat them as spaces.
+        assert_eq!(super::expand_tabs("ab\tc"), "ab      c");
+        assert_eq!(
+            super::expand_tabs("\x1b[1mab\x1b[0m\tc"),
+            "\x1b[1mab\x1b[0m      c"
+        );
+        let table = render("* T\n| a\tb | c |\n| d | e |\n", 80, false);
+        assert!(table.contains("│ a b │ c │"), "{table}");
+        // No-break spaces keep their words on one row.
+        let nbsp = render("* T\nword word word 10\u{a0}km more\n", 21, false);
+        assert!(
+            nbsp.lines().any(|row| row.trim() == "10\u{a0}km more"),
+            "{nbsp}"
+        );
+        // Emoji sequences measure as the one glyph a terminal draws.
+        assert_eq!(visible_width("👨\u{200d}👩\u{200d}👧"), 2);
+        assert_eq!(visible_width("👍🏽"), 2);
+        let emoji = render(
+            "* T\n| 👨\u{200d}👩\u{200d}👧 | x |\n| ab | y |\n",
+            80,
+            false,
+        );
+        let rows: Vec<_> = emoji.lines().filter(|row| row.contains('│')).collect();
+        assert_eq!(visible_width(rows[0]), visible_width(rows[1]), "{emoji}");
+        // File TODO keywords, priorities and tags are shown.
+        let todo = render(
+            "#+TODO: NEXT(n) | FIXED\n* NEXT [#B] Custom :ops:\n* FIXED Done one\n",
+            80,
+            false,
+        );
+        assert!(todo.contains("NEXT [#B] Custom  :ops:"), "{todo}");
+        assert!(todo.contains("◉ FIXED Done one"), "{todo}");
+        let view = render_view(
+            "#+TODO: NEXT | FIXED\n* FIXED Done one\n",
+            80,
+            true,
+            &HashSet::new(),
+            false,
+        );
+        assert!(
+            view.text.contains("\x1b[38;2;153;153;153m"),
+            "done custom keyword dims the heading"
+        );
     }
 
     #[test]
