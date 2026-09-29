@@ -37,6 +37,7 @@ pub(crate) struct MajorMode {
     symbols: Option<&'static dyn Symbols>,
     highlight: Option<&'static dyn Highlight>,
     definitions: Option<&'static dyn Definitions>,
+    keyword_faces: Option<&'static dyn KeywordFaces>,
     special: Option<&'static dyn Special>,
 }
 
@@ -58,6 +59,7 @@ impl MajorMode {
         symbols: None,
         highlight: None,
         definitions: None,
+        keyword_faces: None,
         special: None,
     };
 
@@ -117,6 +119,11 @@ impl MajorMode {
         self.lineage()
             .find_map(|mode| mode.highlight)
             .unwrap_or(&DefaultHighlight)
+    }
+
+    /// Faces for the TODO keywords the mode's text declares beyond Org's.
+    pub(crate) fn keyword_faces(&'static self) -> Option<&'static dyn KeywordFaces> {
+        self.lineage().find_map(|mode| mode.keyword_faces)
     }
 
     /// How `M-.` finds a definition in files of this mode.
@@ -379,6 +386,13 @@ impl Definitions for ScriptDefinitions {
     }
 }
 
+/// Faces for TODO keywords a mode's text declares beyond Org's own, such as
+/// `*log*`'s levels.
+pub(crate) trait KeywordFaces: Sync {
+    /// The SGR sequence of `keyword`'s face, if the mode gives it one.
+    fn face(&self, keyword: &str) -> Option<&'static str>;
+}
+
 /// A buffer the session makes rather than a file the user visits.
 pub(crate) trait Special: Sync {
     /// The buffer's name when it is not its file's path.
@@ -629,6 +643,7 @@ pub(crate) static LOG_MODE: MajorMode = MajorMode {
     }),
     parent: Some(&ORG_MODE),
     keys: LOG_KEYS,
+    keyword_faces: Some(&crate::render::LogLevelFaces),
     special: Some(&LogBuffer),
     ..MajorMode::BASE
 };

@@ -6,8 +6,8 @@ use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
 use crate::render::{
     document_title, heading_style, plain_title_text, render_view, render_view_with_layout,
-    render_view_with_source_highlighting, todo_style, visible_source, visible_width,
-    CodeHighlightCache, HeadingRow, RenderOutput,
+    render_view_with_source_highlighting, visible_source, visible_width, CodeHighlightCache,
+    HeadingRow, RenderOutput,
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
@@ -4768,7 +4768,11 @@ impl App {
                     let badge = if badge.is_empty() {
                         String::new()
                     } else {
-                        format!("{}{}\x1b[0m", todo_style(badge), badge)
+                        format!(
+                            "{}{}\x1b[0m",
+                            self.paragraph_layout.keyword_face(badge),
+                            badge
+                        )
                     };
                     let content = format!("{path}{}{badge}", " ".repeat(padding));
                     let ranges = heading_matcher

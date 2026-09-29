@@ -11,7 +11,7 @@ pub(crate) use code::{install_worker_panic_hook, is_expected_worker_panic, CodeH
 use table::{render_table_row, table_layouts};
 
 use crate::latex;
-use crate::mode::MajorMode;
+use crate::mode::{KeywordFaces, MajorMode};
 use crate::paths::display_path;
 use orgize::{
     ast::{Clock, Drawer, Entity, Headline, Keyword, PropertyDrawer},
@@ -341,6 +341,8 @@ impl RenderOutput {
 pub(crate) struct ParagraphLayout {
     fill_column: usize,
     markdown: bool,
+    /// The mode's faces for TODO keywords beyond Org's own.
+    keywords: Option<&'static dyn KeywordFaces>,
 }
 
 impl ParagraphLayout {
@@ -352,7 +354,15 @@ impl ParagraphLayout {
         Self {
             fill_column: document.map_or(columns.org, |document| document.fill_column(columns)),
             markdown: document.is_some_and(|document| document.markdown_dialect()),
+            keywords: mode.keyword_faces(),
         }
+    }
+
+    /// The face of a heading's TODO keyword: the mode's own, else Org's.
+    pub(crate) fn keyword_face(self, keyword: &str) -> &'static str {
+        self.keywords
+            .and_then(|faces| faces.face(keyword))
+            .unwrap_or_else(|| todo_style(keyword))
     }
 
     fn width(self, available: usize) -> usize {
@@ -411,12 +421,22 @@ pub(crate) fn todo_style(keyword: &str) -> &'static str {
         "TODO" => "\x1b[1;38;2;0;95;255m",
         "DONE" | "CANCELLED" => "\x1b[1;38;2;34;139;34m",
         "STARTED" | "WAITING" => "\x1b[1;38;2;255;165;0m",
-        // The `*log*` levels, which that buffer declares as keywords.
-        "ERROR" => "\x1b[1;38;2;220;95;95m",
-        "WARN" => "\x1b[1;38;2;255;165;0m",
-        "PERF" => "\x1b[1;38;2;188;143;203m",
-        "INFO" => "\x1b[38;2;137;140;145m",
         _ => "",
+    }
+}
+
+/// `*log*`'s levels, which that buffer declares as TODO keywords.
+pub(crate) struct LogLevelFaces;
+
+impl KeywordFaces for LogLevelFaces {
+    fn face(&self, keyword: &str) -> Option<&'static str> {
+        Some(match keyword {
+            "ERROR" => "\x1b[1;38;2;220;95;95m",
+            "WARN" => "\x1b[1;38;2;255;165;0m",
+            "PERF" => "\x1b[1;38;2;188;143;203m",
+            "INFO" => "\x1b[38;2;137;140;145m",
+            _ => return None,
+        })
     }
 }
 
@@ -1844,6 +1864,7 @@ pub(crate) fn render_view(
         ParagraphLayout {
             fill_column: 80,
             markdown: false,
+            keywords: None,
         },
     )
 }
@@ -2265,7 +2286,7 @@ pub(crate) fn render_view_with_source_highlighting(
                 if color {
                     // A keyword with a face of its own keeps it; any other
                     // borrows the TODO or DONE face.
-                    let own = todo_style(word);
+                    let own = layout.keyword_face(word);
                     headline.push_str(if own.is_empty() {
                         todo_style(face.unwrap_or(""))
                     } else {
@@ -2599,6 +2620,7 @@ pub(crate) fn plain_title_text(title: &str) -> String {
         ParagraphLayout {
             fill_column: width,
             markdown: false,
+            keywords: None,
         },
     )
     .text;
@@ -2854,6 +2876,18 @@ mod tests {
     }
 
     #[test]
+    fn log_levels_have_faces_only_in_log_mode() {
+        let log = ParagraphLayout::for_mode(&crate::mode::LOG_MODE);
+        let org = ParagraphLayout::for_mode(&ORG_MODE);
+        for level in ["ERROR", "WARN", "PERF", "INFO"] {
+            assert!(!log.keyword_face(level).is_empty(), "{level}");
+            assert!(org.keyword_face(level).is_empty(), "{level}");
+        }
+        assert_eq!(log.keyword_face("TODO"), org.keyword_face("TODO"));
+        assert!(!org.keyword_face("DONE").is_empty());
+    }
+
+    #[test]
     fn document_without_explicit_title_uses_path_only_in_header() {
         let preview = render_document(
             "* COMMENT org config\n* Links\n",
@@ -3020,6 +3054,7 @@ mod tests {
         let layout = ParagraphLayout {
             fill_column: 42,
             markdown: false,
+            keywords: None,
         };
         let render =
             |source| render_view_with_layout(source, 120, false, &HashSet::new(), false, layout);
@@ -3041,6 +3076,7 @@ mod tests {
         let layout = ParagraphLayout {
             fill_column: 36,
             markdown: true,
+            keywords: None,
         };
         let soft_source = OutlineDocument::from_source(
             &MARKDOWN_MODE,
@@ -3067,6 +3103,7 @@ mod tests {
         let layout = ParagraphLayout {
             fill_column: 48,
             markdown: true,
+            keywords: None,
         };
         let broken = "# Note\n- QEC: complete flattened memory DEM, 120 detectors, 1953 error\n  instructions, 502 native matching edges. Noise 0.001 at four circuit\nsites recorded by the module spike.\n- Recovery: actual counted repair contract.\n";
         let joined = "# Note\n- QEC: complete flattened memory DEM, 120 detectors, 1953 error instructions, 502 native matching edges. Noise 0.001 at four circuit sites recorded by the module spike.\n- Recovery: actual counted repair contract.\n";
@@ -3089,6 +3126,7 @@ mod tests {
         let layout = ParagraphLayout {
             fill_column,
             markdown: false,
+            keywords: None,
         };
         render_view_with_layout(source, 100, false, &HashSet::new(), false, layout)
     }
@@ -3310,6 +3348,7 @@ mod tests {
             ParagraphLayout {
                 fill_column: 80,
                 markdown: true,
+                keywords: None,
             },
         )
         .text;
@@ -3576,6 +3615,7 @@ mod tests {
             ParagraphLayout {
                 fill_column: 80,
                 markdown: true,
+                keywords: None,
             },
         )
         .text;
@@ -3597,6 +3637,7 @@ mod tests {
             ParagraphLayout {
                 fill_column: 60,
                 markdown: true,
+                keywords: None,
             },
         );
         let rows: Vec<_> = view.text.lines().map(str::trim).collect();
@@ -3646,6 +3687,7 @@ mod tests {
             ParagraphLayout {
                 fill_column: 80,
                 markdown: true,
+                keywords: None,
             },
         )
         .text;
@@ -3713,6 +3755,7 @@ mod tests {
             ParagraphLayout {
                 fill_column: width,
                 markdown: true,
+                keywords: None,
             },
         )
         .text
