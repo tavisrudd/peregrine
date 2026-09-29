@@ -48,6 +48,7 @@ mod panic_report;
 mod resize_events;
 mod search_ui;
 mod source_view;
+mod wake;
 #[cfg(test)]
 mod window_model_spike;
 mod xref;
@@ -8292,6 +8293,52 @@ fn widen_partial_zoom(
     Ok(true)
 }
 
+/// Whether `input` asks for a full repaint: `C-l` outside a minibuffer or
+/// picker.
+fn refreshes_screen(input: &Event, minibuffer_open: bool) -> bool {
+    !minibuffer_open
+        && matches!(input, Event::Key(key) if key.code == KeyCode::Char('l')
+            && key.modifiers == KeyModifiers::CONTROL
+            && key.kind != KeyEventKind::Release)
+}
+
+/// Follow a link into a source file. Returns the job when the file opens
+/// off the UI thread; a failure is reported in the echo area.
+fn open_source_link(nav: &mut Navigation, file: FileLink, screen: ScreenSize) -> Option<OpenJob> {
+    match nav.follow_source_link(file, screen.width, screen.height) {
+        Ok(SourceLink::Shown) => None,
+        Ok(SourceLink::Open(job)) => {
+            if let Some(view) = &mut nav.source_view {
+                view.clear_echo_message();
+            }
+            nav.app.echo_message = None;
+            Some(job)
+        }
+        Err(error) => {
+            nav.echo(format!("Link failed: {error}"));
+            None
+        }
+    }
+}
+
+/// Follow an `M-.` result, a `file:` link, from the source view on screen.
+fn follow_xref(nav: &mut Navigation, link: &str, screen: ScreenSize) -> Option<OpenJob> {
+    let origin = nav.location().path;
+    match file_link_target(&origin, link) {
+        Some(file) if ViewKind::of(&file.path).is_outline() => {
+            if let Err(error) = nav.follow_document_link(&file, screen.width, screen.height) {
+                nav.echo(format!("Link failed: {error}"));
+            }
+            None
+        }
+        Some(file) => open_source_link(nav, file, screen),
+        None => {
+            nav.echo(format!("Cannot follow {link}"));
+            None
+        }
+    }
+}
+
 /// Open the mark picker from a document on `r`, previewing the newest mark.
 /// A source-file mark is prepared off the UI thread like any source preview;
 /// the document stays on screen until it is ready.
@@ -8735,10 +8782,9 @@ fn run_core(
                 redraw = true;
             }
         }
-        // Background panics are drained once per loop iteration. A notice that
-        // arrives while the loop blocks in `event::read` waits for the next
-        // event; waking the loop for it needs the dedicated wake signal
-        // planned in the navigation state card (C5), not idle polling.
+        // Background panics and failed detached programs are drained once
+        // per loop pass. Both wake a loop that is waiting for input (see
+        // `wake`), so a notice shows at once without idle polling.
         for notice in panic_report::take_background_notices()
             .into_iter()
             .chain(external::take_notices())
@@ -9168,15 +9214,17 @@ fn run_core(
                         view.set_external_picker_rows(
                             unique.is_none().then(|| picker.rows(screen.height)),
                         );
-                        if let Some(candidate) = &unique {
-                            view.queue_internal_link(candidate.link());
+                    }
+                    if let Some(candidate) = unique {
+                        // A unique result is followed at once, like a link.
+                        xref_picker = None;
+                        if let Some(job) = follow_xref(&mut nav, &candidate.link(), screen) {
+                            messages.push(job.opening_status());
+                            echo_notice = None;
+                            pending_source_open = Some(job);
                         }
                     }
-                    if unique.is_some() {
-                        xref_picker = None;
-                        deferred_event = Some(Event::FocusGained);
-                    }
-                    redraw = unique.is_none();
+                    redraw = true;
                     continue;
                 }
                 if picker.waiting() && !event::poll(Duration::from_millis(16))? {
@@ -9326,6 +9374,10 @@ fn run_core(
             }
             event::read()?
         };
+        if wake::is_wake(&input, screen.width, screen.height) {
+            // The loop top already drained what the wake was for.
+            continue;
+        }
         if ignored_input(&input) {
             continue;
         }
@@ -9345,7 +9397,19 @@ fn run_core(
             };
         }
         let focus_gained = matches!(input, Event::FocusGained);
-        let manual_refresh = matches!(input, Event::Key(key) if key.code == KeyCode::Char('l') && key.modifiers == KeyModifiers::CONTROL && key.kind != KeyEventKind::Release);
+        // C-l repaints the whole screen only in a document or source view;
+        // in a minibuffer or picker it keeps its own meaning (the file
+        // picker's parent directory, recentering a search).
+        let minibuffer_open = file_picker.is_some()
+            || mark_picker.is_some()
+            || command_palette.is_some()
+            || xref_picker.is_some()
+            || file_info.is_some()
+            || nav.source_view.as_ref().map_or(
+                nav.app.search.is_some() || nav.app.tree_search.is_some() || nav.app.help,
+                |view| view.input_mode().is_some_and(|mode| mode != KeyMode::Tree),
+            );
+        let manual_refresh = refreshes_screen(&input, minibuffer_open);
         if focus_gained || manual_refresh {
             refresh_tmux_clients();
         }
@@ -9817,9 +9881,14 @@ fn run_core(
                 XrefAction::Open(candidate) => {
                     if let Some(view) = &mut nav.source_view {
                         view.set_external_picker_rows(None);
-                        view.queue_internal_link(candidate.link());
                     }
-                    input = Event::FocusGained;
+                    if let Some(job) = follow_xref(&mut nav, &candidate.link(), screen) {
+                        messages.push(job.opening_status());
+                        echo_notice = None;
+                        pending_source_open = Some(job);
+                    }
+                    redraw = true;
+                    continue;
                 }
             }
         }
@@ -9988,20 +10057,10 @@ fn run_core(
                         {
                             nav.echo(format!("Link failed: {error}"));
                         }
-                    } else {
-                        match nav.follow_source_link(file, screen.width, screen.height) {
-                            Ok(SourceLink::Shown) => {}
-                            Ok(SourceLink::Open(job)) => {
-                                if let Some(view) = &mut nav.source_view {
-                                    view.clear_echo_message();
-                                }
-                                nav.app.echo_message = None;
-                                messages.push(job.opening_status());
-                                echo_notice = None;
-                                pending_source_open = Some(job);
-                            }
-                            Err(error) => nav.echo(format!("Link failed: {error}")),
-                        }
+                    } else if let Some(job) = open_source_link(&mut nav, file, screen) {
+                        messages.push(job.opening_status());
+                        echo_notice = None;
+                        pending_source_open = Some(job);
                     }
                 } else {
                     nav.echo(format!("Cannot follow {link}"));
@@ -10778,19 +10837,11 @@ fn run_core(
                                                 Some(format!("Link failed: {error}"));
                                         }
                                     } else {
-                                        match nav.follow_source_link(
-                                            file,
-                                            screen.width,
-                                            screen.height,
-                                        ) {
-                                            Ok(SourceLink::Shown) => {}
-                                            Ok(SourceLink::Open(job)) => {
-                                                nav.app.echo_message = None;
-                                                messages.push(job.opening_status());
-                                                echo_notice = None;
-                                                pending_source_open = Some(job);
-                                            }
-                                            Err(error) => nav.echo(format!("Link failed: {error}")),
+                                        if let Some(job) = open_source_link(&mut nav, file, screen)
+                                        {
+                                            messages.push(job.opening_status());
+                                            echo_notice = None;
+                                            pending_source_open = Some(job);
                                         }
                                         redraw = true;
                                         continue;
@@ -15150,6 +15201,18 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
         assert!(app.cursor < two);
         assert!(app.key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)));
+    }
+
+    #[test]
+    fn control_l_repaints_only_outside_a_minibuffer() {
+        let control_l =
+            crossterm::event::Event::Key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
+        assert!(super::refreshes_screen(&control_l, false));
+        // In the file picker C-l is the parent directory.
+        assert!(!super::refreshes_screen(&control_l, true));
+        let plain_l =
+            crossterm::event::Event::Key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
+        assert!(!super::refreshes_screen(&plain_l, false));
     }
 
     #[test]

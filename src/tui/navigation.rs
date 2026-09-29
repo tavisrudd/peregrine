@@ -1308,6 +1308,30 @@ mod tests {
     }
 
     #[test]
+    fn xref_results_follow_without_a_synthetic_terminal_event() {
+        let files = Files::new("xref-follow");
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(open_source(&files.rust)),
+            Leave::FORWARD,
+        );
+        let screen = crate::tui::ScreenSize {
+            width: WIDTH,
+            height: HEIGHT,
+        };
+        let same_file = format!("file:{}::83", files.rust.display());
+        assert!(crate::tui::follow_xref(&mut nav, &same_file, screen).is_none());
+        assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 83);
+        // A result in an Org file opens it as a document.
+        let org = format!("file:{}::*Gamma", files.a.display());
+        assert!(crate::tui::follow_xref(&mut nav, &org, screen).is_none());
+        assert_eq!(nav.current_path, files.a);
+        assert!(nav.source_view.is_none());
+        assert_eq!(nav.app.cursor, heading_row(&nav.app, "Gamma"));
+    }
+
+    #[test]
     fn history_and_marks_return_to_a_buried_source_view_as_left() {
         let files = Files::new("source-return");
         let mut nav = navigation_at(&files.a);

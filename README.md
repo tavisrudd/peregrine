@@ -115,7 +115,10 @@ returning to it by `q`, `b`, a link, an `M-.` result, the `r` mark picker or
 `x f` shows it exactly as you left it, with the same folds, point, scroll
 position, narrowing, drawer visibility and search. `b` and the mark picker
 then move point to the mark, and a link to its target. A file changed on disk
-since you left it is read again. `g s` and `g e` jump to the start and end. `M-RET` opens the current
+since you left it is read again. `g s` and `g e` jump to the start and end.
+`C-l` cycles the current line through the center, top and bottom and repaints
+the whole screen, which also refreshes every tmux client showing the pane; in
+a minibuffer or picker it keeps that menu's meaning. `M-RET` opens the current
 location in an editor. Set `OV_EDITOR` to a command and optional arguments;
 it falls back to `FZFX_EDITOR`, then `EDITOR`, then `emacsclient --no-wait`.
 A variable that is empty or blank counts as unset. The command is split into

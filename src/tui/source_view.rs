@@ -1775,10 +1775,6 @@ impl SourceView {
         )
     }
 
-    pub(super) fn queue_internal_link(&mut self, target: String) {
-        self.pending_link = Some((target, false));
-    }
-
     pub(super) fn set_echo_message(&mut self, status: String) {
         self.echo_message = Some(status);
     }
