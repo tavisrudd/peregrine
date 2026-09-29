@@ -46,7 +46,11 @@ performance, and the workflow rules every session follows.
 - Dispatch like Emacs generic functions or Haskell type classes: one small
   trait per behaviour, with default methods; a mode implements the traits it
   supports; generic code asks for the capability and calls it. Never by
-  repeated `match` or `if` on a mode, kind or file type across the code.
+  repeated `match` or `if` on a mode, kind or file type across the code,
+  and never by custom code per mode: a mode's trait implementations only
+  answer small questions about its text (where its headings, items, links
+  or symbols are), while the behaviour itself (moving, scrolling,
+  highlighting, previewing, history) is written once.
 - As in Emacs, generic commands use APIs that each major mode exposes,
   the way `beginning-of-defun`, `outline-next-heading` and imenu call a
   mode's `beginning-of-defun-function`, `outline-regexp` and
