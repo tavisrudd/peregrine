@@ -33,9 +33,9 @@ face and keymap systems.
 
 Since 2026-09-29 the major mode is explicit (C98) and can be switched with
 =M-x=: =org-mode= to =text-mode= or =fundamental-mode= shows the raw file.
-Build raw view as that mode switch (=M-r= toggles between the file's own
-mode and its raw counterpart) instead of a separate view mechanism; the
-modeline indicator is the mode name. Starts after C98.
+Raw view is =fundamental-mode= (user decision): =M-r= toggles between the
+file's own mode and =fundamental-mode=, instead of a separate view
+mechanism; the modeline indicator is the mode name. Starts after C98.
 
 This card also investigates a readable textual TeX rendering path, including
 Pandoc, without terminal image output. Position mapping between views
