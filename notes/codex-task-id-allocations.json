@@ -674,8 +674,17 @@
       "last": 86,
       "purpose": "Duplicate ID warning with --jump",
       "sequence": 75
+    },
+    {
+      "count": 1,
+      "first": 87,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 87,
+      "purpose": "Screenshot recipe keeps default colours",
+      "sequence": 76
     }
   ],
-  "next_id": 87,
+  "next_id": 88,
   "schema": "codex-task-id-allocations-v1"
 }
