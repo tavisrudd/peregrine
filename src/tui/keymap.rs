@@ -831,22 +831,31 @@ mod tests {
                 continue;
             }
             let keys = kbd(binding).unwrap();
-            let resolves = [Mode::Org, Mode::Markdown, Mode::Source]
+            let resolutions: Vec<_> = [Mode::Org, Mode::Markdown, Mode::Source]
                 .iter()
-                .any(|&major| {
+                .map(|&major| {
                     let mut map = Keymap::document_defaults();
                     map.set_modes(major, &[], &[]);
                     let mut last = Resolution::Unbound;
                     for key in &keys {
                         last = map.feed(KeyEvent::new(key.code, key.modifiers));
                     }
-                    // Keys the views still handle directly stay unbound
-                    // here; a key bound to another command is the drift.
-                    match last {
-                        Resolution::Command(bound) => bound == command,
-                        _ => true,
-                    }
-                });
+                    last
+                })
+                .collect();
+            // Bound in the keymap, or, for keys the views still handle
+            // directly, the very key the palette sends for the command.
+            let bound = resolutions.contains(&Resolution::Command(command));
+            let sent = resolutions
+                .iter()
+                .all(|resolution| *resolution == Resolution::Unbound)
+                && keys.len() == 1
+                && matches!(
+                    crate::tui::palette_event(command),
+                    Some(crossterm::event::Event::Key(key))
+                        if key.code == keys[0].code && key.modifiers == keys[0].modifiers
+                );
+            let resolves = bound || sent;
             assert!(resolves, "palette shows {binding:?} for {command:?}");
         }
     }
