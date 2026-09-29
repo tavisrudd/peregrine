@@ -1151,8 +1151,17 @@
       "last": 139,
       "purpose": "Bare URLs in Org and Markdown",
       "sequence": 128
+    },
+    {
+      "count": 1,
+      "first": 140,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 140,
+      "purpose": "Hover stays after a click",
+      "sequence": 129
     }
   ],
-  "next_id": 140,
+  "next_id": 141,
   "schema": "codex-task-id-allocations-v1"
 }
