@@ -7324,6 +7324,11 @@ fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
         git_show_content(&link.path, 120).map(|(plain, _)| plain)
     } else if link.path.is_file() {
         crate::input_safety::read_text_bytes(&link.path)
+    } else if link.path.is_dir() {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} is a directory", display_home_path(&link.path)),
+        ))
     } else {
         Err(io::Error::new(
             io::ErrorKind::NotFound,

@@ -16,7 +16,7 @@
 use super::{
     async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob, WorkerPermit},
     buffer::{PickerPanel, PreviewView},
-    file_link_bytes, file_location,
+    display_home_path, file_link_bytes, file_location,
     mark_picker::{file_mark_source, preview_mark, spawn_full_mark_view},
     message_log, org_file_search_target,
     preview::{Landing, Request},
@@ -1025,6 +1025,13 @@ impl Navigation {
         width: usize,
         height: usize,
     ) -> io::Result<SourceLink> {
+        // The reason comes first: the echo area cuts long paths at the edge.
+        if link.revision.is_none() && link.path.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("target is a directory: {}", display_home_path(&link.path)),
+            ));
+        }
         let key = (link.path.clone(), link.revision.clone());
         let has_target = link.line.is_some() || link.search.is_some();
         if self.shows(&key) {
@@ -1593,6 +1600,33 @@ mod tests {
         assert_eq!(nav.current_path, files.a);
         assert_eq!(document_state(&nav.app), left);
         assert!(nav.buffers.contains(&(files.b.clone(), None)));
+    }
+
+    #[test]
+    fn a_directory_link_leaves_the_view_and_names_the_directory() {
+        let files = Files::new("directory-link");
+        let mut nav = navigation_at(&files.a);
+        let link = FileLink {
+            path: files.root.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let error = match nav.follow_source_link(link, WIDTH, HEIGHT) {
+            Ok(_) => panic!("a directory opened"),
+            Err(error) => error.to_string(),
+        };
+        assert!(error.starts_with("target is a directory: "), "{error}");
+        assert_eq!(nav.current_path, files.a);
+        assert!(nav.source_view.is_none());
+        let read = super::file_link_bytes(&FileLink {
+            path: files.root.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        })
+        .unwrap_err();
+        assert!(read.to_string().ends_with("is a directory"), "{read}");
     }
 
     #[test]
