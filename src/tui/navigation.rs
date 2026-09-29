@@ -23,7 +23,7 @@ use super::{
     App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget, JumpTarget, Mark,
     SourceView,
 };
-use crate::document::{markdown_anchor_line, OutlineDocument, ViewKind};
+use crate::document::OutlineDocument;
 use crate::mode::{mode_for, MajorMode};
 use std::{
     fs, io,
@@ -1240,15 +1240,19 @@ pub(super) fn load_document_link(
 ) -> io::Result<(OutlineDocument<'static>, Option<InitialTarget>)> {
     let raw = String::from_utf8(super::file_link_bytes(link)?)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    let source = OutlineDocument::from_source(mode_for(&link.path), &raw, &link.path).into_owned();
+    let mode = mode_for(&link.path);
+    let source = OutlineDocument::from_source(mode, &raw, &link.path).into_owned();
+    // The mode's own anchors (Markdown heading slugs) come first, then the
+    // Org search in the projected text.
+    let anchor = |search: &str| {
+        mode.document()
+            .and_then(|document| document.anchor_line(&raw, search))
+    };
     let target = match &link.search {
-        Some(search) if ViewKind::of(&link.path) == ViewKind::Markdown => {
-            Some(markdown_anchor_line(&raw, search).map_or_else(
-                || org_file_search_target(&source, &link.path, search),
-                |line| Ok(InitialTarget::Jump(JumpTarget::Line(line))),
-            )?)
-        }
-        Some(search) => Some(org_file_search_target(&source, &link.path, search)?),
+        Some(search) => Some(anchor(search).map_or_else(
+            || org_file_search_target(&source, &link.path, search),
+            |line| Ok(InitialTarget::Jump(JumpTarget::Line(line))),
+        )?),
         None => None,
     };
     Ok((source, target))

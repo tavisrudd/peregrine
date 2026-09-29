@@ -190,6 +190,13 @@ pub(crate) trait Document: Sync {
         Vec::new()
     }
 
+    /// The line of the heading `anchor` names in the raw text, for anchors
+    /// the mode defines beyond Org's own link searches (Markdown heading
+    /// slugs and IDs).
+    fn anchor_line(&self, _raw: &str, _anchor: &str) -> Option<usize> {
+        None
+    }
+
     /// Close the block that a text fragment starts inside, opened by the
     /// line `opener`, so the fragment renders as that block. An Org block
     /// by default.
@@ -821,6 +828,12 @@ mod tests {
         assert_eq!(file_globs(&RUST_MODE), ["*.rs"]);
         assert_eq!(file_globs(&TYPESCRIPT_MODE), ["*.ts", "*.mts", "*.cts"]);
         assert_eq!(file_globs(&ORG_MODE), ["*.org", "*.org_archive"]);
+        let anchor = |mode: &'static MajorMode| {
+            mode.document()?
+                .anchor_line("# Remote Heading\n", "#remote-heading")
+        };
+        assert_eq!(anchor(&MARKDOWN_MODE), Some(1));
+        assert_eq!(anchor(&ORG_MODE), None);
         assert!(LOG_MODE.is_generated());
         assert!(!ORG_MODE.is_generated());
         assert!(GIT_SHOW_MODE.shows_commit());

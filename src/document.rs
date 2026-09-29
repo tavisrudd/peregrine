@@ -111,6 +111,10 @@ impl Document for MarkdownDocument {
         markdown_fence_ranges(text)
     }
 
+    fn anchor_line(&self, raw: &str, anchor: &str) -> Option<usize> {
+        markdown_anchor_line(raw, anchor)
+    }
+
     fn close_block(&self, opener: &str, fragment: &mut String) {
         if opener.starts_with("```") || opener.starts_with("~~~") {
             let marker = opener.as_bytes()[0];
@@ -697,7 +701,7 @@ fn markdown_link_target(destination: &str, headings: &StableHashMap<String, Stri
     }
 }
 
-pub(crate) fn markdown_anchor_line(source: &str, anchor: &str) -> Option<usize> {
+fn markdown_anchor_line(source: &str, anchor: &str) -> Option<usize> {
     let wanted = anchor.strip_prefix('#').unwrap_or(anchor);
     let mut title = String::new();
     let mut start_line = None;
