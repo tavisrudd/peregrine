@@ -265,6 +265,10 @@ impl Generator for LogBuffer {
     fn generate(&self, session: &SessionData) -> String {
         session.log.org_source()
     }
+
+    fn opens_at_end(&self) -> bool {
+        true
+    }
 }
 
 /// Echo messages that report a failure say so before their first colon or

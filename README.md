@@ -147,7 +147,20 @@ A title wider than the screen ends in `…`. The row is left out when the first
 heading already contains the title, ignoring case, and when the view starts
 partway into the file.
 
-In the interactive outline view, `?` lists all keys. Common keys are `j`/`k` and
+`?` opens `*help*` from any buffer (Org, Markdown, source, a commit view or
+`*log*`): every key binding with its command and what it does, generated from
+the key bindings as Emacs's `describe-bindings` lists them. The keys of the
+buffer it was opened from (its major mode and the modes that mode derives
+from) come first, then a heading per area (movement, search, outline and
+folds, links, buffers and files, marks, pickers and the minibuffer) with a key
+table under each, and the mouse and the few keys the views read directly.
+`*help*` is an Org buffer: it scrolls, searches, folds and shows its tree and
+header like any other, and `q`, `ESC` or `C-g` goes back to the buffer it was
+opened from; `?` on `*help*` stays there. In Org and Markdown, `TAB` and
+`S-TAB` move to the next and previous heading, `l` or `n` and `h` or `p` to the
+next and previous sibling, and `u` to the current heading, then its parent;
+`M-/` goes back as `q` does. In a text search, `TAB` completes the word at the
+selected match. Common keys are `j`/`k` and
 Space for movement, `t` for the full heading tree, `z` to narrow the contents
 to a subtree, `w` to widen, `M-t` for heading search, and `/`, `C-s`, or `C-r`
 for text search; in a narrowed subtree both searches cover only that subtree. `r` searches the global mark ring with rendered Org or Markdown
@@ -171,7 +184,7 @@ with the kitty keyboard protocol are ignored.
 `q` goes back to the file you left by a link, an `M-.` result, `x f`, `b` or
 the `r` mark picker, in the original file too, and quits when there is no
 file left to go back to; `x q` quits from any file. `M--` (Alt and minus)
-quits from anywhere, even inside `M-x`, a picker, a search, help, the file
+quits from anywhere, even inside `M-x`, a picker, a search, the file
 info panel or a prompt. The files you left most recently stay loaded, as Emacs buffers do,
 without their syntax highlighting, which returns with the file:
 returning to it by `q`, `b`, a link, an `M-.` result, the `r` mark picker or
@@ -221,8 +234,8 @@ files found so far, and the echo area says the list is partial.
 Generated caches such as `__pycache__` and `.pyc` are excluded, judged by the
 path below the picker's root, so a project inside a directory named `target`
 still lists its files; binary files cannot enter the preview. Type Orderless terms to
-filter paths, move with arrows or `C-n`/`C-p` (PageUp and PageDown move a
-page, stopping at the ends), and press `RET` to keep the
+filter paths, move with arrows or `C-n`/`C-p` (`M-<down>` and `M-<up>` wrap
+around; PageUp and PageDown move a page, stopping at the ends), and press `RET` to keep the
 previewed file. The preview follows the selection, also while a key is held
 or the wheel turns; `RET` pressed while a preview is still loading opens the file
 once it is ready, even if the background listing lands in between. The
@@ -247,7 +260,7 @@ marks, drawers, and recentering. Each major mode is an `M-x` command too
 and the languages, such as `rust-mode`): it shows the buffer again in that
 mode, keeping point, so `M-x text-mode` shows an Org file's raw text and
 `M-x org-mode` renders it again. A file opens in the mode its type picks;
-`*log*`, `*files*` and commit views keep theirs. The modeline shows the
+`*log*`, `*help*`, `*files*` and commit views keep theirs. The modeline shows the
 buffer's mode at its right end, as `(Org)`.
 `x i` opens temporary file information with the path, permissions, modified
 time (with its UTC offset), available Org ID, and recent Git commits (outside
@@ -297,8 +310,8 @@ any backtrace, print after the terminal is restored. Org links and bare `http://
 `#`, `/*` or `*`) keep their literal text, are styled as links in place, and
 can be clicked to follow; a bare URL ends before trailing punctuation such as
 `).` and an unmatched closing bracket.
-Esc or `q` returns to the Org file. In Org view, Alt-click or Alt-Enter opens a
-link externally.
+Esc or `q` returns to the Org file. In Org view, Alt-click opens a link
+externally.
 Clicking an `http` or `https` link asks `Open link in browser? y/N`; `y` opens
 it with `xdg-open` (`open` on macOS), and any other key or a new click cancels. Releasing the
 button or moving the pointer keeps the question open.

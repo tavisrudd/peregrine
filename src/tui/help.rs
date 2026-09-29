@@ -1,0 +1,569 @@
+//! `*help*`: every key binding, generated from the session's keymap as
+//! Emacs's `describe-bindings` lists a buffer's keys. The text is Org made
+//! through [`OrgNode`]: first the keys of the buffer help was opened from
+//! (its major mode and the modes that mode derives from), then one heading
+//! per area with a table of the keys every buffer has and the keys of the
+//! pickers and the minibuffer. Each row names the command and gives its doc
+//! string ([`Command::doc`]). The buffer is shown by the shared window code
+//! like any Org buffer; nothing here draws.
+
+use super::keymap::{key_order, Command, Keymap, Mode, Scope};
+use crate::mode::{Generator, MajorMode, SessionData, Special};
+use crate::org_node::{write_document, OrgBlock, OrgInline, OrgNode, OrgText};
+use std::path::Path;
+
+/// The `*help*` buffer's special capability: its text is generated from
+/// the session's key bindings.
+pub(crate) struct HelpBuffer;
+
+impl Special for HelpBuffer {
+    fn buffer_name(&self, _path: &Path) -> Option<String> {
+        Some("*help*".to_owned())
+    }
+
+    fn generator(&self) -> Option<&dyn Generator> {
+        Some(self)
+    }
+}
+
+impl Generator for HelpBuffer {
+    /// The bindings are fixed for the session, so the text never goes
+    /// stale while shown: it is made when the buffer is shown from another
+    /// buffer, for that buffer's mode.
+    fn version(&self, _session: &SessionData) -> u64 {
+        0
+    }
+
+    fn generate(&self, session: &SessionData) -> String {
+        help_source(session.keymap, session.mode)
+    }
+}
+
+/// One heading of `*help*`: a group of related commands.
+struct Area {
+    title: &'static str,
+    intro: &'static str,
+    commands: &'static [Command],
+}
+
+/// The areas in the order `*help*` lists them. A bound command that no
+/// area names is listed under the last one, so none is left out.
+const AREAS: &[Area] = &[
+    Area {
+        title: "Movement",
+        intro: "Point moves and the window scrolls only when point would leave it.",
+        commands: &[
+            Command::LineDown,
+            Command::LineUp,
+            Command::PageDown,
+            Command::HalfPageDown,
+            Command::HalfPageUp,
+            Command::Start,
+            Command::End,
+            Command::Recenter,
+        ],
+    },
+    Area {
+        title: "Search",
+        intro: "Matching lines are listed below the window; in a narrowed subtree a search covers only the subtree.",
+        commands: &[
+            Command::IsearchForward,
+            Command::IsearchReverse,
+            Command::SearchHeadings,
+        ],
+    },
+    Area {
+        title: "Outline and folds",
+        intro: "The outline is the headings of Org and Markdown, the symbols of source files and the entries of the log.",
+        commands: &[
+            Command::NextHeading,
+            Command::PreviousHeading,
+            Command::NextItem,
+            Command::PreviousItem,
+            Command::NextSibling,
+            Command::PreviousSibling,
+            Command::UpHeading,
+            Command::ToggleFold,
+            Command::FoldEntry,
+            Command::UnfoldEntry,
+            Command::FoldChildren,
+            Command::UnfoldChildren,
+            Command::ToggleTree,
+            Command::CancelTree,
+            Command::NarrowToSubtree,
+            Command::Widen,
+            Command::ToggleDrawers,
+        ],
+    },
+    Area {
+        title: "Links and definitions",
+        intro: "Links open in this window; see Mouse and other keys for clicking them.",
+        commands: &[Command::FindDefinition, Command::EditInEditor],
+    },
+    Area {
+        title: "Buffers and files",
+        intro: "Every buffer the window showed stays loaded as it was left, with its folds and point.",
+        commands: &[
+            Command::CloseFile,
+            Command::Quit,
+            Command::PreviousBuffer,
+            Command::NextBuffer,
+            Command::OpenProjectFile,
+            Command::OpenMarkedBuffer,
+            Command::FileInfo,
+            Command::ShowLog,
+            Command::Help,
+        ],
+    },
+    Area {
+        title: "Marks",
+        intro: "Leaving a place by a link, a picker or a jump puts a mark on the global mark ring.",
+        commands: &[Command::PopMark, Command::ShowMarks, Command::ShowFileMarks],
+    },
+    Area {
+        title: "Pickers and the minibuffer",
+        intro: "These keys work in every picker, search and prompt; the query takes Orderless terms.",
+        commands: &[
+            Command::MenuNext,
+            Command::MenuPrevious,
+            Command::MenuNextWrap,
+            Command::MenuPreviousWrap,
+            Command::MenuAccept,
+            Command::MenuCancel,
+            Command::InputStart,
+            Command::InputEnd,
+            Command::InputBackwardChar,
+            Command::InputForwardChar,
+            Command::InputBackwardWord,
+            Command::InputForwardWord,
+            Command::InputDeleteWord,
+            Command::InputCapitalizeWord,
+            Command::InputLowercaseWord,
+            Command::InputUppercaseWord,
+            Command::InputKillLine,
+            Command::InputKillAll,
+            Command::InputKillBackwardWord,
+            Command::InputDeleteBackward,
+            Command::InputDeleteForward,
+            Command::FindFileParentDirectory,
+            Command::FindFileChildDirectory,
+            Command::FindFileAnchorDirectory,
+        ],
+    },
+    Area {
+        title: "Other",
+        intro: "Commands without a key of their own run from M-x by name.",
+        commands: &[Command::Execute, Command::Suspend],
+    },
+];
+
+/// Input the views take directly rather than through the keymap: the mouse
+/// and a few keys inside one view. Kept next to the areas so `*help*` lists
+/// everything the viewer answers to.
+const OTHER_INPUT: &[&str] = &[
+    "Mouse wheel: scroll the window; point stays on screen.",
+    "Click: move point there; on a link, follow it. Org headings and files open in this window, source files in the source view.",
+    "Alt-click on a link: open it externally, in the editor.",
+    "A web link asks Open link in browser? y/N; y opens it with xdg-open.",
+    "M-/ in an Org or Markdown buffer: go back, as q does.",
+    "TAB in a text search: complete the word at the selected match.",
+];
+
+/// A binding's keys and the minor modes it is limited to (none when it
+/// works in the buffer itself).
+struct Row {
+    command: Command,
+    keys: Vec<String>,
+    minors: Vec<&'static str>,
+}
+
+impl Row {
+    fn add(rows: &mut Vec<Row>, command: Command, keys: String, minor: Option<Mode>) {
+        let index = match rows.iter().position(|row| row.command == command) {
+            Some(index) => index,
+            None => {
+                rows.push(Row {
+                    command,
+                    keys: Vec::new(),
+                    minors: Vec::new(),
+                });
+                rows.len() - 1
+            }
+        };
+        let row = &mut rows[index];
+        if !row.keys.contains(&keys) {
+            row.keys.push(keys);
+        }
+        if let Some(mode) = minor {
+            if !row.minors.contains(&mode.name()) {
+                row.minors.push(mode.name());
+            }
+        }
+    }
+
+    /// The row as table cells: the keys, and the command's name and doc.
+    /// A command only some minor modes bind says where it works.
+    fn cells(mut self, in_buffer: bool) -> Vec<OrgText> {
+        self.keys.sort_by(|left, right| key_order(left, right));
+        let mut doc = format!("{} — {}", self.command.label(), self.command.doc());
+        if !in_buffer && !self.minors.is_empty() && self.minors.len() < 3 {
+            self.minors.sort_unstable();
+            doc.push_str(&format!(" (In {}.)", self.minors.join(", ")));
+        }
+        vec![OrgText::from(self.keys.join(", ")), OrgText::from(doc)]
+    }
+}
+
+/// Where `command` is listed among the areas, so a table lists related
+/// commands together.
+fn area_order(command: Command) -> usize {
+    AREAS
+        .iter()
+        .flat_map(|area| area.commands)
+        .position(|listed| *listed == command)
+        .unwrap_or(usize::MAX)
+}
+
+/// A table of `rows` with its header row.
+fn table(rows: impl IntoIterator<Item = Vec<OrgText>>) -> OrgBlock {
+    let header = vec![OrgText::from("Keys"), OrgText::from("Command")];
+    OrgBlock::Table(std::iter::once(header).chain(rows).collect())
+}
+
+/// A link to the `*help*` heading `title`.
+fn section_link(title: &str) -> OrgText {
+    OrgInline::Link {
+        target: format!("*{title}"),
+        label: title.to_owned(),
+    }
+    .into()
+}
+
+/// The first key bound to `command` for a buffer in `mode`, for prose.
+fn keys_of(keymap: &Keymap, mode: &'static MajorMode, command: Command) -> String {
+    let bindings = effective_bindings(keymap, mode);
+    let mut keys: Vec<_> = bindings
+        .iter()
+        .filter(|(_, bound, _)| *bound == command)
+        .map(|(keys, _, _)| keys.clone())
+        .collect();
+    keys.sort_by(|left, right| key_order(left, right));
+    keys.into_iter().next().unwrap_or_default()
+}
+
+/// The bindings a buffer in `mode` answers to outside any minor mode, each
+/// with the major mode whose map binds it (`None` for the override and
+/// global maps). A key that a map searched earlier binds shadows the same
+/// key in later maps, as the keymap resolves it.
+fn effective_bindings(
+    keymap: &Keymap,
+    mode: &'static MajorMode,
+) -> Vec<(String, Command, Option<&'static str>)> {
+    let scopes = std::iter::once((Scope::Override, None))
+        .chain(
+            mode.lineage_names()
+                .map(|name| (Scope::Major(name), Some(name))),
+        )
+        .chain(std::iter::once((Scope::Global, None)));
+    let mut out: Vec<(String, Command, Option<&'static str>)> = Vec::new();
+    for (scope, name) in scopes {
+        for (keys, command) in keymap.bindings(scope) {
+            if !out.iter().any(|(bound, _, _)| *bound == keys) {
+                out.push((keys, command, name));
+            }
+        }
+    }
+    out
+}
+
+/// The Org text of `*help*` for a buffer in `mode`.
+pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> String {
+    let bindings = effective_bindings(keymap, mode);
+    // The mode every mode derives from: its keys are every buffer's.
+    let root = mode.lineage_names().last().unwrap_or(mode.name);
+    let mut nodes = vec![about(keymap, mode), mode_section(mode, root, &bindings)];
+
+    // Every buffer's keys and the minor modes' keys, by command.
+    let mut rows = Vec::new();
+    for (keys, command, owner) in &bindings {
+        if owner.is_none_or(|name| name == root) {
+            Row::add(&mut rows, *command, keys.clone(), None);
+        }
+    }
+    let in_buffer: Vec<Command> = rows.iter().map(|row| row.command).collect();
+    for minor in keymap.minor_modes() {
+        for (keys, command) in keymap.bindings(Scope::Minor(minor)) {
+            Row::add(&mut rows, command, keys, Some(minor));
+        }
+    }
+    let mut areas: Vec<(&Area, Vec<Row>)> = AREAS.iter().map(|area| (area, Vec::new())).collect();
+    for row in rows {
+        let slot = AREAS
+            .iter()
+            .position(|area| area.commands.contains(&row.command))
+            .unwrap_or(AREAS.len() - 1);
+        areas[slot].1.push(row);
+    }
+    for (area, mut rows) in areas {
+        if rows.is_empty() {
+            continue;
+        }
+        rows.sort_by_key(|row| area_order(row.command));
+        let mut node = OrgNode::new(None, area.title);
+        node.body.push(OrgBlock::Paragraph(vec![area.intro.into()]));
+        node.body.push(table(rows.into_iter().map(|row| {
+            let in_buffer = in_buffer.contains(&row.command);
+            row.cells(in_buffer)
+        })));
+        nodes.push(node);
+    }
+
+    let mut other = OrgNode::new(None, "Mouse and other keys");
+    other.body.push(OrgBlock::Paragraph(vec![
+        "Input the views read themselves, outside the key bindings.".into(),
+    ]));
+    other.body.push(OrgBlock::List(
+        OTHER_INPUT.iter().map(|&line| line.into()).collect(),
+    ));
+    nodes.push(other);
+    write_document("#+title: Help\n", nodes, 16 * 1024)
+}
+
+/// The first heading: what the buffer is and how to move around it.
+fn about(keymap: &Keymap, mode: &'static MajorMode) -> OrgNode {
+    let help_mode = crate::mode::mode_for(Path::new(crate::mode::HELP_PATH));
+    let key = |command| keys_of(keymap, help_mode, command);
+    let mut node = OrgNode::new(None, "About this buffer");
+    let what = format!(
+        "Every key org-view binds, read from its key bindings when this buffer was made: first the keys of the {} buffer help was opened from, then the keys every buffer has, by area.",
+        mode.label
+    );
+    let how = format!(
+        "This buffer is Org text: {} moves to the next heading, {} folds one, {} shows the heading tree, {} searches the headings and {} searches the text. {} goes back to the buffer you came from.",
+        key(Command::NextHeading),
+        key(Command::ToggleFold),
+        key(Command::ToggleTree),
+        key(Command::SearchHeadings),
+        key(Command::IsearchForward),
+        key(Command::CloseFile),
+    );
+    // An empty line ends a paragraph.
+    node.body.push(OrgBlock::Paragraph(vec![
+        what.into(),
+        OrgText::default(),
+        how.into(),
+        OrgText::default(),
+    ]));
+    let mut sections = vec![section_link(&mode_title(mode))];
+    sections.extend(AREAS.iter().map(|area| section_link(area.title)));
+    sections.push(section_link("Mouse and other keys"));
+    node.body.push(OrgBlock::List(sections));
+    if let Some(readme) = readme_link() {
+        node.body.push(OrgBlock::Paragraph(vec![
+            OrgText::default(),
+            OrgText::from("The README explains each feature in full: ")
+                .with(readme)
+                .with("."),
+        ]));
+    }
+    node
+}
+
+/// The heading of the section for `mode`'s own keys.
+fn mode_title(mode: &'static MajorMode) -> String {
+    format!("{} mode", mode.label)
+}
+
+/// The keys of `mode` and the modes it derives from, below the root mode
+/// every buffer has, one table per mode that binds any, innermost first.
+fn mode_section(
+    mode: &'static MajorMode,
+    root: &'static str,
+    bindings: &[(String, Command, Option<&'static str>)],
+) -> OrgNode {
+    let mut node = OrgNode::new(None, mode_title(mode));
+    let names: Vec<_> = mode.lineage_names().filter(|name| *name != root).collect();
+    let mut tables = Vec::new();
+    for name in &names {
+        let mut rows = Vec::new();
+        for (keys, command, owner) in bindings {
+            if *owner == Some(*name) {
+                Row::add(&mut rows, *command, keys.clone(), None);
+            }
+        }
+        if !rows.is_empty() {
+            rows.sort_by_key(|row| area_order(row.command));
+            tables.push((*name, rows));
+        }
+    }
+    let (lineage, adds, own) = if names.len() > 1 {
+        (
+            format!("{} and the modes it derives from", names[0]),
+            "add",
+            "their",
+        )
+    } else {
+        (mode.name.to_owned(), "adds", "its")
+    };
+    if tables.is_empty() {
+        node.body.push(OrgBlock::Paragraph(vec![format!(
+            "{lineage} {adds} no keys of {own} own: the keys below all work in it."
+        )
+        .into()]));
+        return node;
+    }
+    node.body.push(OrgBlock::Paragraph(vec![format!(
+        "The keys {lineage} {adds}; they take the place of the same keys below."
+    )
+    .into()]));
+    let single = tables.len() == 1;
+    for (name, rows) in tables {
+        let block = table(rows.into_iter().map(|row| row.cells(true)));
+        if single {
+            node.body.push(block);
+        } else {
+            let mut child = OrgNode::new(None, name);
+            child.body.push(block);
+            node.children.push(child);
+        }
+    }
+    node
+}
+
+/// A link to the README's usage section, when the checkout the viewer was
+/// built from still has it.
+fn readme_link() -> Option<OrgInline> {
+    let readme = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md"));
+    let target = readme.to_str()?;
+    readme.is_file().then(|| OrgInline::Link {
+        target: format!("file:{target}::#use"),
+        label: "README, Use".to_owned(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mode::mode_for;
+
+    fn help_for(path: &str) -> String {
+        help_source(&Keymap::document_defaults(), mode_for(Path::new(path)))
+    }
+
+    /// Every bound command, in every scope, is listed with its keys and
+    /// its doc string, so `*help*` cannot drift from the bindings.
+    #[test]
+    fn help_lists_every_binding_with_its_doc() {
+        let keymap = Keymap::document_defaults();
+        for path in ["a.org", "a.md", "src/main.rs", crate::mode::LOG_PATH] {
+            let mode = mode_for(Path::new(path));
+            let text = help_source(&keymap, mode);
+            for (_, command, _) in effective_bindings(&keymap, mode) {
+                assert!(text.contains(command.doc()), "{path}: {command:?}");
+            }
+            for minor in keymap.minor_modes() {
+                for (_, command) in keymap.bindings(Scope::Minor(minor)) {
+                    assert!(text.contains(command.doc()), "{path}: {command:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_command_has_a_doc_sentence() {
+        for area in AREAS {
+            for command in area.commands {
+                let doc = command.doc();
+                assert!(doc.ends_with('.'), "{command:?}: {doc}");
+                assert!(!command.label().is_empty(), "{command:?}");
+            }
+        }
+    }
+
+    /// Each bound command belongs to an area, so none falls into Other by
+    /// accident.
+    #[test]
+    fn every_bound_command_has_an_area() {
+        let keymap = Keymap::document_defaults();
+        let mut scopes = vec![Scope::Override, Scope::Global];
+        scopes.extend(
+            crate::mode::MODES
+                .iter()
+                .map(|mode| Scope::Major(mode.name)),
+        );
+        scopes.extend(keymap.minor_modes().into_iter().map(Scope::Minor));
+        for scope in scopes {
+            for (keys, command) in keymap.bindings(scope) {
+                assert!(
+                    AREAS.iter().any(|area| area.commands.contains(&command)),
+                    "{keys} runs {command:?}, which no area lists"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_mode_section_lists_the_buffers_own_keys() {
+        let org = help_for("a.org");
+        assert!(org.contains("* Org mode\n"), "{org}");
+        assert!(org.contains("| TAB | next heading — "), "{org}");
+        assert!(org.contains("| ? | help — "), "{org}");
+        // `k` is Org's next item, so the movement row keeps only the arrow.
+        assert!(org.contains("| <down> | next line — "), "{org}");
+        assert!(org.contains("| k | next list item"), "{org}");
+
+        let rust = help_for("src/main.rs");
+        assert!(rust.contains("* Rust mode\n"), "{rust}");
+        assert!(rust.contains("rust-mode and the modes it derives from add no keys of their own"));
+        assert!(rust.contains("| k, <down> | next line — "), "{rust}");
+        assert!(!rust.contains("| TAB | next heading"), "{rust}");
+
+        let log = help_for(crate::mode::LOG_PATH);
+        assert!(log.contains("** log-mode\n") && log.contains("** org-mode\n"));
+        assert!(log.contains("| C-g, ESC | close file — "), "{log}");
+    }
+
+    #[test]
+    fn minor_mode_keys_say_where_they_work() {
+        let org = help_for("a.org");
+        assert!(org.contains(
+            "| C-l | parent directory — Search from the parent directory. (In find file.) |"
+        ));
+        assert!(org.contains("| C-n, <down> | next result — Select the next result. |"));
+        assert!(org.contains(
+            "| C-a | start of input — Move to the start of the input. (In minibuffer.) |"
+        ));
+        for area in AREAS {
+            assert!(
+                org.contains(&format!("* {}\n", area.title)),
+                "{}",
+                area.title
+            );
+            assert!(org.contains(&format!("[[*{0}][{0}]]", area.title)));
+        }
+    }
+
+    /// The text is Org the help mode renders: headings in the outline, and
+    /// every row fits at phone width without losing text.
+    #[test]
+    fn help_renders_as_an_org_buffer_at_phone_width() {
+        let text = help_for("a.org");
+        let path = Path::new(crate::mode::HELP_PATH);
+        for width in [100, 54, 30] {
+            let app = crate::tui::App::new(&text, path, width, 30);
+            let titles: Vec<_> = app.outline.iter().map(|item| item.path.as_str()).collect();
+            assert!(titles.contains(&"Movement"), "{titles:?}");
+            assert!(titles.contains(&"Org mode"), "{titles:?}");
+            for line in &app.plain_lines {
+                assert!(
+                    unicode_width::UnicodeWidthStr::width(line.as_str()) <= width,
+                    "{width}: {line}"
+                );
+            }
+            if width >= 54 {
+                let plain = app.plain_lines.join(" ");
+                assert!(plain.contains("Move point down a"), "{width}");
+            }
+        }
+    }
+}

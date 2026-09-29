@@ -302,11 +302,10 @@ static OUTLINE_KEYS: &[KeyBinding] = &[
     ("<left>", Command::FoldEntry),
     ("<right>", Command::UnfoldEntry),
     ("d", Command::ToggleDrawers),
-    ("?", Command::ToggleHelp),
 ];
 
-/// `*log*` closes like a menu, besides `q`.
-static LOG_KEYS: &[KeyBinding] = &[("ESC", Command::CloseFile), ("C-g", Command::CloseFile)];
+/// `*log*` and `*help*` close like a menu, besides `q`.
+static CLOSE_KEYS: &[KeyBinding] = &[("ESC", Command::CloseFile), ("C-g", Command::CloseFile)];
 
 /// A mode whose text has a symbol outline, as imenu's index.
 pub(crate) trait Symbols: Sync {
@@ -457,9 +456,30 @@ pub(crate) trait Special: Sync {
 /// [`Generator`] where a generated buffer is shown, stepped to, previewed
 /// or refreshed. A generated buffer that reads other session data adds it
 /// here; the capability stays as it is.
+#[derive(Clone, Copy)]
 pub(crate) struct SessionData<'a> {
     /// The session's messages, which `*log*` shows.
     pub(crate) log: &'a crate::tui::message_log::MessageLog,
+    /// The session's key bindings, which `*help*` lists.
+    pub(crate) keymap: &'a crate::tui::keymap::Keymap,
+    /// The major mode of the buffer on screen when the data is gathered:
+    /// the buffer a generated buffer is made from, such as the one `*help*`
+    /// was opened from, whose mode's keys it lists.
+    pub(crate) mode: &'static MajorMode,
+}
+
+#[cfg(test)]
+impl<'a> SessionData<'a> {
+    /// Session data with `log`, the default key bindings and
+    /// `fundamental-mode`, for tests.
+    pub(crate) fn with_log(log: &'a crate::tui::message_log::MessageLog) -> Self {
+        static KEYMAP: std::sync::OnceLock<crate::tui::keymap::Keymap> = std::sync::OnceLock::new();
+        Self {
+            log,
+            keymap: KEYMAP.get_or_init(crate::tui::keymap::Keymap::document_defaults),
+            mode: &FUNDAMENTAL_MODE,
+        }
+    }
 }
 
 /// How the session makes a generated buffer's text from its data.
@@ -472,6 +492,12 @@ pub(crate) trait Generator: Sync {
 
     /// The buffer's text, as its mode reads it.
     fn generate(&self, session: &SessionData) -> String;
+
+    /// Whether the buffer opens at its end, where the newest data is (as
+    /// `*log*` does), rather than at its start.
+    fn opens_at_end(&self) -> bool {
+        false
+    }
 }
 
 /// A special buffer's text as a tool produced it: the plain text, and the
@@ -740,9 +766,23 @@ pub(crate) static LOG_MODE: MajorMode = MajorMode {
         face: &faces::MODELINE_ICON_OTHER,
     }),
     parent: Some(&ORG_MODE),
-    keys: LOG_KEYS,
+    keys: CLOSE_KEYS,
     keyword_faces: Some(&crate::render::LogLevelFaces),
     special: Some(&crate::tui::message_log::LogBuffer),
+    ..MajorMode::BASE
+};
+
+/// `*help*`: every key binding, as Org text.
+pub(crate) static HELP_MODE: MajorMode = MajorMode {
+    name: "help-mode",
+    label: "Help",
+    icon: Some(Icon {
+        glyph: "󰋖",
+        face: &faces::MODELINE_ICON_OTHER,
+    }),
+    parent: Some(&ORG_MODE),
+    keys: CLOSE_KEYS,
+    special: Some(&crate::tui::help::HelpBuffer),
     ..MajorMode::BASE
 };
 
@@ -828,6 +868,7 @@ pub(crate) static MODES: &[&MajorMode] = &[
     &EMACS_LISP_MODE,
     &SPECIAL_MODE,
     &LOG_MODE,
+    &HELP_MODE,
     &FILES_MODE,
     &GIT_SHOW_MODE,
     #[cfg(test)]
@@ -841,6 +882,9 @@ pub(crate) fn commands() -> impl Iterator<Item = &'static MajorMode> {
 
 /// The virtual path of the `*log*` buffer.
 pub(crate) const LOG_PATH: &str = "*log*.org";
+
+/// The virtual path of the `*help*` buffer.
+pub(crate) const HELP_PATH: &str = "*help*.org";
 
 /// The file name of the directory launcher's buffer, in the directory it
 /// lists.
@@ -862,6 +906,7 @@ enum Pattern {
 /// picks the mode, and a path no rule matches gets `fundamental-mode`.
 static RULES: &[(Pattern, &MajorMode)] = &[
     (Pattern::Path(LOG_PATH), &LOG_MODE),
+    (Pattern::Path(HELP_PATH), &HELP_MODE),
     #[cfg(test)]
     (Pattern::Path(TALLY_PATH), &TALLY_MODE),
     (Pattern::Name(LAUNCHER_NAME), &FILES_MODE),
@@ -983,6 +1028,7 @@ mod tests {
             ("Makefile", &FUNDAMENTAL_MODE),
             ("flake.nix", &FUNDAMENTAL_MODE),
             (LOG_PATH, &LOG_MODE),
+            (HELP_PATH, &HELP_MODE),
             ("/tmp/dir/*files*.org", &FILES_MODE),
             ("/repo/.git/org-view-commit/abc1234", &GIT_SHOW_MODE),
         ] {
@@ -1031,6 +1077,12 @@ mod tests {
         assert!(!TEXT_MODE.org_source());
         assert_eq!(org_source_globs(), ["*.org", "*.org_archive"]);
         assert!(LOG_MODE.is_generated());
+        assert!(HELP_MODE.is_generated() && HELP_MODE.derives_from(&ORG_MODE));
+        assert!(HELP_MODE.org_source());
+        assert!(LOG_MODE.generator().is_some_and(|log| log.opens_at_end()));
+        assert!(HELP_MODE
+            .generator()
+            .is_some_and(|help| !help.opens_at_end()));
         assert!(!ORG_MODE.is_generated());
         assert!(GIT_SHOW_MODE
             .special()

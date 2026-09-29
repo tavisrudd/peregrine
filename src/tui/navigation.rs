@@ -425,8 +425,13 @@ impl Navigation {
 
     /// A generated buffer on screen follows its data: its mode's generator
     /// makes its text again when the session data it reads changed since
-    /// the text was made. Returns whether the screen changed.
+    /// the text was made. A picker's preview of one in the window is left
+    /// alone: it is not the window's buffer, and the picker made its text.
+    /// Returns whether the screen changed.
     pub(super) fn refresh_generated(&mut self, session: &SessionData) -> bool {
+        if self.source_view.is_some() || self.app.path != self.current_path {
+            return false;
+        }
         let Some(generator) = self.major_mode().generator() else {
             return false;
         };
@@ -438,6 +443,13 @@ impl Navigation {
         }
         self.generated_at.insert(self.current_path.clone(), version);
         true
+    }
+
+    /// Record that the generated buffer at `path` was just made from data
+    /// at `version`, so a refresh once it is shown makes it again only when
+    /// its data changed after that.
+    pub(super) fn note_generated(&mut self, path: &Path, version: u64) {
+        self.generated_at.insert(path.to_owned(), version);
     }
 
     /// Whether the buffer on screen is a generated one, such as `*log*`.
@@ -777,7 +789,7 @@ impl Navigation {
             let contents = OutlineDocument::from_source(mode, &text, &saved.path).into_owned();
             self.generated_at.insert(saved.path.clone(), version);
             let mut app = App::from_document(&contents, &saved.path, width, height);
-            if !land_on_mark(&mut app, saved.mark) {
+            if !land_on_mark(&mut app, saved.mark) && generator.opens_at_end() {
                 app.cursor = app.content_range().1.saturating_sub(1);
                 app.ensure_visible();
             }
@@ -1989,7 +2001,7 @@ mod tests {
         picker.refresh();
         assert_eq!(picker.selected_path(), Some(files.a.as_path()));
         let messages = MessageLog::default();
-        picker.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
+        picker.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         // The preview is the buried buffer itself, shown once its rows on
         // screen are styled.
         assert!(!nav.buffers.contains(&(files.a.clone(), None)));
@@ -2016,7 +2028,7 @@ mod tests {
         assert_eq!(nav.app.path, files.b);
         assert!(nav.buffers.contains(&(files.a.clone(), None)));
 
-        picker.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
+        picker.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         picker.preview.settle(&mut nav);
         let (key, buffer) = picker.preview.accept(&mut nav).unwrap();
         nav.accept_picked(key, buffer);
@@ -2345,13 +2357,13 @@ mod tests {
         assert_eq!(modeline(&nav), panel.modeline, "the source origin");
         picker.query = "b.org".to_owned();
         picker.refresh();
-        picker.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
+        picker.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         picker.preview.settle(&mut nav);
         assert_eq!(nav.app.path, files.b);
         assert_eq!(modeline(&nav), panel.modeline, "a document preview");
         picker.query.clear();
         picker.refresh();
-        picker.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
+        picker.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         assert!(nav.source_view.is_some());
         assert_eq!(modeline(&nav), panel.modeline, "back on the source origin");
         // The mouse hit test reads the same rows as the drawing.
@@ -2398,7 +2410,7 @@ mod tests {
         let mut find = FilePicker::new(&files.a, std::slice::from_ref(&files.b), nav.key());
         find.query = "b.org".to_owned();
         find.refresh();
-        find.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
+        find.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         find.preview.settle(&mut nav);
         assert_eq!(nav.app.path, files.b);
         assert!(!selected_line(&mut nav), "x f previews a file in general");
@@ -2407,7 +2419,7 @@ mod tests {
 
         let mut buffers =
             FilePicker::marked_buffers(&files.a, std::slice::from_ref(&files.b), nav.key());
-        buffers.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
+        buffers.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         buffers.preview.settle(&mut nav);
         assert_eq!(nav.app.path, files.b);
         assert!(selected_line(&mut nav), "x b previews a location");
@@ -2423,12 +2435,12 @@ mod tests {
         let mut find = FilePicker::new(&files.a, std::slice::from_ref(&files.b), nav.key());
         find.query = "b.org".to_owned();
         find.refresh();
-        find.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
+        find.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         find.preview.settle(&mut nav);
         assert_eq!(nav.app.path, files.b);
         find.query = "no-such-candidate".to_owned();
         find.refresh();
-        find.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
+        find.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         assert_eq!(nav.app.path, files.a, "the stale preview is dropped");
         assert!(!find.preview.waiting());
         let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
@@ -2446,12 +2458,12 @@ mod tests {
 
         let mut buffers =
             FilePicker::marked_buffers(&files.a, std::slice::from_ref(&files.b), nav.key());
-        buffers.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
+        buffers.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         buffers.preview.settle(&mut nav);
         assert_eq!(nav.app.path, files.b);
         buffers.query = "no-such-candidate".to_owned();
         buffers.refresh();
-        buffers.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
+        buffers.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         assert_eq!(nav.app.path, files.a);
         buffers.preview.restore(&mut nav);
         assert_eq!(nav.app.path, files.a);
@@ -2714,9 +2726,7 @@ mod tests {
     /// Session data with an empty log, for tests that reach no generated
     /// buffer.
     fn no_session() -> SessionData<'static> {
-        SessionData {
-            log: Box::leak(Box::default()),
-        }
+        SessionData::with_log(Box::leak(Box::default()))
     }
 
     fn window_order(nav: &Navigation) -> Vec<PathBuf> {
@@ -2834,7 +2844,7 @@ mod tests {
             Buffer::Document(Box::new(DocumentBuffer::new(app, contents))),
             Leave::FORWARD,
         );
-        assert!(nav.refresh_generated(&SessionData { log: &log }));
+        assert!(nav.refresh_generated(&SessionData::with_log(&log)));
         nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
             .unwrap();
         assert_eq!(
@@ -2843,16 +2853,16 @@ mod tests {
         );
         // Unchanged, the buried log comes back as it was left.
         let visit = nav
-            .step_buffer(true, None, &SessionData { log: &log }, WIDTH, HEIGHT)
+            .step_buffer(true, None, &SessionData::with_log(&log), WIDTH, HEIGHT)
             .unwrap();
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, log_path);
-        assert!(!nav.refresh_generated(&SessionData { log: &log }));
+        assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
         // A new entry rebuilds it once.
         log.push("second".to_owned());
-        assert!(nav.refresh_generated(&SessionData { log: &log }));
+        assert!(nav.refresh_generated(&SessionData::with_log(&log)));
         assert!(nav.app.source.contains("second"));
-        assert!(!nav.refresh_generated(&SessionData { log: &log }));
+        assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
         step(&mut nav, true);
         assert_eq!(nav.current_path, files.a);
     }
@@ -2880,9 +2890,9 @@ mod tests {
             Leave::FORWARD,
         );
         assert!(nav.shows_generated());
-        assert!(nav.refresh_generated(&SessionData { log: &log }));
+        assert!(nav.refresh_generated(&SessionData::with_log(&log)));
         assert!(nav.app.source.contains("1 messages"), "{}", nav.app.source);
-        assert!(!nav.refresh_generated(&SessionData { log: &log }));
+        assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
         nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
             .unwrap();
         assert_eq!(
@@ -2893,16 +2903,34 @@ mod tests {
         assert!(nav.buffers.take(&(tally.clone(), None)).is_some());
         log.push("second".to_owned());
         let visit = nav
-            .step_buffer(true, None, &SessionData { log: &log }, WIDTH, HEIGHT)
+            .step_buffer(true, None, &SessionData::with_log(&log), WIDTH, HEIGHT)
             .unwrap();
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, tally);
         assert!(nav.app.source.contains("2 messages"), "{}", nav.app.source);
         // Generated at the data's version, it waits for the next change.
-        assert!(!nav.refresh_generated(&SessionData { log: &log }));
+        assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
         log.push("third".to_owned());
-        assert!(nav.refresh_generated(&SessionData { log: &log }));
+        assert!(nav.refresh_generated(&SessionData::with_log(&log)));
         assert!(nav.app.source.contains("3 messages"), "{}", nav.app.source);
+    }
+
+    /// A picker previews a generated buffer in the window while the window
+    /// still holds another buffer: the refresh leaves the preview's text,
+    /// made for the buffer the picker opened from, as it is.
+    #[test]
+    fn a_previewed_generated_buffer_is_not_regenerated() {
+        let files = Files::new("preview-generated");
+        let mut nav = navigation_at(&files.a);
+        let tally = PathBuf::from(crate::mode::TALLY_PATH);
+        let mut log = MessageLog::default();
+        log.push("first".to_owned());
+        let preview = App::new("* Preview\n", &tally, WIDTH, HEIGHT);
+        let (origin, _, _) = nav.replace_window(preview, None, None);
+        assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
+        assert!(nav.app.source.contains("Preview"), "{}", nav.app.source);
+        nav.replace_window(origin, None, None);
+        assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
     }
 
     #[test]

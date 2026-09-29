@@ -6,8 +6,8 @@ use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
 use crate::render::{
     document_title, heading_style, plain_title_text, render_view, render_view_with_layout,
-    render_view_with_source_highlighting, visible_source, visible_width, wrap_line,
-    CodeHighlightCache, HeadingRow, RenderOutput,
+    render_view_with_source_highlighting, visible_source, visible_width, CodeHighlightCache,
+    HeadingRow, RenderOutput,
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
@@ -41,6 +41,7 @@ mod file_info;
 mod file_picker;
 mod frame_timing;
 mod header_line;
+pub(crate) mod help;
 mod input_pace;
 pub(crate) mod keymap;
 mod mark_picker;
@@ -87,97 +88,6 @@ use search_ui::{
 };
 use source_view::{SourceMark, SourceView};
 use xref::{Action as XrefAction, XrefPicker};
-
-const HELP: &[&str] = &[
-    "arrows              move point a line; scroll at the edges",
-    "Space               move point a page",
-    "PageUp / PageDown   move point half a page",
-    "C-l                 center / top / bottom current line",
-    "g s / g e           start / end (push mark)",
-    "q                   go back a file; quit when none is left",
-    "x q                 quit all files",
-    "M--                 quit all files from anywhere (menus, prompts)",
-    "x f / C-x C-f       find a project file with live preview",
-    "x b                 switch among marked files",
-    "M-x                 search and run a command",
-    "M-.                 find source definition with project search",
-    "b                   undo immediate fold / pop mark ring",
-    "r                   search global mark ring",
-    "g m                 search this source file's own marks",
-    "g l / M-x messages  show *log*; q, ESC or C-g closes it",
-    "Click link          follow Org / view source; M-click opens externally",
-    "M-RET               open current point in configured editor",
-    "C-z                 suspend to the shell; fg resumes",
-    "TAB / S-TAB         next / previous heading",
-    "k / j               next / previous list item, then heading",
-    "[ / ]               previous / next buffer (window's buffer order)",
-    "l / h, n / p        next / previous sibling heading",
-    "Tree: k / j next / previous; l / h siblings",
-    "u                   current heading, then parent",
-    "RET                 fold or expand current entry",
-    "t                   full heading tree / return to contents",
-    "z / w               narrow contents to subtree / widen",
-    "Left / Right        fold / expand current entry",
-    "M-Right / M-Left    fold / expand every child; on a childless top entry, all",
-    "M-t                 search headings; press again to clear and restore origin",
-    "/, C-s, C-r         incremental search with matching lines below",
-    "Search: arrows, C-n/p, C-s/r select; M-Up/Down wrap; RET accepts",
-    "Search: TAB completes word; M-b/f move; M-c/l/u change case",
-    "Search: M-d deletes the next word",
-    "Mouse: wheel scrolls; click selects; hover/click opens links",
-    "d                   show / hide drawers and COMMENT entries",
-    "Search: ESC/C-g cancels and restores the old cursor",
-    "?                   toggle help",
-    "q, M-/              close; ESC, C-g cancel views",
-];
-
-/// Below this width the keys of a help entry sit on their own row and the
-/// description wraps under them, since the description column is too narrow.
-const HELP_STACK_WIDTH: usize = 40;
-
-/// The `?` list laid out for `width` columns: an entry that fits is one row;
-/// otherwise its description wraps under the description column, or under the
-/// keys when the column would be too narrow. No text is cut.
-fn help_rows(width: usize) -> Vec<String> {
-    let mut rows = Vec::new();
-    for entry in HELP {
-        if visible_width(entry) <= width {
-            rows.push((*entry).to_owned());
-            continue;
-        }
-        // Free-text entries start with a label such as "Search:"; the rest
-        // are keys, a gap of spaces, then the description.
-        let keyed = !entry
-            .split(' ')
-            .next()
-            .is_some_and(|word| word.ends_with(':'));
-        let gap = entry.find("  ").filter(|_| keyed);
-        let Some(gap) = gap else {
-            push_wrapped(&mut rows, "", "  ", entry, width);
-            continue;
-        };
-        let keys = &entry[..gap];
-        let description = entry[gap..].trim_start();
-        let column = entry.len() - description.len();
-        if width >= HELP_STACK_WIDTH {
-            let lead = format!("{keys:<column$}");
-            push_wrapped(&mut rows, &lead, &" ".repeat(column), description, width);
-        } else {
-            rows.push(keys.to_owned());
-            push_wrapped(&mut rows, "  ", "  ", description, width);
-        }
-    }
-    rows
-}
-
-/// Wrap `text` after `first` (or `rest` on continuation rows) into `rows`.
-fn push_wrapped(rows: &mut Vec<String>, first: &str, rest: &str, text: &str, width: usize) {
-    let room = width.saturating_sub(visible_width(rest)).max(1);
-    for (index, line) in wrap_line(text, room, false).into_iter().enumerate() {
-        let lead = if index == 0 { first } else { rest };
-        rows.push(format!("{lead}{line}"));
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SearchMode {
@@ -804,12 +714,10 @@ impl ViewportPreview {
 }
 
 /// What an Org or Markdown window shows and where its keys go. The states
-/// exclude each other: a search or the help list belongs to the contents
-/// view, and a heading search belongs to the tree.
+/// exclude each other: a search belongs to the contents view, and a heading
+/// search belongs to the tree.
 enum ViewMode {
     Contents,
-    /// The `?` key list over the contents.
-    Help,
     /// Incremental text or heading search in the contents.
     Search(Search),
     /// The full heading tree (`t`), with its own heading search.
@@ -854,8 +762,8 @@ struct App {
     link_flash: Option<LinkPulse>,
     source_line_base: usize,
     total_source_lines: usize,
-    /// Contents, help, incremental search or the heading tree: one mode at
-    /// a time.
+    /// Contents, incremental search or the heading tree: one mode at a
+    /// time.
     mode: ViewMode,
     show_drawers: bool,
     paragraph_layout: crate::render::ParagraphLayout,
@@ -950,19 +858,6 @@ impl App {
                 self.mode = other;
                 None
             }
-        }
-    }
-
-    fn help(&self) -> bool {
-        matches!(self.mode, ViewMode::Help)
-    }
-
-    fn set_help(&mut self, help: bool) {
-        if help {
-            debug_assert!(matches!(self.mode, ViewMode::Contents | ViewMode::Help));
-            self.mode = ViewMode::Help;
-        } else if self.help() {
-            self.mode = ViewMode::Contents;
         }
     }
 
@@ -2289,7 +2184,6 @@ impl App {
     fn viewport_change(&self, key: KeyEvent) -> Option<(bool, HashSet<usize>, Option<usize>)> {
         if self.source.len() <= 64 * 1024
             || self.search().is_some()
-            || self.help()
             || key.kind == KeyEventKind::Release
         {
             return None;
@@ -2596,7 +2490,6 @@ impl App {
         next.tree_last_click = self.tree_last_click;
         next.show_drawers = self.show_drawers;
         next.paragraph_layout = self.paragraph_layout;
-        next.set_help(self.help());
         next.echo_message = self.echo_message.clone();
         next.header.set_hover(self.header.hover());
         next.recenter_step = self.recenter_step;
@@ -2915,7 +2808,7 @@ impl App {
     /// Start highlighting every code block with a row on screen and report
     /// whether any of them is still waiting for its worker.
     fn visible_code_waiting(&mut self) -> bool {
-        if self.help() || self.tree_only() {
+        if self.tree_only() {
             return false;
         }
         let viewport = self.viewport_height();
@@ -2954,11 +2847,7 @@ impl App {
     fn prefetch_code_row(&mut self) -> bool {
         let ahead = self.viewport_height().saturating_mul(2);
         let behind = self.viewport_height() / 4;
-        if self.viewport_preview.is_some()
-            || self.tree_only()
-            || self.help()
-            || self.view.code_blocks.is_empty()
-        {
+        if self.viewport_preview.is_some() || self.tree_only() || self.view.code_blocks.is_empty() {
             return false;
         }
         if self.prefetch_top != self.top {
@@ -4270,10 +4159,6 @@ impl App {
             self.edit_search(key);
             return false;
         }
-        if self.help() {
-            self.set_help(false);
-            return false;
-        }
         // Modifiers match exactly: C-d is not d, and C-q does not quit.
         match (key.modifiers, key.code) {
             (KeyModifiers::ALT, KeyCode::Char('t')) => self.start_outline_search(),
@@ -4301,7 +4186,6 @@ impl App {
         match code {
             KeyCode::Char('q') => return true,
             KeyCode::Esc => return false,
-            KeyCode::Char('?') => self.set_help(true),
             KeyCode::Char('t') => self.enter_tree(),
             KeyCode::Char('z') => {
                 let _ = self.zoom_content();
@@ -4641,11 +4525,7 @@ impl App {
         } else {
             self.active_query().to_owned()
         };
-        if self.help() {
-            for (screen_row, row) in help_rows(cols).iter().take(viewport).enumerate() {
-                canvas.text(screen_row + body_start, 0, row, cols);
-            }
-        } else if self.tree_only() {
+        if self.tree_only() {
             let tree = self.tree_cache.as_ref().unwrap();
             let tree_search = self.tree_search().filter(|_| !external_menu);
             // One matcher per frame, not one per row.
@@ -6784,7 +6664,6 @@ fn unfold_on_mark_key(app: &App, saved: Option<FoldReturn>, key: KeyEvent) -> bo
         || key.code != KeyCode::Char('b')
         || app.tree_only()
         || app.search().is_some()
-        || app.help()
     {
         return false;
     }
@@ -7239,23 +7118,34 @@ fn frame_report(
 }
 
 /// The session's data that generated buffers read (see
-/// [`crate::mode::Generator`]), the one place it is gathered.
-fn session_data(messages: &MessageLog) -> crate::mode::SessionData<'_> {
-    crate::mode::SessionData { log: messages }
+/// [`crate::mode::Generator`]), the one place it is gathered; `mode` is
+/// the major mode of the buffer on screen.
+fn session_data<'a>(
+    messages: &'a MessageLog,
+    keymap: &'a Keymap,
+    mode: &'static MajorMode,
+) -> crate::mode::SessionData<'a> {
+    crate::mode::SessionData {
+        log: messages,
+        keymap,
+        mode,
+    }
 }
 
-/// Shows `*log*` (`g l`, `M-x messages`) through the buffer picker, which
-/// accepts it at once; already on `*log*`, it stays, as Emacs's
+/// Shows the generated buffer at `path`, such as `*log*` (`g l`, `M-x
+/// messages`) or `*help*` (`?`), through the buffer picker, which accepts
+/// it at once; already on it, the window stays, as Emacs's
 /// `view-echo-area-messages` does.
-fn open_log(
+fn open_generated(
     nav: &mut Navigation,
+    path: &str,
     deferred_event: &mut Option<Event>,
     height: usize,
 ) -> Option<Overlay> {
-    if nav.shows_generated() {
+    if nav.current_path == Path::new(path) {
         return None;
     }
-    let mut picker = FilePicker::log(&nav.current_path, nav.key());
+    let mut picker = FilePicker::generated(&nav.current_path, Path::new(path), nav.key());
     picker.adjust_viewport(nav, height);
     *deferred_event = Some(Event::Key(KeyEvent::new(
         KeyCode::Enter,
@@ -7637,7 +7527,7 @@ fn open_org_file_link(
 
 /// `u` on the root, `w` and `t` in a `--zoom` view that holds only the zoomed
 /// section: render the whole document and act on it. Returns whether the key
-/// was taken. A minibuffer, the tree or help keeps its keys.
+/// was taken. A minibuffer or the tree keeps its keys.
 fn widen_partial_zoom(
     nav: &mut Navigation,
     startup: &OutlineDocument<'_>,
@@ -7651,7 +7541,6 @@ fn widen_partial_zoom(
         || !key.modifiers.is_empty()
         || app.search().is_some()
         || app.tree_search().is_some()
-        || app.help()
         || app.tree_only()
     {
         return Ok(false);
@@ -8180,7 +8069,7 @@ fn run_core(
         {
             messages.note_echo(status);
         }
-        if nav.refresh_generated(&session_data(&messages)) {
+        if nav.refresh_generated(&session_data(&messages, &keymap, nav.major_mode())) {
             frame_timer.log_refreshed();
             redraw = true;
         }
@@ -8497,7 +8386,8 @@ fn run_core(
                     }
                     // The scan may have changed the selection (in launcher
                     // mode it makes the first one); preview it.
-                    picker.show_selection(&mut nav, &session_data(&messages), screen.height);
+                    let session = session_data(&messages, &keymap, nav.major_mode());
+                    picker.show_selection(&mut nav, &session, screen.height);
                     redraw = true;
                     continue;
                 }
@@ -8741,7 +8631,7 @@ fn run_core(
         // picker's parent directory, recentering a search).
         let minibuffer_open = !overlay.is_none()
             || nav.source_view.as_ref().map_or(
-                nav.app.search().is_some() || nav.app.tree_search().is_some() || nav.app.help(),
+                nav.app.search().is_some() || nav.app.tree_search().is_some(),
                 |view| view.input_mode().is_some_and(|mode| mode != KeyMode::Tree),
             );
         let refreshes =
@@ -8928,8 +8818,6 @@ fn run_core(
             overlay_mode
         } else if let Some(view) = &nav.source_view {
             view.input_mode()
-        } else if nav.app.help() {
-            Some(KeyMode::Help)
         } else if nav.app.tree_search().is_some() {
             Some(KeyMode::TreeSearch)
         } else if let Some(search) = nav.app.search() {
@@ -9087,8 +8975,16 @@ fn run_core(
                         redraw = true;
                         continue;
                     }
-                    KeyResolution::Command(ViewCommand::ShowLog) => {
-                        if let Some(opened) = open_log(&mut nav, &mut deferred_event, screen.height)
+                    KeyResolution::Command(
+                        command @ (ViewCommand::ShowLog | ViewCommand::Help),
+                    ) => {
+                        let path = if command == ViewCommand::Help {
+                            crate::mode::HELP_PATH
+                        } else {
+                            message_log::LOG_PATH
+                        };
+                        if let Some(opened) =
+                            open_generated(&mut nav, path, &mut deferred_event, screen.height)
                         {
                             overlay = opened;
                         }
@@ -9109,10 +9005,11 @@ fn run_core(
                     KeyResolution::Command(
                         command @ (ViewCommand::PreviousBuffer | ViewCommand::NextBuffer),
                     ) => {
+                        let session = session_data(&messages, &keymap, nav.major_mode());
                         if let Some(visit) = nav.step_buffer(
                             command == ViewCommand::PreviousBuffer,
                             cancelled_step.as_ref(),
-                            &session_data(&messages),
+                            &session,
                             screen.width,
                             screen.height,
                         ) {
@@ -9153,8 +9050,7 @@ fn run_core(
             if let Some(burst) = ScrollBurst::from_event(&input) {
                 let body = nav.source_view.as_ref().map_or_else(
                     || {
-                        !nav.app.help()
-                            && !nav.app.tree_only()
+                        !nav.app.tree_only()
                             && nav.app.search().is_none()
                             && nav.app.tree_search().is_none()
                             && nav.app.viewport_preview.is_none()
@@ -9396,7 +9292,12 @@ fn run_core(
                 PaletteAction::Keep => overlay = Overlay::CommandPalette(palette),
                 PaletteAction::Cancel => {}
                 PaletteAction::Run(ViewCommand::ShowLog) => {
-                    if let Some(opened) = open_log(&mut nav, &mut deferred_event, screen.height) {
+                    if let Some(opened) = open_generated(
+                        &mut nav,
+                        message_log::LOG_PATH,
+                        &mut deferred_event,
+                        screen.height,
+                    ) {
                         overlay = opened;
                     }
                 }
@@ -9418,13 +9319,8 @@ fn run_core(
             continue;
         }
         if let Some(mut picker) = overlay.take_file_picker() {
-            match picker.handle(
-                input,
-                picker_command,
-                &mut nav,
-                &session_data(&messages),
-                screen,
-            ) {
+            let session = session_data(&messages, &keymap, nav.major_mode());
+            match picker.handle(input, picker_command, &mut nav, &session, screen) {
                 FilePickerAction::Keep => overlay = Overlay::FilePicker(picker),
                 FilePickerAction::Closed => {}
                 FilePickerAction::Quit => return Ok(()),
@@ -9455,7 +9351,6 @@ fn run_core(
                 && key.code == KeyCode::Char('r')
                 && nav.app.search().is_none()
                 && nav.app.tree_search().is_none()
-                && !nav.app.help()
             {
                 match open_mark_picker(&mut nav, source, screen.height) {
                     Ok(picker) => overlay = Overlay::MarkPicker(Box::new(picker)),
@@ -9826,62 +9721,6 @@ mod tests {
         time::{Duration, Instant},
     };
     use unicode_width::UnicodeWidthChar;
-
-    #[test]
-    fn help_descriptions_share_one_column() {
-        use unicode_width::UnicodeWidthStr;
-        let mut columns = Vec::new();
-        for entry in super::HELP {
-            // Free-text entries start with a label such as "Search:" and have
-            // no key column; every other entry is keys, spaces, description.
-            if entry
-                .split(' ')
-                .next()
-                .is_some_and(|word| word.ends_with(':'))
-            {
-                continue;
-            }
-            let gap = entry
-                .find("  ")
-                .unwrap_or_else(|| panic!("help entry without a key column: {entry:?}"));
-            let rest = &entry[gap..];
-            let start = gap + (rest.len() - rest.trim_start().len());
-            columns.push((entry[..start].width(), *entry));
-        }
-        assert!(columns.len() > 10, "keyed HELP entries were not recognised");
-        let (first, _) = columns[0];
-        for (column, entry) in &columns {
-            assert_eq!(*column, first, "misaligned help entry: {entry:?}");
-        }
-    }
-
-    #[test]
-    fn help_rows_show_every_description_in_full_at_narrow_widths() {
-        use unicode_width::UnicodeWidthStr;
-        for width in [54, 30, 20] {
-            let rows = super::help_rows(width);
-            assert!(rows.iter().all(|row| row.width() <= width), "width {width}");
-            // Words in order: no row loses text to the right edge.
-            let flat: Vec<&str> = rows.iter().flat_map(|row| row.split_whitespace()).collect();
-            let expected: Vec<&str> = super::HELP
-                .iter()
-                .flat_map(|entry| entry.split_whitespace())
-                .collect();
-            assert_eq!(flat, expected, "width {width}");
-        }
-        let rows = super::help_rows(54);
-        let at = rows
-            .iter()
-            .position(|row| row.contains("find a project file"))
-            .unwrap();
-        assert!(rows[at + 1].starts_with(&" ".repeat(20)), "{rows:?}");
-        let narrow = super::help_rows(30);
-        let at = narrow
-            .iter()
-            .position(|row| row == "x f / C-x C-f")
-            .unwrap();
-        assert!(narrow[at + 1].starts_with("  find a"), "{narrow:?}");
-    }
 
     #[test]
     fn position_flash_requires_movement_within_buffer_away_from_link_pulse() {
@@ -11631,12 +11470,8 @@ mod tests {
         let press = |code| KeyEvent::new(code, KeyModifiers::NONE);
         let mut app = App::new("* Root\n** Child\nText\n", Path::new("x.org"), 80, 24);
         assert!(matches!(app.mode, super::ViewMode::Contents));
-        app.key(press(KeyCode::Char('?')));
-        assert!(app.help());
-        app.key(press(KeyCode::Char('x')));
-        assert!(matches!(app.mode, super::ViewMode::Contents));
         app.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
-        assert!(app.search().is_some() && !app.tree_only() && !app.help());
+        assert!(app.search().is_some() && !app.tree_only());
         app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL));
         assert!(matches!(app.mode, super::ViewMode::Contents));
         app.key(press(KeyCode::Char('t')));
@@ -15128,11 +14963,6 @@ mod tests {
                 &crate::mode::RUST_MODE,
                 &[KeyMode::Minibuffer, KeyMode::Xref],
             );
-        }
-
-        #[test]
-        fn in_help() {
-            assert_quits(&crate::mode::ORG_MODE, &[KeyMode::Help]);
         }
 
         #[test]
