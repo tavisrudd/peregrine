@@ -116,8 +116,17 @@
       "last": 24,
       "purpose": "Raw and pretty views",
       "sequence": 13
+    },
+    {
+      "count": 1,
+      "first": 25,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 25,
+      "purpose": "Side-by-side tree and contents",
+      "sequence": 14
     }
   ],
-  "next_id": 25,
+  "next_id": 26,
   "schema": "codex-task-id-allocations-v1"
 }
