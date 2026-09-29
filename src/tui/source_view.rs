@@ -11,8 +11,8 @@ use super::search_ui::{
     PanelRows, SearchSelection,
 };
 use super::{
-    breadcrumb_layout, change_next_word_case, char_to_byte, complete_search_word, display_path,
-    file_link_bytes, first_visible_match, git_show_content, half_page, initial_search_selection,
+    breadcrumb_layout, change_next_word_case, char_to_byte, complete_search_word, file_link_bytes,
+    first_visible_match, git_show_content, half_page, initial_search_selection,
     line_search_result_rows, next_word_end, previous_char_boundary, previous_word_start,
     query_ranges, search_line_in_bytes, search_prompt, strip_ansi, CurrentLineHighlight, FileLink,
     FileMark, HeadingMatcher, LineContext, LinkHit, WordCase, SEARCH_PROMPT_STYLE,
@@ -1237,14 +1237,7 @@ impl SourceView {
         let viewport = height.saturating_sub(2);
         let top = point.saturating_sub(1).saturating_sub(viewport / 2);
         let path = link.path.clone();
-        let path_label = if let Some(name) = major_mode.buffer_name(&path) {
-            name
-        } else if let Some(revision) = &link.revision {
-            format!("{}@{revision}", display_path(&path))
-        } else {
-            display_path(&path)
-        };
-        let path_label = crate::input_safety::sanitize_label_owned(path_label);
+        let path_label = super::buffer_label(major_mode, &path, link.revision.as_deref());
         let modified = fs::metadata(&path)
             .and_then(|metadata| metadata.modified())
             .ok();

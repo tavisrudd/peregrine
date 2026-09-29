@@ -1257,6 +1257,13 @@ impl App {
         Self::from_document(&document, path, width, height)
     }
 
+    /// Label the buffer as `revision` of its file, as the source view does.
+    fn set_revision(&mut self, revision: Option<&str>) {
+        if revision.is_some() {
+            self.path_label = buffer_label(self.major_mode, &self.path, revision);
+        }
+    }
+
     /// A view of `source`, text `major_mode` has already prepared.
     fn new_with_view(
         source: &str,
@@ -1280,9 +1287,7 @@ impl App {
             source_blocks,
             major_mode,
             path: path.to_owned(),
-            path_label: major_mode
-                .buffer_name(path)
-                .unwrap_or_else(|| display_path(path)),
+            path_label: buffer_label(major_mode, path, None),
             modified_label: modified.map(|modified| {
                 let local: DateTime<Local> = modified.into();
                 format_modified_label(local, Local::now())
@@ -5027,6 +5032,24 @@ fn prepend_org_title_row(rendered: &mut RenderOutput, row: &str) {
 /// The modeline's path label, compacted to `max_width`. A document mode's
 /// file (`drop_extension`) may lose its extension first, since the icon and
 /// the mode name already say what it is.
+/// The modeline name of a buffer, from its identity: the major mode's
+/// buffer name, else the display path with `@revision` for an old revision.
+/// Document and source views share it.
+pub(super) fn buffer_label(
+    major_mode: &'static MajorMode,
+    path: &Path,
+    revision: Option<&str>,
+) -> String {
+    let label = if let Some(name) = major_mode.buffer_name(path) {
+        name
+    } else if let Some(revision) = revision {
+        format!("{}@{revision}", display_path(path))
+    } else {
+        display_path(path)
+    };
+    crate::input_safety::sanitize_label_owned(label)
+}
+
 fn modeline_file_label(path: &str, max_width: usize, drop_extension: bool) -> String {
     if label_width(path) <= max_width {
         return path.to_owned();
@@ -6649,6 +6672,7 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let source_line_base = app.source_line_base;
     let total_source_lines = app.total_source_lines;
     let title = app.title.clone();
+    let path_label = app.path_label.clone();
     let (tx, rx) = mpsc::channel();
     spawn_named("ov-view-update", move || {
         let mut prepared = App::new_with_view(
@@ -6664,6 +6688,7 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
         prepared.source_line_base = source_line_base;
         prepared.total_source_lines = total_source_lines;
         prepared.title = title;
+        prepared.path_label = path_label;
         let _ = tx.send(prepared);
     });
     rx
