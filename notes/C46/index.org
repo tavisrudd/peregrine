@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C46
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User decision 2026-09-29: retire the ANSI source-row path today; cell-diff presenter for all rows is the next render milestone
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 08:37]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+- Card state STARTED → DONE [2026-09-29 Tue 11:06]
+  Note: Every row drawn as canvas cells; ANSI row path retired (811c7cd..65d0c24).
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
