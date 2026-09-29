@@ -503,8 +503,17 @@
       "last": 67,
       "purpose": "Emoji width in Org source blocks",
       "sequence": 56
+    },
+    {
+      "count": 1,
+      "first": 68,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 68,
+      "purpose": "Help list alignment",
+      "sequence": 57
     }
   ],
-  "next_id": 68,
+  "next_id": 69,
   "schema": "codex-task-id-allocations-v1"
 }
