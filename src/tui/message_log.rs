@@ -108,6 +108,13 @@ impl MessageLog {
         }
     }
 
+    /// Marks an echo-area text as covered by an entry the event already
+    /// logged, so [`MessageLog::note_echo`] does not add an INFO copy of it.
+    pub(super) fn mark_echo_logged(&mut self, text: &str) {
+        self.last_notice.clear();
+        self.last_notice.push_str(text);
+    }
+
     /// Records a file shown for the first time in this session.
     pub(super) fn push_opened(&mut self, path: &Path) {
         self.push_entry(

@@ -5215,6 +5215,15 @@ struct PositionNotice {
     fade: NoticeFade,
 }
 
+/// How a transient notice at the right of the echo row fades.
+///
+/// Layout rule: the echo row shows the message at the left and a notice at
+/// the right only while the notice is visible and both fit
+/// (`echo_with_right_into`). The file time (`Mtime`) is a notice of its own
+/// clock, not of the message: it starts when the file is shown, and fades
+/// over about 1.8 s. A message that outlives that, such as a 2 s
+/// "No outline for this file", then shows alone. That is intended, so the
+/// file time never stays beside a message.
 #[derive(Clone, Copy)]
 enum NoticeFade {
     Position,
@@ -5938,6 +5947,7 @@ fn draw_link_pulse(
     selected: bool,
 ) {
     if let Some((from, to)) = canvas.pulse_columns(&pulse.needle) {
+        let to = pulse.max_columns.map_or(to, |limit| to.min(from + limit));
         canvas.pulse(
             row,
             from,
@@ -5952,6 +5962,9 @@ fn draw_link_pulse(
 struct LinkPulse {
     line: usize,
     needle: String,
+    /// Caps the pulse at this many columns from where it starts; `None`
+    /// pulses the whole needle, or the whole trimmed row for an empty one.
+    max_columns: Option<usize>,
     started: Instant,
     frame: u8,
 }
@@ -5961,8 +5974,18 @@ impl LinkPulse {
         Self {
             line,
             needle,
+            max_columns: None,
             started: Instant::now(),
             frame: 0,
+        }
+    }
+
+    /// The pulse of an echo-area `message`: it covers the message only, not
+    /// the file time the row may also show at the right.
+    fn echo(message: &str) -> Self {
+        Self {
+            max_columns: Some(visible_width(message)),
+            ..Self::new(0, String::new())
         }
     }
 
@@ -7275,8 +7298,10 @@ fn announce_duplicate_id(
     messages: &mut MessageLog,
     duplicate: &crate::paths::DuplicateId,
 ) {
+    let echo = format!("{} (M-x messages)", duplicate.summary);
     messages.push_duplicate_id(duplicate);
-    nav.echo(format!("{} (M-x messages)", duplicate.summary));
+    messages.mark_echo_logged(&echo);
+    nav.echo(echo);
 }
 
 fn link_search_root(path: &Path) -> &Path {
@@ -9144,11 +9169,11 @@ fn run_core(
                         .as_ref()
                         .and_then(SourceView::tree_unavailable_message)
                     {
+                        echo_pulse = Some(LinkPulse::echo(message));
                         echo_notice = Some((
                             message.to_owned(),
                             Some(Instant::now() + Duration::from_secs(2)),
                         ));
-                        echo_pulse = Some(LinkPulse::new(0, String::new()));
                         redraw = true;
                         continue;
                     }
@@ -9325,11 +9350,12 @@ fn run_core(
                 && nav.app.search().is_none()
                 && nav.app.outline.is_empty()
             {
+                let message = "No outline for this file";
+                echo_pulse = Some(LinkPulse::echo(message));
                 echo_notice = Some((
-                    "No outline for this file".to_owned(),
+                    message.to_owned(),
                     Some(Instant::now() + Duration::from_secs(2)),
                 ));
-                echo_pulse = Some(LinkPulse::new(0, String::new()));
                 redraw = true;
                 continue;
             }
@@ -10145,6 +10171,37 @@ mod tests {
         assert_eq!(super::visible_width(&line), 39);
         assert!(line.starts_with("Opened note.org"));
         assert!(line.ends_with("09-27 14:20"));
+    }
+
+    #[test]
+    fn the_echo_pulse_covers_the_message_and_not_the_file_time() {
+        let mut frame = frame_of(&["header", "modeline"], 40, 3);
+        let line = super::echo_with_right(Some("No outline"), Some("09-27 14:20"), 40).unwrap();
+        let pulse = super::LinkPulse::echo("No outline");
+        super::draw_echo_area(&mut frame, None, Some(&line), Some(&pulse));
+        let row = frame.row(2);
+        assert!(row[..10]
+            .iter()
+            .all(|cell| cell.bg != canvas::DEFAULT_COLOR));
+        assert!(row[10..]
+            .iter()
+            .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+    }
+
+    #[test]
+    fn the_file_time_fades_on_its_own_clock_and_a_longer_message_shows_alone() {
+        let started = Instant::now();
+        let notice = super::PositionNotice {
+            label: "09-27 14:20".to_owned(),
+            since: started,
+            fade: super::NoticeFade::Mtime,
+        };
+        let mut shown = String::new();
+        assert!(notice.render_into(started + Duration::from_millis(1700), &mut shown));
+        assert!(!notice.render_into(started + Duration::from_millis(1900), &mut shown));
+        // Once the time is gone the row is the message alone.
+        let line = super::echo_with_right(Some("No outline for this file"), None, 60).unwrap();
+        assert_eq!(line, "No outline for this file");
     }
 
     #[test]
@@ -15070,5 +15127,8 @@ mod tests {
         assert!(messages
             .org_source()
             .contains("Duplicate Org ID \"x\" in 2 files"));
+        // The event loop notes the echo text it shows; no INFO copy follows.
+        messages.note_echo(nav.app.echo_message.as_deref().unwrap());
+        assert_eq!(messages.entries().count(), 1);
     }
 }

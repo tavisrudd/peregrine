@@ -44,10 +44,15 @@ id:ov-link-duplicate=, then =M-x messages=.
 - Gate: an event logs one entry; plain echo notices still log once; a
   test.
 
-* TODO One log entry per event
+* DONE One log entry per event
 :PROPERTIES:
 :ID:       org:01a0ef48-8028-7218-b06a-0ad574bca748
 :ADDED:    [2026-09-29 Tue 15:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:33] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Skip the INFO copy when the echo belongs to an event that logged its own
