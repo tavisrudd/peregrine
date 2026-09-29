@@ -1052,8 +1052,17 @@
       "last": 128,
       "purpose": "Help list at phone width",
       "sequence": 117
+    },
+    {
+      "count": 1,
+      "first": 129,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 129,
+      "purpose": "Help list scrolls",
+      "sequence": 118
     }
   ],
-  "next_id": 129,
+  "next_id": 130,
   "schema": "codex-task-id-allocations-v1"
 }
