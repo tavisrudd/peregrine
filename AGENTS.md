@@ -151,6 +151,12 @@ Builds and memory: this host has limited RAM, and parallel builds have
 crashed it through the OOM killer. The rule is host-wide, across every
 checkout and worktree:
 
+- At the start of every agent session, before any other command, raise the
+  agent's own OOM score so everything it starts inherits it:
+  `echo 1000 > /proc/$PPID/oom_score_adj` (for Claude Code, `$PPID` of a
+  Bash-tool shell is the agent process; check with `cat /proc/$$/oom_score_adj`
+  in a new shell). Under memory pressure the kernel then kills agent work,
+  not the user's tmux server or desktop.
 - Run every cargo build, test, clippy or bench through
   `scripts/guarded-cargo`. It takes one host-wide build lock, so only one
   build runs at a time, and it runs cargo under `choom -n 1000` with a job cap
