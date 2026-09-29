@@ -197,8 +197,17 @@
       "last": 33,
       "purpose": "Warm redraw allocations",
       "sequence": 22
+    },
+    {
+      "count": 1,
+      "first": 34,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 34,
+      "purpose": "Large print cost",
+      "sequence": 23
     }
   ],
-  "next_id": 34,
+  "next_id": 35,
   "schema": "codex-task-id-allocations-v1"
 }
