@@ -21,7 +21,30 @@ pub fn fragment(source: &str) -> String {
         })
         .unwrap_or(source);
     let body = strip_labels(body.trim());
+    if nesting_bound(&body) > MAX_MATHML_NESTING {
+        return render(&body);
+    }
     render_mathml_text(&body).unwrap_or_else(|| render(&body))
+}
+
+/// Deepest group, script or command-argument nesting the local parser
+/// follows. Deeper input is shown as the raw text it came from, so a hostile
+/// document cannot overflow the stack of the thread that renders it.
+const MAX_NESTING: usize = 64;
+
+/// Largest nesting bound handed to `pulldown-latex`, `roxmltree` and the
+/// MathML walk, which all recurse per level. Larger fragments use the local
+/// parser instead.
+const MAX_MATHML_NESTING: usize = 64;
+
+/// An upper bound on how deep a fragment can nest: every level starts with a
+/// brace, a command or a script marker. Counting them is cheaper and safer
+/// than measuring the depth each parser would reach.
+fn nesting_bound(source: &str) -> usize {
+    source
+        .bytes()
+        .filter(|byte| matches!(byte, b'{' | b'\\' | b'^' | b'_'))
+        .count()
 }
 
 fn strip_labels(source: &str) -> Cow<'_, str> {
@@ -138,6 +161,7 @@ fn render(source: &str) -> String {
     Parser {
         chars: source.chars().collect(),
         pos: 0,
+        depth: 0,
     }
     .sequence(false)
 }
@@ -145,6 +169,7 @@ fn render(source: &str) -> String {
 struct Parser {
     chars: Vec<char>,
     pos: usize,
+    depth: usize,
 }
 
 impl Parser {
@@ -166,9 +191,15 @@ impl Parser {
                 return out;
             }
             match ch {
+                '{' if self.depth >= MAX_NESTING => {
+                    self.pos += 1;
+                    out.push('{');
+                }
                 '{' => {
                     self.pos += 1;
+                    self.depth += 1;
                     out.push_str(&self.sequence(true));
+                    self.depth -= 1;
                 }
                 '^' | '_' => {
                     self.pos += 1;
@@ -203,6 +234,16 @@ impl Parser {
         while self.peek() == Some(' ') {
             self.pos += 1;
         }
+        if self.depth >= MAX_NESTING {
+            return self.take().map(String::from).unwrap_or_default();
+        }
+        self.depth += 1;
+        let value = self.argument_value();
+        self.depth -= 1;
+        value
+    }
+
+    fn argument_value(&mut self) -> String {
         match self.peek() {
             Some('{') => {
                 self.pos += 1;
@@ -467,6 +508,36 @@ mod tests {
             "(a  b; c  d)"
         );
         assert_eq!(fragment(r"\(\overbrace{x+y}^{\text{sum}}\)"), "x+y⏞sum");
+    }
+
+    #[test]
+    fn deep_nesting_falls_back_to_raw_text_without_overflowing() {
+        // Run on a thread with the default 2 MiB stack, like the background
+        // stage renderers; debug frames make this the conservative case.
+        std::thread::spawn(|| {
+            let deep = 100_000;
+            for source in [
+                format!("${}x$", "{".repeat(deep)),
+                format!("${}x{}$", "{".repeat(deep), "}".repeat(deep)),
+                format!("${} x$", "\\sqrt".repeat(deep)),
+                format!("${} x$", "\\frac".repeat(deep)),
+                format!("${}y{}$", "x^{".repeat(deep), "}".repeat(deep)),
+                format!("${}x{}$", "\\left(".repeat(deep), "\\right)".repeat(deep)),
+            ] {
+                assert!(fragment(&source).contains('x'));
+            }
+            assert!(environment_line(&"{".repeat(deep)).contains('{'));
+            // Right at the MathML limit the full renderer still runs.
+            let edge = MAX_MATHML_NESTING;
+            let at_limit = format!("${}x{}$", "{".repeat(edge), "}".repeat(edge));
+            assert_eq!(fragment(&at_limit), "x");
+            let sqrt = format!("${} x$", "\\sqrt".repeat(MAX_MATHML_NESTING));
+            assert!(fragment(&sqrt).starts_with('√'));
+            // Ordinary math is unchanged.
+            assert_eq!(fragment("$x^{2^{3}}$"), "x⁽2³⁾");
+        })
+        .join()
+        .unwrap();
     }
 
     #[test]

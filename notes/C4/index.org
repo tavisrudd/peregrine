@@ -151,12 +151,16 @@ Finding: [[id:org:01a0eb90-b188-765e-9f17-a1dfb5596e17][URL prompt cancelled]]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b186-7db0-8f70-e05a3e983c9e][Preview underflow]]
 
-* TODO [#A] Math nesting overflow
+* DONE [#A] Math nesting overflow
 :PROPERTIES:
 :ID:       org:01a0eba6-bcb4-7b2b-a8b8-91e8db201442
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:53] \\
+  Fixed in src/latex.rs only. The local parser counts its nesting through groups and command or script arguments and stops recursing at MAX_NESTING (64): deeper braces and arguments come out as their raw text. pulldown-latex itself recurses per level (a 100,000-deep \\sqrt chain overflows inside its parser), as do roxmltree and the MathML walk, so fragment hands a fragment to them only when nesting_bound, the count of braces, backslashes and script markers, is at most MAX_MATHML_NESTING (64); larger fragments use the local parser. 64 was chosen by probing a 2 MiB thread (the stage renderers' default stack) in a debug build: 128 chained \\frac overflowed, 64 of every probed shape (\\sqrt, \\frac, braces, x^{, \\left, matrix environments, \\overbrace) did not. The cost is one byte scan per math fragment. Test: deep_nesting_falls_back_to_raw_text_without_overflowing (runs on a 2 MiB thread). Checked: the base release binary aborts with a stack overflow on each of seven 100,000-deep inputs (braces open and closed, \\sqrt, \\frac, x^{, \\left, an equation environment line); the candidate prints them all. --print output of all repository Org and Markdown files is unchanged. Trade-off: a fragment with more than 64 of those tokens now renders through the local parser, which covers fewer constructs. Performance: one bench_ab run (receipt ~/.cache/org-view/ab/20260928T233642-c4-all, core 17, six rounds, load 4.7 to 5.9) compared base d9c8559 with the whole C4 change. The --print output hashes match on every document. Per-copy instruction ratios, candidate over control, at 100 and 54 columns: code review report 1.0013 and 1.0003, README 0.998 and 0.996, pandoc math sample 0.993 and 0.993, synthetic source-heavy 1.0034 and 1.0114, with A/A nulls between 0.999 and 1.000. The source-heavy document has no math and runs none of the changed code; a build with only the LaTeX change moves its whole-process count by +0.2 percent and the full candidate by -0.16 percent, so its ratio reflects code layout, not added work. source_scroll_harness on src/tui.rs: frame medians within 1 to 2 microseconds across arms (p50 14 to 16.5, p95 15 to 20); runs in all three arms, the control included, tripped the harness's 8 ms cold-frame assertion under shared load, and the 100x30 wheel case has no control run.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b186-7ed2-8d1d-cfc0d1062490][Math nesting overflow]]
 
 * TODO [#B] Click below end of file
