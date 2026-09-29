@@ -85,6 +85,11 @@ Space for movement, `t` for the full heading tree, `z` to narrow the contents
 to a subtree, `w` to widen, `M-t` for heading search, and `/`, `C-s`, or `C-r`
 for text search. `r` searches the global mark ring with rendered Org or Markdown
 lines. From the tree, `z` opens the selected subtree in contents.
+Keys match their modifiers exactly, as in Emacs: Shift, Ctrl or Alt with an
+arrow, PageUp/PageDown, Home/End or Enter is a different key from the plain
+one and does nothing in the document view unless it is bound, and `C-d` or
+`C-q` is not `d` or `q`. Key releases and bare modifier presses from terminals
+with the kitty keyboard protocol are ignored.
 `q` closes a linked file and quits at the original file; `x q` quits from any
 file. `g s` and `g e` jump to the start and end. `M-RET` opens the current
 location in an editor. Set `OV_EDITOR` to a command and optional arguments;
