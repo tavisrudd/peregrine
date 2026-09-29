@@ -26,10 +26,45 @@ use std::{
     thread,
 };
 
+/// The terminal operations beyond escape sequences, separate so tests can
+/// count them without touching the real terminal.
+trait TerminalControl {
+    fn enable_raw(&mut self) -> io::Result<()>;
+    fn disable_raw(&mut self) -> io::Result<()>;
+    fn discard_input(&mut self);
+}
+
+/// The controlling terminal.
+struct Tty;
+
+impl TerminalControl for Tty {
+    fn enable_raw(&mut self) -> io::Result<()> {
+        terminal::enable_raw_mode()
+    }
+
+    fn disable_raw(&mut self) -> io::Result<()> {
+        terminal::disable_raw_mode()
+    }
+
+    #[cfg(unix)]
+    fn discard_input(&mut self) {
+        use std::os::fd::AsRawFd;
+        // crossterm reads keys from /dev/tty when stdin is not a terminal,
+        // so flush that device rather than stdin.
+        if let Ok(tty) = std::fs::File::open("/dev/tty") {
+            // SAFETY: the descriptor is open for the duration of the call.
+            unsafe { libc::tcflush(tty.as_raw_fd(), libc::TCIFLUSH) };
+        }
+    }
+
+    #[cfg(not(unix))]
+    fn discard_input(&mut self) {}
+}
+
 /// Which of the session's terminal modes are in force. The terminal is
 /// process-wide, so one instance, [`MODES`], tracks it; leaving touches only
 /// what entering set up, so a failed start or a second leave writes nothing.
-pub(super) struct TerminalModes {
+struct TerminalModes {
     raw: AtomicBool,
     screen: AtomicBool,
 }
@@ -44,13 +79,9 @@ impl TerminalModes {
         }
     }
 
-    fn enter(
-        &self,
-        output: &mut impl Write,
-        enable_raw: impl FnOnce() -> io::Result<()>,
-    ) -> io::Result<()> {
+    fn enter(&self, output: &mut impl Write, tty: &mut impl TerminalControl) -> io::Result<()> {
         if !self.raw.load(Ordering::Acquire) {
-            enable_raw()?;
+            tty.enable_raw()?;
             self.raw.store(true, Ordering::Release);
         }
         if !self.screen.swap(true, Ordering::AcqRel) {
@@ -72,18 +103,14 @@ impl TerminalModes {
         Ok(())
     }
 
-    fn leave(
-        &self,
-        output: &mut impl Write,
-        disable_raw: impl FnOnce() -> io::Result<()>,
-    ) -> io::Result<()> {
+    fn leave(&self, output: &mut impl Write, tty: &mut impl TerminalControl) -> io::Result<()> {
         let raw = if self.raw.swap(false, Ordering::AcqRel) {
-            disable_raw()
+            tty.disable_raw()
         } else {
             Ok(())
         };
         let screen = if self.screen.swap(false, Ordering::AcqRel) {
-            execute!(
+            let written = execute!(
                 output,
                 Print("\x1b[?1003l"),
                 Print(super::pointer_shape_sequence(
@@ -95,11 +122,34 @@ impl TerminalModes {
                 DisableMouseCapture,
                 Show,
                 LeaveAlternateScreen
-            )
+            );
+            // With REPORT_EVENT_TYPES pushed, the terminal reports the
+            // release of the key that got us here (z of C-z, Enter of M-RET)
+            // as an escape sequence. Over a slow link that release can
+            // arrive after the pop, and the shell or editor that takes the
+            // terminal next would read it as typed text. Discard whatever
+            // input is pending once the flags are gone.
+            tty.discard_input();
+            written
         } else {
             Ok(())
         };
         raw.and(screen)
+    }
+
+    fn released<T>(
+        &self,
+        output: &mut impl Write,
+        tty: &mut impl TerminalControl,
+        body: impl FnOnce() -> T,
+    ) -> io::Result<T> {
+        if let Err(error) = self.leave(output, tty) {
+            let _ = self.enter(output, tty);
+            return Err(error);
+        }
+        let value = body();
+        self.enter(output, tty)?;
+        Ok(value)
     }
 }
 
@@ -107,13 +157,13 @@ impl TerminalModes {
 /// kitty keyboard flags, mouse and focus reporting, and a hidden cursor.
 /// Modes already in force are left alone.
 pub(super) fn enter_terminal(output: &mut impl Write) -> io::Result<()> {
-    MODES.enter(output, terminal::enable_raw_mode)
+    MODES.enter(output, &mut Tty)
 }
 
 /// Undo what [`enter_terminal`] set up, and nothing else. Every step runs
 /// even when an earlier one fails.
 pub(super) fn leave_terminal(output: &mut impl Write) -> io::Result<()> {
-    MODES.leave(output, terminal::disable_raw_mode)
+    MODES.leave(output, &mut Tty)
 }
 
 /// Run `body` with the terminal handed back to the shell, then take it again.
@@ -124,30 +174,7 @@ pub(super) fn with_terminal_released<T>(
     output: &mut impl Write,
     body: impl FnOnce() -> T,
 ) -> io::Result<T> {
-    MODES.released(
-        output,
-        terminal::enable_raw_mode,
-        terminal::disable_raw_mode,
-        body,
-    )
-}
-
-impl TerminalModes {
-    fn released<T>(
-        &self,
-        output: &mut impl Write,
-        enable_raw: impl FnOnce() -> io::Result<()>,
-        disable_raw: impl FnOnce() -> io::Result<()>,
-        body: impl FnOnce() -> T,
-    ) -> io::Result<T> {
-        if let Err(error) = self.leave(output, disable_raw) {
-            let _ = self.enter(output, enable_raw);
-            return Err(error);
-        }
-        let value = body();
-        self.enter(output, enable_raw)?;
-        Ok(value)
-    }
+    MODES.released(output, &mut Tty, body)
 }
 
 /// Stop this process as a shell's `C-z` would, returning once it continues.
@@ -489,73 +516,100 @@ mod tests {
         assert!(!code.terminal);
     }
 
+    #[derive(Default)]
+    struct FakeTty {
+        fail_enable: bool,
+        fail_disable: bool,
+        raw: bool,
+        enables: usize,
+        disables: usize,
+        discards: usize,
+    }
+
+    impl TerminalControl for FakeTty {
+        fn enable_raw(&mut self) -> io::Result<()> {
+            self.enables += 1;
+            if self.fail_enable {
+                return Err(io::Error::other("not a tty"));
+            }
+            self.raw = true;
+            Ok(())
+        }
+
+        fn disable_raw(&mut self) -> io::Result<()> {
+            self.disables += 1;
+            if self.fail_disable {
+                return Err(io::Error::other("tcsetattr failed"));
+            }
+            self.raw = false;
+            Ok(())
+        }
+
+        fn discard_input(&mut self) {
+            self.discards += 1;
+        }
+    }
+
     #[test]
     fn leaving_touches_only_the_modes_that_were_entered() {
         let modes = TerminalModes::new();
         let mut output = Vec::new();
         // Raw mode fails, for example when stdin is not a terminal: nothing
         // was entered, so leaving writes nothing and restores nothing.
-        let failed = modes.enter(&mut output, || Err(io::Error::other("not a tty")));
-        assert!(failed.is_err());
+        let mut tty = FakeTty {
+            fail_enable: true,
+            ..FakeTty::default()
+        };
+        assert!(modes.enter(&mut output, &mut tty).is_err());
+        modes.leave(&mut output, &mut tty).unwrap();
         assert!(output.is_empty());
-        let mut restored = false;
-        modes
-            .leave(&mut output, || {
-                restored = true;
-                Ok(())
-            })
-            .unwrap();
-        assert!(output.is_empty());
-        assert!(!restored);
+        assert_eq!((tty.disables, tty.discards), (0, 0));
 
-        modes.enter(&mut output, || Ok(())).unwrap();
+        let mut tty = FakeTty::default();
+        modes.enter(&mut output, &mut tty).unwrap();
         let entered = String::from_utf8_lossy(&output).into_owned();
         assert!(entered.contains("\x1b[?1049h"));
-        modes
-            .enter(&mut output, || panic!("raw mode is already on"))
-            .unwrap();
+        modes.enter(&mut output, &mut tty).unwrap();
         assert_eq!(output.len(), entered.len());
+        assert_eq!(tty.enables, 1);
 
         output.clear();
-        modes.leave(&mut output, || Ok(())).unwrap();
+        modes.leave(&mut output, &mut tty).unwrap();
         let left = String::from_utf8_lossy(&output).into_owned();
         assert!(left.contains("\x1b[?1049l"));
         assert_eq!(left.matches("\x1b[<1u").count(), 1);
+        assert!(!tty.raw);
+        // Key releases reported under the popped flags are discarded.
+        assert_eq!(tty.discards, 1);
         // A second leave (TerminalGuard after a suspend) must not pop the
         // kitty flags again.
         output.clear();
-        modes
-            .leave(&mut output, || panic!("raw mode is already off"))
-            .unwrap();
+        modes.leave(&mut output, &mut tty).unwrap();
         assert!(output.is_empty());
+        assert_eq!((tty.disables, tty.discards), (1, 1));
     }
 
     #[test]
     fn a_failed_release_takes_the_terminal_back_without_running_the_body() {
         let modes = TerminalModes::new();
         let mut output = Vec::new();
-        modes.enter(&mut output, || Ok(())).unwrap();
+        let mut tty = FakeTty::default();
+        modes.enter(&mut output, &mut tty).unwrap();
         output.clear();
+        tty.fail_disable = true;
         let mut ran = false;
-        let mut reentered = false;
-        let result = modes.released(
-            &mut output,
-            || {
-                reentered = true;
-                Ok(())
-            },
-            || Err(io::Error::other("tcsetattr failed")),
-            || ran = true,
-        );
+        let result = modes.released(&mut output, &mut tty, || ran = true);
         assert_eq!(result.unwrap_err().to_string(), "tcsetattr failed");
         assert!(!ran);
-        assert!(reentered);
+        assert_eq!(tty.enables, 2);
         let written = String::from_utf8_lossy(&output).into_owned();
         assert!(written.find("\x1b[?1049l").unwrap() < written.find("\x1b[?1049h").unwrap());
         assert!(modes.raw.load(Ordering::Acquire) && modes.screen.load(Ordering::Acquire));
 
-        let value = modes.released(&mut output, || Ok(()), || Ok(()), || 7);
+        tty.fail_disable = false;
+        let value = modes.released(&mut output, &mut tty, || 7);
         assert_eq!(value.unwrap(), 7);
+        assert!(tty.raw);
     }
 
     #[test]
