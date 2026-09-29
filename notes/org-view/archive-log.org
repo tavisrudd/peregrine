@@ -59,6 +59,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 15:16] [[file-rev:e812ac3:notes/C76/index.org][C76]] — Directory error in 6d60692, unified in befea6b
 - [2026-09-29 Tue 15:20] [[file-rev:79e6dc1:notes/C100/index.org][C100]] — Typed links in 234a9fa
 - [2026-09-29 Tue 15:20] [[file-rev:79e6dc1:notes/C126/index.org][C126]] — Buffer label in 4bd4bd5, 7612577
+- [2026-09-29 Tue 15:28] [[file-rev:0d7dab8:notes/C87/index.org][C87]] — scripts/pane-shot in 51f51e9
+- [2026-09-29 Tue 15:28] [[file-rev:0d7dab8:notes/C86/index.org][C86]] — Start-up notice in bf2ed64, stderr fallback in df277b2
 * meta
 :PROPERTIES:
 :LANE:     org-view
