@@ -755,8 +755,17 @@
       "last": 95,
       "purpose": "One preview pipeline",
       "sequence": 84
+    },
+    {
+      "count": 1,
+      "first": 96,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 96,
+      "purpose": "One current-line highlight",
+      "sequence": 85
     }
   ],
-  "next_id": 96,
+  "next_id": 97,
   "schema": "codex-task-id-allocations-v1"
 }
