@@ -35,8 +35,16 @@ performance, and the workflow rules every session follows.
   object model (session → frames → windows → buffers), not as helpers for
   one view: a buffer exposes its rows, outline, links, point and folds;
   window behaviours (current-line highlight, pulse, preview, header, and
-  movement primitives such as point, paging, wheel and tree navigation) are written once against those interfaces. Org, Markdown,
-  source and generated buffers such as `*log*` implement them.
+  movement primitives such as point, paging, wheel and tree navigation)
+  are written once against those interfaces. Org, Markdown, source and
+  generated buffers such as `*log*` implement them.
+- As in Emacs, generic commands use APIs that each major mode exposes,
+  the way `beginning-of-defun`, `outline-next-heading` and imenu call a
+  mode's `beginning-of-defun-function`, `outline-regexp` and
+  `imenu-create-index-function`. Org mode supplies headings and list items,
+  source modes their tree-sitter symbols, `*log*` its entries; the generic
+  primitive owns the behaviour, the mode only answers questions about its
+  text.
 - Custom, per-view implementations are a last resort and need the user's
   explicit OK first: extend the shared interface or add an option instead.
   If neither works, stop, ask with the reason, and record the answer on the

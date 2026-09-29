@@ -31,6 +31,14 @@ window and buffer interfaces, with options where uses differ, per the
 "one implementation per behaviour" rule in =AGENTS.md=. Custom per-view
 movement needs the user's explicit OK.
 
+User direction, same day: the primitives use APIs that each file type's
+major mode exposes, as in Emacs (=beginning-of-defun= calls the mode's
+=beginning-of-defun-function=, outline motion uses =outline-regexp=, imenu
+calls =imenu-create-index-function=). Org mode answers with headings and
+list items, source modes with tree-sitter symbols, =*log*= with its entries;
+the primitive owns scrolling, edges and history, the mode only locates
+things in its text.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee78-7cb3-738c-aafc-ee649e7f3358
