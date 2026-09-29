@@ -584,8 +584,17 @@
       "last": 76,
       "purpose": "Directory links say why they do nothing",
       "sequence": 65
+    },
+    {
+      "count": 1,
+      "first": 77,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 77,
+      "purpose": "Bare relative paths in Markdown prose",
+      "sequence": 66
     }
   ],
-  "next_id": 77,
+  "next_id": 78,
   "schema": "codex-task-id-allocations-v1"
 }
