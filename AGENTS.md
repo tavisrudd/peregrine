@@ -161,6 +161,11 @@ tmux resize-window -t "$PANE" -x 54 -y 30    # check phone width too
 tmux kill-session -t ov-check
 ```
 
+- Find UI bugs before the user does. Beyond the fixed case, exercise the
+  features around the change (Org, Markdown and source files; scrolling,
+  resizing down to tiny sizes, folds, search, links, narrowing, pickers) and
+  inspect each screenshot. Fix what the change broke; record older bugs on a
+  card with repro steps.
 - Address panes by ID (`-t %42`), never by the current pane or a window name.
   Give each parallel agent its own session name.
 - Do not use fixed sleeps. Poll the capture until the expected text appears
