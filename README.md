@@ -128,8 +128,9 @@ in the echo area when it changes, then fades;
 messages take its place. File opens are recorded in `*log*` without appearing
 in the echo area; errors still appear there. An internal error in a background
 thread appears in the echo area and `*log*`; crash reports, with file, line and
-any backtrace, print after the terminal is restored. Org links in source comments render as
-links and can be clicked to follow.
+any backtrace, print after the terminal is restored. Org links in source comments (after `//`,
+or on lines starting with `#`, `/*` or `*`) keep their literal `[[…]]` text,
+are styled as links in place, and can be clicked to follow.
 Esc or `q` returns to the Org file. In Org view, Alt-click or Alt-Enter opens a
 link externally.
 Clicking an `http` or `https` link asks `Open link in browser? y/N`; `y` opens

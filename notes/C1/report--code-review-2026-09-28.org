@@ -972,11 +972,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Crashes and core input]].
 - Card: [[file-rev:c132d5e:notes/C4/index.org][C4 Crashes and core input]].
 
-*** TODO [#B] Comment link rewriting
+*** DONE [#B] Comment link rewriting
 :PROPERTIES:
 :ID: org:01a0eb90-b19b-72b0-89ad-1cf3499e240c
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:26] \\
+  Comment links are now found with the Org link closer on the comment part of the line only (after a // that is not a URL scheme, or a line starting with #, /* or *) and styled in place over bat colours; the line text, tabs and columns are unchanged, isearch sees the literal text, and hits use the same tab stops as clip_ansi. Test: org_link_in_source_comment_is_styled_in_place_and_clickable. Checked in tmux at 100 and 54 columns (hover, click, isearch rows). Perf, release source_scroll_harness sweep pinned to one core, 5 interleaved rounds with an A/A control: frame p50 and settle times match control within the A/A spread on src/tui.rs and a 2.6 MB generated file at 100x30 and 54x30 (a wash, not a gain).
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =render_comment_org_links= at =src/tui/source_view.rs:257=;
   =restore_comment_color= near 285; search skip near 1707.
 - Problems: any line with =//= anywhere before =[[=, or starting with =#=,
