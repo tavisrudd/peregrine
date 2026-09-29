@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C137
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C133 run 2026-09-29: tui::async_open::tests::a_held_key_gets_results_while_it_is_held failed once in a full run and passed twice after
 :CREATED_BY: Claude-Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 16:21]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 16:33]
+  Note: Channel-driven test in 5c47504
   Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:

@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C140
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C30 report 2026-09-29: after clicking a link with no pointer motion, the hover highlight stays on the previously hovered link
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef84-423b-742a-bfeb-a0bb395da1a5
+:ADDED:    [2026-09-29 Tue 16:33]
+:END:
+#+title: C140 — Hover stays after a click
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef84-4241-748f-97dd-e4d468294188
+:ADDED:    [2026-09-29 Tue 16:33]
+:END:
+
+After clicking a link without moving the pointer, the hover highlight
+stays on the previously hovered link: at 54 columns in a source view, the
+first link stayed highlighted after the second was clicked. Seen in the
+C30 tmux check; probably older than C30. A click is also a position: the
+hover should follow the click's position.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef84-4246-73bf-bb49-737afc30230d
+:ADDED:    [2026-09-29 Tue 16:33]
+:END:
+
+- Allowed paths: the hover state and mouse handling in =src/tui.rs=,
+  =src/tui/source_view.rs=, tests.
+- Gate: after a click, only the link under the pointer (or none) is
+  highlighted, in document and source views alike, through one hover
+  update; a test; tmux check with the AGENTS.md click helper.
+
+* TODO Hover follows clicks
+:PROPERTIES:
+:ID:       org:01a0ef84-424b-7ba2-84b7-75552a3e93e6
+:ADDED:    [2026-09-29 Tue 16:33]
+:END:
+
+Update the hover from the click position, in the shared hover code.

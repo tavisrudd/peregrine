@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C139
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C30 report 2026-09-29: source comments now link bare http(s) URLs through render::bare_url_len; Org and Markdown prose does not
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef84-4096-7eb4-b360-1e2dc60932f4
+:ADDED:    [2026-09-29 Tue 16:33]
+:END:
+#+title: C139 — Bare URLs in Org and Markdown
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef84-409d-7ee0-9b9e-808ee1dea14e
+:ADDED:    [2026-09-29 Tue 16:33]
+:END:
+
+Source comments link bare =http://= and =https://= URLs since C30,
+through the one recogniser =render::bare_url_len= in =src/render.rs=. Org
+and Markdown prose does not: a bare URL in a paragraph is plain text, while
+Org itself (and Markdown autolinks) treat it as a link.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef84-40a3-707f-9f46-53055a8e245c
+:ADDED:    [2026-09-29 Tue 16:33]
+:END:
+
+- Allowed paths: inline link handling in =src/render.rs=, the Markdown
+  projection in =src/document.rs=, tests, =README.md= link forms.
+- Gate: bare URLs in Org and Markdown prose render, hover and open like
+  other links, through =bare_url_len=; not inside code, verbatim or
+  existing bracket links; a test; a =bench_ab.py= comparison (the
+  renderer is hot); tmux at 100 and 54 columns.
+
+* TODO Link bare URLs in prose
+:PROPERTIES:
+:ID:       org:01a0ef84-40a8-7b1e-b702-488921b7b4d8
+:ADDED:    [2026-09-29 Tue 16:33]
+:END:
+
+Recognise bare URLs in the renderer's inline pass with the shared recogniser.
