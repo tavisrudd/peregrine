@@ -1334,6 +1334,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Review follow-up: palette_bindings_name_keys_that_run_their_command no longer lets an unbound key pass: a palette binding must resolve to its command in the keymap, or be unbound there and be exactly the key palette_event sends for the command.
+- Review follow-up: scan notices are logged at a new WARN level (MessageLog::push_warning, from run_core when a scan lands), and guessed levels also read the lead before a semicolon and a trailing failed or timed out, so Search failed and Definition search timed out are ERROR (log_uses_levels_and_stays_out_of_buffer_search). tmux: the include-scan notice shows as WARN in *log*; the *log* view's own rendering (entries merged into one Org paragraph, paths read as italics, level colours not applied) predates this card and is reported separately.
 - The xref prompt ignores the shared minibuffer editing keys that the keymap
   test claims every menu inherits (=src/tui/xref.rs:346=).
 - =x i= loses the file-level Org ID for files over 64 KiB when byte 65536

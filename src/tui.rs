@@ -4615,10 +4615,12 @@ impl App {
                         base
                     }
                 };
-                let content = if self.path == Path::new(file_picker::LOG_PATH)
-                    && content.trim_start().starts_with("ERROR  ")
-                {
+                let content = if self.path != Path::new(file_picker::LOG_PATH) {
+                    content
+                } else if content.trim_start().starts_with("ERROR  ") {
                     format!("\x1b[38;2;190;105;105m{content}\x1b[0m")
+                } else if content.trim_start().starts_with("WARN   ") {
+                    format!("{}{content}\x1b[0m", faces::SEARCH_WRAPPED_LINE.ansi)
                 } else {
                     content
                 };
@@ -9643,6 +9645,9 @@ fn run_core(
             }
             if let Some(picker) = &mut file_picker {
                 if picker.poll_scan() {
+                    if let Some(notice) = picker.scan_notice() {
+                        messages.push_warning(notice.to_owned());
+                    }
                     // The scan may have changed the selection (in launcher
                     // mode it makes the first one); preview it.
                     if let Err(error) = picker.preview(

@@ -217,6 +217,11 @@ impl FilePicker {
         picker
     }
 
+    /// Why the last scan may be incomplete, for the `*log*`.
+    pub(super) fn scan_notice(&self) -> Option<&str> {
+        self.scan_notice.as_deref()
+    }
+
     /// The echo-area text: a preview problem first, then a scan notice.
     pub(super) fn echo(&self) -> Option<&str> {
         self.status.as_deref().or(self.scan_notice.as_deref())
@@ -806,6 +811,7 @@ const LOG_LIMIT: usize = 1000;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum LogLevel {
     Info,
+    Warning,
     Error,
 }
 
@@ -834,6 +840,12 @@ impl MessageLog {
         self.push_at(LogLevel::Error, text);
     }
 
+    /// Records a message about a partial result, such as a project scan cut
+    /// short or an include scan that failed.
+    pub(super) fn push_warning(&mut self, text: String) {
+        self.push_at(LogLevel::Warning, text);
+    }
+
     fn push_at(&mut self, level: LogLevel, text: String) {
         if self.entries.len() == LOG_LIMIT {
             self.entries.pop_front();
@@ -855,6 +867,7 @@ impl MessageLog {
                 }
                 source.push_str(match level {
                     LogLevel::Error => "ERROR  ",
+                    LogLevel::Warning => "WARN   ",
                     LogLevel::Info => "INFO   ",
                 });
                 // Messages include panic notices and external tool errors.
@@ -865,18 +878,24 @@ impl MessageLog {
     }
 }
 
-/// Echo messages that report a failure say so before their first colon
-/// ("Preview failed for x: …") or start with "Could not" or "Cannot". Only
-/// that lead is read, so a file name such as `error-handling.org` in an
-/// "Opened" message is not taken for an error.
+/// Echo messages that report a failure say so before their first colon or
+/// semicolon ("Preview failed for x: …"), end with "failed" or "timed out"
+/// ("Definition search timed out"), or start with "Could not" or "Cannot".
+/// Only those parts are read, so a file name such as `error-handling.org` in
+/// an "Opened" message is not taken for an error.
 fn guessed_level(text: &str) -> LogLevel {
-    let lower = text.to_ascii_lowercase();
-    if lower.starts_with("could not") || lower.starts_with("cannot ") {
+    let lower = text.trim_end().to_ascii_lowercase();
+    if lower.starts_with("could not")
+        || lower.starts_with("cannot ")
+        || lower.ends_with(" failed")
+        || lower.ends_with(" timed out")
+    {
         return LogLevel::Error;
     }
-    let Some((lead, _)) = lower.split_once(':') else {
+    let Some(end) = lower.find([':', ';']) else {
         return LogLevel::Info;
     };
+    let lead = &lower[..end];
     if ["failed", "error", "panicked", "timed out"]
         .iter()
         .any(|word| lead.contains(word))
@@ -1227,11 +1246,16 @@ mod tests {
             log.push(text.to_owned());
         }
         log.push_error("Internal error: thread 'ov-x' panicked".to_owned());
+        log.push_warning("Project scan timed out; the list is partial".to_owned());
+        log.push("Search failed".to_owned());
+        log.push("Definition search timed out".to_owned());
         assert_eq!(
             log.source(),
             "INFO   Opened note.org\nERROR  Could not open missing.org\nERROR  Link failed: missing\n\
              INFO   Opened error-handling.org\nERROR  Preview failed for failed.org: binary file\n\
-             ERROR  Internal error: thread 'ov-x' panicked"
+             ERROR  Internal error: thread 'ov-x' panicked\n\
+             WARN   Project scan timed out; the list is partial\n\
+             ERROR  Search failed\nERROR  Definition search timed out"
         );
         let mut log = MessageLog::default();
         log.push("worker failed: \x1b]2;PWNED\x07\tat\rline".to_owned());

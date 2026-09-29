@@ -189,7 +189,7 @@ messages take its place. File opens are recorded in `*log*` without appearing
 in the echo area; errors still appear there. An internal error in a background
 thread appears in the echo area and `*log*`, and a background job that
 panics reports the same detail. `*log*` keeps the most recent 1000 messages,
-each marked `INFO` or `ERROR`; crash reports, with file, line and
+each marked `INFO`, `WARN` (a partial project scan) or `ERROR`; crash reports, with file, line and
 any backtrace, print after the terminal is restored. Org links in source comments (after `//`,
 or on lines starting with `#`, `/*` or `*`) keep their literal `[[…]]` text,
 are styled as links in place, and can be clicked to follow.

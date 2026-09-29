@@ -175,4 +175,5 @@ Finding: [[id:org:01a0eb90-b1a4-75f5-925c-a42eb2bbfb1d][Lost Enter]]
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Review follow-up: palette_bindings_name_keys_that_run_their_command no longer lets an unbound key pass: a palette binding must resolve to its command in the keymap, or be unbound there and be exactly the key palette_event sends for the command.
+- Review follow-up: scan notices are logged at a new WARN level (MessageLog::push_warning, from run_core when a scan lands), and guessed levels also read the lead before a semicolon and a trailing failed or timed out, so Search failed and Definition search timed out are ERROR (log_uses_levels_and_stays_out_of_buffer_search). tmux: the include-scan notice shows as WARN in *log*; the *log* view's own rendering (entries merged into one Org paragraph, paths read as italics, level colours not applied) predates this card and is reported separately.
 Finding: [[id:org:01a0eb90-b1a4-756d-b894-f7f6c3990591][Minor picker issues]]
