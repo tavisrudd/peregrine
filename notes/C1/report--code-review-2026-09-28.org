@@ -1962,11 +1962,15 @@ This is the order the rolled-back picker experiment skipped.
   [[id:org:01a0eb90-b19e-7e68-a7ea-df18b2b39b29][TOML folds]], [[id:org:01a0eb90-b19f-7f0b-97a0-8849cb0207d6][resize cache]],
   [[id:org:01a0eb90-b1a0-7f51-b00a-0521c64e39e9][lower-severity source view issues]].
 
-** TODO Structural drift
+** DONE Structural drift
 :PROPERTIES:
 :ID: org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 08:27] \\
+  C10 closed; see the archive log.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Pause feature work in =run_core= until the mechanical extraction is done;
 fixes are the exception.
 - Do the architecture review's skipped first step: move the CLI to =cli.rs=

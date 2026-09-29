@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C10
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Reduce structural drift
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 07:12]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+- Card state STARTED → DONE [2026-09-29 Tue 08:27]
+  Note: 24 commits on main ending dfffb51: CLI, render, paths, presenter and mark picker modules; one Overlay enum; mode enums; keys named through the keymap; ANSI rows behind src/tui/ansi_rows.rs; dead code removed; shared Org line scanner (src/org_scan.rs). Reviewed by the coordinator: checks pass on four runs, tmux smoke test clean.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
