@@ -127,6 +127,9 @@ Finding: [[id:org:01a0eb90-b19e-737f-b12c-8b3f9b32df2a][Large-file highlighting]
   at 100x30 on cores 16 and 17, 4 interleaved rounds with an A/A control
   (101d4bb): cold settle on the 2.6 MB file 1194 against 1193 ms and on
   src/tui.rs 248 against 256 ms, frame p50 and p95 equal; a wash.
+- Follow-up: performance.org now says why the source highlight results carry
+  no generation (per-view channel, immutable source), and a comment at the
+  install point in SourceView::poll says the same.
 
 * DONE [#B] TOML fold range
 :PROPERTIES:

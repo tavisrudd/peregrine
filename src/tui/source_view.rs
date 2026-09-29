@@ -2161,6 +2161,10 @@ impl SourceView {
                         }
                     }
                 }
+                // No generation check: this channel belongs to this view
+                // alone and the source it highlights never changes, so a
+                // chunk's rows are valid whichever request produced them. A
+                // new file or revision gets a new view and a new channel.
                 HighlightResult::Chunk { chunk, rows, typed } => {
                     let requested = self.pending.remove(&chunk);
                     let rows = match rows {
