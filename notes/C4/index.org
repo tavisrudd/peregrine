@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C4
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Fix crashes and broken core interactions
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-28 Mon 23:10]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+- Card state STARTED → DONE [2026-09-29 Tue 00:50]
+  Note: Commits on main: 14382e1 09da797 d806d1c 60fcafe 517aa0e 593728e ef76a62 e0e5ae1 ad338dc 9a79959 958a6d0 203ecc4 . Reviewed; review fixes for LaTeX depth, fold preview, picker resize, modifier docs and startup key queue included. Checks pass.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
