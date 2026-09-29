@@ -377,8 +377,17 @@
       "last": 53,
       "purpose": "Mark preview misses text above the heading",
       "sequence": 42
+    },
+    {
+      "count": 1,
+      "first": 54,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 54,
+      "purpose": "Org list reflow gaps",
+      "sequence": 43
     }
   ],
-  "next_id": 54,
+  "next_id": 55,
   "schema": "codex-task-id-allocations-v1"
 }
