@@ -588,8 +588,11 @@ not containment if the worker keeps running.
 
 Current gaps to resolve before integration: =WorkerJob= reports a 15-second
 timeout but has no cancellation token, so timed-out workers may continue;
-some highlight workers catch panics but the default panic hook can still
-write over the terminal; =App::draw= may synchronously reflow after querying
+during the interactive session a scoped panic hook records panics instead
+of printing them, so worker panics reach the echo area and =*log*= and every
+report prints after the terminal is restored, but a notice from a worker
+that panics while the loop is idle waits for the next input event;
+=App::draw= may synchronously reflow after querying
 terminal size; and =ScreenPresenter= still special-cases one global
 header/modeline row. Terminal I/O errors are distinct from recoverable pane
 errors: stop presenting on a broken output stream, restore terminal modes as

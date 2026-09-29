@@ -119,7 +119,10 @@ pub(super) fn capture_panics<T>(body: impl FnOnce() -> T) -> Captured<T> {
 /// One-line summaries of background panics recorded since the last call,
 /// for the echo area and `*log*`. Cheap when nothing is pending.
 pub(super) fn take_background_notices() -> Vec<String> {
-    if !BACKGROUND_PENDING.swap(false, Ordering::AcqRel) {
+    // The relaxed load keeps the common case to a plain read of the flag.
+    if !BACKGROUND_PENDING.load(Ordering::Relaxed)
+        || !BACKGROUND_PENDING.swap(false, Ordering::AcqRel)
+    {
         return Vec::new();
     }
     let unread = lock_inbox()
@@ -147,6 +150,45 @@ pub(super) fn format_report(report: &PanicReport) -> String {
         None => text.push_str("\nnote: set RUST_BACKTRACE=1 to include a backtrace"),
     }
     text
+}
+
+/// Frame names that mark the panic machinery in a backtrace.
+const PANIC_MACHINERY_FRAMES: [&str; 3] = [
+    "rust_begin_unwind",
+    "panic_with_hook",
+    "begin_panic_handler",
+];
+
+/// Drops the hook and panic-machinery frames from a rendered backtrace: every
+/// frame up to the last one naming the panic machinery, plus the frame after
+/// it (`core::panicking::panic_fmt`), so the output starts at the code that
+/// panicked. Returns the backtrace unchanged when no marker frame is found.
+pub(super) fn trim_hook_frames(backtrace: &str) -> String {
+    let lines = backtrace.lines().collect::<Vec<_>>();
+    let frame_starts = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| is_frame_start(line))
+        .map(|(index, _)| index)
+        .collect::<Vec<_>>();
+    let marker = frame_starts.iter().rposition(|&start| {
+        PANIC_MACHINERY_FRAMES
+            .iter()
+            .any(|name| lines[start].contains(name))
+    });
+    match marker.and_then(|marker| frame_starts.get(marker + 2)) {
+        Some(&first_kept) => lines[first_kept..].join("\n"),
+        None => backtrace.to_owned(),
+    }
+}
+
+/// A frame line looks like `  12: symbol::path`.
+fn is_frame_start(line: &str) -> bool {
+    line.trim_start()
+        .split_once(": ")
+        .is_some_and(|(number, _)| {
+            !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+        })
 }
 
 fn background_notice(report: &PanicReport) -> String {
@@ -177,14 +219,17 @@ fn record_panic(info: &PanicHookInfo<'_>) {
                 location.column()
             )
         }),
-        backtrace: (backtrace.status() == BacktraceStatus::Captured).then(|| backtrace.to_string()),
+        backtrace: (backtrace.status() == BacktraceStatus::Captured)
+            .then(|| trim_hook_frames(&backtrace.to_string())),
     };
     let mut inbox = lock_inbox();
     let Some(inbox) = inbox.as_mut() else {
         return;
     };
     if current.id() == inbox.owner {
-        inbox.owner_report.get_or_insert(report);
+        // Keep the latest: an earlier panic on this thread was caught
+        // somewhere inside the session, so the last one is what unwound it.
+        inbox.owner_report = Some(report);
     } else {
         inbox.background.push(report.clone());
         inbox.unread.push(report);
@@ -248,9 +293,17 @@ mod tests {
         let _guard = hook_guard();
         let calls = Arc::new(AtomicUsize::new(0));
         let counter = Arc::clone(&calls);
-        let original = panic::take_hook();
-        panic::set_hook(Box::new(move |_| {
-            counter.fetch_add(1, Ordering::SeqCst);
+        let test_thread = thread::current().id();
+        // Panics from other tests go to the original hook, so they are
+        // neither counted here nor swallowed.
+        let original: Arc<dyn Fn(&PanicHookInfo<'_>) + Send + Sync> = Arc::from(panic::take_hook());
+        let forward = Arc::clone(&original);
+        panic::set_hook(Box::new(move |info| {
+            if thread::current().id() == test_thread {
+                counter.fetch_add(1, Ordering::SeqCst);
+            } else {
+                forward(info);
+            }
         }));
 
         let captured = capture_panics(|| panic!("captured, not counted"));
@@ -261,7 +314,41 @@ mod tests {
         assert_eq!(calls.load(Ordering::SeqCst), 1);
 
         drop(panic::take_hook());
-        panic::set_hook(original);
+        panic::set_hook(Box::new(move |info| original(info)));
+    }
+
+    #[test]
+    fn session_report_keeps_the_latest_panic() {
+        let _guard = hook_guard();
+        let captured = capture_panics(|| {
+            let _ = panic::catch_unwind(|| panic!("caught inside the session"));
+            panic!("the panic that ended the session");
+        });
+        let report = captured.outcome.expect_err("body panicked");
+        assert_eq!(report.message, "the panic that ended the session");
+    }
+
+    #[test]
+    fn backtrace_trimming_starts_at_the_panicking_frame() {
+        let backtrace = "   0: org_view::tui::panic_report::record_panic
+             at ./src/tui/panic_report.rs:168:21
+   1: core::ops::function::Fn::call
+   2: std::panicking::panic_with_hook
+   3: std::panicking::panic_handler::{{closure}}
+   4: std::sys::backtrace::__rust_end_short_backtrace
+   5: __rustc::rust_begin_unwind
+             at /rustc/library/std/src/panicking.rs:697:5
+   6: core::panicking::panic_fmt
+   7: org_view::tui::run_core
+             at ./src/tui.rs:8278:13
+   8: main
+";
+        assert_eq!(
+            trim_hook_frames(backtrace),
+            "   7: org_view::tui::run_core\n             at ./src/tui.rs:8278:13\n   8: main"
+        );
+        let unmarked = "   0: some::frame\n   1: main\n";
+        assert_eq!(trim_hook_frames(unmarked), unmarked);
     }
 
     #[test]

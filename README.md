@@ -91,7 +91,9 @@ hierarchy, and the modeline shows the filename. The modified time flashes at
 the far right of the echo area when a file opens. The position appears briefly
 in the echo area when it changes, then fades;
 messages take its place. File opens are recorded in `*log*` without appearing
-in the echo area; errors still appear there. Org links in source comments render as
+in the echo area; errors still appear there. An internal error in a background
+thread appears in the echo area and `*log*`; crash reports, with file, line and
+any backtrace, print after the terminal is restored. Org links in source comments render as
 links and can be clicked to follow.
 Esc or `q` returns to the Org file. In Org view, Alt-click or Alt-Enter opens a
 link externally.

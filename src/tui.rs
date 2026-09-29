@@ -8352,6 +8352,10 @@ fn run_core(
                 redraw = true;
             }
         }
+        // Background panics are drained once per loop iteration. A notice that
+        // arrives while the loop blocks in `event::read` waits for the next
+        // event; waking the loop for it needs the dedicated wake signal
+        // planned in the navigation state card (C5), not idle polling.
         for notice in panic_report::take_background_notices() {
             messages.push(notice.clone());
             echo_notice = Some((notice, Some(Instant::now() + Duration::from_secs(5))));
