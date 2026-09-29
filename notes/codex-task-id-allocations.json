@@ -710,8 +710,17 @@
       "last": 90,
       "purpose": "Log frame budget outliers",
       "sequence": 79
+    },
+    {
+      "count": 1,
+      "first": 91,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 91,
+      "purpose": "Landing pulse test timing",
+      "sequence": 80
     }
   ],
-  "next_id": 91,
+  "next_id": 92,
   "schema": "codex-task-id-allocations-v1"
 }
