@@ -1543,11 +1543,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#B] Controller growth
+*** DONE [#B] Controller growth
 :PROPERTIES:
 :ID: org:01a0eb90-b1ad-7773-8f21-9f531da3e07d
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 07:58] \\
+  Done in C10 without changing behaviour. main.rs now only lists modules; the CLI is cli.rs, the renderer render.rs with render/code.rs and render/table.rs, display paths and the rg ID lookup paths.rs. ScreenPresenter moved to tui/presenter.rs, the mark ring picker to tui/mark_picker.rs, and the five overlay Options in run_core became one Overlay enum (tui/overlay.rs); each picker's input handler (CommandPalette, FilePicker, MarkPicker, FileInfo) moved next to the picker and returns an Action that run_core applies. App's help/search/tree_only/tree_search flags are one ViewMode, SourceView's are one SourceMode. The window's single-letter keys resolve to named commands in the major-mode keymaps (Keymap::where_is lists them) and pass through unchanged to the window handlers. Duplicates folded: command_overlay opens find file/marked buffers/file info for keys, clicks and M-x; RenderOutput::first_row_at_or_after replaces five ad hoc scans; SourceView::max_top replaces seven clamps. Left open: region context scopes need character-level point (the source-position model), so set_modes still passes no contexts; viewport_preview is a render cache, not a mode. Tests: overlay_take_keeps_a_different_overlay_open, handle_edits_the_query_and_returns_the_chosen_command, handle_cancels_to_the_origin_or_quits_the_launcher, cancelling_the_mark_picker_restores_the_origin_window, handle_cycles_the_skin_and_closes_on_escape_q_and_c_g, view_modes_exclude_each_other, leaving_the_symbol_tree_drops_its_search, every_document_window_key_resolves_to_a_named_command, a_hidden_line_maps_to_the_next_visible_row. Measured with scripts/bench_ab.py against 5f8863e on core 13: --print hashes identical, instruction ratios within 0.998-1.002 except source-heavy-400 at 54 columns (0.989, fewer instructions; codegen shift, the print path is unchanged), scroll harness p50/p95 equal at 100x30 and 54x30. A tmux key-script of Org, Markdown, source and directory sessions gave identical screens to the control.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - =App= mixes document, view cache, search, tree, preview and prefetch state.
   Mode flags such as =tree_only=, =help=, =search=, =tree_search= and
   =viewport_preview= are independent, so illegal combinations are

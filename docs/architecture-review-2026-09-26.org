@@ -118,6 +118,8 @@ codebase.
 6. The executable root is the library hub. Rendering, CLI, and many tests
    live in =main.rs=; =tui.rs= imports private helpers from its parent. This
    makes parsing, layout, and navigation harder to test independently.
+   (Resolved by C10: the CLI is in =cli.rs=, rendering in =render.rs=, and
+   =main.rs= only lists modules.)
 
 * Target boundaries
 
@@ -667,6 +669,9 @@ to one guard used on every exit path, including panic and interrupt.
 1. Move rendering and CLI code from =main.rs= into =lib.rs= and =cli.rs=.
    Keep output parity on existing fixtures and run all Rust tests. This is a
    mechanical move before redesigning data.
+   Status: done in C10 with =render.rs= (plus =render/code.rs= and
+   =render/table.rs=) as a module of the binary rather than a =lib.rs=
+   crate; =--print= output hashes matched at every milestone.
 2. Introduce =Document= and stable =SourcePos=. Move global marks and source
    line mapping onto this contract. Add cross-format tests for fold, zoom,
    links, character movement, mouse placement, and returning to marks. Define a serialized anchor separately
@@ -684,7 +689,11 @@ to one guard used on every exit path, including panic and interrupt.
    visual contract and compare narrow and wide terminal screenshots. Then
    separate frame composition, =ScreenPresenter=, and event scheduling.
    Retain burst scrolling, stale-work rejection, and the existing first-frame
-   path. Introduce =Buffer=, =Window=, and =Frame= ownership as the need for
+   path.
+   Status: =ScreenPresenter= now lives in =tui/presenter.rs= and the frame's
+   one menu or panel is an =Overlay= value (=tui/overlay.rs=) whose pickers
+   handle their own input (C10); frame geometry and composition are still
+   in =run_core=. Introduce =Buffer=, =Window=, and =Frame= ownership as the need for
    multiple views arises; do not make one large all-at-once migration.
 6. Introduce bounded job requests and typed diagnostics at the existing
    source outline, highlighting, file scan, and delayed Org stage boundaries.
