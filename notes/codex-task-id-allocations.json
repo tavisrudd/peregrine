@@ -296,8 +296,17 @@
       "last": 44,
       "purpose": "Outline memory",
       "sequence": 33
+    },
+    {
+      "count": 1,
+      "first": 45,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 45,
+      "purpose": "Tests tied to the build location",
+      "sequence": 34
     }
   ],
-  "next_id": 45,
+  "next_id": 46,
   "schema": "codex-task-id-allocations-v1"
 }
