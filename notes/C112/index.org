@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C112
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-09-29: in Org paragraph wrapping, do not break inside [yyyy-mm-dd Day] and similar timestamps; wrap after the closing ]
+:CREATED_BY: Claude Code
+:SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:ID:       org:01a0eec0-b65f-7e0e-8a46-4ebf073798dc
+:ADDED:    [2026-09-29 Tue 13:00]
+:END:
+#+title: C112 — Org timestamps wrap whole
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eec0-b667-7d17-b564-f02ade4a19f0
+:ADDED:    [2026-09-29 Tue 13:00]
+:END:
+
+The user asks for a new Org paragraph wrapping rule: never break a line
+inside an Org timestamp such as =[2026-09-29 Tue]=, =[2026-09-29 Tue 13:00]=
+or =<2026-09-29 Tue>=; the break goes before the timestamp or after its
+closing bracket. Paragraph wrapping is word by word in =wrap_rows= in
+=src/render.rs=, over the =words= iterator, which splits at every space, so
+a timestamp's date, day name and time are separate words today.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eec0-b66c-7974-ac05-9a331ac0cd72
+:ADDED:    [2026-09-29 Tue 13:00]
+:END:
+
+- Allowed paths: =wrap_rows= and =words= in =src/render.rs=, their tests,
+  README if it describes wrapping.
+- Gate: active and inactive timestamps, with and without a time, a repeater
+  or a range, are never split across rows at 100 and 54 columns; a timestamp
+  wider than the row still wraps rather than overflowing; the row-to-source
+  line mapping (=row_words=) stays correct; a regression test for each form
+  and a tmux check at phone width.
+
+* TODO Keep timestamps on one row
+:PROPERTIES:
+:ID:       org:01a0eec0-b671-7cf9-a0bf-89c4d69888d9
+:ADDED:    [2026-09-29 Tue 13:00]
+:END:
+
+Treat a timestamp as one unbreakable unit when wrapping: likely by letting
+=words= yield it as one word, so the row width and word counts stay
+consistent. Check emphasis and link spans around a timestamp.
