@@ -56,7 +56,8 @@ with IDs and exits. `--jump` accepts a raw source line, `line:`, `id:`, an
 `org:...` ID, `heading:`, or a `<<named target>>`. An ID in the file's own
 property drawer, before the first heading (an org-roam file node), names the
 whole file. Heading matching uses Orderless terms against the title the
-outline shows (without tags or priority), with `*`, `**`, `>**`, or `<***`
+outline shows (without tags or priority) and its TODO keyword, including
+keywords the file declares on `#+TODO:` lines, with `*`, `**`, `>**`, or `<***`
 after `heading:` to constrain depth. A named target inside a source or example
 block, or a `<<<radio>>>` target, does not match. `--zoom --print` renders only
 the matching subtree. When given a

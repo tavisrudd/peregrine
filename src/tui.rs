@@ -10600,6 +10600,42 @@ mod tests {
     }
 
     #[test]
+    fn heading_jumps_match_custom_todo_keywords_on_both_paths() {
+        // `--jump heading:` strips the file's own `#+TODO` and `#+SEQ_TODO`
+        // words (fast-access keys and done words included) on the zoom
+        // fast path and in the viewer's outline, and both pick one heading.
+        let source = "#+TODO: NEXT(n) BLOCKED(b) | FIXED(f)\n#+SEQ_TODO: TRIAGE | WONTFIX\n* Intro\n* NEXT [#A] Write the parser :code:\n** BLOCKED Waiting on review\n* FIXED Crash on empty file\n* TRIAGE Mystery report\n* WONTFIX Old idea\n";
+        let mut app = App::new(source, Path::new("custom.org"), 80, 24);
+        for (query, line, heading) in [
+            (
+                "Write the parser",
+                4,
+                "* NEXT [#A] Write the parser :code:\n",
+            ),
+            ("parser NEXT", 4, "* NEXT [#A] Write the parser :code:\n"),
+            ("** Waiting BLOCKED", 5, "** BLOCKED Waiting on review\n"),
+            ("* Crash FIXED", 6, "* FIXED Crash on empty file\n"),
+            ("Mystery TRIAGE", 7, "* TRIAGE Mystery report\n"),
+            ("* Old WONTFIX", 8, "* WONTFIX Old idea\n"),
+        ] {
+            let target = InitialTarget::Jump(JumpTarget::Heading(query.to_owned()));
+            let section = super::zoom_source_section(source, &target).unwrap();
+            assert!(section.starts_with(heading), "{query}: {section:?}");
+            app.apply_initial_target(&target).unwrap();
+            assert_eq!(app.view.source_lines[app.cursor], Some(line), "{query}");
+        }
+        // The keyword is not part of the title, and tags are not matched.
+        for query in ["* Waiting", "code"] {
+            let target = InitialTarget::Jump(JumpTarget::Heading(query.to_owned()));
+            assert!(
+                super::zoom_source_section(source, &target).is_err(),
+                "{query}"
+            );
+            assert!(app.apply_initial_target(&target).is_err(), "{query}");
+        }
+    }
+
+    #[test]
     fn a_file_level_id_opens_the_file_at_its_start() {
         let roam = ":PROPERTIES:\n:ID: file-node\n:END:\n#+title: Node\nBody\n* H\ntext\n";
         let mut app = App::new(roam, Path::new("roam.org"), 80, 24);

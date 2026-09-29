@@ -45,12 +45,16 @@ TODO keywords when matching =--jump heading:= targets, so headings using
     the screen text read and a screenshot inspected.
   - The workflow checks pass.
 
-* TODO Match headings with custom TODO keywords
+* DONE Match headings with custom TODO keywords
 :PROPERTIES:
 :ID:       org:01a0ec18-5dc9-7978-a8e4-bab1050923d7
 :ADDED:    [2026-09-29 Tue 00:36]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 08:41] \\
+  The matching itself landed with the shared Org line scanner (f3b15d1, C10): heading_source_section reads org_scan::lines, which splits keywords with render::todo_keywords, so #+TODO and #+SEQ_TODO words, fast-access keys and done words are stripped as the renderer strips them. Verified with --print --zoom and in tmux at 100 and 54 columns. Added the regression test heading_jumps_match_custom_todo_keywords_on_both_paths (zoom fast path and viewer outline agree, depth selectors, no match on tags or on the keyword as title text) and documented keyword matching in README. Not fixed here: a zoomed section renders without the file keywords, so FIXED shows in title colour; recorded for a new card.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 Make =heading_source_section= use the file's =#+TODO= keywords when it
 strips a keyword before matching a =--jump heading:= target. Add a
 regression test with a custom keyword.
