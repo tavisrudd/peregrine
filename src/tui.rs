@@ -7615,6 +7615,10 @@ impl MarkPicker {
     }
 
     fn rows(&self, height: usize) -> usize {
+        Self::rows_for_height(height)
+    }
+
+    fn rows_for_height(height: usize) -> usize {
         fixed_panel_rows(height, height / 2)
     }
 
@@ -10214,7 +10218,7 @@ fn run_core(
                             owned.as_ref().unwrap_or(current_source),
                             app.width,
                             app.height,
-                            count.min(app.height / 2),
+                            MarkPicker::rows_for_height(app.height),
                         );
                         let origin = std::mem::replace(&mut app, preview);
                         let mut picker = MarkPicker::new(
