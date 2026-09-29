@@ -7275,8 +7275,10 @@ fn announce_duplicate_id(
     messages: &mut MessageLog,
     duplicate: &crate::paths::DuplicateId,
 ) {
+    let echo = format!("{} (M-x messages)", duplicate.summary);
     messages.push_duplicate_id(duplicate);
-    nav.echo(format!("{} (M-x messages)", duplicate.summary));
+    messages.mark_echo_logged(&echo);
+    nav.echo(echo);
 }
 
 fn link_search_root(path: &Path) -> &Path {
@@ -15063,5 +15065,8 @@ mod tests {
         assert!(messages
             .org_source()
             .contains("Duplicate Org ID \"x\" in 2 files"));
+        // The event loop notes the echo text it shows; no INFO copy follows.
+        messages.note_echo(nav.app.echo_message.as_deref().unwrap());
+        assert_eq!(messages.entries().count(), 1);
     }
 }
