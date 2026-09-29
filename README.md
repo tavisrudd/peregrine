@@ -229,7 +229,11 @@ view. The header shows the current symbol
 hierarchy, and the modeline shows the filename. The modified time flashes at
 the far right of the echo area when a file opens. The position appears briefly
 in the echo area when it changes, then fades;
-messages take its place. File opens are recorded in `*log*` without appearing
+messages take its place. A message lasts until the next command: a key other
+than `C-l` (movement, `b`, `q` and the rest), a wheel scroll or a click clears
+it, and a buffer left for another file keeps none, so no message outlives the
+action it reported; `*log*` keeps them all. A prompt such as the browser
+question stays until it is answered. File opens are recorded in `*log*` without appearing
 in the echo area; errors still appear there. An internal error in a background
 thread appears in the echo area and `*log*`, and a background job that
 panics reports the same detail. `*log*` keeps the most recent 1000 messages,
@@ -260,7 +264,9 @@ under their receiver type, as in `A/String`. A name that itself contains `/`, su
 key `"src/lib"`, matches as a whole before the target is split into a path.
 When a file type has no outline, or the outline has no such symbol, the link
 still opens: at the first line containing the symbol's name, or at the top,
-with the reason in the echo area. The source view hides line numbers and
+with the reason in the echo area. A `line:` target past the end of a source
+file fails like one in an Org file ("line N is outside the file") and leaves
+you where you were. The source view hides line numbers and
 highlights the selected line.
 A commit hash in Markdown backticks links to a commit view: `git show` output
 colored by `delta`, which runs with `--no-gitconfig` and without

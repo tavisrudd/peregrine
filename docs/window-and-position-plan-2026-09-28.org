@@ -194,6 +194,12 @@ Zoom is per window, including when two windows display the same buffer.
   boundary, =src/tui/ansi_rows.rs=, so the migration can delete them whole.
   Status: done in card C46; every row is canvas cells and
   =src/tui/ansi_rows.rs= is deleted.
+- <<decision-echo-lifetime>> No message outlives the action it reported
+  (decided 2026-09-29): movement, =b= and =q= clear the echo area in every
+  view, as does any other command key except =C-l=, a wheel scroll or a
+  click; a buffer that leaves the window keeps no message. A prompt awaiting
+  an answer stays until answered, and =*log*= keeps every message. Status:
+  done in card C81.
 
 * Source position model
 
