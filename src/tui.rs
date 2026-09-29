@@ -79,9 +79,9 @@ use source_view::{SourceMark, SourceView};
 use xref::{Action as XrefAction, XrefPicker};
 
 const HELP: &[&str] = &[
-    "arrows              scroll one line",
-    "Space               scroll a page",
-    "PageUp / PageDown   scroll half a page",
+    "arrows              move point a line; scroll at the edges",
+    "Space               move point a page",
+    "PageUp / PageDown   move point half a page",
     "C-l                 center / top / bottom current line",
     "g s / g e           start / end (push mark)",
     "q                   go back a file; quit when none is left",
@@ -8728,7 +8728,7 @@ fn run_core(
                             _ => burst.amount(count, page),
                         };
                         if let Some(view) = &mut nav.source_view {
-                            view.scroll(amount);
+                            view.apply_scroll_burst(burst, amount);
                         } else {
                             nav.app.apply_scroll_burst(burst, amount);
                         }

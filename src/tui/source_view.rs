@@ -2943,7 +2943,7 @@ impl SourceView {
                 if key.code == KeyCode::Esc {
                     return false;
                 }
-                let page = self.height.saturating_sub(3).max(1) as isize;
+                let page = self.viewport().max(1);
                 match key.code {
                     KeyCode::Char('z') => {
                         if let Some(index) = self.current_symbol_index() {
@@ -2961,11 +2961,11 @@ impl SourceView {
                             self.set_fold(index, Some(key.code == KeyCode::Left));
                         }
                     }
-                    KeyCode::Up | KeyCode::Char('j') => self.scroll(-1),
-                    KeyCode::Down | KeyCode::Char('k') => self.scroll(1),
-                    KeyCode::PageUp => self.scroll(-(half_page(page as usize) as isize)),
-                    KeyCode::PageDown => self.scroll(half_page(page as usize) as isize),
-                    KeyCode::Char(' ') => self.scroll(page),
+                    KeyCode::Up | KeyCode::Char('j') => self.move_point(-1),
+                    KeyCode::Down | KeyCode::Char('k') => self.move_point(1),
+                    KeyCode::PageUp => self.move_point(-(half_page(page) as isize)),
+                    KeyCode::PageDown => self.move_point(half_page(page) as isize),
+                    KeyCode::Char(' ') => self.move_point(page as isize),
                     KeyCode::Char('g') => {
                         if let Some(line) = self.visible.line_at(0) {
                             self.jump_to(line);
@@ -3025,15 +3025,46 @@ impl SourceView {
         }
     }
 
-    pub(super) fn scroll(&mut self, delta: isize) {
+    /// A coalesced run of arrow, page or wheel input: keys move point, the
+    /// wheel scrolls, as in Org and Markdown.
+    pub(super) fn apply_scroll_burst(&mut self, burst: super::ScrollBurst, amount: isize) {
+        if burst.wheel_direction().is_some() {
+            self.scroll(amount);
+        } else {
+            self.move_point(amount);
+        }
+    }
+
+    /// Moves point by `delta` visible lines, as the arrow and page keys do in
+    /// Org and Markdown (`App::move_by`): the view scrolls only when point
+    /// would leave it, just far enough to keep point on the edge row. Point
+    /// on the last line shows the end-of-file padding.
+    pub(super) fn move_point(&mut self, delta: isize) {
         self.hovered_link = None;
-        let point_row = self.visible_row();
-        self.top = self.top.saturating_add_signed(delta).min(self.max_top());
-        let point_row = super::step_point(point_row, delta, 0, self.visible.len);
-        self.point = self.visible.line_at(point_row).unwrap_or(1);
-        if point_row == self.visible.len.saturating_sub(1) {
+        let row = super::step_point(self.visible_row(), delta, 0, self.visible.len);
+        self.point = self.visible.line_at(row).unwrap_or(1);
+        let viewport = self.viewport().max(1);
+        if row < self.top {
+            self.top = row;
+        } else if row >= self.top + viewport {
+            self.top = row + 1 - viewport;
+        }
+        self.top = self.top.min(self.max_top());
+        if row == self.visible.len.saturating_sub(1) {
             self.top = self.max_top();
         }
+        self.request_visible();
+    }
+
+    /// Scrolls the view by `delta` rows, as the wheel does in Org and
+    /// Markdown (`App::apply_scroll_burst`): point stays on its line while
+    /// that line is visible and otherwise sits on the nearest edge row.
+    pub(super) fn scroll(&mut self, delta: isize) {
+        self.hovered_link = None;
+        self.top = self.top.saturating_add_signed(delta).min(self.max_top());
+        let last = (self.top + self.viewport().max(1) - 1).min(self.visible.len.saturating_sub(1));
+        let row = self.visible_row().clamp(self.top.min(last), last);
+        self.point = self.visible.line_at(row).unwrap_or(1);
         self.request_visible();
     }
 
@@ -4179,6 +4210,17 @@ mod tests {
         view.handle(mouse(result_row, MouseEventKind::ScrollUp));
         assert_eq!(view.mark_picker.as_ref().unwrap().selected, 0);
         assert_eq!(view.point, 5);
+        // Up and Down move the menu selection, not point in the source.
+        let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
+        view.handle(key(KeyCode::Down));
+        assert_eq!(view.mark_picker.as_ref().unwrap().selected, 1);
+        assert_eq!(view.point, 20);
+        view.handle(key(KeyCode::Down));
+        assert_eq!(view.mark_picker.as_ref().unwrap().selected, 2);
+        assert_eq!(view.point, 30);
+        view.handle(key(KeyCode::Up));
+        assert_eq!(view.mark_picker.as_ref().unwrap().selected, 1);
+        assert_eq!(view.point, 20);
         std::fs::remove_file(path).unwrap();
     }
 
@@ -5132,6 +5174,88 @@ mod tests {
         assert_eq!(view.point, 3);
         view.handle(key(KeyCode::Up));
         assert_eq!(view.point, 2);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    fn numbered_source_view(name: &str, lines: usize) -> (PathBuf, SourceView) {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-{name}-{}", std::process::id()))
+            .with_extension("rs");
+        let contents: String = (1..=lines).map(|i| format!("// line {i}\n")).collect();
+        std::fs::write(&path, contents).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let view = SourceView::open(&link, 80, 24).unwrap();
+        (path, view)
+    }
+
+    #[test]
+    fn arrow_keys_move_point_within_the_viewport_and_scroll_at_the_edges() {
+        let (path, mut view) = numbered_source_view("point-edges", 200);
+        let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
+        let rows = view.viewport();
+        assert!(rows > 5);
+        // Down walks point down the rows while the view stays put.
+        for press in 1..rows {
+            view.handle(key(KeyCode::Down));
+            assert_eq!((view.point, view.top), (press + 1, 0), "press {press}");
+        }
+        // At the bottom edge each press scrolls one line.
+        for press in 1..=3 {
+            view.handle(key(KeyCode::Down));
+            assert_eq!(view.point, rows + press);
+            assert_eq!(view.top, press);
+            assert_eq!(view.visible_row() - view.top, rows - 1);
+        }
+        // Up walks back to the top edge without scrolling, then scrolls.
+        for _ in 1..rows {
+            view.handle(key(KeyCode::Up));
+            assert_eq!(view.top, 3);
+        }
+        assert_eq!(view.visible_row(), view.top);
+        view.handle(key(KeyCode::Up));
+        assert_eq!((view.point, view.top), (3, 2));
+        // The drawn rows start at the top line and point is on screen.
+        let mut canvas = Canvas::default();
+        canvas.begin_frame(80, 24);
+        view.draw(&mut canvas).unwrap();
+        assert_eq!(canvas.row_text(1).trim_end(), "// line 3");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_page_keys_move_point_and_wheel_keeps_it_on_screen() {
+        let (path, mut view) = numbered_source_view("point-page", 200);
+        let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
+        let rows = view.viewport();
+        let half = half_page(rows);
+        view.handle(key(KeyCode::PageDown));
+        assert_eq!((view.point, view.top), (1 + half, 0));
+        view.handle(key(KeyCode::PageDown));
+        assert_eq!(view.point, 1 + 2 * half);
+        assert_eq!(view.visible_row() - view.top, rows - 1);
+        // A coalesced key burst follows the same rule as single keys.
+        view.apply_scroll_burst(super::super::ScrollBurst::Line(-1), -1);
+        assert_eq!(view.point, 2 * half);
+        // The wheel scrolls the view; point stays on its line while visible
+        // and is pulled onto the edge row once it would leave.
+        let (point, top) = (view.point, view.top);
+        view.apply_scroll_burst(super::super::ScrollBurst::Wheel(-1, 3), -1);
+        assert_eq!((view.point, view.top), (point, top - 1));
+        view.scroll(40);
+        assert_eq!(view.top, top + 39);
+        assert_eq!(view.visible_row(), view.top);
+        view.scroll(-30);
+        assert_eq!(view.visible_row(), view.top + rows - 1);
+        // Point on the last line shows the end-of-file padding.
+        view.handle(key(KeyCode::Char('G')));
+        view.handle(key(KeyCode::Up));
+        view.handle(key(KeyCode::Down));
+        assert_eq!((view.point, view.top), (200, view.max_top()));
         std::fs::remove_file(path).unwrap();
     }
 

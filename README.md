@@ -218,7 +218,9 @@ time (with its UTC offset), available Org ID, and recent Git commits (outside
 a Git repository that section is left out). `q`, `ESC`, or `C-g` closes it.
 The file facts are fetched once; its layout adapts to terminal resizes.
 Clicking a source file link opens a syntax-highlighted source view inside `ov`;
-arrows, PageUp/PageDown, and the mouse wheel scroll it. `C-s`, `C-r`, or `/`
+as in Org and Markdown, arrows, PageUp/PageDown and Space move point, and the view
+scrolls only when point would leave it; the mouse wheel scrolls the view and
+keeps point on screen. `C-s`, `C-r`, or `/`
 searches source text; `M-t` searches symbols; `r` searches every mark in the
 global ring, this file's included; `g m` searches only the marks set in
 this view since it was shown or since the last `r` (in an Org or Markdown
