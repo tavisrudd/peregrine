@@ -21,30 +21,142 @@ pub fn fragment(source: &str) -> String {
         })
         .unwrap_or(source);
     let body = strip_labels(body.trim());
-    if nesting_bound(&body) > MAX_MATHML_NESTING {
+    if nesting_depth(&body) > MAX_MATHML_NESTING {
         return render(&body);
     }
     render_mathml_text(&body).unwrap_or_else(|| render(&body))
 }
 
 /// Deepest group, script or command-argument nesting the local parser
-/// follows. Deeper input is shown as the raw text it came from, so a hostile
-/// document cannot overflow the stack of the thread that renders it.
+/// follows. Past it, the remaining braces and arguments are copied as raw
+/// text, so a hostile document cannot overflow the stack of the thread that
+/// renders it.
 const MAX_NESTING: usize = 64;
 
-/// Largest nesting bound handed to `pulldown-latex`, `roxmltree` and the
-/// MathML walk, which all recurse per level. Larger fragments use the local
-/// parser instead.
+/// Deepest nesting handed to `pulldown-latex`, `roxmltree` and the MathML
+/// walk, which all recurse once per level. Deeper fragments get the local
+/// parser's rendering instead. 64 levels of every probed shape fit in a
+/// 2 MiB thread stack in a debug build; 128 chained `\frac` did not.
 const MAX_MATHML_NESTING: usize = 64;
 
-/// An upper bound on how deep a fragment can nest: every level starts with a
-/// brace, a command or a script marker. Counting them is cheaper and safer
-/// than measuring the depth each parser would reach.
-fn nesting_bound(source: &str) -> usize {
-    source
-        .bytes()
-        .filter(|byte| matches!(byte, b'{' | b'\\' | b'^' | b'_'))
-        .count()
+/// Commands whose arguments nest inside them, with their argument counts.
+/// Commands not listed take no argument here; an unknown command makes
+/// `pulldown-latex` fail before it recurses, and the local parser takes over.
+fn command_arity(name: &[u8]) -> usize {
+    match name {
+        b"frac" | b"dfrac" | b"tfrac" | b"cfrac" | b"binom" | b"dbinom" | b"tbinom"
+        | b"stackrel" | b"overset" | b"underset" | b"xrightarrow" | b"xleftarrow" => 2,
+        b"genfrac" => 6,
+        b"sqrt" | b"text" | b"textbf" | b"textit" | b"textrm" | b"mathrm" | b"mathit"
+        | b"mathbf" | b"mathsf" | b"mathtt" | b"mathcal" | b"mathbb" | b"mathfrak" | b"mathscr"
+        | b"boldsymbol" | b"bm" | b"operatorname" | b"overline" | b"underline" | b"bar"
+        | b"hat" | b"widehat" | b"tilde" | b"widetilde" | b"vec" | b"dot" | b"ddot" | b"acute"
+        | b"grave" | b"check" | b"breve" | b"overbrace" | b"underbrace" | b"overrightarrow"
+        | b"overleftarrow" | b"cancel" | b"boxed" | b"phantom" | b"hphantom" | b"vphantom"
+        | b"color" | b"textcolor" => 1,
+        _ => 0,
+    }
+}
+
+/// How deeply a fragment nests, measured in one pass: open braces, open
+/// `\left` and `\begin` pairs, plus the larger of two chain measures: the
+/// listed commands and `^`/`_` scripts still waiting for their arguments, and
+/// the current run of commands or scripts with no content between them (which
+/// also catches argument-taking commands missing from `command_arity`). A long
+/// flat equation stays shallow; a chain such as `\sqrt\sqrt\sqrt x` or
+/// `\frac a\frac a\frac a b` counts one level per link.
+fn nesting_depth(source: &str) -> usize {
+    let bytes = source.as_bytes();
+    let mut braces = 0usize;
+    let mut delimiters = 0usize;
+    // Argument-taking commands and scripts still open: (brace level, arguments left).
+    let mut pending: Vec<(usize, usize)> = Vec::new();
+    let mut run = 0usize;
+    let mut deepest = 0;
+    // A finished item at `level` fills one argument of the innermost pending
+    // command there; a command whose last argument is filled is itself a
+    // finished item.
+    let finish_item = |pending: &mut Vec<(usize, usize)>, level: usize| {
+        while let Some(top) = pending.last_mut() {
+            if top.0 != level {
+                break;
+            }
+            top.1 -= 1;
+            if top.1 > 0 {
+                break;
+            }
+            pending.pop();
+        }
+    };
+    let mut index = 0;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        index += 1;
+        match byte {
+            b'\\' => {
+                let start = index;
+                while index < bytes.len() && bytes[index].is_ascii_alphabetic() {
+                    index += 1;
+                }
+                let name = &bytes[start..index];
+                if name.is_empty() {
+                    // `\\`, `\,` and other one-character control symbols.
+                    index = (index + 1).min(bytes.len());
+                    continue;
+                }
+                match name {
+                    b"left" | b"begin" => delimiters += 1,
+                    b"right" | b"end" => {
+                        delimiters = delimiters.saturating_sub(1);
+                        finish_item(&mut pending, braces);
+                        run = 0;
+                    }
+                    _ => match command_arity(name) {
+                        0 => {
+                            finish_item(&mut pending, braces);
+                            run += 1;
+                        }
+                        arity => {
+                            pending.push((braces, arity));
+                            run += 1;
+                            // Skip an optional argument such as `\sqrt[3]`.
+                            let mut next = index;
+                            while next < bytes.len() && bytes[next] == b' ' {
+                                next += 1;
+                            }
+                            if bytes.get(next) == Some(&b'[') {
+                                while next < bytes.len() && bytes[next] != b']' {
+                                    next += 1;
+                                }
+                                index = (next + 1).min(bytes.len());
+                            }
+                        }
+                    },
+                }
+            }
+            b'^' | b'_' => {
+                pending.push((braces, 1));
+                run += 1;
+            }
+            b'{' => braces += 1,
+            b'}' => {
+                // Commands left waiting inside the group end with it.
+                while pending.last().is_some_and(|top| top.0 >= braces) {
+                    pending.pop();
+                }
+                braces = braces.saturating_sub(1);
+                finish_item(&mut pending, braces);
+                run = 0;
+            }
+            b' ' | b'\t' | b'\n' | b'\r' => {}
+            _ => {
+                finish_item(&mut pending, braces);
+                run = 0;
+            }
+        }
+        deepest = deepest.max(braces + delimiters + pending.len().max(run));
+    }
+    deepest
 }
 
 fn strip_labels(source: &str) -> Cow<'_, str> {
@@ -511,7 +623,7 @@ mod tests {
     }
 
     #[test]
-    fn deep_nesting_falls_back_to_raw_text_without_overflowing() {
+    fn deep_nesting_uses_the_local_parser_without_overflowing() {
         // Run on a thread with the default 2 MiB stack, like the background
         // stage renderers; debug frames make this the conservative case.
         std::thread::spawn(|| {
@@ -521,23 +633,53 @@ mod tests {
                 format!("${}x{}$", "{".repeat(deep), "}".repeat(deep)),
                 format!("${} x$", "\\sqrt".repeat(deep)),
                 format!("${} x$", "\\frac".repeat(deep)),
+                format!("${} x$", "\\frac a".repeat(deep)),
+                format!("${} x$", "\\mathop".repeat(deep)),
                 format!("${}y{}$", "x^{".repeat(deep), "}".repeat(deep)),
                 format!("${}x{}$", "\\left(".repeat(deep), "\\right)".repeat(deep)),
+                format!(
+                    "${}x{}$",
+                    "\\begin{matrix}".repeat(deep),
+                    "\\end{matrix}".repeat(deep)
+                ),
             ] {
+                assert!(nesting_depth(&source) > MAX_MATHML_NESTING);
                 assert!(fragment(&source).contains('x'));
             }
             assert!(environment_line(&"{".repeat(deep)).contains('{'));
             // Right at the MathML limit the full renderer still runs.
             let edge = MAX_MATHML_NESTING;
-            let at_limit = format!("${}x{}$", "{".repeat(edge), "}".repeat(edge));
+            let at_limit = format!("${}x{}$", "{".repeat(edge - 1), "}".repeat(edge - 1));
+            assert!(nesting_depth(&at_limit) <= MAX_MATHML_NESTING);
             assert_eq!(fragment(&at_limit), "x");
             let sqrt = format!("${} x$", "\\sqrt".repeat(MAX_MATHML_NESTING));
+            assert_eq!(nesting_depth(&sqrt), MAX_MATHML_NESTING);
             assert!(fragment(&sqrt).starts_with('√'));
-            // Ordinary math is unchanged.
             assert_eq!(fragment("$x^{2^{3}}$"), "x⁽2³⁾");
         })
         .join()
         .unwrap();
+    }
+
+    #[test]
+    fn long_shallow_equations_keep_the_full_renderer() {
+        let maxwell = r"\oint_{\partial\Sigma}\boldsymbol{E}\cdot d\boldsymbol{\ell} = -\frac{d}{dt}\iint_{\Sigma}\boldsymbol{B}\cdot d\boldsymbol{S},\quad \oint_{\partial\Sigma}\boldsymbol{B}\cdot d\boldsymbol{\ell} = \mu_0\iint_{\Sigma}\boldsymbol{J}\cdot d\boldsymbol{S} + \mu_0\varepsilon_0\frac{d}{dt}\iint_{\Sigma}\boldsymbol{E}\cdot d\boldsymbol{S},\quad \nabla\cdot\boldsymbol{E} = \frac{\rho}{\varepsilon_0},\quad \nabla\cdot\boldsymbol{B} = 0";
+        let row = r"a_{1}^{2} & b_{2}^{2} & c_{3}^{2} & d_{4}^{2} & e_{5}^{2}";
+        let matrix = format!(
+            r"\begin{{pmatrix}}{}\end{{pmatrix}}",
+            [row; 5].join(r" \\ ")
+        );
+        for body in [maxwell, matrix.as_str()] {
+            let tokens = body
+                .bytes()
+                .filter(|byte| matches!(byte, b'{' | b'\\' | b'^' | b'_'))
+                .count();
+            assert!(tokens > MAX_MATHML_NESTING, "{tokens} tokens: {body}");
+            assert!(nesting_depth(body) <= 8, "{}", nesting_depth(body));
+            let full = render_mathml_text(body).expect("pulldown renders it");
+            assert_eq!(fragment(&format!(r"\[{body}\]")), full);
+        }
+        assert!(fragment(&format!(r"\[{maxwell}\]")).contains('∬'));
     }
 
     #[test]
