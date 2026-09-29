@@ -895,6 +895,15 @@ fn list_item_indent(line: &str) -> Option<usize> {
     .then_some(indent)
 }
 
+/// Whether a raw source line is an Org headline. A headline always starts a
+/// new section, so it also ends any block or drawer left open above it.
+fn org_headline_line(line: &str) -> bool {
+    let stars = line.bytes().take_while(|byte| *byte == b'*').count();
+    stars > 0 && matches!(line.as_bytes().get(stars), Some(b' ' | b'\t'))
+}
+
+/// Byte ranges of `#+begin_` .. `#+end_` blocks. Like orgize, a block whose
+/// end line does not come before the next headline is not a block.
 fn source_block_ranges(source: &str) -> Vec<(usize, usize)> {
     let mut ranges = Vec::new();
     let mut open: Option<(usize, String)> = None;
@@ -902,6 +911,9 @@ fn source_block_ranges(source: &str) -> Vec<(usize, usize)> {
     for raw in source.split_inclusive('\n') {
         let trimmed = raw.trim().trim_end_matches('\r');
         let end = offset + raw.len();
+        if org_headline_line(raw) {
+            open = None;
+        }
         if let Some((start, marker)) = &open {
             if trimmed.eq_ignore_ascii_case(marker) {
                 ranges.push((*start, end));
@@ -912,9 +924,6 @@ fn source_block_ranges(source: &str) -> Vec<(usize, usize)> {
             open = Some((offset, format!("#+end_{kind}")));
         }
         offset = end;
-    }
-    if let Some((start, _)) = open {
-        ranges.push((start, source.len()));
     }
     ranges
 }
@@ -6453,6 +6462,10 @@ fn property_source_section<'a>(
     for raw in source.split_inclusive('\n') {
         let line = raw.trim_end_matches(['\r', '\n']);
         let trimmed = line.trim_start();
+        if org_headline_line(line) {
+            block_end = None;
+            properties = false;
+        }
         if let Some(end_marker) = &block_end {
             if trimmed.trim_end().eq_ignore_ascii_case(end_marker) {
                 block_end = None;
@@ -6511,6 +6524,10 @@ fn heading_source_section<'a>(source: &'a str, query: &str) -> io::Result<&'a st
     for raw in source.split_inclusive('\n') {
         let line = raw.trim_end_matches(['\r', '\n']);
         let trimmed = line.trim_start();
+        if org_headline_line(line) {
+            block_end = None;
+            drawer = false;
+        }
         if let Some(end_marker) = &block_end {
             if trimmed.trim_end().eq_ignore_ascii_case(end_marker) {
                 block_end = None;
@@ -6597,6 +6614,10 @@ fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Resul
     for (index, raw) in source.split_inclusive('\n').enumerate() {
         let line = raw.trim_end_matches(['\r', '\n']);
         let trimmed = line.trim_start();
+        if org_headline_line(line) {
+            block = None;
+            drawer = false;
+        }
         if let Some(end_marker) = &block {
             if trimmed
                 .get(..end_marker.len())
@@ -7623,12 +7644,22 @@ fn colored_mark_line(
         .copied()
         .unwrap_or(source.text.len());
     let mut fragment = source.text.get(start..end)?.to_owned();
-    if ViewKind::of(path) == ViewKind::Markdown && first < line {
+    if first < line {
+        // Close the block the fragment starts inside; an unterminated block
+        // is plain text in Org and in the renderer.
         let opener = mark_source_line(&source.text, &source.line_offsets, first)?.trim_start();
-        if opener.starts_with("```") {
+        if ViewKind::of(path) == ViewKind::Markdown && opener.starts_with("```") {
             fragment.push_str("\n```\n");
-        } else if opener.starts_with("~~~") {
+        } else if ViewKind::of(path) == ViewKind::Markdown && opener.starts_with("~~~") {
             fragment.push_str("\n~~~\n");
+        } else if super::starts_ascii_ci(opener, "#+begin_") {
+            let kind = opener[8..].split_whitespace().next().unwrap_or("");
+            if !fragment.ends_with('\n') {
+                fragment.push('\n');
+            }
+            fragment.push_str("#+end_");
+            fragment.push_str(kind);
+            fragment.push('\n');
         }
     }
     let prepared = ViewKind::of(path).prepare(&fragment);
@@ -12324,7 +12355,7 @@ mod tests {
 
     #[test]
     fn zoom_section_finds_anchor_and_ignores_heading_text_inside_blocks() {
-        let source = "* Root\n#+begin_src sh\n* Fake\n#+end_src\n** Child\n:PROPERTIES:\n:ID: org:child\n:END:\nThis <<anchor>> is in Child.\n* Sibling\nSibling body.\n";
+        let source = "* Root\n#+begin_src sh\n,* Fake\n#+end_src\n** Child\n:PROPERTIES:\n:ID: org:child\n:END:\nThis <<anchor>> is in Child.\n* Sibling\nSibling body.\n";
         let anchor = InitialTarget::Jump(JumpTarget::Anchor("anchor".into()));
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
         app.apply_initial_target(&anchor).unwrap();
@@ -12388,6 +12419,25 @@ mod tests {
     }
 
     #[test]
+    fn unterminated_block_ends_at_next_heading_everywhere() {
+        let source = "* A\n#+begin_src sh\necho hi\n* B\nbody b\n** C\nbody c\n";
+        let target = InitialTarget::Jump(JumpTarget::Heading("B".into()));
+        assert_eq!(
+            super::zoom_source_section(source, &target).unwrap(),
+            "* B\nbody b\n** C\nbody c\n"
+        );
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        app.apply_initial_target(&target).unwrap();
+        assert_eq!(app.view.source_lines[app.cursor], Some(4));
+        let plain = strip_ansi(&app.view.text);
+        assert!(!plain.contains('│'), "{plain}");
+        assert!(plain.contains("◉ B") && plain.contains("◈ C"), "{plain}");
+        assert!(super::source_block_ranges(source).is_empty());
+        let closed = "* A\n#+begin_src sh\necho hi\n#+end_src\n* B\n";
+        assert_eq!(super::source_block_ranges(closed), [(4, 37)]);
+    }
+
+    #[test]
     fn heading_jump_depth_selectors_filter_by_own_heading_level() {
         let source = "* Alpha\n** Bravo\n*** Charlie\n* Delta\n** Echo\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
@@ -12410,7 +12460,7 @@ mod tests {
 
     #[test]
     fn zoom_heading_matches_orderless_path_and_skips_block_text() {
-        let source = "* Parent\n#+begin_src org\n** TODO False target\n#+end_src\n** TODO Real target\nBody.\n*** Child\nNested.\n** Sibling\nOther.\n";
+        let source = "* Parent\n#+begin_src org\n,** TODO False target\n#+end_src\n** TODO Real target\nBody.\n*** Child\nNested.\n** Sibling\nOther.\n";
         let target = InitialTarget::Jump(JumpTarget::Heading("TODO Parent Real".into()));
         assert_eq!(
             super::zoom_source_section(source, &target).unwrap(),

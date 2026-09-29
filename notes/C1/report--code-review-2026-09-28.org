@@ -702,11 +702,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
 - Card: [[file-rev:c132d5e:notes/C8/index.org][C8 Rendering fixes]].
 
-*** TODO [#A] Unterminated blocks
+*** DONE [#A] Unterminated blocks
 :PROPERTIES:
 :ID: org:01a0eb90-b193-701a-847a-befe5d85bf07
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:09] \\
+  Block boundaries now come from orgize block nodes (BLOCK_BEGIN to BLOCK_END), stored as BlockRange lists in OrgStructure; the renderer, table layout and centered blocks use them. A #+begin_ line with no end before the next headline is plain text, as in Org. The line scanners in tui.rs (heading and ID sections, zoom, source_block_ranges) end any open block or drawer at a headline and drop unterminated blocks; the mark-row preview closes the Org block its fragment starts in. Tests using headings inside blocks now use Org comma escaping. Test: unterminated_block_ends_at_next_heading_everywhere. tmux at 100 and 54 columns: B and C render as headings, fold and narrow work, --zoom --jump heading:B prints B and C. perf stat instructions against the previous commit: synthetic 3.5 MB Org 3273M to 3268M, 1.3 MB Markdown 1804M to 1800M (a wash); repo docs render the same as before this change.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: block handling in =render_view_with_source_highlighting=
   (=src/main.rs:2045=); =heading_source_section= in =src/tui.rs= uses the same
   rule.

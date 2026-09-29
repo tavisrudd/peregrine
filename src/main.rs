@@ -54,6 +54,12 @@ struct OrgStructure {
     inline: Vec<InlineSpan>,
     drawers: Vec<DrawerRange>,
     latex_environments: Vec<Range>,
+    /// Blocks drawn as a box, from `#+begin_` to `#+end_`, that are not
+    /// inside another such block. A `#+begin_` line without its end line
+    /// before the next heading is not a block, as in Org.
+    blocks: Vec<BlockRange>,
+    /// `#+begin_center` blocks, whose contents render as centered text.
+    centers: Vec<BlockRange>,
     /// LaTeX fragments that span lines, such as `\[ ... \]` over several
     /// lines. Bounded by their paragraph, so a stray delimiter cannot run on.
     display_math: Vec<Range>,
@@ -125,6 +131,44 @@ impl HeadingArena {
             .partition_point(|heading| heading.offset <= offset);
         end.checked_sub(1).map(|index| &self.items[index])
     }
+}
+
+/// Line boundaries of an Org block, from orgize's block node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct BlockRange {
+    /// Start of the `#+begin_` line.
+    begin: usize,
+    /// Start of the `#+end_` line.
+    end_line: usize,
+    /// End of the `#+end_` line, including its newline.
+    end: usize,
+    kind: SyntaxKind,
+}
+
+fn is_block_kind(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::SOURCE_BLOCK
+            | SyntaxKind::EXAMPLE_BLOCK
+            | SyntaxKind::EXPORT_BLOCK
+            | SyntaxKind::COMMENT_BLOCK
+            | SyntaxKind::QUOTE_BLOCK
+            | SyntaxKind::VERSE_BLOCK
+            | SyntaxKind::SPECIAL_BLOCK
+            | SyntaxKind::CENTER_BLOCK
+    )
+}
+
+/// Advance `cursor` past blocks that end at or before `offset` and return
+/// the block containing `offset`, if any. Blocks must be sorted and disjoint.
+fn block_at(blocks: &[BlockRange], cursor: &mut usize, offset: usize) -> Option<BlockRange> {
+    while blocks.get(*cursor).is_some_and(|block| block.end <= offset) {
+        *cursor += 1;
+    }
+    blocks
+        .get(*cursor)
+        .copied()
+        .filter(|block| block.begin <= offset)
 }
 
 #[derive(Clone, Copy)]
@@ -275,7 +319,31 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
     let mut drawers = Vec::new();
     let mut latex_environments = Vec::new();
     let mut display_math = Vec::new();
+    let mut blocks = Vec::new();
+    let mut centers = Vec::new();
     for node in org.document().syntax().descendants() {
+        if is_block_kind(node.kind())
+            && !node.ancestors().skip(1).any(|ancestor| {
+                is_block_kind(ancestor.kind()) && ancestor.kind() != SyntaxKind::CENTER_BLOCK
+            })
+        {
+            let child = |kind| node.children().find(|child| child.kind() == kind);
+            if let (Some(begin), Some(end)) =
+                (child(SyntaxKind::BLOCK_BEGIN), child(SyntaxKind::BLOCK_END))
+            {
+                let block = BlockRange {
+                    begin: begin.text_range().start().into(),
+                    end_line: end.text_range().start().into(),
+                    end: end.text_range().end().into(),
+                    kind: node.kind(),
+                };
+                if node.kind() == SyntaxKind::CENTER_BLOCK {
+                    centers.push(block);
+                } else {
+                    blocks.push(block);
+                }
+            }
+        }
         if let Some(headline) = Headline::cast(node.clone()) {
             let start: usize = headline.syntax().text_range().start().into();
             let end: usize = headline.syntax().text_range().end().into();
@@ -390,8 +458,12 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
     drawers.sort_unstable_by_key(|drawer| drawer.start);
     latex_environments.sort_unstable_by_key(|range| range.0);
     display_math.sort_unstable();
+    blocks.sort_unstable_by_key(|block| block.begin);
+    centers.sort_unstable_by_key(|block| block.begin);
     OrgStructure {
         excluded,
+        blocks,
+        centers,
         headings,
         inline,
         drawers,
@@ -1664,10 +1736,8 @@ struct TableArena {
 
 fn table_layouts(
     source: &str,
-    excluded: &[Range],
-    spans: &[InlineSpan],
+    structure: &OrgStructure,
     labels: &HashMap<String, String>,
-    headings: &HeadingArena,
     render_width: usize,
     center_width: usize,
 ) -> TableArena {
@@ -1675,8 +1745,12 @@ fn table_layouts(
     let mut group = Vec::new();
     let mut widths_scratch = Vec::<usize>::new();
     let mut offset = 0;
+    let excluded = &structure.excluded;
+    let spans = &structure.inline;
+    let headings = &structure.headings;
     let mut excluded_cursor = 0;
-    let mut in_source = false;
+    let mut block_cursor = 0;
+    let mut center_cursor = 0;
     let mut in_center = false;
     let mut flush_group = |group: &mut Vec<(usize, &str)>, centered: bool| {
         if group.is_empty() {
@@ -1735,18 +1809,11 @@ fn table_layouts(
         let line = raw.trim_end_matches(['\r', '\n']);
         let end = offset + raw.len();
         let hidden = excluded_overlaps(excluded, &mut excluded_cursor, offset, end);
-        let trimmed = line.trim_start();
+        let in_source = block_at(&structure.blocks, &mut block_cursor, offset).is_some();
         if hidden || in_source || !line.trim_start().starts_with('|') {
             flush_group(&mut group, in_center);
         }
-        if !hidden && starts_ascii_ci(trimmed, "#+begin_") {
-            in_center = trimmed.trim().eq_ignore_ascii_case("#+begin_center");
-            in_source = !in_center;
-        }
-        if !hidden && starts_ascii_ci(trimmed, "#+end_") {
-            in_source = false;
-            in_center = false;
-        }
+        in_center = block_at(&structure.centers, &mut center_cursor, offset).is_some();
         if !hidden
             && !in_source
             && (table_rule(line)
@@ -1967,25 +2034,29 @@ fn render_view_with_source_highlighting(
     highlight_source_blocks: bool,
     layout: ParagraphLayout,
 ) -> RenderOutput {
+    let structure = visible_source(source, folded, show_drawers);
+    let labels = custom_id_labels(source, &structure.headings);
+    let fill_width = layout.width(width);
+    let table_widths = table_layouts(
+        source,
+        &structure,
+        &labels,
+        width,
+        width.saturating_mul(8) / 10,
+    );
     let OrgStructure {
         excluded,
         headings,
         inline,
         drawers,
         latex_environments,
+        blocks,
+        centers,
         display_math,
-    } = visible_source(source, folded, show_drawers);
-    let labels = custom_id_labels(source, &headings);
-    let fill_width = layout.width(width);
-    let table_widths = table_layouts(
-        source,
-        &excluded,
-        &inline,
-        &labels,
-        &headings,
-        width,
-        width.saturating_mul(8) / 10,
-    );
+    } = structure;
+    let mut block_cursor = 0;
+    let mut center_cursor = 0;
+    let mut code_end_line = 0;
     let mut out = String::new();
     let mut rendered_headings = Vec::new();
     let mut source_first_lines = Vec::new();
@@ -2055,17 +2126,16 @@ fn render_view_with_source_highlighting(
             line = tail.trim_start();
             line_offset = offset + skip + (tail.len() - line.len());
         }
-        let trimmed = line.trim_start();
-        if trimmed.trim().eq_ignore_ascii_case("#+begin_center")
-            || trimmed.trim().eq_ignore_ascii_case("#+end_center")
-        {
+        let center = block_at(&centers, &mut center_cursor, offset)
+            .filter(|center| offset == center.begin || offset == center.end_line);
+        if let Some(center) = center {
             row += paragraph.flush(
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
                 fill_width,
             );
-            in_center = trimmed.trim().eq_ignore_ascii_case("#+begin_center");
+            in_center = offset == center.begin;
             in_table = false;
             last_visible_was_table = false;
             blank_count = 0;
@@ -2127,7 +2197,12 @@ fn render_view_with_source_highlighting(
         }
         in_table = false;
         let trimmed = line.trim_start();
-        if starts_ascii_ci(trimmed, "#+begin_") || code.is_some() {
+        let block_start = if code.is_none() {
+            block_at(&blocks, &mut block_cursor, offset).filter(|block| block.begin == offset)
+        } else {
+            None
+        };
+        if block_start.is_some() || code.is_some() {
             last_visible_was_table = false;
             let count = paragraph.flush(
                 &mut out,
@@ -2138,9 +2213,10 @@ fn render_view_with_source_highlighting(
             row += count;
             blank_count = 0;
             let indent = " ".repeat(current_level + 1);
-            let is_end = code
-                .as_ref()
-                .is_some_and(|block| trimmed.trim().eq_ignore_ascii_case(&block.end_marker));
+            let is_end = code.is_some() && offset == code_end_line;
+            if let Some(block) = block_start {
+                code_end_line = block.end_line;
+            }
             let lines = if let Some(block) = code.as_mut() {
                 if is_end {
                     vec![block.border(false, color)]

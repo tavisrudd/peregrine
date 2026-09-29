@@ -49,7 +49,9 @@ shows as a space; tabs in file contents expand to the next 8-column stop.
 Org and Markdown paragraphs reflow to 80 columns by default, capped at the
 available screen width. `--fill-column N` changes both modes;
 `--org-fill-column N` and `--markdown-fill-column N` override one mode. Source
-blocks and tables keep their own viewport-based layout.
+blocks and tables keep their own viewport-based layout. As in Org, a
+headline line always starts a heading, even inside a `#+begin_` block, and a
+block with no `#+end_` line before the next heading shows as plain text.
 
 An interactive Org view shows the document's `#+TITLE` as a `Title:` row above
 the contents, with links shown by their labels and emphasis markers removed.
