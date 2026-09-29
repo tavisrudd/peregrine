@@ -22,7 +22,10 @@ use std::{
     io::{self, Write},
     path::Path,
     process::{Command, ExitStatus, Stdio},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, PoisonError,
+    },
     thread,
 };
 
@@ -217,17 +220,38 @@ pub(super) fn open_url(url: &str) -> io::Result<()> {
     spawn_reaped(command).map(drop)
 }
 
-/// Spawn `command` with null stdio and wait for it on a thread, so the child
-/// is reaped instead of left as a zombie.
+/// Spawn `command` with null stdio and wait for it on an `ov-opener` thread,
+/// so the child is reaped instead of left as a zombie. If that thread cannot
+/// start, the child is killed and reaped here and the error returned.
 pub(super) fn spawn_reaped(
     mut command: Command,
 ) -> io::Result<thread::JoinHandle<io::Result<ExitStatus>>> {
-    let mut child = command
+    let child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
-    Ok(thread::spawn(move || child.wait()))
+    let slot = Arc::new(Mutex::new(Some(child)));
+    let waiter_slot = Arc::clone(&slot);
+    thread::Builder::new()
+        .name("ov-opener".to_owned())
+        .spawn(move || {
+            let child = waiter_slot
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take();
+            match child {
+                Some(mut child) => child.wait(),
+                None => Err(io::Error::other("opener was already reaped")),
+            }
+        })
+        .inspect_err(|_| {
+            let child = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
+            if let Some(mut child) = child {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        })
 }
 
 const DEFAULT_EDITOR: &str = "emacsclient --no-wait";
@@ -624,7 +648,9 @@ mod tests {
     fn spawned_openers_are_reaped() {
         let mut command = Command::new("sh");
         command.args(["-c", "exit 3"]);
-        let status = spawn_reaped(command).unwrap().join().unwrap().unwrap();
+        let waiter = spawn_reaped(command).unwrap();
+        assert_eq!(waiter.thread().name(), Some("ov-opener"));
+        let status = waiter.join().unwrap().unwrap();
         assert_eq!(status.code(), Some(3));
         assert!(spawn_reaped(Command::new("/nonexistent/ov-opener")).is_err());
         assert_eq!(
