@@ -124,6 +124,17 @@ Zoom is per window, including when two windows display the same buffer.
   alone only when neither arrangement fits. The split orientation for this
   pair is therefore a layout policy computed from frame size, not a fixed axis
   stored in the split tree.
+
+#+begin_example
+ Wide terminal                    Phone width              Too small
+┌──────────┬──────────────────┐  ┌──────────────────┐    ┌──────────────┐
+│ tree     │ contents         │  │ tree             │    │ selected     │
+│          │                  │  ├──────────────────┤    │ window only  │
+│          │                  │  │ contents         │    │              │
+├──────────┴──────────────────┤  ├──────────────────┤    ├──────────────┤
+│ minibuffer / echo (frame)   │  │ minibuffer/echo  │    │ echo         │
+└─────────────────────────────┘  └──────────────────┘    └──────────────┘
+#+end_example
 - There is one user so far, and the project is days old. Behaviour can change
   without migration or compatibility shims.
 

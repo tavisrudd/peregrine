@@ -161,3 +161,15 @@ Style:
 - No counts that go stale: line counts, test counts, module counts.
 - Never use the words "honest", "honestly" or "honesty".
 - Align Markdown and Org table columns.
+- Org headlines are short noun phrases: a few words, no sentences, no
+  filler. Do not repeat what the file or directory already says: no C IDs in
+  headlines. A card's `#+title` is `C<ID> — Short title`.
+- Link generously. Use `[[file:...]]` links for files and headings
+  (`::*Heading`), and `[[id:org:...]]` links between findings, plan steps and
+  tasks. A path or heading named in prose should be a link, not verbatim text.
+- Use a diagram when a structure, flow, dependency order or layout is easier
+  to see than to read. Draw Mermaid in `#+begin_src mermaid` blocks; use a
+  plain-text `#+begin_example` diagram where exact character layout matters,
+  such as terminal screens.
+- Put commands a reader will run in `#+begin_src sh` Babel blocks, with a
+  comment per line when it is not obvious.

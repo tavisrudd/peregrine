@@ -10,7 +10,7 @@
 :ID:       org:01a0eba6-c2c8-7aec-9326-c69c7ef7311e
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-#+title: C9 — Fix source view correctness and performance
+#+title: C9 — Source view fixes
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
 #+startup: overview
@@ -22,9 +22,12 @@
 :END:
 
 This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
-[[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Fix source view correctness and performance]]. Each task below is one review finding; its full
+[[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]]. Each task below is one review finding; its full
 problem statement, failure scenario and suggested fix are in the linked
 finding.
+
+Lane: [[file:../org-view/index.org][org-view]], ranked in [[file:../org-view/sequence.org][the sequence]]. Previous: [[file:../C8/index.org][C8 Rendering fixes]]. Next: [[file:../C10/index.org][C10 Structural drift]].
+Workflow and checks: [[file:../../AGENTS.md][AGENTS.md]]; performance rules: [[file:../../performance.org][performance.org]].
 
 - Style comment links in place instead of re-rendering lines.
 - Fix symbol labels and matching: trait impls, Go receivers, a bare name
@@ -45,55 +48,69 @@ finding.
 - Gate: every task below is =DONE=. For each, the finding is fixed with a
   regression test (or recorded as won't-fix with a reason), and the finding
   heading in the C1 report is moved to =DONE= with
-  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
-  =cargo test --workspace= and
-  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+  =dss/org-agent-todo-by-id=. The checks below pass.
 - Close with =c set C9 done --note ...= naming the commits.
 
-* TODO [#B] Comment lines containing =[[= are re-rendered as Org and change the code shown
+#+begin_src sh
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
+
+Mark a finding and its task done (IDs from the task heading and its
+=Finding:= link; =SESSION= is the observed session ID):
+
+#+begin_src sh
+emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
+  '(dss/org-agent-todo-by-id "notes/C1/report--code-review-2026-09-28.org"
+     "FINDING-ID" "DONE" (list :agent "AGENT" :session-id "SESSION")
+     "Fixed in COMMIT.")'
+#+end_src
+
+* TODO [#B] Comment link rewriting
 :PROPERTIES:
 :ID:       org:01a0eba6-c2da-794d-9dd2-fcdf80fe0ba9
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b19b-72b0-89ad-1cf3499e240c][Comment lines containing =[[= are re-rendered as Org and change the code shown]]
+Finding: [[id:org:01a0eb90-b19b-72b0-89ad-1cf3499e240c][Comment link rewriting]]
 
-* TODO [#B] Symbol paths cannot address common targets
+* TODO [#B] Symbol path gaps
 :PROPERTIES:
 :ID:       org:01a0eba6-c2df-73d6-9c3d-21234db92b8c
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b19c-77c5-a8de-cc14aba46b3f][Symbol paths cannot address common targets]]
+Finding: [[id:org:01a0eb90-b19c-77c5-a8de-cc14aba46b3f][Symbol path gaps]]
 
-* TODO [#B] Highlighting large files re-parses from line 1 per chunk and drops results
+* TODO [#B] Large-file highlighting
 :PROPERTIES:
 :ID:       org:01a0eba6-c2e4-720d-9850-2ed540540204
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b19e-737f-b12c-8b3f9b32df2a][Highlighting large files re-parses from line 1 per chunk and drops results]]
+Finding: [[id:org:01a0eb90-b19e-737f-b12c-8b3f9b32df2a][Large-file highlighting]]
 
-* TODO [#B] Folding the first TOML =[[items]]= hides the rest of the file
+* TODO [#B] TOML fold range
 :PROPERTIES:
 :ID:       org:01a0eba6-c2ea-7740-99ae-7aee1ad1541d
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b19e-7e68-a7ea-df18b2b39b29][Folding the first TOML =[[items]]= hides the rest of the file]]
+Finding: [[id:org:01a0eb90-b19e-7e68-a7ea-df18b2b39b29][TOML fold range]]
 
-* TODO [#B] Resize discards a width-independent syntax cache
+* TODO [#B] Resize drops syntax cache
 :PROPERTIES:
 :ID:       org:01a0eba6-c2ef-7fc8-bd12-7569c0a5e7e9
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b19f-7f0b-97a0-8849cb0207d6][Resize discards a width-independent syntax cache]]
+Finding: [[id:org:01a0eb90-b19f-7f0b-97a0-8849cb0207d6][Resize drops syntax cache]]
 
-* TODO [#C] Lower-severity source view issues
+* TODO [#C] Minor source view issues
 :PROPERTIES:
 :ID:       org:01a0eba6-c2f4-7490-975d-74de42687bba
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1a0-7f51-b00a-0521c64e39e9][Lower-severity source view issues]]
+Finding: [[id:org:01a0eb90-b1a0-7f51-b00a-0521c64e39e9][Minor source view issues]]

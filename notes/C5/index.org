@@ -10,7 +10,7 @@
 :ID:       org:01a0eba6-bdd5-76b4-89a8-3f0034c486b8
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-#+title: C5 — Consolidate navigation state
+#+title: C5 — Navigation state
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
 #+startup: overview
@@ -22,9 +22,12 @@
 :END:
 
 This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
-[[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]]. Each task below is one review finding; its full
+[[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Navigation state]]. Each task below is one review finding; its full
 problem statement, failure scenario and suggested fix are in the linked
 finding.
+
+Lane: [[file:../org-view/index.org][org-view]], ranked in [[file:../org-view/sequence.org][the sequence]]. Previous: [[file:../C4/index.org][C4 Crashes and core input]]. Next: [[file:../C6/index.org][C6 Cancellable jobs]].
+Workflow and checks: [[file:../../AGENTS.md][AGENTS.md]]; performance rules: [[file:../../performance.org][performance.org]].
 
 - Write one "switch buffer" helper covering history, view stacks, zoom, folds,
   revision and =current_path=, and replace every copy in =run_core=.
@@ -47,79 +50,93 @@ finding.
 - Gate: every task below is =DONE=. For each, the finding is fixed with a
   regression test (or recorded as won't-fix with a reason), and the finding
   heading in the C1 report is moved to =DONE= with
-  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
-  =cargo test --workspace= and
-  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+  =dss/org-agent-todo-by-id=. The checks below pass.
 - Close with =c set C5 done --note ...= naming the commits.
 
-* TODO [#B] The "switch to another file" state reset has drifted across copies
+#+begin_src sh
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
+
+Mark a finding and its task done (IDs from the task heading and its
+=Finding:= link; =SESSION= is the observed session ID):
+
+#+begin_src sh
+emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
+  '(dss/org-agent-todo-by-id "notes/C1/report--code-review-2026-09-28.org"
+     "FINDING-ID" "DONE" (list :agent "AGENT" :session-id "SESSION")
+     "Fixed in COMMIT.")'
+#+end_src
+
+* TODO [#B] File-switch drift
 :PROPERTIES:
 :ID:       org:01a0eba6-bde7-727b-bb86-030fc0a1a361
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b18a-7342-86b7-ec78cf88ae12][The "switch to another file" state reset has drifted across copies]]
+Finding: [[id:org:01a0eb90-b18a-7342-86b7-ec78cf88ae12][File-switch drift]]
 
-* TODO [#A] Org =r= treats a source-file mark as Org and corrupts the buffer on Enter
+* TODO [#A] Source marks in =r=
 :PROPERTIES:
 :ID:       org:01a0eba6-bdec-7fae-b1cd-493977599f4f
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b18a-7bea-a838-eebf6bfd992c][Org =r= treats a source-file mark as Org and corrupts the buffer on Enter]]
+Finding: [[id:org:01a0eb90-b18a-7bea-a838-eebf6bfd992c][Source marks in =r=]]
 
-* TODO [#B] Typing =t=, =w= or =u= in a search under =--zoom= opens the tree or widens
+* TODO [#B] Zoom keys in search
 :PROPERTIES:
 :ID:       org:01a0eba6-bdf0-7ebe-83d5-a60ad33abc74
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b18b-7fa4-ac9f-2028f0afa326][Typing =t=, =w= or =u= in a search under =--zoom= opens the tree or widens]]
+Finding: [[id:org:01a0eb90-b18b-7fa4-ac9f-2028f0afa326][Zoom keys in search]]
 
-* TODO [#B] Internal wake-ups and =C-l= force full repaints and tmux refreshes
+* TODO [#B] Wake-up repaints
 :PROPERTIES:
 :ID:       org:01a0eba6-bdf5-7ce8-a935-d6c12bf1e3bc
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b18c-7641-a860-90aabeb4a501][Internal wake-ups and =C-l= force full repaints and tmux refreshes]]
+Finding: [[id:org:01a0eb90-b18c-7641-a860-90aabeb4a501][Wake-up repaints]]
 
-* TODO [#B] Mark picker: missing editing keys, synchronous loading, wrong labels
+* TODO [#B] Mark picker gaps
 :PROPERTIES:
 :ID:       org:01a0eba6-bdfa-794f-8a3e-1dc1377c927d
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b18c-7f81-a8f6-4d657a845f11][Mark picker: missing editing keys, synchronous loading, wrong labels]]
+Finding: [[id:org:01a0eb90-b18c-7f81-a8f6-4d657a845f11][Mark picker gaps]]
 
-* TODO [#A] Clicking a search result selects the row below it
+* TODO [#A] Search click off by one
 :PROPERTIES:
 :ID:       org:01a0eba6-bdff-7f97-9042-eed3926c5028
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b18e-7a95-9911-afa6a0a929c0][Clicking a search result selects the row below it]]
+Finding: [[id:org:01a0eb90-b18e-7a95-9911-afa6a0a929c0][Search click off by one]]
 
-* TODO [#B] Isearch and heading search ignore narrowing
+* TODO [#B] Search ignores narrowing
 :PROPERTIES:
 :ID:       org:01a0eba6-be03-71d6-8d77-8b778b20ec37
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b18f-70a7-b826-b378227eef8c][Isearch and heading search ignore narrowing]]
+Finding: [[id:org:01a0eb90-b18f-70a7-b826-b378227eef8c][Search ignores narrowing]]
 
-* TODO [#B] Search cache goes stale when a link or mark turns drawers on
+* TODO [#B] Stale drawer cache
 :PROPERTIES:
 :ID:       org:01a0eba6-be08-76b3-880a-d166aa1e495a
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b190-708b-9c13-bb28272b9768][Search cache goes stale when a link or mark turns drawers on]]
+Finding: [[id:org:01a0eb90-b190-708b-9c13-bb28272b9768][Stale drawer cache]]
 
-* TODO [#C] Lower-severity Org view issues
+* TODO [#C] Minor Org view issues
 :PROPERTIES:
 :ID:       org:01a0eba6-be0c-7564-84a5-6c502bab2e7d
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b191-7b20-a1bb-fd6ab62d83a2][Lower-severity Org view issues]]
+Finding: [[id:org:01a0eb90-b191-7b20-a1bb-fd6ab62d83a2][Minor Org view issues]]

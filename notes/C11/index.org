@@ -10,7 +10,7 @@
 :ID:       org:01a0eba6-c538-7d33-9367-0ff47b13dfdc
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-#+title: C11 — Strengthen the test suite
+#+title: C11 — Test suite
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
 #+startup: overview
@@ -22,9 +22,12 @@
 :END:
 
 This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
-[[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Strengthen the test suite]]. Each task below is one review finding; its full
+[[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Test suite]]. Each task below is one review finding; its full
 problem statement, failure scenario and suggested fix are in the linked
 finding.
+
+Lane: [[file:../org-view/index.org][org-view]], ranked in [[file:../org-view/sequence.org][the sequence]]. Previous: [[file:../C10/index.org][C10 Structural drift]]. Next: [[file:../C12/index.org][C12 Tooling and build]].
+Workflow and checks: [[file:../../AGENTS.md][AGENTS.md]]; performance rules: [[file:../../performance.org][performance.org]].
 
 - Correct the tests that lock in bugs, and delete or rename tests that cannot
   fail.
@@ -47,31 +50,45 @@ finding.
 - Gate: every task below is =DONE=. For each, the finding is fixed with a
   regression test (or recorded as won't-fix with a reason), and the finding
   heading in the C1 report is moved to =DONE= with
-  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
-  =cargo test --workspace= and
-  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+  =dss/org-agent-todo-by-id=. The checks below pass.
 - Close with =c set C11 done --note ...= naming the commits.
 
-* TODO [#B] Tests that lock in bugs or cannot fail
+#+begin_src sh
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
+
+Mark a finding and its task done (IDs from the task heading and its
+=Finding:= link; =SESSION= is the observed session ID):
+
+#+begin_src sh
+emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
+  '(dss/org-agent-todo-by-id "notes/C1/report--code-review-2026-09-28.org"
+     "FINDING-ID" "DONE" (list :agent "AGENT" :session-id "SESSION")
+     "Fixed in COMMIT.")'
+#+end_src
+
+* TODO [#B] Wrong tests
 :PROPERTIES:
 :ID:       org:01a0eba6-c549-7433-b4bc-211169f86ad4
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1aa-70f4-8c40-f0acb3adfc96][Tests that lock in bugs or cannot fail]]
+Finding: [[id:org:01a0eb90-b1aa-70f4-8c40-f0acb3adfc96][Wrong tests]]
 
-* TODO [#B] Coverage gaps on risky paths
+* TODO [#B] Coverage gaps
 :PROPERTIES:
 :ID:       org:01a0eba6-c54e-7495-b484-11d6c463bf46
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1aa-7e71-8562-86f7170a9504][Coverage gaps on risky paths]]
+Finding: [[id:org:01a0eb90-b1aa-7e71-8562-86f7170a9504][Coverage gaps]]
 
-* TODO [#C] Brittle and duplicated tests
+* TODO [#C] Brittle tests
 :PROPERTIES:
 :ID:       org:01a0eba6-c553-7ec2-9c03-841fc29809d4
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1ab-750c-9905-dcf0de731b1d][Brittle and duplicated tests]]
+Finding: [[id:org:01a0eb90-b1ab-750c-9905-dcf0de731b1d][Brittle tests]]

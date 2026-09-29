@@ -28,17 +28,33 @@ archive log]] records closeouts.
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-- Product direction and workflow rules: =AGENTS.md=.
-- Performance rules: =performance.org=; read before input, drawing, cache or
-  background-work changes.
-- Window, position and layout design, including the user decisions:
-  =docs/window-and-position-plan-2026-09-28.org=.
-- Render system: =docs/adr-0001-render-system.org=.
-- The 2026-09-28 code review and remediation plan:
-  =notes/C1/report--code-review-2026-09-28.org=. Remediation cards link to its
-  findings by Org ID; when a card fixes a finding, move that finding to =DONE=
-  with =dss/org-agent-todo-by-id=.
-- Older feature ideas remain in =docs/backlog.org= until they become cards.
+#+begin_example
+ AGENTS.md ──► lane index (this file) ──► sequence.org ──► C<ID>/index.org
+                                                              │
+               C1 review report ◄── finding links (Org IDs) ──┘
+#+end_example
+
+- Product direction and workflow rules: [[file:../../AGENTS.md][AGENTS.md]].
+- Performance rules: [[file:../../performance.org][performance.org]]; read
+  before input, drawing, cache or background-work changes.
+- Window, position and layout design:
+  [[file:../../docs/window-and-position-plan-2026-09-28.org][the window plan]],
+  with [[file:../../docs/window-and-position-plan-2026-09-28.org::*User decisions, 2026-09-28][the user decisions]].
+- Render system: [[file:../../docs/adr-0001-render-system.org][ADR 0001]].
+- The 2026-09-28 code review: [[file:../C1/index.org][C1]] and
+  [[file:../C1/report--code-review-2026-09-28.org][its report]]. Remediation
+  cards link to its findings by Org ID; when a card fixes a finding, move that
+  finding to =DONE= with =dss/org-agent-todo-by-id=.
+- Older feature ideas: [[file:../../docs/backlog.org][the backlog]], until they
+  become cards.
+
+Common queries, run from the repository root:
+
+#+begin_src sh
+c next            # ranked next cards
+c C5              # one card's summary
+c check           # validate cards, links and sequence
+#+end_src
 
 * meta
 :PROPERTIES:

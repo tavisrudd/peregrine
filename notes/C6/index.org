@@ -10,7 +10,7 @@
 :ID:       org:01a0eba6-bf14-7b07-9050-b54fb7d35185
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-#+title: C6 — Make background work cancellable
+#+title: C6 — Cancellable jobs
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
 #+startup: overview
@@ -22,9 +22,12 @@
 :END:
 
 This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
-[[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Make background work cancellable]]. Each task below is one review finding; its full
+[[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Cancellable jobs]]. Each task below is one review finding; its full
 problem statement, failure scenario and suggested fix are in the linked
 finding.
+
+Lane: [[file:../org-view/index.org][org-view]], ranked in [[file:../org-view/sequence.org][the sequence]]. Previous: [[file:../C5/index.org][C5 Navigation state]]. Next: [[file:../C7/index.org][C7 Editor and external tools]].
+Workflow and checks: [[file:../../AGENTS.md][AGENTS.md]]; performance rules: [[file:../../performance.org][performance.org]].
 
 Build the shared job infrastructure first, then fix the picker on top of it.
 This is the order the rolled-back picker experiment skipped.
@@ -49,55 +52,69 @@ This is the order the rolled-back picker experiment skipped.
 - Gate: every task below is =DONE=. For each, the finding is fixed with a
   regression test (or recorded as won't-fix with a reason), and the finding
   heading in the C1 report is moved to =DONE= with
-  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
-  =cargo test --workspace= and
-  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+  =dss/org-agent-todo-by-id=. The checks below pass.
 - Close with =c set C6 done --note ...= naming the commits.
 
-* TODO [#B] Picker shows no results under a directory named =target= or =node_modules=
+#+begin_src sh
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
+
+Mark a finding and its task done (IDs from the task heading and its
+=Finding:= link; =SESSION= is the observed session ID):
+
+#+begin_src sh
+emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
+  '(dss/org-agent-todo-by-id "notes/C1/report--code-review-2026-09-28.org"
+     "FINDING-ID" "DONE" (list :agent "AGENT" :session-id "SESSION")
+     "Fixed in COMMIT.")'
+#+end_src
+
+* TODO [#B] Junk-named ancestors
 :PROPERTIES:
 :ID:       org:01a0eba6-bf25-76a9-a2a4-cc9bbd57fc66
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1a1-7f77-93da-f6090884419e][Picker shows no results under a directory named =target= or =node_modules=]]
+Finding: [[id:org:01a0eb90-b1a1-7f77-93da-f6090884419e][Junk-named ancestors]]
 
-* TODO [#B] =rg= and other child processes are never cancelled
+* TODO [#B] Uncancelled children
 :PROPERTIES:
 :ID:       org:01a0eba6-bf2a-71a0-a271-4e731b10b5cd
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1a2-7e95-af7e-7cd2591e70d4][=rg= and other child processes are never cancelled]]
+Finding: [[id:org:01a0eb90-b1a2-7e95-af7e-7cd2591e70d4][Uncancelled children]]
 
-* TODO [#B] A scan timeout discards every file already listed
+* TODO [#B] Timeout drops results
 :PROPERTIES:
 :ID:       org:01a0eba6-bf2f-78dc-b775-1e67294f9eb0
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1a2-7bfc-b5c5-7a16f586beb6][A scan timeout discards every file already listed]]
+Finding: [[id:org:01a0eb90-b1a2-7bfc-b5c5-7a16f586beb6][Timeout drops results]]
 
-* TODO [#B] Every picker selection move starts an uncancellable full-file parse
+* TODO [#B] Preview thread per move
 :PROPERTIES:
 :ID:       org:01a0eba6-bf33-71c9-8c47-4785b39816dd
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1a3-78fa-b230-6c16c836b54b][Every picker selection move starts an uncancellable full-file parse]]
+Finding: [[id:org:01a0eb90-b1a3-78fa-b230-6c16c836b54b][Preview thread per move]]
 
-* TODO [#B] Enter during a preview is lost when the scan finishes first
+* TODO [#B] Lost Enter
 :PROPERTIES:
 :ID:       org:01a0eba6-bf38-70f0-bd50-8973eb4551c3
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1a4-75f5-925c-a42eb2bbfb1d][Enter during a preview is lost when the scan finishes first]]
+Finding: [[id:org:01a0eb90-b1a4-75f5-925c-a42eb2bbfb1d][Lost Enter]]
 
-* TODO [#C] Lower-severity picker, xref, keymap and file info issues
+* TODO [#C] Minor picker issues
 :PROPERTIES:
 :ID:       org:01a0eba6-bf3d-711d-83c2-f9e1a7de01dd
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1a4-756d-b894-f7f6c3990591][Lower-severity picker, xref, keymap and file info issues]]
+Finding: [[id:org:01a0eb90-b1a4-756d-b894-f7f6c3990591][Minor picker issues]]

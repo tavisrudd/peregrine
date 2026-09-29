@@ -1,8 +1,8 @@
-#+TITLE: org-view code review and remediation plan, 2026-09-28
+#+TITLE: org-view code review, 2026-09-28
 #+TODO: TODO STARTED PAUSED WAITING | DONE CANCELLED
 #+STARTUP: overview
 
-* About this review
+* About
 :PROPERTIES:
 :ID: org:01a0eb90-b17b-7a73-9263-9c0376072bb8
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -96,13 +96,13 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-** Build and work in progress
+** Build
 :PROPERTIES:
 :ID: org:01a0eb90-b17e-7b86-9f0e-aedc1849375f
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#A] Clippy gate fails; the title-row work broke the build mid-review
+*** TODO [#A] Clippy gate fails
 :PROPERTIES:
 :ID: org:01a0eb90-b17f-7923-8307-8ca8c0d83ce8
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -123,9 +123,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   only the title test fails), rewrite the two title tests to assert on the first
   body row, delete the =eprintln!= and the empty =if=.
 - Confidence: confirmed by compiler output.
-- Plan: [[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Restore a green build]].
+- Plan: [[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Green build]].
+- Card: [[file:../C2/index.org][C2 Green build]].
 
-*** DONE [#A] HEAD panics drawing the header for a long distinct =#+TITLE=
+*** DONE [#A] Long-title header panic
 :PROPERTIES:
 :ID: org:01a0eb90-b180-7acc-badc-191b3c84b84b
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -143,9 +144,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: the uncommitted change deletes this code. If any of commit =b6543ba= is
   kept, use =saturating_sub=.
 - Confidence: confirmed with a unit test against a HEAD copy.
-- Plan: [[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Restore a green build]].
+- Plan: [[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Green build]].
+- Card: [[file:../C2/index.org][C2 Green build]].
 
-*** TODO [#B] Title row: non-monotonic source lines, raw markup, untested boundaries
+*** TODO [#B] Title row mapping and markup
 :PROPERTIES:
 :ID: org:01a0eb90-b180-702e-a496-9ba9de75190f
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -177,9 +179,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   The preview path also searches for =#+TITLE= only inside the preview slice,
   so a title past the 64 KiB window gives the preview no title row while the
   full render has one.
-- Plan: [[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Restore a green build]].
+- Plan: [[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Green build]].
+- Card: [[file:../C2/index.org][C2 Green build]].
 
-*** TODO [#B] Interactive panic reports lose the message location and backtrace
+*** TODO [#B] Panic reports lose details
 :PROPERTIES:
 :ID: org:01a0eb96-2eb5-7976-86be-a4eb2770d382
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -206,7 +209,8 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   panic output to =*log*= and the echo area instead of stderr.
 - Confidence: confirmed by reading the hook order and guard; not reproduced
   with a deliberate panic.
-- Plan: [[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Restore a green build]].
+- Plan: [[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Green build]].
+- Card: [[file:../C2/index.org][C2 Green build]].
 
 ** Terminal safety
 :PROPERTIES:
@@ -214,7 +218,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#A] File names reach the terminal unsanitized
+*** TODO [#A] Unsanitized file names
 :PROPERTIES:
 :ID: org:01a0eb90-b182-7078-8b3a-deb3a01e5740
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -235,9 +239,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   =input_safety::sanitize_owned=. As a backstop, make the output path reject
   any escape sequence it did not generate (see the plan step).
 - Confidence: confirmed in tmux.
-- Plan: [[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Close terminal escape injection]].
+- Plan: [[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Escape injection]].
+- Card: [[file:../C3/index.org][C3 Escape injection]].
 
-*** TODO [#A] JSON outline labels decode =\u001b= into real control characters
+*** TODO [#A] JSON label escapes
 :PROPERTIES:
 :ID: org:01a0eb90-b183-7985-991c-480cd7e86244
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -251,9 +256,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: sanitize =Symbol.label= and =qualified= once in the outline parser, and
   add a test with =\u001b= and =\u009b= keys.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Close terminal escape injection]].
+- Plan: [[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Escape injection]].
+- Card: [[file:../C3/index.org][C3 Escape injection]].
 
-*** TODO [#B] Bare carriage returns, tabs and bidi controls pass the sanitizer
+*** TODO [#B] Bare CR, tab and bidi
 :PROPERTIES:
 :ID: org:01a0eb90-b183-7a50-a6dd-c7fd99973e7b
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -270,9 +276,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   byte offsets stay stable; expand tabs at render time; consider replacing
   bidi overrides.
 - Confidence: confirmed for =\r=, speculative for bidi.
-- Plan: [[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Close terminal escape injection]].
+- Plan: [[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Escape injection]].
+- Card: [[file:../C3/index.org][C3 Escape injection]].
 
-*** TODO [#C] =delta= output follows the user's gitconfig
+*** TODO [#C] =delta= user config
 :PROPERTIES:
 :ID: org:01a0eb90-b184-7b21-beb0-4613dfe98e8d
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -285,7 +292,8 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: run =delta --no-gitconfig= (or pass explicit options), and teach
   =clip_ansi= to skip OSC sequences whole.
 - Confidence: speculative; depends on user config.
-- Plan: [[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Close terminal escape injection]].
+- Plan: [[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Escape injection]].
+- Card: [[file:../C3/index.org][C3 Escape injection]].
 
 ** Crashes
 :PROPERTIES:
@@ -293,7 +301,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#A] =prepare_viewport_preview= underflows on large files
+*** TODO [#A] Preview underflow
 :PROPERTIES:
 :ID: org:01a0eb90-b186-7db0-8f70-e05a3e983c9e
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -311,9 +319,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: =.then(|| offset - first_byte)=, and clamp =first_line= to
   =anchor_line= before computing =local_line=.
 - Confidence: confirmed with a probe test.
-- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Fix crashes and broken core interactions]].
+- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Crashes and core input]].
+- Card: [[file:../C4/index.org][C4 Crashes and core input]].
 
-*** TODO [#A] Deeply nested braces in math abort with a stack overflow
+*** TODO [#A] Math nesting overflow
 :PROPERTIES:
 :ID: org:01a0eb90-b186-7ed2-8d1d-cfc0d1062490
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -325,15 +334,16 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: cap nesting depth in the local parser and fall back to raw text; skip
   math rendering above a size or depth limit.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Fix crashes and broken core interactions]].
+- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Crashes and core input]].
+- Card: [[file:../C4/index.org][C4 Crashes and core input]].
 
-** Event loop and navigation state
+** Event loop and navigation
 :PROPERTIES:
 :ID: org:01a0eb90-b187-7361-b738-bbe1f2958708
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#A] Resizing while a source view is open leaves the screen on the old size
+*** TODO [#A] Source view resize
 :PROPERTIES:
 :ID: org:01a0eb90-b188-729e-9933-77471ff63543
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -350,9 +360,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: keep one screen-size variable in =run_core= that every consumer reads,
   and update it before dispatching any resize.
 - Confidence: confirmed in tmux.
-- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Fix crashes and broken core interactions]].
+- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Crashes and core input]].
+- Card: [[file:../C4/index.org][C4 Crashes and core input]].
 
-*** TODO [#A] Clicking an http link can never open it
+*** TODO [#A] URL prompt cancelled
 :PROPERTIES:
 :ID: org:01a0eb90-b188-765e-9f17-a1dfb5596e17
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -370,9 +381,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   new mouse press or a key press other than =y=; handle the prompt before
   keymap dispatch; ignore key-release events.
 - Confidence: confirmed with a pty driver and a stub =xdg-open=.
-- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Fix crashes and broken core interactions]].
+- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Crashes and core input]].
+- Card: [[file:../C4/index.org][C4 Crashes and core input]].
 
-*** TODO [#A] Key-release and modifier-only events break =q= and key prefixes
+*** TODO [#A] Release and modifier events
 :PROPERTIES:
 :ID: org:01a0eb90-b189-73ce-9cde-980226d01246
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -394,9 +406,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   exactly in =App::key=.
 - Confidence: confirmed with injected CSI-u sequences; the keymap part is
   confirmed in a unit test.
-- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Fix crashes and broken core interactions]].
+- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Crashes and core input]].
+- Card: [[file:../C4/index.org][C4 Crashes and core input]].
 
-*** TODO [#A] Org =r= treats a source-file mark as Org and corrupts the buffer on Enter
+*** TODO [#A] Source marks in =r=
 :PROPERTIES:
 :ID: org:01a0eb90-b18a-7bea-a838-eebf6bfd992c
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -414,9 +427,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: route source candidates through the =prepared_source= job path, and
   handle source marks explicitly on Enter.
 - Confidence: confirmed in tmux.
-- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Navigation state]].
+- Card: [[file:../C5/index.org][C5 Navigation state]].
 
-*** TODO [#B] The "switch to another file" state reset has drifted across copies
+*** TODO [#B] File-switch drift
 :PROPERTIES:
 :ID: org:01a0eb90-b18a-7342-86b7-ec78cf88ae12
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -439,9 +453,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: one "switch buffer" helper that saves and clears the view stacks,
   resets zoom and fold state, carries the revision, updates =current_path=,
   and pushes history. Use =file_location(...)= for =x i=.
-- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Navigation state]].
+- Card: [[file:../C5/index.org][C5 Navigation state]].
 
-*** TODO [#B] Typing =t=, =w= or =u= in a search under =--zoom= opens the tree or widens
+*** TODO [#B] Zoom keys in search
 :PROPERTIES:
 :ID: org:01a0eb90-b18b-7fa4-ac9f-2028f0afa326
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -455,9 +470,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   search is discarded and the full tree opens.
 - Fix: gate on no active minibuffer, or route these keys through the keymap.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Navigation state]].
+- Card: [[file:../C5/index.org][C5 Navigation state]].
 
-*** TODO [#B] Internal wake-ups and =C-l= force full repaints and tmux refreshes
+*** TODO [#B] Wake-up repaints
 :PROPERTIES:
 :ID: org:01a0eb90-b18c-7641-a860-90aabeb4a501
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -473,9 +489,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: use a dedicated internal wake signal; only treat =C-l= as refresh when
   no minibuffer or picker is active.
 - Confidence: high, traced by reading; not observed interactively.
-- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Navigation state]].
+- Card: [[file:../C5/index.org][C5 Navigation state]].
 
-*** TODO [#B] Mark picker: missing editing keys, synchronous loading, wrong labels
+*** TODO [#B] Mark picker gaps
 :PROPERTIES:
 :ID: org:01a0eb90-b18c-7f81-a8f6-4d657a845f11
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -495,9 +512,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: use =edit_query=; build labels lazily or on a worker; add an
   accept-pending flag like =FilePicker.pending_accept=; reuse the renderer's
   block ranges for labels.
-- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Navigation state]].
+- Card: [[file:../C5/index.org][C5 Navigation state]].
 
-*** TODO [#B] Editor handoff and external opening
+*** TODO [#B] Editor handoff
 :PROPERTIES:
 :ID: org:01a0eb90-b18d-7a2e-8cc3-04301bc791e9
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -522,7 +540,8 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   stdio; treat empty variables as unset; parse the command with shell-word
   rules; make the input path absolute once at startup; reap children on a
   thread.
-- Plan: [[id:org:01a0eb90-b1b7-7cfa-95af-dd4b8879b754][Fix editor handoff and external tools]].
+- Plan: [[id:org:01a0eb90-b1b7-7cfa-95af-dd4b8879b754][Editor and external tools]].
+- Card: [[file:../C7/index.org][C7 Editor and external tools]].
 
 ** Interactive Org view
 :PROPERTIES:
@@ -530,7 +549,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#A] Clicking a search result selects the row below it
+*** TODO [#A] Search click off by one
 :PROPERTIES:
 :ID: org:01a0eb90-b18e-7a95-9911-afa6a0a929c0
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -545,9 +564,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   The source view uses =PanelRows= correctly.
 - Fix: use =PanelRows= in both places and correct the test.
 - Confidence: confirmed with a probe test.
-- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Navigation state]].
+- Card: [[file:../C5/index.org][C5 Navigation state]].
 
-*** TODO [#B] Isearch and heading search ignore narrowing
+*** TODO [#B] Search ignores narrowing
 :PROPERTIES:
 :ID: org:01a0eb90-b18f-70a7-b826-b378227eef8c
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -560,9 +580,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: filter matches to =content_range()= or widen on preview; clamp =top= in
   both preview functions.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Navigation state]].
+- Card: [[file:../C5/index.org][C5 Navigation state]].
 
-*** TODO [#B] Search cache goes stale when a link or mark turns drawers on
+*** TODO [#B] Stale drawer cache
 :PROPERTIES:
 :ID: org:01a0eb90-b190-708b-9c13-bb28272b9768
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -574,9 +595,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   search for a word that exists only in the drawer: zero matches.
 - Fix: one =set_show_drawers= helper used at all five sites.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Navigation state]].
+- Card: [[file:../C5/index.org][C5 Navigation state]].
 
-*** TODO [#B] Help overlay is truncated and cannot scroll
+*** TODO [#B] Truncated help
 :PROPERTIES:
 :ID: org:01a0eb90-b190-7a7b-9d0a-cc33b915e69a
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -588,9 +610,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   omits =x i=, =C-x b= and =<f7> m=. The source view has no =?= help.
 - Fix: scrollable or two-column help, ideally generated from the keymap.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Bring documentation in line with the code]].
+- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Docs currency]].
+- Card: [[file:../C13/index.org][C13 Docs currency]].
 
-*** TODO [#C] Lower-severity Org view issues
+*** TODO [#C] Minor Org view issues
 :PROPERTIES:
 :ID: org:01a0eb90-b191-7b20-a1bb-fd6ab62d83a2
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -612,15 +635,16 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - The breadcrumb path hover text stays in the echo area after the mouse
   leaves the header (near 1239).
 - =modeline_file_label= strips =.org= but not =.md= (near 4486).
-- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Consolidate navigation state]].
+- Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Navigation state]].
+- Card: [[file:../C5/index.org][C5 Navigation state]].
 
-** Org and Markdown rendering and CLI
+** Rendering and CLI
 :PROPERTIES:
 :ID: org:01a0eb90-b192-756d-8154-ed8aab51606a
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#A] One unmatched =\(= or =\[= turns the rest of the document into math
+*** TODO [#A] Runaway math mode
 :PROPERTIES:
 :ID: org:01a0eb90-b192-72e2-811b-b7d3d35f5b4e
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -637,9 +661,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   headings, blocks and tables; treat =\[= in Markdown as a literal bracket; or
   use orgize's LaTeX nodes instead of a raw scan.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
+- Card: [[file:../C8/index.org][C8 Rendering fixes]].
 
-*** TODO [#A] An unterminated =#+begin_= block swallows every later heading
+*** TODO [#A] Unterminated blocks
 :PROPERTIES:
 :ID: org:01a0eb90-b193-701a-847a-befe5d85bf07
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -653,9 +678,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: take block boundaries from orgize's block nodes, or end an open block at
   the next headline.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
+- Card: [[file:../C8/index.org][C8 Rendering fixes]].
 
-*** TODO [#A] Markdown is projected into Org without escaping
+*** TODO [#A] Unescaped Markdown
 :PROPERTIES:
 :ID: org:01a0eb90-b194-79c5-9341-e91de9f12955
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -676,9 +702,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   projected code and prose; enable front-matter and table options; only
   rewrite a line that is really a closing fence.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
+- Card: [[file:../C8/index.org][C8 Rendering fixes]].
 
-*** TODO [#B] =$…$= detection turns shell variables and prices into math
+*** TODO [#B] Dollar math false positives
 :PROPERTIES:
 :ID: org:01a0eb90-b194-7322-b607-8f6209ad15c0
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -688,9 +715,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   =$5-$10= renders as =5−10=.
 - Fix: apply Org's border rules and disable ad-hoc =$= math in Markdown.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
+- Card: [[file:../C8/index.org][C8 Rendering fixes]].
 
-*** TODO [#B] Table rules with =|= separators render as data rows
+*** TODO [#B] Table rule rows
 :PROPERTIES:
 :ID: org:01a0eb90-b195-7573-9f6d-ee7d72cfecbc
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -701,9 +729,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: treat a row as a rule when every cell is empty or matches
   =:?-+:?=; require a digit for right alignment.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
+- Card: [[file:../C8/index.org][C8 Rendering fixes]].
 
-*** TODO [#B] =--print= colours output even when piped
+*** TODO [#B] Piped print colour
 :PROPERTIES:
 :ID: org:01a0eb90-b196-736b-9521-a5e5d6ec6ad3
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -714,9 +743,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: check =is_terminal()= in the plain =--print= path too, or document the
   current behaviour.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
+- Card: [[file:../C8/index.org][C8 Rendering fixes]].
 
-*** TODO [#B] The Org line scanners disagree with each other and with orgize
+*** TODO [#B] Scanner drift
 :PROPERTIES:
 :ID: org:01a0eb90-b196-7ae7-bd8f-485a1be77e0d
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -740,9 +770,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
     the matching end (confirmed).
 - Fix: one shared scanner that yields heading, drawer and block events, used by
   every caller.
-- Plan: [[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Reduce structural drift]].
+- Plan: [[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Structural drift]].
+- Card: [[file:../C10/index.org][C10 Structural drift]].
 
-*** TODO [#B] Directory ID lookup misses files and fails on any =rg= error
+*** TODO [#B] Directory ID lookup
 :PROPERTIES:
 :ID: org:01a0eb90-b197-7723-bc0c-65cf4836ae1c
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -756,9 +787,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: =--no-config --no-ignore --hidden --glob-case-insensitive=; accept exit
   code 2 with output; decode lossily; list duplicate locations.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
+- Card: [[file:../C8/index.org][C8 Rendering fixes]].
 
-*** TODO [#B] =math_ranges= is quadratic on math-heavy documents
+*** TODO [#B] Quadratic math scan
 :PROPERTIES:
 :ID: org:01a0eb90-b198-7288-b6ea-172674f77e17
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -769,9 +801,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   took 5.5 s on 2 MB of =\(x\)= lines.
 - Fix: find the next backslash once and inspect the following byte.
 - Confidence: confirmed on a standalone copy.
-- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
+- Card: [[file:../C8/index.org][C8 Rendering fixes]].
 
-*** TODO [#B] Coloured reflow inserts a stray space and shifts source-line mapping
+*** TODO [#B] Reflow stray space
 :PROPERTIES:
 :ID: org:01a0eb90-b198-74f3-865a-0add9c57827d
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -783,9 +816,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   line for search landing, marks and =M-RET=.
 - Fix: track visible text separately from escape sequences.
 - Confidence: confirmed for output, likely for the mapping impact.
-- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
+- Card: [[file:../C8/index.org][C8 Rendering fixes]].
 
-*** TODO [#C] Lower-severity rendering and CLI issues
+*** TODO [#C] Minor rendering issues
 :PROPERTIES:
 :ID: org:01a0eb90-b199-7d96-8eff-a4ef1febfbb7
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -813,7 +847,8 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - =markdown_anchor_line= recounts newlines from the start for each heading
   (speculative).
 - =read_text_bytes= calls =looks_binary= twice on the same sample.
-- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Fix rendering correctness]].
+- Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
+- Card: [[file:../C8/index.org][C8 Rendering fixes]].
 
 ** Source view and outlines
 :PROPERTIES:
@@ -821,7 +856,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#B] Clicking below the end of a file sets point to line 0
+*** TODO [#B] Click below end of file
 :PROPERTIES:
 :ID: org:01a0eb90-b19b-7b8e-b10f-913562070508
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -831,9 +866,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   bogus mark is pushed, and Down skips line 1.
 - Fix: ignore clicks where =line_at= returns =None=.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Fix crashes and broken core interactions]].
+- Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Crashes and core input]].
+- Card: [[file:../C4/index.org][C4 Crashes and core input]].
 
-*** TODO [#B] Comment lines containing =[[= are re-rendered as Org and change the code shown
+*** TODO [#B] Comment link rewriting
 :PROPERTIES:
 :ID: org:01a0eb90-b19b-72b0-89ad-1cf3499e240c
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -850,9 +886,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: detect link spans with the link parser and style them in place without
   rewriting the line.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Fix source view correctness and performance]].
+- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]].
+- Card: [[file:../C9/index.org][C9 Source view fixes]].
 
-*** TODO [#B] Symbol paths cannot address common targets
+*** TODO [#B] Symbol path gaps
 :PROPERTIES:
 :ID: org:01a0eb90-b19c-77c5-a8de-cc14aba46b3f
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -872,9 +909,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   a bare =name= field for matching; try the whole query before splitting on
   =/=.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Fix source view correctness and performance]].
+- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]].
+- Card: [[file:../C9/index.org][C9 Source view fixes]].
 
-*** TODO [#B] Highlighting large files re-parses from line 1 per chunk and drops results
+*** TODO [#B] Large-file highlighting
 :PROPERTIES:
 :ID: org:01a0eb90-b19e-737f-b12c-8b3f9b32df2a
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -892,9 +930,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   new requests between chunks; checkpoint syntect state per chunk; load assets
   once per worker.
 - Confidence: confirmed with measurement.
-- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Fix source view correctness and performance]].
+- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]].
+- Card: [[file:../C9/index.org][C9 Source view fixes]].
 
-*** TODO [#B] Folding the first TOML =[[items]]= hides the rest of the file
+*** TODO [#B] TOML fold range
 :PROPERTIES:
 :ID: org:01a0eb90-b19e-7e68-a7ea-df18b2b39b29
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -904,9 +943,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   with a matching prefix, including sibling array elements.
 - Fix: extend only the actual parent chain.
 - Confidence: confirmed in tmux.
-- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Fix source view correctness and performance]].
+- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]].
+- Card: [[file:../C9/index.org][C9 Source view fixes]].
 
-*** TODO [#B] Resize discards a width-independent syntax cache
+*** TODO [#B] Resize drops syntax cache
 :PROPERTIES:
 :ID: org:01a0eb90-b19f-7f0b-97a0-8849cb0207d6
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -919,9 +959,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: drop width from the cache key; call =request_visible()= whenever the
   tree closes.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Fix source view correctness and performance]].
+- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]].
+- Card: [[file:../C9/index.org][C9 Source view fixes]].
 
-*** TODO [#C] Lower-severity source view issues
+*** TODO [#C] Minor source view issues
 :PROPERTIES:
 :ID: org:01a0eb90-b1a0-7f51-b00a-0521c64e39e9
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -947,15 +988,16 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   Python =async_function_definition=, and the =impl_item= fallback.
 - The scroll harness duplicates the eligibility rule with a different line
   count.
-- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Fix source view correctness and performance]].
+- Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]].
+- Card: [[file:../C9/index.org][C9 Source view fixes]].
 
-** File picker, xref, keymap and file info
+** Pickers and file info
 :PROPERTIES:
 :ID: org:01a0eb90-b1a0-7a78-88ac-c6f212df518e
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#B] Picker shows no results under a directory named =target= or =node_modules=
+*** TODO [#B] Junk-named ancestors
 :PROPERTIES:
 :ID: org:01a0eb90-b1a1-7f77-93da-f6090884419e
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -967,9 +1009,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   experiment through a different cause.
 - Fix: apply =known_junk= to the path relative to the root.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Make background work cancellable]].
+- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Cancellable jobs]].
+- Card: [[file:../C6/index.org][C6 Cancellable jobs]].
 
-*** TODO [#B] =rg= and other child processes are never cancelled
+*** TODO [#B] Uncancelled children
 :PROPERTIES:
 :ID: org:01a0eb90-b1a2-7e95-af7e-7cd2591e70d4
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -986,9 +1029,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: cancellable jobs that own their =Child= and kill and reap it on drop;
   enforce deadlines in-process instead of through =timeout=.
 - Confidence: confirmed for the picker, code-read for xref.
-- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Make background work cancellable]].
+- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Cancellable jobs]].
+- Card: [[file:../C6/index.org][C6 Cancellable jobs]].
 
-*** TODO [#B] A scan timeout discards every file already listed
+*** TODO [#B] Timeout drops results
 :PROPERTIES:
 :ID: org:01a0eb90-b1a2-7bfc-b5c5-7a16f586beb6
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1000,9 +1044,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: keep partial output, drop the possibly truncated last entry, and report
   a partial listing.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Make background work cancellable]].
+- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Cancellable jobs]].
+- Card: [[file:../C6/index.org][C6 Cancellable jobs]].
 
-*** TODO [#B] Every picker selection move starts an uncancellable full-file parse
+*** TODO [#B] Preview thread per move
 :PROPERTIES:
 :ID: org:01a0eb90-b1a3-78fa-b230-6c16c836b54b
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1015,9 +1060,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: one preview worker where the latest request wins, a short debounce, a
   byte cap for previews, and cached labels per root.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Make background work cancellable]].
+- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Cancellable jobs]].
+- Card: [[file:../C6/index.org][C6 Cancellable jobs]].
 
-*** TODO [#B] Enter during a preview is lost when the scan finishes first
+*** TODO [#B] Lost Enter
 :PROPERTIES:
 :ID: org:01a0eb90-b1a4-75f5-925c-a42eb2bbfb1d
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1030,9 +1076,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: split =refresh= into re-filtering and interaction reset; preview the
   selection after a scan changes it.
 - Confidence: confirmed in a scratch test.
-- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Make background work cancellable]].
+- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Cancellable jobs]].
+- Card: [[file:../C6/index.org][C6 Cancellable jobs]].
 
-*** TODO [#C] Lower-severity picker, xref, keymap and file info issues
+*** TODO [#C] Minor picker issues
 :PROPERTIES:
 :ID: org:01a0eb90-b1a4-756d-b894-f7f6c3990591
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1055,15 +1102,16 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - =which_key= and =feed= disagree on scope fall-through (latent).
 - =FaceSpec= fields can drift from their ANSI strings; =MODELINE_BAR= already
   has.
-- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Make background work cancellable]].
+- Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Cancellable jobs]].
+- Card: [[file:../C6/index.org][C6 Cancellable jobs]].
 
-** Render crate, build and tooling
+** Tooling
 :PROPERTIES:
 :ID: org:01a0eb90-b1a5-7b18-9016-455421ee0161
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#B] The terminal benchmarks cannot detect a frame
+*** TODO [#B] Broken PTY benchmarks
 :PROPERTIES:
 :ID: org:01a0eb90-b1a6-7e82-92c6-722d481d4782
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1076,9 +1124,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: detect the end of synchronized output (=\x1b[?2026l=) or an
   environment-gated marker.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Repair tooling and build hygiene]].
+- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Tooling and build]].
+- Card: [[file:../C12/index.org][C12 Tooling and build]].
 
-*** TODO [#B] =nix flake check= fails on x86_64-darwin
+*** TODO [#B] Flake darwin failure
 :PROPERTIES:
 :ID: org:01a0eb90-b1a6-7f3b-b744-afa3c95c46d6
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1088,9 +1137,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   throws. Linux outputs build.
 - Fix: remove the system or filter the list.
 - Confidence: confirmed.
-- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Repair tooling and build hygiene]].
+- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Tooling and build]].
+- Card: [[file:../C12/index.org][C12 Tooling and build]].
 
-*** TODO [#B] =FrameComposer= has no notion of double-width glyphs
+*** TODO [#B] Wide glyphs in composer
 :PROPERTIES:
 :ID: org:01a0eb90-b1a7-7ecc-9334-a5ef8032a1d0
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1103,9 +1153,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fix: define wide-lead and continuation flags; widen dirty runs to glyph
   boundaries; repair orphaned halves at rectangle edges.
 - Confidence: confirmed in a scratch crate.
-- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Repair tooling and build hygiene]].
+- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Tooling and build]].
+- Card: [[file:../C12/index.org][C12 Tooling and build]].
 
-*** TODO [#C] Lower-severity render crate issues
+*** TODO [#C] Minor render crate issues
 :PROPERTIES:
 :ID: org:01a0eb90-b1a8-7f47-a88f-02ce2c093104
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1122,7 +1173,8 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Diff runs come out in insertion order, not row-major.
 - =OverlayLayer.priority= is validated but never used.
 - The live cell adapter calls =reserve= in the paint path, against the ADR.
-- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Repair tooling and build hygiene]].
+- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Tooling and build]].
+- Card: [[file:../C12/index.org][C12 Tooling and build]].
 
 *** TODO [#C] Build and benchmark hygiene
 :PROPERTIES:
@@ -1144,7 +1196,8 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Exact version pins such as ~=0.26.1~ have no recorded reason (the orgize alpha pin is
   justified).
 - =.gitignore= misses =/result= and =/result-*=.
-- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Repair tooling and build hygiene]].
+- Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Tooling and build]].
+- Card: [[file:../C12/index.org][C12 Tooling and build]].
 
 ** Tests
 :PROPERTIES:
@@ -1152,7 +1205,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#B] Tests that lock in bugs or cannot fail
+*** TODO [#B] Wrong tests
 :PROPERTIES:
 :ID: org:01a0eb90-b1aa-70f4-8c40-f0acb3adfc96
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1167,9 +1220,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - The title test's new =!header.contains("Title:")= assertion is vacuous.
 - =restore_comment_color='s test inserts a synthetic row, so it cannot catch
   the whole-line recolouring.
-- Plan: [[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Strengthen the test suite]].
+- Plan: [[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Test suite]].
+- Card: [[file:../C11/index.org][C11 Test suite]].
 
-*** TODO [#B] Coverage gaps on risky paths
+*** TODO [#B] Coverage gaps
 :PROPERTIES:
 :ID: org:01a0eb90-b1aa-7e71-8562-86f7170a9504
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1186,9 +1240,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Fixtures lack IDs inside source blocks, file-level IDs, =:CUSTOM_ID:=,
   =.ov-related-map= files and Markdown with ID-like strings.
 - The scroll harness measures frame time but not time until colour arrives.
-- Plan: [[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Strengthen the test suite]].
+- Plan: [[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Test suite]].
+- Card: [[file:../C11/index.org][C11 Test suite]].
 
-*** TODO [#C] Brittle and duplicated tests
+*** TODO [#C] Brittle tests
 :PROPERTIES:
 :ID: org:01a0eb90-b1ab-750c-9905-dcf0de731b1d
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1205,15 +1260,16 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   original failure.
 - ID lookup tests fail rather than skip without =rg=; git tests use the
   developer's global git config; temp directories are removed only on success.
-- Plan: [[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Strengthen the test suite]].
+- Plan: [[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Test suite]].
+- Card: [[file:../C11/index.org][C11 Test suite]].
 
-** Design and structure
+** Design
 :PROPERTIES:
 :ID: org:01a0eb90-b1ac-72ad-b9f5-2a3f43d5ce8b
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#B] =run_core= and =App= keep absorbing features
+*** TODO [#B] Controller growth
 :PROPERTIES:
 :ID: org:01a0eb90-b1ad-7773-8f21-9f531da3e07d
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1230,9 +1286,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   describe them, and context scopes are never set outside tests.
 - =main.rs= still acts as the library hub; =tui.rs= imports its private
   helpers.
-- Plan: [[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Reduce structural drift]].
+- Plan: [[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Structural drift]].
+- Card: [[file:../C10/index.org][C10 Structural drift]].
 
-*** TODO [#B] Two paint paths run side by side with separate colours
+*** TODO [#B] Two paint paths
 :PROPERTIES:
 :ID: org:01a0eb90-b1ad-709f-b8b5-3b4e3d22135c
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1243,9 +1300,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   composer, surfaces and theme palette have no callers outside the crate.
 - Risk: without a retirement date for the ANSI source path, each new language
   or row type adds a parity burden on both paths.
-- Plan: [[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Reduce structural drift]].
+- Plan: [[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Structural drift]].
+- Card: [[file:../C10/index.org][C10 Structural drift]].
 
-*** TODO [#C] Dead and unreachable code
+*** TODO [#C] Dead code
 :PROPERTIES:
 :ID: org:01a0eb90-b1ae-7392-876f-15d7bee5b20f
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1261,15 +1319,16 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - =header_rows()= always returns 1.
 - Checked and fine: =window_model_spike.rs= is =#[cfg(test)]= only, and no
   leftovers of the rolled-back picker experiment remain.
-- Plan: [[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Reduce structural drift]].
+- Plan: [[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Structural drift]].
+- Card: [[file:../C10/index.org][C10 Structural drift]].
 
-* Documentation and plans audit
+* Docs and plans
 :PROPERTIES:
 :ID: org:01a0eb90-b1af-7137-8313-96b1c6732e8e
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-** TODO [#B] README errors and omissions
+** TODO [#B] README errors
 :PROPERTIES:
 :ID: org:01a0eb90-b1af-79fe-ac81-2c8a1bef73e7
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1291,9 +1350,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   dependencies.
 - Package descriptions in =Cargo.toml=, =flake.nix= and clap predate source
   file support.
-- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Bring documentation in line with the code]].
+- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Docs currency]].
+- Card: [[file:../C13/index.org][C13 Docs currency]].
 
-** TODO [#B] Plan status and contradictions
+** TODO [#B] Plan status
 :PROPERTIES:
 :ID: org:01a0eb90-b1b0-72d4-9521-3cc2969495e2
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1326,9 +1386,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   comes later but stays explicit in the model; layout is responsive, with
   tree and contents side by side when wide and stacked at phone width. Still
   open: scripting language and state-store format.
-- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Bring documentation in line with the code]].
+- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Docs currency]].
+- Card: [[file:../C13/index.org][C13 Docs currency]].
 
-** TODO [#C] Backlog out of date
+** TODO [#C] Stale backlog
 :PROPERTIES:
 :ID: org:01a0eb90-b1b1-701c-835c-49da5ae909b1
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1341,9 +1402,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   (cell migration doc). Xref follow-ups and the picker retry live outside the
   backlog, so it is not the single list of open work.
 - Some items lack ID drawers.
-- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Bring documentation in line with the code]].
+- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Docs currency]].
+- Card: [[file:../C13/index.org][C13 Docs currency]].
 
-** TODO [#C] Documentation hygiene
+** TODO [#C] Doc hygiene
 :PROPERTIES:
 :ID: org:01a0eb90-b1b1-7ee1-a886-2cef191ea254
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1359,9 +1421,10 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - The picker rollback note does not say that its patch no longer applies to
   HEAD, or which parts are worth salvaging (the nested-ignore walker).
 - =AGENTS.md= was deleted by the rollback commit; restored in =f75dc42=.
-- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Bring documentation in line with the code]].
+- Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Docs currency]].
+- Card: [[file:../C13/index.org][C13 Docs currency]].
 
-** Assessment of the planned direction
+** Assessment
 :PROPERTIES:
 :ID: org:01a0eb90-b1b2-7109-8bbe-774aed10544d
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1401,7 +1464,24 @@ The steps are in order. Each step should land as small commits with the
 workflow checks from =AGENTS.md= passing. Findings link back here, so a
 finding's state and its step's state can be tracked together.
 
-** TODO Restore a green build
+#+begin_example
+ C2 Green build ─► C3 Escape injection ─► C4 Crashes and core input
+                                              │
+            ┌─────────────────────────────────┘
+            ▼
+ C5 Navigation state ─► C6 Cancellable jobs ─► C7 Editor and external tools
+            │                  │
+            ▼                  ▼
+ C8 Rendering fixes      C9 Source view fixes
+            └────────┬─────────┘
+                     ▼
+            C10 Structural drift ─► C11 Test suite ─► C12 Tooling and build
+                                                           │
+                         C13 Docs currency ◄────────────────┘
+ (C11 tests and C13 docs also land alongside every earlier step)
+#+end_example
+
+** TODO Green build
 :PROPERTIES:
 :ID: org:01a0eb90-b1b3-7123-bd6b-fd041c244988
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1420,7 +1500,7 @@ still fails.
   [[id:org:01a0eb90-b180-702e-a496-9ba9de75190f][title row issues]],
   [[id:org:01a0eb96-2eb5-7976-86be-a4eb2770d382][panic reports]].
 
-** TODO Close terminal escape injection
+** TODO Escape injection
 :PROPERTIES:
 :ID: org:01a0eb90-b1b4-73d4-9668-57d60367f500
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1439,7 +1519,7 @@ still fails.
 - Fixes: [[id:org:01a0eb90-b182-7078-8b3a-deb3a01e5740][file names]], [[id:org:01a0eb90-b183-7985-991c-480cd7e86244][JSON labels]],
   [[id:org:01a0eb90-b183-7a50-a6dd-c7fd99973e7b][carriage returns]], [[id:org:01a0eb90-b184-7b21-beb0-4613dfe98e8d][delta config]].
 
-** TODO Fix crashes and broken core interactions
+** TODO Crashes and core input
 :PROPERTIES:
 :ID: org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1458,7 +1538,7 @@ still fails.
   [[id:org:01a0eb90-b186-7ed2-8d1d-cfc0d1062490][LaTeX stack overflow]],
   [[id:org:01a0eb90-b19b-7b8e-b10f-913562070508][click below end of file]].
 
-** TODO Consolidate navigation state
+** TODO Navigation state
 :PROPERTIES:
 :ID: org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1483,7 +1563,7 @@ still fails.
   [[id:org:01a0eb90-b190-708b-9c13-bb28272b9768][stale drawer cache]],
   [[id:org:01a0eb90-b191-7b20-a1bb-fd6ab62d83a2][lower-severity Org view issues]].
 
-** TODO Make background work cancellable
+** TODO Cancellable jobs
 :PROPERTIES:
 :ID: org:01a0eb90-b1b6-7168-8cb6-e03544645409
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1507,7 +1587,7 @@ This is the order the rolled-back picker experiment skipped.
   [[id:org:01a0eb90-b1a4-75f5-925c-a42eb2bbfb1d][lost Enter]],
   [[id:org:01a0eb90-b1a4-756d-b894-f7f6c3990591][lower-severity picker issues]].
 
-** TODO Fix editor handoff and external tools
+** TODO Editor and external tools
 :PROPERTIES:
 :ID: org:01a0eb90-b1b7-7cfa-95af-dd4b8879b754
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1520,7 +1600,7 @@ This is the order the rolled-back picker experiment skipped.
 - Card: [[file:../C7/index.org][C7]].
 - Fixes: [[id:org:01a0eb90-b18d-7a2e-8cc3-04301bc791e9][editor handoff and external opening]].
 
-** TODO Fix rendering correctness
+** TODO Rendering fixes
 :PROPERTIES:
 :ID: org:01a0eb90-b1b8-7430-8244-70549e9420ef
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1541,7 +1621,7 @@ This is the order the rolled-back picker experiment skipped.
   [[id:org:01a0eb90-b198-74f3-865a-0add9c57827d][reflow space]],
   [[id:org:01a0eb90-b199-7d96-8eff-a4ef1febfbb7][lower-severity rendering issues]].
 
-** TODO Fix source view correctness and performance
+** TODO Source view fixes
 :PROPERTIES:
 :ID: org:01a0eb90-b1b8-7f93-9514-0954863c2d14
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1560,7 +1640,7 @@ This is the order the rolled-back picker experiment skipped.
   [[id:org:01a0eb90-b19e-7e68-a7ea-df18b2b39b29][TOML folds]], [[id:org:01a0eb90-b19f-7f0b-97a0-8849cb0207d6][resize cache]],
   [[id:org:01a0eb90-b1a0-7f51-b00a-0521c64e39e9][lower-severity source view issues]].
 
-** TODO Reduce structural drift
+** TODO Structural drift
 :PROPERTIES:
 :ID: org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1583,7 +1663,7 @@ fixes are the exception.
   [[id:org:01a0eb90-b1ae-7392-876f-15d7bee5b20f][dead code]],
   [[id:org:01a0eb90-b196-7ae7-bd8f-485a1be77e0d][scanner drift]].
 
-** TODO Strengthen the test suite
+** TODO Test suite
 :PROPERTIES:
 :ID: org:01a0eb90-b1b9-7a12-9267-663c205a4cb3
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1601,7 +1681,7 @@ fixes are the exception.
 - Fixes: [[id:org:01a0eb90-b1aa-70f4-8c40-f0acb3adfc96][wrong tests]], [[id:org:01a0eb90-b1aa-7e71-8562-86f7170a9504][coverage gaps]],
   [[id:org:01a0eb90-b1ab-750c-9905-dcf0de731b1d][brittle tests]].
 
-** TODO Repair tooling and build hygiene
+** TODO Tooling and build
 :PROPERTIES:
 :ID: org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -1615,7 +1695,7 @@ fixes are the exception.
   [[id:org:01a0eb90-b1a7-7ecc-9334-a5ef8032a1d0][wide glyphs]], [[id:org:01a0eb90-b1a8-7f47-a88f-02ce2c093104][render crate issues]],
   [[id:org:01a0eb90-b1a8-732e-8975-d3d2fe5cca7b][build hygiene]].
 
-** TODO Bring documentation in line with the code
+** TODO Docs currency
 :PROPERTIES:
 :ID: org:01a0eb90-b1bb-74d3-ad71-b482182fb290
 :ADDED:    [2026-09-28 Mon 22:29]

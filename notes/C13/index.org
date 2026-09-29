@@ -10,7 +10,7 @@
 :ID:       org:01a0eba6-c77b-7281-a1f5-fe60eceeef2d
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-#+title: C13 — Bring documentation in line with the code
+#+title: C13 — Docs currency
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
 #+startup: overview
@@ -22,9 +22,12 @@
 :END:
 
 This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
-[[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Bring documentation in line with the code]]. Each task below is one review finding; its full
+[[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Docs currency]]. Each task below is one review finding; its full
 problem statement, failure scenario and suggested fix are in the linked
 finding.
+
+Lane: [[file:../org-view/index.org][org-view]], ranked in [[file:../org-view/sequence.org][the sequence]]. Previous: [[file:../C12/index.org][C12 Tooling and build]]. Next: none.
+Workflow and checks: [[file:../../AGENTS.md][AGENTS.md]]; performance rules: [[file:../../performance.org][performance.org]].
 
 - Correct the README errors and restructure the Use section into tables.
 - Generate the =?= help from the keymap, make it scrollable, and add help to
@@ -50,47 +53,61 @@ finding.
 - Gate: every task below is =DONE=. For each, the finding is fixed with a
   regression test (or recorded as won't-fix with a reason), and the finding
   heading in the C1 report is moved to =DONE= with
-  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
-  =cargo test --workspace= and
-  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+  =dss/org-agent-todo-by-id=. The checks below pass.
 - Close with =c set C13 done --note ...= naming the commits.
 
-* TODO [#B] README errors and omissions
+#+begin_src sh
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
+
+Mark a finding and its task done (IDs from the task heading and its
+=Finding:= link; =SESSION= is the observed session ID):
+
+#+begin_src sh
+emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
+  '(dss/org-agent-todo-by-id "notes/C1/report--code-review-2026-09-28.org"
+     "FINDING-ID" "DONE" (list :agent "AGENT" :session-id "SESSION")
+     "Fixed in COMMIT.")'
+#+end_src
+
+* TODO [#B] README errors
 :PROPERTIES:
 :ID:       org:01a0eba6-c78c-74ce-876f-33a50622539a
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1af-79fe-ac81-2c8a1bef73e7][README errors and omissions]]
+Finding: [[id:org:01a0eb90-b1af-79fe-ac81-2c8a1bef73e7][README errors]]
 
-* TODO [#B] Plan status and contradictions
+* TODO [#B] Plan status
 :PROPERTIES:
 :ID:       org:01a0eba6-c791-732a-a043-530da04ea638
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1b0-72d4-9521-3cc2969495e2][Plan status and contradictions]]
+Finding: [[id:org:01a0eb90-b1b0-72d4-9521-3cc2969495e2][Plan status]]
 
-* TODO [#C] Backlog out of date
+* TODO [#C] Stale backlog
 :PROPERTIES:
 :ID:       org:01a0eba6-c796-7230-8452-2985c4b983b4
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1b1-701c-835c-49da5ae909b1][Backlog out of date]]
+Finding: [[id:org:01a0eb90-b1b1-701c-835c-49da5ae909b1][Stale backlog]]
 
-* TODO [#C] Documentation hygiene
+* TODO [#C] Doc hygiene
 :PROPERTIES:
 :ID:       org:01a0eba6-c79b-79dd-8683-e2ca4c8a6483
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1b1-7ee1-a886-2cef191ea254][Documentation hygiene]]
+Finding: [[id:org:01a0eb90-b1b1-7ee1-a886-2cef191ea254][Doc hygiene]]
 
-* TODO [#B] Help overlay is truncated and cannot scroll
+* TODO [#B] Truncated help
 :PROPERTIES:
 :ID:       org:01a0eba6-c7a0-7002-9e97-8c4cf4799e5e
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b190-7a7b-9d0a-cc33b915e69a][Help overlay is truncated and cannot scroll]]
+Finding: [[id:org:01a0eb90-b190-7a7b-9d0a-cc33b915e69a][Truncated help]]

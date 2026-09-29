@@ -10,7 +10,7 @@
 :ID:       org:01a0eba6-ba46-78c6-b5cd-14a92c2375c0
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-#+title: C2 — Restore a green build
+#+title: C2 — Green build
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
 #+startup: overview
@@ -22,9 +22,12 @@
 :END:
 
 This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
-[[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Restore a green build]]. Each task below is one review finding; its full
+[[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Green build]]. Each task below is one review finding; its full
 problem statement, failure scenario and suggested fix are in the linked
 finding.
+
+Lane: [[file:../org-view/index.org][org-view]], ranked in [[file:../org-view/sequence.org][the sequence]]. Previous: none. Next: [[file:../C3/index.org][C3 Escape injection]].
+Workflow and checks: [[file:../../AGENTS.md][AGENTS.md]]; performance rules: [[file:../../performance.org][performance.org]].
 
 The title-row change landed in =0b3000e= and tests pass; the clippy gate
 still fails.
@@ -46,41 +49,55 @@ still fails.
 - Gate: every task below is =DONE=. For each, the finding is fixed with a
   regression test (or recorded as won't-fix with a reason), and the finding
   heading in the C1 report is moved to =DONE= with
-  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
-  =cargo test --workspace= and
-  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+  =dss/org-agent-todo-by-id=. The checks below pass.
 - Close with =c set C2 done --note ...= naming the commits.
 
-* TODO [#A] Clippy gate fails; the title-row work broke the build mid-review
+#+begin_src sh
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
+
+Mark a finding and its task done (IDs from the task heading and its
+=Finding:= link; =SESSION= is the observed session ID):
+
+#+begin_src sh
+emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
+  '(dss/org-agent-todo-by-id "notes/C1/report--code-review-2026-09-28.org"
+     "FINDING-ID" "DONE" (list :agent "AGENT" :session-id "SESSION")
+     "Fixed in COMMIT.")'
+#+end_src
+
+* TODO [#A] Clippy gate fails
 :PROPERTIES:
 :ID:       org:01a0eba6-ba56-7874-a63a-50d46674d5bd
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b17f-7923-8307-8ca8c0d83ce8][Clippy gate fails; the title-row work broke the build mid-review]]
+Finding: [[id:org:01a0eb90-b17f-7923-8307-8ca8c0d83ce8][Clippy gate fails]]
 
-* DONE [#A] HEAD panics drawing the header for a long distinct =#+TITLE=
+* DONE [#A] Long-title header panic
 :PROPERTIES:
 :ID:       org:01a0eba6-ba5c-7b4b-a469-3c5cff6cba27
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b180-7acc-badc-191b3c84b84b][HEAD panics drawing the header for a long distinct =#+TITLE=]]
+Finding: [[id:org:01a0eb90-b180-7acc-badc-191b3c84b84b][Long-title header panic]]
 
 Fixed before this card was created; see the finding's log.
 
-* TODO [#B] Title row: non-monotonic source lines, raw markup, untested boundaries
+* TODO [#B] Title row mapping and markup
 :PROPERTIES:
 :ID:       org:01a0eba6-ba61-7cf7-b5b8-0d65277d54fe
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b180-702e-a496-9ba9de75190f][Title row: non-monotonic source lines, raw markup, untested boundaries]]
+Finding: [[id:org:01a0eb90-b180-702e-a496-9ba9de75190f][Title row mapping and markup]]
 
-* TODO [#B] Interactive panic reports lose the message location and backtrace
+* TODO [#B] Panic reports lose details
 :PROPERTIES:
 :ID:       org:01a0eba6-ba65-763b-bf46-3674645de23c
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb96-2eb5-7976-86be-a4eb2770d382][Interactive panic reports lose the message location and backtrace]]
+Finding: [[id:org:01a0eb96-2eb5-7976-86be-a4eb2770d382][Panic reports lose details]]

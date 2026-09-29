@@ -10,7 +10,7 @@
 :ID:       org:01a0eba6-c418-7d7f-aa82-c0e8926869c3
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-#+title: C10 — Reduce structural drift
+#+title: C10 — Structural drift
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
 #+startup: overview
@@ -22,9 +22,12 @@
 :END:
 
 This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
-[[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Reduce structural drift]]. Each task below is one review finding; its full
+[[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Structural drift]]. Each task below is one review finding; its full
 problem statement, failure scenario and suggested fix are in the linked
 finding.
+
+Lane: [[file:../org-view/index.org][org-view]], ranked in [[file:../org-view/sequence.org][the sequence]]. Previous: [[file:../C9/index.org][C9 Source view fixes]]. Next: [[file:../C11/index.org][C11 Test suite]].
+Workflow and checks: [[file:../../AGENTS.md][AGENTS.md]]; performance rules: [[file:../../performance.org][performance.org]].
 
 Pause feature work in =run_core= until the mechanical extraction is done;
 fixes are the exception.
@@ -50,39 +53,53 @@ fixes are the exception.
 - Gate: every task below is =DONE=. For each, the finding is fixed with a
   regression test (or recorded as won't-fix with a reason), and the finding
   heading in the C1 report is moved to =DONE= with
-  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
-  =cargo test --workspace= and
-  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+  =dss/org-agent-todo-by-id=. The checks below pass.
 - Close with =c set C10 done --note ...= naming the commits.
 
-* TODO [#B] =run_core= and =App= keep absorbing features
+#+begin_src sh
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
+
+Mark a finding and its task done (IDs from the task heading and its
+=Finding:= link; =SESSION= is the observed session ID):
+
+#+begin_src sh
+emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
+  '(dss/org-agent-todo-by-id "notes/C1/report--code-review-2026-09-28.org"
+     "FINDING-ID" "DONE" (list :agent "AGENT" :session-id "SESSION")
+     "Fixed in COMMIT.")'
+#+end_src
+
+* TODO [#B] Controller growth
 :PROPERTIES:
 :ID:       org:01a0eba6-c42a-7f6e-98b0-d5a679977d2a
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1ad-7773-8f21-9f531da3e07d][=run_core= and =App= keep absorbing features]]
+Finding: [[id:org:01a0eb90-b1ad-7773-8f21-9f531da3e07d][Controller growth]]
 
-* TODO [#B] Two paint paths run side by side with separate colours
+* TODO [#B] Two paint paths
 :PROPERTIES:
 :ID:       org:01a0eba6-c42f-7658-9aa2-622551f96475
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1ad-709f-b8b5-3b4e3d22135c][Two paint paths run side by side with separate colours]]
+Finding: [[id:org:01a0eb90-b1ad-709f-b8b5-3b4e3d22135c][Two paint paths]]
 
-* TODO [#C] Dead and unreachable code
+* TODO [#C] Dead code
 :PROPERTIES:
 :ID:       org:01a0eba6-c434-78d5-90b0-fa18740c96fe
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b1ae-7392-876f-15d7bee5b20f][Dead and unreachable code]]
+Finding: [[id:org:01a0eb90-b1ae-7392-876f-15d7bee5b20f][Dead code]]
 
-* TODO [#B] The Org line scanners disagree with each other and with orgize
+* TODO [#B] Scanner drift
 :PROPERTIES:
 :ID:       org:01a0eba6-c43a-7a5c-b822-82d0886c65f6
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b196-7ae7-bd8f-485a1be77e0d][The Org line scanners disagree with each other and with orgize]]
+Finding: [[id:org:01a0eb90-b196-7ae7-bd8f-485a1be77e0d][Scanner drift]]

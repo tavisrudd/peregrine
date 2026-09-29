@@ -10,7 +10,7 @@
 :ID:       org:01a0eba6-bc90-72f8-9db3-a7f97c5a40db
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-#+title: C4 — Fix crashes and broken core interactions
+#+title: C4 — Crashes and core input
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
 #+startup: overview
@@ -22,9 +22,12 @@
 :END:
 
 This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
-[[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Fix crashes and broken core interactions]]. Each task below is one review finding; its full
+[[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Crashes and core input]]. Each task below is one review finding; its full
 problem statement, failure scenario and suggested fix are in the linked
 finding.
+
+Lane: [[file:../org-view/index.org][org-view]], ranked in [[file:../org-view/sequence.org][the sequence]]. Previous: [[file:../C3/index.org][C3 Escape injection]]. Next: [[file:../C5/index.org][C5 Navigation state]].
+Workflow and checks: [[file:../../AGENTS.md][AGENTS.md]]; performance rules: [[file:../../performance.org][performance.org]].
 
 - Filter input once at the top of the event loop: drop key-release and
   modifier-only events, match modifiers exactly.
@@ -45,55 +48,69 @@ finding.
 - Gate: every task below is =DONE=. For each, the finding is fixed with a
   regression test (or recorded as won't-fix with a reason), and the finding
   heading in the C1 report is moved to =DONE= with
-  =dss/org-agent-todo-by-id=. =cargo fmt --check=,
-  =cargo test --workspace= and
-  =cargo clippy --workspace --all-targets -- -D warnings= pass.
+  =dss/org-agent-todo-by-id=. The checks below pass.
 - Close with =c set C4 done --note ...= naming the commits.
 
-* TODO [#A] Key-release and modifier-only events break =q= and key prefixes
+#+begin_src sh
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
+
+Mark a finding and its task done (IDs from the task heading and its
+=Finding:= link; =SESSION= is the observed session ID):
+
+#+begin_src sh
+emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
+  '(dss/org-agent-todo-by-id "notes/C1/report--code-review-2026-09-28.org"
+     "FINDING-ID" "DONE" (list :agent "AGENT" :session-id "SESSION")
+     "Fixed in COMMIT.")'
+#+end_src
+
+* TODO [#A] Release and modifier events
 :PROPERTIES:
 :ID:       org:01a0eba6-bca1-7565-b464-c2e9f0c62377
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b189-73ce-9cde-980226d01246][Key-release and modifier-only events break =q= and key prefixes]]
+Finding: [[id:org:01a0eb90-b189-73ce-9cde-980226d01246][Release and modifier events]]
 
-* TODO [#A] Resizing while a source view is open leaves the screen on the old size
+* TODO [#A] Source view resize
 :PROPERTIES:
 :ID:       org:01a0eba6-bca6-7524-a8cc-d2a38c858c9b
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b188-729e-9933-77471ff63543][Resizing while a source view is open leaves the screen on the old size]]
+Finding: [[id:org:01a0eb90-b188-729e-9933-77471ff63543][Source view resize]]
 
-* TODO [#A] Clicking an http link can never open it
+* TODO [#A] URL prompt cancelled
 :PROPERTIES:
 :ID:       org:01a0eba6-bcaa-7978-85b4-3a9fff4c94d1
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b188-765e-9f17-a1dfb5596e17][Clicking an http link can never open it]]
+Finding: [[id:org:01a0eb90-b188-765e-9f17-a1dfb5596e17][URL prompt cancelled]]
 
-* TODO [#A] =prepare_viewport_preview= underflows on large files
+* TODO [#A] Preview underflow
 :PROPERTIES:
 :ID:       org:01a0eba6-bcaf-7094-b811-723fa8136b7b
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b186-7db0-8f70-e05a3e983c9e][=prepare_viewport_preview= underflows on large files]]
+Finding: [[id:org:01a0eb90-b186-7db0-8f70-e05a3e983c9e][Preview underflow]]
 
-* TODO [#A] Deeply nested braces in math abort with a stack overflow
+* TODO [#A] Math nesting overflow
 :PROPERTIES:
 :ID:       org:01a0eba6-bcb4-7b2b-a8b8-91e8db201442
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b186-7ed2-8d1d-cfc0d1062490][Deeply nested braces in math abort with a stack overflow]]
+Finding: [[id:org:01a0eb90-b186-7ed2-8d1d-cfc0d1062490][Math nesting overflow]]
 
-* TODO [#B] Clicking below the end of a file sets point to line 0
+* TODO [#B] Click below end of file
 :PROPERTIES:
 :ID:       org:01a0eba6-bcb9-7705-b45c-5cf305ef882e
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-Finding: [[id:org:01a0eb90-b19b-7b8e-b10f-913562070508][Clicking below the end of a file sets point to line 0]]
+Finding: [[id:org:01a0eb90-b19b-7b8e-b10f-913562070508][Click below end of file]]
