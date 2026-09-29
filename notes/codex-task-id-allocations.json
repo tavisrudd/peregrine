@@ -854,8 +854,17 @@
       "last": 106,
       "purpose": "Cancellable document renders",
       "sequence": 95
+    },
+    {
+      "count": 1,
+      "first": 107,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 107,
+      "purpose": "Colour in the g m list",
+      "sequence": 96
     }
   ],
-  "next_id": 107,
+  "next_id": 108,
   "schema": "codex-task-id-allocations-v1"
 }
