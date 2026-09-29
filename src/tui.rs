@@ -1221,11 +1221,52 @@ impl App {
         breadcrumb_layout(&hidden, columns, self.header_hover)
     }
 
+    fn header_title(&self, columns: usize) -> Option<(String, usize)> {
+        if ViewKind::of(&self.path) != ViewKind::Org {
+            return None;
+        }
+        let title = distinct_org_title(self)?;
+        let limit = if self.show_breadcrumb() {
+            columns / 2
+        } else {
+            columns
+        };
+        (limit > 7).then(|| {
+            let title = shorten_label(&title, limit - 7);
+            let width = 7 + label_width(&title);
+            (title, width)
+        })
+    }
+
+    fn header_breadcrumb_width(&self, columns: usize) -> usize {
+        self.header_title(columns)
+            .map_or(columns, |(_, title_width)| columns - title_width - 1)
+    }
+
+    fn header_line(&self, columns: usize) -> String {
+        let title = self.header_title(columns);
+        let breadcrumb_width = self.header_breadcrumb_width(columns);
+        let mut line = if self.show_breadcrumb() {
+            self.breadcrumb(breadcrumb_width).0
+        } else {
+            format!("{HEADER_BACKGROUND}{}\x1b[0m", " ".repeat(breadcrumb_width))
+        };
+        if let Some((title, _)) = title {
+            line.push_str(HEADER_BACKGROUND);
+            line.push_str(" \x1b[38;2;137;140;145mTitle:\x1b[0m");
+            line.push_str(HEADER_BACKGROUND);
+            line.push_str("\x1b[1;38;2;210;180;140m ");
+            line.push_str(&title);
+            line.push_str("\x1b[0m");
+        }
+        line
+    }
+
     fn header_mouse(&mut self, mouse: MouseEvent) -> (bool, bool) {
         let row = 0;
         let hit = if mouse.row as usize == row {
             (if self.show_breadcrumb() {
-                self.breadcrumb(self.width).1
+                self.breadcrumb(self.header_breadcrumb_width(self.width)).1
             } else {
                 Vec::new()
             })
@@ -4009,15 +4050,7 @@ impl App {
             )?;
             return output.flush();
         }
-        queue!(
-            output,
-            MoveTo(0, 0),
-            Print(if self.show_breadcrumb() {
-                self.breadcrumb(cols as usize).0
-            } else {
-                format!("{HEADER_BACKGROUND}{}\x1b[0m", " ".repeat(cols as usize))
-            })
-        )?;
+        queue!(output, MoveTo(0, 0), Print(self.header_line(cols as usize)))?;
         let body_start = self.header_rows();
         let viewport = self.viewport_height();
         let pulse = self
@@ -4412,7 +4445,7 @@ fn breadcrumb_layout(
     (out, hits)
 }
 
-fn opening_title(app: &App) -> Option<String> {
+fn distinct_org_title(app: &App) -> Option<String> {
     let title = app.title.as_ref()?;
     let Some(first) = app.outline.first().and_then(|item| item.segments.last()) else {
         return Some(title.clone());
@@ -8129,7 +8162,6 @@ fn run_core(
         format!("Opened {}", display_home_path(&current_path))
     }];
     let mut last_echo_path: Option<PathBuf> = None;
-    let mut echo_title: Option<String> = None;
     let mut echo_notice: Option<(String, Option<Instant>)> = None;
     let mut echo_pulse: Option<LinkPulse> = None;
     let mut last_position_key: Option<(PathBuf, bool, usize)> = None;
@@ -8222,11 +8254,6 @@ fn run_core(
             {
                 messages.push(format!("Opened {}", display_home_path(&current_path)));
             }
-            echo_title = if source_view.is_none() && ViewKind::of(&current_path) == ViewKind::Org {
-                opening_title(&app).map(|title| format!("\x1b[1;38;2;210;180;140m{title}\x1b[0m"))
-            } else {
-                None
-            };
             last_echo_path = Some(current_path.clone());
         }
         if let Some(status) = echo_notice
@@ -8392,7 +8419,6 @@ fn run_core(
                         .map(|(message, _)| message.as_str())
                         .or_else(|| source_view.as_ref().and_then(SourceView::echo_message))
                         .or(app.echo_message.as_deref())
-                        .or(echo_title.as_deref())
                         .or(position_visible.then_some(position_echo.as_str())),
                 };
                 let echo_visible = echo_with_right_into(
@@ -8844,9 +8870,7 @@ fn run_core(
             let (saved, _) = pending_history_source.take().unwrap();
             file_history.push(saved);
         }
-        if matches!(input, Event::Key(_) | Event::Mouse(_)) {
-            echo_title = None;
-        }
+        if matches!(input, Event::Key(_) | Event::Mouse(_)) {}
         if file_info.is_some() {
             match input {
                 Event::Key(key)
@@ -11293,7 +11317,7 @@ mod tests {
     }
 
     #[test]
-    fn opening_title_uses_echo_only_for_distinct_titles() {
+    fn distinct_org_title_appears_in_header_with_grey_label() {
         let distinct = App::new(
             "#+TITLE: Project review\n* Root decision\n",
             Path::new("x.org"),
@@ -11301,27 +11325,21 @@ mod tests {
             24,
         );
         assert_eq!(
-            super::opening_title(&distinct).as_deref(),
+            super::distinct_org_title(&distinct).as_deref(),
             Some("Project review")
         );
+        let header = distinct.header_line(80);
+        assert!(header.contains("\x1b[38;2;137;140;145mTitle:\x1b[0m"));
+        assert!(header.contains("Project review"));
+        assert_eq!(super::visible_width(&header), 80);
         let repeated = App::new(
             "#+TITLE: C1221 Provider diagnostic readout\n* TODO C1221 provider diagnostic readout\n",
             Path::new("x.org"),
             80,
             24,
         );
-        assert_eq!(super::opening_title(&repeated), None);
-        let mut presenter = ScreenPresenter::default();
-        presenter
-            .present(
-                &mut Vec::new(),
-                b"\x1b[1;1Hheader\x1b[2;1Hmodeline",
-                FrameLayout::new(24, 3, 1, 1),
-                None,
-                Some("Project review"),
-            )
-            .unwrap();
-        assert!(String::from_utf8_lossy(&presenter.front[2]).contains("Project review"));
+        assert_eq!(super::distinct_org_title(&repeated), None);
+        assert!(!repeated.header_line(80).contains("Title:"));
     }
 
     #[test]
@@ -13671,6 +13689,11 @@ mod tests {
             .unwrap();
         assert!(app.show_breadcrumb());
         assert_eq!(app.header_rows(), 1);
+        let header = app.header_line(80);
+        assert!(strip_ansi(&header).contains("Root decision"));
+        assert!(header.contains("\x1b[38;2;137;140;145mTitle:\x1b[0m"));
+        assert!(strip_ansi(&header).contains("Project review"));
+        assert_eq!(super::visible_width(&header), 80);
         let (wide, hits) = app.breadcrumb(80);
         assert_eq!(hits.len(), 2);
         assert!(strip_ansi(&wide).contains("Root decision › Very long intermediate phase"));
