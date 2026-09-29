@@ -36,8 +36,8 @@ them. =org_archive= is handled only in =ViewKind::of=, =file_type_glyph=,
 :ADDED:    [2026-09-29 Tue 13:55]
 :END:
 
-| Question                                                       | Sites |
-|----------------------------------------------------------------+-------|
+| Question                                                        | Sites |
+|-----------------------------------------------------------------+-------|
 | the loader, =mode_for(path)= (extension, directory, virtual)    | 1     |
 | prepare text into an =OutlineDocument=                          | 13    |
 | opens as a document or as a source view (outline capability)    | 9     |
