@@ -368,8 +368,17 @@
       "last": 52,
       "purpose": "Mark picker line column widths",
       "sequence": 41
+    },
+    {
+      "count": 1,
+      "first": 53,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 53,
+      "purpose": "Mark preview misses text above the heading",
+      "sequence": 42
     }
   ],
-  "next_id": 53,
+  "next_id": 54,
   "schema": "codex-task-id-allocations-v1"
 }
