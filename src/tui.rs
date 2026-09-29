@@ -9564,7 +9564,8 @@ fn run_core(
                     }
                     KeyResolution::Command(ViewCommand::Suspend) => {
                         let stopped =
-                            external::with_terminal_released(&mut output, external::stop_self)?;
+                            external::with_terminal_released(&mut output, external::stop_self)
+                                .and_then(|stopped| stopped);
                         resume_screen(&mut presenter, screen, &mut deferred_event);
                         if let Err(error) = stopped {
                             set_echo(

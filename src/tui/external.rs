@@ -117,15 +117,37 @@ pub(super) fn leave_terminal(output: &mut impl Write) -> io::Result<()> {
 }
 
 /// Run `body` with the terminal handed back to the shell, then take it again.
-/// The screen contents are lost; the caller must repaint everything.
+/// The screen contents are lost; the caller must repaint everything. When
+/// the terminal cannot be released, `body` does not run, the session modes
+/// are restored as far as possible, and the release error is returned.
 pub(super) fn with_terminal_released<T>(
     output: &mut impl Write,
     body: impl FnOnce() -> T,
 ) -> io::Result<T> {
-    leave_terminal(output)?;
-    let value = body();
-    enter_terminal(output)?;
-    Ok(value)
+    MODES.released(
+        output,
+        terminal::enable_raw_mode,
+        terminal::disable_raw_mode,
+        body,
+    )
+}
+
+impl TerminalModes {
+    fn released<T>(
+        &self,
+        output: &mut impl Write,
+        enable_raw: impl FnOnce() -> io::Result<()>,
+        disable_raw: impl FnOnce() -> io::Result<()>,
+        body: impl FnOnce() -> T,
+    ) -> io::Result<T> {
+        if let Err(error) = self.leave(output, disable_raw) {
+            let _ = self.enter(output, enable_raw);
+            return Err(error);
+        }
+        let value = body();
+        self.enter(output, enable_raw)?;
+        Ok(value)
+    }
 }
 
 /// Stop this process as a shell's `C-z` would, returning once it continues.
@@ -506,6 +528,34 @@ mod tests {
             .leave(&mut output, || panic!("raw mode is already off"))
             .unwrap();
         assert!(output.is_empty());
+    }
+
+    #[test]
+    fn a_failed_release_takes_the_terminal_back_without_running_the_body() {
+        let modes = TerminalModes::new();
+        let mut output = Vec::new();
+        modes.enter(&mut output, || Ok(())).unwrap();
+        output.clear();
+        let mut ran = false;
+        let mut reentered = false;
+        let result = modes.released(
+            &mut output,
+            || {
+                reentered = true;
+                Ok(())
+            },
+            || Err(io::Error::other("tcsetattr failed")),
+            || ran = true,
+        );
+        assert_eq!(result.unwrap_err().to_string(), "tcsetattr failed");
+        assert!(!ran);
+        assert!(reentered);
+        let written = String::from_utf8_lossy(&output).into_owned();
+        assert!(written.find("\x1b[?1049l").unwrap() < written.find("\x1b[?1049h").unwrap());
+        assert!(modes.raw.load(Ordering::Acquire) && modes.screen.load(Ordering::Acquire));
+
+        let value = modes.released(&mut output, || Ok(()), || Ok(()), || 7);
+        assert_eq!(value.unwrap(), 7);
     }
 
     #[test]
