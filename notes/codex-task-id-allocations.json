@@ -440,8 +440,17 @@
       "last": 60,
       "purpose": "One current-line face while searching",
       "sequence": 49
+    },
+    {
+      "count": 1,
+      "first": 61,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 61,
+      "purpose": "Link hover in tmux checks",
+      "sequence": 50
     }
   ],
-  "next_id": 61,
+  "next_id": 62,
   "schema": "codex-task-id-allocations-v1"
 }
