@@ -4427,7 +4427,7 @@ impl App {
 
 /// Remove every escape sequence, using the same sequence grammar as the row
 /// backstop (`input_safety::escape_end`).
-fn strip_ansi(text: &str) -> String {
+pub(super) fn strip_ansi(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());
     let mut copied = 0;

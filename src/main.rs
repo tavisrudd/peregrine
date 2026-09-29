@@ -1064,11 +1064,12 @@ fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut current = " ".repeat(indent);
     let mut active_style = String::new();
+    // Track words, not `current.trim()`: a row continued inside a styled
+    // span starts with an escape sequence but holds no word yet.
+    let mut row_has_words = false;
     for word in line.split_whitespace() {
-        let separator = usize::from(!current.trim().is_empty());
-        if visible_width(&current) + visible_width(word) + separator > width
-            && !current.trim().is_empty()
-        {
+        let separator = usize::from(row_has_words);
+        if visible_width(&current) + visible_width(word) + separator > width && row_has_words {
             if !active_style.is_empty() {
                 current.push_str("\x1b[0m");
             }
@@ -1077,14 +1078,16 @@ fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
             current.push_str(
                 &active_style.replace("\x1b[1;4;38;2;81;175;239m", "\x1b[4;1;38;2;81;175;239m"),
             );
+            row_has_words = false;
         }
-        if !current.trim().is_empty() {
+        if row_has_words {
             current.push(' ');
         }
         current.push_str(word);
+        row_has_words = true;
         update_active_sgr(&mut active_style, word);
     }
-    if !current.trim().is_empty() {
+    if row_has_words {
         if !active_style.is_empty() {
             current.push_str("\x1b[0m");
         }
@@ -3107,6 +3110,23 @@ mod tests {
         assert!(!preview_color(true, false, false));
         assert!(!preview_color(false, true, true));
         assert!(preview_color(false, false, false));
+    }
+
+    #[test]
+    fn wrapping_inside_a_styled_span_adds_no_space_or_word() {
+        let source = "* T\nalpha *bold words that keep going past the edge* beta\ngamma delta epsilon zeta eta theta\n";
+        let view = render_view(source, 24, true, &HashSet::new(), false);
+        let plain: Vec<String> = view.text.lines().map(crate::tui::strip_ansi).collect();
+        for row in &plain[1..] {
+            assert!(
+                row.starts_with("  ") && !row.starts_with("   "),
+                "{plain:?}"
+            );
+        }
+        let gamma = plain.iter().position(|row| row.contains("gamma")).unwrap();
+        assert_eq!(view.source_lines[gamma], Some(3), "{plain:?}");
+        let last = plain.len() - 1;
+        assert_eq!(view.source_first_lines[last], Some(3), "{plain:?}");
     }
 
     #[test]

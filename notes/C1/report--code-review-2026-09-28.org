@@ -870,11 +870,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
 - Card: [[file-rev:c132d5e:notes/C8/index.org][C8 Rendering fixes]].
 
-*** TODO [#B] Reflow stray space
+*** DONE [#B] Reflow stray space
 :PROPERTIES:
 :ID: org:01a0eb90-b198-74f3-865a-0add9c57827d
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:26] \\
+  wrap_line now tracks whether the current row holds a word instead of testing current.trim(), which was non-empty after a wrap inside a styled span because of the re-opened escape sequence. The continuation row no longer gets a leading space, and the escape no longer becomes an extra whitespace-separated token, so Paragraph::flush maps later rows to the right source line. Test: wrapping_inside_a_styled_span_adds_no_space_or_word. Coloured output of the repo docs differs from before only by that removed space (for example docs/pandoc-tex-spike.org at 54 columns); checked in tmux at 30 columns. perf stat instructions against the previous commit: Org 3233M to 3185M, Markdown 1721M to 1697M.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =wrap_line= at =src/main.rs:980= and =Paragraph::flush= near 1100.
 - Problem: after a wrap inside a styled span, =current.trim()= is non-empty
   because of the escape sequence, so a space is pushed before the next word.
