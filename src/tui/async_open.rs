@@ -149,30 +149,51 @@ impl ProcessOutput {
     }
 }
 
-/// A child process in its own process group. Dropping it kills the group and
-/// reaps the child, so no path out of a worker leaves the process running.
+/// A child process leading its own process group. The leader is reaped only
+/// in [`OwnedChild::finish`], after the group is killed, so the group ID
+/// stays reserved (by the leader or its zombie) for as long as it may be
+/// signalled. Dropping it finishes it, so no path out of a worker leaves the
+/// child or anything it started running.
 struct OwnedChild(Option<Child>);
 
 impl OwnedChild {
-    fn kill(&mut self) {
-        if let Some(mut child) = self.0.take() {
-            if let Ok(pid) = i32::try_from(child.id()) {
-                // SAFETY: `kill` has no memory-safety preconditions. The child
-                // is not reaped yet, so its process group ID cannot have been
-                // reused.
-                unsafe {
-                    libc::kill(-pid, libc::SIGKILL);
-                }
-            }
-            let _ = child.kill();
-            let _ = child.wait();
+    /// Whether the leader has exited, leaving it unreaped (`WNOWAIT`).
+    fn leader_exited(&self) -> bool {
+        let Some(child) = &self.0 else {
+            return true;
+        };
+        // SAFETY: `waitid` writes only into `info`, a zeroed plain C struct.
+        unsafe {
+            let mut info: libc::siginfo_t = std::mem::zeroed();
+            libc::waitid(
+                libc::P_PID,
+                child.id() as libc::id_t,
+                &mut info,
+                libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+            ) == 0
+                && info.si_pid() != 0
         }
+    }
+
+    /// Kills whatever is left of the group, the leader included, then reaps
+    /// the leader and returns its exit status. Processes the child left in
+    /// the background die with it, so none can keep an output pipe open.
+    fn finish(&mut self) -> Option<ExitStatus> {
+        let mut child = self.0.take()?;
+        if let Ok(pid) = i32::try_from(child.id()) {
+            // SAFETY: `kill` has no memory-safety preconditions. The leader
+            // is not reaped yet, so the group ID cannot have been reused.
+            unsafe {
+                libc::kill(-pid, libc::SIGKILL);
+            }
+        }
+        child.wait().ok()
     }
 }
 
 impl Drop for OwnedChild {
     fn drop(&mut self) {
-        self.kill();
+        self.finish();
     }
 }
 
@@ -277,24 +298,22 @@ pub(super) fn run_command(
     let mut stdout_open = stdout.is_some();
     let mut exited: Option<(ExitStatus, Instant)> = None;
     let ended = loop {
-        if exited.is_none() {
-            if let Some(status) = child
-                .0
-                .as_mut()
-                .and_then(|child| child.try_wait().ok().flatten())
-            {
-                exited = Some((status, Instant::now()));
-            }
+        if exited.is_none() && child.leader_exited() {
+            // Kill what the child left behind before reaping it, while the
+            // group ID is still reserved; the pipes then close at once.
+            let status = child
+                .finish()
+                .ok_or_else(|| io::Error::other("lost the child"))?;
+            exited = Some((status, Instant::now()));
         }
         if let Some((status, at)) = exited {
+            // Keep reading what the child wrote before it exited.
             if !stdout_open || at.elapsed() >= PIPE_GRACE {
                 break Ended::Exited(status);
             }
-        }
-        if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
+        } else if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
             break Ended::Cancelled;
-        }
-        if Instant::now() >= deadline {
+        } else if Instant::now() >= deadline {
             break Ended::TimedOut;
         }
         match stdout.as_ref().filter(|_| stdout_open) {
@@ -311,12 +330,7 @@ pub(super) fn run_command(
             None => thread::sleep(CHILD_POLL),
         }
     };
-    if let Ended::Exited(_) = ended {
-        // Reaped already by `try_wait`; nothing left to kill.
-        child.0 = None;
-    } else {
-        child.kill();
-    }
+    child.finish();
     let grace = Instant::now() + PIPE_GRACE;
     if !matches!(ended, Ended::Stopped | Ended::Cancelled) {
         if let Some(receive) = &stdout {
@@ -961,5 +975,36 @@ mod tests {
             thread::sleep(Duration::from_millis(1));
         };
         assert_eq!(result, Ok(2));
+    }
+
+    #[test]
+    fn a_normal_exit_kills_what_the_child_left_running() {
+        let started = Instant::now();
+        let mut command = Command::new("sh");
+        // The background sleep inherits stdout and would hold the pipe open.
+        command.args(["-c", "sleep 92 & echo $!"]);
+        let output = run_command(
+            &mut command,
+            None,
+            Instant::now() + Duration::from_secs(10),
+            None,
+            |_| true,
+        )
+        .unwrap();
+        assert!(output.success());
+        assert!(
+            started.elapsed() < PIPE_GRACE,
+            "waited {:?} for a pipe held by a grandchild",
+            started.elapsed()
+        );
+        let pid: u32 = String::from_utf8_lossy(&output.stdout)
+            .trim()
+            .parse()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while process_exists(pid) {
+            assert!(Instant::now() < deadline, "grandchild {pid} survived");
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 }
