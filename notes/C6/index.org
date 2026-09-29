@@ -76,12 +76,16 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
      "Fixed in COMMIT.")'
 #+end_src
 
-* TODO [#B] Junk-named ancestors
+* DONE [#B] Junk-named ancestors
 :PROPERTIES:
 :ID:       org:01a0eba6-bf25-76a9-a2a4-cc9bbd57fc66
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:32] \\
+  Fixed: known_junk now judges the path relative to the picker root (initial candidates, marked buffers and the scan), so a root inside a junk-named directory such as target/proj lists its files. Test: root_inside_a_junk_named_directory_still_lists_its_files. Checked in tmux at 100 and 54 columns.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1a1-7f77-93da-f6090884419e][Junk-named ancestors]]
 
 * TODO [#B] Uncancelled children

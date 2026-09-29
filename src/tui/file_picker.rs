@@ -38,6 +38,9 @@ const JUNK_EXTENSIONS: &[&str] = &[
 ];
 pub(super) const LOG_PATH: &str = "*log*.org";
 
+/// Whether `path` names a generated or cache file. Callers pass the path
+/// relative to the picker root, so a root inside a directory named like a
+/// cache (such as `…/target/proj`) still lists its files.
 fn known_junk(path: &Path) -> bool {
     path.components().any(|part| {
         JUNK_DIRECTORIES
@@ -101,8 +104,9 @@ impl FilePicker {
         let mut seen = HashSet::new();
         for path in std::iter::once(current).chain(recent.iter().map(PathBuf::as_path)) {
             if path.is_file()
-                && path.starts_with(&root)
-                && !known_junk(path)
+                && path
+                    .strip_prefix(&root)
+                    .is_ok_and(|relative| !known_junk(relative))
                 && seen.insert(path.to_owned())
             {
                 candidates.push(path.to_owned());
@@ -145,7 +149,10 @@ impl FilePicker {
         let mut candidates = Vec::new();
         let mut seen = HashSet::new();
         for path in marks {
-            if path.is_file() && !known_junk(path) && seen.insert(path.clone()) {
+            if path.is_file()
+                && !known_junk(path.strip_prefix(&root).unwrap_or(path))
+                && seen.insert(path.clone())
+            {
                 candidates.push(path.clone());
             }
         }
@@ -768,7 +775,7 @@ fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, Str
             files.extend(rg_files(root, &include_paths, true)?);
         }
     }
-    files.retain(|path| !known_junk(path));
+    files.retain(|path| !known_junk(path.strip_prefix(root).unwrap_or(path)));
     files.sort();
     files.dedup();
     Ok(files)
@@ -854,6 +861,46 @@ mod tests {
         assert_eq!(picker.match_count(), 1);
         assert_eq!(picker.selected_path(), Some(recent.as_path()));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn root_inside_a_junk_named_directory_still_lists_its_files() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let outer = std::env::temp_dir().join(format!("ov-junk-ancestor-{unique}"));
+        let root = outer.join("target/proj");
+        fs::create_dir_all(root.join(".git")).unwrap();
+        fs::create_dir_all(root.join("notes")).unwrap();
+        fs::create_dir_all(root.join("target")).unwrap();
+        let current = root.join("notes/alpha.org");
+        fs::write(&current, "* Alpha\n").unwrap();
+        fs::write(root.join("beta.md"), "# Beta\n").unwrap();
+        fs::write(root.join("target/built.rs"), "fn built() {}\n").unwrap();
+        let mut picker = FilePicker::new(&current, &[]);
+        assert_eq!(picker.root, root);
+        assert_eq!(picker.selected_path(), Some(current.as_path()));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !picker.poll_scan() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let listed: Vec<_> = picker
+            .candidates
+            .iter()
+            .map(|path| path.strip_prefix(&root).unwrap().to_owned())
+            .collect();
+        assert!(
+            listed.contains(&PathBuf::from("notes/alpha.org")),
+            "{listed:?}"
+        );
+        assert!(listed.contains(&PathBuf::from("beta.md")), "{listed:?}");
+        assert!(
+            !listed.contains(&PathBuf::from("target/built.rs")),
+            "{listed:?}"
+        );
+        fs::remove_dir_all(outer).unwrap();
     }
 
     #[test]
