@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C115
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User request 2026-09-29: tree-sitter grammar and outline support for .tex files in a tex mode, not an Org-style render
+:CREATED_BY: Claude Code
+:SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:ID:       org:01a0eec7-fffe-7348-9334-052016f0f537
+:ADDED:    [2026-09-29 Tue 13:07]
+:END:
+#+title: C115 — TeX mode with a tree-sitter outline
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eec8-0006-7e2d-8e3a-69f0bc4306fd
+:ADDED:    [2026-09-29 Tue 13:07]
+:END:
+
+The user asks for =.tex= files to open in a TeX major mode: the source view
+with a tree-sitter LaTeX grammar for its outline (=\part=, =\chapter=,
+=\section= down to =\subparagraph=, and environments worth listing), so
+=t=, =M-t=, the header breadcrumb and fold commands work as in other source
+files. Not a rendered, Org-style view of the document. Today =.tex= falls
+through =ViewKind::of= in =src/document.rs= to the plain source view, and
+=language= in =src/source_outline.rs= has no grammar for it, so there is no
+outline.
+
+Per the architecture rules the mode answers only where its symbols are;
+the generic outline, header and movement code stays shared. This depends on
+C98 (major mode in the object model) landing first, so the mode is picked
+by the file type rules rather than another extension branch.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eec8-000c-7998-8f33-14138785b6ae
+:ADDED:    [2026-09-29 Tue 13:07]
+:END:
+
+- Allowed paths: =Cargo.toml= (a tree-sitter LaTeX grammar crate, such as
+  =codebook-tree-sitter-latex= or the =latex-lsp= grammar; pick one that
+  builds with the pinned =tree-sitter= version), =src/source_outline.rs=,
+  the mode registration from C98, README, tests.
+- Gate: =--tree= on a sample =.tex= file lists its sectioning commands with
+  nesting by level; the TUI outline, header and folds work on it at 100 and
+  54 columns; a startup check shows no regression for other source files
+  (grammar loaded only for =.tex=).
+
+* TODO LaTeX outline
+:PROPERTIES:
+:ID:       org:01a0eec8-0012-7bdd-b7fe-03007536f0c4
+:ADDED:    [2026-09-29 Tue 13:07]
+:END:
+
+Choose the grammar crate, add the sectioning query to the outline, nest by
+section level, and register the TeX mode for =.tex=, =.sty=, =.cls= and
+=.ltx=.
