@@ -15,7 +15,7 @@ use crate::input_safety::escape_end;
 use ov_render::{Face, GlyphArenaId, StyledCell, WindowSurface};
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
-use unicode_width::UnicodeWidthChar;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// Cell flag: `glyph` is a byte offset into the canvas cluster arena, and
 /// the arena handle's slot holds the cluster's byte length. A cluster is a
@@ -443,6 +443,28 @@ impl Canvas {
                 let Some(at) = last_glyph else {
                     continue;
                 };
+                // A variation selector asking for emoji presentation makes a
+                // narrow base two columns wide, as the renderer and
+                // terminals count it.
+                if ch == '\u{fe0f}' && at + 1 == column && emoji_presentation(self.row(y)[at]) {
+                    if column >= limit {
+                        let row = self.row_mut(y);
+                        row[at] = styled_cell(b' ' as u32, Style::of(&row[at]), 0);
+                        self.building_at = None;
+                        break;
+                    }
+                    let row = self.row_mut(y);
+                    row[at].flags |= StyledCell::WIDE_LEAD;
+                    row[column] =
+                        styled_cell(0, Style::of(&row[at]), StyledCell::WIDE_CONTINUATION);
+                    column += 1;
+                    if mapped {
+                        // The base and the selector both end past the pair.
+                        for entry in self.columns.iter_mut().rev().take(2) {
+                            entry.end = column as u16;
+                        }
+                    }
+                }
                 self.append_to_cluster(y, at, ch);
                 continue;
             }
@@ -829,6 +851,21 @@ const ATTRIBUTE_CODES: [(u16, &[u8]); 7] = [
     (Face::OVERLINE, b"\x1b[53m"),
 ];
 
+/// Whether a variation selector 16 after `base`, a one-column cell, makes
+/// it two columns wide, as `unicode-width` measures the pair.
+fn emoji_presentation(base: StyledCell) -> bool {
+    if base.flags & (CLUSTER | StyledCell::WIDE_LEAD | StyledCell::ERASED) != 0 {
+        return false;
+    }
+    let Some(base) = char::from_u32(base.glyph) else {
+        return false;
+    };
+    let mut pair = [0; 8];
+    let len = base.encode_utf8(&mut pair).len();
+    '\u{fe0f}'.encode_utf8(&mut pair[len..]);
+    std::str::from_utf8(&pair[..len + 3]).is_ok_and(|pair| pair.width() == 2)
+}
+
 const fn styled_cell(glyph: u32, style: Style, flags: u16) -> StyledCell {
     StyledCell {
         glyph,
@@ -1014,6 +1051,22 @@ mod tests {
         assert!(canvas.has_cluster(0));
         assert_eq!(canvas.row_text(0).trim_end(), "e\u{301}x❤\u{fe0f}");
         assert_eq!(canvas.char_columns(2, 3), Some((1, 2)));
+    }
+
+    #[test]
+    fn emoji_presentation_selector_makes_a_narrow_base_wide() {
+        let mut canvas = canvas(10);
+        let end = canvas.text_mapped(0, 0, "❤\u{fe0f}x", 10);
+        assert_eq!(end, 3);
+        let row = canvas.row(0);
+        assert!(row[0].is_wide_lead() && row[1].is_wide_continuation());
+        assert_eq!(row[2].glyph, u32::from(b'x'));
+        assert_eq!(canvas.char_columns(0, 2), Some((0, 2)));
+        // No room for the second column: the glyph is dropped, not overflowed.
+        canvas.text(1, 0, "ab❤\u{fe0f}", 3);
+        assert_eq!(canvas.row_text(1), "ab        ");
+        // A selector that asks for text presentation keeps one column.
+        assert_eq!(canvas.text(1, 0, "a\u{fe0f}b", 10), 2);
     }
 
     #[test]

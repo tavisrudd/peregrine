@@ -150,7 +150,10 @@ fn write_frame(
     clear: bool,
     bytes: &mut Vec<u8>,
 ) -> io::Result<()> {
-    output.write_all(b"\x1b[?2026h")?;
+    // Autowrap stays off while the frame is written: a glyph the terminal
+    // draws wider than the canvas counts it (some emoji sequences) then
+    // cannot push text onto the next row.
+    output.write_all(b"\x1b[?2026h\x1b[?7l")?;
     if clear {
         queue!(output, Clear(ClearType::All), Hide)?;
     }
@@ -194,7 +197,7 @@ fn write_frame(
     if let Some((row, from, to)) = pending {
         flush(row, from, to, output)?;
     }
-    output.write_all(b"\x1b[0m\x1b[?2026l")?;
+    output.write_all(b"\x1b[0m\x1b[?7h\x1b[?2026l")?;
     output.flush()
 }
 
@@ -376,6 +379,24 @@ mod tests {
             String::from_utf8_lossy(&output)
         );
         assert!(!contains(&output, b"plain"));
+    }
+
+    #[test]
+    fn a_filled_emoji_row_never_writes_past_the_terminal_width() {
+        use unicode_width::UnicodeWidthStr;
+        let mut presenter = ScreenPresenter::default();
+        let hearts = "// ".to_owned() + &"❤\u{fe0f}".repeat(20);
+        let mut canvas = frame(&[hearts.as_str(), "fn x() {}"], 30, 3);
+        canvas.fill_background(0, 0, 29, [38, 38, 38]);
+        let output = present(&mut presenter, canvas);
+        let text = String::from_utf8(output).unwrap();
+        assert!(text.contains("\x1b[?7l") && text.contains("\x1b[?7h"));
+        // Row 1 is everything between its cursor move and the next one.
+        let row = text.split("\x1b[1;1H").nth(1).unwrap();
+        let row = row.split("\x1b[2;1H").next().unwrap();
+        let shown = crate::tui::strip_ansi(row);
+        assert!(shown.width() <= 30, "{} columns: {shown:?}", shown.width());
+        assert!(text.contains("fn x() {}"));
     }
 
     #[test]
