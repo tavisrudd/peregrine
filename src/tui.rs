@@ -5,7 +5,7 @@ use super::{
     render_view_with_layout, render_view_with_source_highlighting, resolve_input_path, todo_style,
     visible_source, visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
 };
-use crate::document::{git_show_location, markdown_anchor_line, OutlineDocument, ViewKind};
+use crate::document::{git_show_location, OutlineDocument, ViewKind};
 use bat::{
     line_range::{LineRange, LineRanges},
     Input, PrettyPrinter,
@@ -43,6 +43,7 @@ mod faces;
 mod file_info;
 mod file_picker;
 mod keymap;
+mod navigation;
 mod panic_report;
 mod resize_events;
 mod search_ui;
@@ -59,6 +60,7 @@ use file_picker::FilePicker;
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
 };
+use navigation::{MarkOrigin, Navigation, PendingVisit, Return, SourceLink};
 use resize_events::coalesce_ready_resizes;
 use search_ui::{
     contains_rotated_match, first_visible_match, fixed_panel_rows,
@@ -1420,6 +1422,15 @@ impl App {
         self.narrowed_to = None;
         self.narrow_range = None;
         self.ensure_visible();
+    }
+
+    /// Widen when a jump put point outside the narrowed subtree.
+    fn widen_to_cursor(&mut self) {
+        let (start, end) = self.content_range();
+        if self.cursor < start || self.cursor >= end {
+            self.widen_content();
+            self.center_cursor();
+        }
     }
 
     fn update_narrow_range(&mut self) {
@@ -6731,20 +6742,6 @@ struct FoldReturn {
     screen_offset: usize,
 }
 
-struct SourceReturn {
-    destination: PathBuf,
-    destination_revision: Option<String>,
-    app: App,
-    current_path: PathBuf,
-    current_revision: Option<String>,
-    switched_source: Option<OutlineDocument<'static>>,
-    stage_rx: Option<mpsc::Receiver<App>>,
-    partial_zoom: bool,
-    fold_return: Option<FoldReturn>,
-    view: SourceView,
-    stack: Vec<SourceView>,
-}
-
 fn unfold_on_mark_key(app: &App, saved: Option<FoldReturn>, key: KeyEvent) -> bool {
     if key.kind == KeyEventKind::Release
         || !key.modifiers.is_empty()
@@ -7616,30 +7613,20 @@ fn file_mark_source(mark: &FileMark) -> io::Result<OutlineDocument<'static>> {
     Ok(OutlineDocument::from_source(ViewKind::of(&mark.path), &source, &mark.path).into_owned())
 }
 
+#[cfg(test)]
 fn open_org_file_link(
     link: &FileLink,
     width: usize,
     height: usize,
 ) -> io::Result<(App, OutlineDocument<'static>, Option<String>)> {
-    let raw_source = String::from_utf8(file_link_bytes(link)?)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    let source = OutlineDocument::from_source(ViewKind::of(&link.path), &raw_source, &link.path)
-        .into_owned();
-    let revision = link.revision.clone();
+    let (source, target) = navigation::load_document_link(link)?;
     let mut app = App::from_document(&source, &link.path, width, height);
-    if let Some(search) = &link.search {
-        let target = if ViewKind::of(&link.path) == ViewKind::Markdown {
-            markdown_anchor_line(&raw_source, search)
-                .map(|line| InitialTarget::Jump(JumpTarget::Line(line)))
-                .map_or_else(|| org_file_search_target(&source, &link.path, search), Ok)?
-        } else {
-            org_file_search_target(&source, &link.path, search)?
-        };
-        app.reveal_link_target(&target);
-        app.apply_initial_target(&target)?;
+    if let Some(target) = &target {
+        app.reveal_link_target(target);
+        app.apply_initial_target(target)?;
     }
     app.pulse_link_target(link.search.as_deref().unwrap_or(""));
-    Ok((app, source, revision))
+    Ok((app, source, link.revision.clone()))
 }
 
 fn mark_source_line<'a>(source: &'a str, offsets: &[usize], line: usize) -> Option<&'a str> {
@@ -8393,7 +8380,6 @@ fn run_core(
         stage_ends(source)
     };
     let first = stages[0];
-    let mut partial_zoom = zoom;
     let mut app = if zoom || fast_section.is_some() {
         let target = target
             .as_ref()
@@ -8455,7 +8441,7 @@ fn run_core(
     } else {
         stages.into_iter().skip(1).collect()
     };
-    let mut stage_rx = if !background_ends.is_empty() {
+    let stage_rx = if !background_ends.is_empty() {
         app.loading = Some((if fast_section.is_some() { 0 } else { first }, source.len()));
         let (tx, rx) = mpsc::channel();
         let owned_source = OutlineDocument::from_source(ViewKind::Org, source, path).into_owned();
@@ -8488,38 +8474,39 @@ fn run_core(
     let mut last_resize_input: Option<Instant> = None;
     let mut last_input: Option<Instant> = None;
     let mut deferred_event: Option<Event> = None;
-    let mut fold_return: Option<FoldReturn> = None;
-    let mut global_marks = GlobalMarkRing::default();
-    let mut current_path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    let launcher_path = launch_from_directory.then(|| current_path.clone());
-    let mut root_path = current_path.clone();
-    let mut current_revision: Option<String> = None;
-    let mut switched_source: Option<OutlineDocument<'static>> = None;
+    let start_path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let launcher_path = launch_from_directory.then(|| start_path.clone());
+    let mut root_path = start_path.clone();
+    // What the window shows, its history and mark ring, and the buffers it
+    // has left. Every file switch goes through `Navigation::switch_buffer`.
+    let mut nav = Navigation::new(
+        app,
+        stage_rx,
+        zoom,
+        start_path.clone(),
+        launcher_path.clone(),
+    );
     let mut mark_picker: Option<MarkPicker> = None;
-    let mut source_view: Option<SourceView> = None;
     let mut pending_initial_source = initial_source_job;
     // Input typed while the first source file opens, replayed once it is shown.
     let mut startup_queue: VecDeque<Event> = VecDeque::new();
     let mut file_picker = launch_from_directory.then(|| {
         let picker = FilePicker::from_directory(path.parent().unwrap_or(Path::new(".")));
-        picker.adjust_viewport(&mut app, &mut source_view);
+        picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
         picker
     });
     let mut command_palette: Option<CommandPalette> = None;
     let mut xref_picker: Option<XrefPicker> = None;
     let mut pending_source_open: Option<OpenJob> = None;
-    let mut pending_history_source: Option<(FileMark, WorkerJob<SourceView>)> = None;
+    // A return by `q` or `b` to a source file that is being read again.
+    let mut pending_visit: Option<PendingVisit> = None;
     let mut file_info: Option<FileInfo> = None;
-    let mut source_stack: Vec<SourceView> = Vec::new();
-    let mut source_returns: Vec<SourceReturn> = Vec::new();
-    let mut file_history: Vec<FileMark> = Vec::new();
     let mut recent_files = if launch_from_directory {
         Vec::new()
     } else {
         vec![root_path.clone()]
     };
     let mut keymap = Keymap::document_defaults();
-    let mut source_marks: HashMap<(PathBuf, Option<String>), Vec<SourceMark>> = HashMap::new();
     let mut pending_url: Option<String> = None;
     let mut messages = vec![if launch_from_directory {
         format!(
@@ -8527,9 +8514,9 @@ fn run_core(
             display_home_path(path.parent().unwrap_or(Path::new(".")))
         )
     } else if pending_initial_source.is_some() {
-        format!("Opening {}…", display_home_path(&current_path))
+        format!("Opening {}…", display_home_path(&start_path))
     } else {
-        format!("Opened {}", display_home_path(&current_path))
+        format!("Opened {}", display_home_path(&start_path))
     }];
     let mut last_echo_path: Option<PathBuf> = None;
     let mut echo_notice: Option<(String, Option<Instant>)> = None;
@@ -8549,7 +8536,12 @@ fn run_core(
             deferred_event = startup_queue.pop_front();
         }
         let now = Instant::now();
-        if fit_active_view(screen, &mut app, source_view.as_mut(), &mut stage_rx) {
+        if fit_active_view(
+            screen,
+            &mut nav.app,
+            nav.source_view.as_mut(),
+            &mut nav.stage_rx,
+        ) {
             input_burst = 0;
             redraw = true;
         }
@@ -8558,8 +8550,8 @@ fn run_core(
             which_key_visible = true;
             redraw = true;
         }
-        if source_view.as_mut().map_or_else(
-            || app.expire_link_flash(now),
+        if nav.source_view.as_mut().map_or_else(
+            || nav.app.expire_link_flash(now),
             |view| view.expire_link_flash(now),
         ) {
             redraw = true;
@@ -8573,7 +8565,7 @@ fn run_core(
             }
         }
         if let Some(amount) = wheel_ramp.take_due(Instant::now()) {
-            apply_wheel_delta(&mut app, &mut source_view, amount);
+            apply_wheel_delta(&mut nav.app, &mut nav.source_view, amount);
             redraw = true;
         }
         if let Some(info) = &mut file_info {
@@ -8627,10 +8619,13 @@ fn run_core(
             echo_notice = None;
             redraw = true;
         }
-        if last_echo_path.as_ref() != Some(&current_path) {
-            let current: &dyn PositionData = source_view
+        if last_echo_path.as_ref() != Some(&nav.current_path) {
+            let current: &dyn PositionData = nav
+                .source_view
                 .as_ref()
-                .map_or(&app as &dyn PositionData, |view| view as &dyn PositionData);
+                .map_or(&nav.app as &dyn PositionData, |view| {
+                    view as &dyn PositionData
+                });
             mtime_notice = current.modified_label().map(|label| PositionNotice {
                 label: label.to_owned(),
                 since: Instant::now(),
@@ -8639,11 +8634,11 @@ fn run_core(
             last_mtime_phase = 0;
             if last_echo_path.is_some()
                 && pending_source_open.is_none()
-                && !recent_files.contains(&current_path)
+                && !recent_files.contains(&nav.current_path)
             {
-                messages.push(format!("Opened {}", display_home_path(&current_path)));
+                messages.push(format!("Opened {}", display_home_path(&nav.current_path)));
             }
-            last_echo_path = Some(current_path.clone());
+            last_echo_path = Some(nav.current_path.clone());
         }
         if let Some(status) = echo_notice
             .as_ref()
@@ -8653,8 +8648,8 @@ fn run_core(
                     .as_ref()
                     .and_then(|picker| picker.status.as_deref())
             })
-            .or_else(|| source_view.as_ref().and_then(SourceView::echo_message))
-            .or(app.echo_message.as_deref())
+            .or_else(|| nav.source_view.as_ref().and_then(SourceView::echo_message))
+            .or(nav.app.echo_message.as_deref())
         {
             if messages.last().map(String::as_str) != Some(status) {
                 messages.push(status.to_owned());
@@ -8662,10 +8657,10 @@ fn run_core(
         }
         if file_picker.is_none() && mark_picker.is_none() && command_palette.is_none() {
             let active = file_location(
-                &app,
-                source_view.as_ref(),
-                &current_path,
-                current_revision.as_deref(),
+                &nav.app,
+                nav.source_view.as_ref(),
+                &nav.current_path,
+                nav.current_revision.as_deref(),
             )
             .path;
             if recent_files.last() != Some(&active) {
@@ -8690,20 +8685,22 @@ fn run_core(
                     | DisplayMode::XrefPicker
             );
             let panel_active = menu_active
-                || source_view
-                    .as_ref()
-                    .map_or(app.search.is_some() || app.tree_search.is_some(), |view| {
-                        !view.position_notice_allowed()
-                    });
+                || nav.source_view.as_ref().map_or(
+                    nav.app.search.is_some() || nav.app.tree_search.is_some(),
+                    |view| !view.position_notice_allowed(),
+                );
             if panel_active {
                 position_notice = None;
             }
             if menu_active {
                 mtime_notice = None;
             }
-            let position: &dyn PositionData = source_view
+            let position: &dyn PositionData = nav
+                .source_view
                 .as_ref()
-                .map_or(&app as &dyn PositionData, |view| view as &dyn PositionData);
+                .map_or(&nav.app as &dyn PositionData, |view| {
+                    view as &dyn PositionData
+                });
             let (tree, line) = position.position_key();
             if position.link_pulse_line() == Some(line) {
                 position_notice = None;
@@ -8755,7 +8752,7 @@ fn run_core(
                 } = screen;
                 frame.clear();
                 if mode != DisplayMode::FileInfo {
-                    if let Some(view) = source_view.as_mut().or_else(|| {
+                    if let Some(view) = nav.source_view.as_mut().or_else(|| {
                         mark_picker.as_mut().and_then(|picker| {
                             picker
                                 .preview_index
@@ -8766,23 +8763,23 @@ fn run_core(
                     }) {
                         view.draw(&mut frame)?;
                     } else {
-                        app.draw(&mut frame)?;
+                        nav.app.draw(&mut frame)?;
                     }
                     match mode {
                         DisplayMode::FilePicker => file_picker.as_ref().unwrap().draw(
                             &mut frame,
-                            &app,
-                            source_view.as_ref(),
+                            &nav.app,
+                            nav.source_view.as_ref(),
                         )?,
                         DisplayMode::MarkPicker => mark_picker.as_mut().unwrap().draw(
                             &mut frame,
-                            &app,
-                            source_view.as_ref(),
+                            &nav.app,
+                            nav.source_view.as_ref(),
                         )?,
                         DisplayMode::CommandPalette => command_palette.as_ref().unwrap().draw(
                             &mut frame,
-                            &app,
-                            source_view.as_ref(),
+                            &nav.app,
+                            nav.source_view.as_ref(),
                         )?,
                         DisplayMode::XrefPicker => xref_picker.as_ref().unwrap().draw(
                             &mut frame,
@@ -8809,8 +8806,8 @@ fn run_core(
                     DisplayMode::Document | DisplayMode::FileInfo => echo_notice
                         .as_ref()
                         .map(|(message, _)| message.as_str())
-                        .or_else(|| source_view.as_ref().and_then(SourceView::echo_message))
-                        .or(app.echo_message.as_deref())
+                        .or_else(|| nav.source_view.as_ref().and_then(SourceView::echo_message))
+                        .or(nav.app.echo_message.as_deref())
                         .or(position_visible.then_some(position_echo.as_str())),
                 };
                 let echo_visible = echo_with_right_into(
@@ -8846,13 +8843,13 @@ fn run_core(
                         FrameLayout::new(
                             screen_width,
                             screen_height,
-                            if source_view.is_some() {
+                            if nav.source_view.is_some() {
                                 1
                             } else {
-                                app.header_rows()
+                                nav.app.header_rows()
                             },
-                            source_view.as_ref().map_or_else(
-                                || app.header_rows() + app.viewport_height(),
+                            nav.source_view.as_ref().map_or_else(
+                                || nav.app.header_rows() + nav.app.viewport_height(),
                                 |view| {
                                     let (_, _, body_start, viewport) = view.panel_geometry();
                                     body_start + viewport
@@ -8864,17 +8861,18 @@ fn run_core(
                     )?;
                 }
                 let hand_pointer = mode == DisplayMode::Document
-                    && source_view
+                    && nav
+                        .source_view
                         .as_ref()
-                        .map_or_else(|| app.hovering_link(), SourceView::hovering_link);
+                        .map_or_else(|| nav.app.hovering_link(), SourceView::hovering_link);
                 presenter.set_pointer_shape(&mut output, hand_pointer)?;
                 frame_deadline = Some(Instant::now() + frame_interval(screen_width));
                 redraw = false;
             }
         }
         if early_event.is_none() && deferred_event.is_none() {
-            let pulse_due = source_view.as_ref().map_or_else(
-                || app.link_flash_deadline(),
+            let pulse_due = nav.source_view.as_ref().map_or_else(
+                || nav.app.link_flash_deadline(),
                 SourceView::link_flash_deadline,
             );
             let pulse_due = [pulse_due, echo_pulse.as_ref().map(LinkPulse::next_deadline)]
@@ -8902,9 +8900,11 @@ fn run_core(
                                     None,
                                 ));
                             } else {
-                                source_view = Some(view);
-                                messages
-                                    .push(format!("Opened {}", display_home_path(&current_path)));
+                                nav.source_view = Some(view);
+                                messages.push(format!(
+                                    "Opened {}",
+                                    display_home_path(&nav.current_path)
+                                ));
                             }
                             redraw = true;
                             continue;
@@ -8920,49 +8920,11 @@ fn run_core(
                 if let Some(opened) = job.poll() {
                     let opened_status = job.opened_status();
                     pending_source_open = None;
-                    app.echo_message = None;
+                    nav.app.echo_message = None;
                     match opened {
                         Ok(mut next) => {
                             next.resize(screen.width, screen.height);
-                            if let Some(current) = &mut source_view {
-                                let same_file = current.mark_key() == next.mark_key();
-                                if !same_file {
-                                    file_history.push(file_location(
-                                        &app,
-                                        Some(current),
-                                        &current_path,
-                                        current_revision.as_deref(),
-                                    ));
-                                }
-                                global_marks.leave_source(current, true);
-                                next.record_link_landing();
-                                global_marks.source_landing(&next);
-                                if same_file {
-                                    source_view = Some(next);
-                                } else {
-                                    source_stack.push(source_view.replace(next).unwrap());
-                                }
-                            } else {
-                                file_history.push(file_location(
-                                    &app,
-                                    None,
-                                    &current_path,
-                                    current_revision.as_deref(),
-                                ));
-                                let point = app.current_mark();
-                                global_marks.leave_file(
-                                    &current_path,
-                                    current_revision.as_deref(),
-                                    &mut app.marks,
-                                    point,
-                                );
-                                if let Some(marks) = source_marks.remove(&next.mark_key()) {
-                                    next.restore_marks(marks);
-                                }
-                                next.record_link_landing();
-                                global_marks.source_landing(&next);
-                                source_view = Some(next);
-                            }
+                            nav.finish_source_open(next);
                             messages.push(opened_status);
                             echo_notice = None;
                         }
@@ -8975,34 +8937,31 @@ fn run_core(
                     continue;
                 }
             }
-            if let Some((_, job)) = &pending_history_source {
-                if let Some(result) = job.poll() {
-                    let (saved, _) = pending_history_source.take().unwrap();
+            if let Some(pending) = &pending_visit {
+                if let Some(result) = pending.job.poll() {
+                    let PendingVisit { saved, route, .. } = pending_visit.take().unwrap();
                     match result {
                         Ok(view) => {
                             let (width, height, _, _) = view.panel_geometry();
                             if (width, height) != (screen.width, screen.height) {
                                 let mark = saved.source_mark();
-                                pending_history_source = Some((
+                                pending_visit = Some(PendingVisit {
                                     saved,
-                                    prepare_existing_source(
+                                    route,
+                                    job: prepare_existing_source(
                                         view,
                                         mark,
                                         screen.width,
                                         screen.height,
                                         None,
                                     ),
-                                ));
+                                });
                             } else {
-                                current_path = saved.path;
-                                current_revision = saved.revision;
-                                source_view = Some(view);
-                                source_stack.clear();
-                                source_returns.clear();
+                                nav.finish_visit(route, view);
                             }
                         }
                         Err(error) => {
-                            file_history.push(saved);
+                            nav.restore_return(saved, route);
                             echo_notice = Some((
                                 format!("Could not reopen file: {error}"),
                                 Some(Instant::now() + Duration::from_secs(5)),
@@ -9018,12 +8977,16 @@ fn run_core(
             }
             if let Some(picker) = &mut file_picker {
                 if picker.poll_scan() {
-                    picker.adjust_viewport(&mut app, &mut source_view);
+                    picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
                     redraw = true;
                     continue;
                 }
-                if let Some(accept) = picker.poll_preview(&mut app, &mut source_view, &mut stage_rx)
-                {
+                if let Some(accept) = picker.poll_preview(
+                    &mut nav.app,
+                    &mut nav.source_view,
+                    &mut nav.stage_rx,
+                    &mut nav.buffers,
+                ) {
                     if accept {
                         deferred_event = Some(Event::Key(KeyEvent::new(
                             KeyCode::Enter,
@@ -9038,13 +9001,13 @@ fn run_core(
                 if let Some(result) = picker.poll_source_preview(screen.width, screen.height) {
                     match result {
                         Ok(MarkPreview::Source(next)) => {
-                            if let Some(view) = source_view.replace(next) {
+                            if let Some(view) = nav.source_view.replace(next) {
                                 picker.source_views.insert(view.mark_key(), view);
                             }
                         }
                         Ok(MarkPreview::Outline(_)) => unreachable!(),
                         Err(error) => {
-                            app.echo_message = Some(format!("Mark preview failed: {error}"));
+                            nav.app.echo_message = Some(format!("Mark preview failed: {error}"));
                         }
                     }
                     redraw = true;
@@ -9060,7 +9023,7 @@ fn run_core(
             if let Some(picker) = &mut xref_picker {
                 if picker.poll() {
                     let unique = picker.unique_result();
-                    if let Some(view) = &mut source_view {
+                    if let Some(view) = &mut nav.source_view {
                         view.set_external_picker_rows(
                             unique.is_none().then(|| picker.rows(screen.height)),
                         );
@@ -9079,7 +9042,7 @@ fn run_core(
                     continue;
                 }
             }
-            if let Some(view) = &mut source_view {
+            if let Some(view) = &mut nav.source_view {
                 if view.poll() {
                     redraw = true;
                     continue;
@@ -9089,43 +9052,45 @@ fn run_core(
                 }
             }
             // Input takes priority over a completed background render.
-            let input_ready = stage_rx.is_some() && event::poll(Duration::ZERO)?;
-            if stage_rx.is_some() && (!input_ready || input_burst >= 32) {
+            let input_ready = nav.stage_rx.is_some() && event::poll(Duration::ZERO)?;
+            if nav.stage_rx.is_some() && (!input_ready || input_burst >= 32) {
                 input_burst = 0;
-                let rx = stage_rx.as_ref().unwrap();
+                let rx = nav.stage_rx.as_ref().unwrap();
                 match rx.try_recv() {
                     Ok(mut next) => {
                         let done = next.loading.is_none();
-                        let geometry_changed = (next.width, next.height) != (app.width, app.height);
-                        if done && app.loading.is_none() && geometry_changed {
+                        let geometry_changed =
+                            (next.width, next.height) != (nav.app.width, nav.app.height);
+                        if done && nav.app.loading.is_none() && geometry_changed {
                             // Keep the current complete image while one new
                             // stage catches up to the latest resize.
-                            stage_rx = Some(spawn_view_update(&app));
+                            nav.stage_rx = Some(spawn_view_update(&nav.app));
                             continue;
                         }
                         if geometry_changed {
                             // Loading stages still advance source progress.
                             // Display their styled rows clipped to current
                             // geometry, then restage after loading finishes.
-                            next.width = app.width;
-                            next.height = app.height;
+                            next.width = nav.app.width;
+                            next.height = nav.app.height;
                         }
-                        app.adopt_stage(next);
+                        nav.app.adopt_stage(next);
                         if done {
-                            stage_rx = geometry_changed.then(|| spawn_view_update(&app));
+                            nav.stage_rx = geometry_changed.then(|| spawn_view_update(&nav.app));
                         }
                         redraw = true;
                         continue;
                     }
                     Err(mpsc::TryRecvError::Disconnected) => {
-                        stage_rx = None;
-                        if let Some((show_drawers, folded)) = app.pending_view.take() {
-                            app.show_drawers = show_drawers;
-                            app.folded = folded;
-                            app.viewport_preview = None;
+                        nav.stage_rx = None;
+                        if let Some((show_drawers, folded)) = nav.app.pending_view.take() {
+                            nav.app.show_drawers = show_drawers;
+                            nav.app.folded = folded;
+                            nav.app.viewport_preview = None;
                         }
-                        app.loading = None;
-                        app.echo_message = Some("Could not finish loading this file".to_owned());
+                        nav.app.loading = None;
+                        nav.app.echo_message =
+                            Some("Could not finish loading this file".to_owned());
                         redraw = true;
                         continue;
                     }
@@ -9134,25 +9099,27 @@ fn run_core(
             } else if input_ready {
                 input_burst += 1;
             }
-            if stage_rx.is_some()
+            if nav.stage_rx.is_some()
                 && !poll_before_scroll_tail(Duration::from_millis(40), &wheel_ramp)?
             {
                 redraw = false;
                 continue;
             }
-            if source_view.is_none() && !event::poll(Duration::ZERO)? {
-                if app.poll_code_highlighting() {
+            if nav.source_view.is_none() && !event::poll(Duration::ZERO)? {
+                if nav.app.poll_code_highlighting() {
                     redraw = true;
                     continue;
                 }
-                if app.waiting_for_code_highlighting() && !event::poll(Duration::from_millis(16))? {
+                if nav.app.waiting_for_code_highlighting()
+                    && !event::poll(Duration::from_millis(16))?
+                {
                     continue;
                 }
             }
-            if source_view.is_none()
-                && stage_rx.is_none()
+            if nav.source_view.is_none()
+                && nav.stage_rx.is_none()
                 && !event::poll(Duration::ZERO)?
-                && app.prefetch_code_row()
+                && nav.app.prefetch_code_row()
             {
                 continue;
             }
@@ -9198,8 +9165,8 @@ fn run_core(
         let mut input = if let Some(input) = early_event.or_else(|| deferred_event.take()) {
             input
         } else {
-            let flash_due = source_view.as_ref().map_or_else(
-                || app.link_flash_deadline(),
+            let flash_due = nav.source_view.as_ref().map_or_else(
+                || nav.app.link_flash_deadline(),
                 SourceView::link_flash_deadline,
             );
             let flash_due = [flash_due, echo_pulse.as_ref().map(LinkPulse::next_deadline)]
@@ -9254,7 +9221,7 @@ fn run_core(
                     }
                 }
                 StartupInput::Resize(width, height) => {
-                    app.record_resize(width as usize, height as usize);
+                    nav.app.record_resize(width as usize, height as usize);
                     redraw = true;
                 }
                 StartupInput::Ignore => {}
@@ -9283,9 +9250,9 @@ fn run_core(
             redraw = true;
             continue;
         }
-        if pending_history_source.is_some() && matches!(input, Event::Key(_) | Event::Mouse(_)) {
-            let (saved, _) = pending_history_source.take().unwrap();
-            file_history.push(saved);
+        if pending_visit.is_some() && matches!(input, Event::Key(_) | Event::Mouse(_)) {
+            let PendingVisit { saved, route, .. } = pending_visit.take().unwrap();
+            nav.restore_return(saved, route);
         }
         if file_info.is_some() {
             match input {
@@ -9324,20 +9291,22 @@ fn run_core(
                         Ok(_) => format!("Opened {url}"),
                         Err(error) => format!("Browser open failed: {error}"),
                     };
-                    set_echo(&mut app, source_view.as_mut(), Some(status));
+                    set_echo(&mut nav.app, nav.source_view.as_mut(), Some(status));
                     redraw = true;
                     continue;
                 }
                 UrlPromptAnswer::Cancel => {
                     set_echo(
-                        &mut app,
-                        source_view.as_mut(),
+                        &mut nav.app,
+                        nav.source_view.as_mut(),
                         Some("Browser link cancelled".to_owned()),
                     );
                     redraw = true;
                     continue;
                 }
-                UrlPromptAnswer::CancelAndHandle => set_echo(&mut app, source_view.as_mut(), None),
+                UrlPromptAnswer::CancelAndHandle => {
+                    set_echo(&mut nav.app, nav.source_view.as_mut(), None)
+                }
                 UrlPromptAnswer::Keep => {
                     pending_url = Some(url);
                     continue;
@@ -9352,17 +9321,17 @@ fn run_core(
                 && command_palette.is_none()
                 && xref_picker.is_none()
             {
-                let modeline_row = source_view.as_ref().map_or_else(
-                    || app.header_rows() + app.viewport_height(),
+                let modeline_row = nav.source_view.as_ref().map_or_else(
+                    || nav.app.header_rows() + nav.app.viewport_height(),
                     |view| {
                         let (_, _, body_start, viewport) = view.panel_geometry();
                         body_start + viewport
                     },
                 );
-                let hit = source_view.as_ref().map_or_else(
+                let hit = nav.source_view.as_ref().map_or_else(
                     || {
                         modeline_filename_hit(
-                            &app,
+                            &nav.app,
                             screen.width,
                             mouse.row as usize,
                             mouse.column as usize,
@@ -9381,14 +9350,14 @@ fn run_core(
                 );
                 if hit {
                     file_picker = Some(project_file_picker(
-                        &mut app,
-                        &mut source_view,
-                        if current_path == Path::new(file_picker::LOG_PATH) {
+                        &mut nav.app,
+                        &mut nav.source_view,
+                        if nav.current_path == Path::new(file_picker::LOG_PATH) {
                             &root_path
                         } else {
-                            &current_path
+                            &nav.current_path
                         },
-                        current_revision.as_deref(),
+                        nav.current_revision.as_deref(),
                         &recent_files,
                     ));
                     redraw = true;
@@ -9396,10 +9365,10 @@ fn run_core(
                 }
             }
         }
-        let major = if source_view.is_some() {
+        let major = if nav.source_view.is_some() {
             KeyMode::Source
         } else {
-            match ViewKind::of(&current_path) {
+            match ViewKind::of(&nav.current_path) {
                 ViewKind::Org => KeyMode::Org,
                 ViewKind::Markdown => KeyMode::Markdown,
                 ViewKind::Source => KeyMode::Source,
@@ -9418,19 +9387,19 @@ fn run_core(
             })
         } else if mark_picker.is_some() {
             Some(KeyMode::MarkSearch)
-        } else if let Some(view) = &source_view {
+        } else if let Some(view) = &nav.source_view {
             view.input_mode()
-        } else if app.help {
+        } else if nav.app.help {
             Some(KeyMode::Help)
-        } else if app.tree_search.is_some() {
+        } else if nav.app.tree_search.is_some() {
             Some(KeyMode::TreeSearch)
-        } else if let Some(search) = &app.search {
+        } else if let Some(search) = &nav.app.search {
             Some(if search.mode == SearchMode::Lines {
                 KeyMode::Isearch
             } else {
                 KeyMode::HeadingSearch
             })
-        } else if app.tree_only {
+        } else if nav.app.tree_only {
             Some(KeyMode::Tree)
         } else {
             None
@@ -9468,14 +9437,14 @@ fn run_core(
                     KeyResolution::Command(ViewCommand::Quit) => return Ok(()),
                     KeyResolution::Command(ViewCommand::OpenProjectFile) => {
                         file_picker = Some(project_file_picker(
-                            &mut app,
-                            &mut source_view,
-                            if current_path == Path::new(file_picker::LOG_PATH) {
+                            &mut nav.app,
+                            &mut nav.source_view,
+                            if nav.current_path == Path::new(file_picker::LOG_PATH) {
                                 &root_path
                             } else {
-                                &current_path
+                                &nav.current_path
                             },
-                            current_revision.as_deref(),
+                            nav.current_revision.as_deref(),
                             &recent_files,
                         ));
                         redraw = true;
@@ -9483,40 +9452,41 @@ fn run_core(
                     }
                     KeyResolution::Command(ViewCommand::OpenMarkedBuffer) => {
                         file_picker = Some(marked_buffer_picker(
-                            &mut app,
-                            &mut source_view,
-                            &current_path,
-                            current_revision.as_deref(),
-                            &global_marks,
+                            &mut nav.app,
+                            &mut nav.source_view,
+                            &nav.current_path,
+                            nav.current_revision.as_deref(),
+                            &nav.global_marks,
                         ));
                         redraw = true;
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::FileInfo) => {
-                        let selected_id = if source_view.is_none() {
-                            app.selected_outline_index()
-                                .and_then(|index| app.outline[index].id.clone())
+                        let selected_id = if nav.source_view.is_none() {
+                            nav.app
+                                .selected_outline_index()
+                                .and_then(|index| nav.app.outline[index].id.clone())
                         } else {
                             None
                         };
-                        file_info = Some(FileInfo::open(current_path.clone(), selected_id));
+                        file_info = Some(FileInfo::open(nav.location().path, selected_id));
                         redraw = true;
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::Execute) => {
                         let palette = CommandPalette::new();
-                        palette.adjust_viewport(&mut app, &mut source_view);
+                        palette.adjust_viewport(&mut nav.app, &mut nav.source_view);
                         command_palette = Some(palette);
                         redraw = true;
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::FindDefinition) => {
-                        if let Some(view) = &mut source_view {
+                        if let Some(view) = &mut nav.source_view {
                             let picker = XrefPicker::new(view);
                             view.set_external_picker_rows(Some(picker.rows(screen.height)));
                             xref_picker = Some(picker);
                         } else {
-                            app.echo_message =
+                            nav.app.echo_message =
                                 Some("Definition search needs a source buffer".to_owned());
                         }
                         redraw = true;
@@ -9529,14 +9499,15 @@ fn run_core(
                     ) => picker_command = Some(command),
                     KeyResolution::Command(ViewCommand::EditInEditor) => {
                         let location = file_location(
-                            &app,
-                            source_view.as_ref(),
-                            &current_path,
-                            current_revision.as_deref(),
+                            &nav.app,
+                            nav.source_view.as_ref(),
+                            &nav.current_path,
+                            nav.current_revision.as_deref(),
                         );
-                        let column = source_view
+                        let column = nav
+                            .source_view
                             .as_ref()
-                            .map_or_else(|| app.editor_column(), SourceView::editor_column);
+                            .map_or_else(|| nav.app.editor_column(), SourceView::editor_column);
                         let launch = if location.path.is_file() {
                             external::editor_launch(
                                 |name| std::env::var(name).ok(),
@@ -9561,7 +9532,7 @@ fn run_core(
                             Ok(()) => "Opened in editor".to_owned(),
                             Err(error) => format!("Editor open failed: {error}"),
                         };
-                        set_echo(&mut app, source_view.as_mut(), Some(status));
+                        set_echo(&mut nav.app, nav.source_view.as_mut(), Some(status));
                         redraw = true;
                         continue;
                     }
@@ -9572,8 +9543,8 @@ fn run_core(
                         resume_screen(&mut presenter, screen, &mut deferred_event);
                         if let Err(error) = stopped {
                             set_echo(
-                                &mut app,
-                                source_view.as_mut(),
+                                &mut nav.app,
+                                nav.source_view.as_mut(),
                                 Some(format!("Suspend failed: {error}")),
                             );
                         }
@@ -9581,85 +9552,29 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::CloseFile) => {
-                        if pending_history_source.is_some() {
+                        if pending_visit.is_some() {
                             continue;
                         }
-                        let current = file_location(
-                            &app,
-                            source_view.as_ref(),
-                            &current_path,
-                            current_revision.as_deref(),
-                        );
-                        if current.path == root_path
-                            && current.revision.is_none()
-                            && source_view.is_some() == started_in_source
-                        {
-                            return Ok(());
-                        }
-                        let Some(saved) = file_history.pop() else {
+                        let Some(visit) = nav.close_file(
+                            &root_path,
+                            started_in_source,
+                            screen.width,
+                            screen.height,
+                        ) else {
                             return Ok(());
                         };
-                        if ViewKind::of(&saved.path) == ViewKind::Source {
-                            let file = FileLink {
-                                path: saved.path.clone(),
-                                revision: saved.revision.clone(),
-                                line: None,
-                                search: None,
-                            };
-                            let job = prepared_source(
-                                file,
-                                saved.source_mark(),
-                                screen.width,
-                                screen.height,
-                                None,
-                            );
-                            pending_history_source = Some((saved, job));
-                        } else {
-                            match file_mark_source(&saved) {
-                                Ok(contents) => {
-                                    let mut next = App::from_document(
-                                        &contents,
-                                        &saved.path,
-                                        screen.width,
-                                        screen.height,
-                                    );
-                                    next.marks.push(saved.mark);
-                                    next.pop_mark();
-                                    app = next;
-                                    current_path = saved.path;
-                                    current_revision = saved.revision;
-                                    switched_source = Some(contents);
-                                    source_view = None;
-                                    source_stack.clear();
-                                    source_returns.clear();
-                                    stage_rx = None;
-                                    partial_zoom = false;
-                                    fold_return = None;
-                                }
-                                Err(error) => {
-                                    file_history.push(saved);
-                                    if let Some(view) = &mut source_view {
-                                        view.set_echo_message(format!(
-                                            "Could not reopen file: {error}"
-                                        ));
-                                    } else {
-                                        app.echo_message =
-                                            Some(format!("Could not reopen file: {error}"));
-                                    }
-                                }
-                            }
-                        }
+                        nav.settle(visit, Return::History, &mut pending_visit);
                         redraw = true;
                         continue;
                     }
                     KeyResolution::Command(command @ (ViewCommand::Start | ViewCommand::End)) => {
                         let start = command == ViewCommand::Start;
-                        if source_view.is_none() {
-                            app.viewport_preview = None;
-                            app.pending_view = None;
+                        if nav.source_view.is_none() {
+                            nav.app.viewport_preview = None;
+                            nav.app.pending_view = None;
                         }
                         input = Event::Key(KeyEvent::new(
-                            if source_view.is_some() {
+                            if nav.source_view.is_some() {
                                 KeyCode::Char(if start { 'g' } else { 'G' })
                             } else if start {
                                 KeyCode::Home
@@ -9685,17 +9600,18 @@ fn run_core(
             && deferred_event.is_none()
         {
             if let Some(burst) = ScrollBurst::from_event(&input) {
-                let body = source_view.as_ref().map_or_else(
+                let body = nav.source_view.as_ref().map_or_else(
                     || {
-                        !app.help
-                            && !app.tree_only
-                            && app.search.is_none()
-                            && app.tree_search.is_none()
-                            && app.viewport_preview.is_none()
-                            && (app.header_rows()..app.header_rows() + app.viewport_height())
+                        !nav.app.help
+                            && !nav.app.tree_only
+                            && nav.app.search.is_none()
+                            && nav.app.tree_search.is_none()
+                            && nav.app.viewport_preview.is_none()
+                            && (nav.app.header_rows()
+                                ..nav.app.header_rows() + nav.app.viewport_height())
                                 .contains(&match burst {
                                     ScrollBurst::Wheel(_, row) => row as usize,
-                                    _ => app.header_rows(),
+                                    _ => nav.app.header_rows(),
                                 })
                     },
                     |view| {
@@ -9713,9 +9629,10 @@ fn run_core(
                         || burst.wheel_direction().is_some()
                         || matches!(burst, ScrollBurst::Page(_))
                     {
-                        let page = source_view
+                        let page = nav
+                            .source_view
                             .as_ref()
-                            .map_or_else(|| app.viewport_height(), SourceView::viewport);
+                            .map_or_else(|| nav.app.viewport_height(), SourceView::viewport);
                         let amount = match burst {
                             ScrollBurst::Wheel(direction, _) => {
                                 wheel_ramp.push(direction, count, Instant::now())
@@ -9725,10 +9642,10 @@ fn run_core(
                             }
                             _ => burst.amount(count, page),
                         };
-                        if let Some(view) = &mut source_view {
+                        if let Some(view) = &mut nav.source_view {
                             view.scroll(amount);
                         } else {
-                            app.apply_scroll_burst(burst, amount);
+                            nav.app.apply_scroll_burst(burst, amount);
                         }
                         redraw = true;
                         continue;
@@ -9738,7 +9655,7 @@ fn run_core(
         }
         if let Some(mut picker) = xref_picker.take() {
             if let Event::Resize(..) = &input {
-                if let Some(view) = &mut source_view {
+                if let Some(view) = &mut nav.source_view {
                     view.resize(screen.width, screen.height);
                     view.set_external_picker_rows(Some(picker.rows(screen.height)));
                 }
@@ -9750,14 +9667,14 @@ fn run_core(
                     continue;
                 }
                 XrefAction::Cancel => {
-                    if let Some(view) = &mut source_view {
+                    if let Some(view) = &mut nav.source_view {
                         view.set_external_picker_rows(None);
                     }
                     redraw = true;
                     continue;
                 }
                 XrefAction::Open(candidate) => {
-                    if let Some(view) = &mut source_view {
+                    if let Some(view) = &mut nav.source_view {
                         view.set_external_picker_rows(None);
                         view.queue_internal_link(candidate.link());
                     }
@@ -9765,33 +9682,33 @@ fn run_core(
                 }
             }
         }
-        if source_view.is_some()
+        if nav.source_view.is_some()
             && mark_picker.is_none()
             && file_picker.is_none()
             && command_palette.is_none()
         {
             if let Event::Key(key) = input {
-                if source_view.as_ref().unwrap().accepts_global_mark_keys()
+                if nav.source_view.as_ref().unwrap().accepts_global_mark_keys()
                     && key.kind != KeyEventKind::Release
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('r')
                 {
-                    let view = source_view.as_mut().unwrap();
-                    global_marks.leave_source(view, false);
-                    if global_marks.earlier_files.is_empty() {
+                    let view = nav.source_view.as_mut().unwrap();
+                    nav.global_marks.leave_source(view, false);
+                    if nav.global_marks.earlier_files.is_empty() {
                         view.set_echo_message("Mark ring is empty".to_owned());
                     } else {
                         let (path, revision) = view.mark_key();
-                        let saved = global_marks.earlier_files.last().unwrap().clone();
-                        let origin_view = source_view.take().unwrap();
+                        let saved = nav.global_marks.earlier_files.last().unwrap().clone();
+                        let origin_view = nav.source_view.take().unwrap();
                         let (width, height) = (screen.width, screen.height);
                         let origin =
-                            std::mem::replace(&mut app, App::new("", &path, width, height));
+                            std::mem::replace(&mut nav.app, App::new("", &path, width, height));
                         let mut picker = MarkPicker::new(
                             origin,
                             Some(origin_view),
-                            stage_rx.take(),
-                            &global_marks,
+                            nav.stage_rx.take(),
+                            &nav.global_marks,
                             &path,
                             revision.as_deref(),
                             "",
@@ -9809,12 +9726,13 @@ fn run_core(
                             screen.width,
                             screen.height,
                         ) {
-                            Ok(Some(MarkPreview::Source(next))) => source_view = Some(next),
-                            Ok(Some(MarkPreview::Outline(next))) => app = next,
+                            Ok(Some(MarkPreview::Source(next))) => nav.source_view = Some(next),
+                            Ok(Some(MarkPreview::Outline(next))) => nav.app = next,
                             Ok(None) => {}
                             Err(_) => {
-                                source_view = picker.origin_source_view.take();
-                                app = picker.origin;
+                                nav.source_view = picker.origin_source_view.take();
+                                nav.app = picker.origin;
+                                nav.stage_rx = picker.origin_stage_rx;
                                 redraw = true;
                                 continue;
                             }
@@ -9827,77 +9745,22 @@ fn run_core(
                     redraw = true;
                     continue;
                 }
-                if source_view.as_ref().unwrap().accepts_global_mark_keys()
+                if nav.source_view.as_ref().unwrap().accepts_global_mark_keys()
                     && key.kind != KeyEventKind::Release
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('b')
                 {
-                    let view = source_view.as_mut().unwrap();
+                    let view = nav.source_view.as_mut().unwrap();
                     let (path, revision) = view.mark_key();
-                    global_marks.leave_source(view, false);
-                    global_marks.discard_current_at(&path, revision.as_deref(), view.mark().line);
-                    if let Some(saved) = global_marks.take() {
-                        if ViewKind::of(&saved.path) == ViewKind::Source {
-                            let same = saved.path == path && saved.revision == revision;
-                            let next = if same {
-                                view.restore_external_mark(saved.source_mark());
-                                view.pulse_current_line();
-                                Ok(None)
-                            } else {
-                                SourceView::open(
-                                    &FileLink {
-                                        path: saved.path.clone(),
-                                        revision: saved.revision.clone(),
-                                        line: None,
-                                        search: None,
-                                    },
-                                    screen.width,
-                                    screen.height,
-                                )
-                                .map(|mut next| {
-                                    next.restore_external_mark(saved.source_mark());
-                                    next.pulse_current_line();
-                                    Some(next)
-                                })
-                            };
-                            match next {
-                                Ok(Some(next)) => source_view = Some(next),
-                                Ok(None) => {}
-                                Err(error) => {
-                                    global_marks.push(saved);
-                                    view.set_echo_message(format!(
-                                        "Could not reopen mark: {error}"
-                                    ));
-                                }
-                            }
-                        } else {
-                            match file_mark_source(&saved) {
-                                Ok(contents) => {
-                                    let mut next = App::from_document(
-                                        &contents,
-                                        &saved.path,
-                                        screen.width,
-                                        screen.height,
-                                    );
-                                    next.marks.push(saved.mark);
-                                    if next.pop_mark() {
-                                        next.pulse_current_line();
-                                    }
-                                    current_path = saved.path;
-                                    current_revision = saved.revision;
-                                    switched_source = Some(contents);
-                                    app = next;
-                                    source_view = None;
-                                    stage_rx = None;
-                                }
-                                Err(error) => {
-                                    global_marks.push(saved);
-                                    view.set_echo_message(format!(
-                                        "Could not reopen mark: {error}"
-                                    ));
-                                }
-                            }
-                        }
+                    nav.global_marks.leave_source(view, false);
+                    nav.global_marks.discard_current_at(
+                        &path,
+                        revision.as_deref(),
+                        view.mark().line,
+                    );
+                    if let Some(saved) = nav.global_marks.take() {
+                        let visit = nav.visit(saved, Return::MarkRing, screen.width, screen.height);
+                        nav.settle(visit, Return::MarkRing, &mut pending_visit);
                     }
                     redraw = true;
                     continue;
@@ -9907,11 +9770,13 @@ fn run_core(
                 if key.kind != KeyEventKind::Release
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('t')
-                    && source_view
+                    && nav
+                        .source_view
                         .as_ref()
                         .is_some_and(|view| view.input_mode().is_none())
                 {
-                    if let Some(message) = source_view
+                    if let Some(message) = nav
+                        .source_view
                         .as_ref()
                         .and_then(SourceView::tree_unavailable_message)
                     {
@@ -9926,7 +9791,7 @@ fn run_core(
                 }
             }
             let (close, clicked) = {
-                let view = source_view.as_mut().unwrap();
+                let view = nav.source_view.as_mut().unwrap();
                 let close = view.handle(input);
                 let clicked = view
                     .take_pending_link()
@@ -9939,13 +9804,13 @@ fn run_core(
                         Ok(()) => format!("Opened {link}"),
                         Err(error) => format!("Link failed: {error}"),
                     };
-                    source_view.as_mut().unwrap().set_echo_message(status);
+                    nav.source_view.as_mut().unwrap().set_echo_message(status);
                     redraw = true;
                     continue;
                 }
                 if link.starts_with("http://") || link.starts_with("https://") {
                     pending_url = Some(link);
-                    source_view
+                    nav.source_view
                         .as_mut()
                         .unwrap()
                         .set_echo_message("Open link in browser? y/N".to_owned());
@@ -9955,49 +9820,12 @@ fn run_core(
                 if let Some(id) = link.strip_prefix("id:") {
                     let target = InitialTarget::Jump(JumpTarget::Id(id.to_owned()));
                     let result = resolve_input_path(link_search_root(&origin), Some(&target))
-                        .and_then(|file| read_text_string(&file).map(|contents| (file, contents)));
-                    match result {
-                        Ok((file, contents)) => {
-                            let document =
-                                OutlineDocument::from_source(ViewKind::of(&file), &contents, &file)
-                                    .into_owned();
-                            let mut next =
-                                App::from_document(&document, &file, screen.width, screen.height);
-                            match next.apply_initial_target(&target) {
-                                Ok(()) => {
-                                    file_history.push(file_location(
-                                        &app,
-                                        source_view.as_ref(),
-                                        &current_path,
-                                        current_revision.as_deref(),
-                                    ));
-                                    global_marks.leave_source(source_view.as_mut().unwrap(), true);
-                                    next.record_link_landing();
-                                    next.pulse_link_target(&link);
-                                    source_returns.push(SourceReturn {
-                                        destination: file.clone(),
-                                        destination_revision: None,
-                                        app: std::mem::replace(&mut app, next),
-                                        current_path: std::mem::replace(&mut current_path, file),
-                                        current_revision: current_revision.take(),
-                                        switched_source: switched_source.replace(document),
-                                        stage_rx: stage_rx.take(),
-                                        partial_zoom: std::mem::replace(&mut partial_zoom, false),
-                                        fold_return: fold_return.take(),
-                                        view: source_view.take().unwrap(),
-                                        stack: std::mem::take(&mut source_stack),
-                                    });
-                                }
-                                Err(error) => source_view
-                                    .as_mut()
-                                    .unwrap()
-                                    .set_echo_message(format!("Link failed: {error}")),
-                            }
-                        }
-                        Err(error) => source_view
-                            .as_mut()
-                            .unwrap()
-                            .set_echo_message(format!("Link failed: {error}")),
+                        .and_then(|file| read_text_string(&file).map(|contents| (file, contents)))
+                        .and_then(|(file, contents)| {
+                            nav.follow_id_link(id, file, &contents, screen.width, screen.height)
+                        });
+                    if let Err(error) = result {
+                        nav.echo(format!("Link failed: {error}"));
                     }
                     redraw = true;
                     continue;
@@ -10007,75 +9835,51 @@ fn run_core(
                 } else {
                     Some(FileLink {
                         path: origin.clone(),
-                        revision: None,
+                        revision: nav.current_revision.clone(),
                         line: None,
                         search: Some(link.clone()),
                     })
                 };
                 if let Some(file) = destination {
                     if ViewKind::of(&file.path).is_outline() {
-                        match open_org_file_link(&file, screen.width, screen.height) {
-                            Ok((mut next, contents, revision)) => {
-                                file_history.push(file_location(
-                                    &app,
-                                    source_view.as_ref(),
-                                    &current_path,
-                                    current_revision.as_deref(),
-                                ));
-                                global_marks.leave_source(source_view.as_mut().unwrap(), true);
-                                next.record_link_landing();
-                                source_returns.push(SourceReturn {
-                                    destination: file.path.clone(),
-                                    destination_revision: revision.clone(),
-                                    app: std::mem::replace(&mut app, next),
-                                    current_path: std::mem::replace(&mut current_path, file.path),
-                                    current_revision: std::mem::replace(
-                                        &mut current_revision,
-                                        revision,
-                                    ),
-                                    switched_source: switched_source.replace(contents),
-                                    stage_rx: stage_rx.take(),
-                                    partial_zoom: std::mem::replace(&mut partial_zoom, false),
-                                    fold_return: fold_return.take(),
-                                    view: source_view.take().unwrap(),
-                                    stack: std::mem::take(&mut source_stack),
-                                });
-                            }
-                            Err(error) => source_view
-                                .as_mut()
-                                .unwrap()
-                                .set_echo_message(format!("Link failed: {error}")),
+                        if let Err(error) =
+                            nav.follow_document_link(&file, screen.width, screen.height)
+                        {
+                            nav.echo(format!("Link failed: {error}"));
                         }
                     } else {
-                        let job = OpenJob::start(file, screen.width, screen.height);
-                        source_view.as_mut().unwrap().clear_echo_message();
-                        app.echo_message = None;
-                        messages.push(job.opening_status());
-                        echo_notice = None;
-                        pending_source_open = Some(job);
-                        redraw = true;
-                        continue;
+                        match nav.follow_source_link(file, screen.width, screen.height) {
+                            Ok(SourceLink::Shown) => {}
+                            Ok(SourceLink::Open(job)) => {
+                                if let Some(view) = &mut nav.source_view {
+                                    view.clear_echo_message();
+                                }
+                                nav.app.echo_message = None;
+                                messages.push(job.opening_status());
+                                echo_notice = None;
+                                pending_source_open = Some(job);
+                            }
+                            Err(error) => nav.echo(format!("Link failed: {error}")),
+                        }
                     }
                 } else {
-                    source_view
-                        .as_mut()
-                        .unwrap()
-                        .set_echo_message(format!("Cannot follow {link}"));
+                    nav.echo(format!("Cannot follow {link}"));
                 }
-            } else if close {
-                let mut old = source_view.take().unwrap();
-                source_marks.insert(old.mark_key(), old.take_marks());
-                source_view = source_stack.pop();
-                if started_in_source && source_view.is_none() && switched_source.is_none() {
+            } else if close && pending_visit.is_none() {
+                // The view's own close key goes back like `q`.
+                let Some(visit) =
+                    nav.close_file(&root_path, started_in_source, screen.width, screen.height)
+                else {
                     return Ok(());
-                }
+                };
+                nav.settle(visit, Return::History, &mut pending_visit);
             }
             redraw = true;
             continue;
         }
         if mark_picker.is_none() {
             if let Event::Key(key) = input {
-                if unfold_on_mark_key(&app, fold_return, key) {
+                if unfold_on_mark_key(&nav.app, nav.fold_return, key) {
                     input = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
                 }
             }
@@ -10087,49 +9891,50 @@ fn run_core(
                     if key.code == KeyCode::Esc
                         || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
                     {
-                        CommandPalette::clear_viewport(&mut app, &mut source_view);
+                        CommandPalette::clear_viewport(&mut nav.app, &mut nav.source_view);
                         redraw = true;
                         continue;
                     }
                     if key.code == KeyCode::Enter {
                         if let Some(command) = palette.selected_command() {
-                            CommandPalette::clear_viewport(&mut app, &mut source_view);
+                            CommandPalette::clear_viewport(&mut nav.app, &mut nav.source_view);
                             if command == ViewCommand::OpenProjectFile {
                                 file_picker = Some(project_file_picker(
-                                    &mut app,
-                                    &mut source_view,
-                                    if current_path == Path::new(file_picker::LOG_PATH) {
+                                    &mut nav.app,
+                                    &mut nav.source_view,
+                                    if nav.current_path == Path::new(file_picker::LOG_PATH) {
                                         &root_path
                                     } else {
-                                        &current_path
+                                        &nav.current_path
                                     },
-                                    current_revision.as_deref(),
+                                    nav.current_revision.as_deref(),
                                     &recent_files,
                                 ));
                             } else if command == ViewCommand::OpenMarkedBuffer {
                                 file_picker = Some(marked_buffer_picker(
-                                    &mut app,
-                                    &mut source_view,
-                                    &current_path,
-                                    current_revision.as_deref(),
-                                    &global_marks,
+                                    &mut nav.app,
+                                    &mut nav.source_view,
+                                    &nav.current_path,
+                                    nav.current_revision.as_deref(),
+                                    &nav.global_marks,
                                 ));
                             } else if command == ViewCommand::ShowLog {
-                                let picker = FilePicker::log(&current_path);
-                                picker.adjust_viewport(&mut app, &mut source_view);
+                                let picker = FilePicker::log(&nav.current_path);
+                                picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
                                 file_picker = Some(picker);
                                 deferred_event = Some(Event::Key(KeyEvent::new(
                                     KeyCode::Enter,
                                     KeyModifiers::NONE,
                                 )));
                             } else if command == ViewCommand::FileInfo {
-                                let selected_id = if source_view.is_none() {
-                                    app.selected_outline_index()
-                                        .and_then(|index| app.outline[index].id.clone())
+                                let selected_id = if nav.source_view.is_none() {
+                                    nav.app
+                                        .selected_outline_index()
+                                        .and_then(|index| nav.app.outline[index].id.clone())
                                 } else {
                                     None
                                 };
-                                file_info = Some(FileInfo::open(current_path.clone(), selected_id));
+                                file_info = Some(FileInfo::open(nav.location().path, selected_id));
                             } else {
                                 deferred_event = palette_event(command);
                             }
@@ -10151,8 +9956,8 @@ fn run_core(
                     }
                 }
                 Event::Mouse(mouse) => {
-                    let (body_start, viewport) = source_view.as_ref().map_or_else(
-                        || (app.header_rows(), app.viewport_height()),
+                    let (body_start, viewport) = nav.source_view.as_ref().map_or_else(
+                        || (nav.app.header_rows(), nav.app.viewport_height()),
                         |view| {
                             let (_, _, start, viewport) = view.panel_geometry();
                             (start, viewport)
@@ -10172,17 +9977,17 @@ fn run_core(
                     }
                 }
                 Event::Resize(width, height) => {
-                    if let Some(view) = &mut source_view {
+                    if let Some(view) = &mut nav.source_view {
                         view.resize(width as usize, height as usize);
                     } else {
-                        app.reflow(width as usize, height as usize);
+                        nav.app.reflow(width as usize, height as usize);
                     }
                     changed = true;
                 }
                 _ => {}
             }
             if changed {
-                palette.adjust_viewport(&mut app, &mut source_view);
+                palette.adjust_viewport(&mut nav.app, &mut nav.source_view);
             }
             command_palette = Some(palette);
             redraw = true;
@@ -10198,14 +10003,15 @@ fn run_core(
                 };
                 if changed {
                     if let Err(error) = picker.preview(
-                        &mut app,
-                        &mut source_view,
-                        &mut stage_rx,
+                        &mut nav.app,
+                        &mut nav.source_view,
+                        &mut nav.stage_rx,
                         &messages.join("\n"),
+                        &mut nav.buffers,
                     ) {
                         picker.status = Some(format!("Preview failed: {error}"));
                     }
-                    picker.adjust_viewport(&mut app, &mut source_view);
+                    picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
                 }
                 file_picker = Some(picker);
                 redraw = true;
@@ -10217,10 +10023,15 @@ fn run_core(
                     if key.code == KeyCode::Esc
                         || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
                     {
-                        if launcher_path.as_deref() == Some(current_path.as_path()) {
+                        if launcher_path.as_deref() == Some(nav.current_path.as_path()) {
                             return Ok(());
                         }
-                        picker.restore(&mut app, &mut source_view, &mut stage_rx);
+                        picker.restore(
+                            &mut nav.app,
+                            &mut nav.source_view,
+                            &mut nav.stage_rx,
+                            &mut nav.buffers,
+                        );
                         redraw = true;
                         continue;
                     }
@@ -10228,96 +10039,47 @@ fn run_core(
                         let selected = picker.selected_path().map(Path::to_owned);
                         if let Some(path) = selected {
                             if let Err(error) = picker.preview(
-                                &mut app,
-                                &mut source_view,
-                                &mut stage_rx,
+                                &mut nav.app,
+                                &mut nav.source_view,
+                                &mut nav.stage_rx,
                                 &messages.join("\n"),
+                                &mut nav.buffers,
                             ) {
                                 picker.status = Some(format!("Preview failed: {error}"));
-                                picker.adjust_viewport(&mut app, &mut source_view);
+                                picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
                                 file_picker = Some(picker);
                                 redraw = true;
                                 continue;
                             }
-                            if !picker.ready_for(&path) && path != current_path {
+                            if !picker.ready_for(&path) && path != nav.current_path {
                                 picker.pending_accept = true;
                                 file_picker = Some(picker);
                                 redraw = true;
                                 continue;
                             }
-                            if let Some(mut origin) = picker.origin.take() {
-                                let from_launcher =
-                                    launcher_path.as_deref() == Some(current_path.as_path());
-                                if from_launcher {
+                            if let Some(origin) = picker.origin.take() {
+                                if launcher_path.as_deref() == Some(nav.current_path.as_path()) {
                                     root_path = path.clone();
-                                } else {
-                                    let saved = file_location(
-                                        &origin.app,
-                                        origin.source_view.as_ref(),
-                                        &current_path,
-                                        current_revision.as_deref(),
-                                    );
-                                    if current_path == Path::new(file_picker::LOG_PATH) {
-                                        // The virtual buffer has no file location to save.
-                                    } else if let Some(view) = &mut origin.source_view {
-                                        let add_point = !view.has_mark_at_point();
-                                        global_marks.leave_source(view, add_point);
-                                    } else {
-                                        let point = origin.app.current_mark();
-                                        let add_point = point.filter(|candidate| {
-                                            !origin.app.marks.iter().any(|mark| {
-                                                mark.source_line == candidate.source_line
-                                                    && mark.visual_row == candidate.visual_row
-                                            })
-                                        });
-                                        global_marks.leave_file(
-                                            &current_path,
-                                            current_revision.as_deref(),
-                                            &mut origin.app.marks,
-                                            add_point,
-                                        );
-                                    }
-                                    if current_path != Path::new(file_picker::LOG_PATH) {
-                                        file_history.push(saved);
-                                    }
                                 }
-                                current_path = path;
-                                current_revision = None;
-                                source_stack.clear();
-                                source_returns.clear();
-                                partial_zoom = false;
-                                fold_return = None;
-                                if let Some(contents) = picker.take_preview_source() {
-                                    if app.source.len() < contents.len() {
-                                        app.loading = Some((app.source.len(), contents.len()));
-                                        stage_rx = Some(spawn_full_mark_view(
-                                            contents.clone(),
-                                            current_path.clone(),
-                                            screen.width,
-                                            screen.height,
-                                        ));
-                                    }
-                                    switched_source = Some(contents);
-                                    app.picker_rows = None;
-                                } else {
-                                    switched_source = None;
-                                    if let Some(view) = &mut source_view {
-                                        view.set_external_picker_rows(None);
-                                    }
-                                }
-                                if !from_launcher
-                                    && current_path != Path::new(file_picker::LOG_PATH)
-                                {
-                                    if let Some(view) = &mut source_view {
-                                        view.record_landing_mark();
-                                    } else {
-                                        app.record_link_landing();
-                                    }
-                                }
-                                messages
-                                    .push(format!("Opened {}", display_home_path(&current_path)));
+                                nav.accept_picked(
+                                    origin,
+                                    path,
+                                    picker.take_preview_buried(),
+                                    picker.take_preview_source(),
+                                    screen.width,
+                                    screen.height,
+                                );
+                                messages.push(format!(
+                                    "Opened {}",
+                                    display_home_path(&nav.current_path)
+                                ));
                             } else {
-                                picker.restore(&mut app, &mut source_view, &mut stage_rx);
+                                picker.restore(
+                                    &mut nav.app,
+                                    &mut nav.source_view,
+                                    &mut nav.stage_rx,
+                                    &mut nav.buffers,
+                                );
                             }
                         } else {
                             file_picker = Some(picker);
@@ -10339,8 +10101,8 @@ fn run_core(
                     }
                 }
                 Event::Mouse(mouse) => {
-                    let (body_start, viewport) = source_view.as_ref().map_or_else(
-                        || (app.header_rows(), app.viewport_height()),
+                    let (body_start, viewport) = nav.source_view.as_ref().map_or_else(
+                        || (nav.app.header_rows(), nav.app.viewport_height()),
                         |view| {
                             let (_, _, start, viewport) = view.panel_geometry();
                             (start, viewport)
@@ -10360,10 +10122,10 @@ fn run_core(
                     }
                 }
                 Event::Resize(width, height) => {
-                    if let Some(view) = &mut source_view {
+                    if let Some(view) = &mut nav.source_view {
                         view.resize(width as usize, height as usize);
                     } else {
-                        app.reflow(width as usize, height as usize);
+                        nav.app.reflow(width as usize, height as usize);
                     }
                     changed = true;
                 }
@@ -10371,14 +10133,15 @@ fn run_core(
             }
             if changed {
                 if let Err(error) = picker.preview(
-                    &mut app,
-                    &mut source_view,
-                    &mut stage_rx,
+                    &mut nav.app,
+                    &mut nav.source_view,
+                    &mut nav.stage_rx,
                     &messages.join("\n"),
+                    &mut nav.buffers,
                 ) {
                     picker.status = Some(format!("Preview failed: {error}"));
                 }
-                picker.adjust_viewport(&mut app, &mut source_view);
+                picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
             }
             file_picker = Some(picker);
             redraw = true;
@@ -10391,19 +10154,19 @@ fn run_core(
                     if key.code == KeyCode::Esc
                         || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
                     {
-                        app = picker.origin;
-                        source_view = picker.origin_source_view;
-                        if let Some(view) = &mut source_view {
+                        nav.app = picker.origin;
+                        nav.source_view = picker.origin_source_view;
+                        if let Some(view) = &mut nav.source_view {
                             view.set_external_picker_rows(None);
                         }
-                        stage_rx = picker.origin_stage_rx;
+                        nav.stage_rx = picker.origin_stage_rx;
                         redraw = true;
                         continue;
                     }
                     if key.code == KeyCode::Enter {
                         if let Some(&index) = picker.matches.get(picker.selected) {
                             if picker.preview_index != Some(index) {
-                                app.echo_message =
+                                nav.app.echo_message =
                                     Some("Selected mark could not be previewed".to_owned());
                                 mark_picker = Some(picker);
                                 redraw = true;
@@ -10412,54 +10175,25 @@ fn run_core(
                             let mut ordered = std::mem::take(&mut picker.candidates);
                             promote_mark(&mut ordered, index);
                             let selected = ordered.pop().unwrap();
-                            global_marks.earlier_files = ordered;
-                            if ViewKind::of(&selected.path) != ViewKind::Source {
-                                app.marks.clear();
-                                app.marks.push(selected.mark);
-                            }
-                            if ViewKind::of(&selected.path) != ViewKind::Source
-                                && (selected.path != current_path
-                                    || selected.revision != current_revision)
-                            {
-                                switched_source = picker.preview_source.take();
-                            }
-                            let selected_source_mark = selected.source_mark();
-                            current_path = selected.path;
-                            current_revision = (!current_path.is_file())
-                                .then_some(selected.revision)
-                                .flatten();
-                            if let Some(view) = &mut source_view {
-                                view.set_external_picker_rows(None);
-                                view.restore_external_mark(selected_source_mark);
-                                app = picker.origin;
-                                stage_rx = picker.origin_stage_rx;
-                                partial_zoom = false;
-                                fold_return = None;
-                                redraw = true;
-                                continue;
-                            }
-                            app.picker_rows = None;
-                            app.center_cursor();
-                            let full_source = switched_source.as_ref().unwrap_or(source);
-                            if app.source_byte_base != 0 || app.source.len() != full_source.len() {
-                                app.loading = Some((0, full_source.len()));
-                                stage_rx = Some(spawn_full_mark_view(
-                                    full_source.clone().into_owned(),
-                                    current_path.clone(),
-                                    screen.width,
-                                    screen.height,
-                                ));
-                            } else {
-                                stage_rx = None;
-                            }
-                            partial_zoom = false;
-                            fold_return = None;
+                            let visit = nav.accept_mark(
+                                MarkOrigin {
+                                    app: picker.origin,
+                                    source_view: picker.origin_source_view,
+                                    stage_rx: picker.origin_stage_rx,
+                                },
+                                selected,
+                                ordered,
+                                picker.preview_source.take(),
+                                screen.width,
+                                screen.height,
+                            );
+                            nav.settle(visit, Return::MarkRing, &mut pending_visit);
                             redraw = true;
                             continue;
                         }
-                        app = picker.origin;
-                        source_view = picker.origin_source_view;
-                        stage_rx = picker.origin_stage_rx;
+                        nav.app = picker.origin;
+                        nav.source_view = picker.origin_source_view;
+                        nav.stage_rx = picker.origin_stage_rx;
                         redraw = true;
                         continue;
                     }
@@ -10559,12 +10293,12 @@ fn run_core(
                         label.colored = None;
                     }
                     let rows = picker.rows(screen.height);
-                    app.picker_rows = Some(rows);
-                    app.reflow(screen.width, screen.height);
-                    app.center_cursor();
+                    nav.app.picker_rows = Some(rows);
+                    nav.app.reflow(screen.width, screen.height);
+                    nav.app.center_cursor();
                     // The origin view is drawn while no mark is previewed, so
                     // it follows the screen too.
-                    for view in [source_view.as_mut(), picker.origin_source_view.as_mut()]
+                    for view in [nav.source_view.as_mut(), picker.origin_source_view.as_mut()]
                         .into_iter()
                         .flatten()
                     {
@@ -10576,44 +10310,48 @@ fn run_core(
                     refresh_preview = picker.mouse(
                         mouse.kind,
                         mouse.row as usize,
-                        picker.panel_rows(&app, source_view.as_ref()).results,
+                        picker
+                            .panel_rows(&nav.app, nav.source_view.as_ref())
+                            .results,
                         picker.rows(screen.height),
                     );
                     if !refresh_preview && wheel_direction(mouse.kind).is_some() {
-                        if let Some(view) = &mut source_view {
+                        if let Some(view) = &mut nav.source_view {
                             view.handle(Event::Mouse(mouse));
                         } else {
-                            app.mouse(mouse);
+                            nav.app.mouse(mouse);
                         }
                     }
                 }
                 _ => {}
             }
             if refresh_preview {
-                let current_source = switched_source.as_ref().unwrap_or(source);
+                let current_source = nav.document(source);
                 match picker.preview(
-                    &current_path,
-                    current_revision.as_deref(),
+                    &nav.current_path,
+                    nav.current_revision.as_deref(),
                     current_source,
                     screen.width,
                     screen.height,
                 ) {
                     Ok(Some(MarkPreview::Outline(next))) => {
-                        if let Some(view) = source_view.take() {
+                        if let Some(view) = nav.source_view.take() {
                             picker.source_views.insert(view.mark_key(), view);
                         }
-                        app = next;
+                        nav.app = next;
                     }
                     Ok(Some(MarkPreview::Source(next))) => {
-                        if let Some(view) = source_view.replace(next) {
+                        if let Some(view) = nav.source_view.replace(next) {
                             picker.source_views.insert(view.mark_key(), view);
                         }
                     }
                     Ok(None) => {
-                        app.picker_rows = Some(picker.rows(screen.height));
-                        app.center_cursor();
+                        nav.app.picker_rows = Some(picker.rows(screen.height));
+                        nav.app.center_cursor();
                     }
-                    Err(error) => app.echo_message = Some(format!("Mark preview failed: {error}")),
+                    Err(error) => {
+                        nav.app.echo_message = Some(format!("Mark preview failed: {error}"))
+                    }
                 }
             }
             mark_picker = Some(picker);
@@ -10624,36 +10362,38 @@ fn run_core(
             if key.kind != KeyEventKind::Release
                 && key.modifiers.is_empty()
                 && key.code == KeyCode::Char('r')
-                && app.search.is_none()
-                && app.tree_search.is_none()
-                && !app.help
+                && nav.app.search.is_none()
+                && nav.app.tree_search.is_none()
+                && !nav.app.help
             {
-                let count = global_marks.earlier_files.len() + app.marks.len();
+                let count = nav.global_marks.earlier_files.len() + nav.app.marks.len();
                 if count == 0 {
-                    app.echo_message = Some("Mark ring is empty".to_owned());
+                    nav.app.echo_message = Some("Mark ring is empty".to_owned());
                 } else {
-                    let saved = app
+                    let saved = nav
+                        .app
                         .marks
                         .last()
                         .copied()
                         .map(|mark| FileMark {
-                            path: current_path.clone(),
-                            revision: current_revision.clone(),
+                            path: nav.current_path.clone(),
+                            revision: nav.current_revision.clone(),
                             mark,
                         })
-                        .or_else(|| global_marks.earlier_files.last().cloned())
+                        .or_else(|| nav.global_marks.earlier_files.last().cloned())
                         .unwrap();
-                    let current_source = switched_source.as_ref().unwrap_or(source);
-                    let owned = if saved.path == current_path && saved.revision == current_revision
+                    let current_source = nav.switched_source.as_ref().unwrap_or(source);
+                    let owned = if saved.path == nav.current_path
+                        && saved.revision == nav.current_revision
                     {
                         None
                     } else {
                         file_mark_source(&saved).ok()
                     };
-                    if (saved.path != current_path || saved.revision != current_revision)
+                    if (saved.path != nav.current_path || saved.revision != nav.current_revision)
                         && owned.is_none()
                     {
-                        app.echo_message = Some("Could not open latest mark".to_owned());
+                        nav.app.echo_message = Some("Could not open latest mark".to_owned());
                     } else {
                         let preview = preview_mark(
                             &saved,
@@ -10662,14 +10402,14 @@ fn run_core(
                             screen.height,
                             MarkPicker::rows_for_height(screen.height),
                         );
-                        let origin = std::mem::replace(&mut app, preview);
+                        let origin = std::mem::replace(&mut nav.app, preview);
                         let mut picker = MarkPicker::new(
                             origin,
                             None,
-                            stage_rx.take(),
-                            &global_marks,
-                            &current_path,
-                            current_revision.as_deref(),
+                            nav.stage_rx.take(),
+                            &nav.global_marks,
+                            &nav.current_path,
+                            nav.current_revision.as_deref(),
                             current_source,
                         );
                         picker.preview_source = owned;
@@ -10688,20 +10428,20 @@ fn run_core(
                     && key.modifiers.is_empty()
                     && matches!(key.code, KeyCode::Enter | KeyCode::Left | KeyCode::Right)
         );
-        let previous_folds = folding.then(|| app.folded.clone());
-        let previous_mark = folding.then(|| app.current_mark()).flatten();
-        let previous_position = interaction_position(&app);
-        let previous_screen_offset = app.viewport_preview.as_ref().map_or_else(
-            || app.cursor.saturating_sub(app.top),
+        let previous_folds = folding.then(|| nav.app.folded.clone());
+        let previous_mark = folding.then(|| nav.app.current_mark()).flatten();
+        let previous_position = interaction_position(&nav.app);
+        let previous_screen_offset = nav.app.viewport_preview.as_ref().map_or_else(
+            || nav.app.cursor.saturating_sub(nav.app.top),
             ViewportPreview::screen_offset,
         );
         if let Event::Key(key) = input {
             if key.kind != KeyEventKind::Release
                 && key.modifiers.is_empty()
                 && key.code == KeyCode::Char('t')
-                && !app.tree_only
-                && app.search.is_none()
-                && app.outline.is_empty()
+                && !nav.app.tree_only
+                && nav.app.search.is_none()
+                && nav.app.outline.is_empty()
             {
                 echo_notice = Some((
                     "No outline for this file".to_owned(),
@@ -10717,16 +10457,17 @@ fn run_core(
                 if key.kind != KeyEventKind::Release
                     && key.modifiers.contains(KeyModifiers::ALT)
                     && key.code == KeyCode::Enter
-                    && !app.tree_only
-                    && app.search.is_none()
+                    && !nav.app.tree_only
+                    && nav.app.search.is_none()
                 {
-                    let target = app
+                    let target = nav
+                        .app
                         .links
                         .iter()
-                        .find(|hit| hit.row == app.cursor)
+                        .find(|hit| hit.row == nav.app.cursor)
                         .map(|hit| hit.target.clone());
-                    app.echo_message = Some(if let Some(target) = target {
-                        match app.follow_link(&target) {
+                    nav.app.echo_message = Some(if let Some(target) = target {
+                        match nav.app.follow_link(&target) {
                             Ok(()) => format!("Opened {target}"),
                             Err(error) => format!("Link failed: {error}"),
                         }
@@ -10739,149 +10480,38 @@ fn run_core(
                 if key.kind != KeyEventKind::Release
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('b')
-                    && app.search.is_none()
-                    && app.tree_search.is_none()
+                    && nav.app.search.is_none()
+                    && nav.app.tree_search.is_none()
                 {
-                    app.discard_current_mark();
+                    nav.app.discard_current_mark();
                 }
                 if key.kind != KeyEventKind::Release
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('b')
-                    && app.marks.is_empty()
-                    && app.search.is_none()
-                    && app.tree_search.is_none()
-                    && global_marks.earlier_files.is_empty()
-                    && source_returns.last().is_some_and(|saved| {
-                        saved.destination == current_path
-                            && saved.destination_revision == current_revision
-                    })
+                    && nav.app.marks.is_empty()
+                    && nav.app.search.is_none()
+                    && nav.app.tree_search.is_none()
+                    && !nav.global_marks.earlier_files.is_empty()
                 {
-                    let saved = source_returns.pop().unwrap();
-                    app = saved.app;
-                    current_path = saved.current_path;
-                    current_revision = saved.current_revision;
-                    switched_source = saved.switched_source;
-                    stage_rx = saved.stage_rx;
-                    partial_zoom = saved.partial_zoom;
-                    fold_return = saved.fold_return;
-                    source_view = Some(saved.view);
-                    source_view.as_mut().unwrap().pulse_current_line();
-                    source_stack = saved.stack;
+                    let saved = nav.global_marks.take().unwrap();
+                    let visit = nav.visit(saved, Return::MarkRing, screen.width, screen.height);
+                    nav.settle(visit, Return::MarkRing, &mut pending_visit);
                     redraw = true;
                     continue;
                 }
-                if key.kind != KeyEventKind::Release
-                    && key.modifiers.is_empty()
-                    && key.code == KeyCode::Char('b')
-                    && app.marks.is_empty()
-                    && app.search.is_none()
-                    && app.tree_search.is_none()
-                    && !global_marks.earlier_files.is_empty()
-                {
-                    let saved = global_marks.take().unwrap();
-                    if ViewKind::of(&saved.path) == ViewKind::Source {
-                        if source_returns.last().is_some_and(|previous| {
-                            previous.destination == current_path
-                                && previous.view.mark_key().0 == saved.path
-                        }) {
-                            let previous = source_returns.pop().unwrap();
-                            app = previous.app;
-                            current_path = previous.current_path;
-                            current_revision = previous.current_revision;
-                            switched_source = previous.switched_source;
-                            stage_rx = previous.stage_rx;
-                            partial_zoom = previous.partial_zoom;
-                            fold_return = previous.fold_return;
-                            source_stack = previous.stack;
-                            let mut view = previous.view;
-                            view.restore_external_mark(saved.source_mark());
-                            view.pulse_current_line();
-                            source_view = Some(view);
-                            redraw = true;
-                            continue;
-                        }
-                        let file = FileLink {
-                            path: saved.path.clone(),
-                            revision: saved.revision.clone(),
-                            line: None,
-                            search: None,
-                        };
-                        match SourceView::open(&file, screen.width, screen.height) {
-                            Ok(mut view) => {
-                                view.restore_external_mark(saved.source_mark());
-                                view.pulse_current_line();
-                                global_marks.leave_file(
-                                    &current_path,
-                                    current_revision.as_deref(),
-                                    &mut app.marks,
-                                    None,
-                                );
-                                source_view = Some(view);
-                            }
-                            Err(error) => {
-                                global_marks.push(saved);
-                                app.echo_message = Some(format!("Could not reopen mark: {error}"));
-                            }
-                        }
-                        redraw = true;
-                        continue;
-                    }
-                    if saved.path == current_path && saved.revision == current_revision {
-                        app.marks.push(saved.mark);
-                        redraw = app.pop_mark();
-                        if redraw {
-                            app.pulse_current_line();
-                        }
-                    } else {
-                        match file_mark_source(&saved) {
-                            Ok(contents) => {
-                                let mut previous = App::from_document(
-                                    &contents,
-                                    &saved.path,
-                                    screen.width,
-                                    screen.height,
-                                );
-                                previous.marks.push(saved.mark);
-                                if previous.pop_mark() {
-                                    previous.pulse_current_line();
-                                    current_path = saved.path;
-                                    current_revision = (!current_path.is_file())
-                                        .then_some(saved.revision)
-                                        .flatten();
-                                    switched_source = Some(contents);
-                                    app = previous;
-                                    stage_rx = None;
-                                    partial_zoom = false;
-                                    fold_return = None;
-                                    redraw = true;
-                                } else {
-                                    global_marks.earlier_files.push(saved);
-                                    app.echo_message =
-                                        Some("Could not restore mark in file".to_owned());
-                                    redraw = true;
-                                }
-                            }
-                            Err(error) => {
-                                app.echo_message = Some(format!("Could not reopen mark: {error}"));
-                                global_marks.earlier_files.push(saved);
-                                redraw = true;
-                            }
-                        }
-                    }
-                    continue;
-                }
-                if partial_zoom
+                if nav.partial_zoom
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('u')
-                    && app
+                    && nav
+                        .app
                         .view
                         .headings
                         .first()
-                        .is_some_and(|root| root.row == app.cursor && root.level > 1)
+                        .is_some_and(|root| root.row == nav.app.cursor && root.level > 1)
                 {
-                    let before = app.current_mark();
+                    let before = nav.app.current_mark();
                     let mut full = App::from_document(source, path, screen.width, screen.height);
-                    full.marks = app.marks.clone();
+                    full.marks = nav.app.marks.clone();
                     if let Some(target) = &target {
                         full.apply_initial_target(target)?;
                     }
@@ -10891,34 +10521,34 @@ fn run_core(
                     }
                     full.parent_heading();
                     full.push_mark_if_point_changed(before);
-                    app = full;
-                    partial_zoom = false;
+                    nav.app = full;
+                    nav.partial_zoom = false;
                     redraw = true;
                     continue;
                 }
-                if partial_zoom
+                if nav.partial_zoom
                     && key.modifiers.is_empty()
                     && matches!(key.code, KeyCode::Char('w') | KeyCode::Char('t'))
                 {
                     let mut full = App::from_document(source, path, screen.width, screen.height);
-                    full.marks = app.marks.clone();
+                    full.marks = nav.app.marks.clone();
                     if let Some(target) = &target {
                         full.apply_initial_target(target)?;
                     }
-                    app = full;
-                    partial_zoom = false;
+                    nav.app = full;
+                    nav.partial_zoom = false;
                     if key.code == KeyCode::Char('t') {
-                        app.enter_tree();
+                        nav.app.enter_tree();
                     }
                     redraw = true;
                     continue;
                 }
-                if app.tree_only {
-                    if app.key(key) {
+                if nav.app.tree_only {
+                    if nav.app.key(key) {
                         return Ok(());
                     }
                     redraw = true;
-                } else if app.viewport_preview.is_some() {
+                } else if nav.app.viewport_preview.is_some() {
                     if key.modifiers.is_empty() && key.code == KeyCode::Char('q')
                         || (key.modifiers.contains(KeyModifiers::ALT)
                             && key.code == KeyCode::Char('/'))
@@ -10929,57 +10559,60 @@ fn run_core(
                         || key.modifiers.contains(KeyModifiers::CONTROL)
                             && key.code == KeyCode::Char('g')
                     {
-                        app.viewport_preview = None;
+                        nav.app.viewport_preview = None;
                         redraw = true;
                         continue;
                     }
                     if key.code == KeyCode::Char('b') && key.modifiers.is_empty() {
-                        redraw = app.pop_mark();
+                        redraw = nav.app.pop_mark();
                         if redraw {
-                            app.pulse_current_line();
+                            nav.app.pulse_current_line();
                         }
                     } else if key.code == KeyCode::Char('t') && key.modifiers.is_empty() {
-                        app.enter_tree();
+                        nav.app.enter_tree();
                         redraw = true;
                     } else if let Some((show_drawers, folded, anchor)) =
-                        app.preview_viewport_change(key)
+                        nav.app.preview_viewport_change(key)
                     {
-                        app.viewport_preview =
-                            app.prepare_viewport_preview(show_drawers, &folded, anchor);
-                        if app.viewport_preview.is_none() {
+                        nav.app.viewport_preview =
+                            nav.app
+                                .prepare_viewport_preview(show_drawers, &folded, anchor);
+                        if nav.app.viewport_preview.is_none() {
                             if let Some(line) = anchor {
-                                app.select_line_for_stage(line);
+                                nav.app.select_line_for_stage(line);
                             }
                         }
-                        app.show_drawers = show_drawers;
-                        app.folded = folded;
-                        stage_rx = Some(spawn_view_update(&app));
+                        nav.app.show_drawers = show_drawers;
+                        nav.app.folded = folded;
+                        nav.stage_rx = Some(spawn_view_update(&nav.app));
                         input_burst = 0;
                         redraw = true;
                     } else {
-                        redraw = app.preview_key(key);
+                        redraw = nav.app.preview_key(key);
                     }
-                } else if stage_rx.is_none() {
-                    if let Some((show_drawers, folded, anchor)) = app.viewport_change(key) {
-                        let preview = app.prepare_viewport_preview(show_drawers, &folded, anchor);
+                } else if nav.stage_rx.is_none() {
+                    if let Some((show_drawers, folded, anchor)) = nav.app.viewport_change(key) {
+                        let preview =
+                            nav.app
+                                .prepare_viewport_preview(show_drawers, &folded, anchor);
                         if preview.is_none() {
                             if let Some(line) = anchor {
-                                app.select_line_for_stage(line);
+                                nav.app.select_line_for_stage(line);
                             }
                         }
-                        app.pending_view = Some((app.show_drawers, app.folded.clone()));
-                        app.viewport_preview = preview;
-                        app.show_drawers = show_drawers;
-                        app.folded = folded.clone();
-                        stage_rx = Some(spawn_view_update(&app));
+                        nav.app.pending_view = Some((nav.app.show_drawers, nav.app.folded.clone()));
+                        nav.app.viewport_preview = preview;
+                        nav.app.show_drawers = show_drawers;
+                        nav.app.folded = folded.clone();
+                        nav.stage_rx = Some(spawn_view_update(&nav.app));
                         input_burst = 0;
                         redraw = true;
-                    } else if app.key(key) {
+                    } else if nav.app.key(key) {
                         return Ok(());
                     } else {
                         redraw = true;
                     }
-                } else if app.key(key) {
+                } else if nav.app.key(key) {
                     return Ok(());
                 } else {
                     redraw = true;
@@ -10987,45 +10620,46 @@ fn run_core(
             }
             Event::Mouse(mouse) => {
                 if mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                    && !app.tree_only
-                    && app.viewport_preview.is_none()
+                    && !nav.app.tree_only
+                    && nav.app.viewport_preview.is_none()
                 {
-                    if let Some(link) = app.link_at(mouse) {
+                    if let Some(link) = nav.app.link_at(mouse) {
                         if mouse.modifiers.contains(KeyModifiers::ALT) {
-                            app.echo_message = Some(match app.follow_link(&link) {
+                            nav.app.echo_message = Some(match nav.app.follow_link(&link) {
                                 Ok(()) => format!("Opened {link}"),
                                 Err(error) => format!("Link failed: {error}"),
                             });
                             redraw = true;
                             continue;
                         }
-                        let full_source = switched_source.as_ref().unwrap_or(source);
-                        match internal_link(full_source, &current_path, &link) {
+                        let full_source = nav.document(source);
+                        match internal_link(full_source, &nav.current_path, &link) {
                             Ok(Some(InternalLink::Here(target))) => {
-                                let before = app.current_mark();
-                                if app.source_byte_base != 0
-                                    || app.source.len() != full_source.len()
+                                let before = nav.app.current_mark();
+                                if nav.app.source_byte_base != 0
+                                    || nav.app.source.len() != full_source.len()
                                 {
                                     let mut full = App::from_document(
                                         full_source,
-                                        &current_path,
+                                        &nav.current_path,
                                         screen.width,
                                         screen.height,
                                     );
-                                    full.marks = std::mem::take(&mut app.marks);
-                                    app = full;
-                                    stage_rx = None;
-                                    partial_zoom = false;
+                                    full.marks = std::mem::take(&mut nav.app.marks);
+                                    nav.app = full;
+                                    nav.stage_rx = None;
+                                    nav.partial_zoom = false;
                                 }
-                                app.reveal_link_target(&target);
-                                match app.apply_initial_target(&target) {
+                                nav.app.reveal_link_target(&target);
+                                match nav.app.apply_initial_target(&target) {
                                     Ok(()) => {
-                                        app.record_link_jump(before);
-                                        app.pulse_link_target(&link);
-                                        app.echo_message = None;
+                                        nav.app.widen_to_cursor();
+                                        nav.app.record_link_jump(before);
+                                        nav.app.pulse_link_target(&link);
+                                        nav.app.echo_message = None;
                                     }
                                     Err(error) => {
-                                        app.echo_message = Some(format!("Link failed: {error}"))
+                                        nav.app.echo_message = Some(format!("Link failed: {error}"))
                                     }
                                 }
                                 redraw = true;
@@ -11033,115 +10667,59 @@ fn run_core(
                             }
                             Ok(Some(InternalLink::IdElsewhere(id))) => {
                                 let target = InitialTarget::Jump(JumpTarget::Id(id.clone()));
-                                match resolve_input_path(
-                                    link_search_root(&current_path),
+                                let result = resolve_input_path(
+                                    link_search_root(&nav.current_path),
                                     Some(&target),
                                 )
                                 .and_then(|file| {
                                     read_text_string(&file).map(|contents| (file, contents))
-                                }) {
-                                    Ok((file, contents)) => {
-                                        let document = OutlineDocument::from_source(
-                                            ViewKind::of(&file),
-                                            &contents,
-                                            &file,
-                                        )
-                                        .into_owned();
-                                        let mut next = App::from_document(
-                                            &document,
-                                            &file,
-                                            screen.width,
-                                            screen.height,
-                                        );
-                                        match next.apply_initial_target(&target) {
-                                            Ok(()) => {
-                                                file_history.push(file_location(
-                                                    &app,
-                                                    source_view.as_ref(),
-                                                    &current_path,
-                                                    current_revision.as_deref(),
-                                                ));
-                                                let point = app.current_mark();
-                                                global_marks.leave_file(
-                                                    &current_path,
-                                                    current_revision.as_deref(),
-                                                    &mut app.marks,
-                                                    point,
-                                                );
-                                                next.record_link_landing();
-                                                next.pulse_link_target(&format!("id:{id}"));
-                                                current_path = file;
-                                                current_revision = None;
-                                                switched_source = Some(document);
-                                                app = next;
-                                                stage_rx = None;
-                                                partial_zoom = false;
-                                                fold_return = None;
-                                            }
-                                            Err(error) => {
-                                                app.echo_message =
-                                                    Some(format!("Link failed: {error}"))
-                                            }
-                                        }
-                                    }
-                                    Err(error) => {
-                                        app.echo_message = Some(format!("Link failed: {error}"))
-                                    }
+                                })
+                                .and_then(|(file, contents)| {
+                                    nav.follow_id_link(
+                                        &id,
+                                        file,
+                                        &contents,
+                                        screen.width,
+                                        screen.height,
+                                    )
+                                });
+                                if let Err(error) = result {
+                                    nav.app.echo_message = Some(format!("Link failed: {error}"));
                                 }
                                 redraw = true;
                                 continue;
                             }
                             Err(error) => {
-                                app.echo_message = Some(format!("Link failed: {error}"));
+                                nav.app.echo_message = Some(format!("Link failed: {error}"));
                                 redraw = true;
                                 continue;
                             }
                             Ok(None) => {
-                                if let Some(file) = file_link_target(&current_path, &link) {
+                                if let Some(file) = file_link_target(&nav.current_path, &link) {
                                     if ViewKind::of(&file.path).is_outline() {
-                                        match open_org_file_link(&file, screen.width, screen.height)
-                                        {
-                                            Ok((mut next, contents, revision)) => {
-                                                let point = app.current_mark();
-                                                if file.path == current_path
-                                                    && revision == current_revision
-                                                {
-                                                    next.marks = std::mem::take(&mut app.marks);
-                                                    next.record_link_jump(point);
-                                                } else {
-                                                    file_history.push(file_location(
-                                                        &app,
-                                                        source_view.as_ref(),
-                                                        &current_path,
-                                                        current_revision.as_deref(),
-                                                    ));
-                                                    global_marks.leave_file(
-                                                        &current_path,
-                                                        current_revision.as_deref(),
-                                                        &mut app.marks,
-                                                        point,
-                                                    );
-                                                    next.record_link_landing();
-                                                }
-                                                current_path = file.path;
-                                                current_revision = revision;
-                                                switched_source = Some(contents);
-                                                app = next;
-                                                stage_rx = None;
-                                                partial_zoom = false;
-                                                fold_return = None;
-                                            }
-                                            Err(error) => {
-                                                app.echo_message =
-                                                    Some(format!("Link failed: {error}"))
-                                            }
+                                        if let Err(error) = nav.follow_document_link(
+                                            &file,
+                                            screen.width,
+                                            screen.height,
+                                        ) {
+                                            nav.app.echo_message =
+                                                Some(format!("Link failed: {error}"));
                                         }
                                     } else {
-                                        let job = OpenJob::start(file, screen.width, screen.height);
-                                        app.echo_message = None;
-                                        messages.push(job.opening_status());
-                                        echo_notice = None;
-                                        pending_source_open = Some(job);
+                                        match nav.follow_source_link(
+                                            file,
+                                            screen.width,
+                                            screen.height,
+                                        ) {
+                                            Ok(SourceLink::Shown) => {}
+                                            Ok(SourceLink::Open(job)) => {
+                                                nav.app.echo_message = None;
+                                                messages.push(job.opening_status());
+                                                echo_notice = None;
+                                                pending_source_open = Some(job);
+                                            }
+                                            Err(error) => nav.echo(format!("Link failed: {error}")),
+                                        }
                                         redraw = true;
                                         continue;
                                     }
@@ -11149,9 +10727,10 @@ fn run_core(
                                     || link.starts_with("http://")
                                 {
                                     pending_url = Some(link);
-                                    app.echo_message = Some("Open link in browser? y/N".to_owned());
+                                    nav.app.echo_message =
+                                        Some("Open link in browser? y/N".to_owned());
                                 } else {
-                                    app.echo_message =
+                                    nav.app.echo_message =
                                         Some("Alt-click to open link externally".to_owned());
                                 }
                                 redraw = true;
@@ -11160,15 +10739,15 @@ fn run_core(
                         }
                     }
                 }
-                let (handled, header_redraw) = app.header_mouse(mouse);
+                let (handled, header_redraw) = nav.app.header_mouse(mouse);
                 redraw = if handled {
                     header_redraw
-                } else if app.tree_only {
-                    app.tree_mouse(mouse) || header_redraw
-                } else if app.viewport_preview.is_some() {
-                    app.preview_mouse(mouse) || header_redraw
+                } else if nav.app.tree_only {
+                    nav.app.tree_mouse(mouse) || header_redraw
+                } else if nav.app.viewport_preview.is_some() {
+                    nav.app.preview_mouse(mouse) || header_redraw
                 } else {
-                    app.mouse(mouse) || header_redraw
+                    nav.app.mouse(mouse) || header_redraw
                 };
             }
             Event::Resize(width, height) => {
@@ -11188,9 +10767,9 @@ fn run_core(
                     width: width as usize,
                     height: height as usize,
                 };
-                app.record_resize(screen.width, screen.height);
-                if app.loading.is_none() && stage_rx.is_none() {
-                    stage_rx = Some(spawn_view_update(&app));
+                nav.app.record_resize(screen.width, screen.height);
+                if nav.app.loading.is_none() && nav.stage_rx.is_none() {
+                    nav.stage_rx = Some(spawn_view_update(&nav.app));
                     input_burst = 0;
                 }
                 redraw = true;
@@ -11198,27 +10777,29 @@ fn run_core(
             _ => redraw = false,
         }
         if let Some(previous_folds) = previous_folds {
-            if let Some(offset) = app.folded.difference(&previous_folds).next().copied() {
-                let heading_line = heading_source_line(&app, offset);
-                fold_return = Some(FoldReturn {
+            if let Some(offset) = nav.app.folded.difference(&previous_folds).next().copied() {
+                let heading_line = heading_source_line(&nav.app, offset);
+                nav.fold_return = Some(FoldReturn {
                     heading_line,
                     point_line: previous_position.0.unwrap_or(heading_line),
                     visual_row: previous_mark.map_or(0, |mark| mark.visual_row),
                     screen_offset: previous_screen_offset,
                 });
-            } else if let Some(offset) = previous_folds.difference(&app.folded).next().copied() {
-                let heading_line = heading_source_line(&app, offset);
-                if let Some(saved) = fold_return
+            } else if let Some(offset) = previous_folds.difference(&nav.app.folded).next().copied()
+            {
+                let heading_line = heading_source_line(&nav.app, offset);
+                if let Some(saved) = nav
+                    .fold_return
                     .take()
                     .filter(|saved| saved.heading_line == heading_line)
                 {
-                    restore_fold_point(&mut app, saved);
+                    restore_fold_point(&mut nav.app, saved);
                 }
-            } else if interaction_position(&app) != previous_position {
-                fold_return = None;
+            } else if interaction_position(&nav.app) != previous_position {
+                nav.fold_return = None;
             }
-        } else if !resizing && interaction_position(&app) != previous_position {
-            fold_return = None;
+        } else if !resizing && interaction_position(&nav.app) != previous_position {
+            nav.fold_return = None;
         }
         redraw |= pending_redraw;
     }
@@ -11233,7 +10814,9 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
     }
     let (width, height) = terminal::size()?;
     let mut link = FileLink {
-        path: path.to_owned(),
+        // The same absolute path as links and pickers use, so the view is
+        // one buffer however it is reached later.
+        path: path.canonicalize().unwrap_or_else(|_| path.to_owned()),
         revision: None,
         line: None,
         search: None,

@@ -910,8 +910,28 @@ impl SourceView {
         std::mem::take(&mut self.marks)
     }
 
+    #[cfg(test)]
     pub(super) fn restore_marks(&mut self, marks: Vec<SourceMark>) {
         self.marks = marks;
+    }
+
+    /// Point, top line, folds and zoom, for tests that check a view comes
+    /// back as it was left.
+    #[cfg(test)]
+    pub(super) fn view_state(&self) -> (usize, usize, Vec<usize>, Option<usize>) {
+        let mut folded: Vec<_> = self.folded.iter().copied().collect();
+        folded.sort_unstable();
+        (self.point, self.top, folded, self.zoom)
+    }
+
+    #[cfg(test)]
+    pub(super) fn wait_for_outline(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !self.outline_ready && Instant::now() < deadline {
+            self.poll();
+            std::thread::yield_now();
+        }
+        assert!(self.outline_ready, "source outline did not load");
     }
 
     pub(super) fn open(link: &FileLink, width: usize, height: usize) -> io::Result<Self> {
@@ -2765,6 +2785,38 @@ impl SourceView {
             self.top = super::eof_max_top(0, self.visible.len, self.viewport());
         }
         self.request_visible();
+    }
+
+    /// The line a link into this file lands on, resolved from the text and
+    /// outline already loaded. `None` while a structural target waits for
+    /// the outline.
+    pub(super) fn link_line(&self, link: &FileLink) -> Option<io::Result<usize>> {
+        if let Some(line) = link.line {
+            return Some(Ok(line));
+        }
+        let search = link.search.as_deref().unwrap_or("1");
+        if source_outline::is_structural_target(search) && source_outline::supports(&self.path) {
+            if !self.outline_ready {
+                return None;
+            }
+            return Some(
+                source_outline::resolve_target(&self.outline, search)
+                    .map_err(io::Error::other)
+                    .and_then(|line| {
+                        line.ok_or_else(|| {
+                            io::Error::new(io::ErrorKind::NotFound, format!("{search} not found"))
+                        })
+                    }),
+            );
+        }
+        Some(search_line_in_bytes(&self.source, search))
+    }
+
+    /// Land on `line` as a followed link does in a freshly opened view.
+    pub(super) fn land_on_link(&mut self, line: usize, search: Option<&str>) {
+        self.landing_target = search.map(str::to_owned);
+        self.go_to(line);
+        self.record_link_landing();
     }
 
     pub(super) fn go_to(&mut self, line: usize) {

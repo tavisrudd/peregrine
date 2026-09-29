@@ -1,6 +1,7 @@
 //! Project file completion with bounded preview work.
 
 use super::async_open::{WorkerJob, WorkerPermit};
+use super::navigation::{BufferList, PreviewedBuffer};
 use super::{
     clip_ansi, faces, file_type_glyph, fixed_panel_rows, highlight_ranges, paint_search_prompt,
     paint_search_row, related_map, search_prompt, selection_counter, visible_width, App, FileLink,
@@ -72,6 +73,9 @@ pub(super) struct FilePicker {
     pub(super) origin: Option<PickerOrigin>,
     preview_path: Option<PathBuf>,
     preview_source: Option<OutlineDocument<'static>>,
+    /// The preview is a buried buffer, shown as it was left; it goes back
+    /// to the buffer list when the preview moves on.
+    preview_buried: Option<PreviewedBuffer>,
     pending_preview: Option<WorkerJob<LoadedPreview>>,
     requested_path: Option<PathBuf>,
     pub(super) pending_accept: bool,
@@ -122,6 +126,7 @@ impl FilePicker {
             origin: None,
             preview_path: None,
             preview_source: None,
+            preview_buried: None,
             pending_preview: None,
             requested_path: None,
             pending_accept: false,
@@ -158,6 +163,7 @@ impl FilePicker {
             origin: None,
             preview_path: None,
             preview_source: None,
+            preview_buried: None,
             pending_preview: None,
             requested_path: None,
             pending_accept: false,
@@ -368,12 +374,13 @@ impl FilePicker {
         source_view: &mut Option<SourceView>,
         stage_rx: &mut Option<mpsc::Receiver<App>>,
         messages: &str,
+        buffers: &mut BufferList,
     ) -> io::Result<()> {
         let Some(path) = self.selected_path().map(Path::to_owned) else {
             return Ok(());
         };
         if path == self.original_path {
-            self.restore(app, source_view, stage_rx);
+            self.restore(app, source_view, stage_rx, buffers);
             return Ok(());
         }
         if self.preview_path.as_deref() == Some(&path) {
@@ -383,6 +390,27 @@ impl FilePicker {
             return Ok(());
         }
         self.pending_accept = false;
+        let key = (path.clone(), None);
+        if let Some(buffer) = buffers.take(&key) {
+            // A buffer the window left shows as it was left, at once.
+            self.pending_preview = None;
+            self.requested_path = None;
+            let (previewed, next_app, next_source, next_stage) =
+                PreviewedBuffer::split(key, buffer);
+            self.install_preview(
+                app,
+                source_view,
+                stage_rx,
+                buffers,
+                (next_app, next_source, next_stage),
+            );
+            self.preview_buried = Some(previewed);
+            self.preview_path = Some(path);
+            self.preview_source = None;
+            self.status = None;
+            self.adjust_viewport(app, source_view);
+            return Ok(());
+        }
         let width = app.width;
         let height = app.height;
         let message_text = (path == Path::new(LOG_PATH)).then(|| message_log_source(messages));
@@ -401,6 +429,7 @@ impl FilePicker {
         app: &mut App,
         source_view: &mut Option<SourceView>,
         stage_rx: &mut Option<mpsc::Receiver<App>>,
+        buffers: &mut BufferList,
     ) -> Option<bool> {
         let result = self.pending_preview.as_ref()?.poll()?;
         self.pending_preview = None;
@@ -439,16 +468,13 @@ impl FilePicker {
                 view.resize(app.width, app.height);
             }
         }
-        if self.origin.is_none() {
-            self.origin = Some(PickerOrigin {
-                app: std::mem::replace(app, next_app),
-                source_view: std::mem::replace(source_view, next_source),
-                stage_rx: stage_rx.take(),
-            });
-        } else {
-            *app = next_app;
-            *source_view = next_source;
-        }
+        self.install_preview(
+            app,
+            source_view,
+            stage_rx,
+            buffers,
+            (next_app, next_source, None),
+        );
         self.preview_path = Some(loaded.path);
         self.preview_source = loaded.contents;
         self.status = None;
@@ -456,16 +482,47 @@ impl FilePicker {
         Some(std::mem::take(&mut self.pending_accept))
     }
 
+    /// Show `next` as the preview. The window's own view moves to `origin`
+    /// the first time; a buried buffer shown before goes back to `buffers`.
+    fn install_preview(
+        &mut self,
+        app: &mut App,
+        source_view: &mut Option<SourceView>,
+        stage_rx: &mut Option<mpsc::Receiver<App>>,
+        buffers: &mut BufferList,
+        next: (App, Option<SourceView>, Option<mpsc::Receiver<App>>),
+    ) {
+        let (next_app, next_source, next_stage) = next;
+        let shown_app = std::mem::replace(app, next_app);
+        let shown_source = std::mem::replace(source_view, next_source);
+        let shown_stage = std::mem::replace(stage_rx, next_stage);
+        if self.origin.is_none() {
+            self.origin = Some(PickerOrigin {
+                app: shown_app,
+                source_view: shown_source,
+                stage_rx: shown_stage,
+            });
+        } else if let Some(previewed) = self.preview_buried.take() {
+            let (key, buffer) = previewed.join(shown_app, shown_source, shown_stage);
+            buffers.bury(key, buffer);
+        }
+    }
+
     pub(super) fn restore(
         &mut self,
         app: &mut App,
         source_view: &mut Option<SourceView>,
         stage_rx: &mut Option<mpsc::Receiver<App>>,
+        buffers: &mut BufferList,
     ) {
         if let Some(origin) = self.origin.take() {
-            *app = origin.app;
-            *source_view = origin.source_view;
-            *stage_rx = origin.stage_rx;
+            let shown_app = std::mem::replace(app, origin.app);
+            let shown_source = std::mem::replace(source_view, origin.source_view);
+            let shown_stage = std::mem::replace(stage_rx, origin.stage_rx);
+            if let Some(previewed) = self.preview_buried.take() {
+                let (key, buffer) = previewed.join(shown_app, shown_source, shown_stage);
+                buffers.bury(key, buffer);
+            }
         }
         self.preview_path = None;
         self.preview_source = None;
@@ -480,6 +537,10 @@ impl FilePicker {
 
     pub(super) fn take_preview_source(&mut self) -> Option<OutlineDocument<'static>> {
         self.preview_source.take()
+    }
+
+    pub(super) fn take_preview_buried(&mut self) -> Option<PreviewedBuffer> {
+        self.preview_buried.take()
     }
 
     pub(super) fn draw(
@@ -761,7 +822,7 @@ fn rg_files(root: &Path, paths: &[PathBuf], no_ignore: bool) -> Result<Vec<PathB
 
 #[cfg(test)]
 mod tests {
-    use super::{color_directory_segments, message_log_source, FilePicker};
+    use super::{color_directory_segments, message_log_source, BufferList, FilePicker};
     use crate::tui::{split_frame_rows, strip_ansi, App, PanelRows};
     use std::{
         fs,
@@ -927,12 +988,13 @@ mod tests {
         let mut app = App::new("* Origin\n", &origin, 80, 24);
         let mut source_view = None;
         let mut stage_rx = None;
+        let mut buffers = BufferList::default();
         picker
-            .preview(&mut app, &mut source_view, &mut stage_rx, "")
+            .preview(&mut app, &mut source_view, &mut stage_rx, "", &mut buffers)
             .unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
         while picker
-            .poll_preview(&mut app, &mut source_view, &mut stage_rx)
+            .poll_preview(&mut app, &mut source_view, &mut stage_rx, &mut buffers)
             .is_none()
         {
             assert!(std::time::Instant::now() < deadline);
@@ -968,13 +1030,14 @@ mod tests {
         let mut app = App::new("* Origin\n", &origin, 80, 12);
         let mut source_view = None;
         let mut stage_rx = None;
+        let mut buffers = BufferList::default();
         picker
-            .preview(&mut app, &mut source_view, &mut stage_rx, "")
+            .preview(&mut app, &mut source_view, &mut stage_rx, "", &mut buffers)
             .unwrap();
         assert!(source_view.is_none());
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while picker
-            .poll_preview(&mut app, &mut source_view, &mut stage_rx)
+            .poll_preview(&mut app, &mut source_view, &mut stage_rx, &mut buffers)
             .is_none()
         {
             assert!(std::time::Instant::now() < deadline);
@@ -1054,12 +1117,13 @@ mod tests {
         let mut app = App::new("* Origin\n", &origin, 80, 24);
         let mut source_view = None;
         let mut stage_rx = None;
+        let mut buffers = BufferList::default();
         picker
-            .preview(&mut app, &mut source_view, &mut stage_rx, "")
+            .preview(&mut app, &mut source_view, &mut stage_rx, "", &mut buffers)
             .unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while picker
-            .poll_preview(&mut app, &mut source_view, &mut stage_rx)
+            .poll_preview(&mut app, &mut source_view, &mut stage_rx, &mut buffers)
             .is_none()
         {
             assert!(std::time::Instant::now() < deadline);
@@ -1091,19 +1155,20 @@ mod tests {
         let mut app = App::new("* Origin\n", &origin, 80, 24);
         let mut source_view = None;
         let mut stage_rx = None;
+        let mut buffers = BufferList::default();
         picker.query = "one.md".to_owned();
         picker.refresh();
         picker
-            .preview(&mut app, &mut source_view, &mut stage_rx, "")
+            .preview(&mut app, &mut source_view, &mut stage_rx, "", &mut buffers)
             .unwrap();
         picker.query = "two.md".to_owned();
         picker.refresh();
         picker
-            .preview(&mut app, &mut source_view, &mut stage_rx, "")
+            .preview(&mut app, &mut source_view, &mut stage_rx, "", &mut buffers)
             .unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
         while picker
-            .poll_preview(&mut app, &mut source_view, &mut stage_rx)
+            .poll_preview(&mut app, &mut source_view, &mut stage_rx, &mut buffers)
             .is_none()
         {
             assert!(std::time::Instant::now() < deadline);

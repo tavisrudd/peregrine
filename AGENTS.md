@@ -29,6 +29,8 @@ performance, and the workflow rules every session follows.
 - `src/main.rs`: CLI, Org/Markdown rendering, `--print`/`--tree`/`--jump`, `rg` ID lookup.
 - `src/tui.rs`: `App`, event loop, drawing, most modes; `HELP` is the `?` list.
 - `src/tui/keymap.rs`: named commands and key sequences. Bind new keys here.
+- `src/tui/navigation.rs`: what the window shows, `q` history, the global mark ring
+  and buried buffers. Every file switch goes through `Navigation::switch_buffer`.
 - `src/tui/source_view.rs`, `src/source_outline.rs`: source view, tree-sitter outlines.
   `src/tui/source_view/highlight.rs`: the per-view highlight worker (checkpointed syntax state).
 - `src/tui/async_open.rs`: `WorkerJob` / `WorkerPermit` background primitives.

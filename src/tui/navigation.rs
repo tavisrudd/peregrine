@@ -1,0 +1,1399 @@
+//! What the window shows, how it returns to what it showed before, and the
+//! buffers it has left.
+//!
+//! Every route that changes the file on screen goes through
+//! [`Navigation::switch_buffer`]: following a link or an xref result, `q`
+//! back through the history, `b` and the mark picker, and the file picker.
+//! The buffer being left is buried whole, with its folds, point, scroll
+//! position, zoom, drawer visibility and search state, and
+//! [`Navigation::reuse`] hands it back exactly as it was left. Only a file
+//! that changed on disk after it was left is read again.
+
+use super::{
+    async_open::{prepared_source, OpenJob, WorkerJob},
+    file_location, file_mark_source, file_picker, org_file_search_target, spawn_full_mark_view,
+    App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget, JumpTarget, Mark,
+    SourceView,
+};
+use crate::document::{markdown_anchor_line, OutlineDocument, ViewKind};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    sync::mpsc,
+    time::SystemTime,
+};
+
+/// A file and revision; one buffer exists per key.
+pub(super) type BufferKey = (PathBuf, Option<String>);
+
+/// An Org or Markdown buffer and the state that travels with it.
+pub(super) struct DocumentBuffer {
+    pub(super) app: App,
+    /// The whole document; `None` for the document the session started with.
+    pub(super) source: Option<OutlineDocument<'static>>,
+    /// The background render that completes `app`.
+    pub(super) stage_rx: Option<mpsc::Receiver<App>>,
+    /// `app` holds only the section `--zoom` opened.
+    pub(super) partial_zoom: bool,
+    pub(super) fold_return: Option<FoldReturn>,
+}
+
+impl DocumentBuffer {
+    pub(super) fn new(app: App, source: OutlineDocument<'static>) -> Self {
+        Self {
+            app,
+            source: Some(source),
+            stage_rx: None,
+            partial_zoom: false,
+            fold_return: None,
+        }
+    }
+
+    /// A buffer whose `app` may hold only part of `source`, such as a mark
+    /// preview. The whole document renders in the background.
+    fn completed_in_background(
+        mut app: App,
+        source: OutlineDocument<'static>,
+        path: &Path,
+        width: usize,
+        height: usize,
+    ) -> Self {
+        let stage_rx = holds_part(&app, &source).then(|| {
+            let loaded = if app.source_byte_base == 0 {
+                app.source.len()
+            } else {
+                0
+            };
+            app.loading = Some((loaded, source.len()));
+            spawn_full_mark_view(source.clone(), path.to_owned(), width, height)
+        });
+        Self {
+            app,
+            source: Some(source),
+            stage_rx,
+            partial_zoom: false,
+            fold_return: None,
+        }
+    }
+}
+
+fn holds_part(app: &App, source: &str) -> bool {
+    app.source_byte_base != 0 || app.source.len() != source.len()
+}
+
+pub(super) enum Buffer {
+    Document(DocumentBuffer),
+    Source(SourceView),
+}
+
+struct Buried {
+    key: BufferKey,
+    buffer: Buffer,
+    modified: Option<SystemTime>,
+}
+
+/// Buffers the window has left. They stay loaded for the session, as Emacs
+/// buffers do.
+#[derive(Default)]
+pub(super) struct BufferList {
+    buried: Vec<Buried>,
+}
+
+/// The modification time of a working-tree file. A revision never changes.
+fn modified(key: &BufferKey) -> Option<SystemTime> {
+    if key.1.is_some() {
+        return None;
+    }
+    fs::metadata(&key.0)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+}
+
+impl BufferList {
+    pub(super) fn bury(&mut self, key: BufferKey, buffer: Buffer) {
+        self.buried.retain(|entry| entry.key != key);
+        let modified = modified(&key);
+        self.buried.push(Buried {
+            key,
+            buffer,
+            modified,
+        });
+    }
+
+    /// The buffer buried for `key`, unless its file changed on disk after
+    /// it was left; a changed file is dropped so the caller reads it again.
+    pub(super) fn take(&mut self, key: &BufferKey) -> Option<Buffer> {
+        let index = self.buried.iter().position(|entry| entry.key == *key)?;
+        let entry = self.buried.remove(index);
+        (entry.modified == modified(key)).then_some(entry.buffer)
+    }
+
+    #[cfg(test)]
+    pub(super) fn contains(&self, key: &BufferKey) -> bool {
+        self.buried.iter().any(|entry| entry.key == *key)
+    }
+}
+
+/// How a route leaves the buffer on screen.
+#[derive(Clone, Copy)]
+pub(super) struct Leave {
+    /// `q` returns to the location left.
+    history: bool,
+    /// The point joins the global mark ring after the buffer's own marks.
+    point: bool,
+}
+
+impl Leave {
+    /// Links, xref results and the file picker.
+    pub(super) const FORWARD: Self = Self {
+        history: true,
+        point: true,
+    };
+    /// `q`, `b` and the mark picker.
+    pub(super) const BACK: Self = Self {
+        history: false,
+        point: false,
+    };
+}
+
+/// Which way a return travels, and where a failed one puts its location.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Return {
+    /// `q`: the buffer comes back as it was left.
+    History,
+    /// `b`: point goes to the mark, which pulses.
+    MarkRing,
+}
+
+pub(super) enum Visit {
+    Shown,
+    /// The source file is being prepared off the UI thread.
+    Pending(PendingVisit),
+    /// The location, to put back with [`Navigation::restore_return`], and
+    /// why it could not be shown.
+    Failed(FileMark, String),
+}
+
+pub(super) struct PendingVisit {
+    pub(super) saved: FileMark,
+    pub(super) route: Return,
+    pub(super) job: WorkerJob<SourceView>,
+}
+
+pub(super) enum SourceLink {
+    Shown,
+    /// The file is opening off the UI thread; [`Navigation::finish_source_open`]
+    /// shows it.
+    Open(OpenJob),
+}
+
+/// The navigation state of the one window of the one frame.
+pub(super) struct Navigation {
+    /// The document on screen, or an empty placeholder while a source file
+    /// is on screen.
+    pub(super) app: App,
+    pub(super) source_view: Option<SourceView>,
+    /// The file on screen: the source file when `source_view` is shown.
+    pub(super) current_path: PathBuf,
+    pub(super) current_revision: Option<String>,
+    /// The whole document `app` shows; `None` for the startup document.
+    pub(super) switched_source: Option<OutlineDocument<'static>>,
+    pub(super) stage_rx: Option<mpsc::Receiver<App>>,
+    pub(super) partial_zoom: bool,
+    pub(super) fold_return: Option<FoldReturn>,
+    /// Where `q` returns to.
+    pub(super) file_history: Vec<FileMark>,
+    pub(super) global_marks: GlobalMarkRing,
+    pub(super) buffers: BufferList,
+    /// The directory launcher's buffer, which has no file to return to.
+    launcher: Option<PathBuf>,
+}
+
+impl Navigation {
+    pub(super) fn new(
+        app: App,
+        stage_rx: Option<mpsc::Receiver<App>>,
+        partial_zoom: bool,
+        current_path: PathBuf,
+        launcher: Option<PathBuf>,
+    ) -> Self {
+        Self {
+            app,
+            source_view: None,
+            current_path,
+            current_revision: None,
+            switched_source: None,
+            stage_rx,
+            partial_zoom,
+            fold_return: None,
+            file_history: Vec::new(),
+            global_marks: GlobalMarkRing::default(),
+            buffers: BufferList::default(),
+            launcher,
+        }
+    }
+
+    pub(super) fn key(&self) -> BufferKey {
+        (self.current_path.clone(), self.current_revision.clone())
+    }
+
+    pub(super) fn shows(&self, key: &BufferKey) -> bool {
+        self.current_path == key.0 && self.current_revision == key.1
+    }
+
+    /// The file, revision and point on screen.
+    pub(super) fn location(&self) -> FileMark {
+        file_location(
+            &self.app,
+            self.source_view.as_ref(),
+            &self.current_path,
+            self.current_revision.as_deref(),
+        )
+    }
+
+    /// The whole text of the document on screen.
+    pub(super) fn document<'a>(
+        &'a self,
+        startup: &'a OutlineDocument<'a>,
+    ) -> &'a OutlineDocument<'a> {
+        self.switched_source.as_ref().unwrap_or(startup)
+    }
+
+    /// The `*log*` and launcher buffers are generated, not files.
+    fn is_virtual(&self) -> bool {
+        self.current_path == Path::new(file_picker::LOG_PATH)
+            || self.launcher.as_deref() == Some(self.current_path.as_path())
+    }
+
+    /// Move the marks of the buffer on screen to the global ring, and with
+    /// `point` its point too, unless a mark is already there.
+    fn leave_marks(&mut self, point: bool) {
+        if self.is_virtual() {
+            return;
+        }
+        if let Some(view) = &mut self.source_view {
+            let point = point && !view.has_mark_at_point();
+            self.global_marks.leave_source(view, point);
+        } else {
+            let marks = &self.app.marks;
+            let current = self.app.current_mark().filter(|current| {
+                point
+                    && !marks.iter().any(|mark| {
+                        mark.source_line == current.source_line
+                            && mark.visual_row == current.visual_row
+                    })
+            });
+            self.global_marks.leave_file(
+                &self.current_path,
+                self.current_revision.as_deref(),
+                &mut self.app.marks,
+                current,
+            );
+        }
+    }
+
+    /// Take the buffer on screen out of the window, leaving an empty
+    /// placeholder document. The generated buffers are dropped.
+    fn take_shown(&mut self) -> Option<(BufferKey, Buffer)> {
+        let key = self.key();
+        let generated = self.is_virtual();
+        let placeholder = App::new("", &self.current_path, self.app.width, self.app.height);
+        let mut app = std::mem::replace(&mut self.app, placeholder);
+        let source = self.switched_source.take();
+        let stage_rx = self.stage_rx.take();
+        let partial_zoom = std::mem::take(&mut self.partial_zoom);
+        let fold_return = self.fold_return.take();
+        let buffer = if let Some(mut view) = self.source_view.take() {
+            view.set_external_picker_rows(None);
+            Buffer::Source(view)
+        } else {
+            app.picker_rows = None;
+            Buffer::Document(DocumentBuffer {
+                app,
+                source,
+                stage_rx,
+                partial_zoom,
+                fold_return,
+            })
+        };
+        (!generated).then_some((key, buffer))
+    }
+
+    /// Put `buffer` on screen as the file `key`.
+    fn show(&mut self, key: BufferKey, buffer: Buffer) {
+        match buffer {
+            Buffer::Document(document) => {
+                self.app = document.app;
+                self.app.picker_rows = None;
+                self.switched_source = document.source;
+                self.stage_rx = document.stage_rx;
+                self.partial_zoom = document.partial_zoom;
+                self.fold_return = document.fold_return;
+                self.source_view = None;
+            }
+            Buffer::Source(mut view) => {
+                view.set_external_picker_rows(None);
+                self.app = App::new("", &key.0, self.app.width, self.app.height);
+                self.switched_source = None;
+                self.stage_rx = None;
+                self.partial_zoom = false;
+                self.fold_return = None;
+                self.source_view = Some(view);
+            }
+        }
+        (self.current_path, self.current_revision) = key;
+    }
+
+    /// The one way the window changes buffer: record the location left as
+    /// `leave` says, bury that buffer as it is, and show `next` as `key`.
+    pub(super) fn switch_buffer(&mut self, key: BufferKey, next: Buffer, leave: Leave) {
+        if leave.history && !self.is_virtual() {
+            let location = self.location();
+            self.file_history.push(location);
+        }
+        self.leave_marks(leave.point);
+        if let Some((key, buffer)) = self.take_shown() {
+            self.buffers.bury(key, buffer);
+        }
+        self.show(key, next);
+    }
+
+    /// The buffer buried for `key`, exactly as it was left.
+    pub(super) fn reuse(&mut self, key: &BufferKey) -> Option<Buffer> {
+        self.buffers.take(key)
+    }
+
+    /// Return to `saved` from the history (`q`) or the mark ring (`b`). A
+    /// buried buffer comes back as it was left; `b` then puts point on the
+    /// mark. A file without a buried buffer is read again.
+    pub(super) fn visit(
+        &mut self,
+        saved: FileMark,
+        route: Return,
+        width: usize,
+        height: usize,
+    ) -> Visit {
+        self.visit_with(saved, route, None, width, height)
+    }
+
+    /// [`Self::visit`], with `fresh` shown when no buffer for the file is
+    /// open: a mark preview already prepared at the mark.
+    pub(super) fn visit_with(
+        &mut self,
+        saved: FileMark,
+        route: Return,
+        fresh: Option<Buffer>,
+        width: usize,
+        height: usize,
+    ) -> Visit {
+        let key = (saved.path.clone(), saved.revision.clone());
+        let to_mark = route == Return::MarkRing;
+        if self.shows(&key) {
+            if let Some(view) = &mut self.source_view {
+                view.restore_external_mark(saved.source_mark());
+                view.pulse_current_line();
+                return Visit::Shown;
+            }
+            return if land_on_mark(&mut self.app, saved.mark) {
+                self.app.pulse_current_line();
+                Visit::Shown
+            } else {
+                Visit::Failed(saved, "Could not restore mark in file".to_owned())
+            };
+        }
+        match self.reuse(&key) {
+            Some(Buffer::Source(mut view)) => {
+                if to_mark {
+                    view.restore_external_mark(saved.source_mark());
+                    view.pulse_current_line();
+                }
+                self.switch_buffer(key, Buffer::Source(view), Leave::BACK);
+                return Visit::Shown;
+            }
+            Some(Buffer::Document(mut document)) => {
+                if !to_mark || land_on_mark(&mut document.app, saved.mark) {
+                    if to_mark {
+                        document.app.pulse_current_line();
+                    }
+                    self.switch_buffer(key, Buffer::Document(document), Leave::BACK);
+                    return Visit::Shown;
+                }
+                // The mark lies outside the part of the file this buffer
+                // holds; read the whole file below.
+            }
+            None => {}
+        }
+        if let Some(fresh) = fresh {
+            self.switch_buffer(key, fresh, Leave::BACK);
+            return Visit::Shown;
+        }
+        if ViewKind::of(&saved.path) == ViewKind::Source {
+            let link = FileLink {
+                path: saved.path.clone(),
+                revision: saved.revision.clone(),
+                line: None,
+                search: None,
+            };
+            let job = prepared_source(link, saved.source_mark(), width, height, None);
+            return Visit::Pending(PendingVisit { saved, route, job });
+        }
+        let contents = match file_mark_source(&saved) {
+            Ok(contents) => contents,
+            Err(error) => {
+                let what = match route {
+                    Return::History => "file",
+                    Return::MarkRing => "mark",
+                };
+                return Visit::Failed(saved, format!("Could not reopen {what}: {error}"));
+            }
+        };
+        let mut app = App::from_document(&contents, &saved.path, width, height);
+        if !land_on_mark(&mut app, saved.mark) && to_mark {
+            return Visit::Failed(saved, "Could not restore mark in file".to_owned());
+        }
+        if to_mark {
+            app.pulse_current_line();
+        }
+        self.switch_buffer(
+            key,
+            Buffer::Document(DocumentBuffer::new(app, contents)),
+            Leave::BACK,
+        );
+        Visit::Shown
+    }
+
+    /// `q`: go back to the previous location in the history, as it was
+    /// left. `None` when there is nothing to go back to and the session ends.
+    pub(super) fn close_file(
+        &mut self,
+        root: &Path,
+        started_in_source: bool,
+        width: usize,
+        height: usize,
+    ) -> Option<Visit> {
+        let current = self.location();
+        if current.path == root
+            && current.revision.is_none()
+            && self.source_view.is_some() == started_in_source
+        {
+            return None;
+        }
+        let saved = self.file_history.pop()?;
+        Some(self.visit(saved, Return::History, width, height))
+    }
+
+    /// Show the source view a pending visit prepared.
+    pub(super) fn finish_visit(&mut self, route: Return, mut view: SourceView) {
+        if route == Return::MarkRing {
+            view.pulse_current_line();
+        }
+        let key = view.mark_key();
+        self.switch_buffer(key, Buffer::Source(view), Leave::BACK);
+    }
+
+    /// Act on the outcome of [`Self::visit`]: keep a pending job, or put a
+    /// failed location back and say why in the echo area.
+    pub(super) fn settle(
+        &mut self,
+        visit: Visit,
+        route: Return,
+        pending: &mut Option<PendingVisit>,
+    ) {
+        match visit {
+            Visit::Shown => {}
+            Visit::Pending(job) => *pending = Some(job),
+            Visit::Failed(saved, message) => {
+                self.restore_return(saved, route);
+                self.echo(message);
+            }
+        }
+    }
+
+    /// Show `message` in the echo area of the buffer on screen.
+    pub(super) fn echo(&mut self, message: String) {
+        if let Some(view) = &mut self.source_view {
+            view.set_echo_message(message);
+        } else {
+            self.app.echo_message = Some(message);
+        }
+    }
+
+    /// Put a location whose return failed or was cancelled back where it
+    /// came from.
+    pub(super) fn restore_return(&mut self, saved: FileMark, route: Return) {
+        match route {
+            Return::History => self.file_history.push(saved),
+            Return::MarkRing => self.global_marks.push(saved),
+        }
+    }
+
+    /// Follow a link to an Org or Markdown file. The file's buried buffer
+    /// comes back with its folds and view, and point goes to the target.
+    pub(super) fn follow_document_link(
+        &mut self,
+        link: &FileLink,
+        width: usize,
+        height: usize,
+    ) -> io::Result<()> {
+        let key = (link.path.clone(), link.revision.clone());
+        let (contents, target) = load_document_link(link)?;
+        let search = link.search.as_deref().unwrap_or("");
+        if self.source_view.is_none() && self.shows(&key) {
+            let before = self.app.current_mark();
+            if land_on_link(&mut self.app, &contents, target.as_ref(), search)? {
+                self.app.record_link_jump(before);
+                return Ok(());
+            }
+            let mut next = App::from_document(&contents, &link.path, width, height);
+            land_on_link(&mut next, &contents, target.as_ref(), search)?;
+            next.marks = std::mem::take(&mut self.app.marks);
+            next.record_link_jump(before);
+            self.app = next;
+            self.switched_source = Some(contents);
+            self.stage_rx = None;
+            self.partial_zoom = false;
+            self.fold_return = None;
+            return Ok(());
+        }
+        let mut next = self.reuse_document(&key, |app| {
+            land_on_link(app, &contents, target.as_ref(), search)
+        })?;
+        if next.is_none() {
+            let mut app = App::from_document(&contents, &link.path, width, height);
+            land_on_link(&mut app, &contents, target.as_ref(), search)?;
+            next = Some(DocumentBuffer::new(app, contents));
+        }
+        let mut next = next.unwrap();
+        next.app.record_link_landing();
+        self.switch_buffer(key, Buffer::Document(next), Leave::FORWARD);
+        Ok(())
+    }
+
+    /// Follow an `id:` link to the Org file `file`, whose text is `contents`.
+    pub(super) fn follow_id_link(
+        &mut self,
+        id: &str,
+        file: PathBuf,
+        contents: &str,
+        width: usize,
+        height: usize,
+    ) -> io::Result<()> {
+        let target = InitialTarget::Jump(JumpTarget::Id(id.to_owned()));
+        let document = OutlineDocument::from_source(ViewKind::of(&file), contents, &file);
+        let key = (file.clone(), None);
+        let pulse = format!("id:{id}");
+        let land = |app: &mut App| -> io::Result<()> {
+            app.apply_initial_target(&target)?;
+            app.widen_to_cursor();
+            app.pulse_link_target(&pulse);
+            Ok(())
+        };
+        let mut next = self.reuse_document(&key, |app| {
+            let whole = !holds_part(app, &document);
+            match land(app) {
+                Ok(()) => Ok(true),
+                Err(_) if !whole => Ok(false),
+                Err(error) => Err(error),
+            }
+        })?;
+        if next.is_none() {
+            let mut app = App::from_document(&document, &file, width, height);
+            land(&mut app)?;
+            next = Some(DocumentBuffer::new(app, document.into_owned()));
+        }
+        let mut next = next.unwrap();
+        next.app.record_link_landing();
+        self.switch_buffer(key, Buffer::Document(next), Leave::FORWARD);
+        Ok(())
+    }
+
+    /// The buried document for `key` after `land` put point on a link
+    /// target. `land` answers `Ok(false)` when the buffer holds only part of
+    /// the file and the target is outside it; the file is then read again.
+    /// On an error the buffer goes back to the buried list.
+    fn reuse_document(
+        &mut self,
+        key: &BufferKey,
+        land: impl FnOnce(&mut App) -> io::Result<bool>,
+    ) -> io::Result<Option<DocumentBuffer>> {
+        match self.reuse(key) {
+            Some(Buffer::Document(mut document)) => match land(&mut document.app) {
+                Ok(true) => Ok(Some(document)),
+                Ok(false) => Ok(None),
+                Err(error) => {
+                    self.buffers.bury(key.clone(), Buffer::Document(document));
+                    Err(error)
+                }
+            },
+            Some(other) => {
+                self.buffers.bury(key.clone(), other);
+                Ok(None)
+            }
+            None => Ok(None),
+        }
+    }
+
+    /// Follow a link or xref result into a source file. The file on screen
+    /// and a buried one land on the target in place; any other file opens
+    /// off the UI thread.
+    pub(super) fn follow_source_link(
+        &mut self,
+        link: FileLink,
+        width: usize,
+        height: usize,
+    ) -> io::Result<SourceLink> {
+        let key = (link.path.clone(), link.revision.clone());
+        let has_target = link.line.is_some() || link.search.is_some();
+        if self.shows(&key) {
+            if let Some(view) = &mut self.source_view {
+                if !has_target {
+                    view.pulse_current_line();
+                    return Ok(SourceLink::Shown);
+                }
+                if let Some(line) = view.link_line(&link) {
+                    let line = line?;
+                    self.global_marks.leave_source(view, true);
+                    view.land_on_link(line, link.search.as_deref());
+                    self.global_marks.source_landing(view);
+                    return Ok(SourceLink::Shown);
+                }
+            }
+        } else if let Some(buffer) = self.reuse(&key) {
+            let Buffer::Source(mut view) = buffer else {
+                self.buffers.bury(key, buffer);
+                return Ok(SourceLink::Open(OpenJob::start(link, width, height)));
+            };
+            view.poll();
+            let line = if has_target {
+                view.link_line(&link)
+            } else {
+                Some(Ok(view.mark().line))
+            };
+            match line {
+                Some(Ok(line)) => {
+                    view.land_on_link(line, link.search.as_deref());
+                    self.switch_buffer(key, Buffer::Source(view), Leave::FORWARD);
+                    if let Some(view) = &self.source_view {
+                        self.global_marks.source_landing(view);
+                    }
+                    return Ok(SourceLink::Shown);
+                }
+                Some(Err(error)) => {
+                    self.buffers.bury(key, Buffer::Source(view));
+                    return Err(error);
+                }
+                // The outline a structural target needs is still loading in
+                // the buried view; open the file again instead.
+                None => {}
+            }
+        }
+        Ok(SourceLink::Open(OpenJob::start(link, width, height)))
+    }
+
+    /// Show a source file an [`OpenJob`] opened for a followed link.
+    pub(super) fn finish_source_open(&mut self, mut next: SourceView) {
+        let key = next.mark_key();
+        next.record_link_landing();
+        if self.source_view.is_some() && self.shows(&key) {
+            // The same file opened again because its outline was not ready.
+            self.leave_marks(true);
+            self.source_view = Some(next);
+        } else {
+            self.switch_buffer(key, Buffer::Source(next), Leave::FORWARD);
+        }
+        if let Some(view) = &self.source_view {
+            self.global_marks.source_landing(view);
+        }
+    }
+}
+
+/// What the window showed when the mark picker opened.
+pub(super) struct MarkOrigin {
+    pub(super) app: App,
+    pub(super) source_view: Option<SourceView>,
+    pub(super) stage_rx: Option<mpsc::Receiver<App>>,
+}
+
+/// The parts of a buried document buffer that stay with the file picker
+/// while it previews that buffer: the window holds the rest.
+pub(super) struct PreviewedBuffer {
+    pub(super) key: BufferKey,
+    pub(super) source: Option<OutlineDocument<'static>>,
+    pub(super) partial_zoom: bool,
+    pub(super) fold_return: Option<FoldReturn>,
+}
+
+impl PreviewedBuffer {
+    /// Split a buried buffer into what the window shows and what the picker
+    /// keeps.
+    pub(super) fn split(
+        key: BufferKey,
+        buffer: Buffer,
+    ) -> (Self, App, Option<SourceView>, Option<mpsc::Receiver<App>>) {
+        let mut previewed = Self {
+            key,
+            source: None,
+            partial_zoom: false,
+            fold_return: None,
+        };
+        match buffer {
+            Buffer::Document(document) => {
+                previewed.source = document.source;
+                previewed.partial_zoom = document.partial_zoom;
+                previewed.fold_return = document.fold_return;
+                (previewed, document.app, None, document.stage_rx)
+            }
+            Buffer::Source(view) => {
+                let app = App::new("", &previewed.key.0, view.panel_geometry().0, view.height);
+                (previewed, app, Some(view), None)
+            }
+        }
+    }
+
+    /// Join the window's part back into a buffer.
+    pub(super) fn join(
+        self,
+        mut app: App,
+        source_view: Option<SourceView>,
+        stage_rx: Option<mpsc::Receiver<App>>,
+    ) -> (BufferKey, Buffer) {
+        let buffer = if let Some(mut view) = source_view {
+            view.set_external_picker_rows(None);
+            Buffer::Source(view)
+        } else {
+            app.picker_rows = None;
+            Buffer::Document(DocumentBuffer {
+                app,
+                source: self.source,
+                stage_rx,
+                partial_zoom: self.partial_zoom,
+                fold_return: self.fold_return,
+            })
+        };
+        (self.key, buffer)
+    }
+}
+
+impl Navigation {
+    /// Accept a mark from the mark picker. The window shows the mark's
+    /// preview; `origin` is what it showed when the picker opened, and
+    /// `ring` the global ring without the accepted mark.
+    pub(super) fn accept_mark(
+        &mut self,
+        origin: MarkOrigin,
+        selected: FileMark,
+        ring: Vec<FileMark>,
+        preview_source: Option<OutlineDocument<'static>>,
+        width: usize,
+        height: usize,
+    ) -> Visit {
+        let mut preview_app = std::mem::replace(&mut self.app, origin.app);
+        let preview_view = std::mem::replace(&mut self.source_view, origin.source_view);
+        self.stage_rx = origin.stage_rx;
+        self.app.picker_rows = None;
+        if let Some(view) = &mut self.source_view {
+            view.set_external_picker_rows(None);
+        }
+        // The picker listed the origin's own marks; the ring now holds them.
+        self.app.marks.clear();
+        self.global_marks.earlier_files = ring;
+        let key = (selected.path.clone(), selected.revision.clone());
+        let fresh = match preview_view {
+            Some(view) if view.mark_key() == key => Some(Buffer::Source(view)),
+            Some(_) => None,
+            None => preview_source
+                .filter(|_| preview_app.path == selected.path)
+                .map(|source| {
+                    preview_app.picker_rows = None;
+                    preview_app.center_cursor();
+                    Buffer::Document(DocumentBuffer::completed_in_background(
+                        preview_app,
+                        source,
+                        &selected.path,
+                        width,
+                        height,
+                    ))
+                }),
+        };
+        self.visit_with(selected, Return::MarkRing, fresh, width, height)
+    }
+
+    /// Accept a file from the file picker. The window shows the file's
+    /// preview; `origin` is what it showed when the picker opened. A buried
+    /// buffer the picker previewed comes with `previewed`; a file read for
+    /// the preview comes with its whole text in `contents`.
+    pub(super) fn accept_picked(
+        &mut self,
+        origin: file_picker::PickerOrigin,
+        path: PathBuf,
+        previewed: Option<PreviewedBuffer>,
+        contents: Option<OutlineDocument<'static>>,
+        width: usize,
+        height: usize,
+    ) {
+        let app = std::mem::replace(&mut self.app, origin.app);
+        let view = std::mem::replace(&mut self.source_view, origin.source_view);
+        let stage_rx = std::mem::replace(&mut self.stage_rx, origin.stage_rx);
+        let next = if let Some(previewed) = previewed {
+            previewed.join(app, view, stage_rx).1
+        } else if let Some(view) = view {
+            Buffer::Source(view)
+        } else if let Some(contents) = contents {
+            Buffer::Document(DocumentBuffer::completed_in_background(
+                app, contents, &path, width, height,
+            ))
+        } else {
+            Buffer::Document(DocumentBuffer {
+                app,
+                source: None,
+                stage_rx,
+                partial_zoom: false,
+                fold_return: None,
+            })
+        };
+        let landing = !self.is_virtual() && path != Path::new(file_picker::LOG_PATH);
+        self.switch_buffer((path, None), next, Leave::FORWARD);
+        if landing {
+            if let Some(view) = &mut self.source_view {
+                view.record_landing_mark();
+            } else {
+                self.app.record_link_landing();
+            }
+        }
+    }
+}
+
+/// Put point on a mark in a document buffer.
+fn land_on_mark(app: &mut App, mark: Mark) -> bool {
+    app.marks.push(mark);
+    app.pop_mark()
+}
+
+/// Put point on a followed link's target in `app`, revealing it, and pulse
+/// it. `Ok(false)` means `app` holds only part of `contents` and the target
+/// lies outside that part.
+fn land_on_link(
+    app: &mut App,
+    contents: &str,
+    target: Option<&InitialTarget>,
+    search: &str,
+) -> io::Result<bool> {
+    let whole = !holds_part(app, contents);
+    if let Some(target) = target {
+        app.reveal_link_target(target);
+        match app.apply_initial_target(target) {
+            Ok(()) => app.widen_to_cursor(),
+            Err(_) if !whole => return Ok(false),
+            Err(error) => return Err(error),
+        }
+    }
+    app.pulse_link_target(search);
+    Ok(true)
+}
+
+/// Read the Org or Markdown file a link names and resolve the link's search
+/// target in it.
+pub(super) fn load_document_link(
+    link: &FileLink,
+) -> io::Result<(OutlineDocument<'static>, Option<InitialTarget>)> {
+    let raw = String::from_utf8(super::file_link_bytes(link)?)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    let source =
+        OutlineDocument::from_source(ViewKind::of(&link.path), &raw, &link.path).into_owned();
+    let target = match &link.search {
+        Some(search) if ViewKind::of(&link.path) == ViewKind::Markdown => {
+            Some(markdown_anchor_line(&raw, search).map_or_else(
+                || org_file_search_target(&source, &link.path, search),
+                |line| Ok(InitialTarget::Jump(JumpTarget::Line(line))),
+            )?)
+        }
+        Some(search) => Some(org_file_search_target(&source, &link.path, search)?),
+        None => None,
+    };
+    Ok((source, target))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tui::{file_link_target, file_picker::FilePicker, preview_mark};
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+    use std::time::{Duration, Instant};
+
+    const WIDTH: usize = 80;
+    const HEIGHT: usize = 24;
+
+    /// A directory with two Org files that link to each other and a Rust
+    /// file, removed when dropped.
+    struct Files {
+        root: PathBuf,
+        a: PathBuf,
+        b: PathBuf,
+        rust: PathBuf,
+    }
+
+    impl Files {
+        fn new(name: &str) -> Self {
+            let root = std::env::temp_dir()
+                .join(format!("ov-nav-{name}-{}", std::process::id()))
+                .canonicalize()
+                .unwrap_or_else(|_| {
+                    let root =
+                        std::env::temp_dir().join(format!("ov-nav-{name}-{}", std::process::id()));
+                    fs::create_dir_all(&root).unwrap();
+                    root.canonicalize().unwrap()
+                });
+            let mut a = String::from(
+                "* Alpha\n:PROPERTIES:\n:ID: alpha-id\n:END:\nalpha body\n** Alpha child\nchild body\n* Beta\n",
+            );
+            for line in 0..60 {
+                a.push_str(&format!("beta paragraph {line}\n\n"));
+            }
+            a.push_str("* Gamma\n[[file:b.org][to b]]\ngamma body\n");
+            fs::write(root.join("a.org"), a).unwrap();
+            fs::write(
+                root.join("b.org"),
+                "* B1\n[[file:a.org::*Gamma][back to gamma]]\nb body\n* B2\nmore\n",
+            )
+            .unwrap();
+            let mut rust = String::from("fn first() {\n");
+            for line in 0..80 {
+                rust.push_str(&format!("    let item_{line} = {line};\n"));
+            }
+            rust.push_str("}\nfn second() {}\n");
+            fs::write(root.join("code.rs"), rust).unwrap();
+            Self {
+                a: root.join("a.org"),
+                b: root.join("b.org"),
+                rust: root.join("code.rs"),
+                root,
+            }
+        }
+
+        fn link(&self, path: &Path, search: Option<&str>) -> FileLink {
+            FileLink {
+                path: path.to_owned(),
+                revision: None,
+                line: None,
+                search: search.map(str::to_owned),
+            }
+        }
+    }
+
+    impl Drop for Files {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn open_document(path: &Path) -> DocumentBuffer {
+        let raw = fs::read_to_string(path).unwrap();
+        let document = OutlineDocument::from_source(ViewKind::Org, &raw, path).into_owned();
+        let app = App::from_document(&document, path, WIDTH, HEIGHT);
+        DocumentBuffer::new(app, document)
+    }
+
+    fn navigation_at(path: &Path) -> Navigation {
+        let document = open_document(path);
+        let mut nav = Navigation::new(document.app, None, false, path.to_owned(), None);
+        nav.switched_source = document.source;
+        nav
+    }
+
+    type DocumentState = (
+        Vec<usize>,
+        usize,
+        usize,
+        bool,
+        Option<usize>,
+        Option<String>,
+    );
+
+    fn document_state(app: &App) -> DocumentState {
+        let mut folded: Vec<_> = app.folded.iter().copied().collect();
+        folded.sort_unstable();
+        (
+            folded,
+            app.cursor,
+            app.top,
+            app.show_drawers,
+            app.narrowed_to,
+            app.search.as_ref().map(|search| search.query.clone()),
+        )
+    }
+
+    fn key(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    /// Fold Alpha, show drawers, narrow to Beta and scroll inside it.
+    fn arrange_a(app: &mut App) {
+        app.set_fold(Some(true));
+        app.key(key(KeyCode::Char('d')));
+        let beta = app
+            .outline
+            .iter()
+            .find(|item| item.path == "Beta")
+            .unwrap()
+            .offset;
+        app.select_heading(beta);
+        app.zoom_content().unwrap();
+        app.move_by(30);
+        app.top = app.cursor - 5;
+    }
+
+    fn heading_row(app: &App, title: &str) -> usize {
+        let offset = app
+            .outline
+            .iter()
+            .find(|item| item.path == title)
+            .unwrap()
+            .offset;
+        app.view
+            .headings
+            .iter()
+            .find(|heading| heading.offset == offset)
+            .unwrap()
+            .row
+    }
+
+    fn open_source(path: &Path) -> SourceView {
+        let link = FileLink {
+            path: path.to_owned(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, WIDTH, HEIGHT).unwrap();
+        view.wait_for_outline();
+        view
+    }
+
+    fn wait_for_source(job: &WorkerJob<SourceView>) -> SourceView {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(result) = job.poll() {
+                return result.unwrap();
+            }
+            assert!(Instant::now() < deadline, "source job did not finish");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn history_returns_to_a_buried_document_exactly_as_left() {
+        let files = Files::new("history");
+        let mut nav = navigation_at(&files.a);
+        arrange_a(&mut nav.app);
+        // Leave with an isearch open, as a click on a link does.
+        nav.app.start_search(1);
+        nav.app.search.as_mut().unwrap().query = "beta".to_owned();
+        nav.app.refresh_search();
+        let left = document_state(&nav.app);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        assert_eq!(nav.current_path, files.b);
+        assert!(nav.buffers.contains(&(files.a.clone(), None)));
+
+        let visit = nav.close_file(&files.a, false, WIDTH, HEIGHT).unwrap();
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, files.a);
+        assert_eq!(document_state(&nav.app), left);
+        assert!(nav.buffers.contains(&(files.b.clone(), None)));
+    }
+
+    #[test]
+    fn following_a_link_back_keeps_the_buried_folds_and_drawers() {
+        let files = Files::new("link");
+        let mut nav = navigation_at(&files.a);
+        arrange_a(&mut nav.app);
+        let (folded, _, _, drawers, _, _) = document_state(&nav.app);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        nav.follow_document_link(&files.link(&files.a, Some("*Gamma")), WIDTH, HEIGHT)
+            .unwrap();
+        assert_eq!(nav.current_path, files.a);
+        let (now_folded, cursor, _, now_drawers, narrowed, _) = document_state(&nav.app);
+        assert_eq!(now_folded, folded);
+        assert_eq!(now_drawers, drawers);
+        // Gamma lies outside the narrowed Beta subtree, so the link widens.
+        assert_eq!(narrowed, None);
+        assert_eq!(cursor, heading_row(&nav.app, "Gamma"));
+        // The history holds both files; `q` goes back to b, then a.
+        assert_eq!(nav.file_history.len(), 2);
+    }
+
+    #[test]
+    fn mark_ring_return_keeps_folds_and_lands_on_the_mark() {
+        let files = Files::new("mark");
+        let mut nav = navigation_at(&files.a);
+        arrange_a(&mut nav.app);
+        let (folded, cursor, top, drawers, narrowed, _) = document_state(&nav.app);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        let saved = nav.global_marks.take().unwrap();
+        assert_eq!(saved.path, files.a);
+        let visit = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT);
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, files.a);
+        assert_eq!(
+            document_state(&nav.app),
+            (folded, cursor, top, drawers, narrowed, None)
+        );
+    }
+
+    #[test]
+    fn mark_picker_accept_reuses_the_buried_buffer() {
+        let files = Files::new("picker-mark");
+        let mut nav = navigation_at(&files.a);
+        arrange_a(&mut nav.app);
+        let (folded, cursor, _, drawers, _, _) = document_state(&nav.app);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        let mut ring = nav.global_marks.earlier_files.clone();
+        let selected = ring.pop().unwrap();
+        assert_eq!(selected.path, files.a);
+        // The picker shows a preview of the mark in place of the origin.
+        let preview_document = open_document(&files.a);
+        let preview = preview_mark(
+            &selected,
+            preview_document.source.as_ref().unwrap(),
+            WIDTH,
+            HEIGHT,
+            6,
+        );
+        let origin = MarkOrigin {
+            app: std::mem::replace(&mut nav.app, preview),
+            source_view: nav.source_view.take(),
+            stage_rx: nav.stage_rx.take(),
+        };
+        let visit = nav.accept_mark(
+            origin,
+            selected,
+            ring,
+            preview_document.source,
+            WIDTH,
+            HEIGHT,
+        );
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, files.a);
+        let (now_folded, now_cursor, _, now_drawers, _, _) = document_state(&nav.app);
+        assert_eq!(
+            (now_folded, now_cursor, now_drawers),
+            (folded, cursor, drawers)
+        );
+        assert_eq!(nav.app.picker_rows, None);
+        assert!(nav.buffers.contains(&(files.b.clone(), None)));
+    }
+
+    #[test]
+    fn file_picker_previews_and_accepts_the_buried_buffer_as_left() {
+        let files = Files::new("picker-file");
+        let mut nav = navigation_at(&files.a);
+        arrange_a(&mut nav.app);
+        let left = document_state(&nav.app);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        let mut picker = FilePicker::new(&files.b, std::slice::from_ref(&files.a));
+        picker.query = "a.org".to_owned();
+        picker.refresh();
+        assert_eq!(picker.selected_path(), Some(files.a.as_path()));
+        picker
+            .preview(
+                &mut nav.app,
+                &mut nav.source_view,
+                &mut nav.stage_rx,
+                "",
+                &mut nav.buffers,
+            )
+            .unwrap();
+        // The preview is the buried buffer itself, shown at once.
+        assert!(picker.ready_for(&files.a));
+        assert!(!nav.buffers.contains(&(files.a.clone(), None)));
+        let (folded, cursor, top, drawers, narrowed, search) = left.clone();
+        let (now_folded, now_cursor, now_top, now_drawers, now_narrowed, now_search) =
+            document_state(&nav.app);
+        assert_eq!(
+            (
+                now_folded,
+                now_cursor,
+                now_drawers,
+                now_narrowed,
+                now_search
+            ),
+            (folded, cursor, drawers, narrowed, search)
+        );
+        assert!(now_top <= top);
+
+        // Cancelling puts the previewed buffer back where it was buried.
+        picker.restore(
+            &mut nav.app,
+            &mut nav.source_view,
+            &mut nav.stage_rx,
+            &mut nav.buffers,
+        );
+        assert_eq!(nav.current_path, files.b);
+        assert!(nav.buffers.contains(&(files.a.clone(), None)));
+
+        picker
+            .preview(
+                &mut nav.app,
+                &mut nav.source_view,
+                &mut nav.stage_rx,
+                "",
+                &mut nav.buffers,
+            )
+            .unwrap();
+        let origin = picker.origin.take().unwrap();
+        nav.accept_picked(
+            origin,
+            files.a.clone(),
+            picker.take_preview_buried(),
+            picker.take_preview_source(),
+            WIDTH,
+            HEIGHT,
+        );
+        assert_eq!(nav.current_path, files.a);
+        let (now_folded, now_cursor, now_top, now_drawers, now_narrowed, _) =
+            document_state(&nav.app);
+        assert_eq!(
+            (now_folded, now_cursor, now_top, now_drawers, now_narrowed),
+            (left.0, left.1, left.2, left.3, left.4)
+        );
+        assert!(nav.buffers.contains(&(files.b.clone(), None)));
+        assert_eq!(nav.file_history.last().unwrap().path, files.b);
+    }
+
+    #[test]
+    fn xref_and_source_links_keep_source_folds() {
+        let files = Files::new("xref");
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(open_source(&files.rust)),
+            Leave::FORWARD,
+        );
+        let view = nav.source_view.as_mut().unwrap();
+        view.handle(Event::Key(key(KeyCode::Enter)));
+        let (_, _, folded, _) = view.view_state();
+        assert_eq!(folded, vec![0]);
+
+        // An xref result in the same file lands in place.
+        let origin = nav.current_path.clone();
+        let result = format!("file:{}::{}", files.rust.display(), 83);
+        let link = file_link_target(&origin, &result).unwrap();
+        assert!(matches!(
+            nav.follow_source_link(link, WIDTH, HEIGHT).unwrap(),
+            SourceLink::Shown
+        ));
+        let (point, _, now_folded, _) = nav.source_view.as_ref().unwrap().view_state();
+        assert_eq!((point, now_folded), (83, vec![0]));
+
+        // Leave for an Org file, then follow an xref result back.
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        assert!(nav.source_view.is_none());
+        let link = file_link_target(&files.b, &result).unwrap();
+        assert!(matches!(
+            nav.follow_source_link(link, WIDTH, HEIGHT).unwrap(),
+            SourceLink::Shown
+        ));
+        assert_eq!(nav.current_path, files.rust);
+        // `x i` and new marks name the file on screen.
+        assert_eq!(nav.location().path, files.rust);
+        let (point, _, now_folded, _) = nav.source_view.as_ref().unwrap().view_state();
+        assert_eq!((point, now_folded), (83, vec![0]));
+    }
+
+    #[test]
+    fn history_and_marks_return_to_a_buried_source_view_as_left() {
+        let files = Files::new("source-return");
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(open_source(&files.rust)),
+            Leave::FORWARD,
+        );
+        let view = nav.source_view.as_mut().unwrap();
+        view.handle(Event::Key(key(KeyCode::Enter)));
+        view.go_to(83);
+        let left = view.view_state();
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+
+        let visit = nav.close_file(&files.a, false, WIDTH, HEIGHT).unwrap();
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, files.rust);
+        assert_eq!(nav.source_view.as_ref().unwrap().view_state(), left);
+        assert!(nav.app.source.is_empty());
+
+        // `b` from b.org lands on the source mark in the same buried view.
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        let saved = loop {
+            let saved = nav.global_marks.take().unwrap();
+            if saved.path == files.rust {
+                break saved;
+            }
+        };
+        let visit = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT);
+        assert!(matches!(visit, Visit::Shown));
+        let (point, _, folded, _) = nav.source_view.as_ref().unwrap().view_state();
+        assert_eq!((point, folded), (83, vec![0]));
+    }
+
+    #[test]
+    fn a_source_file_without_a_buried_view_opens_off_the_ui_thread() {
+        let files = Files::new("source-open");
+        let mut nav = navigation_at(&files.a);
+        let saved = FileMark::source(
+            &files.rust,
+            None,
+            crate::tui::SourceMark {
+                line: 40,
+                screen_offset: 3,
+            },
+        );
+        let Visit::Pending(pending) = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT) else {
+            panic!("a source mark must open off the UI thread");
+        };
+        assert_eq!(nav.current_path, files.a);
+        let view = wait_for_source(&pending.job);
+        nav.finish_visit(pending.route, view);
+        assert_eq!(nav.current_path, files.rust);
+        assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 40);
+        assert!(nav.buffers.contains(&(files.a.clone(), None)));
+    }
+
+    #[test]
+    fn returns_keep_the_revision_of_a_historical_file() {
+        let files = Files::new("revision");
+        let mut nav = navigation_at(&files.a);
+        // A file-rev view of a file that also exists in the working tree.
+        nav.current_revision = Some("0123abcd".to_owned());
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        assert!(nav
+            .buffers
+            .contains(&(files.a.clone(), Some("0123abcd".to_owned()))));
+        let saved = nav.global_marks.take().unwrap();
+        assert_eq!(saved.revision.as_deref(), Some("0123abcd"));
+        let visit = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT);
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.key(), (files.a.clone(), Some("0123abcd".to_owned())));
+        assert_eq!(nav.location().revision.as_deref(), Some("0123abcd"));
+    }
+
+    #[test]
+    fn a_file_changed_on_disk_is_read_again() {
+        let files = Files::new("changed");
+        let mut nav = navigation_at(&files.a);
+        arrange_a(&mut nav.app);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        let file = fs::File::options().append(true).open(&files.a).unwrap();
+        file.set_modified(SystemTime::now() + Duration::from_secs(60))
+            .unwrap();
+        assert!(nav.reuse(&(files.a.clone(), None)).is_none());
+    }
+}

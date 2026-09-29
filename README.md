@@ -110,7 +110,12 @@ one and does nothing in the document view unless it is bound, and `C-d` or
 `C-q` is not `d` or `q`. Key releases and bare modifier presses from terminals
 with the kitty keyboard protocol are ignored.
 `q` closes a linked file and quits at the original file; `x q` quits from any
-file. `g s` and `g e` jump to the start and end. `M-RET` opens the current
+file. A file you leave stays loaded for the session, as an Emacs buffer does:
+returning to it by `q`, `b`, a link, an `M-.` result, the `r` mark picker or
+`x f` shows it exactly as you left it, with the same folds, point, scroll
+position, narrowing, drawer visibility and search. `b` and the mark picker
+then move point to the mark, and a link to its target. A file changed on disk
+since you left it is read again. `g s` and `g e` jump to the start and end. `M-RET` opens the current
 location in an editor. Set `OV_EDITOR` to a command and optional arguments;
 it falls back to `FZFX_EDITOR`, then `EDITOR`, then `emacsclient --no-wait`.
 A variable that is empty or blank counts as unset. The command is split into

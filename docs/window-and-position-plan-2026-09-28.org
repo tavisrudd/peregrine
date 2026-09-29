@@ -66,7 +66,7 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 
 | Current assumption | Evidence | Intended owner / required change |
 |--------------------+----------+----------------------------------|
-| One active document and path | =run_core= has one =app=, optional =source_view=, =current_path= and revision, with whole-view return stacks | The selected =FrameId= and =WindowId= lead to a =BufferId=; history retains source locations and chooses a destination frame/window explicitly. |
+| One active document and path | =Navigation= holds one =app=, optional =source_view=, =current_path= and revision, a =q= history and a list of buried buffers | The selected =FrameId= and =WindowId= lead to a =BufferId=; history retains source locations and chooses a destination frame/window explicitly. |
 | One point is a rendered row | =App::cursor=, =SourceView::point= line, optional =point_column= | Each window owns =SourcePos=, goal column, and its own viewport. |
 | One viewport per buffer | =App::top=, =SourceView::top= and width/height live beside source and parse state | Viewport is per window; source, line index and parse result are buffer-owned. |
 | One terminal-sized renderer | =App::draw= calls =terminal::size= and both viewers emit =MoveTo(0,...)= | Leaf renderer takes a rectangle and never queries terminal size or writes absolute frame coordinates. Frame geometry comes from its display surface. |
@@ -77,12 +77,12 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 | One scroll burst target | =WheelRamp=, =PageRamp= and event coalescing live in =run_core= | Keep input pacing frame-global but bind a burst to its target window and reset on target change. |
 | One width for all rendering | render/reflow and source-highlight requests use viewer width | Cache by buffer generation, projection and width; split/resize cancel stale jobs for only affected panes. |
 | One status/position notice | =last_position_key= keys path/tree/line; echo title/mtime and breadcrumbs follow =current_path= | Header/modeline data derive per leaf; echo notices are frame-local and identify source window. Position includes =FrameId= + =WindowId= + =SourcePos=. |
-| One navigation/restoration viewport | marks and fold returns save screen offset; source/file stacks save whole viewers | Marks use source positions; window history saves buffer assignment and window-local viewport separately. Global mark ring stays global. |
+| One navigation/restoration viewport | marks and fold returns save screen offset; =Navigation= buries each whole viewer it leaves, keyed by file and revision | Marks use source positions; window history saves buffer assignment and window-local viewport separately. Global mark ring stays global. |
 | One popup replaces content | file/mark pickers retain whole =App= or =SourceView= origins | Minibuffer UI is frame-owned; previews target the selected window or a deliberate preview window without replacing unrelated leaves. |
 | One hardware cursor/pointer state | terminal cursor and pointer shape are set globally | Hardware cursor belongs to the focused window or minibuffer; nonfocused points may get a dim software indicator. |
 | Resize mutates one viewer | =run_core= keeps one =ScreenSize= that every consumer reads; several event-mode branches call viewer =resize/reflow= directly, and =fit_active_view= refits a viewer that returns after missing resizes | One frame layout pass computes all rects, then invalidates only leaves whose body dimensions changed. |
 | Static print uses interactive geometry | =--print= shares renderer helpers but has no split state | Keep print an independent one-buffer projection; do not require a frame to render it. |
-| One loaded viewer is the navigation destination | file-open, link, xref, and back paths replace =app= or =source_view= in =run_core= | Resolve a target to =BufferId= + =SourcePos= first; a display policy then chooses the receiving window. Avoid a hidden "current file" singleton. |
+| One loaded viewer is the navigation destination | file-open, link, xref, and back paths all go through =Navigation::switch_buffer=, which replaces its one =app= or =source_view= | Resolve a target to =BufferId= + =SourcePos= first; a display policy then chooses the receiving window. Avoid a hidden "current file" singleton. |
 | One async render result is current | open, source highlighting, preview, and staged Org rendering install results against the active viewer | Tag work with buffer generation, window ID, view generation, and requested rectangle/width; discard stale work without blocking any other leaf. |
 | One frame cadence covers one content pane | scroll coalescing and =ScreenPresenter= diff one complete screen | Keep output rate and final diff per display surface/frame, but accumulate dirty rectangles per leaf; one busy pane must not starve another or the minibuffer. |
 | One face palette is baked into rendered strings | document and source renderers produce ANSI-styled rows | Share theme definitions globally, but key styled caches by theme generation and avoid retaining terminal-specific escapes as source data. |
@@ -113,6 +113,13 @@ Zoom is per window, including when two windows display the same buffer.
   comes from an indirect (virtual) buffer over the same source, as Emacs's
   =clone-indirect-buffer= does, not from window-local folds. Zoom stays with
   the window.
+- <<decision-bury>> A buried buffer, or any file the window leaves and
+  returns to, comes back exactly as it was left: folds, point, scroll
+  position, zoom, horizontal scroll, drawer visibility and search state. The
+  guarantee holds for every route back: the history (=q=), following a link,
+  the file picker, marks and xref. =Navigation::switch_buffer= in
+  =src/tui/navigation.rs= is the one place the window changes buffer; it
+  buries the buffer being left, and a return reuses the buried buffer.
 - <<decision-links>> A followed link opens in the current window. Contents buffers have only one
   window today; revisit the target rule when a second contents window exists.
 - <<decision-cursor>> A real cursor is wanted. Today there is only a line indicator. The cursor
