@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C61
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C46 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee18-ece8-7e4b-9726-f2bdd6adcc46
+:ADDED:    [2026-09-29 Tue 09:56]
+:END:
+#+title: C61 — Link hover in tmux checks
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee18-ecf0-7b3f-b2b6-55525fd4ffb1
+:ADDED:    [2026-09-29 Tue 09:56]
+:END:
+
+Pointer-motion events sent to a private tmux pane (SGR button 35) did not
+show link hover in either the control or the C46 build, so hover is checked
+only by unit tests. Either the recipe in AGENTS.md is wrong (tmux may need
+mouse mode, or an any-event tracking mode reaches the pane differently) or
+hover handling misses these events.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee18-ecf6-74ce-9dd1-2b165e5e8eac
+:ADDED:    [2026-09-29 Tue 09:56]
+:END:
+
+- Allowed paths: the mouse motion handling in =src/tui.rs=, =AGENTS.md=
+  (the tmux recipe), their tests.
+- Gate: the cause is found; a tmux recipe that shows link hover, documented
+  in AGENTS.md, or a fix with a regression test; the workflow checks pass.
+
+* TODO Hover visible in a tmux check
+:PROPERTIES:
+:ID:       org:01a0ee18-ecfb-76fb-bdf9-dbac764d6dc3
+:ADDED:    [2026-09-29 Tue 09:56]
+:END:
+
+Find why injected motion events show no hover and fix the recipe or the code.
