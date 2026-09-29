@@ -647,8 +647,17 @@
       "last": 83,
       "purpose": "Viewport preview splits long blocks",
       "sequence": 72
+    },
+    {
+      "count": 1,
+      "first": 84,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 84,
+      "purpose": "retain-bin for older revisions",
+      "sequence": 73
     }
   ],
-  "next_id": 84,
+  "next_id": 85,
   "schema": "codex-task-id-allocations-v1"
 }
