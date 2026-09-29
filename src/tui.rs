@@ -10146,6 +10146,23 @@ mod tests {
     }
 
     #[test]
+    fn a_search_match_in_a_wrapped_heading_lands_on_its_row() {
+        let source =
+            "* TODO Alpha bravo charlie delta echo foxtrot golf hotel india :tag:\nbody\n* Next\n";
+        let view = App::new(source, Path::new("x.org"), 30, 24);
+        let row = view
+            .plain_lines
+            .iter()
+            .position(|line| line.contains("hotel"))
+            .unwrap();
+        assert!(row > 0, "{:?}", view.plain_lines);
+        assert_eq!(view.matches("hotel"), vec![row]);
+        assert_eq!(view.view.source_lines[row], Some(1));
+        assert_eq!(view.view.headings[0].row, 0);
+        assert_eq!(view.view.headings[1].row, row + 2);
+    }
+
+    #[test]
     fn editor_location_uses_clicked_source_column() {
         let mut view = app();
         let row = view
