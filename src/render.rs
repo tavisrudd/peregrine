@@ -2196,6 +2196,14 @@ mod tests {
     }
 
     #[test]
+    fn a_table_row_inside_a_block_stays_literal_until_the_blocks_own_end() {
+        let source = "* T\n#+begin_src sh\n#+end_example\n| a | b |\n#+end_src\n| x | yy |\n";
+        let shown = render(source, 80, false);
+        assert!(shown.contains("│ | a | b |"), "{shown}");
+        assert!(shown.contains("│ x │ yy │"), "{shown}");
+    }
+
+    #[test]
     fn a_hidden_line_maps_to_the_next_visible_row() {
         let source = "* A\n:PROPERTIES:\n:ID: x\n:END:\nText\n";
         let view = render_view(source, 80, false, &HashSet::new(), false);

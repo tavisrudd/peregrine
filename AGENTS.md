@@ -31,6 +31,8 @@ performance, and the workflow rules every session follows.
 - `src/render.rs`: the Org/Markdown renderer (`render_view*`, inline markup, drawers,
   paragraphs); no terminal or input code. `src/render/code.rs`: source blocks and
   `CodeHighlightCache`; `src/render/table.rs`: table layout and rows.
+- `src/org_scan.rs`: the one Org line scanner (headings, property drawers, blocks) for
+  every text lookup that runs without a full parse; follows the renderer's rules.
 - `src/paths.rs`: display paths and input resolution, including the `rg` Org ID lookup.
 - `src/tui.rs`: `App`, event loop, drawing, most modes; `HELP` is the `?` list.
 - `src/tui/keymap.rs`: named commands and key sequences. Bind new keys here.

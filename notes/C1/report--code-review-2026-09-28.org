@@ -883,11 +883,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b8-7430-8244-70549e9420ef][Rendering fixes]].
 - Card: [[file-rev:c132d5e:notes/C8/index.org][C8 Rendering fixes]].
 
-*** TODO [#B] Scanner drift
+*** DONE [#B] Scanner drift
 :PROPERTIES:
 :ID: org:01a0eb90-b196-7ae7-bd8f-485a1be77e0d
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 08:25] \\
+  Fixed with one shared scanner, src/org_scan.rs, that yields heading, property drawer and block events with the renderer's rules (a block opens only when its own #+end_KIND comes before the next heading; :PROPERTIES: and :END: ignore surrounding blanks; heading titles drop the keyword, including the file's own #+TODO words, the priority cookie and tags). Every caller reads it: zoom_source_section, the ID and CUSTOM_ID section lookup (also the rg directory lookup through org_id_in_file), heading_source_section, anchor_source_line, coderef_source_line, document_title and source_block_ranges. Each confirmed problem: (1) :END: with trailing blanks closes the drawer; (2) a file-level :ID: drawer names the whole file, for --zoom, the directory lookup and the interactive jump (which opens the file at its start); (3) --jump '<<t1>>' skips src/example/export/comment blocks and <<<radio>>> targets; (4) heading: queries match the outline's title, so tags no longer match and the fast path and the viewer select the same heading; (5) table_layouts already took block ranges from orgize (C8), and document_title no longer closes a block on a mismatched #+end_. Tests: text_scanners_agree_with_the_renderer_on_drawers_blocks_and_titles, a_file_level_id_opens_the_file_at_its_start, document_title_skips_keywords_inside_a_block_until_its_own_end, a_table_row_inside_a_block_stays_literal_until_the_blocks_own_end, and the org_scan unit tests. Checked with the control binary: --zoom --plain on each case (file-level ID and <<t1>> now resolve; heading:tag now fails like the viewer) and interactively in tmux at 54 columns. --print hashes identical against 5f8863e and 7309bfb; instruction ratios per document average within 0.1% across the two widths (the per-width ratios flip sign, which is code layout, not the title scan).
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =property_source_section=, =heading_source_section=,
   =zoom_source_section=, =coderef_source_line= and =anchor_source_line= in
   =src/tui.rs=, and =table_layouts= in =src/main.rs=.

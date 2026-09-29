@@ -1882,20 +1882,23 @@ impl App {
                     if let Some(heading) = headings.before(offset) {
                         self.jump_to_heading(heading.offset)?;
                     } else {
-                        self.cursor = self
-                            .view
-                            .source_lines
-                            .iter()
-                            .position(|value| value.is_some_and(|value| value >= *line))
-                            .unwrap_or(0);
+                        self.cursor = self.view.first_row_at_or_after(*line).unwrap_or(0);
                     }
                 }
                 self.center_cursor();
             }
             InitialTarget::Jump(JumpTarget::Id(id)) => {
-                let offset = self.org_id_heading_offset(id)?;
-                self.jump_to_heading(offset)?;
-                self.center_cursor();
+                match self.org_id_heading_offset(id)? {
+                    Some(offset) => {
+                        self.jump_to_heading(offset)?;
+                        self.center_cursor();
+                    }
+                    // A file-level ID names the whole file: show its start.
+                    None => {
+                        self.cursor = 0;
+                        self.top = 0;
+                    }
+                }
             }
             InitialTarget::Jump(JumpTarget::Heading(query)) => {
                 let (depth, text) = heading_target(query).map_err(&invalid)?;
@@ -2009,14 +2012,22 @@ impl App {
         self.show_drawers = show;
     }
 
-    fn org_id_heading_offset(&self, wanted: &str) -> io::Result<usize> {
+    /// The offset of the heading whose drawer sets the ID, or `None` for
+    /// an ID in the file's own drawer before the first heading.
+    fn org_id_heading_offset(&self, wanted: &str) -> io::Result<Option<usize>> {
         let section = id_source_section(&self.source, wanted)?.ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!("Org ID {wanted:?} not found"),
             )
         })?;
-        Ok(section.as_ptr() as usize - self.source.as_ptr() as usize)
+        let offset = section.as_ptr() as usize - self.source.as_ptr() as usize;
+        let starts_heading = section
+            .lines()
+            .next()
+            .and_then(crate::org_scan::heading_level)
+            .is_some();
+        Ok(starts_heading.then_some(offset))
     }
 
     /// Render a bounded window around the viewport with the new fold and
@@ -10586,6 +10597,16 @@ mod tests {
             super::heading_source_section(headings, "Alpha NEXT").unwrap(),
             "* NEXT [#A] Alpha :tag:\nbody\n"
         );
+    }
+
+    #[test]
+    fn a_file_level_id_opens_the_file_at_its_start() {
+        let roam = ":PROPERTIES:\n:ID: file-node\n:END:\n#+title: Node\nBody\n* H\ntext\n";
+        let mut app = App::new(roam, Path::new("roam.org"), 80, 24);
+        app.cursor = 3;
+        app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Id("file-node".into())))
+            .unwrap();
+        assert_eq!((app.cursor, app.top), (0, 0));
     }
 
     #[test]
