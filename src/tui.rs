@@ -1,12 +1,13 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
-use crate::document::{git_show_location, OutlineDocument, ViewKind};
+use crate::document::OutlineDocument;
+use crate::mode::{mode_for, MajorMode};
 use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
 use crate::render::{
     document_title, heading_style, plain_title_text, render_view, render_view_with_layout,
-    render_view_with_source_highlighting, todo_style, visible_source, visible_width,
-    CodeHighlightCache, HeadingRow, RenderOutput,
+    render_view_with_source_highlighting, visible_source, visible_width, CodeHighlightCache,
+    HeadingRow, RenderOutput,
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
@@ -35,11 +36,11 @@ mod buffer;
 mod canvas;
 mod command_palette;
 mod external;
-mod faces;
+pub(crate) mod faces;
 mod file_info;
 mod file_picker;
 mod frame_timing;
-mod keymap;
+pub(crate) mod keymap;
 mod mark_picker;
 mod message_log;
 mod navigation;
@@ -776,6 +777,8 @@ struct App {
     source_byte_base: usize,
     source_line_offsets: Vec<usize>,
     source_blocks: Vec<(usize, usize)>,
+    /// The buffer's major mode, which prepared `source`.
+    major_mode: &'static MajorMode,
     path: PathBuf,
     path_label: String,
     modified_label: Option<String>,
@@ -1097,29 +1100,6 @@ fn list_item_indent(line: &str) -> Option<usize> {
     .then_some(indent)
 }
 
-/// Whether a raw source line is an Org headline. A headline always starts a
-/// new section, so it also ends any block or drawer left open above it.
-/// Byte ranges of `#+begin_` .. `#+end_` blocks, end line included. Like
-/// orgize, a block whose end line does not come before the next headline is
-/// not a block (see `org_scan`).
-fn source_block_ranges(source: &str) -> Vec<(usize, usize)> {
-    let mut ranges = Vec::new();
-    let mut start = 0;
-    for line in crate::org_scan::structure(source) {
-        match line.kind {
-            crate::org_scan::LineKind::BlockBegin { .. } => start = line.offset,
-            crate::org_scan::LineKind::BlockEnd { .. } => {
-                let end = source[line.offset..]
-                    .find('\n')
-                    .map_or(source.len(), |newline| line.offset + newline + 1);
-                ranges.push((start, end));
-            }
-            _ => {}
-        }
-    }
-    ranges
-}
-
 fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
     let crate::render::OrgStructure {
         excluded,
@@ -1261,16 +1241,26 @@ impl App {
         width: usize,
         height: usize,
     ) -> Self {
-        Self::new_with_view(source, path, width, height, false, HashSet::new())
+        Self::new_with_view(
+            source,
+            source.mode(),
+            path,
+            width,
+            height,
+            false,
+            HashSet::new(),
+        )
     }
 
     fn new(source: &str, path: &Path, width: usize, height: usize) -> Self {
-        let document = OutlineDocument::from_source(ViewKind::of(path), source, path);
+        let document = OutlineDocument::from_source(mode_for(path), source, path);
         Self::from_document(&document, path, width, height)
     }
 
+    /// A view of `source`, text `major_mode` has already prepared.
     fn new_with_view(
         source: &str,
+        major_mode: &'static MajorMode,
         path: &Path,
         width: usize,
         height: usize,
@@ -1279,7 +1269,7 @@ impl App {
     ) -> Self {
         let outline = outline_items(source, show_drawers);
         let line_offsets = source_line_offsets(source);
-        let source_blocks = source_block_ranges(source);
+        let source_blocks = crate::org_scan::block_ranges(source);
         let modified = std::fs::metadata(path)
             .and_then(|metadata| metadata.modified())
             .ok();
@@ -1288,12 +1278,11 @@ impl App {
             source_byte_base: 0,
             source_line_offsets: line_offsets,
             source_blocks,
+            major_mode,
             path: path.to_owned(),
-            path_label: if path == Path::new(message_log::LOG_PATH) {
-                "*log*".to_owned()
-            } else {
-                display_path(path)
-            },
+            path_label: major_mode
+                .buffer_name(path)
+                .unwrap_or_else(|| display_path(path)),
             modified_label: modified.map(|modified| {
                 let local: DateTime<Local> = modified.into();
                 format_modified_label(local, Local::now())
@@ -1335,7 +1324,7 @@ impl App {
             total_source_lines: source.lines().count(),
             mode: ViewMode::Contents,
             show_drawers,
-            paragraph_layout: crate::render::ParagraphLayout::for_path(path),
+            paragraph_layout: crate::render::ParagraphLayout::for_mode(major_mode),
             width,
             height,
             recenter_step: 0,
@@ -4779,7 +4768,11 @@ impl App {
                     let badge = if badge.is_empty() {
                         String::new()
                     } else {
-                        format!("{}{}\x1b[0m", todo_style(badge), badge)
+                        format!(
+                            "{}{}\x1b[0m",
+                            self.paragraph_layout.keyword_face(badge),
+                            badge
+                        )
                     };
                     let content = format!("{path}{}{badge}", " ".repeat(padding));
                     let ranges = heading_matcher
@@ -4976,7 +4969,7 @@ fn distinct_org_title(app: &App) -> Option<String> {
 /// and the full render agree on whether the row exists.
 fn org_title_row(app: &App, starts_document: bool, max_width: usize) -> Option<String> {
     const LABEL: &str = "Title: ";
-    if !starts_document || ViewKind::of(&app.path) != ViewKind::Org {
+    if !starts_document || !app.major_mode.org_source() {
         return None;
     }
     let title = distinct_org_title(app)?;
@@ -5031,7 +5024,10 @@ fn prepend_org_title_row(rendered: &mut RenderOutput, row: &str) {
     }
 }
 
-fn modeline_file_label(path: &str, max_width: usize) -> String {
+/// The modeline's path label, compacted to `max_width`. A document mode's
+/// file (`drop_extension`) may lose its extension first, since the icon and
+/// the mode name already say what it is.
+fn modeline_file_label(path: &str, max_width: usize, drop_extension: bool) -> String {
     if label_width(path) <= max_width {
         return path.to_owned();
     }
@@ -5058,10 +5054,10 @@ fn modeline_file_label(path: &str, max_width: usize) -> String {
         }
     }
     let basename = dated.as_deref().unwrap_or(basename);
-    let basename = [".org", ".md", ".markdown"]
-        .into_iter()
-        .find_map(|suffix| basename.strip_suffix(suffix))
-        .unwrap_or(basename);
+    let basename = basename
+        .rsplit_once('.')
+        .filter(|(stem, _)| drop_extension && !stem.is_empty())
+        .map_or(basename, |(stem, _)| stem);
     let compact = format!("{prefix}{basename}");
     if label_width(&compact) <= max_width {
         return compact;
@@ -5109,11 +5105,17 @@ fn compact_current_year_prefix(basename: &str) -> Option<String> {
 
 trait ModelineData {
     fn modeline_path(&self) -> &str;
+    /// The buffer's major mode, whose icon the modeline shows.
+    fn modeline_mode(&self) -> &'static MajorMode;
 }
 
 impl ModelineData for App {
     fn modeline_path(&self) -> &str {
         &self.path_label
+    }
+
+    fn modeline_mode(&self) -> &'static MajorMode {
+        self.major_mode
     }
 }
 
@@ -5234,12 +5236,16 @@ impl PositionData for App {
 fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize) {
     let path = buffer.modeline_path();
     let width = columns.saturating_sub(1);
-    let (glyph, icon_face) = file_type_glyph(Path::new(path));
+    let crate::mode::Icon {
+        glyph,
+        face: icon_face,
+    } = buffer.modeline_mode().icon();
     let glyph_width = visible_width(glyph) + 1;
     let show_glyph = width >= glyph_width + 4;
     let label = modeline_file_label(
         path,
         width.saturating_sub(if show_glyph { glyph_width } else { 0 }),
+        buffer.modeline_mode().document().is_some(),
     );
     let styled_label = if let Some((directory, basename)) = label.rsplit_once('/') {
         format!(
@@ -5259,38 +5265,24 @@ fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize)
     (label, padding)
 }
 
-fn file_type_glyph(path: &Path) -> (&'static str, &'static faces::FaceSpec) {
-    if path == Path::new("*log*") || path == Path::new(message_log::LOG_PATH) {
-        return ("󰍩", &faces::MODELINE_ICON_OTHER);
-    }
-    match path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "org" | "org_archive" => ("", &faces::MODELINE_ICON_ORG),
-        "md" | "markdown" => ("", &faces::MODELINE_ICON_MARKDOWN),
-        "rs" => ("", &faces::MODELINE_ICON_RUST),
-        "py" => ("", &faces::MODELINE_ICON_PYTHON),
-        "js" | "mjs" | "jsx" => ("", &faces::MODELINE_ICON_JAVASCRIPT),
-        "ts" | "tsx" => ("", &faces::MODELINE_ICON_TYPESCRIPT),
-        "json" => ("", &faces::MODELINE_ICON_JSON),
-        "toml" => ("", &faces::MODELINE_ICON_TOML),
-        "el" => ("", &faces::MODELINE_ICON_ELISP),
-        _ => ("", &faces::MODELINE_ICON_OTHER),
-    }
-}
-
+/// The modeline: the buffer's icon and path on the left and, when it fits
+/// with a space on either side, its major mode's name on the right, as
+/// Emacs writes it: `(Org)`.
 fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
     let (path, padding) = modeline_parts(buffer, columns);
+    let label = buffer.modeline_mode().label;
+    let name_width = visible_width(label) + 2;
+    let (fill, open, label, close) = if padding >= name_width + 2 {
+        (padding - name_width - 1, "(", label, ") ")
+    } else {
+        (padding, "", "", "")
+    };
     format!(
-        "{}{path}\x1b[0m{}{}{}\x1b[0m",
+        "{}{path}\x1b[0m{}{}{:fill$}{open}{label}{close}\x1b[0m",
         faces::MODELINE_BAR.ansi,
         faces::MODELINE_BAR.ansi,
         faces::MODELINE_DIRECTORY.ansi,
-        " ".repeat(padding)
+        ""
     )
 }
 
@@ -6065,8 +6057,7 @@ pub(super) fn print_tree(
 }
 
 pub(super) fn print_zoomed_contents(
-    source: &str,
-    path: &Path,
+    source: &OutlineDocument<'_>,
     width: usize,
     target: Option<InitialTarget>,
     color: bool,
@@ -6076,7 +6067,7 @@ pub(super) fn print_zoomed_contents(
     let section = zoom_source_section(source, &target)?;
     // Same floor as the full `--print` preview.
     let render_width = width.max(12);
-    let layout = crate::render::ParagraphLayout::for_path(path);
+    let layout = crate::render::ParagraphLayout::for_mode(source.mode());
     let mut output =
         render_view_with_layout(section, render_width, color, &HashSet::new(), false, layout).text;
     if output.trim().is_empty() {
@@ -6648,6 +6639,7 @@ fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Resul
 
 fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let source = app.source.clone();
+    let major_mode = app.major_mode;
     let path = app.path.clone();
     let width = app.width;
     let height = app.height;
@@ -6659,7 +6651,15 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let title = app.title.clone();
     let (tx, rx) = mpsc::channel();
     spawn_named("ov-view-update", move || {
-        let mut prepared = App::new_with_view(&source, &path, width, height, show_drawers, folded);
+        let mut prepared = App::new_with_view(
+            &source,
+            major_mode,
+            &path,
+            width,
+            height,
+            show_drawers,
+            folded,
+        );
         prepared.source_byte_base = source_byte_base;
         prepared.source_line_base = source_line_base;
         prepared.total_source_lines = total_source_lines;
@@ -7126,7 +7126,7 @@ fn frame_report(
         phases,
         context: frame_timing::FrameContext {
             // Before the first input no mode is set yet.
-            view: keymap.innermost_mode().map_or("first frame", KeyMode::name),
+            view: keymap.innermost_mode().unwrap_or("first frame"),
             file: frame_timing::report_path(location.path, Some(location.mark.source_line)),
             window: format!("{}x{}", screen.width, screen.height),
             rows_written: written.rows,
@@ -7144,7 +7144,7 @@ fn open_log(
     deferred_event: &mut Option<Event>,
     height: usize,
 ) -> Option<Overlay> {
-    if nav.buffer_key_mode() == Some(KeyMode::Log) {
+    if nav.shows_generated() {
         return None;
     }
     let mut picker = FilePicker::log(&nav.current_path, nav.key());
@@ -7272,7 +7272,7 @@ fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
         } else {
             Ok(bytes)
         }
-    } else if git_show_location(&link.path).is_some() {
+    } else if mode_for(&link.path).shows_commit() {
         git_show_content(&link.path, 120).map(|(plain, _)| plain)
     } else if link.path.is_file() {
         crate::input_safety::read_text_bytes(&link.path)
@@ -7316,7 +7316,7 @@ fn delta_command(width: usize) -> Command {
 }
 
 fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<String>)> {
-    let (root, sha) = git_show_location(path)
+    let (root, sha) = crate::mode::git_show_location(path)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid commit target"))?;
     let mut command = Command::new("git");
     command.arg("-C").arg(root).args([
@@ -7497,7 +7497,7 @@ fn open_source_link(nav: &mut Navigation, file: FileLink, screen: ScreenSize) ->
 fn follow_xref(nav: &mut Navigation, link: &str, screen: ScreenSize) -> Option<OpenJob> {
     let origin = nav.location().path;
     match file_link_target(&origin, link) {
-        Some(file) if ViewKind::of(&file.path).is_outline() => {
+        Some(file) if mode_for(&file.path).document().is_some() => {
             if let Err(error) = nav.follow_document_link(&file, screen.width, screen.height) {
                 nav.echo(format!("Link failed: {error}"));
             }
@@ -7562,8 +7562,8 @@ pub(super) fn run(
 }
 
 pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
-    let launcher = directory.join("*files*.org");
-    let empty = OutlineDocument::from_source(ViewKind::Org, "", &launcher);
+    let launcher = directory.join(crate::mode::LAUNCHER_NAME);
+    let empty = OutlineDocument::from_source(mode_for(&launcher), "", &launcher);
     run_interactive(&empty, &launcher, None, false, None, true)
 }
 
@@ -7716,9 +7716,6 @@ fn run_core(
         }
         app
     };
-    if launch_from_directory {
-        app.path_label = "*files*".to_owned();
-    }
     let _guard = TerminalGuard;
     let mut output = io::stdout();
     external::enter_terminal(&mut output)?;
@@ -7730,7 +7727,7 @@ fn run_core(
     let stage_rx = if !background_ends.is_empty() {
         app.loading = Some((if fast_section.is_some() { 0 } else { first }, source.len()));
         let (tx, rx) = mpsc::channel();
-        let owned_source = OutlineDocument::from_source(ViewKind::Org, source, path).into_owned();
+        let owned_source = source.clone().into_owned();
         let owned_path = path.to_owned();
         spawn_named("ov-stage-render", move || {
             for end in background_ends {
@@ -8671,16 +8668,7 @@ fn run_core(
                 }
             }
         }
-        let major = if nav.source_view.is_some() {
-            KeyMode::Source
-        } else {
-            match ViewKind::of(&nav.current_path) {
-                ViewKind::Org => KeyMode::Org,
-                ViewKind::Markdown => KeyMode::Markdown,
-                ViewKind::Source => KeyMode::Source,
-                ViewKind::Directory => KeyMode::Directory,
-            }
-        };
+        let major = nav.major_mode();
         let overlay_mode = overlay.key_mode();
         let minor = if overlay_mode.is_some() {
             overlay_mode
@@ -8696,10 +8684,8 @@ fn run_core(
             } else {
                 KeyMode::HeadingSearch
             })
-        } else if nav.app.tree_only() {
-            Some(KeyMode::Tree)
         } else {
-            nav.buffer_key_mode()
+            nav.app.tree_only().then_some(KeyMode::Tree)
         };
         let minors: Vec<_> = minor.map_or_else(Vec::new, |mode| {
             if matches!(
@@ -9108,7 +9094,7 @@ fn run_core(
                     })
                 };
                 if let Some(file) = destination {
-                    if ViewKind::of(&file.path).is_outline() {
+                    if mode_for(&file.path).document().is_some() {
                         if let Err(error) =
                             nav.follow_document_link(&file, screen.width, screen.height)
                         {
@@ -9147,6 +9133,10 @@ fn run_core(
                     if let Some(opened) = open_log(&mut nav, &mut deferred_event, screen.height) {
                         overlay = opened;
                     }
+                }
+                PaletteAction::Run(ViewCommand::SetMajorMode(mode)) => {
+                    let visit = nav.set_major_mode(mode, screen.width, screen.height);
+                    nav.settle(visit, Return::ModeSwitch, &mut pending_visit);
                 }
                 PaletteAction::Run(command) => {
                     if let Some(opened) =
@@ -9411,7 +9401,7 @@ fn run_core(
                             }
                             Ok(None) => {
                                 if let Some(file) = file_link_target(&nav.current_path, &link) {
-                                    if ViewKind::of(&file.path).is_outline() {
+                                    if mode_for(&file.path).document().is_some() {
                                         if let Err(error) = nav.follow_document_link(
                                             &file,
                                             screen.width,
@@ -9535,7 +9525,7 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
         Some(InitialTarget::Search(query)) => link.search = Some(query),
         Some(InitialTarget::Jump(JumpTarget::Heading(query))) => {
             let bytes = crate::input_safety::read_text_bytes(path)?;
-            let symbols = crate::source_outline::parse(path, &bytes);
+            let symbols = crate::source_outline::parse(mode_for(path), &bytes);
             link.line =
                 crate::source_outline::resolve_target(&symbols, &format!("heading:{query}"))
                     .map_err(io::Error::other)?;
@@ -9549,7 +9539,7 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
         None => {}
     }
     let job = prepare_initial_source(link, width as usize, height as usize);
-    let empty = OutlineDocument::from_source(ViewKind::Org, "", path);
+    let empty = OutlineDocument::from_source(mode_for(path), "", path);
     run_interactive(&empty, path, None, false, Some(job), false)
 }
 
@@ -9560,8 +9550,7 @@ mod tests {
         first_visible_match, frame_interval, frame_wait, half_page, initial_search_selection,
         line_search_result_rows, link_target_needle, match_ranges, parse_jump, print_tree,
         print_zoomed_contents, stage_ends, strip_ansi, App, Canvas, HeadingMatcher, InitialTarget,
-        JumpTarget, LinkPulse, PageRamp, ScrollBurst, SearchMode, ViewKind, WheelRamp, WordCase,
-        HEADER_ROWS,
+        JumpTarget, LinkPulse, PageRamp, ScrollBurst, SearchMode, WheelRamp, WordCase, HEADER_ROWS,
     };
     use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
     use chrono::{Datelike, Local, TimeZone};
@@ -9748,6 +9737,10 @@ mod tests {
     impl super::ModelineData for ModelineFixture<'_> {
         fn modeline_path(&self) -> &str {
             self.path
+        }
+
+        fn modeline_mode(&self) -> &'static crate::mode::MajorMode {
+            crate::mode::mode_for(Path::new(self.path))
         }
     }
 
@@ -10362,6 +10355,7 @@ mod tests {
         app.show_drawers = true;
         app.adopt_stage(App::new_with_view(
             &source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             22,
@@ -10460,6 +10454,7 @@ mod tests {
         // Not shown yet: a new render keeps it off until point moves.
         app.adopt_stage(App::new_with_view(
             source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             18,
@@ -10474,6 +10469,7 @@ mod tests {
         app.show_drawers = false;
         app.adopt_stage(App::new_with_view(
             source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             18,
@@ -10489,6 +10485,7 @@ mod tests {
         app.show_drawers = true;
         app.adopt_stage(App::new_with_view(
             source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             18,
@@ -10498,7 +10495,15 @@ mod tests {
         assert!(highlighted(&mut app), "shown drawers");
         let folded: HashSet<usize> = [0].into();
         app.folded = folded.clone();
-        app.adopt_stage(App::new_with_view(source, path, 80, 18, true, folded));
+        app.adopt_stage(App::new_with_view(
+            source,
+            &crate::mode::ORG_MODE,
+            path,
+            80,
+            18,
+            true,
+            folded,
+        ));
         assert!(highlighted(&mut app), "folded");
     }
 
@@ -10835,7 +10840,8 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE));
         assert_eq!(app.content_range(), (0, app.lines.len()));
 
-        let document = crate::document::OutlineDocument::from_source(ViewKind::Org, source, path);
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
         let full = print_tree(&document, 80, None, false, false).unwrap();
         assert!(full.contains("[org:root]"));
         let child_tree = print_tree(
@@ -10852,8 +10858,7 @@ mod tests {
         assert!(!full.contains("body."));
         assert!(!full.contains('\x1b'));
         let child = print_zoomed_contents(
-            source,
-            path,
+            &document,
             80,
             Some(InitialTarget::Jump(JumpTarget::Id("org:child".into()))),
             false,
@@ -10985,7 +10990,8 @@ mod tests {
         use super::zoom_source_section;
         let raw = "* A\na text\n* B\n** B1\nb1 text\n** B2\nb2 text\n* C\n";
         let path = Path::new("s.org");
-        let document = crate::document::OutlineDocument::from_source(ViewKind::Org, raw, path);
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);
         let target = InitialTarget::Jump(JumpTarget::Heading("B".to_owned()));
         let section = zoom_source_section(&document, &target).unwrap();
         let start = section.as_ptr() as usize - document.as_ptr() as usize;
@@ -11042,9 +11048,12 @@ mod tests {
     #[test]
     fn modeline_label_drops_the_markdown_extension_like_org() {
         let path = "docs/some/very/long/directory/name/README.md";
-        assert_eq!(super::modeline_file_label(path, 6), "README");
+        assert_eq!(super::modeline_file_label(path, 6, true), "README");
         let path = "docs/some/very/long/directory/name/notes.org";
-        assert_eq!(super::modeline_file_label(path, 5), "notes");
+        assert_eq!(super::modeline_file_label(path, 5, true), "notes");
+        // A source file keeps it: its mode shows no document.
+        let path = "src/some/very/long/directory/name/main.rs";
+        assert_eq!(super::modeline_file_label(path, 6, false), "main.…");
     }
 
     #[test]
@@ -11186,8 +11195,12 @@ mod tests {
         assert!(!section.contains("Sibling body"));
         let id = InitialTarget::Jump(JumpTarget::Id("org:child".into()));
         assert_eq!(super::zoom_source_section(source, &id).unwrap(), section);
-        let printed =
-            print_zoomed_contents(source, Path::new("x.org"), 80, Some(anchor), false).unwrap();
+        let document = crate::document::OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            source,
+            Path::new("x.org"),
+        );
+        let printed = print_zoomed_contents(&document, 80, Some(anchor), false).unwrap();
         assert!(printed.contains("This 🏳"));
         assert!(!printed.contains("Fake"));
     }
@@ -11252,9 +11265,9 @@ mod tests {
         let plain = strip_ansi(&app.view.text);
         assert!(!plain.contains('│'), "{plain}");
         assert!(plain.contains("◉ B") && plain.contains("◈ C"), "{plain}");
-        assert!(super::source_block_ranges(source).is_empty());
+        assert!(crate::org_scan::block_ranges(source).is_empty());
         let closed = "* A\n#+begin_src sh\necho hi\n#+end_src\n* B\n";
-        assert_eq!(super::source_block_ranges(closed), [(4, 37)]);
+        assert_eq!(crate::org_scan::block_ranges(closed), [(4, 37)]);
     }
 
     #[test]
@@ -11382,6 +11395,7 @@ mod tests {
         app.show_drawers = show_drawers;
         app.adopt_stage(App::new_with_view(
             &source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             22,
@@ -11435,6 +11449,7 @@ mod tests {
         app.folded = refolded.clone();
         app.adopt_stage(App::new_with_view(
             &source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             22,
@@ -11458,6 +11473,7 @@ mod tests {
         app.show_drawers = show_drawers;
         app.adopt_stage(App::new_with_view(
             &source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             22,
@@ -11824,7 +11840,15 @@ mod tests {
     #[test]
     fn mark_pop_reveals_comment_hidden_after_mark_was_saved() {
         let source = "* First\nBody.\n* COMMENT Hidden\nSecret.\n* Last\n";
-        let mut app = App::new_with_view(source, Path::new("x.org"), 80, 12, true, HashSet::new());
+        let mut app = App::new_with_view(
+            source,
+            &crate::mode::ORG_MODE,
+            Path::new("x.org"),
+            80,
+            12,
+            true,
+            HashSet::new(),
+        );
         app.cursor = app
             .view
             .source_lines
@@ -13386,23 +13410,23 @@ mod tests {
         assert!(!plain.contains('◆'));
         assert!(!plain.contains(" Org "));
         assert_eq!(
-            super::modeline_file_label("notes/cards/C1222/index.org", 18),
+            super::modeline_file_label("notes/cards/C1222/index.org", 18, true),
             "C1222/index.org"
         );
         assert_eq!(
-            super::modeline_file_label("notes/cards/C1222/index.org", 12),
+            super::modeline_file_label("notes/cards/C1222/index.org", 12, true),
             "C1222/index"
         );
         assert_eq!(
-            super::modeline_file_label("notes/C1234/background/index.org", 20),
+            super::modeline_file_label("notes/C1234/background/index.org", 20, true),
             "C1234/index.org"
         );
         assert_eq!(
-            super::modeline_file_label("notes/cards/C1222/c1222-plan.org", 20),
+            super::modeline_file_label("notes/cards/C1222/c1222-plan.org", 20, true),
             "c1222-plan.org"
         );
         assert_eq!(
-            super::modeline_file_label("notes/team/readme.org", 12),
+            super::modeline_file_label("notes/team/readme.org", 12, true),
             "readme.org"
         );
     }
@@ -13412,8 +13436,11 @@ mod tests {
         let year = Local::now().year();
         let path = format!("notes/{year}-09-25-architecture.org");
         let compact = "..09-25-architecture.org";
-        assert_eq!(super::modeline_file_label(&path, path.len()), path);
-        assert_eq!(super::modeline_file_label(&path, compact.len()), compact);
+        assert_eq!(super::modeline_file_label(&path, path.len(), true), path);
+        assert_eq!(
+            super::modeline_file_label(&path, compact.len(), true),
+            compact
+        );
         let older = format!("{}-09-25-architecture.org", year - 1);
         assert!(super::compact_current_year_prefix(&older).is_none());
     }
@@ -13430,11 +13457,38 @@ mod tests {
 
     #[test]
     fn modeline_glyphs_follow_file_type_and_yield_to_narrow_paths() {
-        assert_eq!(super::file_type_glyph(Path::new("src/main.rs")).0, "");
-        assert_eq!(super::file_type_glyph(Path::new("README.md")).0, "");
-        assert_eq!(super::file_type_glyph(Path::new("notes/card.org")).0, "");
+        // The icon is the buffer's mode's, whatever its label says.
+        let log = strip_ansi(&super::modeline(
+            &ModelineFixture {
+                path: crate::mode::LOG_PATH,
+            },
+            40,
+        ));
+        assert!(log.starts_with("󰍩 "), "{log}");
+        // The mode's name sits at the right end while it fits.
+        let wide = strip_ansi(&test_modeline("notes/card.org", 40));
+        assert!(wide.ends_with(" (Org) "), "{wide:?}");
+        assert_eq!(super::visible_width(&wide), 39);
+        let rust = strip_ansi(&test_modeline("src/main.rs", 40));
+        assert!(rust.ends_with(" (Rust) "), "{rust:?}");
+        let narrow = strip_ansi(&test_modeline("notes/card.org", 16));
+        assert!(!narrow.contains("(Org)"), "{narrow:?}");
         assert_eq!(
-            super::file_type_glyph(Path::new("README.md")).1.fg,
+            crate::mode::mode_for(Path::new("src/main.rs")).icon().glyph,
+            ""
+        );
+        assert_eq!(
+            crate::mode::mode_for(Path::new("README.md")).icon().glyph,
+            ""
+        );
+        assert_eq!(
+            crate::mode::mode_for(Path::new("notes/card.org"))
+                .icon()
+                .glyph,
+            ""
+        );
+        assert_eq!(
+            crate::mode::mode_for(Path::new("README.md")).icon().face.fg,
             Some([84, 166, 219])
         );
         let narrow = strip_ansi(&test_modeline("x.rs", 5));
@@ -14053,7 +14107,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("ov-mark-{}.md", std::process::id()));
         let raw = "# Parent\n## Child\nBody under child\n";
         std::fs::write(&path, raw).unwrap();
-        let source = ViewKind::Markdown.prepare(raw).into_owned();
+        let source = crate::mode::MARKDOWN_MODE.prepare(raw, None).into_owned();
         let mut app = App::new(&source, &path, 80, 24);
         app.marks.push(app.mark_for_line(2, 0, 1).unwrap());
         let nav = super::navigation::Navigation::new(app, None, false, path.clone(), None);
@@ -14156,7 +14210,7 @@ mod tests {
             .output()
             .unwrap();
         let sha = String::from_utf8(output.stdout).unwrap().trim().to_owned();
-        let path = crate::document::git_show_virtual_path(&root, &sha);
+        let path = crate::mode::git_show_virtual_path(&root, &sha);
         let (plain, colored) = super::git_show_content(&path, 80).unwrap();
         assert!(String::from_utf8_lossy(&plain).contains("preview fixture"));
         assert!(String::from_utf8_lossy(&plain).contains("record 1999"));
@@ -14171,10 +14225,12 @@ mod tests {
             ("sample.org", "* TODO Review\nText with =code=\n", 1),
             ("sample.md", "# Parent\n## Child\n", 2),
         ] {
-            let source =
-                super::mark_picker::MarkSource::new(Path::new(name), source.to_owned(), None);
-            let colored =
-                super::mark_picker::colored_mark_line(&source, Path::new(name), line, 80).unwrap();
+            let source = super::mark_picker::MarkSource::new(
+                crate::mode::mode_for(Path::new(name)),
+                source.to_owned(),
+                None,
+            );
+            let colored = super::mark_picker::colored_mark_line(&source, line, 80).unwrap();
             assert!(colored.contains("\x1b["), "{name} mark should be colored");
             assert!(
                 colored.contains(if name.ends_with(".md") {
@@ -14192,10 +14248,12 @@ mod tests {
             ),
             ("sample.md", "```rust\nfn colored() {}\n```\n"),
         ] {
-            let source =
-                super::mark_picker::MarkSource::new(Path::new(name), source.to_owned(), None);
-            let colored =
-                super::mark_picker::colored_mark_line(&source, Path::new(name), 2, 80).unwrap();
+            let source = super::mark_picker::MarkSource::new(
+                crate::mode::mode_for(Path::new(name)),
+                source.to_owned(),
+                None,
+            );
+            let colored = super::mark_picker::colored_mark_line(&source, 2, 80).unwrap();
             assert!(
                 colored.contains("colored"),
                 "{name} code mark should render"
@@ -14277,8 +14335,7 @@ mod tests {
         picker.wait_for_labels();
         assert_eq!(picker.labels[0].line, "fn second() {}");
         let key = (path.clone(), None);
-        let colored =
-            super::mark_picker::colored_mark_line(&picker.sources[&key], &path, 2, 80).unwrap();
+        let colored = super::mark_picker::colored_mark_line(&picker.sources[&key], 2, 80).unwrap();
         assert!(colored.contains("\x1b["));
         assert_eq!(strip_ansi(&colored), "fn second() {}");
         std::fs::remove_file(path).unwrap();
@@ -14289,28 +14346,33 @@ mod tests {
         // A closing fence is not an opener: the paragraph after it renders
         // as text, not as code.
         let markdown = "```\ncode\n```\nplain *emph* line\n";
-        let source =
-            super::mark_picker::MarkSource::new(Path::new("s.md"), markdown.to_owned(), None);
-        assert_eq!(source.blocks, vec![(1, 3)]);
-        let row = strip_ansi(
-            &super::mark_picker::colored_mark_line(&source, Path::new("s.md"), 4, 80).unwrap(),
+        let source = super::mark_picker::MarkSource::new(
+            crate::mode::mode_for(Path::new("s.md")),
+            markdown.to_owned(),
+            None,
         );
+        assert_eq!(source.blocks, vec![(1, 3)]);
+        let row = strip_ansi(&super::mark_picker::colored_mark_line(&source, 4, 80).unwrap());
         assert!(row.contains("plain emph line"), "{row:?}");
         // A longer fence holds a shorter one.
         let nested = "````\n```\ninside\n````\n";
-        let source =
-            super::mark_picker::MarkSource::new(Path::new("s.md"), nested.to_owned(), None);
+        let source = super::mark_picker::MarkSource::new(
+            crate::mode::mode_for(Path::new("s.md")),
+            nested.to_owned(),
+            None,
+        );
         assert_eq!(source.blocks, vec![(1, 4)]);
         // Org block keywords match in any case.
         let org = "* H\n#+BEGIN_SRC rust\nfn colored() {}\n#+END_SRC\ntext after\n";
-        let source = super::mark_picker::MarkSource::new(Path::new("s.org"), org.to_owned(), None);
-        assert_eq!(source.blocks, vec![(2, 4)]);
-        let row =
-            super::mark_picker::colored_mark_line(&source, Path::new("s.org"), 3, 80).unwrap();
-        assert!(strip_ansi(&row).contains("fn colored()"));
-        let text = strip_ansi(
-            &super::mark_picker::colored_mark_line(&source, Path::new("s.org"), 5, 80).unwrap(),
+        let source = super::mark_picker::MarkSource::new(
+            crate::mode::mode_for(Path::new("s.org")),
+            org.to_owned(),
+            None,
         );
+        assert_eq!(source.blocks, vec![(2, 4)]);
+        let row = super::mark_picker::colored_mark_line(&source, 3, 80).unwrap();
+        assert!(strip_ansi(&row).contains("fn colored()"));
+        let text = strip_ansi(&super::mark_picker::colored_mark_line(&source, 5, 80).unwrap());
         assert!(text.contains("text after"));
     }
 
@@ -14365,7 +14427,7 @@ mod tests {
         /// `M--` quits with the keymap in the modes `run_core` sets for a
         /// state: legacy `ESC -` and kitty CSI-u presses and repeats, with
         /// Alt or Meta, also after a pending prefix; a release never quits.
-        fn assert_quits(major: KeyMode, minors: &[KeyMode]) {
+        fn assert_quits(major: &'static crate::mode::MajorMode, minors: &[KeyMode]) {
             for modifiers in [KeyModifiers::ALT, KeyModifiers::META] {
                 for kind in [KeyEventKind::Press, KeyEventKind::Repeat] {
                     let mut keymap = Keymap::document_defaults();
@@ -14393,59 +14455,80 @@ mod tests {
 
         #[test]
         fn in_the_document_view() {
-            assert_quits(KeyMode::Org, &[]);
-            assert_quits(KeyMode::Markdown, &[]);
-            assert_quits(KeyMode::Source, &[]);
-            assert_quits(KeyMode::Directory, &[]);
+            assert_quits(&crate::mode::ORG_MODE, &[]);
+            assert_quits(&crate::mode::MARKDOWN_MODE, &[]);
+            assert_quits(&crate::mode::RUST_MODE, &[]);
+            assert_quits(&crate::mode::LOG_MODE, &[]);
         }
 
         #[test]
         fn in_the_command_palette() {
             assert_quits(
-                KeyMode::Org,
+                &crate::mode::ORG_MODE,
                 &[KeyMode::Minibuffer, KeyMode::CommandPalette],
             );
         }
 
         #[test]
         fn in_the_file_picker() {
-            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::FindFile]);
             assert_quits(
-                KeyMode::Source,
+                &crate::mode::ORG_MODE,
+                &[KeyMode::Minibuffer, KeyMode::FindFile],
+            );
+            assert_quits(
+                &crate::mode::RUST_MODE,
                 &[KeyMode::Minibuffer, KeyMode::BufferSearch],
             );
         }
 
         #[test]
         fn in_the_mark_pickers() {
-            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::MarkSearch]);
+            assert_quits(
+                &crate::mode::ORG_MODE,
+                &[KeyMode::Minibuffer, KeyMode::MarkSearch],
+            );
         }
 
         #[test]
         fn in_isearch() {
-            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::Isearch]);
-            assert_quits(KeyMode::Source, &[KeyMode::Minibuffer, KeyMode::Isearch]);
+            assert_quits(
+                &crate::mode::ORG_MODE,
+                &[KeyMode::Minibuffer, KeyMode::Isearch],
+            );
+            assert_quits(
+                &crate::mode::RUST_MODE,
+                &[KeyMode::Minibuffer, KeyMode::Isearch],
+            );
         }
 
         #[test]
         fn in_heading_and_tree_search() {
-            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::HeadingSearch]);
             assert_quits(
-                KeyMode::Source,
+                &crate::mode::ORG_MODE,
                 &[KeyMode::Minibuffer, KeyMode::HeadingSearch],
             );
-            assert_quits(KeyMode::Org, &[KeyMode::Minibuffer, KeyMode::TreeSearch]);
-            assert_quits(KeyMode::Org, &[KeyMode::Tree]);
+            assert_quits(
+                &crate::mode::RUST_MODE,
+                &[KeyMode::Minibuffer, KeyMode::HeadingSearch],
+            );
+            assert_quits(
+                &crate::mode::ORG_MODE,
+                &[KeyMode::Minibuffer, KeyMode::TreeSearch],
+            );
+            assert_quits(&crate::mode::ORG_MODE, &[KeyMode::Tree]);
         }
 
         #[test]
         fn in_xref() {
-            assert_quits(KeyMode::Source, &[KeyMode::Minibuffer, KeyMode::Xref]);
+            assert_quits(
+                &crate::mode::RUST_MODE,
+                &[KeyMode::Minibuffer, KeyMode::Xref],
+            );
         }
 
         #[test]
         fn in_help() {
-            assert_quits(KeyMode::Org, &[KeyMode::Help]);
+            assert_quits(&crate::mode::ORG_MODE, &[KeyMode::Help]);
         }
 
         #[test]
@@ -14454,7 +14537,7 @@ mod tests {
             let mut info = FileInfo::open(std::env::temp_dir(), None);
             let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
             assert_eq!(info.handle(&key), FileInfoAction::Keep);
-            assert_quits(KeyMode::Org, &[]);
+            assert_quits(&crate::mode::ORG_MODE, &[]);
         }
 
         #[test]
@@ -14462,7 +14545,7 @@ mod tests {
             // The y/N prompt would cancel on the key, so the override runs first.
             let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
             assert_eq!(url_prompt_answer(&key), UrlPromptAnswer::Cancel);
-            assert_quits(KeyMode::Org, &[]);
+            assert_quits(&crate::mode::ORG_MODE, &[]);
         }
 
         #[test]
@@ -14470,13 +14553,13 @@ mod tests {
             // Startup queues every other key for later.
             let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
             assert!(matches!(startup_input(&key), StartupInput::Queue));
-            assert_quits(KeyMode::Source, &[]);
+            assert_quits(&crate::mode::RUST_MODE, &[]);
         }
     }
 
     #[test]
     fn release_and_modifier_events_are_dropped_before_dispatch() {
-        use super::{ignored_input, KeyEventKind, KeyMode, KeyResolution, Keymap, ViewCommand};
+        use super::{ignored_input, KeyEventKind, KeyResolution, Keymap, ViewCommand};
         use crossterm::event::{Event, ModifierKeyCode};
         let press = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
         let release = |code, modifiers| {
@@ -14506,7 +14589,7 @@ mod tests {
         // C-x, release everything, press Ctrl again, then C-f: the keymap sees
         // only the two chords and resolves the command.
         let mut keymap = Keymap::document_defaults();
-        keymap.set_modes(KeyMode::Org, &[], &[]);
+        keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
         let mut last = None;
         for event in [
             press(bare_ctrl, ctrl),
@@ -14576,7 +14659,8 @@ mod tests {
         use super::{navigation::Navigation, widen_partial_zoom, zoom_source_section};
         let path = Path::new("t.org");
         let raw = "* Top\ntop text\n** Sub A\nsub text\n* Other\nother text\n";
-        let document = crate::document::OutlineDocument::from_source(ViewKind::Org, raw, path);
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);
         let target = InitialTarget::Jump(JumpTarget::Heading("Sub A".to_owned()));
         let section = zoom_source_section(&document, &target).unwrap();
         let start = section.as_ptr() as usize - document.as_ptr() as usize;
@@ -14750,6 +14834,7 @@ mod tests {
         app.folded = folded.clone();
         app.adopt_stage(App::new_with_view(
             &source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             24,

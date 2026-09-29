@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 /// The path the `*log*` buffer is shown under. The `.org` extension gives
 /// it the Org view; the modeline and pickers call it `*log*`.
-pub(super) const LOG_PATH: &str = "*log*.org";
+pub(super) const LOG_PATH: &str = crate::mode::LOG_PATH;
 
 /// The log keeps this many of the most recent entries.
 pub(super) const LOG_LIMIT: usize = 1000;
@@ -247,6 +247,7 @@ pub(super) fn refresh_log_buffer(app: &mut App, log: &MessageLog) -> bool {
     let (cursor, top) = (app.cursor, app.top);
     let mut next = App::new_with_view(
         &source,
+        app.major_mode,
         Path::new(LOG_PATH),
         app.width,
         app.height,

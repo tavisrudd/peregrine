@@ -235,7 +235,7 @@ fn source_scroll_harness() {
     let bytes = std::fs::read(&path).expect("read source file");
     let lines = bytes.iter().filter(|byte| **byte == b'\n').count()
         + usize::from(bytes.last().is_some_and(|byte| *byte != b'\n'));
-    let warm_eligible = full_cache_eligible(&path, bytes.len(), lines);
+    let warm_eligible = full_cache_eligible(crate::mode::mode_for(&path), bytes.len(), lines);
     for (input, steps) in if sweep {
         [
             (ScrollInput::Arrow, 800),

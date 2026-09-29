@@ -18,7 +18,7 @@ use super::{
     FileMark, HeadingMatcher, LineContext, LinkHit, WordCase, SEARCH_PROMPT_STYLE,
 };
 use super::{buffer, preview::PreviewOptions};
-use crate::document::git_show_location;
+use crate::mode::{mode_for, MajorMode};
 use crate::source_outline::{self, Symbol};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -563,13 +563,10 @@ enum HighlightResult {
     FullComplete(Result<(), String>),
 }
 
-/// Whether a file gets the whole-file syntax pass: Rust and Elisp files of
-/// at most 512 KiB with more than one chunk.
-fn full_cache_eligible(path: &Path, bytes: usize, lines: usize) -> bool {
-    path.extension()
-        .is_some_and(|extension| extension == "el" || extension == "rs")
-        && bytes <= 512 * 1024
-        && lines > CHUNK
+/// Whether a file gets the whole-file syntax pass: a file of at most 512
+/// KiB with more than one chunk, in a mode that asks for the pass.
+fn full_cache_eligible(mode: &'static MajorMode, bytes: usize, lines: usize) -> bool {
+    mode.highlight().full_pass() && bytes <= 512 * 1024 && lines > CHUNK
 }
 
 /// What the highlight worker needs to know about one file.
@@ -581,6 +578,9 @@ struct WorkerSetup {
     delta_rows: Option<Arc<Vec<String>>>,
     full_eligible: bool,
     typed_eligible: bool,
+    /// The bat syntax the mode names, if bat should not pick it from the
+    /// path.
+    syntax: Option<&'static str>,
 }
 
 /// The background highlight loop. Assets load once; syntect state is kept
@@ -616,6 +616,7 @@ fn highlight_worker(
         delta_rows,
         full_eligible,
         typed_eligible,
+        syntax,
     } = setup;
     let chunk_count = total.div_ceil(CHUNK);
     if let Some(rows) = delta_rows {
@@ -644,16 +645,9 @@ fn highlight_worker(
     }
     let assets = std::panic::catch_unwind(highlight::Assets::load)
         .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned());
-    // bat's JavaScript (Babel) grammar can panic on valid .mjs input with
-    // unsupported regex subroutine calls. TypeScript's grammar handles
-    // JavaScript modules without putting a failing grammar in the hot path.
-    let language = path
-        .extension()
-        .is_some_and(|extension| extension == "mjs")
-        .then_some("TypeScript");
     let mut highlighter = match &assets {
         Ok(assets) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            assets.highlighter(&source, &path, language)
+            assets.highlighter(&source, &path, syntax)
         }))
         .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned())),
         Err(error) => Err(error.clone()),
@@ -849,6 +843,8 @@ impl SourceMode {
 }
 
 pub(super) struct SourceView {
+    /// The buffer's major mode.
+    pub(super) major_mode: &'static MajorMode,
     path: PathBuf,
     path_label: String,
     modified_label: Option<String>,
@@ -1163,8 +1159,19 @@ impl SourceView {
         assert!(self.outline_ready, "source outline did not load");
     }
 
+    /// Open `link` in the major mode the loader picks for it.
     pub(super) fn open(link: &FileLink, width: usize, height: usize) -> io::Result<Self> {
-        let (mut bytes, delta_rows) = if git_show_location(&link.path).is_some() {
+        Self::open_in_mode(link, mode_for(&link.path), width, height)
+    }
+
+    /// Open `link` as a buffer in `major_mode`.
+    pub(super) fn open_in_mode(
+        link: &FileLink,
+        major_mode: &'static MajorMode,
+        width: usize,
+        height: usize,
+    ) -> io::Result<Self> {
+        let (mut bytes, delta_rows) = if major_mode.shows_commit() {
             let (plain, colored) = git_show_content(&link.path, width)?;
             (plain, Some(Arc::new(colored)))
         } else {
@@ -1194,8 +1201,8 @@ impl SourceView {
                 // Languages without an outline, or a symbol the outline does
                 // not have, fall back to the first line naming the symbol;
                 // the file still opens, and the echo area says why.
-                let resolved = if source_outline::supports(&link.path) {
-                    let symbols = source_outline::parse(&link.path, &bytes);
+                let resolved = if major_mode.symbols().is_some() {
+                    let symbols = source_outline::parse(major_mode, &bytes);
                     let resolved = source_outline::resolve_target(&symbols, search);
                     initial_outline = Some(symbols);
                     resolved.and_then(|line| {
@@ -1230,8 +1237,8 @@ impl SourceView {
         let viewport = height.saturating_sub(2);
         let top = point.saturating_sub(1).saturating_sub(viewport / 2);
         let path = link.path.clone();
-        let path_label = if let Some((_, sha)) = git_show_location(&path) {
-            format!("commit {sha}")
+        let path_label = if let Some(name) = major_mode.buffer_name(&path) {
+            name
         } else if let Some(revision) = &link.revision {
             format!("{}@{revision}", display_path(&path))
         } else {
@@ -1246,18 +1253,17 @@ impl SourceView {
         let bytes = Arc::new(bytes);
         let (outline_tx, outline_rx) = mpsc::channel();
         let outline_bytes = Arc::clone(&bytes);
-        let outline_path = path.clone();
         if let Some(symbols) = initial_outline {
             let _ = outline_tx.send(prepare_outline(symbols, total));
         } else {
             spawn_named("ov-source-outline", move || {
-                let symbols = source_outline::parse(&outline_path, &outline_bytes);
+                let symbols = source_outline::parse(major_mode, &outline_bytes);
                 let _ = outline_tx.send(prepare_outline(symbols, total));
             });
         }
-        let full_eligible = delta_rows.is_none() && full_cache_eligible(&path, bytes.len(), total);
-        let typed_eligible =
-            delta_rows.is_none() && path.extension().is_some_and(|extension| extension == "rs");
+        let full_eligible =
+            delta_rows.is_none() && full_cache_eligible(major_mode, bytes.len(), total);
+        let typed_eligible = delta_rows.is_none() && major_mode.highlight().typed_rows();
         let (request_tx, request_rx) = mpsc::channel::<Request>();
         let (result_tx, result_rx) = mpsc::channel::<HighlightResult>();
         let setup = WorkerSetup {
@@ -1267,11 +1273,13 @@ impl SourceView {
             delta_rows,
             full_eligible,
             typed_eligible,
+            syntax: major_mode.highlight().syntax(),
         };
         let worker_setup = Box::new(setup.clone());
         let worker_token = Arc::new(());
         spawn_highlight_worker(setup, request_rx, result_tx, Arc::clone(&worker_token))?;
         let mut view = Self {
+            major_mode,
             path: link.path.clone(),
             path_label,
             modified_label,
@@ -3118,7 +3126,7 @@ impl SourceView {
             return Some(line_in_file(line, self.total));
         }
         let search = link.search.as_deref().unwrap_or("1");
-        if source_outline::is_structural_target(search) && source_outline::supports(&self.path) {
+        if source_outline::is_structural_target(search) && self.major_mode.symbols().is_some() {
             if !self.outline_ready {
                 return None;
             }
@@ -3556,6 +3564,10 @@ fn paint_syntax(canvas: &mut Canvas, row: usize, end: usize, syntax: SyntaxRow<'
 }
 
 impl super::ModelineData for SourceView {
+    fn modeline_mode(&self) -> &'static MajorMode {
+        self.major_mode
+    }
+
     fn modeline_path(&self) -> &str {
         &self.path_label
     }
@@ -3676,6 +3688,7 @@ mod tests {
             delta_rows: None,
             full_eligible: true,
             typed_eligible: true,
+            syntax: None,
         };
         request_tx.send(Request { chunks: vec![0] }).unwrap();
         let worker = thread::spawn(move || {
@@ -3783,6 +3796,7 @@ mod tests {
             delta_rows: None,
             full_eligible: true,
             typed_eligible: true,
+            syntax: None,
         };
         request_tx.send(Request { chunks: vec![6] }).unwrap();
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx));

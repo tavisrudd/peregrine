@@ -1,0 +1,1145 @@
+//! Major modes and the mode loader.
+//!
+//! Every buffer holds one major mode, a static [`MajorMode`] descriptor like
+//! an Emacs mode symbol with its properties: a name, a parent, and optional
+//! capability slots. Each slot is a reference to one small trait with
+//! default methods, implemented by a stateless type that only answers
+//! questions about text it is given; per-buffer state stays in the buffer.
+//! Asking a mode for a capability walks its parent chain to the first mode
+//! that fills the slot, so a derived mode inherits what it does not
+//! override, as with `define-derived-mode`.
+//!
+//! [`mode_for`] is the mode loader, the equivalent of `auto-mode-alist`,
+//! and this module is the only code that names file types. Everything else
+//! asks the buffer's mode.
+
+use crate::source_outline::{self, Grammar, Symbol};
+use crate::tui::{faces, faces::FaceSpec, keymap::Command};
+use std::{
+    borrow::Cow,
+    fmt,
+    path::{Path, PathBuf},
+};
+
+/// A key sequence in Emacs notation and the command it runs.
+pub(crate) type KeyBinding = (&'static str, Command);
+
+/// One major mode. Modes are compared by identity.
+pub(crate) struct MajorMode {
+    /// The command name, as `M-x` lists it.
+    pub(crate) name: &'static str,
+    /// The name the modeline shows, as Emacs's `mode-name`.
+    pub(crate) label: &'static str,
+    /// What `M-x` says the mode is for. A mode without it is not a command:
+    /// special buffers need their session's data.
+    pub(crate) doc: Option<&'static str>,
+    parent: Option<&'static MajorMode>,
+    /// The keys this mode adds to the keys it inherits; a key bound here
+    /// shadows the same key in a parent's map.
+    pub(crate) keys: &'static [KeyBinding],
+    icon: Option<Icon>,
+    document: Option<&'static dyn Document>,
+    symbols: Option<&'static dyn Symbols>,
+    highlight: Option<&'static dyn Highlight>,
+    definitions: Option<&'static dyn Definitions>,
+    keyword_faces: Option<&'static dyn KeywordFaces>,
+    special: Option<&'static dyn Special>,
+}
+
+/// A mode's icon in the modeline and the file pickers.
+#[derive(Clone, Copy)]
+pub(crate) struct Icon {
+    pub(crate) glyph: &'static str,
+    pub(crate) face: &'static FaceSpec,
+}
+
+impl MajorMode {
+    /// A mode with no capabilities of its own, for struct update syntax.
+    const BASE: Self = Self {
+        name: "",
+        label: "",
+        doc: None,
+        parent: None,
+        keys: &[],
+        icon: None,
+        document: None,
+        symbols: None,
+        highlight: None,
+        definitions: None,
+        keyword_faces: None,
+        special: None,
+    };
+
+    /// This mode, then its parent, up to `fundamental-mode`.
+    fn lineage(&'static self) -> impl Iterator<Item = &'static MajorMode> {
+        std::iter::successors(Some(self), |mode| mode.parent)
+    }
+
+    /// This mode, then each mode it derives from, as the keymap searches
+    /// their maps.
+    pub(crate) fn lineage_names(&'static self) -> impl Iterator<Item = &'static str> {
+        self.lineage().map(|mode| mode.name)
+    }
+
+    /// Whether this mode is `ancestor` or derives from it.
+    #[cfg(test)]
+    pub(crate) fn derives_from(&'static self, ancestor: &'static MajorMode) -> bool {
+        self.lineage().any(|mode| mode == ancestor)
+    }
+
+    /// How the buffer's text becomes an outline document, for modes whose
+    /// buffers show as a document. A mode without it shows its raw text in
+    /// the source view.
+    pub(crate) fn document(&'static self) -> Option<&'static dyn Document> {
+        self.lineage().find_map(|mode| mode.document)
+    }
+
+    /// The text the outline renderer reads for `source`: the document
+    /// capability's projection, or the text itself.
+    pub(crate) fn prepare<'a>(&'static self, source: &'a str, path: Option<&Path>) -> Cow<'a, str> {
+        self.document().map_or(Cow::Borrowed(source), |document| {
+            document.prepare(source, path)
+        })
+    }
+
+    /// The icon of the nearest mode in the lineage that has one.
+    pub(crate) fn icon(&'static self) -> Icon {
+        self.lineage()
+            .find_map(|mode| mode.icon)
+            .expect("fundamental-mode has an icon")
+    }
+
+    /// The symbol outline of the buffer's text, for modes that have one.
+    pub(crate) fn symbols(&'static self) -> Option<&'static dyn Symbols> {
+        self.lineage().find_map(|mode| mode.symbols)
+    }
+
+    /// Whether the buffer's text as written is Org (see
+    /// [`Document::org_source`]).
+    pub(crate) fn org_source(&'static self) -> bool {
+        self.document()
+            .is_some_and(|document| document.org_source())
+    }
+
+    /// How the source view highlights the buffer's text.
+    pub(crate) fn highlight(&'static self) -> &'static dyn Highlight {
+        self.lineage()
+            .find_map(|mode| mode.highlight)
+            .unwrap_or(&DefaultHighlight)
+    }
+
+    /// Faces for the TODO keywords the mode's text declares beyond Org's.
+    pub(crate) fn keyword_faces(&'static self) -> Option<&'static dyn KeywordFaces> {
+        self.lineage().find_map(|mode| mode.keyword_faces)
+    }
+
+    /// How `M-.` finds a definition in files of this mode.
+    pub(crate) fn definitions(&'static self) -> Option<&'static dyn Definitions> {
+        self.lineage().find_map(|mode| mode.definitions)
+    }
+
+    /// What makes the buffer special, for a buffer the session makes
+    /// rather than a file.
+    fn special(&'static self) -> Option<&'static dyn Special> {
+        self.lineage().find_map(|mode| mode.special)
+    }
+
+    /// The buffer's name when it is not its file's path, such as `*log*`.
+    pub(crate) fn buffer_name(&'static self, path: &Path) -> Option<String> {
+        self.special()?.buffer_name(path)
+    }
+
+    /// Whether the session generates the buffer's text from its own data.
+    pub(crate) fn is_generated(&'static self) -> bool {
+        self.special().is_some_and(|special| special.generated())
+    }
+
+    /// Whether the session makes the buffer rather than it visiting a file.
+    pub(crate) fn is_special(&'static self) -> bool {
+        self.special().is_some()
+    }
+
+    /// Whether the buffer's text is a commit that `git show` produces.
+    pub(crate) fn shows_commit(&'static self) -> bool {
+        self.special().is_some_and(|special| special.shows_commit())
+    }
+
+    /// The static `--print` rendering of prepared text: a title header and
+    /// the body, in this mode's paragraph layout.
+    pub(crate) fn render_preview(
+        &'static self,
+        source: &str,
+        path: &Path,
+        width: usize,
+        color: bool,
+    ) -> String {
+        let layout = crate::render::ParagraphLayout::for_mode(self);
+        crate::render::render_document(source, path, layout, width, color)
+    }
+}
+
+impl PartialEq for MajorMode {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+    }
+}
+
+impl Eq for MajorMode {}
+
+impl fmt::Debug for MajorMode {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.name)
+    }
+}
+
+/// A mode whose buffers show as an outline document: the text is projected
+/// into the Org text the shared renderer reads.
+pub(crate) trait Document: Sync {
+    /// The projected text. `path`, when known, resolves relative links.
+    fn prepare<'a>(&self, source: &'a str, _path: Option<&Path>) -> Cow<'a, str> {
+        Cow::Borrowed(source)
+    }
+
+    /// Whether paragraphs follow Markdown rules (list markers, hard
+    /// breaks, prose escapes) rather than Org's.
+    fn markdown_dialect(&self) -> bool {
+        false
+    }
+
+    /// The fill column paragraphs wrap at.
+    fn fill_column(&self, columns: crate::render::FillColumns) -> usize {
+        columns.org
+    }
+
+    /// Whether the text as written is Org, its own projection: Org's
+    /// keywords (`#+title`), IDs and property drawers apply to it as is.
+    fn org_source(&self) -> bool {
+        false
+    }
+
+    /// Byte ranges of the text's blocks (Org blocks, Markdown fences), end
+    /// line included: a line inside one renders with the whole block.
+    fn block_ranges(&self, _text: &str) -> Vec<(usize, usize)> {
+        Vec::new()
+    }
+
+    /// The line of the heading `anchor` names in the raw text, for anchors
+    /// the mode defines beyond Org's own link searches (Markdown heading
+    /// slugs and IDs).
+    fn anchor_line(&self, _raw: &str, _anchor: &str) -> Option<usize> {
+        None
+    }
+
+    /// Close the block that a text fragment starts inside, opened by the
+    /// line `opener`, so the fragment renders as that block. An Org block
+    /// by default.
+    fn close_block(&self, opener: &str, fragment: &mut String) {
+        if crate::render::starts_ascii_ci(opener, "#+begin_") {
+            let kind = opener[8..].split_whitespace().next().unwrap_or("");
+            fragment.push_str("#+end_");
+            fragment.push_str(kind);
+            fragment.push('\n');
+        }
+    }
+}
+
+/// The window keys every buffer has: `fundamental-mode`'s map.
+static WINDOW_KEYS: &[KeyBinding] = &[
+    ("t", Command::ToggleTree),
+    ("r", Command::ShowMarks),
+    ("b", Command::PopMark),
+    ("[", Command::PreviousBuffer),
+    ("]", Command::NextBuffer),
+    ("z", Command::NarrowToSubtree),
+    ("w", Command::Widen),
+    ("l", Command::NextSibling),
+    ("n", Command::NextSibling),
+    ("h", Command::PreviousSibling),
+    ("p", Command::PreviousSibling),
+    ("u", Command::UpHeading),
+    ("/", Command::IsearchForward),
+    ("C-s", Command::IsearchForward),
+    ("C-r", Command::IsearchReverse),
+    ("C-l", Command::Recenter),
+    ("SPC", Command::PageDown),
+    ("<down>", Command::LineDown),
+    ("<up>", Command::LineUp),
+    ("<next>", Command::HalfPageDown),
+    ("<prior>", Command::HalfPageUp),
+    ("k", Command::LineDown),
+    ("j", Command::LineUp),
+    ("M-t", Command::SearchHeadings),
+    ("M-<right>", Command::FoldChildren),
+    ("M-<left>", Command::UnfoldChildren),
+];
+
+/// The outline keys of a document mode: headings, items and folds.
+static OUTLINE_KEYS: &[KeyBinding] = &[
+    ("TAB", Command::NextHeading),
+    ("<backtab>", Command::PreviousHeading),
+    ("S-<backtab>", Command::PreviousHeading),
+    ("k", Command::NextItem),
+    ("j", Command::PreviousItem),
+    ("RET", Command::ToggleFold),
+    ("<left>", Command::FoldEntry),
+    ("<right>", Command::UnfoldEntry),
+    ("d", Command::ToggleDrawers),
+    ("?", Command::ToggleHelp),
+];
+
+/// `*log*` closes like a menu, besides `q`.
+static LOG_KEYS: &[KeyBinding] = &[("ESC", Command::CloseFile), ("C-g", Command::CloseFile)];
+
+/// A mode whose text has a symbol outline, as imenu's index.
+pub(crate) trait Symbols: Sync {
+    /// The symbols of `source`, in order, with their nesting depth.
+    fn symbols(&self, source: &[u8]) -> Vec<Symbol>;
+}
+
+/// How the source view's highlight worker treats a mode's text. bat picks
+/// the syntax from the path unless the mode names one.
+pub(crate) trait Highlight: Sync {
+    /// Whether a file of at most 512 KiB gets the whole-file syntax pass.
+    fn full_pass(&self) -> bool {
+        false
+    }
+
+    /// Whether highlighted chunks also carry typed syntax rows.
+    fn typed_rows(&self) -> bool {
+        false
+    }
+
+    /// The bat syntax to use instead of the one bat picks from the path.
+    fn syntax(&self) -> Option<&'static str> {
+        None
+    }
+}
+
+struct DefaultHighlight;
+struct RustHighlight;
+struct ElispHighlight;
+struct ModuleHighlight;
+
+impl Highlight for DefaultHighlight {}
+
+impl Highlight for RustHighlight {
+    fn full_pass(&self) -> bool {
+        true
+    }
+
+    fn typed_rows(&self) -> bool {
+        true
+    }
+}
+
+impl Highlight for ElispHighlight {
+    fn full_pass(&self) -> bool {
+        true
+    }
+}
+
+impl Highlight for ModuleHighlight {
+    /// bat's JavaScript (Babel) grammar can panic on valid module input
+    /// with unsupported regex subroutine calls. TypeScript's grammar
+    /// handles JavaScript modules without putting a failing grammar in the
+    /// hot path.
+    fn syntax(&self) -> Option<&'static str> {
+        Some("TypeScript")
+    }
+}
+
+/// Where a mode's text defines a name, for `M-.`.
+pub(crate) trait Definitions: Sync {
+    /// A regular expression matching a line that defines `name`, which the
+    /// caller has escaped.
+    fn pattern(&self, name: &str) -> String;
+}
+
+struct RustDefinitions;
+struct PythonDefinitions;
+struct ElispDefinitions;
+struct GoDefinitions;
+/// JavaScript and TypeScript.
+struct ScriptDefinitions;
+
+impl Definitions for RustDefinitions {
+    fn pattern(&self, name: &str) -> String {
+        format!(
+            r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:fn|struct|enum|trait|type|const|static|mod)\s+{name}\b"
+        )
+    }
+}
+
+impl Definitions for PythonDefinitions {
+    fn pattern(&self, name: &str) -> String {
+        format!(r"^\s*(?:async\s+)?(?:def|class)\s+{name}\b")
+    }
+}
+
+impl Definitions for ElispDefinitions {
+    fn pattern(&self, name: &str) -> String {
+        format!(
+            r"^\s*\((?:cl-)?(?:defun|defmacro|defsubst|defvar|defconst|defcustom|defgroup|defface|define-minor-mode|use-package)\s+{name}\b"
+        )
+    }
+}
+
+impl Definitions for GoDefinitions {
+    fn pattern(&self, name: &str) -> String {
+        format!(r"^\s*(?:func\s+(?:\([^)]*\)\s*)?|type\s+|var\s+|const\s+){name}\b")
+    }
+}
+
+impl Definitions for ScriptDefinitions {
+    fn pattern(&self, name: &str) -> String {
+        format!(
+            r"^\s*(?:(?:export|default|declare|async)\s+)*(?:function|class|interface|type|const|let|var)\s+{name}\b"
+        )
+    }
+}
+
+/// Faces for TODO keywords a mode's text declares beyond Org's own, such as
+/// `*log*`'s levels.
+pub(crate) trait KeywordFaces: Sync {
+    /// The SGR sequence of `keyword`'s face, if the mode gives it one.
+    fn face(&self, keyword: &str) -> Option<&'static str>;
+}
+
+/// A buffer the session makes rather than a file the user visits.
+pub(crate) trait Special: Sync {
+    /// The buffer's name when it is not its file's path.
+    fn buffer_name(&self, _path: &Path) -> Option<String> {
+        None
+    }
+
+    /// Whether the session generates the text from its own data: the
+    /// buffer has no file or directory, a preview copies its text, and it
+    /// is generated again when shown.
+    fn generated(&self) -> bool {
+        false
+    }
+
+    /// Whether the text is a commit that `git show` and delta produce.
+    fn shows_commit(&self) -> bool {
+        false
+    }
+}
+
+struct SpecialBuffer;
+struct LogBuffer;
+struct LauncherBuffer;
+struct CommitBuffer;
+
+impl Special for SpecialBuffer {}
+
+impl Special for LogBuffer {
+    fn buffer_name(&self, _path: &Path) -> Option<String> {
+        Some("*log*".to_owned())
+    }
+
+    fn generated(&self) -> bool {
+        true
+    }
+}
+
+impl Special for LauncherBuffer {
+    fn buffer_name(&self, _path: &Path) -> Option<String> {
+        Some("*files*".to_owned())
+    }
+}
+
+impl Special for CommitBuffer {
+    fn buffer_name(&self, path: &Path) -> Option<String> {
+        git_show_location(path).map(|(_, sha)| format!("commit {sha}"))
+    }
+
+    fn shows_commit(&self) -> bool {
+        true
+    }
+}
+
+pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
+    name: "fundamental-mode",
+    label: "Fundamental",
+    doc: Some("Raw text, with no mode features"),
+    keys: WINDOW_KEYS,
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_OTHER,
+    }),
+    ..MajorMode::BASE
+};
+
+pub(crate) static TEXT_MODE: MajorMode = MajorMode {
+    name: "text-mode",
+    label: "Text",
+    doc: Some("Raw text, as prose"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    ..MajorMode::BASE
+};
+
+pub(crate) static ORG_MODE: MajorMode = MajorMode {
+    name: "org-mode",
+    label: "Org",
+    doc: Some("Org outline: headings, folds, links and rendered markup"),
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_ORG,
+    }),
+    parent: Some(&TEXT_MODE),
+    keys: OUTLINE_KEYS,
+    document: Some(&crate::document::OrgDocument),
+    ..MajorMode::BASE
+};
+
+pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
+    name: "markdown-mode",
+    label: "Markdown",
+    doc: Some("Markdown shown as an outline, like Org"),
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_MARKDOWN,
+    }),
+    parent: Some(&TEXT_MODE),
+    keys: OUTLINE_KEYS,
+    document: Some(&crate::document::MarkdownDocument),
+    ..MajorMode::BASE
+};
+
+pub(crate) static PROG_MODE: MajorMode = MajorMode {
+    name: "prog-mode",
+    label: "Prog",
+    doc: Some("Raw text as a program in no particular language"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    ..MajorMode::BASE
+};
+
+pub(crate) static RUST_MODE: MajorMode = MajorMode {
+    name: "rust-mode",
+    label: "Rust",
+    doc: Some("Rust source with its symbol outline"),
+    definitions: Some(&RustDefinitions),
+    highlight: Some(&RustHighlight),
+    symbols: Some(&Grammar {
+        language: || tree_sitter_rust::LANGUAGE.into(),
+        outline: source_outline::declarations,
+    }),
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_RUST,
+    }),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
+pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
+    name: "python-mode",
+    label: "Python",
+    doc: Some("Python source with its symbol outline"),
+    definitions: Some(&PythonDefinitions),
+    symbols: Some(&Grammar {
+        language: || tree_sitter_python::LANGUAGE.into(),
+        outline: source_outline::declarations,
+    }),
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_PYTHON,
+    }),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
+pub(crate) static JS_MODE: MajorMode = MajorMode {
+    name: "js-mode",
+    label: "JavaScript",
+    doc: Some("JavaScript source with its symbol outline"),
+    definitions: Some(&ScriptDefinitions),
+    symbols: Some(&Grammar {
+        language: || tree_sitter_javascript::LANGUAGE.into(),
+        outline: source_outline::declarations,
+    }),
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_JAVASCRIPT,
+    }),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
+/// JavaScript modules, which differ from `js-mode` only in highlighting.
+pub(crate) static JS_MODULE_MODE: MajorMode = MajorMode {
+    name: "js-module-mode",
+    label: "JS Module",
+    doc: Some("JavaScript module source (.mjs highlighting)"),
+    highlight: Some(&ModuleHighlight),
+    parent: Some(&JS_MODE),
+    ..MajorMode::BASE
+};
+
+pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
+    name: "typescript-mode",
+    label: "TypeScript",
+    doc: Some("TypeScript source with its symbol outline"),
+    definitions: Some(&ScriptDefinitions),
+    symbols: Some(&Grammar {
+        language: || tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+        outline: source_outline::declarations,
+    }),
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_TYPESCRIPT,
+    }),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
+pub(crate) static TSX_MODE: MajorMode = MajorMode {
+    name: "tsx-mode",
+    label: "TSX",
+    doc: Some("TypeScript JSX source with its symbol outline"),
+    symbols: Some(&Grammar {
+        language: || tree_sitter_typescript::LANGUAGE_TSX.into(),
+        outline: source_outline::declarations,
+    }),
+    parent: Some(&TYPESCRIPT_MODE),
+    ..MajorMode::BASE
+};
+
+pub(crate) static GO_MODE: MajorMode = MajorMode {
+    name: "go-mode",
+    label: "Go",
+    doc: Some("Go source with its symbol outline"),
+    definitions: Some(&GoDefinitions),
+    symbols: Some(&Grammar {
+        language: || tree_sitter_go::LANGUAGE.into(),
+        outline: source_outline::declarations,
+    }),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
+pub(crate) static JSON_MODE: MajorMode = MajorMode {
+    name: "json-mode",
+    label: "JSON",
+    doc: Some("JSON data with its key outline"),
+    symbols: Some(&Grammar {
+        language: || tree_sitter_json::LANGUAGE.into(),
+        outline: source_outline::json_outline,
+    }),
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_JSON,
+    }),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
+pub(crate) static TOML_MODE: MajorMode = MajorMode {
+    name: "toml-mode",
+    label: "TOML",
+    doc: Some("TOML data with its table outline"),
+    symbols: Some(&Grammar {
+        language: || tree_sitter_toml_ng::LANGUAGE.into(),
+        outline: source_outline::toml_outline,
+    }),
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_TOML,
+    }),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
+pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
+    name: "emacs-lisp-mode",
+    label: "ELisp",
+    doc: Some("Emacs Lisp source with its definition outline"),
+    definitions: Some(&ElispDefinitions),
+    highlight: Some(&ElispHighlight),
+    symbols: Some(&Grammar {
+        language: || tree_sitter_elisp::LANGUAGE.into(),
+        outline: source_outline::elisp_outline,
+    }),
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_ELISP,
+    }),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
+/// Buffers the session makes rather than files the user edits.
+pub(crate) static SPECIAL_MODE: MajorMode = MajorMode {
+    name: "special-mode",
+    label: "Special",
+    parent: Some(&FUNDAMENTAL_MODE),
+    special: Some(&SpecialBuffer),
+    ..MajorMode::BASE
+};
+
+/// `*log*`: the session's messages as Org text.
+pub(crate) static LOG_MODE: MajorMode = MajorMode {
+    name: "log-mode",
+    label: "Log",
+    icon: Some(Icon {
+        glyph: "󰍩",
+        face: &faces::MODELINE_ICON_OTHER,
+    }),
+    parent: Some(&ORG_MODE),
+    keys: LOG_KEYS,
+    keyword_faces: Some(&crate::render::LogLevelFaces),
+    special: Some(&LogBuffer),
+    ..MajorMode::BASE
+};
+
+/// `*files*`: the directory launcher behind the file picker.
+pub(crate) static FILES_MODE: MajorMode = MajorMode {
+    name: "files-mode",
+    label: "Files",
+    icon: Some(Icon {
+        glyph: "",
+        face: &faces::MODELINE_ICON_OTHER,
+    }),
+    parent: Some(&ORG_MODE),
+    special: Some(&LauncherBuffer),
+    ..MajorMode::BASE
+};
+
+/// A commit shown through `git show`.
+pub(crate) static GIT_SHOW_MODE: MajorMode = MajorMode {
+    name: "git-show-mode",
+    label: "Commit",
+    parent: Some(&SPECIAL_MODE),
+    special: Some(&CommitBuffer),
+    ..MajorMode::BASE
+};
+
+/// Every major mode, as the keymap binds their maps.
+pub(crate) static MODES: &[&MajorMode] = &[
+    &FUNDAMENTAL_MODE,
+    &TEXT_MODE,
+    &ORG_MODE,
+    &MARKDOWN_MODE,
+    &PROG_MODE,
+    &RUST_MODE,
+    &PYTHON_MODE,
+    &JS_MODE,
+    &JS_MODULE_MODE,
+    &TYPESCRIPT_MODE,
+    &TSX_MODE,
+    &GO_MODE,
+    &JSON_MODE,
+    &TOML_MODE,
+    &EMACS_LISP_MODE,
+    &SPECIAL_MODE,
+    &LOG_MODE,
+    &FILES_MODE,
+    &GIT_SHOW_MODE,
+];
+
+/// The modes `M-x` offers as commands, each setting the buffer's mode.
+pub(crate) fn commands() -> impl Iterator<Item = &'static MajorMode> {
+    MODES.iter().copied().filter(|mode| mode.doc.is_some())
+}
+
+/// The virtual path of the `*log*` buffer.
+pub(crate) const LOG_PATH: &str = "*log*.org";
+
+/// The file name of the directory launcher's buffer, in the directory it
+/// lists.
+pub(crate) const LAUNCHER_NAME: &str = "*files*.org";
+
+/// What a file type rule matches.
+enum Pattern {
+    /// The whole path, for a virtual buffer.
+    Path(&'static str),
+    /// The file name.
+    Name(&'static str),
+    /// The extension, ignoring case.
+    Extension(&'static str),
+    /// A commit's virtual path (see [`git_show_location`]).
+    Commit,
+}
+
+/// The file type rules, like Emacs's `auto-mode-alist`: the first match
+/// picks the mode, and a path no rule matches gets `fundamental-mode`.
+static RULES: &[(Pattern, &MajorMode)] = &[
+    (Pattern::Path(LOG_PATH), &LOG_MODE),
+    (Pattern::Name(LAUNCHER_NAME), &FILES_MODE),
+    (Pattern::Commit, &GIT_SHOW_MODE),
+    (Pattern::Extension("org"), &ORG_MODE),
+    (Pattern::Extension("org_archive"), &ORG_MODE),
+    (Pattern::Extension("md"), &MARKDOWN_MODE),
+    (Pattern::Extension("markdown"), &MARKDOWN_MODE),
+    (Pattern::Extension("txt"), &TEXT_MODE),
+    (Pattern::Extension("rs"), &RUST_MODE),
+    (Pattern::Extension("py"), &PYTHON_MODE),
+    (Pattern::Extension("js"), &JS_MODE),
+    (Pattern::Extension("jsx"), &JS_MODE),
+    (Pattern::Extension("cjs"), &JS_MODE),
+    (Pattern::Extension("mjs"), &JS_MODULE_MODE),
+    (Pattern::Extension("ts"), &TYPESCRIPT_MODE),
+    (Pattern::Extension("mts"), &TYPESCRIPT_MODE),
+    (Pattern::Extension("cts"), &TYPESCRIPT_MODE),
+    (Pattern::Extension("tsx"), &TSX_MODE),
+    (Pattern::Extension("go"), &GO_MODE),
+    (Pattern::Extension("json"), &JSON_MODE),
+    (Pattern::Extension("jsonc"), &JSON_MODE),
+    (Pattern::Extension("toml"), &TOML_MODE),
+    (Pattern::Extension("el"), &EMACS_LISP_MODE),
+];
+
+impl Pattern {
+    fn matches(&self, path: &Path) -> bool {
+        match self {
+            Self::Path(virtual_path) => path == Path::new(virtual_path),
+            Self::Name(name) => path.file_name().is_some_and(|file| file == *name),
+            Self::Extension(extension) => path
+                .extension()
+                .and_then(|found| found.to_str())
+                .is_some_and(|found| found.eq_ignore_ascii_case(extension)),
+            Self::Commit => git_show_location(path).is_some(),
+        }
+    }
+}
+
+/// The virtual path of a commit's buffer in the repository at `root`.
+pub(crate) fn git_show_virtual_path(root: &Path, sha: &str) -> PathBuf {
+    root.join(".git").join("org-view-commit").join(sha)
+}
+
+/// The repository and commit a commit buffer's virtual path names.
+pub(crate) fn git_show_location(path: &Path) -> Option<(&Path, &str)> {
+    let sha = path.file_name()?.to_str()?;
+    if !(7..=40).contains(&sha.len())
+        || !sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+        || path.parent()?.file_name()? != "org-view-commit"
+        || path.parent()?.parent()?.file_name()? != ".git"
+    {
+        return None;
+    }
+    Some((path.parent()?.parent()?.parent()?, sha))
+}
+
+/// Globs for the files the loader gives `mode`, by extension, such as
+/// `*.rs`, for searches that stay within one file type.
+pub(crate) fn file_globs(mode: &'static MajorMode) -> Vec<String> {
+    RULES
+        .iter()
+        .filter_map(|(pattern, rule_mode)| match pattern {
+            Pattern::Extension(extension) if *rule_mode == mode => Some(format!("*.{extension}")),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Globs for the files whose mode's text is Org as written, such as
+/// `*.org`, for the Org ID lookup.
+pub(crate) fn org_source_globs() -> Vec<String> {
+    RULES
+        .iter()
+        .filter_map(|(pattern, mode)| match pattern {
+            Pattern::Extension(extension) if mode.org_source() => Some(format!("*.{extension}")),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The major mode a buffer visiting `path` starts in.
+pub(crate) fn mode_for(path: &Path) -> &'static MajorMode {
+    RULES
+        .iter()
+        .find(|(pattern, _)| pattern.matches(path))
+        .map_or(&FUNDAMENTAL_MODE, |(_, mode)| *mode)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loader_picks_modes_from_file_type_rules() {
+        for (path, mode) in [
+            ("note.org", &ORG_MODE),
+            ("NOTE.ORG", &ORG_MODE),
+            ("old.org_archive", &ORG_MODE),
+            ("README.md", &MARKDOWN_MODE),
+            ("notes.markdown", &MARKDOWN_MODE),
+            ("notes.txt", &TEXT_MODE),
+            ("src/main.rs", &RUST_MODE),
+            ("tool.py", &PYTHON_MODE),
+            ("app.js", &JS_MODE),
+            ("app.cjs", &JS_MODE),
+            ("app.jsx", &JS_MODE),
+            ("app.mjs", &JS_MODULE_MODE),
+            ("app.ts", &TYPESCRIPT_MODE),
+            ("app.mts", &TYPESCRIPT_MODE),
+            ("app.cts", &TYPESCRIPT_MODE),
+            ("app.tsx", &TSX_MODE),
+            ("main.go", &GO_MODE),
+            ("data.json", &JSON_MODE),
+            ("data.jsonc", &JSON_MODE),
+            ("Cargo.toml", &TOML_MODE),
+            ("init.el", &EMACS_LISP_MODE),
+            ("Makefile", &FUNDAMENTAL_MODE),
+            ("flake.nix", &FUNDAMENTAL_MODE),
+            (LOG_PATH, &LOG_MODE),
+            ("/tmp/dir/*files*.org", &FILES_MODE),
+            ("/repo/.git/org-view-commit/abc1234", &GIT_SHOW_MODE),
+        ] {
+            assert_eq!(mode_for(Path::new(path)), mode, "{path}");
+        }
+    }
+
+    #[test]
+    fn capabilities_are_inherited_along_the_parent_chain() {
+        assert!(LOG_MODE.derives_from(&ORG_MODE));
+        assert!(LOG_MODE.derives_from(&FUNDAMENTAL_MODE));
+        assert!(!ORG_MODE.derives_from(&PROG_MODE));
+        assert!(LOG_MODE.document().is_some());
+        assert!(FILES_MODE.document().is_some());
+        assert!(TEXT_MODE.document().is_none());
+        assert!(RUST_MODE.document().is_none());
+        assert!(GIT_SHOW_MODE.document().is_none());
+        assert_eq!(RUST_MODE.prepare("fn main() {}", None), "fn main() {}");
+        assert_eq!(TSX_MODE.icon().glyph, TYPESCRIPT_MODE.icon().glyph);
+        assert_eq!(JS_MODULE_MODE.icon().glyph, JS_MODE.icon().glyph);
+        assert_eq!(FILES_MODE.icon().glyph, FUNDAMENTAL_MODE.icon().glyph);
+        assert_eq!(GO_MODE.icon().glyph, FUNDAMENTAL_MODE.icon().glyph);
+        assert!(TSX_MODE.symbols().is_some());
+        assert!(JS_MODULE_MODE.symbols().is_some());
+        assert!(PROG_MODE.symbols().is_none());
+        assert!(ORG_MODE.symbols().is_none());
+        assert!(RUST_MODE.highlight().typed_rows());
+        assert!(EMACS_LISP_MODE.highlight().full_pass());
+        assert!(!PYTHON_MODE.highlight().full_pass());
+        assert_eq!(JS_MODULE_MODE.highlight().syntax(), Some("TypeScript"));
+        assert_eq!(JS_MODE.highlight().syntax(), None);
+        assert!(TSX_MODE.definitions().is_some());
+        assert!(JSON_MODE.definitions().is_none());
+        assert_eq!(file_globs(&RUST_MODE), ["*.rs"]);
+        assert_eq!(file_globs(&TYPESCRIPT_MODE), ["*.ts", "*.mts", "*.cts"]);
+        assert_eq!(file_globs(&ORG_MODE), ["*.org", "*.org_archive"]);
+        let anchor = |mode: &'static MajorMode| {
+            mode.document()?
+                .anchor_line("# Remote Heading\n", "#remote-heading")
+        };
+        assert_eq!(anchor(&MARKDOWN_MODE), Some(1));
+        assert_eq!(anchor(&ORG_MODE), None);
+        assert!(LOG_MODE.org_source());
+        assert!(!MARKDOWN_MODE.org_source());
+        assert!(!TEXT_MODE.org_source());
+        assert_eq!(org_source_globs(), ["*.org", "*.org_archive"]);
+        assert!(LOG_MODE.is_generated());
+        assert!(!ORG_MODE.is_generated());
+        assert!(GIT_SHOW_MODE.shows_commit());
+        assert_eq!(
+            GIT_SHOW_MODE
+                .buffer_name(Path::new("/repo/.git/org-view-commit/abc1234"))
+                .as_deref(),
+            Some("commit abc1234")
+        );
+        assert_eq!(
+            FILES_MODE
+                .buffer_name(Path::new("/a/*files*.org"))
+                .as_deref(),
+            Some("*files*")
+        );
+        assert_eq!(RUST_MODE.buffer_name(Path::new("src/main.rs")), None);
+        assert_eq!(
+            LOG_MODE.lineage_names().collect::<Vec<_>>(),
+            ["log-mode", "org-mode", "text-mode", "fundamental-mode"]
+        );
+    }
+
+    #[test]
+    fn every_mode_is_registered_once_with_a_unique_name() {
+        for (index, mode) in MODES.iter().enumerate() {
+            assert!(
+                MODES[index + 1..]
+                    .iter()
+                    .all(|other| other.name != mode.name),
+                "{mode:?}"
+            );
+            assert!(mode.derives_from(&FUNDAMENTAL_MODE), "{mode:?}");
+        }
+        for (_, mode) in RULES {
+            assert!(MODES.contains(mode), "{mode:?}");
+        }
+        // Every mode a file can be in is a command; special ones are not.
+        for mode in MODES {
+            assert!(!mode.label.is_empty(), "{mode:?}");
+            assert_eq!(mode.doc.is_some(), !mode.is_special(), "{mode:?}");
+        }
+        assert!(commands().any(|mode| mode == &ORG_MODE));
+        assert!(!commands().any(|mode| mode == &LOG_MODE));
+    }
+
+    /// Only the loader knows file types. Outside `src/mode.rs` no
+    /// production code reads a path's extension, names a file-type
+    /// extension in a comparison, a match arm or a glob, names a particular
+    /// mode, or compares mode names or labels; `ViewKind` stays gone. A
+    /// mode's behaviour is asked of its capabilities instead. The exceptions
+    /// are exact: the file picker's junk-file filter (a file filter, not a
+    /// mode) and the language names of code blocks, which are a block's
+    /// language rather than the buffer's mode.
+    #[test]
+    fn only_the_loader_names_file_types_or_modes() {
+        let sources = crate::test_fixtures::SOURCES;
+        assert!(sources.len() > 10, "found {}", sources.len());
+        for (path, text) in sources {
+            // Test-only modules have no production code, and the loader is
+            // the one place that may name file types.
+            let skipped = [
+                "src/mode.rs",
+                "src/alloc_count.rs",
+                "src/test_fixtures.rs",
+                "src/tui/alloc_regression.rs",
+                "src/tui/window_model_spike.rs",
+                "src/tui/source_view/scroll_harness.rs",
+            ];
+            if skipped.contains(path) {
+                continue;
+            }
+            if let Err(violation) = check_production_source(path, text) {
+                panic!("{violation}");
+            }
+        }
+    }
+
+    /// Extensions a file type rule might name, besides the loader's own.
+    const COMMON_EXTENSIONS: &[&str] = &[
+        "nix", "yaml", "yml", "sh", "bash", "zsh", "fish", "c", "h", "cc", "cpp", "hpp", "java",
+        "kt", "rb", "lua", "html", "htm", "css", "scss", "xml", "tex", "csv", "tsv", "sql", "zig",
+        "hs", "ml", "clj", "ex", "exs", "erl", "php", "swift", "scala", "dart", "jl", "ini", "cfg",
+        "conf", "lock", "log", "pdf", "png", "svg", "rst", "adoc", "diff", "patch",
+    ];
+
+    /// The one violation of the loader rule in `text`, the production part
+    /// of the file at `path`, if any.
+    fn check_production_source(path: &str, text: &str) -> Result<(), String> {
+        let production = text
+            .find("#[cfg(test)]\nmod tests")
+            .map_or(text, |end| &text[..end]);
+        let extensions: Vec<_> = RULES
+            .iter()
+            .filter_map(|(pattern, _)| match pattern {
+                Pattern::Extension(extension) => Some(regex::escape(extension)),
+                _ => None,
+            })
+            .chain(COMMON_EXTENSIONS.iter().map(|name| (*name).to_owned()))
+            .collect();
+        let extension = format!(r"(?:{})", extensions.join("|"));
+        // A string that is an extension, with or without its dot: in a
+        // comparison, as a match arm or alternative, or as a suffix test.
+        let bare = format!(r#""\.?{extension}""#);
+        let file_type = regex::Regex::new(&format!(
+            r"(?:==|!=)\s*{bare}|{bare}\)*\s*(?:==|!=|=>|\|)|\|\s*{bare}|matches!\(.*{bare}|(?:ends_with|strip_suffix|eq_ignore_ascii_case)\(\s*{bare}"
+        ))
+        .unwrap();
+        // Any dotted suffix in a suffix test, and any extension glob.
+        let suffix =
+            regex::Regex::new(r#"(?:ends_with|strip_suffix)\(\s*"\.\w+"|"!?\*\.\w+"|--glob=\*\."#)
+                .unwrap();
+        let reads_extension = regex::Regex::new(r"(?:\.|::)extension\b").unwrap();
+        let named_mode = regex::Regex::new(r"\b[A-Z][A-Z_]*_MODE\b").unwrap();
+        // `.name` or `.label` on either side of a comparison, or matched.
+        let field = r"[\w.&*()]*\.(?:name|label)\b";
+        let compares_names = regex::Regex::new(&format!(
+            r"\.(?:name|label)\s*(?:==|!=)|(?:==|!=)\s*{field}|matches!\(\s*{field}"
+        ))
+        .unwrap();
+        // Exact exceptions: (file, function, what it may do there).
+        let in_function = |name: &str| function_lines(production, name);
+        let junk_filter = if path == "src/tui/file_picker.rs" {
+            in_function("known_junk")
+        } else {
+            0..0
+        };
+        let block_languages = if path == "src/render/code.rs" {
+            in_function("syntax_extension")
+        } else {
+            0..0
+        };
+        const MARKDOWN_BLOCK: &str =
+            r#"markdown: syntax_language.is_some_and(|lang| matches!(lang, "md" | "markdown")),"#;
+        for (index, line) in production.lines().enumerate() {
+            let line = line.trim();
+            if line.starts_with("//") {
+                continue;
+            }
+            let at = |what: &str| format!("{what}: {path}:{}: {line}", index + 1);
+            if line.contains("ViewKind") {
+                return Err(at("names ViewKind"));
+            }
+            if named_mode.is_match(line) {
+                return Err(at("names a mode"));
+            }
+            if compares_names.is_match(line) {
+                return Err(at("compares mode names"));
+            }
+            if reads_extension.is_match(line) && !junk_filter.contains(&index) {
+                return Err(at("reads an extension"));
+            }
+            let block_language = block_languages.contains(&index)
+                || path == "src/render/code.rs" && line == MARKDOWN_BLOCK;
+            if (file_type.is_match(line) || suffix.is_match(line)) && !block_language {
+                return Err(at("names a file type"));
+            }
+        }
+        Ok(())
+    }
+
+    /// The zero-based lines of the function `name` in `source`, from its
+    /// signature to the closing brace at the signature's indentation.
+    fn function_lines(source: &str, name: &str) -> std::ops::Range<usize> {
+        let lines: Vec<_> = source.lines().collect();
+        let signature = format!("fn {name}(");
+        let Some(start) = lines.iter().position(|line| line.contains(&signature)) else {
+            return 0..0;
+        };
+        let indent = lines[start].len() - lines[start].trim_start().len();
+        let end = lines[start..]
+            .iter()
+            .position(|line| line.len() - line.trim_start().len() == indent && line.trim() == "}")
+            .map_or(lines.len(), |offset| start + offset + 1);
+        start..end
+    }
+
+    #[test]
+    fn the_loader_guard_catches_each_kind_of_violation() {
+        let check = |path: &str, line: &str| check_production_source(path, line).is_err();
+        for line in [
+            "let kind = ViewKind::of(path);",
+            "if mode == &ORG_MODE {",
+            "if mode.name == \"org-mode\" {",
+            "if \"org-mode\" == mode.name {",
+            "if matches!(mode.name, \"org-mode\") {",
+            "if mode.label != \"Org\" {",
+            "let found = path.extension();",
+            "let found = path.to_str().and_then(Path::extension);",
+            "Some(\"nix\") => true,",
+            "\"yaml\" | \"yml\" => true,",
+            "if extension == \"org\" {",
+            "if name.ends_with(\".weird\") {",
+            "let glob = \"*.org\";",
+        ] {
+            assert!(check("src/cli.rs", line), "missed: {line}");
+        }
+        // The exceptions are exact.
+        assert!(check(
+            "src/tui/file_picker.rs",
+            "let found = path.extension();"
+        ));
+        assert!(!check(
+            "src/tui/file_picker.rs",
+            "fn known_junk(path: &Path) -> bool {\n    path.extension().is_some()\n}"
+        ));
+        assert!(check("src/render/code.rs", "\"md\" => true,"));
+        assert!(!check(
+            "src/render/code.rs",
+            "fn syntax_extension(language: &str) -> &str {\n    match language {\n        \"md\" => \"md\",\n    }\n}"
+        ));
+        assert!(!check("src/cli.rs", "let label = format!(\"x\");"));
+    }
+}

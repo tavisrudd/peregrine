@@ -13,7 +13,6 @@
 //! `[` and `]` ([`Navigation::step_buffer`]). Stepping walks that order
 //! without changing it; every other switch puts the buffer it shows first.
 
-use super::keymap::Mode as KeyMode;
 use super::{
     async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob, WorkerPermit},
     buffer::{PickerPanel, PreviewView},
@@ -24,7 +23,8 @@ use super::{
     App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget, JumpTarget, Mark,
     SourceView,
 };
-use crate::document::{markdown_anchor_line, OutlineDocument, ViewKind};
+use crate::document::OutlineDocument;
+use crate::mode::{mode_for, MajorMode};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -243,6 +243,9 @@ pub(super) enum Return {
     MarkRing,
     /// `[` and `]`: the buffer comes back as it was left.
     Step,
+    /// `M-x MODE`: the buffer on screen shows again in another major mode,
+    /// in the same place in the history and the buffer order.
+    ModeSwitch,
 }
 
 impl Return {
@@ -251,7 +254,7 @@ impl Return {
         match self {
             Return::History => Leave::BACK,
             Return::MarkRing => Leave::TO_MARK,
-            Return::Step => Leave::STEP,
+            Return::Step | Return::ModeSwitch => Leave::STEP,
         }
     }
 }
@@ -311,10 +314,10 @@ pub(super) struct Navigation {
 /// How many buffers `[` and `]` step through; older ones drop out.
 const MAX_WINDOW_BUFFERS: usize = 100;
 
-/// Special buffers whose Org text the session generates, such as `*log*`.
+/// Special buffers whose text the session generates, such as `*log*`.
 /// They are dropped when left and generated again when shown.
 fn is_generated(path: &Path) -> bool {
-    path == Path::new(message_log::LOG_PATH)
+    mode_for(path).is_generated()
 }
 
 fn mark_key(mark: &FileMark) -> BufferKey {
@@ -361,7 +364,7 @@ impl Navigation {
     /// from `log` when the log changed since it was last rebuilt. Returns
     /// whether the screen changed.
     pub(super) fn refresh_generated(&mut self, log: &message_log::MessageLog) -> bool {
-        if !is_generated(&self.current_path)
+        if !self.major_mode().is_generated()
             || self.log_built == Some(log.generation())
             || !message_log::refresh_log_buffer(&mut self.app, log)
         {
@@ -371,10 +374,16 @@ impl Navigation {
         true
     }
 
-    /// The key mode the buffer on screen adds: `*log*` closes on `ESC`
-    /// and `C-g`.
-    pub(super) fn buffer_key_mode(&self) -> Option<KeyMode> {
-        is_generated(&self.current_path).then_some(KeyMode::Log)
+    /// Whether the buffer on screen is a generated one, such as `*log*`.
+    pub(super) fn shows_generated(&self) -> bool {
+        self.major_mode().is_generated()
+    }
+
+    /// The major mode of the buffer on screen.
+    pub(super) fn major_mode(&self) -> &'static MajorMode {
+        self.source_view
+            .as_ref()
+            .map_or(self.app.major_mode, |view| view.major_mode)
     }
 
     pub(super) fn key(&self) -> BufferKey {
@@ -428,7 +437,7 @@ impl Navigation {
 
     /// The `*log*` and launcher buffers are generated, not files.
     pub(super) fn is_virtual(&self) -> bool {
-        is_generated(&self.current_path) || self.is_launcher()
+        self.shows_generated() || self.is_launcher()
     }
 
     /// The directory launcher's buffer, which `[` and `]` skip: it cannot
@@ -527,6 +536,61 @@ impl Navigation {
             }
         }
         (self.current_path, self.current_revision) = key;
+    }
+
+    /// `M-x MODE`: show the buffer on screen again in `mode`, as Emacs's
+    /// mode commands do, keeping point on its source line. A mode with a
+    /// document shows the file's text as that document at once; any other
+    /// shows it in the source view once its rows are highlighted, as a
+    /// pending visit. The buffer's marks move to the global ring. A special
+    /// buffer, whose text the session makes, keeps its mode.
+    pub(super) fn set_major_mode(
+        &mut self,
+        mode: &'static MajorMode,
+        width: usize,
+        height: usize,
+    ) -> Visit {
+        let saved = self.location();
+        if self.major_mode().is_special() {
+            let name = self.major_mode().name;
+            return Visit::Failed(saved, format!("A {name} buffer keeps its mode"));
+        }
+        let link = FileLink {
+            path: saved.path.clone(),
+            revision: saved.revision.clone(),
+            line: None,
+            search: None,
+        };
+        if mode.document().is_none() {
+            let job = prepared_source(link, mode, saved.source_mark(), width, height, None);
+            return Visit::Pending(PendingVisit {
+                saved,
+                route: Return::ModeSwitch,
+                job,
+            });
+        }
+        let raw = match super::file_link_bytes(&link).and_then(|bytes| {
+            String::from_utf8(bytes)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+        }) {
+            Ok(raw) => raw,
+            Err(error) => return Visit::Failed(saved, format!("Could not read file: {error}")),
+        };
+        let contents = OutlineDocument::from_source(mode, &raw, &saved.path).into_owned();
+        let mut app = App::from_document(&contents, &saved.path, width, height);
+        super::buffer::LandOnMark::land_on_mark(&mut app, &saved);
+        self.replace_shown(Buffer::Document(DocumentBuffer::new(app, contents)));
+        Visit::Shown
+    }
+
+    /// Put `next` on screen in place of the buffer shown, as the same file:
+    /// the buffer shown is dropped, not buried, and the history and buffer
+    /// order stay as they are. Its marks move to the global ring.
+    fn replace_shown(&mut self, next: Buffer) {
+        let key = self.key();
+        self.leave_marks(false);
+        drop(self.take_shown());
+        self.show(key, next);
     }
 
     /// The one way the window changes buffer: record the location left as
@@ -634,8 +698,8 @@ impl Navigation {
             let Some(text) = generate(&saved.path) else {
                 return Some(Visit::Failed(saved, "Could not generate buffer".to_owned()));
             };
-            let contents =
-                OutlineDocument::from_source(ViewKind::Org, &text, &saved.path).into_owned();
+            let contents = OutlineDocument::from_source(mode_for(&saved.path), &text, &saved.path)
+                .into_owned();
             let mut app = App::from_document(&contents, &saved.path, width, height);
             if !land_on_mark(&mut app, saved.mark) {
                 app.cursor = app.content_range().1.saturating_sub(1);
@@ -736,21 +800,22 @@ impl Navigation {
             self.switch_buffer(key, fresh, route.leave());
             return Visit::Shown;
         }
-        if ViewKind::of(&saved.path) == ViewKind::Source {
+        if mode_for(&saved.path).document().is_none() {
             let link = FileLink {
                 path: saved.path.clone(),
                 revision: saved.revision.clone(),
                 line: None,
                 search: None,
             };
-            let job = prepared_source(link, saved.source_mark(), width, height, None);
+            let mode = mode_for(&link.path);
+            let job = prepared_source(link, mode, saved.source_mark(), width, height, None);
             return Visit::Pending(PendingVisit { saved, route, job });
         }
         let contents = match file_mark_source(&saved) {
             Ok(contents) => contents,
             Err(error) => {
                 let what = match route {
-                    Return::History | Return::Step => "file",
+                    Return::History | Return::Step | Return::ModeSwitch => "file",
                     Return::MarkRing => "mark",
                 };
                 return Visit::Failed(saved, format!("Could not reopen {what}: {error}"));
@@ -781,6 +846,10 @@ impl Navigation {
 
     /// Show the source view a pending visit prepared.
     pub(super) fn finish_visit(&mut self, route: Return, mut view: SourceView) {
+        if route == Return::ModeSwitch {
+            self.replace_shown(Buffer::Source(view));
+            return;
+        }
         if route == Return::MarkRing {
             view.pulse_current_line();
         }
@@ -825,6 +894,7 @@ impl Navigation {
             Return::History => {}
             Return::MarkRing => self.global_marks.push(saved),
             Return::Step => self.forget_window_buffer(&mark_key(&saved)),
+            Return::ModeSwitch => {}
         }
     }
 
@@ -834,8 +904,9 @@ impl Navigation {
             Return::History => self.file_history.push(saved),
             Return::MarkRing => self.global_marks.push(saved),
             // A step is not queued anywhere; the next `[` or `]` continues
-            // from it (see `step_buffer`).
-            Return::Step => {}
+            // from it (see `step_buffer`). A cancelled mode switch leaves
+            // the buffer as it was.
+            Return::Step | Return::ModeSwitch => {}
         }
     }
 
@@ -891,7 +962,7 @@ impl Navigation {
         height: usize,
     ) -> io::Result<()> {
         let target = InitialTarget::Jump(JumpTarget::Id(id.to_owned()));
-        let document = OutlineDocument::from_source(ViewKind::of(&file), contents, &file);
+        let document = OutlineDocument::from_source(mode_for(&file), contents, &file);
         let key = (file.clone(), None);
         let pulse = format!("id:{id}");
         let land = |app: &mut App| -> io::Result<()> {
@@ -1106,7 +1177,7 @@ impl Navigation {
     /// Accept a buffer from the file picker, which has put back what the
     /// window showed when it opened: show `next` as `key`.
     pub(super) fn accept_picked(&mut self, key: BufferKey, next: Buffer) {
-        let landing = !self.is_virtual() && key.0 != Path::new(message_log::LOG_PATH);
+        let landing = !self.is_virtual() && !is_generated(&key.0);
         self.switch_buffer(key, next, Leave::FORWARD);
         if landing {
             if let Some(view) = &mut self.source_view {
@@ -1140,7 +1211,7 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
         line: None,
         search: None,
     };
-    if target.text.is_none() && ViewKind::of(path) == ViewKind::Source {
+    if target.text.is_none() && mode_for(path).document().is_none() {
         let mut view = SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
         view.set_picker(Some(*picker));
         if let Landing::Mark(mark) = &target.landing {
@@ -1160,7 +1231,7 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
     };
     // A newer selection cancels this request; stop between stages.
     permit.check()?;
-    let contents = OutlineDocument::from_source(ViewKind::of(path), raw, path).into_owned();
+    let contents = OutlineDocument::from_source(mode_for(path), raw, path).into_owned();
     permit.check()?;
     let mut app = match &target.landing {
         Landing::Mark(mark) => preview_mark(mark, &contents, width, height, picker.rows),
@@ -1234,16 +1305,19 @@ pub(super) fn load_document_link(
 ) -> io::Result<(OutlineDocument<'static>, Option<InitialTarget>)> {
     let raw = String::from_utf8(super::file_link_bytes(link)?)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    let source =
-        OutlineDocument::from_source(ViewKind::of(&link.path), &raw, &link.path).into_owned();
+    let mode = mode_for(&link.path);
+    let source = OutlineDocument::from_source(mode, &raw, &link.path).into_owned();
+    // The mode's own anchors (Markdown heading slugs) come first, then the
+    // Org search in the projected text.
+    let anchor = |search: &str| {
+        mode.document()
+            .and_then(|document| document.anchor_line(&raw, search))
+    };
     let target = match &link.search {
-        Some(search) if ViewKind::of(&link.path) == ViewKind::Markdown => {
-            Some(markdown_anchor_line(&raw, search).map_or_else(
-                || org_file_search_target(&source, &link.path, search),
-                |line| Ok(InitialTarget::Jump(JumpTarget::Line(line))),
-            )?)
-        }
-        Some(search) => Some(org_file_search_target(&source, &link.path, search)?),
+        Some(search) => Some(anchor(search).map_or_else(
+            || org_file_search_target(&source, &link.path, search),
+            |line| Ok(InitialTarget::Jump(JumpTarget::Line(line))),
+        )?),
         None => None,
     };
     Ok((source, target))
@@ -1329,7 +1403,8 @@ mod tests {
 
     fn open_document(path: &Path) -> DocumentBuffer {
         let raw = fs::read_to_string(path).unwrap();
-        let document = OutlineDocument::from_source(ViewKind::Org, &raw, path).into_owned();
+        let document =
+            OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, path).into_owned();
         let app = App::from_document(&document, path, WIDTH, HEIGHT);
         DocumentBuffer::new(app, document)
     }
@@ -1442,6 +1517,60 @@ mod tests {
             Visit::Shown => {}
             Visit::Failed(_, error) => panic!("{error}"),
         }
+    }
+
+    #[test]
+    fn mode_commands_show_the_buffer_again_in_place_keeping_point() {
+        let files = Files::new("mode-switch");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        nav.app.move_by(12);
+        let line = nav.location().mark.source_line;
+        assert!(line > 1);
+        let order = window_order(&nav);
+        // Org to text-mode: the raw text in the source view.
+        let visit = nav.set_major_mode(&crate::mode::TEXT_MODE, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        assert!(nav.source_view.is_some(), "text-mode shows the raw text");
+        assert_eq!(nav.major_mode(), &crate::mode::TEXT_MODE);
+        assert_eq!(nav.current_path, files.b);
+        assert_eq!(nav.location().mark.source_line, line);
+        assert_eq!(window_order(&nav), order);
+        assert!(!nav.buffers.contains(&(files.b.clone(), None)));
+        // And back: org-mode shows the document again.
+        let visit = nav.set_major_mode(&crate::mode::ORG_MODE, WIDTH, HEIGHT);
+        assert!(matches!(visit, Visit::Shown));
+        assert!(nav.source_view.is_none());
+        assert_eq!(nav.major_mode(), &crate::mode::ORG_MODE);
+        assert_eq!(nav.location().mark.source_line, line);
+        assert_eq!(window_order(&nav), order);
+        assert!(!nav.buffers.contains(&(files.b.clone(), None)));
+        // `q` still goes back to the file before.
+        assert!(matches!(nav.close_file(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.a);
+    }
+
+    #[test]
+    fn a_special_buffer_keeps_its_mode() {
+        let files = Files::new("mode-special");
+        let mut nav = navigation_at(&files.a);
+        let log_path = PathBuf::from(message_log::LOG_PATH);
+        let app = App::new("* INFO one\n", &log_path, WIDTH, HEIGHT);
+        nav.switch_buffer(
+            (log_path.clone(), None),
+            Buffer::Document(DocumentBuffer {
+                app,
+                source: None,
+                stage_rx: None,
+                partial_zoom: false,
+                fold_return: None,
+            }),
+            Leave::FORWARD,
+        );
+        let visit = nav.set_major_mode(&crate::mode::TEXT_MODE, WIDTH, HEIGHT);
+        assert!(matches!(visit, Visit::Failed(..)));
+        assert_eq!(nav.major_mode(), &crate::mode::LOG_MODE);
     }
 
     #[test]
@@ -1656,7 +1785,7 @@ mod tests {
         unique.dedup();
         assert!(unique.len() < recorded.len(), "{recorded:?}");
 
-        let startup = OutlineDocument::from_source(ViewKind::Org, "", &files.a);
+        let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
         let picker = open_mark_picker(&mut nav, &startup, HEIGHT).unwrap();
         let listed: Vec<_> = picker.candidates.iter().map(line_of).collect();
         let mut unique = listed.clone();
@@ -2223,7 +2352,7 @@ mod tests {
                 screen_offset: 4,
             },
         ));
-        let startup = OutlineDocument::from_source(ViewKind::Org, "", &files.a);
+        let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
         let picker = open_mark_picker(&mut nav, &startup, HEIGHT).unwrap();
         // The document stays on screen while the source preview loads.
         assert!(picker.preview.waiting());
@@ -2254,7 +2383,7 @@ mod tests {
                 screen_offset: 4,
             },
         ));
-        let startup = OutlineDocument::from_source(ViewKind::Org, "", &files.a);
+        let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
         let mut picker = open_mark_picker(&mut nav, &startup, HEIGHT).unwrap();
         // The Org renderer never sees the Rust file: the document stays on
         // screen while the source preview is prepared.
@@ -2498,7 +2627,8 @@ mod tests {
         let mut log = message_log::MessageLog::default();
         log.push("first".to_owned());
         let contents =
-            OutlineDocument::from_source(ViewKind::Org, &log.org_source(), &log_path).into_owned();
+            OutlineDocument::from_source(mode_for(&log_path), &log.org_source(), &log_path)
+                .into_owned();
         let app = App::from_document(&contents, &log_path, WIDTH, HEIGHT);
         nav.switch_buffer(
             (log_path.clone(), None),

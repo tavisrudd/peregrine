@@ -2,6 +2,7 @@
 //! A menu's local minor map precedes the shared minibuffer map, so its
 //! bindings can override editing defaults without copying the whole map.
 
+use crate::mode::MajorMode;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::HashMap;
 
@@ -66,7 +67,7 @@ impl From<KeyEvent> for KeyChord {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Command {
+pub(crate) enum Command {
     CloseFile,
     Quit,
     Start,
@@ -83,6 +84,7 @@ pub(super) enum Command {
     IsearchForward,
     IsearchReverse,
     ToggleTree,
+    CancelTree,
     ShowMarks,
     ShowFileMarks,
     ToggleDrawers,
@@ -134,6 +136,8 @@ pub(super) enum Command {
     PageDown,
     HalfPageDown,
     HalfPageUp,
+    /// Show the buffer on screen again in this major mode (`M-x org-mode`).
+    SetMajorMode(&'static MajorMode),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -147,10 +151,6 @@ pub(super) enum Resolution {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 #[allow(dead_code)] // Custom modes are registered by the planned extension host.
 pub(super) enum Mode {
-    Org,
-    Markdown,
-    Source,
-    Directory,
     Tree,
     Isearch,
     HeadingSearch,
@@ -162,8 +162,6 @@ pub(super) enum Mode {
     Xref,
     Minibuffer,
     Help,
-    /// The `*log*` buffer.
-    Log,
     Custom(u32),
 }
 
@@ -171,10 +169,6 @@ impl Mode {
     /// The mode's name, as a frame report names the view.
     pub(super) fn name(self) -> &'static str {
         match self {
-            Self::Org => "org",
-            Self::Markdown => "markdown",
-            Self::Source => "source",
-            Self::Directory => "directory",
             Self::Tree => "tree",
             Self::Isearch => "isearch",
             Self::HeadingSearch => "heading search",
@@ -186,7 +180,6 @@ impl Mode {
             Self::Xref => "xref",
             Self::Minibuffer => "minibuffer",
             Self::Help => "help",
-            Self::Log => "log",
             Self::Custom(_) => "custom",
         }
     }
@@ -199,7 +192,8 @@ pub(super) enum Scope {
     /// Emacs's `override-global-map`. `M--` (quit) lives here.
     Override,
     Global,
-    Major(Mode),
+    /// A major mode's map, named by the mode.
+    Major(&'static str),
     Minor(Mode),
     Context(Context),
 }
@@ -248,11 +242,6 @@ impl Keymap {
         map.bind_kbd("g e", Command::End).unwrap();
         map.bind_kbd("g m", Command::ShowFileMarks).unwrap();
         map.bind_kbd("g l", Command::ShowLog).unwrap();
-        // `*log*` closes like a menu, besides `q`.
-        for key in ["ESC", "C-g"] {
-            map.bind_kbd_in(Scope::Minor(Mode::Log), key, Command::CloseFile)
-                .unwrap();
-        }
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
         map.bind_kbd("C-z", Command::Suspend).unwrap();
         map.bind_kbd("x f", Command::OpenProjectFile).unwrap();
@@ -264,14 +253,6 @@ impl Keymap {
         map.bind_kbd("M-x", Command::Execute).unwrap();
         map.bind_kbd_in(Scope::Global, "M-.", Command::FindDefinition)
             .unwrap();
-        for mode in [Mode::Org, Mode::Markdown, Mode::Source] {
-            map.bind_kbd_in(Scope::Major(mode), "M-t", Command::SearchHeadings)
-                .unwrap();
-            map.bind_kbd_in(Scope::Major(mode), "M-<right>", Command::FoldChildren)
-                .unwrap();
-            map.bind_kbd_in(Scope::Major(mode), "M-<left>", Command::UnfoldChildren)
-                .unwrap();
-        }
         for mode in [
             Mode::Isearch,
             Mode::HeadingSearch,
@@ -339,55 +320,21 @@ impl Keymap {
             .unwrap();
         map.bind_kbd_in(file, "C-o", Command::FindFileAnchorDirectory)
             .unwrap();
-        // Window keys. Each resolves to a named command and then reaches the
-        // window's key handler unchanged (see `Command::passes_key_through`).
-        let shared = [
-            ("t", Command::ToggleTree),
-            ("r", Command::ShowMarks),
-            ("b", Command::PopMark),
-            ("[", Command::PreviousBuffer),
-            ("]", Command::NextBuffer),
-            ("z", Command::NarrowToSubtree),
-            ("w", Command::Widen),
-            ("l", Command::NextSibling),
-            ("n", Command::NextSibling),
-            ("h", Command::PreviousSibling),
-            ("p", Command::PreviousSibling),
-            ("u", Command::UpHeading),
-            ("/", Command::IsearchForward),
-            ("C-s", Command::IsearchForward),
-            ("C-r", Command::IsearchReverse),
-            ("C-l", Command::Recenter),
-            ("SPC", Command::PageDown),
-            ("<down>", Command::LineDown),
-            ("<up>", Command::LineUp),
-            ("<next>", Command::HalfPageDown),
-            ("<prior>", Command::HalfPageUp),
-        ];
-        for mode in [Mode::Org, Mode::Markdown] {
-            let scope = Scope::Major(mode);
-            for (key, command) in shared.iter().copied().chain([
-                ("TAB", Command::NextHeading),
-                ("<backtab>", Command::PreviousHeading),
-                ("S-<backtab>", Command::PreviousHeading),
-                ("k", Command::NextItem),
-                ("j", Command::PreviousItem),
-                ("RET", Command::ToggleFold),
-                ("<left>", Command::FoldEntry),
-                ("<right>", Command::UnfoldEntry),
-                ("d", Command::ToggleDrawers),
-                ("?", Command::ToggleHelp),
-            ]) {
-                map.bind_kbd_in(scope, key, command).unwrap();
+        // Each major mode's own map, from its descriptor; a buffer's mode
+        // and its parents are active, innermost first. Window keys resolve
+        // to a named command and then reach the window's key handler
+        // unchanged (see `Command::passes_key_through`).
+        for mode in crate::mode::MODES {
+            for &(key, command) in mode.keys {
+                map.bind_kbd_in(Scope::Major(mode.name), key, command)
+                    .unwrap();
             }
         }
-        let source = Scope::Major(Mode::Source);
-        for (key, command) in shared
-            .iter()
-            .copied()
-            .chain([("k", Command::LineDown), ("j", Command::LineUp)])
-        {
-            map.bind_kbd_in(source, key, command).unwrap();
+        // Leaving the tree takes these keys before a major mode's map sees
+        // them, as `*log*`'s would close the buffer.
+        for key in ["ESC", "C-g"] {
+            map.bind_kbd_in(Scope::Minor(Mode::Tree), key, Command::CancelTree)
+                .unwrap();
         }
         map
     }
@@ -443,10 +390,17 @@ impl Keymap {
         Ok(())
     }
 
-    pub(super) fn set_modes(&mut self, major: Mode, minors: &[Mode], contexts: &[Context]) {
+    /// Activate the maps of `major` and the modes it derives from, below
+    /// `minors` and `contexts` (innermost last in each list).
+    pub(super) fn set_modes(
+        &mut self,
+        major: &'static MajorMode,
+        minors: &[Mode],
+        contexts: &[Context],
+    ) {
         let mut active: Vec<_> = contexts.iter().rev().copied().map(Scope::Context).collect();
         active.extend(minors.iter().rev().copied().map(Scope::Minor));
-        active.push(Scope::Major(major));
+        active.extend(major.lineage_names().map(Scope::Major));
         active.push(Scope::Global);
         if self.active != active {
             self.cancel();
@@ -454,11 +408,12 @@ impl Keymap {
         }
     }
 
-    /// The innermost active mode: the most specific minor mode, else the
-    /// major mode.
-    pub(super) fn innermost_mode(&self) -> Option<Mode> {
+    /// The name of the innermost active mode: the most specific minor
+    /// mode, else the major mode.
+    pub(super) fn innermost_mode(&self) -> Option<&'static str> {
         self.active.iter().find_map(|scope| match scope {
-            Scope::Minor(mode) | Scope::Major(mode) => Some(*mode),
+            Scope::Minor(mode) => Some(mode.name()),
+            Scope::Major(name) => Some(*name),
             _ => None,
         })
     }
@@ -588,6 +543,7 @@ impl Command {
             Self::IsearchForward => "search text",
             Self::IsearchReverse => "reverse search",
             Self::ToggleTree => "tree",
+            Self::CancelTree => "leave tree",
             Self::ShowMarks => "marks",
             Self::ShowFileMarks => "marks in this file",
             Self::ToggleDrawers => "drawers",
@@ -639,6 +595,7 @@ impl Command {
             Self::PageDown => "next page",
             Self::HalfPageDown => "half page down",
             Self::HalfPageUp => "half page up",
+            Self::SetMajorMode(mode) => mode.name,
         }
     }
 
@@ -650,6 +607,7 @@ impl Command {
         matches!(
             self,
             Self::ToggleTree
+                | Self::CancelTree
                 | Self::ShowMarks
                 | Self::ToggleDrawers
                 | Self::Recenter
@@ -795,6 +753,7 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mode::{FUNDAMENTAL_MODE, LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE};
 
     #[test]
     fn shifted_csi_u_text_keeps_printed_characters() {
@@ -901,7 +860,7 @@ mod tests {
     #[test]
     fn brackets_step_buffers_and_j_k_keep_item_moves() {
         let mut map = Keymap::document_defaults();
-        for major in [Mode::Org, Mode::Markdown, Mode::Source] {
+        for major in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE] {
             map.set_modes(major, &[], &[]);
             for (ch, command) in [('[', Command::PreviousBuffer), (']', Command::NextBuffer)] {
                 assert_eq!(
@@ -911,8 +870,8 @@ mod tests {
                 );
             }
         }
-        for major in [Mode::Org, Mode::Markdown] {
-            let scope = Scope::Major(major);
+        for major in [&ORG_MODE, &MARKDOWN_MODE] {
+            let scope = Scope::Major(major.name);
             assert_eq!(map.where_is(scope, Command::NextItem), vec!["k"]);
             assert_eq!(map.where_is(scope, Command::PreviousItem), vec!["j"]);
         }
@@ -923,26 +882,26 @@ mod tests {
     #[test]
     fn major_and_minor_maps_override_global_bindings() {
         let mut map = Keymap::document_defaults();
-        map.bind_kbd_in(Scope::Major(Mode::Source), "q", Command::Start)
+        map.bind_kbd_in(Scope::Major(RUST_MODE.name), "q", Command::Start)
             .unwrap();
         map.bind_kbd_in(Scope::Minor(Mode::Tree), "q", Command::End)
             .unwrap();
-        map.set_modes(Mode::Org, &[], &[]);
+        map.set_modes(&ORG_MODE, &[], &[]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
             Resolution::Command(Command::CloseFile)
         );
-        map.set_modes(Mode::Source, &[], &[]);
+        map.set_modes(&RUST_MODE, &[], &[]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
             Resolution::Command(Command::Start)
         );
-        map.set_modes(Mode::Source, &[Mode::Tree], &[]);
+        map.set_modes(&RUST_MODE, &[Mode::Tree], &[]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
             Resolution::Command(Command::End)
         );
-        map.set_modes(Mode::Source, &[Mode::Minibuffer, Mode::Isearch], &[]);
+        map.set_modes(&RUST_MODE, &[Mode::Minibuffer, Mode::Isearch], &[]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
             Resolution::Unbound
@@ -954,12 +913,12 @@ mod tests {
         let mut map = Keymap::document_defaults();
         map.bind_kbd_in(Scope::Context(Context::Link), "q", Command::Start)
             .unwrap();
-        map.set_modes(Mode::Org, &[Mode::Tree], &[Context::Link]);
+        map.set_modes(&ORG_MODE, &[Mode::Tree], &[Context::Link]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
             Resolution::Command(Command::Start)
         );
-        map.set_modes(Mode::Org, &[Mode::Minibuffer], &[]);
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer], &[]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
             Resolution::Unbound
@@ -971,12 +930,12 @@ mod tests {
         let mut map = Keymap::document_defaults();
         map.bind_kbd_in(Scope::Minor(Mode::Minibuffer), "M--", Command::Start)
             .unwrap();
-        map.set_modes(Mode::Org, &[Mode::Minibuffer, Mode::Isearch], &[]);
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Isearch], &[]);
         let meta_minus = KeyEvent::new(KeyCode::Char('-'), KeyModifiers::ALT);
         assert_eq!(map.feed(meta_minus), Resolution::Command(Command::Quit));
-        map.set_modes(Mode::Org, &[Mode::Help], &[]);
+        map.set_modes(&ORG_MODE, &[Mode::Help], &[]);
         assert_eq!(map.feed(meta_minus), Resolution::Command(Command::Quit));
-        map.set_modes(Mode::Org, &[], &[]);
+        map.set_modes(&ORG_MODE, &[], &[]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
             Resolution::Prefix
@@ -992,7 +951,7 @@ mod tests {
     #[test]
     fn find_file_map_overrides_shared_minibuffer_bindings() {
         let mut map = Keymap::document_defaults();
-        map.set_modes(Mode::Org, &[Mode::Minibuffer, Mode::FindFile], &[]);
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::FindFile], &[]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL)),
             Resolution::Command(Command::FindFileParentDirectory)
@@ -1026,7 +985,7 @@ mod tests {
             Mode::CommandPalette,
             Mode::Xref,
         ] {
-            map.set_modes(Mode::Org, &[Mode::Minibuffer, mode], &[]);
+            map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
             assert_eq!(
                 map.feed(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL)),
                 Resolution::Command(Command::InputStart)
@@ -1045,7 +1004,7 @@ mod tests {
     #[test]
     fn alt_arrows_fold_children_in_document_modes_only() {
         let mut map = Keymap::document_defaults();
-        for mode in [Mode::Org, Mode::Markdown, Mode::Source] {
+        for mode in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE] {
             map.set_modes(mode, &[], &[]);
             // Kitty reports Alt as Meta when it is mapped that way.
             for modifiers in [KeyModifiers::ALT, KeyModifiers::META] {
@@ -1064,12 +1023,7 @@ mod tests {
                 Resolution::Command(Command::FoldChildren)
             );
         }
-        map.set_modes(Mode::Org, &[Mode::Minibuffer, Mode::Isearch], &[]);
-        assert_eq!(
-            map.feed(KeyEvent::new(KeyCode::Right, KeyModifiers::ALT)),
-            Resolution::Unbound
-        );
-        map.set_modes(Mode::Directory, &[], &[]);
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Isearch], &[]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Right, KeyModifiers::ALT)),
             Resolution::Unbound
@@ -1080,7 +1034,7 @@ mod tests {
     fn buffer_picker_aliases_share_one_command() {
         for binding in ["x b", "C-x b", "<f7> m"] {
             let mut map = Keymap::document_defaults();
-            map.set_modes(Mode::Org, &[], &[]);
+            map.set_modes(&ORG_MODE, &[], &[]);
             let keys = kbd(binding).unwrap();
             for key in &keys[..keys.len() - 1] {
                 assert_eq!(
@@ -1103,9 +1057,12 @@ mod tests {
             KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
         ] {
             let mut map = Keymap::document_defaults();
-            map.set_modes(Mode::Org, &[Mode::Log], &[]);
+            map.set_modes(&LOG_MODE, &[], &[]);
             assert_eq!(map.feed(key), Resolution::Command(Command::CloseFile));
-            map.set_modes(Mode::Org, &[], &[]);
+            // The tree leaves on them, as it does in any other buffer.
+            map.set_modes(&LOG_MODE, &[Mode::Tree], &[]);
+            assert_eq!(map.feed(key), Resolution::Command(Command::CancelTree));
+            map.set_modes(&ORG_MODE, &[], &[]);
             assert_ne!(map.feed(key), Resolution::Command(Command::CloseFile));
         }
     }
@@ -1117,9 +1074,9 @@ mod tests {
                 continue;
             }
             let keys = kbd(binding).unwrap();
-            let resolutions: Vec<_> = [Mode::Org, Mode::Markdown, Mode::Source]
+            let resolutions: Vec<_> = [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE]
                 .iter()
-                .map(|&major| {
+                .map(|major| {
                     let mut map = Keymap::document_defaults();
                     map.set_modes(major, &[], &[]);
                     let mut last = Resolution::Unbound;
@@ -1154,10 +1111,10 @@ mod tests {
         let m_ret = KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT);
         let g = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE);
         for (major, minors) in [
-            (Mode::Org, &[][..]),
-            (Mode::Markdown, &[][..]),
-            (Mode::Org, &[Mode::Tree][..]),
-            (Mode::Source, &[][..]),
+            (&ORG_MODE, &[][..]),
+            (&MARKDOWN_MODE, &[][..]),
+            (&ORG_MODE, &[Mode::Tree][..]),
+            (&RUST_MODE, &[][..]),
         ] {
             map.set_modes(major, minors, &[]);
             assert_eq!(map.feed(m_ret), Resolution::Command(Command::EditInEditor));
@@ -1171,10 +1128,10 @@ mod tests {
         let mut map = Keymap::document_defaults();
         let plain = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
         for (major, minors) in [
-            (Mode::Source, &[][..]),
-            (Mode::Org, &[][..]),
-            (Mode::Markdown, &[][..]),
-            (Mode::Org, &[Mode::Tree][..]),
+            (&RUST_MODE, &[][..]),
+            (&ORG_MODE, &[][..]),
+            (&MARKDOWN_MODE, &[][..]),
+            (&ORG_MODE, &[Mode::Tree][..]),
         ] {
             map.set_modes(major, minors, &[]);
             for (second, command) in [
@@ -1221,7 +1178,7 @@ mod tests {
                 .chars()
                 .map(|ch| press(KeyCode::Char(ch), none)),
         );
-        for mode in [Mode::Org, Mode::Markdown] {
+        for mode in [&ORG_MODE, &MARKDOWN_MODE] {
             map.set_modes(mode, &[], &[]);
             for key in keys.clone() {
                 let Resolution::Command(command) = map.feed(key) else {
@@ -1231,16 +1188,16 @@ mod tests {
             }
         }
         assert_eq!(
-            map.where_is(Scope::Major(Mode::Org), Command::NextSibling),
+            map.where_is(Scope::Major(FUNDAMENTAL_MODE.name), Command::NextSibling),
             ["l", "n"]
         );
         assert_eq!(
-            map.where_is(Scope::Major(Mode::Source), Command::LineDown),
+            map.where_is(Scope::Major(FUNDAMENTAL_MODE.name), Command::LineDown),
             ["down", "k"]
         );
         // The tree's minor map is not text input, so the major map still
         // names its keys.
-        map.set_modes(Mode::Org, &[Mode::Tree], &[]);
+        map.set_modes(&ORG_MODE, &[Mode::Tree], &[]);
         assert_eq!(
             map.feed(press(KeyCode::Char('z'), none)),
             Resolution::Command(Command::NarrowToSubtree)
@@ -1252,7 +1209,7 @@ mod tests {
         let mut map = Keymap::document_defaults();
         map.bind_kbd_in(Scope::Minor(Mode::Tree), "x z", Command::Quit)
             .unwrap();
-        map.set_modes(Mode::Org, &[Mode::Tree], &[]);
+        map.set_modes(&ORG_MODE, &[Mode::Tree], &[]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
             Resolution::Prefix

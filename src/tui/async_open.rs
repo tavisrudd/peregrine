@@ -1,6 +1,7 @@
 //! Keep fallible source loading and external preview tools off the UI thread.
 
 use super::{display_home_path, FileLink, SourceMark, SourceView};
+use crate::mode::MajorMode;
 use std::{
     io::{self, Read, Write},
     os::unix::process::CommandExt,
@@ -710,13 +711,15 @@ impl OpenJob {
 /// History and mark previews use the same boundary as file opens.
 pub(super) fn prepared_source(
     link: FileLink,
+    mode: &'static MajorMode,
     mark: SourceMark,
     width: usize,
     height: usize,
     picker_rows: Option<usize>,
 ) -> WorkerJob<SourceView> {
     WorkerJob::spawn("Source preview", move |permit| {
-        let mut view = SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
+        let mut view = SourceView::open_in_mode(&link, mode, width, height)
+            .map_err(|error| error.to_string())?;
         view.set_external_picker_rows(picker_rows);
         view.restore_external_mark(mark);
         view.wait_for_first_viewport(permit)?;
@@ -838,6 +841,7 @@ mod tests {
                 line: None,
                 search: None,
             },
+            crate::mode::mode_for(&path),
             SourceMark {
                 line: 250,
                 screen_offset: 4,

@@ -9,6 +9,7 @@ use super::{
     selection_counter, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
 use crate::document::project_root;
+use crate::mode::MajorMode;
 use crate::paths::display_home_path;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind};
 use regex::Regex;
@@ -47,6 +48,9 @@ pub(super) enum Action {
 pub(super) struct XrefPicker {
     root: PathBuf,
     origin: PathBuf,
+    /// The origin buffer's major mode, whose files and definition rule the
+    /// search uses.
+    mode: &'static MajorMode,
     origin_line: usize,
     query: String,
     cursor: usize,
@@ -107,23 +111,9 @@ fn inferred_identifier(line: &str, column: Option<usize>) -> String {
         .unwrap_or_default()
 }
 
-fn definition_pattern(extension: &str, identifier: &str) -> Option<String> {
-    let name = regex::escape(identifier);
-    let rule = match extension {
-        "rs" => format!(
-            r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:fn|struct|enum|trait|type|const|static|mod)\s+{name}\b"
-        ),
-        "py" => format!(r"^\s*(?:async\s+)?(?:def|class)\s+{name}\b"),
-        "el" => format!(
-            r"^\s*\((?:cl-)?(?:defun|defmacro|defsubst|defvar|defconst|defcustom|defgroup|defface|define-minor-mode|use-package)\s+{name}\b"
-        ),
-        "go" => format!(r"^\s*(?:func\s+(?:\([^)]*\)\s*)?|type\s+|var\s+|const\s+){name}\b"),
-        "js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx" | "mts" | "cts" => format!(
-            r"^\s*(?:(?:export|default|declare|async)\s+)*(?:function|class|interface|type|const|let|var)\s+{name}\b"
-        ),
-        _ => return None,
-    };
-    Some(rule)
+/// The pattern of a line that defines `identifier` in files of `mode`.
+fn definition_pattern(mode: &'static MajorMode, identifier: &str) -> Option<String> {
+    Some(mode.definitions()?.pattern(&regex::escape(identifier)))
 }
 
 /// Standard base64, as rg's JSON output uses for non-UTF-8 data.
@@ -184,19 +174,18 @@ fn candidate_from_json(line: &str, root: &Path) -> Option<Candidate> {
     })
 }
 
+/// Search the project at `root` for definitions of `identifier` in files of
+/// the origin's mode, `mode`.
 fn search(
     permit: &WorkerPermit,
     root: &Path,
     origin: &Path,
+    mode: &'static MajorMode,
     origin_line: usize,
     identifier: &str,
 ) -> Result<Vec<Candidate>, String> {
-    let extension = origin
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .unwrap_or("");
-    let pattern = definition_pattern(extension, identifier)
-        .ok_or_else(|| format!("No definition rule for .{extension} files"))?;
+    let pattern = definition_pattern(mode, identifier)
+        .ok_or_else(|| format!("No definition rule for {}", mode.name))?;
     let mut command = Command::new("rg");
     command
         .args([
@@ -211,7 +200,11 @@ fn search(
             "--glob=!node_modules/**",
             "--glob=!result/**",
         ])
-        .arg(format!("--glob=*.{extension}"))
+        .args(
+            crate::mode::file_globs(mode)
+                .iter()
+                .map(|glob| format!("--glob={glob}")),
+        )
         .arg("--")
         .arg(pattern)
         .arg(root);
@@ -273,6 +266,7 @@ impl XrefPicker {
         let mut picker = Self {
             root,
             origin,
+            mode: view.major_mode,
             origin_line,
             cursor: query.len(),
             query,
@@ -306,12 +300,13 @@ impl XrefPicker {
         self.error = None;
         let root = self.root.clone();
         let origin = self.origin.clone();
+        let mode = self.mode;
         let origin_line = self.origin_line;
         let query = self.query.clone();
         self.job = Some(WorkerJob::spawn_with_deadline(
             "Definition search",
             SEARCH_DEADLINE,
-            move |permit| search(permit, &root, &origin, origin_line, &query),
+            move |permit| search(permit, &root, &origin, mode, origin_line, &query),
         ));
     }
 
@@ -474,6 +469,7 @@ impl XrefPicker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mode::{EMACS_LISP_MODE, RUST_MODE};
 
     #[test]
     fn rg_snippets_lose_terminal_controls() {
@@ -497,11 +493,11 @@ mod tests {
 
     #[test]
     fn rules_are_definition_shaped() {
-        let rust = definition_pattern("rs", "run").unwrap();
+        let rust = definition_pattern(&RUST_MODE, "run").unwrap();
         let re = Regex::new(&rust).unwrap();
         assert!(re.is_match("pub(crate) async fn run() {}"));
         assert!(!re.is_match("let run = 1;"));
-        let elisp = Regex::new(&definition_pattern("el", "ov-open").unwrap()).unwrap();
+        let elisp = Regex::new(&definition_pattern(&EMACS_LISP_MODE, "ov-open").unwrap()).unwrap();
         assert!(elisp.is_match("(defun ov-open (file) file)"));
     }
 
@@ -517,7 +513,15 @@ mod tests {
         std::fs::write(&origin, "fn caller() { make_item(); }\n").unwrap();
         std::fs::write(&definition, "pub(crate) fn make_item() {}\n").unwrap();
         std::fs::write(root.join("other.rs"), "struct Make_item;\n").unwrap();
-        let found = search(&WorkerPermit::for_test(), &root, &origin, 1, "make_item").unwrap();
+        let found = search(
+            &WorkerPermit::for_test(),
+            &root,
+            &origin,
+            &RUST_MODE,
+            1,
+            "make_item",
+        )
+        .unwrap();
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].path, definition);
         assert_eq!(found[0].line, 1);
@@ -528,6 +532,7 @@ mod tests {
         XrefPicker {
             root: PathBuf::from("/repo"),
             origin: PathBuf::from("/repo/a.rs"),
+            mode: &RUST_MODE,
             origin_line: 1,
             query: query.to_owned(),
             cursor: query.len(),

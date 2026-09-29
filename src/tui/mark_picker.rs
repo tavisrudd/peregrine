@@ -12,12 +12,12 @@ use super::{
         self, draw_prompt, draw_result, first_visible_match, fixed_panel_rows, selection_counter,
         stepped_index, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
-    source_block_ranges, source_line_offsets, source_view, strip_ansi, wheel_direction,
-    zoom_source_section, App, FileLink, FileMark, HeadingMatcher, InitialTarget, JumpTarget,
-    ScreenSize,
+    source_line_offsets, source_view, strip_ansi, wheel_direction, zoom_source_section, App,
+    FileLink, FileMark, HeadingMatcher, InitialTarget, JumpTarget, ScreenSize,
 };
 use crate::{
-    document::{git_show_location, OutlineDocument, ViewKind},
+    document::OutlineDocument,
+    mode::{mode_for, MajorMode},
     paths::display_path,
     render::{document_title, render_view_with_layout, visible_width},
 };
@@ -88,6 +88,8 @@ pub(super) struct MarkLabel {
 }
 
 pub(super) struct MarkSource {
+    /// The major mode the file's text is in.
+    mode: &'static MajorMode,
     text: String,
     line_offsets: Vec<usize>,
     /// Rows of a `git show` view, colored by delta.
@@ -100,19 +102,22 @@ pub(super) struct MarkSource {
 }
 
 impl MarkSource {
-    pub(super) fn new(path: &Path, text: String, colored_rows: Option<Vec<String>>) -> Self {
+    pub(super) fn new(
+        mode: &'static MajorMode,
+        text: String,
+        colored_rows: Option<Vec<String>>,
+    ) -> Self {
         let line_offsets = source_line_offsets(&text);
-        let byte_ranges = match ViewKind::of(path) {
-            ViewKind::Org => source_block_ranges(&text),
-            ViewKind::Markdown => markdown_fence_ranges(&text),
-            _ => Vec::new(),
-        };
+        let byte_ranges = mode
+            .document()
+            .map_or_else(Vec::new, |document| document.block_ranges(&text));
         let line_of = |offset: usize| line_offsets.partition_point(|start| *start <= offset);
         let blocks = byte_ranges
             .into_iter()
             .map(|(start, end)| (line_of(start), line_of(end.saturating_sub(1))))
             .collect();
         Self {
+            mode,
             text,
             line_offsets,
             colored_rows,
@@ -120,41 +125,6 @@ impl MarkSource {
             blocks,
         }
     }
-}
-
-/// Byte ranges of Markdown fenced code blocks. A fence closes only on a line
-/// of the same character, at least as long as the opener; an unclosed fence
-/// runs to the end of the file.
-fn markdown_fence_ranges(source: &str) -> Vec<(usize, usize)> {
-    let mut ranges = Vec::new();
-    let mut open: Option<(usize, u8, usize)> = None;
-    let mut offset = 0;
-    for raw in source.split_inclusive('\n') {
-        let trimmed = raw.trim_start_matches(' ').trim_end();
-        let fence = trimmed
-            .as_bytes()
-            .first()
-            .copied()
-            .filter(|byte| *byte == b'`' || *byte == b'~');
-        let run = fence.map_or(0, |byte| {
-            trimmed.bytes().take_while(|next| *next == byte).count()
-        });
-        match (open, fence) {
-            (Some((start, marker, length)), Some(byte))
-                if byte == marker && run >= length && trimmed.len() == run =>
-            {
-                ranges.push((start, offset + raw.len()));
-                open = None;
-            }
-            (None, Some(byte)) if run >= 3 => open = Some((offset, byte, run)),
-            _ => {}
-        }
-        offset += raw.len();
-    }
-    if let Some((start, _, _)) = open {
-        ranges.push((start, source.len()));
-    }
-    ranges
 }
 
 impl MarkLabel {
@@ -179,7 +149,7 @@ pub(super) fn file_mark_source(mark: &FileMark) -> io::Result<OutlineDocument<'s
     };
     let source = String::from_utf8(file_link_bytes(&link)?)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    Ok(OutlineDocument::from_source(ViewKind::of(&mark.path), &source, &mark.path).into_owned())
+    Ok(OutlineDocument::from_source(mode_for(&mark.path), &source, &mark.path).into_owned())
 }
 
 fn mark_source_line<'a>(source: &'a str, offsets: &[usize], line: usize) -> Option<&'a str> {
@@ -216,22 +186,13 @@ fn highlight_source_mark_line(
 /// The rendered row of a mark's line for the picker. Org and Markdown lines
 /// render with the block, fence, table or drawer they sit in; source lines
 /// use the colors the label worker prepared.
-pub(super) fn colored_mark_line(
-    source: &MarkSource,
-    path: &Path,
-    line: usize,
-    width: usize,
-) -> Option<String> {
-    if ViewKind::of(path) == ViewKind::Source {
-        if git_show_location(path).is_some() {
-            return source
-                .colored_rows
-                .as_ref()?
-                .get(line.checked_sub(1)?)
-                .cloned();
+pub(super) fn colored_mark_line(source: &MarkSource, line: usize, width: usize) -> Option<String> {
+    let Some(document) = source.mode.document() else {
+        if let Some(rows) = &source.colored_rows {
+            return rows.get(line.checked_sub(1)?).cloned();
         }
         return source.colored_lines.get(&line).cloned();
-    }
+    };
     let target = mark_source_line(&source.text, &source.line_offsets, line)?;
     let mut first = line;
     if let Some(&(start, _)) = source
@@ -274,28 +235,16 @@ pub(super) fn colored_mark_line(
         if !fragment.ends_with('\n') {
             fragment.push('\n');
         }
-        if ViewKind::of(path) == ViewKind::Markdown
-            && (opener.starts_with("```") || opener.starts_with("~~~"))
-        {
-            let marker = opener.as_bytes()[0];
-            let length = opener.bytes().take_while(|byte| *byte == marker).count();
-            fragment.push_str(&opener[..length]);
-            fragment.push('\n');
-        } else if crate::render::starts_ascii_ci(opener, "#+begin_") {
-            let kind = opener[8..].split_whitespace().next().unwrap_or("");
-            fragment.push_str("#+end_");
-            fragment.push_str(kind);
-            fragment.push('\n');
-        }
+        document.close_block(opener, &mut fragment);
     }
-    let prepared = ViewKind::of(path).prepare(&fragment);
+    let prepared = source.mode.prepare(&fragment, None);
     let rendered = render_view_with_layout(
         &prepared,
         width.max(20),
         true,
         &HashSet::new(),
         true,
-        crate::render::ParagraphLayout::for_path(path),
+        crate::render::ParagraphLayout::for_mode(source.mode),
     );
     let local_line = line - first + 1;
     let row = rendered.row_for_line(local_line)?;
@@ -312,7 +261,7 @@ fn load_mark_sources(
         .into_iter()
         .map(|(key, marks)| {
             let (path, revision) = &key;
-            let (text, colored_rows) = if git_show_location(path).is_some() {
+            let (text, colored_rows) = if mode_for(path).shows_commit() {
                 git_show_content(path, width).ok().map_or_else(
                     || (String::new(), None),
                     |(bytes, rows)| (String::from_utf8(bytes).unwrap_or_default(), Some(rows)),
@@ -332,8 +281,8 @@ fn load_mark_sources(
                     None,
                 )
             };
-            let mut source = MarkSource::new(path, text, colored_rows);
-            if ViewKind::of(path) == ViewKind::Source && source.colored_rows.is_none() {
+            let mut source = MarkSource::new(mode_for(path), text, colored_rows);
+            if source.mode.document().is_none() && source.colored_rows.is_none() {
                 for (_, saved) in &marks {
                     let line = saved.mark.source_line;
                     if let Some(colored) =
@@ -447,7 +396,11 @@ pub(super) fn mark_picker_row_label(
     let suffix = format!("{revision}:{}", saved.mark.source_line);
     let line_budget = visible_width(&label.line).min(width * 2 / 3);
     let path_budget = width.saturating_sub(line_budget + 2 + visible_width(&suffix));
-    let path = modeline_file_label(&display_path(&saved.path), path_budget);
+    let path = modeline_file_label(
+        &display_path(&saved.path),
+        path_budget,
+        mode_for(&saved.path).document().is_some(),
+    );
     (
         format!("{path}{suffix}"),
         label.line.clone(),
@@ -651,14 +604,14 @@ impl MarkPicker {
         // other file is read by a worker, so `r` never waits for a disk
         // read, `git show` or delta.
         let mut sources: HashMap<(PathBuf, Option<String>), MarkSource> = HashMap::new();
-        if ViewKind::of(current_path) == ViewKind::Org
+        if nav.major_mode().org_source()
             && candidates.iter().any(|saved| {
                 saved.path == current_path && saved.revision.as_deref() == current_revision
             })
         {
             sources.insert(
                 (current_path.to_owned(), current_revision.map(str::to_owned)),
-                MarkSource::new(current_path, current_source.to_owned(), None),
+                MarkSource::new(nav.major_mode(), current_source.to_owned(), None),
             );
         }
         let mut pending: PendingMarkFiles = HashMap::new();
@@ -784,9 +737,10 @@ impl MarkPicker {
             if self.labels[index].colored.is_none() {
                 let saved = &self.candidates[index];
                 let key = (saved.path.clone(), saved.revision.clone());
-                self.labels[index].colored = self.sources.get(&key).and_then(|source| {
-                    colored_mark_line(source, &saved.path, saved.mark.source_line, width)
-                });
+                self.labels[index].colored = self
+                    .sources
+                    .get(&key)
+                    .and_then(|source| colored_mark_line(source, saved.mark.source_line, width));
             }
             let label = &self.labels[index];
             let (location, line, context) = mark_picker_row_label(

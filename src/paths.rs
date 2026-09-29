@@ -88,14 +88,13 @@ pub(crate) fn resolve_input_path(
             "--files-with-matches",
             "--null",
             "--fixed-strings",
-            "--glob",
-            "*.org",
-            "--glob",
-            "*.org_archive",
-            "--glob",
-            "!.git",
-            "--",
         ])
+        .args(
+            crate::mode::org_source_globs()
+                .iter()
+                .flat_map(|glob| ["--glob", glob]),
+        )
+        .args(["--glob", "!.git", "--"])
         .arg(id)
         .arg(path)
         .output()
@@ -259,7 +258,6 @@ fn sort_preferred(root: &Path, files: &mut [PathBuf]) {
 #[cfg(test)]
 mod tests {
     use super::resolve_input_path;
-    use crate::document::ViewKind;
     use crate::tui::{InitialTarget, JumpTarget};
     use std::fs;
     use std::path::Path;
@@ -307,7 +305,7 @@ mod tests {
             .unwrap()
             .path;
         assert!(found.ends_with("lookup/nested/archive.org_archive"));
-        assert_eq!(ViewKind::of(&found), ViewKind::Org);
+        assert!(crate::mode::mode_for(&found).org_source());
         assert!(resolve_input_path(&fixtures.join("lookup"), None).is_err());
         let duplicate = InitialTarget::Jump(JumpTarget::Id("org:duplicate-target".into()));
         let found = resolve_input_path(&fixtures.join("duplicates"), Some(&duplicate)).unwrap();

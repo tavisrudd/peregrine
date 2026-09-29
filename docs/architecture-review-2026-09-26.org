@@ -99,6 +99,9 @@ codebase.
    =run_core= and =run_source= in =tui.rs= have separate lifecycles. Shared
    navigation behavior still needs implementation in both =App= and
    =SourceView=.
+   Status: =ViewKind= is gone. Card C98 made the major mode part of the
+   object model: =src/mode.rs= picks a buffer's mode, and behaviour asks the
+   mode's capabilities (document, symbols, highlight and others).
 2. =App= combines source storage, source offsets, outline, folded state,
    rendered and plain views, code highlighting, search, tree, marks, prefetch,
    and terminal geometry. A change to one feature can invalidate several

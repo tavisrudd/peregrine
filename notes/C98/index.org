@@ -148,19 +148,41 @@ Recorded as =decision-mode-mechanism= in the window plan: static mode
 descriptors with a parent chain and capability slots of small traits with
 default methods.
 
-* TODO Mode loader and major mode objects
+* DONE Mode loader and major mode objects
 :PROPERTIES:
 :ID:       org:01a0ee7c-120d-7726-9b12-368ccf2d3ae6
 :ADDED:    [2026-09-29 Tue 11:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 14:12] \\
+  Agent: Claude Code
+  Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 
 One loader picks a buffer's major mode from file type rules; buffers carry
 it; keymap modes come from it.
 
-* TODO Switch major mode with M-x
+=mode_for= in =src/mode.rs= holds the rules (virtual paths for =*log*=,
+=*files*= and commits first, then extensions ignoring case, else
+=fundamental-mode=); =App=, =SourceView= and =OutlineDocument= carry the
+mode. Reconciling the extension lists took their union, so these gained
+support: the modeline and picker icon for =.cjs=, =.mts=, =.cts=, =.jsonc=
+and revision views (=path@rev=); =M-.= in =.json= and =.toml= reports the
+missing rule by mode name; upper-case extensions (=.RS=) get their
+language's outline, highlight policy and icon; =.txt= opens in =text-mode=
+(the same source view as before). The directory kind was dropped: no buffer
+visits a directory. =.mjs= is =js-module-mode=, deriving from =js-mode= and
+overriding only its highlight syntax (TypeScript), as before.
+
+* DONE Switch major mode with M-x
 :PROPERTIES:
 :ID:       org:01a0ee7f-1eab-7575-8479-37a794b78466
 :ADDED:    [2026-09-29 Tue 11:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 14:30] \\
+  Agent: Claude Code
+  Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 
 As in Emacs, each registered major mode is a named command (=org-mode=,
@@ -174,10 +196,83 @@ shows the current major mode. The user's examples: an Org file switched to
 it back. C24's raw and pretty views should be built on this switch rather
 than as a separate mechanism.
 
-* TODO Delegate by mode
+Built as =Navigation::set_major_mode=: every mode with a =doc= in its
+descriptor is an =M-x= entry running =SetMajorMode=. A mode with the
+document capability re-reads the file and shows it as that document at
+once; any other opens the source view in that mode off the UI thread, as a
+pending visit with the =ModeSwitch= route. Either way the new buffer
+replaces the shown one in place (=replace_shown=): same history and buffer
+order, point kept on its source line, marks moved to the global ring. Folds
+are not carried over. Special buffers (=*log*=, =*files*=, commits) keep
+their mode. The modeline shows the mode's =label= at its right end.
+
+For C24: the raw view is =M-x fundamental-mode= (or =text-mode=) and the
+pretty view the file's own mode, so C24 needs only a toggle command that
+calls =set_major_mode= with the buffer's loader mode or =fundamental-mode=,
+and remembers the pretty mode it left; no second raw-view mechanism.
+
+* DONE Delegate by mode
 :PROPERTIES:
 :ID:       org:01a0ee7c-121b-7499-bcbc-86cde044ebcb
 :ADDED:    [2026-09-29 Tue 11:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 14:43] \\
+  Agent: Claude Code
+  Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:END:
 
 Replace each file-type branch with a call to the mode's API.
+
+Each site group became a capability of the descriptor, looked up along the
+parent chain:
+
+| Site group                            | Capability or loader function                        |
+|---------------------------------------+------------------------------------------------------|
+| prepare, =--print= render, dialect    | =Document= (=prepare=, =markdown_dialect=, fill)     |
+| document or source view               | whether the mode has =Document=                      |
+| special buffers                       | =Special= (name, generated, commit)                  |
+| keymap scopes, =*log*= keys           | descriptor =keys=, searched along the lineage        |
+| modeline and picker icons             | descriptor =icon=                                    |
+| tree-sitter outline                   | =Symbols=, a =Grammar= per language                  |
+| highlight policy, bat syntax hint     | =Highlight=                                          |
+| =M-.= definition patterns             | =Definitions=, and =file_globs= from the loader      |
+| mark picker blocks and closers        | =Document::block_ranges=, =close_block=              |
+| Markdown anchors                      | =Document::anchor_line=                              |
+| title row, file ID, ID lookup, labels | =Document::org_source=, =org_source_globs=           |
+| log level faces                       | =KeywordFaces=, on log-mode                          |
+| modeline label extension              | whether the mode has =Document=                      |
+
+Code-block and front-matter languages, the file picker's junk filter, and
+bat, syntect and delta's own detection from a path stay as they were. The
+guard test =only_the_loader_names_file_types_or_modes= keeps it so.
+
+One deliberate change beyond the additions: an Org file that declares
+=ERROR=, =WARN=, =PERF= or =INFO= keywords no longer gets the log's faces
+for them.
+
+Evidence at =91fbc50= against =5bdeaac=: =--print= (coloured and =--plain=)
+and =--tree= output byte-identical on =README.md=, =AGENTS.md=,
+=performance.org=, the C1 report, =src/tui.rs=, =scripts/bench_ab.py=,
+a JSON note, =Cargo.toml= and an Emacs Lisp file; =scripts/frame_check.py=
+clean for Rust, Org and Markdown at 100 and 54 columns, scroll and folds.
+=bench_ab.py= (CPU 17, six rounds, load 1.6 to 2.0, null 1.0000), per-copy
+instruction ratios candidate over control:
+
+| Document                  | 100 columns | 54 columns | Control spread over paths |
+|---------------------------+-------------+------------+---------------------------|
+| README.md                 |     0.99943 |    1.00075 | 0.9985 to 1.0010          |
+| AGENTS.md                 |     0.99915 |    1.00247 | 0.9977 to 1.0041          |
+| performance.org           |     1.00014 |    0.99983 | 0.9973 to 1.0015          |
+| C1 review report          |     1.00033 |    1.00032 | 0.9993 to 1.0005          |
+| window plan               |     1.00189 |    1.00136 | 0.9971 to 1.0016          |
+| ADR render system         |     1.00097 |    1.00089 | 0.9976 to 1.0044          |
+| synthetic source-heavy    |     1.00179 |    1.00656 | 0.9940 to 1.0135          |
+
+A wash: the ratios sit inside the control's own spread over path lengths
+(the layout effect in =performance.org=); the documents that repeat exactly
+show at most 0.1 per cent, the size of a layout shift. The scroll harness
+(=src/tui.rs=) matches: 100x30 arrow p50 10.5 / 11 / 11 us (control /
+candidate / null), page 13 / 14 / 13, wheel 11 / 11 / 11; 54x30 all equal
+within 1 us; row parity ok. Receipt:
+=~/.cache/org-view/bench-c98/receipt.json=.

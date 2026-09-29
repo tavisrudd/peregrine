@@ -67,13 +67,20 @@ performance, and the workflow rules every session follows.
 - `src/render.rs`: the Org/Markdown renderer (`render_view*`, inline markup, drawers,
   paragraphs); no terminal or input code. `src/render/code.rs`: source blocks and
   `CodeHighlightCache`; `src/render/table.rs`: table layout and rows.
+- `src/mode.rs`: `MajorMode`, the static major mode descriptors (name, parent, capability
+  slots of small traits with default methods, looked up along the parent chain), and
+  `mode_for`, the mode loader: the file type rules, the only code that names file types.
+- `src/document.rs`: `OutlineDocument`, text a mode has prepared, and the Org and Markdown
+  document capabilities (the Markdown to Org projection).
 - `src/org_node.rs`: `OrgNode`, a small Org tree for generated buffers, and its one
   serializer to Org text (all escaping, file links).
 - `src/org_scan.rs`: the one Org line scanner (headings, property drawers, blocks) for
   every text lookup that runs without a full parse; follows the renderer's rules.
 - `src/paths.rs`: display paths and input resolution, including the `rg` Org ID lookup.
 - `src/tui.rs`: `App`, event loop, drawing, most modes; `HELP` is the `?` list.
-- `src/tui/keymap.rs`: named commands and key sequences. Bind new keys here.
+- `src/tui/keymap.rs`: named commands and key sequences, and the global and minor-mode
+  maps. Bind new keys here; a major mode's own keys are in its descriptor in
+  `src/mode.rs`, and the keymap searches the maps of the mode and its parents.
 - `src/tui/mark_picker.rs`: the global mark ring picker (`r`) and its labels.
 - `src/tui/preview.rs`: the one preview pipeline of every picker (`x f`, `x b`, `*log*`,
   `r`), with per-picker knobs in `PreviewOptions`; `src/tui/buffer.rs`: the small traits
@@ -106,7 +113,9 @@ performance, and the workflow rules every session follows.
 - `src/test_fixtures.rs` (test only): `fixture!` embeds repository files in the test
   executable and `FixtureDir` writes them to a temporary directory, so tests pass from
   a retained test executable run away from its checkout. Tests read no file through
-  `CARGO_MANIFEST_DIR` or the working directory.
+  `CARGO_MANIFEST_DIR` or the working directory. `SOURCES` holds every `src/**/*.rs`
+  file, embedded by `build.rs`, for tests that scan the production source (such as
+  the mode loader's guard).
   `src/tui/alloc_regression.rs`: warm redraw allocation regressions.
 - `scripts/guarded-cargo`: runs cargo under the host-wide build lock, `choom` and a job cap.
 - `scripts/retain-bin.sh`, `scripts/bench_ab.py`: retained control executables and the

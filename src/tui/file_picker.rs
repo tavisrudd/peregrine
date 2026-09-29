@@ -6,13 +6,14 @@ use super::navigation::{BufferKey, Navigation};
 use super::preview::{Landing, Preview, PreviewOptions, Target};
 use super::{
     canvas::Canvas,
-    faces, file_type_glyph, fixed_panel_rows, related_map, search_prompt,
+    faces, fixed_panel_rows, related_map, search_prompt,
     search_ui::{begin_result, draw_prompt, draw_result, end_result, match_patch},
     selection_counter, visible_width, App, HeadingMatcher, PanelRows, SourceView,
     SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view, ScreenSize, ViewCommand};
 use crate::document::project_root;
+use crate::mode::mode_for;
 use crate::paths::display_home_path;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::os::unix::ffi::OsStrExt;
@@ -210,14 +211,19 @@ impl FilePicker {
         let Some(path) = self.selected_path().map(Path::to_owned) else {
             return;
         };
-        // The log is generated: its text is copied when it is previewed, and
-        // it opens at its newest message.
-        let log = path == Path::new(LOG_PATH);
+        // A generated buffer (the log, the one there is) has no file: its
+        // text is copied when it is previewed, and it opens at its newest
+        // message.
+        let generated = mode_for(&path).is_generated();
         self.preview.select(
             Target {
                 key: (path, None),
-                landing: if log { Landing::End } else { Landing::Start },
-                text: log.then(|| Arc::new(messages.org_source())),
+                landing: if generated {
+                    Landing::End
+                } else {
+                    Landing::Start
+                },
+                text: generated.then(|| Arc::new(messages.org_source())),
             },
             nav,
         );
@@ -270,7 +276,7 @@ impl FilePicker {
     }
 
     pub(super) fn from_directory(directory: &Path, origin: BufferKey) -> Self {
-        Self::new(&directory.join("*files*.org"), &[], origin)
+        Self::new(&directory.join(crate::mode::LAUNCHER_NAME), &[], origin)
     }
 
     pub(super) fn marked_buffers(current: &Path, marks: &[PathBuf], origin: BufferKey) -> Self {
@@ -542,7 +548,10 @@ impl FilePicker {
         let matcher = HeadingMatcher::new(&self.query);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             let path = &self.candidates[index];
-            let (glyph, icon_face) = file_type_glyph(path);
+            let crate::mode::Icon {
+                glyph,
+                face: icon_face,
+            } = mode_for(path).icon();
             let content_width = width.saturating_sub(3);
             let icon_width = visible_width(glyph) + 1;
             let show_icon = content_width > icon_width;
@@ -593,8 +602,8 @@ impl FilePicker {
 }
 
 fn candidate_label(root: &Path, path: &Path) -> String {
-    if path == Path::new(LOG_PATH) {
-        return "*log*".to_owned();
+    if let Some(name) = mode_for(path).buffer_name(path) {
+        return name;
     }
     display_home_path(path.strip_prefix(root).unwrap_or(path))
 }

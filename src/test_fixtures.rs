@@ -21,6 +21,11 @@ macro_rules! fixture {
 }
 pub(crate) use fixture;
 
+/// Every Rust source file under `src/`, as `(repository-relative path,
+/// contents)`, embedded by `build.rs` for tests that scan the production
+/// source.
+pub(crate) const SOURCES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/sources.rs"));
+
 /// A temporary directory holding fixture files at their repository-relative
 /// paths.
 pub(crate) struct FixtureDir {

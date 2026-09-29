@@ -1,8 +1,9 @@
 //! Command-line entry point: parses arguments, picks print, tree or
 //! interactive mode, and hands the file to the renderer or the viewer.
 
-use crate::document::{self, ViewKind};
+use crate::document;
 use crate::input_safety;
+use crate::mode;
 use crate::paths::{display_home_path, resolve_input_path};
 use crate::render::{install_worker_panic_hook, render, FillColumns, FILL_COLUMNS};
 use crate::source_outline;
@@ -163,14 +164,15 @@ pub(crate) fn run() {
         eprintln!("org-view: {}", duplicate.details);
     }
     let file = resolved.path;
-    if ViewKind::of(&file) == ViewKind::Source {
+    let mode = mode::mode_for(&file);
+    if mode.document().is_none() {
         let mut bytes = input_safety::read_text_bytes(&file).unwrap_or_else(|error| {
             eprintln!("{}: {error}", display_home_path(&file));
             process::exit(1);
         });
         input_safety::sanitize_bytes(&mut bytes);
         if args.tree {
-            let symbols = source_outline::parse(&file, &bytes);
+            let symbols = source_outline::parse(mode, &bytes);
             let mut output = io::stdout().lock();
             for symbol in symbols {
                 if let Err(error) = writeln!(
@@ -188,7 +190,7 @@ pub(crate) fn run() {
                 }
             }
         } else if args.zoom && (args.print || args.plain) {
-            let symbols = source_outline::parse(&file, &bytes);
+            let symbols = source_outline::parse(mode, &bytes);
             let selection = match initial_target.as_ref() {
                 Some(tui::InitialTarget::Jump(tui::JumpTarget::Heading(query))) => {
                     source_outline::resolve_symbol(&symbols, &format!("heading:{query}"))
@@ -258,7 +260,7 @@ pub(crate) fn run() {
             eprintln!("{}: {error}", display_home_path(&file));
             process::exit(1);
         });
-    let source = document::OutlineDocument::from_source(ViewKind::of(&file), &raw_source, &file);
+    let source = document::OutlineDocument::from_source(mode, &raw_source, &file);
     if print_view {
         let color = args.print
             && preview_color(true, args.plain, io::stdout().is_terminal(), color_forced());
@@ -270,7 +272,7 @@ pub(crate) fn run() {
             };
             tui::print_tree(&source, width, jump, args.zoom, color)
         } else {
-            tui::print_zoomed_contents(&source, &file, width, initial_target, color)
+            tui::print_zoomed_contents(&source, width, initial_target, color)
         };
         match result {
             Ok(tree) => {
@@ -302,19 +304,18 @@ pub(crate) fn run() {
             start.elapsed().as_secs_f64() * 1000.0
         );
     } else if let Err(error) = io::stdout().write_all(
-        ViewKind::of(&file)
-            .render_preview(
-                &source,
-                &file,
-                width,
-                preview_color(
-                    args.print,
-                    args.plain,
-                    io::stdout().is_terminal(),
-                    color_forced(),
-                ),
-            )
-            .as_bytes(),
+        mode.render_preview(
+            &source,
+            &file,
+            width,
+            preview_color(
+                args.print,
+                args.plain,
+                io::stdout().is_terminal(),
+                color_forced(),
+            ),
+        )
+        .as_bytes(),
     ) {
         if error.kind() != io::ErrorKind::BrokenPipe {
             eprintln!("failed to write preview: {error}");

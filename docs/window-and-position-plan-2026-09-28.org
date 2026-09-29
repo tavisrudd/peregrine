@@ -257,6 +257,8 @@ Zoom is per window, including when two windows display the same buffer.
   operation, and it is the repeated match the rule forbids); per-mode
   tables of plain function pointers (the same as the chosen design without
   trait default methods, so each slot needs its own defaults).
+  Status: done in card C98. =src/mode.rs= holds the descriptors and the
+  loader; a guard test keeps file types out of every other file.
 - <<decision-log-buffer>> =*log*= is a generated buffer over structured
   data (decided 2026-09-29). The log is a bounded ring buffer of typed
   entries (time, level, kind with its data: paths as paths, durations as
