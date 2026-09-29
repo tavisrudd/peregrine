@@ -1,0 +1,83 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C45
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Bugs found during C6 and remediation work 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ed1b-84f3-7771-b67f-060006f9230a
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+#+title: C45 — Tests tied to the build location
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ed1b-84fa-7098-a37d-d212eb1d65c1
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+
+Some tests and one measurement depend on where the binary was built rather
+than on the code. This came up when the C6 work ran its retained release
+test binary for the control/candidate comparison.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ed1b-84fe-7cff-9aaf-d3552570f43b
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+
+- Allowed paths: the named tests in =src/main.rs=, =src/tui.rs=,
+  =src/tui/source_view.rs= and =src/tui/source_view/highlight.rs=, their
+  fixtures, =scripts/retain-bin.sh=, =scripts/bench_ab.py=, and
+  =performance.org= "Measurement and acceptance".
+- Gate:
+  - Each task below is =DONE=.
+  - The four tests pass from a retained release test binary run outside the
+    build directory, and under =cargo test=.
+  - The instruction count finding is recorded, with a fix or a documented
+    noise band.
+  - The workflow checks pass.
+
+* TODO Tests that depend on the build directory
+:PROPERTIES:
+:ID:       org:01a0ed1c-8782-7bc2-9333-03d9847897d6
+:ADDED:    [2026-09-29 Tue 05:21]
+:END:
+
+Four tests fail only from a retained release test binary:
+
+- =directory_lookup_verifies_exact_id_and_rejects_duplicates= in
+  =src/main.rs=
+- =chunked_rows_match_bat_in_any_request_order= in
+  =src/tui/source_view/highlight.rs=
+- =source_links_resolve_nested_rust_symbols_to_declarations= in
+  =src/tui/source_view.rs=
+- =file_link_custom_id_pulses_remote_headline= in =src/tui.rs=
+
+Repro: =scripts/retain-bin.sh --tests=, then run the retained test binary
+from its retained location. The four fail; under =cargo test= they pass.
+
+They depend on the build directory, for example through
+=CARGO_MANIFEST_DIR=, a relative path or the working directory. Make them
+independent of it.
+
+* TODO Print instruction count shift at 54 columns
+:PROPERTIES:
+:ID:       org:01a0ed1c-8789-72a5-a7a4-1e8a01e87cc5
+:ADDED:    [2026-09-29 Tue 05:21]
+:END:
+
+The synthetic Org =--print= instruction count moved 0.9% at 54 columns in
+the C6 port, with no code change on that path.
+
+Repro: compare the control and candidate from the C6 port with
+=scripts/bench_ab.py= on the synthetic Org =--print= case at 54 columns.
+
+Find out whether code layout (function alignment or link order) causes the
+shift, for example by rebuilding the control with a harmless change
+elsewhere and comparing, and record the finding here.

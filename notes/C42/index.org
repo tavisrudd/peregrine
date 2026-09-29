@@ -1,0 +1,77 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C42
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Bugs found during C6 and remediation work 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ed1b-800c-7384-a2bf-f240e4cbb04d
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+#+title: C42 — Signal and terminal edge cases
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ed1b-8013-707e-ae6a-75bdc7a14bb5
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+
+Two gaps in how the viewer treats its process and terminal: signals that
+end the viewer skip child and terminal cleanup, and one terminal encoding of
+Alt-arrow is not decoded.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ed1b-8018-71f4-b157-00af39061afe
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+
+- Allowed paths: signal handling and terminal restore in =src/tui.rs= and
+  =src/tui/async_open.rs=, key decoding in =src/tui.rs= and
+  =src/tui/keymap.rs=, their tests, and =README.md= and =HELP= if a key or
+  timeout becomes user-visible.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) shows the terminal restored
+    and no child process groups left after =kill -HUP= and =kill -TERM=, and
+    shows =ESC ESC [C= moving as Alt-right.
+  - The workflow checks pass.
+
+* TODO Child groups left after a fatal signal
+:PROPERTIES:
+:ID:       org:01a0ed1c-8470-7407-9864-ecbfa8d5fdda
+:ADDED:    [2026-09-29 Tue 05:21]
+:END:
+
+A viewer killed by a signal, for example when its terminal closes
+(=SIGHUP=), leaves its child process groups running.
+
+Repro: open a file that starts a background tool (for example a project
+scan or a source highlight), then =kill -HUP= the viewer's PID. List
+processes by the recorded child process group IDs; they are still running.
+Repeat with =kill -TERM=.
+
+Fix: handle =SIGHUP= and =SIGTERM= by killing the registered child process
+groups and restoring the terminal before exiting.
+
+* TODO Alt-arrow sent as ESC then an arrow
+:PROPERTIES:
+:ID:       org:01a0ed1c-8477-7feb-b809-b820f1b89dde
+:ADDED:    [2026-09-29 Tue 05:21]
+:END:
+
+Terminals that send Alt as a bare ESC before a plain arrow
+(=ESC ESC [C=) are not decoded as Alt-arrow.
+
+Repro: in a tmux pane, =tmux send-keys -t PANE -l $'\e\e[C'= on a view where
+Alt-right has a binding. The binding does not run.
+
+Consider an ESC-prefix timeout: treat ESC followed by a key within a short
+window as Meta, as Emacs does in terminals. A bare ESC with nothing after it
+inside the window stays ESC.

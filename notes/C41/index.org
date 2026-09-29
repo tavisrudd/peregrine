@@ -1,0 +1,109 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C41
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Bugs found during C6 and remediation work 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ed1b-7593-7981-a68e-38ca5ae91c5c
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+#+title: C41 — History and quit edge cases
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ed1b-759d-7df8-9e9a-0db7c6290492
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+
+Agents working on other cards found five edge cases in history, quit and
+the mark pickers. Each task below is one bug with its repro.
+
+The quit rule today is that =q= goes back when there is history and quits
+otherwise, but some routes into a buffer do not push history, and the
+starting file quits regardless of history.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ed1b-75a2-7039-8f36-ac072fd09d32
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+
+- Allowed paths: history, quit and mark picker handling in =src/tui.rs=,
+  =src/tui/navigation.rs= and =src/tui/source_view.rs=, their tests, and the
+  keys in =README.md= and =HELP= if a binding changes.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns
+    replays each repro, with the screen text read and a screenshot inspected.
+  - The workflow checks pass.
+
+* TODO Quit from a file reached by the mark picker
+:PROPERTIES:
+:ID:       org:01a0ed1c-8352-72af-b429-6af73f951756
+:ADDED:    [2026-09-29 Tue 05:21]
+:END:
+
+=q= quits the app from a file that is not the original. The =b= buffer
+switch and the =r= mark picker accept do not push history, so =q= finds
+nothing to go back to.
+
+Repro: open =a.org=, follow a link to =b.org=, press =q= (back to =a.org=),
+press =r=, pick the =b.org= mark, press =q=. The app exits instead of
+returning to =a.org=.
+
+* TODO Quit at the starting file with history behind it
+:PROPERTIES:
+:ID:       org:01a0ed1c-8359-7466-a761-5903b37fdb75
+:ADDED:    [2026-09-29 Tue 05:21]
+:END:
+
+=q= at the starting file always quits, even when you returned there by a
+link and there is history behind you.
+
+Repro: open =a.org=, follow a link to =b.org=, follow a link from =b.org=
+back to =a.org=, press =q=. The app exits instead of going back to =b.org=.
+
+* TODO Source view mark picker unreachable
+:PROPERTIES:
+:ID:       org:01a0ed1c-835e-7399-b860-9faaee31a080
+:ADDED:    [2026-09-29 Tue 05:21]
+:END:
+
+The source view has its own mark picker, but it cannot be reached: =r= in a
+source view always opens the global picker.
+
+Repro: open a source file, set marks in it, press =r=. The global mark
+picker opens, not the source view's own.
+
+* TODO Duplicate mark picker rows
+:PROPERTIES:
+:ID:       org:01a0ed1c-8362-7879-adf8-c7b2b3d21ac3
+:ADDED:    [2026-09-29 Tue 05:21]
+:END:
+
+The mark picker lists the same mark more than once, for example
+"a.org:136 gamma body" twice.
+
+Repro to confirm first: set a mark at a body line in
+=a.org=, reach the same line again by a link and by the picker so the
+position is recorded twice, press =r=, and look for the row twice.
+
+* TODO Blank rows in short subtree previews
+:PROPERTIES:
+:ID:       org:01a0ed1c-8367-7f0b-9a41-1223990d1c39
+:ADDED:    [2026-09-29 Tue 05:21]
+:END:
+
+Mark previews show blank rows below a subtree section that is shorter than
+the preview pane.
+
+Repro to confirm first: set a mark in a subtree only a few lines long, press
+=r= and select that mark. The preview shows the section, then blank rows
+where the text after it should be.

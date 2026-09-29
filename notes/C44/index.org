@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C44
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Bugs found during C6 and remediation work 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ed1b-8336-79b2-8722-9d96ee76ceee
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+#+title: C44 — Outline memory
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ed1b-833d-72d3-b117-95baa08e1d65
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+
+The tree-sitter outlines for source files use far more memory than the file
+they describe, and the TypeScript outline mishandles ambient module
+declarations.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ed1b-8342-7192-8d25-c0190de3cd38
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+
+- Allowed paths: =src/source_outline.rs=, =src/source_outline/=, the outline
+  use in =src/tui/source_view.rs=, their tests, and =performance.org=
+  "current implementation and debt".
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - The peak resident size for the 11 MB Rust file is measured before and
+    after and recorded in the task notes.
+  - A control/candidate comparison with =scripts/bench_ab.py= per
+    =performance.org= "Measurement and acceptance".
+  - The workflow checks pass.
+
+* TODO Rust outline memory
+:PROPERTIES:
+:ID:       org:01a0ed1c-8684-79e4-92c5-b0199af1a22a
+:ADDED:    [2026-09-29 Tue 05:21]
+:END:
+
+The Rust outline uses about 44 times the file size in memory. Opening an
+11 MB Rust file in =--tui= reached about 487 MB resident before any
+scrolling.
+
+Repro: generate an 11 MB Rust file, open it with =org-view --tui=, and read
+the resident size (=ps -o rss= or =/proc/PID/status=) once the first frame
+is up.
+
+Find what holds the memory (tree-sitter tree, symbol strings, per-symbol
+paths) and cut it.
+
+* TODO TypeScript declare module outline
+:PROPERTIES:
+:ID:       org:01a0ed1c-868a-7924-a24f-03ff2f417134
+:ADDED:    [2026-09-29 Tue 05:21]
+:END:
+
+In TypeScript, =declare module "foo"= keeps its quotes in the outline and
+does not list its function signatures, so a path through it is not found.
+
+Repro: a =.d.ts= file with =declare module "foo" { export function
+bar(): void; }=. The outline shows ="foo"= with quotes and no =bar= child,
+and a jump to =foo.bar= fails.

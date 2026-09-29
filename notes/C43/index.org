@@ -1,0 +1,81 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C43
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Bugs found during C6 and remediation work 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ed1b-819c-730c-9b9d-80759675a616
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+#+title: C43 — UI-thread loads on link follow
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ed1b-81a3-78cf-9c94-73d63cf9bd59
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+
+Following a document link does file reads, parsing and rendering on the UI
+thread, which breaks invariant 2 in =performance.org=: no filesystem work or
+parsing may block the UI thread. Isearch also does more work per keystroke
+than it needs.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ed1b-81a8-75bc-b0c4-94c7e5754181
+:ADDED:    [2026-09-29 Tue 05:19]
+:END:
+
+- Allowed paths: =src/tui/navigation.rs=, =src/tui/async_open.rs=, the
+  isearch code in =src/tui.rs= and =src/tui/search_ui.rs=, their tests,
+  =performance.org= "current implementation and debt", and new benches under
+  =scripts/= or the root =bench*.py= if needed.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A control/candidate comparison with =scripts/bench_ab.py= per
+    =performance.org= "Measurement and acceptance", cited in the task notes.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns
+    follows links to large files and types an isearch query, with the screen
+    text read and a screenshot inspected.
+  - The workflow checks pass.
+
+* TODO Link follow reads the target on the UI thread
+:PROPERTIES:
+:ID:       org:01a0ed1c-857a-706b-917c-6f5a1bd7bdc3
+:ADDED:    [2026-09-29 Tue 05:21]
+:END:
+
+=follow_document_link= in =src/tui/navigation.rs= calls
+=load_document_link=, which reads and parses the whole target file, even
+when a buried buffer for that file is then reused. =visit= renders a file
+that is not buried with =App::from_document=. Both run synchronously on the
+UI thread.
+
+Repro: make a large Org file (tens of MB), open a small file that links to
+it, and follow the link, then go back and follow it again. The UI freezes
+for the whole load both times, although the second follow reuses the buried
+buffer.
+
+Fix: check for a buried buffer before loading, and move the read, parse and
+render off the UI thread through =WorkerJob::spawn=, following invariant 2.
+
+* TODO Isearch passes over the document per keystroke
+:PROPERTIES:
+:ID:       org:01a0ed1c-8580-7e3f-9723-83c1ce44bc02
+:ADDED:    [2026-09-29 Tue 05:21]
+:END:
+
+Isearch makes several full-document passes per keystroke.
+
+Repro: open a large Org file, start isearch and type a query one key at a
+time. Each key costs several whole-document scans.
+
+Profile it first (count the passes and time each on a large file), record
+the profile here, then fix.
