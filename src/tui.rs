@@ -40,6 +40,7 @@ pub(crate) mod faces;
 mod file_info;
 mod file_picker;
 mod frame_timing;
+mod input_pace;
 pub(crate) mod keymap;
 mod mark_picker;
 mod message_log;
@@ -65,6 +66,7 @@ use file_info::Action as FileInfoAction;
 use file_picker::{Action as FilePickerAction, FilePicker};
 pub(crate) use frame_timing::LAUNCHED;
 use frame_timing::{FrameTimer, Trigger};
+use input_pace::{InputPace, Motion};
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
 };
@@ -6782,12 +6784,6 @@ fn frame_interval(width: usize) -> Duration {
     }
 }
 
-/// Whether an input at `now` starts a new burst: no input arrived during the
-/// last frame interval. Frame pacing coalesces only the inputs that follow.
-fn starts_input_burst(last_input: Option<Instant>, now: Instant, interval: Duration) -> bool {
-    last_input.is_none_or(|last| now.saturating_duration_since(last) >= interval)
-}
-
 fn frame_wait(deadline: Option<Instant>, now: Instant) -> Duration {
     deadline.map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
 }
@@ -6843,24 +6839,41 @@ impl ScrollBurst {
             _ => None,
         }
     }
+
+    /// The motion this burst's input is, for the window's input pace.
+    fn motion(self) -> Motion {
+        match self {
+            Self::Line(direction) => Motion::Line(direction),
+            Self::Page(direction) => Motion::Page(direction),
+            Self::Wheel(direction, _) => Motion::Wheel(direction),
+        }
+    }
 }
 
 const WHEEL_TAIL_IDLE: Duration = Duration::from_millis(75);
+/// Page presses at most this far apart (per press) ramp the page step.
+const PAGE_RAMP_GAP: Duration = Duration::from_millis(80);
+/// Resizes closer together than this are coalesced with those queued.
+const RESIZE_BURST_GAP: Duration = Duration::from_millis(60);
 
+/// The page step: half a page, growing to a whole page while page presses
+/// in one direction repeat fast (the window's input pace says how fast).
 #[derive(Default)]
 struct PageRamp {
-    last_at: Option<Instant>,
-    direction: isize,
     streak: usize,
 }
 
 impl PageRamp {
-    fn push(&mut self, direction: isize, count: usize, viewport: usize, now: Instant) -> isize {
-        let fast = self.direction == direction
-            && self.last_at.is_some_and(|last| {
-                now.saturating_duration_since(last) / count as u32 <= Duration::from_millis(80)
-            });
-        if !fast {
+    fn push(
+        &mut self,
+        pace: &mut InputPace,
+        direction: isize,
+        count: usize,
+        viewport: usize,
+        now: Instant,
+    ) -> isize {
+        let gap = pace.step(Motion::Page(direction), count, now);
+        if gap.is_none_or(|gap| gap > PAGE_RAMP_GAP) {
             self.streak = 0;
         }
         let mut amount = 0;
@@ -6873,21 +6886,15 @@ impl PageRamp {
             };
             amount += direction * step as isize;
         }
-        self.direction = direction;
-        self.last_at = Some(now);
         amount
-    }
-
-    fn reset(&mut self) {
-        self.last_at = None;
-        self.direction = 0;
-        self.streak = 0;
     }
 }
 
+/// The wheel step: one row, up to four while wheel ticks in one direction
+/// come fast (the window's input pace says how fast), then a tail that
+/// slows down once the ticks stop. Any other input ends the tail.
 #[derive(Default)]
 struct WheelRamp {
-    last_at: Option<Instant>,
     direction: isize,
     speed: usize,
     tail_speed: usize,
@@ -6895,11 +6902,14 @@ struct WheelRamp {
 }
 
 impl WheelRamp {
-    fn push(&mut self, direction: isize, count: usize, now: Instant) -> isize {
-        let gap = self
-            .last_at
-            .filter(|_| self.direction == direction)
-            .map(|last| now.saturating_duration_since(last) / count as u32);
+    fn push(
+        &mut self,
+        pace: &mut InputPace,
+        direction: isize,
+        count: usize,
+        now: Instant,
+    ) -> isize {
+        let gap = pace.step(Motion::Wheel(direction), count, now);
         let target = match gap {
             Some(gap) if gap <= Duration::from_millis(15) => 4,
             Some(gap) if gap <= Duration::from_millis(30) => 3,
@@ -6907,7 +6917,7 @@ impl WheelRamp {
             _ if count > 1 => 2,
             _ => 1,
         };
-        if self.direction != direction || gap.is_none_or(|gap| gap > WHEEL_TAIL_IDLE) {
+        if gap.is_none_or(|gap| gap > WHEEL_TAIL_IDLE) {
             self.speed = 1;
         }
         let mut amount = 0;
@@ -6922,30 +6932,22 @@ impl WheelRamp {
             amount += direction * self.speed as isize;
         }
         self.direction = direction;
-        self.last_at = Some(now);
         self.tail_speed = self.speed.saturating_sub(1);
         self.tail_at = (self.tail_speed > 0).then_some(now + WHEEL_TAIL_IDLE);
         amount
     }
 
-    fn tail_due(&self) -> Option<Instant> {
-        self.tail_at
+    /// When the tail's next step is due, while the wheel run lasts.
+    fn tail_due(&self, pace: &InputPace) -> Option<Instant> {
+        self.tail_at.filter(|_| pace.in_run(Motion::Wheel(0)))
     }
 
-    fn take_due(&mut self, now: Instant) -> Option<isize> {
-        self.tail_at.filter(|&due| now >= due)?;
+    fn take_due(&mut self, pace: &InputPace, now: Instant) -> Option<isize> {
+        self.tail_due(pace).filter(|&due| now >= due)?;
         let amount = self.direction * self.tail_speed as isize;
         self.tail_speed -= 1;
         self.tail_at = (self.tail_speed > 0).then_some(now + Duration::from_millis(25));
         Some(amount)
-    }
-
-    fn reset(&mut self) {
-        self.last_at = None;
-        self.direction = 0;
-        self.speed = 0;
-        self.tail_speed = 0;
-        self.tail_at = None;
     }
 }
 
@@ -6960,8 +6962,8 @@ fn apply_wheel_delta(app: &mut App, source_view: &mut Option<SourceView>, amount
     }
 }
 
-fn poll_before_scroll_tail(wait: Duration, ramp: &WheelRamp) -> io::Result<bool> {
-    let wait = ramp.tail_due().map_or(wait, |due| {
+fn poll_before_scroll_tail(wait: Duration, ramp: &WheelRamp, pace: &InputPace) -> io::Result<bool> {
+    let wait = ramp.tail_due(pace).map_or(wait, |due| {
         wait.min(due.saturating_duration_since(Instant::now()))
     });
     event::poll(wait)
@@ -7754,8 +7756,6 @@ fn run_core(
     let mut frame_deadline: Option<Instant> = None;
     let mut wheel_ramp = WheelRamp::default();
     let mut page_ramp = PageRamp::default();
-    let mut last_resize_input: Option<Instant> = None;
-    let mut last_input: Option<Instant> = None;
     let mut deferred_event: Option<Event> = None;
     let start_path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let launcher_path = launch_from_directory.then(|| start_path.clone());
@@ -7855,7 +7855,7 @@ fn run_core(
                 redraw = true;
             }
         }
-        if let Some(amount) = wheel_ramp.take_due(Instant::now()) {
+        if let Some(amount) = wheel_ramp.take_due(&nav.pace, Instant::now()) {
             apply_wheel_delta(&mut nav.app, &mut nav.source_view, amount);
             redraw = true;
         }
@@ -8376,7 +8376,7 @@ fn run_core(
                 input_burst += 1;
             }
             if nav.stage_rx.is_some()
-                && !poll_before_scroll_tail(Duration::from_millis(40), &wheel_ramp)?
+                && !poll_before_scroll_tail(Duration::from_millis(40), &wheel_ramp, &nav.pace)?
             {
                 redraw = false;
                 continue;
@@ -8417,18 +8417,23 @@ fn run_core(
                     || !poll_before_scroll_tail(
                         remaining.min(Duration::from_millis(100)),
                         &wheel_ramp,
+                        &nav.pace,
                     )?
                 {
                     continue;
                 }
             }
             if let Some(notice) = &position_notice {
-                if !poll_before_scroll_tail(notice.until_next_phase(Instant::now()), &wheel_ramp)? {
+                if !poll_before_scroll_tail(
+                    notice.until_next_phase(Instant::now()),
+                    &wheel_ramp,
+                    &nav.pace,
+                )? {
                     continue;
                 }
             }
             if mtime_notice.is_some()
-                && !poll_before_scroll_tail(Duration::from_millis(100), &wheel_ramp)?
+                && !poll_before_scroll_tail(Duration::from_millis(100), &wheel_ramp, &nav.pace)?
             {
                 continue;
             }
@@ -8454,7 +8459,7 @@ fn run_core(
                     continue;
                 }
             }
-            if let Some(due) = wheel_ramp.tail_due() {
+            if let Some(due) = wheel_ramp.tail_due(&nav.pace) {
                 if !event::poll(due.saturating_duration_since(Instant::now()))? {
                     continue;
                 }
@@ -8510,12 +8515,11 @@ fn run_core(
         let manual_refresh = refreshes_screen(&input, minibuffer_open);
         if matches!(input, Event::Key(_) | Event::Mouse(_) | Event::Resize(..)) {
             let now = Instant::now();
-            if starts_input_burst(last_input, now, frame_interval(screen.width)) {
+            if nav.pace.input(now, frame_interval(screen.width)) {
                 // The first input after a pause draws at once, even right
                 // after a background frame; only later inputs are paced.
                 frame_deadline = None;
             }
-            last_input = Some(now);
         }
         if let Event::Resize(width, height) = input {
             screen = ScreenSize {
@@ -8543,14 +8547,16 @@ fn run_core(
             }
             continue;
         }
-        let input_wheel_direction =
-            ScrollBurst::from_event(&input).and_then(ScrollBurst::wheel_direction);
-        if !matches!(ScrollBurst::from_event(&input), Some(ScrollBurst::Page(_))) {
-            page_ramp.reset();
-        }
-        if input_wheel_direction.is_none() {
-            wheel_ramp.reset();
-        }
+        // An input of another kind ends a page or wheel run (and the
+        // wheel's tail); arrow, page and wheel input are scroll motions.
+        nav.pace.motion(ScrollBurst::from_event(&input).map_or(
+            if matches!(input, Event::Resize(..)) {
+                Motion::Resize
+            } else {
+                Motion::Other
+            },
+            ScrollBurst::motion,
+        ));
         let pending_redraw = redraw;
         if echo_notice
             .as_ref()
@@ -8933,11 +8939,15 @@ fn run_core(
                             .map_or_else(|| nav.app.viewport_height(), SourceView::viewport);
                         let amount = match burst {
                             ScrollBurst::Wheel(direction, _) => {
-                                wheel_ramp.push(direction, count, Instant::now())
+                                wheel_ramp.push(&mut nav.pace, direction, count, Instant::now())
                             }
-                            ScrollBurst::Page(direction) => {
-                                page_ramp.push(direction, count, page, Instant::now())
-                            }
+                            ScrollBurst::Page(direction) => page_ramp.push(
+                                &mut nav.pace,
+                                direction,
+                                count,
+                                page,
+                                Instant::now(),
+                            ),
                             _ => burst.amount(count, page),
                         };
                         if let Some(view) = &mut nav.source_view {
@@ -9448,11 +9458,7 @@ fn run_core(
                 };
             }
             Event::Resize(width, height) => {
-                let now = Instant::now();
-                let fast = last_resize_input.is_some_and(|previous: Instant| {
-                    now.duration_since(previous) < Duration::from_millis(60)
-                });
-                last_resize_input = Some(now);
+                let fast = nav.pace.resize(Instant::now(), RESIZE_BURST_GAP);
                 let (width, height) = if fast {
                     let batch = coalesce_ready_resizes(width, height)?;
                     // The burst may have absorbed a wake's resize.
@@ -9641,49 +9647,107 @@ mod tests {
         assert_eq!(ScrollBurst::Line(1).amount(8, 17), 8);
         assert_eq!(ScrollBurst::Line(-1).amount(8, 17), -8);
         let now = Instant::now();
+        let mut pace = super::InputPace::default();
         let mut ramp = PageRamp::default();
+        let mut push = |direction, millis| {
+            ramp.push(
+                &mut pace,
+                direction,
+                1,
+                17,
+                now + Duration::from_millis(millis),
+            )
+        };
         for tick in 0..3 {
-            assert_eq!(
-                ramp.push(1, 1, 17, now + Duration::from_millis(tick * 40)),
-                9
-            );
+            assert_eq!(push(1, tick * 40), 9);
         }
-        assert_eq!(ramp.push(1, 1, 17, now + Duration::from_millis(120)), 13);
-        assert_eq!(ramp.push(1, 1, 17, now + Duration::from_millis(160)), 17);
-        assert_eq!(ramp.push(-1, 1, 17, now + Duration::from_millis(200)), -9);
-        assert_eq!(ramp.push(-1, 1, 17, now + Duration::from_millis(400)), -9);
+        assert_eq!(push(1, 120), 13);
+        assert_eq!(push(1, 160), 17);
+        assert_eq!(push(-1, 200), -9);
+        assert_eq!(push(-1, 400), -9);
+    }
+
+    #[test]
+    fn another_input_ends_a_page_run_as_before_the_pace_tracker() {
+        let now = Instant::now();
+        let at = |millis| now + Duration::from_millis(millis);
+        let mut pace = super::InputPace::default();
+        let mut ramp = PageRamp::default();
+        for tick in 0..4 {
+            pace.motion(super::Motion::Page(1));
+            ramp.push(&mut pace, 1, 1, 17, at(tick * 40));
+        }
+        // Pages coalesced into one burst ramp per page press.
+        assert_eq!(ramp.push(&mut pace, 1, 2, 17, at(200)), 34);
+        // A key between two fast presses starts the ramp over.
+        pace.motion(super::Motion::Other);
+        pace.motion(super::Motion::Page(1));
+        assert_eq!(ramp.push(&mut pace, 1, 1, 17, at(220)), 9);
+        // So does a wheel tick.
+        pace.motion(super::Motion::Wheel(1));
+        pace.motion(super::Motion::Page(1));
+        assert_eq!(ramp.push(&mut pace, 1, 1, 17, at(240)), 9);
     }
 
     #[test]
     fn trackpad_single_tick_moves_one_row_and_fast_ticks_ramp() {
         let now = Instant::now();
+        let at = |millis| now + Duration::from_millis(millis);
+        let mut pace = super::InputPace::default();
         let mut ramp = WheelRamp::default();
-        assert_eq!(ramp.push(1, 1, now), 1);
-        assert_eq!(ramp.push(1, 1, now + Duration::from_millis(40)), 2);
-        assert_eq!(ramp.push(1, 1, now + Duration::from_millis(80)), 2);
-        assert_eq!(ramp.take_due(now + Duration::from_millis(154)), None);
-        assert_eq!(ramp.take_due(now + Duration::from_millis(155)), Some(1));
-        assert_eq!(ramp.take_due(now + Duration::from_millis(180)), None);
+        assert_eq!(ramp.push(&mut pace, 1, 1, now), 1);
+        assert_eq!(ramp.push(&mut pace, 1, 1, at(40)), 2);
+        assert_eq!(ramp.push(&mut pace, 1, 1, at(80)), 2);
+        assert_eq!(ramp.take_due(&pace, at(154)), None);
+        assert_eq!(ramp.take_due(&pace, at(155)), Some(1));
+        assert_eq!(ramp.take_due(&pace, at(180)), None);
+        let mut pace = super::InputPace::default();
         let mut fast = WheelRamp::default();
-        assert_eq!(fast.push(1, 1, now), 1);
-        assert_eq!(fast.push(1, 1, now + Duration::from_millis(10)), 2);
-        assert_eq!(fast.push(1, 1, now + Duration::from_millis(20)), 3);
-        assert_eq!(fast.push(1, 1, now + Duration::from_millis(30)), 4);
-        assert_eq!(fast.take_due(now + Duration::from_millis(105)), Some(3));
-        assert_eq!(fast.take_due(now + Duration::from_millis(130)), Some(2));
-        assert_eq!(fast.take_due(now + Duration::from_millis(155)), Some(1));
-        assert_eq!(fast.take_due(now + Duration::from_millis(180)), None);
+        assert_eq!(fast.push(&mut pace, 1, 1, now), 1);
+        assert_eq!(fast.push(&mut pace, 1, 1, at(10)), 2);
+        assert_eq!(fast.push(&mut pace, 1, 1, at(20)), 3);
+        assert_eq!(fast.push(&mut pace, 1, 1, at(30)), 4);
+        assert_eq!(fast.take_due(&pace, at(105)), Some(3));
+        assert_eq!(fast.take_due(&pace, at(130)), Some(2));
+        assert_eq!(fast.take_due(&pace, at(155)), Some(1));
+        assert_eq!(fast.take_due(&pace, at(180)), None);
         assert_eq!(ScrollBurst::Wheel(-1, 2).amount(1, 20), -1);
         let total_for_gap = |gap_ms: u64| {
+            let mut pace = super::InputPace::default();
             let mut ramp = WheelRamp::default();
             let total = (0..12_u64)
-                .map(|tick| ramp.push(1, 1, now + Duration::from_millis(tick * gap_ms)))
+                .map(|tick| ramp.push(&mut pace, 1, 1, at(tick * gap_ms)))
                 .sum::<isize>();
-            total + ramp.take_due(now + Duration::from_secs(2)).unwrap_or(0)
+            total + ramp.take_due(&pace, at(2000)).unwrap_or(0)
         };
         assert!(total_for_gap(20) > total_for_gap(40));
         assert!(total_for_gap(40) > total_for_gap(90));
         assert_eq!(total_for_gap(90), 12);
+    }
+
+    #[test]
+    fn another_input_ends_the_wheel_run_and_its_tail() {
+        let now = Instant::now();
+        let at = |millis| now + Duration::from_millis(millis);
+        let mut pace = super::InputPace::default();
+        let mut ramp = WheelRamp::default();
+        for tick in 0..4 {
+            pace.motion(super::Motion::Wheel(1));
+            ramp.push(&mut pace, 1, 1, at(tick * 10));
+        }
+        assert_eq!(ramp.tail_due(&pace), Some(at(105)));
+        // A wheel tick outside the body keeps the run and its tail.
+        pace.motion(super::Motion::Wheel(1));
+        assert_eq!(ramp.tail_due(&pace), Some(at(105)));
+        // A key ends both: no tail, and the next tick starts at one row.
+        pace.motion(super::Motion::Other);
+        assert_eq!(ramp.tail_due(&pace), None);
+        assert_eq!(ramp.take_due(&pace, at(200)), None);
+        pace.motion(super::Motion::Wheel(1));
+        assert_eq!(ramp.push(&mut pace, 1, 1, at(60)), 1);
+        // A change of direction starts over too.
+        assert_eq!(ramp.push(&mut pace, 1, 1, at(70)), 2);
+        assert_eq!(ramp.push(&mut pace, -1, 1, at(80)), -1);
     }
 
     #[test]
@@ -14777,16 +14841,12 @@ mod tests {
 
     #[test]
     fn first_input_after_a_pause_skips_frame_pacing() {
-        use super::starts_input_burst;
         let now = Instant::now();
         let interval = frame_interval(100);
-        assert!(starts_input_burst(None, now, interval));
-        assert!(starts_input_burst(Some(now), now + interval, interval));
-        assert!(!starts_input_burst(
-            Some(now),
-            now + interval - Duration::from_millis(1),
-            interval
-        ));
+        let mut pace = super::InputPace::default();
+        assert!(pace.input(now, interval));
+        assert!(pace.input(now + interval, interval));
+        assert!(!pace.input(now + interval * 2 - Duration::from_millis(1), interval));
     }
 
     #[test]

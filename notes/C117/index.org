@@ -86,10 +86,16 @@ Define the outline question the major mode answers (the symbols enclosing a
 line, with their lines and depths), move the header breadcrumb, hold and
 drawing into one minor mode used by every window, and delete both copies.
 
-* TODO One input pace tracker
+* DONE One input pace tracker
 :PROPERTIES:
 :ID:       org:01a0eed4-1105-784e-b9fa-1b435972e1b4
 :ADDED:    [2026-09-29 Tue 13:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:14] \\
+  The header asks it for fast scrolling from the header commit on.
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Replace the four pace checks and the header's need with one tracker, with

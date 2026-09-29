@@ -367,7 +367,11 @@ diagnostic figures, not a terminal frame-latency claim.
   below. A key, mouse or resize event that arrives after a frame interval with
   no input clears the frame deadline and draws at once, even right after a
   background frame such as the position-notice fade; later inputs of the burst
-  wait for the deadline.
+  wait for the deadline. The window's one input pace tracker, =InputPace=
+  (=src/tui/input_pace.rs=), answers this and every other "is input arriving
+  fast" question, each with its own threshold: resizes within 60 ms are
+  coalesced, and the page and wheel ramps (and the wheel's tail) grow while
+  their run of one kind and direction lasts.
 - The terminal's size, not the loop's cached =screen=, is the truth.
   crossterm 0.29 can drop a SIGWINCH that is ready in the same poll as
   terminal input, so =WinchFlag= (=src/tui/resize_events.rs=) records every

@@ -309,6 +309,9 @@ pub(super) struct Navigation {
     /// The log version the one `*log*` buffer (shown or buried) was last
     /// rebuilt from.
     log_built: Option<u64>,
+    /// How fast input reaches the window, for everything that paces or
+    /// ramps with it.
+    pub(super) pace: super::input_pace::InputPace,
 }
 
 /// How many buffers `[` and `]` step through; older ones drop out.
@@ -352,6 +355,7 @@ impl Navigation {
             window_step: 0,
             launcher,
             log_built: None,
+            pace: Default::default(),
         };
         if !nav.is_launcher() {
             let shown = nav.location();
