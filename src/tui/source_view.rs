@@ -4010,7 +4010,8 @@ mod tests {
         let mut frame = Canvas::new(200, 60);
         view.draw_at(&mut frame, now).unwrap();
         assert!(frame.ansi().contains("\x1b[48;2;44;93;164manswer"));
-        // A stall of a second between setup and draw is no longer an input.
+        // The time decides the pulse, not the wall clock: a second later it
+        // has ended.
         let mut stalled = Canvas::new(200, 60);
         view.draw_at(&mut stalled, now + Duration::from_secs(1))
             .unwrap();
