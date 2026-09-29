@@ -732,6 +732,19 @@ impl ViewportPreview {
     }
 }
 
+/// What an Org or Markdown window shows and where its keys go. The states
+/// exclude each other: a search or the help list belongs to the contents
+/// view, and a heading search belongs to the tree.
+enum ViewMode {
+    Contents,
+    /// The `?` key list over the contents.
+    Help,
+    /// Incremental text or heading search in the contents.
+    Search(Search),
+    /// The full heading tree (`t`), with its own heading search.
+    Tree(Option<TreeSearch>),
+}
+
 struct App {
     source: Arc<str>,
     source_byte_base: usize,
@@ -767,8 +780,9 @@ struct App {
     link_flash: Option<LinkPulse>,
     source_line_base: usize,
     total_source_lines: usize,
-    search: Option<Search>,
-    help: bool,
+    /// Contents, help, incremental search or the heading tree: one mode at
+    /// a time.
+    mode: ViewMode,
     show_drawers: bool,
     paragraph_layout: crate::render::ParagraphLayout,
     width: usize,
@@ -777,9 +791,7 @@ struct App {
     loading: Option<(usize, usize)>,
     viewport_preview: Option<ViewportPreview>,
     pending_view: Option<(bool, HashSet<usize>)>,
-    tree_only: bool,
     tree_cache: Option<TreeOutline>,
-    tree_search: Option<TreeSearch>,
     picker_rows: Option<usize>,
     tree_last_click: Option<(usize, Instant)>,
     narrowed_to: Option<usize>,
@@ -793,6 +805,111 @@ struct App {
 struct CurrentLineHighlight {
     initial_point: Option<usize>,
     activated: bool,
+}
+
+impl App {
+    fn search(&self) -> Option<&Search> {
+        match &self.mode {
+            ViewMode::Search(search) => Some(search),
+            _ => None,
+        }
+    }
+
+    fn search_mut(&mut self) -> Option<&mut Search> {
+        match &mut self.mode {
+            ViewMode::Search(search) => Some(search),
+            _ => None,
+        }
+    }
+
+    /// Starts a search in the contents, or with `None` ends one.
+    fn set_search(&mut self, search: Option<Search>) {
+        match search {
+            Some(search) => {
+                debug_assert!(matches!(
+                    self.mode,
+                    ViewMode::Contents | ViewMode::Search(_)
+                ));
+                self.mode = ViewMode::Search(search);
+            }
+            None => {
+                if matches!(self.mode, ViewMode::Search(_)) {
+                    self.mode = ViewMode::Contents;
+                }
+            }
+        }
+    }
+
+    fn take_search(&mut self) -> Option<Search> {
+        match std::mem::replace(&mut self.mode, ViewMode::Contents) {
+            ViewMode::Search(search) => Some(search),
+            other => {
+                self.mode = other;
+                None
+            }
+        }
+    }
+
+    fn help(&self) -> bool {
+        matches!(self.mode, ViewMode::Help)
+    }
+
+    fn set_help(&mut self, help: bool) {
+        if help {
+            debug_assert!(matches!(self.mode, ViewMode::Contents | ViewMode::Help));
+            self.mode = ViewMode::Help;
+        } else if self.help() {
+            self.mode = ViewMode::Contents;
+        }
+    }
+
+    fn tree_only(&self) -> bool {
+        matches!(self.mode, ViewMode::Tree(_))
+    }
+
+    /// Shows the heading tree, or with `false` returns to the contents and
+    /// drops any heading search in the tree.
+    fn set_tree_only(&mut self, tree: bool) {
+        if tree {
+            if !self.tree_only() {
+                debug_assert!(matches!(self.mode, ViewMode::Contents));
+                self.mode = ViewMode::Tree(None);
+            }
+        } else if self.tree_only() {
+            self.mode = ViewMode::Contents;
+        }
+    }
+
+    fn tree_search(&self) -> Option<&TreeSearch> {
+        match &self.mode {
+            ViewMode::Tree(search) => search.as_ref(),
+            _ => None,
+        }
+    }
+
+    fn tree_search_mut(&mut self) -> Option<&mut TreeSearch> {
+        match &mut self.mode {
+            ViewMode::Tree(search) => search.as_mut(),
+            _ => None,
+        }
+    }
+
+    /// Starts or ends a heading search in the tree. Outside the tree there
+    /// is no heading search to set.
+    fn set_tree_search(&mut self, search: Option<TreeSearch>) {
+        if let ViewMode::Tree(current) = &mut self.mode {
+            *current = search;
+        } else {
+            debug_assert!(search.is_none(), "a tree search needs the tree");
+        }
+    }
+
+    fn take_tree_search(&mut self) -> Option<TreeSearch> {
+        match &mut self.mode {
+            ViewMode::Tree(search) => search.take(),
+            _ => None,
+        }
+    }
 }
 
 impl CurrentLineHighlight {
@@ -1107,8 +1224,7 @@ impl App {
             link_flash: None,
             source_line_base: 0,
             total_source_lines: source.lines().count(),
-            search: None,
-            help: false,
+            mode: ViewMode::Contents,
             show_drawers,
             paragraph_layout: crate::render::ParagraphLayout::for_path(path),
             width,
@@ -1117,9 +1233,7 @@ impl App {
             loading: None,
             viewport_preview: None,
             pending_view: None,
-            tree_only: false,
             tree_cache: None,
-            tree_search: None,
             picker_rows: None,
             tree_last_click: None,
             narrowed_to: None,
@@ -1137,7 +1251,7 @@ impl App {
     }
 
     fn visible_heading(&self, offset: usize) -> bool {
-        if self.tree_only {
+        if self.tree_only() {
             return self.tree_cache.as_ref().is_some_and(|tree| {
                 tree.offsets
                     .iter()
@@ -1175,7 +1289,7 @@ impl App {
     }
 
     fn selected_outline_index(&self) -> Option<usize> {
-        let selected_offset = if self.tree_only {
+        let selected_offset = if self.tree_only() {
             self.tree_cache
                 .as_ref()
                 .and_then(|tree| tree.offsets.get(tree.cursor))
@@ -1286,7 +1400,7 @@ impl App {
                 };
                 self.header_hover = Some(offset);
                 self.echo_message = None;
-                if self.tree_only {
+                if self.tree_only() {
                     let height = self.viewport_height();
                     if let Some(tree) = self.tree_cache.as_mut() {
                         if let Some(index) = tree
@@ -1334,7 +1448,7 @@ impl App {
             self.echo_message = Some("No outline for this file".to_owned());
             return;
         }
-        self.tree_search = None;
+        self.set_tree_search(None);
         self.tree_last_click = None;
         self.header_hover = None;
         // The heading on screen: a viewport preview's, whose rows are newer
@@ -1358,7 +1472,7 @@ impl App {
             })
             .unwrap_or(0);
         tree.top = tree.cursor.saturating_sub(height / 2);
-        self.tree_only = true;
+        self.set_tree_only(true);
     }
 
     fn cancel_tree(&mut self) {
@@ -1366,9 +1480,9 @@ impl App {
             self.cursor = tree.origin_cursor;
             self.top = tree.origin_top;
         }
-        self.tree_search = None;
+        self.set_tree_search(None);
         self.tree_last_click = None;
-        self.tree_only = false;
+        self.set_tree_only(false);
     }
 
     fn zoom_content(&mut self) -> io::Result<()> {
@@ -1425,7 +1539,7 @@ impl App {
 
     fn refresh_tree_cache(&mut self) {
         let previous = self.tree_cache.take();
-        if !self.tree_only {
+        if !self.tree_only() {
             return;
         }
         let mut tree = self.build_tree();
@@ -1463,17 +1577,17 @@ impl App {
     }
 
     fn exit_tree_with_selection(&mut self, open_heading: bool) {
-        self.tree_search = None;
+        self.set_tree_search(None);
         self.tree_last_click = None;
         let Some(tree) = self.tree_cache.as_ref() else {
-            self.tree_only = false;
+            self.set_tree_only(false);
             return;
         };
         let selected = tree.offsets.get(tree.cursor).copied();
         let origin = tree.origin_heading;
         let origin_cursor = tree.origin_cursor;
         let origin_top = tree.origin_top;
-        self.tree_only = false;
+        self.set_tree_only(false);
         if selected == origin && !open_heading {
             self.cursor = origin_cursor;
             self.top = origin_top;
@@ -1490,7 +1604,8 @@ impl App {
 
     fn refresh_tree_search(&mut self) {
         let height = self.viewport_height();
-        let Some(search) = self.tree_search.as_mut() else {
+        // Borrow the mode and the tree cache as separate fields.
+        let ViewMode::Tree(Some(search)) = &mut self.mode else {
             return;
         };
         let Some(tree) = self.tree_cache.as_mut() else {
@@ -1522,7 +1637,8 @@ impl App {
 
     fn tree_search_step(&mut self, amount: isize, wrap: bool) {
         let height = self.viewport_height();
-        let Some(search) = self.tree_search.as_mut() else {
+        // Borrow the mode and the tree cache as separate fields.
+        let ViewMode::Tree(Some(search)) = &mut self.mode else {
             return;
         };
         let Some(next) = stepped_index(search.selected, search.matches.len(), amount, wrap) else {
@@ -1541,21 +1657,21 @@ impl App {
         }
         match (key.modifiers, key.code) {
             (_, KeyCode::Esc) | (KeyModifiers::CONTROL, KeyCode::Char('g')) => {
-                if let Some(search) = self.tree_search.take() {
+                if let Some(search) = self.take_tree_search() {
                     let tree = self.tree_cache.as_mut().unwrap();
                     tree.cursor = search.origin_cursor;
                     tree.top = search.origin_top;
                 }
             }
             (_, KeyCode::Enter) => {
-                self.tree_search = None;
+                self.set_tree_search(None);
             }
             (KeyModifiers::CONTROL, KeyCode::Char('s')) => {
-                self.tree_search.as_mut().unwrap().direction = 1;
+                self.tree_search_mut().unwrap().direction = 1;
                 self.tree_search_step(1, false);
             }
             (KeyModifiers::CONTROL, KeyCode::Char('r')) => {
-                self.tree_search.as_mut().unwrap().direction = -1;
+                self.tree_search_mut().unwrap().direction = -1;
                 self.tree_search_step(-1, false);
             }
             (KeyModifiers::NONE, KeyCode::Down) | (KeyModifiers::CONTROL, KeyCode::Char('n')) => {
@@ -1565,12 +1681,11 @@ impl App {
                 self.tree_search_step(-1, false)
             }
             (_, KeyCode::Backspace) => {
-                self.tree_search.as_mut().unwrap().query.pop();
+                self.tree_search_mut().unwrap().query.pop();
                 self.refresh_tree_search();
             }
             (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(_)) => {
-                self.tree_search
-                    .as_mut()
+                self.tree_search_mut()
                     .unwrap()
                     .query
                     .push(typed_char(key).unwrap());
@@ -1586,7 +1701,7 @@ impl App {
             return false;
         }
         self.tree_last_click = None;
-        if self.tree_search.is_some() {
+        if self.tree_search().is_some() {
             return self.tree_search_key(key);
         }
         if key.modifiers.is_empty() && key.code == KeyCode::Char('b') {
@@ -1602,7 +1717,7 @@ impl App {
             || key.modifiers == KeyModifiers::CONTROL)
         {
             let tree = self.tree_cache.as_ref().unwrap();
-            self.tree_search = Some(TreeSearch {
+            self.set_tree_search(Some(TreeSearch {
                 query: String::new(),
                 matches: Vec::new(),
                 selected: 0,
@@ -1613,7 +1728,7 @@ impl App {
                 } else {
                     1
                 },
-            });
+            }));
             return false;
         }
         if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('/') {
@@ -1834,7 +1949,7 @@ impl App {
                     return Err(invalid("--search needs a nonempty query".to_owned()));
                 }
                 self.start_search(1);
-                let search = self.search.as_mut().unwrap();
+                let search = self.search_mut().unwrap();
                 search.query = query.clone();
                 search.input_cursor = query.chars().count();
                 self.refresh_search();
@@ -2081,15 +2196,15 @@ impl App {
 
     fn viewport_change(&self, key: KeyEvent) -> Option<(bool, HashSet<usize>, Option<usize>)> {
         if self.source.len() <= 64 * 1024
-            || self.search.is_some()
-            || self.help
+            || self.search().is_some()
+            || self.help()
             || key.kind == KeyEventKind::Release
         {
             return None;
         }
         if key.modifiers == KeyModifiers::ALT
             && matches!(key.code, KeyCode::Left | KeyCode::Right)
-            && !self.tree_only
+            && !self.tree_only()
         {
             // A nested heading without children falls through to `key`,
             // which says so.
@@ -2315,32 +2430,25 @@ impl App {
             .and_then(ViewportPreview::source_line)
             .map(|line| line + self.source_line_base)
             .or_else(|| source_line(self.cursor));
-        let origin_line = self
-            .search
-            .as_ref()
-            .and_then(|search| source_line(search.origin));
+        let origin_line = self.search().and_then(|search| source_line(search.origin));
         let anchor_line = self
-            .search
-            .as_ref()
+            .search()
             .and_then(|search| source_line(search.line_anchor));
         let origin_top_line = self
-            .search
-            .as_ref()
+            .search()
             .and_then(|search| source_line(search.origin_top));
         // The candidate a search started from: a row for text search, an
         // outline item for heading search.
         let origin_candidate_line = self
-            .search
-            .as_ref()
+            .search()
             .filter(|search| search.mode == SearchMode::Lines)
             .and_then(|search| source_line(search.origin_candidate));
         let origin_candidate_heading = self
-            .search
-            .as_ref()
+            .search()
             .filter(|search| search.mode == SearchMode::Headings)
             .and_then(|search| self.outline.get(search.origin_candidate))
             .map(|item| item.offset + self.source_byte_base);
-        let selected_heading = self.search.as_ref().and_then(|search| {
+        let selected_heading = self.search().and_then(|search| {
             (search.mode == SearchMode::Headings)
                 .then(|| search.matches.get(search.selected))
                 .flatten()
@@ -2389,18 +2497,10 @@ impl App {
             || next.height != self.height;
         next.folded = folded;
         next.narrowed_to = self.narrowed_to.and_then(rebase_offset);
-        next.tree_search = self.tree_search.as_ref().map(|search| TreeSearch {
-            query: search.query.clone(),
-            matches: Vec::new(),
-            selected: 0,
-            origin_cursor: search.origin_cursor,
-            origin_top: search.origin_top,
-            direction: search.direction,
-        });
         next.tree_last_click = self.tree_last_click;
         next.show_drawers = self.show_drawers;
         next.paragraph_layout = self.paragraph_layout;
-        next.help = self.help;
+        next.set_help(self.help());
         next.echo_message = self.echo_message.clone();
         next.header_hover = self.header_hover;
         next.recenter_step = self.recenter_step;
@@ -2447,7 +2547,7 @@ impl App {
         if let Some(row) = top_leading_row.filter(|row| *row < next_leading) {
             next.top = row;
         }
-        if let Some(mut search) = self.search.clone() {
+        if let Some(mut search) = self.search().cloned() {
             search.origin = row_for_line(origin_line, search.origin);
             if let Some(mark) = search.origin_mark {
                 search.origin = next.row_for_mark(mark).unwrap_or(search.origin);
@@ -2491,7 +2591,7 @@ impl App {
                     search.direction < 0,
                 );
             }
-            next.search = Some(search);
+            next.set_search(Some(search));
         }
         next.update_narrow_range();
         if wheel_top_line.is_some() {
@@ -2501,7 +2601,7 @@ impl App {
         } else {
             next.ensure_visible();
         }
-        if self.tree_only {
+        if self.tree_only() {
             let selected = self
                 .tree_cache
                 .as_ref()
@@ -2517,15 +2617,15 @@ impl App {
                 .as_ref()
                 .map_or(0, |tree| tree.cursor.saturating_sub(tree.top));
             next.enter_tree();
-            if let Some(search) = self.tree_search.as_ref() {
-                next.tree_search = Some(TreeSearch {
+            if let Some(search) = self.tree_search() {
+                next.set_tree_search(Some(TreeSearch {
                     query: search.query.clone(),
                     matches: Vec::new(),
                     selected: 0,
                     origin_cursor: search.origin_cursor,
                     origin_top: search.origin_top,
                     direction: search.direction,
-                });
+                }));
                 next.refresh_tree_search();
             }
             let tree = next.tree_cache.as_mut().unwrap();
@@ -2552,7 +2652,7 @@ impl App {
 
     fn viewport_height(&self) -> usize {
         let external_menu = self.picker_rows.is_some();
-        let panel_active = self.search.is_some() || self.tree_search.is_some() || external_menu;
+        let panel_active = self.search().is_some() || self.tree_search().is_some() || external_menu;
         self.height
             .saturating_sub(
                 2 + self.header_rows()
@@ -2564,7 +2664,7 @@ impl App {
     }
 
     fn search_rows(&self) -> usize {
-        match &self.search {
+        match self.search() {
             Some(search) if search.mode == SearchMode::Headings => {
                 fixed_panel_rows(self.height, self.height / 2)
             }
@@ -2575,7 +2675,7 @@ impl App {
 
     fn reflow(&mut self, width: usize, height: usize) {
         let render_width = width.saturating_sub(1).max(20);
-        let anchor_line = self.search.as_ref().and_then(|search| {
+        let anchor_line = self.search().and_then(|search| {
             self.view
                 .source_lines
                 .get(search.line_anchor)
@@ -2616,7 +2716,7 @@ impl App {
         );
         self.hovered_link = None;
         self.cursor = self.cursor.min(self.lines.len().saturating_sub(1));
-        if let Some((mode, query)) = self.search.as_ref().map(|s| (s.mode, s.query.clone())) {
+        if let Some((mode, query)) = self.search().map(|s| (s.mode, s.query.clone())) {
             if mode == SearchMode::Lines {
                 let mut matches = self.search_candidates(mode, &query);
                 let selected = matches
@@ -2632,17 +2732,16 @@ impl App {
                             candidate.is_some_and(|candidate| candidate >= line)
                         })
                     })
-                    .unwrap_or(self.search.as_ref().unwrap().line_anchor);
-                let reverse = self.search.as_ref().unwrap().direction < 0;
+                    .unwrap_or(self.search().unwrap().line_anchor);
+                let reverse = self.search().unwrap().direction < 0;
                 let (selected, wrap_start) =
                     rotate_line_matches(&mut matches, origin, selected, reverse);
-                let search = self.search.as_mut().unwrap();
+                let search = self.search_mut().unwrap();
                 search.matches = matches;
                 search.selected = selected;
                 search.wrap_start = wrap_start;
                 search.line_anchor = origin;
-            } else if let Some(item) = self.search.as_ref().and_then(|s| s.matches.get(s.selected))
-            {
+            } else if let Some(item) = self.search().and_then(|s| s.matches.get(s.selected)) {
                 let offset = self.outline[*item].offset;
                 if let Some(heading) = self.view.headings.iter().find(|h| h.offset == offset) {
                     self.cursor = heading.row;
@@ -2738,8 +2837,8 @@ impl App {
         let ahead = self.viewport_height().saturating_mul(2);
         let behind = self.viewport_height() / 4;
         if self.viewport_preview.is_some()
-            || self.tree_only
-            || self.help
+            || self.tree_only()
+            || self.help()
             || self.view.code_blocks.is_empty()
         {
             return false;
@@ -3253,9 +3352,9 @@ impl App {
             self.marks.push(mark);
             return false;
         };
-        self.tree_only = false;
-        self.tree_search = None;
-        self.search = None;
+        self.set_tree_only(false);
+        self.set_tree_search(None);
+        self.set_search(None);
         self.viewport_preview = None;
         self.reveal_mark_ancestors(local_line);
         if self.row_for_mark(mark).is_none() && !self.show_drawers {
@@ -3605,7 +3704,7 @@ impl App {
     fn start_search(&mut self, direction: i8) {
         let origin = self.cursor;
         let origin_mark = self.current_mark();
-        self.search = Some(Search {
+        self.set_search(Some(Search {
             mode: SearchMode::Lines,
             query: String::new(),
             input_cursor: 0,
@@ -3619,7 +3718,7 @@ impl App {
             matches: self.search_candidates(SearchMode::Lines, ""),
             selected: 0,
             wrap_start: 0,
-        });
+        }));
         self.ensure_visible();
     }
 
@@ -3637,7 +3736,7 @@ impl App {
             .iter()
             .position(|&index| index == outline_index)
             .unwrap_or(0);
-        self.search = Some(Search {
+        self.set_search(Some(Search {
             mode: SearchMode::Headings,
             query: String::new(),
             input_cursor: 0,
@@ -3651,7 +3750,7 @@ impl App {
             matches,
             selected,
             wrap_start: 0,
-        });
+        }));
         self.ensure_visible();
     }
 
@@ -3665,7 +3764,7 @@ impl App {
                 self.move_search_match(search_ui::selection_key_direction(key).unwrap(), true);
                 return;
             }
-            let search = self.search.as_mut().unwrap();
+            let search = self.search_mut().unwrap();
             match key.code {
                 KeyCode::Char('b') => {
                     search.input_cursor = previous_word_start(&search.query, search.input_cursor);
@@ -3707,35 +3806,35 @@ impl App {
                 }
                 KeyCode::Char('n') => self.move_search_match(1, false),
                 KeyCode::Char('p') => self.move_search_match(-1, false),
-                KeyCode::Char('a') => self.search.as_mut().unwrap().input_cursor = 0,
+                KeyCode::Char('a') => self.search_mut().unwrap().input_cursor = 0,
                 KeyCode::Char('e') => {
-                    let search = self.search.as_mut().unwrap();
+                    let search = self.search_mut().unwrap();
                     search.input_cursor = search.query.chars().count();
                 }
                 KeyCode::Char('b') => {
-                    let search = self.search.as_mut().unwrap();
+                    let search = self.search_mut().unwrap();
                     search.input_cursor = search.input_cursor.saturating_sub(1);
                 }
                 KeyCode::Char('f') => {
-                    let search = self.search.as_mut().unwrap();
+                    let search = self.search_mut().unwrap();
                     search.input_cursor =
                         (search.input_cursor + 1).min(search.query.chars().count());
                 }
                 KeyCode::Char('k') => {
-                    let search = self.search.as_mut().unwrap();
+                    let search = self.search_mut().unwrap();
                     search
                         .query
                         .truncate(char_to_byte(&search.query, search.input_cursor));
                     changed = true;
                 }
                 KeyCode::Char('u') => {
-                    let search = self.search.as_mut().unwrap();
+                    let search = self.search_mut().unwrap();
                     search.query.clear();
                     search.input_cursor = 0;
                     changed = true;
                 }
                 KeyCode::Char('w') => {
-                    let search = self.search.as_mut().unwrap();
+                    let search = self.search_mut().unwrap();
                     let prefix: Vec<char> =
                         search.query.chars().take(search.input_cursor).collect();
                     let mut start = prefix.len();
@@ -3759,13 +3858,13 @@ impl App {
                     self.cancel_search();
                 }
                 KeyCode::Enter => {
-                    if let Some(search) = self.search.take() {
+                    if let Some(search) = self.take_search() {
                         self.push_mark_if_point_changed(search.origin_mark);
                         self.ensure_visible();
                     }
                 }
                 KeyCode::Down => self.move_search_match(1, false),
-                KeyCode::Tab if self.search.as_ref().unwrap().mode == SearchMode::Lines => {
+                KeyCode::Tab if self.search().unwrap().mode == SearchMode::Lines => {
                     changed = self.complete_selected_search_word();
                 }
                 KeyCode::Tab => self.move_search_match(1, false),
@@ -3777,7 +3876,7 @@ impl App {
                     self.move_search_match(-(half_page(self.search_rows()) as isize), false)
                 }
                 KeyCode::Left | KeyCode::Home => {
-                    let search = self.search.as_mut().unwrap();
+                    let search = self.search_mut().unwrap();
                     search.input_cursor = if key.code == KeyCode::Home {
                         0
                     } else {
@@ -3785,7 +3884,7 @@ impl App {
                     };
                 }
                 KeyCode::Right | KeyCode::End => {
-                    let search = self.search.as_mut().unwrap();
+                    let search = self.search_mut().unwrap();
                     search.input_cursor = if key.code == KeyCode::End {
                         search.query.chars().count()
                     } else {
@@ -3793,7 +3892,7 @@ impl App {
                     };
                 }
                 KeyCode::Backspace | KeyCode::Delete => {
-                    let search = self.search.as_mut().unwrap();
+                    let search = self.search_mut().unwrap();
                     let start = if key.code == KeyCode::Backspace {
                         search.input_cursor.saturating_sub(1)
                     } else {
@@ -3813,7 +3912,7 @@ impl App {
                     }
                 }
                 KeyCode::Char(_) if typed_char(key).is_some() => {
-                    let search = self.search.as_mut().unwrap();
+                    let search = self.search_mut().unwrap();
                     let at = char_to_byte(&search.query, search.input_cursor);
                     search.query.insert(at, typed_char(key).unwrap());
                     search.input_cursor += 1;
@@ -3828,7 +3927,7 @@ impl App {
     }
 
     fn refresh_search(&mut self) {
-        let Some(search) = &self.search else { return };
+        let Some(search) = self.search() else { return };
         let (mode, query, origin, direction) = (
             search.mode,
             search.query.clone(),
@@ -3840,8 +3939,7 @@ impl App {
             search.direction,
         );
         if mode == SearchMode::Lines {
-            if let Some(original_folds) = self.search.as_ref().and_then(|s| s.origin_folded.clone())
-            {
+            if let Some(original_folds) = self.search().and_then(|s| s.origin_folded.clone()) {
                 let old_folds = self.folded.clone();
                 self.folded = original_folds;
                 self.reveal_line_matches(&query);
@@ -3857,7 +3955,7 @@ impl App {
         } else {
             (selected, 0)
         };
-        let search = self.search.as_mut().unwrap();
+        let search = self.search_mut().unwrap();
         search.matches = matches;
         search.selected = selected;
         search.wrap_start = wrap_start;
@@ -3865,7 +3963,7 @@ impl App {
         if let Some(candidate) = search.matches.get(search.selected).copied() {
             self.preview_search_candidate(mode, candidate);
         } else if mode == SearchMode::Lines && query.is_empty() {
-            self.cursor = self.search.as_ref().unwrap().origin;
+            self.cursor = self.search().unwrap().origin;
             self.ensure_visible();
         }
     }
@@ -3906,7 +4004,7 @@ impl App {
     }
 
     fn move_search_match(&mut self, amount: isize, wrap: bool) {
-        let Some(search) = &mut self.search else {
+        let Some(search) = self.search_mut() else {
             return;
         };
         let Some(next) = stepped_index(search.selected, search.matches.len(), amount, wrap) else {
@@ -3923,14 +4021,14 @@ impl App {
     }
 
     fn complete_selected_search_word(&mut self) -> bool {
-        let Some(search) = &self.search else {
+        let Some(search) = self.search() else {
             return false;
         };
         let Some(&candidate) = search.matches.get(search.selected) else {
             return false;
         };
         let content = strip_ansi(&self.lines[candidate]);
-        let search = self.search.as_mut().unwrap();
+        let search = self.search_mut().unwrap();
         let Some(cursor) = complete_search_word(&mut search.query, search.input_cursor, &content)
         else {
             return false;
@@ -3940,7 +4038,7 @@ impl App {
     }
 
     fn search_direction(&mut self, direction: i8) {
-        let Some(search) = &mut self.search else {
+        let Some(search) = self.search_mut() else {
             return;
         };
         let changed = search.direction != direction;
@@ -3968,7 +4066,7 @@ impl App {
     }
 
     fn cancel_search(&mut self) {
-        if let Some(search) = self.search.take() {
+        if let Some(search) = self.take_search() {
             if let Some(folded) = search.origin_folded {
                 if self.folded != folded {
                     self.folded = folded;
@@ -3981,14 +4079,13 @@ impl App {
     }
 
     fn active_query(&self) -> &str {
-        self.search
-            .as_ref()
+        self.search()
             .filter(|search| search.mode == SearchMode::Lines)
             .map_or("", |search| search.query.as_str())
     }
 
     fn position_indicator(&self) -> String {
-        if self.tree_only {
+        if self.tree_only() {
             let tree = self.tree_cache.as_ref().unwrap();
             return format!(
                 "{}/{}",
@@ -4020,7 +4117,7 @@ impl App {
         if key.kind == KeyEventKind::Release {
             return false;
         }
-        if self.tree_only {
+        if self.tree_only() {
             return self.tree_key(key);
         }
         if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
@@ -4033,21 +4130,20 @@ impl App {
             return true;
         }
         if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g') {
-            if self.search.is_some() {
+            if self.search().is_some() {
                 self.cancel_search();
                 return false;
             }
             return false;
         }
-        if self.search.is_some() {
+        if self.search().is_some() {
             if key.modifiers.contains(KeyModifiers::ALT)
                 && key.code == KeyCode::Char('t')
                 && self
-                    .search
-                    .as_ref()
+                    .search()
                     .is_some_and(|search| search.mode == SearchMode::Headings)
             {
-                let origin_top = self.search.as_ref().unwrap().origin_top;
+                let origin_top = self.search().unwrap().origin_top;
                 self.cancel_search();
                 self.start_outline_search();
                 self.top = origin_top;
@@ -4056,8 +4152,8 @@ impl App {
             self.edit_search(key);
             return false;
         }
-        if self.help {
-            self.help = false;
+        if self.help() {
+            self.set_help(false);
             return false;
         }
         // Modifiers match exactly: C-d is not d, and C-q does not quit.
@@ -4087,7 +4183,7 @@ impl App {
         match code {
             KeyCode::Char('q') => return true,
             KeyCode::Esc => return false,
-            KeyCode::Char('?') => self.help = true,
+            KeyCode::Char('?') => self.set_help(true),
             KeyCode::Char('t') => self.enter_tree(),
             KeyCode::Char('z') => {
                 let _ = self.zoom_content();
@@ -4172,7 +4268,7 @@ impl App {
     }
 
     fn mouse(&mut self, mouse: MouseEvent) -> bool {
-        if self.tree_only {
+        if self.tree_only() {
             return self.tree_mouse(mouse);
         }
         if mouse.kind != MouseEventKind::Moved {
@@ -4200,16 +4296,15 @@ impl App {
                 self.echo_message = None;
                 self.hovered_link = None;
                 let amount = wheel_direction(mouse.kind).unwrap();
-                if y >= body_end && self.search.is_some() {
+                if y >= body_end && self.search().is_some() {
                     let rows = self.search_rows();
                     if self
-                        .search
-                        .as_mut()
+                        .search_mut()
                         .unwrap()
                         .mouse(mouse.kind, y, results_row, rows)
                     {
-                        self.search.as_mut().unwrap().rebase_if_wrapped();
-                        let search = self.search.as_ref().unwrap();
+                        self.search_mut().unwrap().rebase_if_wrapped();
+                        let search = self.search().unwrap();
                         let candidate = search.matches[search.selected];
                         let mode = search.mode;
                         self.preview_search_candidate(mode, candidate);
@@ -4237,7 +4332,7 @@ impl App {
                 if (body_start..body_end).contains(&y) {
                     let row = self.top + y - body_start;
                     if row < self.content_range().1 {
-                        if let Some(search) = self.search.as_ref() {
+                        if let Some(search) = self.search() {
                             let selected = if search.mode == SearchMode::Lines {
                                 search
                                     .matches
@@ -4253,7 +4348,7 @@ impl App {
                                 )
                             };
                             if let Some(selected) = selected {
-                                let search = self.search.as_mut().unwrap();
+                                let search = self.search_mut().unwrap();
                                 search.selected = selected;
                                 search.rebase_if_wrapped();
                                 self.cursor = row;
@@ -4267,19 +4362,18 @@ impl App {
                             self.push_mark_if_point_changed(before);
                         }
                     }
-                } else if self.search.is_some()
+                } else if self.search().is_some()
                     && y >= results_row
                     && y < self.height.saturating_sub(1)
                 {
                     let rows = self.search_rows();
                     if self
-                        .search
-                        .as_mut()
+                        .search_mut()
                         .unwrap()
                         .mouse(mouse.kind, y, results_row, rows)
                     {
-                        self.search.as_mut().unwrap().rebase_if_wrapped();
-                        let search = self.search.as_ref().unwrap();
+                        self.search_mut().unwrap().rebase_if_wrapped();
+                        let search = self.search().unwrap();
                         let candidate = search.matches[search.selected];
                         let mode = search.mode;
                         self.preview_search_candidate(mode, candidate);
@@ -4388,7 +4482,7 @@ impl App {
         } else {
             self.active_query().to_owned()
         };
-        if self.help {
+        if self.help() {
             for (screen_row, entry) in HELP.iter().take(viewport).enumerate() {
                 queue!(
                     output,
@@ -4396,12 +4490,11 @@ impl App {
                     Print(clip_ansi(entry, cols as usize))
                 )?;
             }
-        } else if self.tree_only {
+        } else if self.tree_only() {
             let tree = self.tree_cache.as_ref().unwrap();
             // One matcher per frame, not one per row.
             let matcher = self
-                .tree_search
-                .as_ref()
+                .tree_search()
                 .filter(|search| !external_menu && !search.query.is_empty())
                 .map(|search| HeadingMatcher::new(&search.query));
             for screen_row in 0..viewport {
@@ -4420,7 +4513,7 @@ impl App {
                 };
                 let line = clip_ansi(&content, cols.saturating_sub(1) as usize);
                 let line = if row == tree.cursor {
-                    if self.tree_search.is_some() && !external_menu {
+                    if self.tree_search().is_some() && !external_menu {
                         paint_search_selected(&line, cols.saturating_sub(1) as usize)
                     } else {
                         paint_hl_line(&line, cols.saturating_sub(1) as usize)
@@ -4469,14 +4562,14 @@ impl App {
                         .highlighted_code_line(row)
                         .map(str::to_owned)
                         .unwrap_or_else(|| self.lines[row].clone());
-                    if self.search.as_ref().is_some_and(|search| {
+                    if self.search().is_some_and(|search| {
                         search.mode == SearchMode::Lines
                             && contains_rotated_match(&search.matches, search.wrap_start, row)
                     }) {
                         highlight_matches(
                             &base,
                             &query,
-                            self.search.is_some() && row == self.cursor,
+                            self.search().is_some() && row == self.cursor,
                         )
                     } else {
                         base
@@ -4499,9 +4592,9 @@ impl App {
                         preview.top + screen_row as isize == preview.cursor as isize
                     });
                 let line = if selected
-                    && (highlight_current_line || (self.search.is_some() && !external_menu))
+                    && (highlight_current_line || (self.search().is_some() && !external_menu))
                 {
-                    if self.search.is_some() && !external_menu {
+                    if self.search().is_some() && !external_menu {
                         paint_search_selected(&line, cols.saturating_sub(1) as usize)
                     } else {
                         paint_hl_line(&line, cols.saturating_sub(1) as usize)
@@ -4550,7 +4643,7 @@ impl App {
             }
         }
         let search_panel = PanelRows::after_viewport(body_start, viewport, self.height);
-        if let Some(search) = self.tree_search.as_ref().filter(|_| !external_menu) {
+        if let Some(search) = self.tree_search().filter(|_| !external_menu) {
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}Tree search {}:\x1b[0m {}",
                 if search.direction >= 0 { "→" } else { "←" },
@@ -4562,7 +4655,7 @@ impl App {
                 Print(paint_search_prompt(&prompt, cols as usize))
             )?;
         }
-        if let Some(search) = self.search.as_ref().filter(|_| !external_menu) {
+        if let Some(search) = self.search().filter(|_| !external_menu) {
             let name = if search.mode == SearchMode::Headings {
                 format!(
                     "{}  Go to heading",
@@ -5028,7 +5121,7 @@ impl PositionData for App {
     }
 
     fn position_key(&self) -> (bool, usize) {
-        if self.tree_only {
+        if self.tree_only() {
             (true, self.tree_cache.as_ref().map_or(0, |tree| tree.cursor))
         } else {
             (
@@ -6874,9 +6967,9 @@ fn unfold_on_mark_key(app: &App, saved: Option<FoldReturn>, key: KeyEvent) -> bo
     if key.kind == KeyEventKind::Release
         || !key.modifiers.is_empty()
         || key.code != KeyCode::Char('b')
-        || app.tree_only
-        || app.search.is_some()
-        || app.help
+        || app.tree_only()
+        || app.search().is_some()
+        || app.help()
     {
         return false;
     }
@@ -6901,7 +6994,7 @@ fn interaction_position(app: &App) -> (Option<usize>, isize, bool) {
                 .source_line()
                 .map(|line| line + app.source_line_base),
             preview.top,
-            app.tree_only,
+            app.tree_only(),
         )
     } else {
         (
@@ -6912,7 +7005,7 @@ fn interaction_position(app: &App) -> (Option<usize>, isize, bool) {
                 .flatten()
                 .map(|line| line + app.source_line_base),
             app.top as isize,
-            app.tree_only,
+            app.tree_only(),
         )
     }
 }
@@ -7504,10 +7597,10 @@ fn widen_partial_zoom(
     let app = &nav.app;
     if !nav.partial_zoom
         || !key.modifiers.is_empty()
-        || app.search.is_some()
-        || app.tree_search.is_some()
-        || app.help
-        || app.tree_only
+        || app.search().is_some()
+        || app.tree_search().is_some()
+        || app.help()
+        || app.tree_only()
     {
         return Ok(false);
     }
@@ -8033,7 +8126,7 @@ fn run_core(
             let menu_active = overlay.is_menu();
             let panel_active = menu_active
                 || nav.source_view.as_ref().map_or(
-                    nav.app.search.is_some() || nav.app.tree_search.is_some(),
+                    nav.app.search().is_some() || nav.app.tree_search().is_some(),
                     |view| !view.position_notice_allowed(),
                 );
             if panel_active {
@@ -8570,7 +8663,7 @@ fn run_core(
         // picker's parent directory, recentering a search).
         let minibuffer_open = !overlay.is_none()
             || nav.source_view.as_ref().map_or(
-                nav.app.search.is_some() || nav.app.tree_search.is_some() || nav.app.help,
+                nav.app.search().is_some() || nav.app.tree_search().is_some() || nav.app.help(),
                 |view| view.input_mode().is_some_and(|mode| mode != KeyMode::Tree),
             );
         let manual_refresh = refreshes_screen(&input, minibuffer_open);
@@ -8726,17 +8819,17 @@ fn run_core(
             overlay_mode
         } else if let Some(view) = &nav.source_view {
             view.input_mode()
-        } else if nav.app.help {
+        } else if nav.app.help() {
             Some(KeyMode::Help)
-        } else if nav.app.tree_search.is_some() {
+        } else if nav.app.tree_search().is_some() {
             Some(KeyMode::TreeSearch)
-        } else if let Some(search) = &nav.app.search {
+        } else if let Some(search) = nav.app.search() {
             Some(if search.mode == SearchMode::Lines {
                 KeyMode::Isearch
             } else {
                 KeyMode::HeadingSearch
             })
-        } else if nav.app.tree_only {
+        } else if nav.app.tree_only() {
             Some(KeyMode::Tree)
         } else {
             None
@@ -8909,10 +9002,10 @@ fn run_core(
             if let Some(burst) = ScrollBurst::from_event(&input) {
                 let body = nav.source_view.as_ref().map_or_else(
                     || {
-                        !nav.app.help
-                            && !nav.app.tree_only
-                            && nav.app.search.is_none()
-                            && nav.app.tree_search.is_none()
+                        !nav.app.help()
+                            && !nav.app.tree_only()
+                            && nav.app.search().is_none()
+                            && nav.app.tree_search().is_none()
                             && nav.app.viewport_preview.is_none()
                             && (nav.app.header_rows()
                                 ..nav.app.header_rows() + nav.app.viewport_height())
@@ -9249,9 +9342,9 @@ fn run_core(
             if key.kind != KeyEventKind::Release
                 && key.modifiers.is_empty()
                 && key.code == KeyCode::Char('r')
-                && nav.app.search.is_none()
-                && nav.app.tree_search.is_none()
-                && !nav.app.help
+                && nav.app.search().is_none()
+                && nav.app.tree_search().is_none()
+                && !nav.app.help()
             {
                 match open_mark_picker(&mut nav, source, screen.width, screen.height) {
                     Ok(picker) => overlay = Overlay::MarkPicker(Box::new(picker)),
@@ -9280,8 +9373,8 @@ fn run_core(
             if key.kind != KeyEventKind::Release
                 && key.modifiers.is_empty()
                 && key.code == KeyCode::Char('t')
-                && !nav.app.tree_only
-                && nav.app.search.is_none()
+                && !nav.app.tree_only()
+                && nav.app.search().is_none()
                 && nav.app.outline.is_empty()
             {
                 echo_notice = Some((
@@ -9298,8 +9391,8 @@ fn run_core(
                 if key.kind != KeyEventKind::Release
                     && key.modifiers.contains(KeyModifiers::ALT)
                     && key.code == KeyCode::Enter
-                    && !nav.app.tree_only
-                    && nav.app.search.is_none()
+                    && !nav.app.tree_only()
+                    && nav.app.search().is_none()
                 {
                     let target = nav
                         .app
@@ -9321,8 +9414,8 @@ fn run_core(
                 if key.kind != KeyEventKind::Release
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('b')
-                    && nav.app.search.is_none()
-                    && nav.app.tree_search.is_none()
+                    && nav.app.search().is_none()
+                    && nav.app.tree_search().is_none()
                 {
                     nav.app.discard_current_mark();
                 }
@@ -9330,8 +9423,8 @@ fn run_core(
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('b')
                     && nav.app.marks.is_empty()
-                    && nav.app.search.is_none()
-                    && nav.app.tree_search.is_none()
+                    && nav.app.search().is_none()
+                    && nav.app.tree_search().is_none()
                     && !nav.global_marks.earlier_files.is_empty()
                 {
                     let saved = nav.global_marks.take().unwrap();
@@ -9351,7 +9444,7 @@ fn run_core(
                     redraw = true;
                     continue;
                 }
-                if nav.app.tree_only {
+                if nav.app.tree_only() {
                     if nav.app.key(key) {
                         return Ok(());
                     }
@@ -9428,7 +9521,7 @@ fn run_core(
             }
             Event::Mouse(mouse) => {
                 if mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                    && !nav.app.tree_only
+                    && !nav.app.tree_only()
                     && nav.app.viewport_preview.is_none()
                 {
                     if let Some(link) = nav.app.link_at(mouse) {
@@ -9542,7 +9635,7 @@ fn run_core(
                 let (handled, header_redraw) = nav.app.header_mouse(mouse);
                 redraw = if handled {
                     header_redraw
-                } else if nav.app.tree_only {
+                } else if nav.app.tree_only() {
                     nav.app.tree_mouse(mouse) || header_redraw
                 } else if nav.app.viewport_preview.is_some() {
                     nav.app.preview_mouse(mouse) || header_redraw
@@ -10675,8 +10768,8 @@ mod tests {
 
         app.apply_initial_target(&InitialTarget::Search("needle".to_owned()))
             .unwrap();
-        assert_eq!(app.search.as_ref().unwrap().mode, SearchMode::Lines);
-        assert_eq!(app.search.as_ref().unwrap().query, "needle");
+        assert_eq!(app.search().unwrap().mode, SearchMode::Lines);
+        assert_eq!(app.search().unwrap().query, "needle");
         assert_eq!(app.view.source_lines[app.cursor], Some(9));
         assert!(app
             .apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(99)))
@@ -10722,7 +10815,7 @@ mod tests {
 
         app.tree_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         app.tree_key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
-        assert!(!app.tree_only);
+        assert!(!app.tree_only());
         assert!(!app.folded.contains(&root_offset));
         let (start, end) = app.content_range();
         let zoomed = app.plain_lines[start..end].join("\n");
@@ -10790,16 +10883,16 @@ mod tests {
         for c in "target".chars() {
             app.tree_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
         }
-        assert!(app.tree_only);
-        assert_eq!(app.tree_search.as_ref().unwrap().matches.len(), 2);
+        assert!(app.tree_only());
+        assert_eq!(app.tree_search().unwrap().matches.len(), 2);
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 2);
         app.tree_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 3);
         app.tree_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert!(app.tree_search.is_none());
-        assert!(app.tree_only);
+        assert!(app.tree_search().is_none());
+        assert!(app.tree_only());
         app.tree_key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
-        assert!(!app.tree_only);
+        assert!(!app.tree_only());
         assert_eq!(app.view.source_lines[app.content_range().0], Some(4));
     }
 
@@ -10904,10 +10997,10 @@ mod tests {
         partial.select_heading(b1);
         partial.set_fold(Some(true));
         partial.start_outline_search();
-        let search = partial.search.as_ref().unwrap();
+        let search = partial.search().unwrap();
         assert_eq!(partial.outline[search.origin_candidate].offset, b1);
         partial.adopt_stage(App::from_document(&document, path, 80, 24));
-        let search = partial.search.as_ref().unwrap();
+        let search = partial.search().unwrap();
         assert_eq!(partial.outline[search.origin_candidate].offset, b1 + start);
         assert_eq!(
             search.origin_folded.as_ref().unwrap(),
@@ -10966,6 +11059,32 @@ mod tests {
         let mut untitled = App::new("* Root\n", Path::new("x.org"), 80, 24);
         untitled.enter_tree();
         assert_eq!(untitled.header_rows(), 1);
+    }
+
+    #[test]
+    fn view_modes_exclude_each_other() {
+        let press = |code| KeyEvent::new(code, KeyModifiers::NONE);
+        let mut app = App::new("* Root\n** Child\nText\n", Path::new("x.org"), 80, 24);
+        assert!(matches!(app.mode, super::ViewMode::Contents));
+        app.key(press(KeyCode::Char('?')));
+        assert!(app.help());
+        app.key(press(KeyCode::Char('x')));
+        assert!(matches!(app.mode, super::ViewMode::Contents));
+        app.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert!(app.search().is_some() && !app.tree_only() && !app.help());
+        app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL));
+        assert!(matches!(app.mode, super::ViewMode::Contents));
+        app.key(press(KeyCode::Char('t')));
+        assert!(app.tree_only() && app.search().is_none());
+        app.key(press(KeyCode::Char('/')));
+        assert!(app.tree_search().is_some());
+        // Leaving the tree drops its heading search with it.
+        app.exit_tree();
+        assert!(matches!(app.mode, super::ViewMode::Contents));
+        assert!(app.tree_search().is_none());
+        // Outside the tree there is no heading search to clear.
+        app.set_tree_search(None);
+        assert!(matches!(app.mode, super::ViewMode::Contents));
     }
 
     #[test]
@@ -11147,7 +11266,7 @@ mod tests {
             20,
         );
         app.adopt_stage(next);
-        assert_eq!(app.search.as_ref().unwrap().mode, SearchMode::Headings);
+        assert_eq!(app.search().unwrap().mode, SearchMode::Headings);
         app.cancel_search();
         assert_eq!(app.view.source_lines[app.cursor], Some(3));
     }
@@ -11425,7 +11544,7 @@ mod tests {
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
         app.tree_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
-        assert!(app.tree_only);
+        assert!(app.tree_only());
     }
 
     #[test]
@@ -11707,7 +11826,7 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
         app.enter_tree();
         app.tree_key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
-        assert!(!app.tree_only);
+        assert!(!app.tree_only());
         assert_eq!(app.current_mark(), Some(origin));
     }
 
@@ -11789,9 +11908,9 @@ mod tests {
         for ch in "Child".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
-        assert_eq!(app.search.as_ref().unwrap().matches.len(), 1);
+        assert_eq!(app.search().unwrap().matches.len(), 1);
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert!(app.search.is_none());
+        assert!(app.search().is_none());
         assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert!(app.folded.contains(&app.outline[1].offset));
@@ -11800,10 +11919,10 @@ mod tests {
         for ch in "needle".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
-        assert_eq!(app.search.as_ref().unwrap().matches.len(), 1);
+        assert_eq!(app.search().unwrap().matches.len(), 1);
         assert!(app.view.text.contains("needle"));
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert!(app.search.is_none());
+        assert!(app.search().is_none());
         app.enter_tree();
         assert_eq!(app.tree_cache.as_ref().unwrap().lines.len(), 3);
     }
@@ -11953,7 +12072,7 @@ mod tests {
         for ch in "Heading 30".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
-        assert_eq!(app.search.as_ref().unwrap().matches.len(), 1);
+        assert_eq!(app.search().unwrap().matches.len(), 1);
         assert_eq!(app.cursor - app.top, app.viewport_height() / 2);
     }
 
@@ -12162,7 +12281,7 @@ mod tests {
             for ch in query.chars() {
                 app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
             }
-            let found = app.search.as_ref().unwrap().matches.len();
+            let found = app.search().unwrap().matches.len();
             app.cancel_search();
             found
         };
@@ -12215,11 +12334,11 @@ mod tests {
         };
         app.start_search(1);
         type_query(&mut app, "only under");
-        assert!(app.search.as_ref().unwrap().matches.is_empty());
+        assert!(app.search().unwrap().matches.is_empty());
         app.cancel_search();
         app.start_search(1);
         type_query(&mut app, "shared");
-        let matches = app.search.as_ref().unwrap().matches.clone();
+        let matches = app.search().unwrap().matches.clone();
         assert_eq!(matches.len(), 2);
         assert!(matches.iter().all(|row| (start..end).contains(row)));
         assert!((start..end).contains(&app.top) && (start..end).contains(&app.cursor));
@@ -12235,7 +12354,7 @@ mod tests {
             .unwrap();
         app.select_heading(app.outline[child].offset);
         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
-        let search = app.search.as_ref().unwrap();
+        let search = app.search().unwrap();
         assert_eq!(search.matches.len(), 2);
         assert_eq!(search.matches[search.selected], child);
         let prompt = strip_ansi(&{
@@ -12245,8 +12364,7 @@ mod tests {
         });
         assert!(prompt.contains("2/2"), "{prompt:?}");
         let offered: Vec<_> = app
-            .search
-            .as_ref()
+            .search()
             .unwrap()
             .matches
             .iter()
@@ -12271,7 +12389,7 @@ mod tests {
         for ch in "needle".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
-        assert_eq!(app.search.as_ref().unwrap().matches.len(), 1);
+        assert_eq!(app.search().unwrap().matches.len(), 1);
         assert_eq!(app.cursor - app.top, app.viewport_height() / 2);
     }
 
@@ -12287,7 +12405,7 @@ mod tests {
         }
         assert_ne!(app.folded, folded);
         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
-        let search = app.search.as_ref().unwrap();
+        let search = app.search().unwrap();
         assert_eq!(search.mode, SearchMode::Headings);
         assert!(search.query.is_empty());
         assert_eq!(search.selected, search.origin_candidate);
@@ -12312,7 +12430,7 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
         assert_eq!(app.cursor, 20);
         assert_eq!(app.top, 12);
-        assert!(app.search.as_ref().unwrap().query.is_empty());
+        assert!(app.search().unwrap().query.is_empty());
     }
 
     #[test]
@@ -12332,7 +12450,7 @@ mod tests {
                 KeyModifiers::CONTROL
             };
             assert!(!app.key(KeyEvent::new(cancel, modifiers)));
-            assert!(app.search.is_none());
+            assert!(app.search().is_none());
             assert_eq!(app.cursor, origin);
             assert_eq!(app.folded, folded);
         }
@@ -12345,16 +12463,16 @@ mod tests {
         let origin = app.cursor;
         assert!(!app.view.text.contains("Child"));
         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
-        assert_eq!(app.search.as_ref().unwrap().mode, SearchMode::Headings);
+        assert_eq!(app.search().unwrap().mode, SearchMode::Headings);
         for ch in "Child".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
-        assert_eq!(app.search.as_ref().unwrap().matches.len(), 1);
+        assert_eq!(app.search().unwrap().matches.len(), 1);
         assert_eq!(app.outline[1].path, "First / Child");
         assert!(app.view.text.contains("Child"));
         assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert!(app.search.is_none());
+        assert!(app.search().is_none());
         assert_eq!(app.cursor, origin);
         assert!(!app.view.text.contains("Child"));
         assert!(app.folded.contains(&app.outline[0].offset));
@@ -12364,7 +12482,7 @@ mod tests {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert!(app.search.is_none());
+        assert!(app.search().is_none());
         assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
         assert!(!app.folded.contains(&app.outline[0].offset));
     }
@@ -12424,7 +12542,7 @@ mod tests {
         app.start_search(1);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert!(app.search.is_none());
+        assert!(app.search().is_none());
     }
 
     #[test]
@@ -12433,25 +12551,22 @@ mod tests {
         let original_cursor = app.cursor;
         let normal_viewport = app.viewport_height();
         app.start_search(1);
-        assert!(app.search.as_ref().unwrap().matches.is_empty());
+        assert!(app.search().unwrap().matches.is_empty());
         let search_rows = app.search_rows();
         assert_eq!(search_rows, line_search_result_rows(app.height));
         assert_eq!(app.viewport_height(), normal_viewport - search_rows - 1);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
-        assert!(!app.search.as_ref().unwrap().matches.is_empty());
+        assert!(!app.search().unwrap().matches.is_empty());
         assert_eq!(app.search_rows(), search_rows);
         assert_ne!(app.cursor, original_cursor);
         app.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
-        assert!(app.search.as_ref().unwrap().matches.is_empty());
+        assert!(app.search().unwrap().matches.is_empty());
         assert_eq!(app.search_rows(), search_rows);
         assert_eq!(app.viewport_height(), normal_viewport - search_rows - 1);
         assert_eq!(app.cursor, original_cursor);
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         app.start_outline_search();
-        assert_eq!(
-            app.search.as_ref().unwrap().matches.len(),
-            app.outline.len()
-        );
+        assert_eq!(app.search().unwrap().matches.len(), app.outline.len());
         assert!(app.search_rows() > 0);
     }
 
@@ -12462,21 +12577,21 @@ mod tests {
         for ch in "banana".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
-        assert_eq!(app.search.as_ref().unwrap().matches.len(), 2);
+        assert_eq!(app.search().unwrap().matches.len(), 2);
         let first = app.cursor;
         app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         assert!(app.cursor > first);
         let second = app.cursor;
         app.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
         assert_eq!(app.cursor, second);
-        assert_eq!(app.search.as_ref().unwrap().direction, -1);
+        assert_eq!(app.search().unwrap().direction, -1);
         app.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
         assert_eq!(app.cursor, second);
-        assert_eq!(app.search.as_ref().unwrap().direction, 1);
+        assert_eq!(app.search().unwrap().direction, 1);
         app.key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
         app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert!(app.search.is_none());
+        assert!(app.search().is_none());
         assert_eq!(app.cursor, first);
         assert_eq!(app.active_query(), "");
     }
@@ -12500,8 +12615,7 @@ mod tests {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         let lines = |app: &App| {
-            app.search
-                .as_ref()
+            app.search()
                 .unwrap()
                 .matches
                 .iter()
@@ -12514,7 +12628,7 @@ mod tests {
         }
         assert_eq!(app.view.source_lines[app.cursor], Some(2));
         assert_eq!(lines(&app), [2, 3, 4, 5]);
-        assert_eq!(app.search.as_ref().unwrap().wrap_start, 4);
+        assert_eq!(app.search().unwrap().wrap_start, 4);
         app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         assert_eq!(app.view.source_lines[app.cursor], Some(3));
         app.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
@@ -12549,7 +12663,7 @@ mod tests {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         app.key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
-        let search = app.search.as_ref().unwrap();
+        let search = app.search().unwrap();
         assert_eq!(search.query, "Resolve");
         assert_eq!(search.input_cursor, 7);
         assert_eq!(search.matches.len(), 1);
@@ -12574,7 +12688,7 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_ne!(app.cursor, origin);
         assert!(!app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)));
-        assert!(app.search.is_none());
+        assert!(app.search().is_none());
         assert_eq!(app.cursor, origin);
         assert!(!app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)));
         assert!(!app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
@@ -12584,7 +12698,7 @@ mod tests {
     fn empty_outline_keeps_contents_visible() {
         let mut app = App::new("plain paragraph\n", Path::new("plain.org"), 80, 24);
         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
-        assert!(!app.tree_only);
+        assert!(!app.tree_only());
         assert_eq!(
             app.echo_message.as_deref(),
             Some("No outline for this file")
@@ -12598,7 +12712,7 @@ mod tests {
         app.enter_tree();
         app.tree_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         assert!(!app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
-        assert!(!app.tree_only);
+        assert!(!app.tree_only());
         assert_eq!((app.cursor, app.top), origin);
     }
 
@@ -12647,7 +12761,7 @@ mod tests {
         assert!(app.view.text.contains("secret"));
         assert!(!app.folded.contains(&root));
         assert!(!app.folded.contains(&child));
-        assert_eq!(app.search.as_ref().unwrap().matches.len(), 1);
+        assert_eq!(app.search().unwrap().matches.len(), 1);
         app.key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
         assert!(app.folded.contains(&root));
         assert!(app.folded.contains(&child));
@@ -12671,13 +12785,13 @@ mod tests {
                 app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
             }
             app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::ALT));
-            assert_eq!(app.search.as_ref().unwrap().input_cursor, 6);
+            assert_eq!(app.search().unwrap().input_cursor, 6);
             app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::ALT));
-            assert_eq!(app.search.as_ref().unwrap().query, "alpha ");
+            assert_eq!(app.search().unwrap().query, "alpha ");
             app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::ALT));
-            assert_eq!(app.search.as_ref().unwrap().input_cursor, 0);
+            assert_eq!(app.search().unwrap().input_cursor, 0);
             app.key(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::ALT));
-            assert_eq!(app.search.as_ref().unwrap().input_cursor, 5);
+            assert_eq!(app.search().unwrap().input_cursor, 5);
         }
     }
 
@@ -12697,7 +12811,7 @@ mod tests {
             ] {
                 app.key(key);
             }
-            assert_eq!(app.search.as_ref().unwrap().query, "s_");
+            assert_eq!(app.search().unwrap().query, "s_");
         }
     }
 
@@ -13045,7 +13159,7 @@ mod tests {
         }
         let panel =
             super::PanelRows::after_viewport(app.header_rows(), app.viewport_height(), app.height);
-        let search = app.search.as_ref().unwrap();
+        let search = app.search().unwrap();
         let first = first_visible_match(search.matches.len(), search.selected, app.search_rows());
         let click = |row: usize| MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
@@ -13054,21 +13168,21 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         };
         // The prompt row is not a result.
-        let before = app.search.as_ref().unwrap().selected;
+        let before = app.search().unwrap().selected;
         app.mouse(click(panel.prompt));
-        assert_eq!(app.search.as_ref().unwrap().selected, before);
+        assert_eq!(app.search().unwrap().selected, before);
         // The first painted result row selects the first visible match.
         app.mouse(click(panel.results));
-        assert_eq!(app.search.as_ref().unwrap().selected, first);
+        assert_eq!(app.search().unwrap().selected, first);
         app.mouse(click(panel.results + 1));
-        assert_eq!(app.search.as_ref().unwrap().selected, first + 1);
+        assert_eq!(app.search().unwrap().selected, first + 1);
         // The drawn result rows match these rows.
         let mut frame = Vec::new();
         app.draw(&mut frame).unwrap();
         let mut rows = Vec::new();
         super::presenter::split_frame_rows(&frame, &mut rows, app.height);
         let painted = strip_ansi(&String::from_utf8_lossy(&rows[panel.results + 1]));
-        let selected = app.search.as_ref().unwrap().matches[first + 1];
+        let selected = app.search().unwrap().matches[first + 1];
         assert!(
             painted.contains(app.plain_lines[selected].trim()),
             "{painted:?} vs {:?}",
@@ -13080,7 +13194,7 @@ mod tests {
             row: panel.results as u16,
             modifiers: KeyModifiers::NONE,
         });
-        assert_eq!(app.search.as_ref().unwrap().selected, first + 2);
+        assert_eq!(app.search().unwrap().selected, first + 2);
     }
 
     #[test]
@@ -13117,10 +13231,10 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         };
         assert!(app.tree_mouse(click));
-        assert!(app.tree_only);
+        assert!(app.tree_only());
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
         assert!(app.tree_mouse(click));
-        assert!(!app.tree_only);
+        assert!(!app.tree_only());
         assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
 
         app.enter_tree();
@@ -13130,7 +13244,7 @@ mod tests {
         };
         assert!(app.tree_mouse(root));
         assert!(app.tree_mouse(root));
-        assert!(!app.tree_only);
+        assert!(!app.tree_only());
         assert_eq!(app.heading_at_cursor().unwrap().title, "Root");
 
         app.move_by(1);
@@ -14317,13 +14431,13 @@ mod tests {
         nav.app.key(key('/'));
         assert!(!widen_partial_zoom(&mut nav, &document, Some(&target), key('t'), 80, 24).unwrap());
         nav.app.key(key('t'));
-        assert_eq!(nav.app.search.as_ref().unwrap().query, "t");
+        assert_eq!(nav.app.search().unwrap().query, "t");
         assert!(nav.partial_zoom);
 
         nav.app.cancel_search();
         assert!(widen_partial_zoom(&mut nav, &document, Some(&target), key('t'), 80, 24).unwrap());
         assert!(!nav.partial_zoom);
-        assert!(nav.app.tree_only);
+        assert!(nav.app.tree_only());
         assert_eq!(nav.app.source.len(), raw.len());
     }
 

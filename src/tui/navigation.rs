@@ -1062,7 +1062,7 @@ mod tests {
             app.top,
             app.show_drawers,
             app.narrowed_to,
-            app.search.as_ref().map(|search| search.query.clone()),
+            app.search().map(|search| search.query.clone()),
         )
     }
 
@@ -1131,7 +1131,7 @@ mod tests {
         arrange_a(&mut nav.app);
         // Leave with an isearch open, as a click on a link does.
         nav.app.start_search(1);
-        nav.app.search.as_mut().unwrap().query = "beta".to_owned();
+        nav.app.search_mut().unwrap().query = "beta".to_owned();
         nav.app.refresh_search();
         let left = document_state(&nav.app);
         nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)

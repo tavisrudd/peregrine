@@ -80,6 +80,9 @@ pub(super) struct LoadedMarkSource {
     labels: Vec<(usize, MarkLabel)>,
 }
 
+// A preview is a short-lived return value that moves once into the window;
+// boxing the larger variant would only add an allocation per preview.
+#[allow(clippy::large_enum_variant)]
 pub(super) enum MarkPreview {
     Outline(App),
     Source(SourceView),
