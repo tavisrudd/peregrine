@@ -140,6 +140,37 @@ Zoom is per window, including when two windows display the same buffer.
 #+end_example
 - There is one user so far, and the project is days old. Behaviour can change
   without migration or compatibility shims.
+- <<decision-extensions>> Extensions run in-process as sandboxed WebAssembly
+  components with typed interfaces, never out of process and never as raw
+  JavaScript or on a JVM. Nothing an extension does may block or crash the UI
+  loop: extension code runs off the UI thread under time and memory budgets,
+  and its results are applied only if their generation still matches. Typed
+  guest languages are preferred; TypeScript is a strong candidate if the
+  toolchain enforces immutability at the boundary, and a fast typed Lisp
+  compiled to WebAssembly (possibly through LLVM) is also welcome.
+- <<decision-commands>> Extensions add commands the Emacs way: a named
+  function with a docstring and an interactive spec, which appears in =M-x=
+  with completion and help, and can be bound to keys. =M-:= evaluates an
+  expression in the sandbox.
+- <<decision-immutable>> Prefer immutable data in the Clojure style
+  (persistent values, one owner that swaps in new state), without a JVM.
+  Extensions receive read-only snapshots and return effects instead of
+  mutating state.
+- <<decision-variables>> Configuration uses Emacs-style declared variables
+  with global defaults and buffer-local (and window-local) overrides. Every
+  update is managed: a typed, validated effect applied by the UI owner, with
+  watchers, an audit trail and reset.
+- <<decision-introspection>> Emacs-style introspection throughout: a
+  =describe-= family, =customize-= buffers generated from the registries,
+  which-key for every prefix, and =M-.= jumping to the definition of anything
+  shown on screen.
+- <<decision-startup>> Startup is ready for input within 4 ms and paints its
+  first frame within 8 ms, with configuration and extensions installed.
+  Configuration and extensions are compiled and packed into one image that
+  startup maps without searching the file system; extensions load lazily, in
+  the manner of a =straight.el= and =use-package= configuration. A
+  =config-reload= command rebuilds and checks the image, and swaps it in only
+  when every check passes.
 
 * Source position model
 
