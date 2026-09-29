@@ -15,7 +15,7 @@
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Card state STARTED → DONE [2026-09-28 Mon 23:31]
-  Note: retain-bin.sh (05b74df, 078f1e6), bench_ab.py (7418d42, af7f842), allocation regressions (9c6b0a1 and the settle fix), performance.org method rules (1a6a7b8, 90e04a9); reviewed and merged onto main.
+  Note: retain-bin.sh (9c1e580, 078f1e6), bench_ab.py (2cbc300, af7f842), allocation regressions (eeb592a, 5b4c72a), performance.org method rules (16f741d, 90e04a9); reviewed and merged onto main.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
