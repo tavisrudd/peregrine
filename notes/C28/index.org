@@ -45,10 +45,15 @@ shorten the path in the middle.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
 
-* TODO Keep the echo reason visible
+* DONE Keep the echo reason visible
 :PROPERTIES:
 :ID:       org:01a0ec18-59ab-7243-b95d-4a078da9b73f
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:52] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Reorder or shorten long echo messages so the reason stays visible at

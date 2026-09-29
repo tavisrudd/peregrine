@@ -886,6 +886,15 @@ impl Navigation {
         }
     }
 
+    /// Clear the message in the echo area of the buffer on screen.
+    pub(super) fn clear_echo(&mut self) {
+        if let Some(view) = &mut self.source_view {
+            view.clear_echo_message();
+        } else {
+            self.app.echo_message = None;
+        }
+    }
+
     /// A return to `saved` failed. A history location is dropped, so the
     /// next `q` goes further back and `q` still quits once the history is
     /// empty; a mark goes back to the ring; a buffer `[` or `]` could not
