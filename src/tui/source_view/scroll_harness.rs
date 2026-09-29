@@ -114,15 +114,20 @@ fn run_scroll(
     let mut frame = Vec::with_capacity(16 * 1024);
     let mut painted = Vec::with_capacity(16 * 1024);
     let mut presenter = super::super::ScreenPresenter::default();
+    // Slowest frame: total, step, and its handle, poll and draw parts (µs).
+    let mut worst = (0, 0, 0, 0, 0);
     for step in 0..steps {
         let down = !sweep || matches!(step / (steps / 4).max(1), 0 | 3);
         let started = Instant::now();
         view.handle(input.event(down));
+        let handled = Instant::now();
         view.poll();
+        let polled = Instant::now();
         lowest_line = lowest_line.min(view.point);
         highest_line = highest_line.max(view.point);
         frame.clear();
         view.draw(&mut frame).expect("draw source frame");
+        let drawn = Instant::now();
         painted.clear();
         let (_, _, body_start, viewport) = view.panel_geometry();
         presenter
@@ -135,7 +140,17 @@ fn run_scroll(
             )
             .expect("paint source frame");
         emitted_bytes += painted.len();
-        samples.push(started.elapsed().as_micros());
+        let total = started.elapsed().as_micros();
+        if total > worst.0 {
+            worst = (
+                total,
+                step,
+                (handled - started).as_micros(),
+                (polled - handled).as_micros(),
+                (drawn - polled).as_micros(),
+            );
+        }
+        samples.push(total);
         misses += missing_visible_chunks(&view);
     }
     assert!(
@@ -159,7 +174,7 @@ fn run_scroll(
         "visible syntax never arrived"
     );
     eprintln!(
-        "{} {}{} size={}x{} steps={} lines={}-{} frame_us p50={} p95={} p99={} max={} over_8ms={} output_kib={} cache_misses={} warmup_ms={} settle_ms={} full_cache={}",
+        "{} {}{} size={}x{} steps={} lines={}-{} frame_us p50={} p95={} p99={} max={} over_8ms={} output_kib={} cache_misses={} warmup_ms={} settle_ms={} full_cache={} worst_step={} worst_handle_us={} worst_poll_us={} worst_draw_us={}",
         input.name(),
         if warm { "warm" } else { "cold" },
         if sweep { " sweep" } else { "" },
@@ -178,6 +193,10 @@ fn run_scroll(
         warmup_ms,
         settle_started.elapsed().as_millis(),
         view.fully_cached,
+        worst.1,
+        worst.2,
+        worst.3,
+        worst.4,
     );
     if sweep_mode == Sweep::AssertBudget {
         assert!(
@@ -217,20 +236,12 @@ fn source_scroll_harness() {
         path.display(),
         std::fs::metadata(&path).unwrap().len()
     );
-    // Ask the view itself, so the harness can never disagree with the rule
-    // that decides which files get a full cache.
-    let warm_eligible = SourceView::open(
-        &FileLink {
-            path: path.clone(),
-            revision: None,
-            line: None,
-            search: None,
-        },
-        width,
-        height,
-    )
-    .expect("open source file")
-    .full_eligible;
+    // The view's own rule, counting lines the way the view does. Opening a
+    // view here would start a background outline parse during the first run.
+    let bytes = std::fs::read(&path).expect("read source file");
+    let lines = bytes.iter().filter(|byte| **byte == b'\n').count()
+        + usize::from(bytes.last().is_some_and(|byte| *byte != b'\n'));
+    let warm_eligible = full_cache_eligible(&path, bytes.len(), lines);
     for (input, steps) in if sweep {
         [
             (ScrollInput::Arrow, 800),

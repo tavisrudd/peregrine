@@ -154,3 +154,14 @@ Finding: [[id:org:01a0eb90-b19f-7f0b-97a0-8849cb0207d6][Resize drops syntax cach
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1a0-7f51-b00a-0521c64e39e9][Minor source view issues]]
+- Follow-up: the slowest cold frame regressed because the scroll harness
+  opened a SourceView to read its full-cache eligibility, which started a
+  second background outline parse during the first run and took the UI thread
+  off its cores. The harness now calls the same full_cache_eligible rule as
+  the view without opening one, and reports the slowest frame split into
+  handle, poll and draw time. Cold arrow sweep on src/tui.rs at 100x30, two
+  cores (16,17), 6 interleaved rounds, maximum frame: base d9c8559 2.8 to 3.2
+  ms (outliers 0.06 and 8.5 ms), before the fix (563caa0) 3.3 to 6.7 ms with
+  median 5.0 ms, after 2.8 to 3.2 ms (one 0.5 ms). On four cores base and fix
+  both run near 0.05 ms. The remaining 3 ms matches the base: three busy
+  threads on two cores.

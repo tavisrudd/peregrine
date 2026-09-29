@@ -557,6 +557,15 @@ enum HighlightResult {
     FullComplete(Result<(), String>),
 }
 
+/// Whether a file gets the whole-file syntax pass: Rust and Elisp files of
+/// at most 512 KiB with more than one chunk.
+fn full_cache_eligible(path: &Path, bytes: usize, lines: usize) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension == "el" || extension == "rs")
+        && bytes <= 512 * 1024
+        && lines > CHUNK
+}
+
 /// What the highlight worker needs to know about one file.
 struct WorkerSetup {
     source: Arc<Vec<u8>>,
@@ -996,12 +1005,7 @@ impl SourceView {
                 let _ = outline_tx.send(prepare_outline(symbols, total));
             });
         }
-        let full_eligible = path
-            .extension()
-            .is_some_and(|extension| extension == "el" || extension == "rs")
-            && bytes.len() <= 512 * 1024
-            && total > CHUNK
-            && delta_rows.is_none();
+        let full_eligible = delta_rows.is_none() && full_cache_eligible(&path, bytes.len(), total);
         let typed_eligible =
             delta_rows.is_none() && path.extension().is_some_and(|extension| extension == "rs");
         let (request_tx, request_rx) = mpsc::channel::<Request>();
