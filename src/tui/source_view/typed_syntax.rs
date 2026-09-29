@@ -1,6 +1,7 @@
 //! Typed syntax runs produced off the interaction path. Bat and this adapter
-//! use the same embedded syntax set and dark default theme; bat's ANSI rows
-//! remain the display fallback until a row can be shaped into cells.
+//! use the same embedded syntax set and dark default theme. Printable ASCII
+//! rows are drawn from these runs; other rows are drawn from bat's styled
+//! rows, which the canvas decodes.
 
 use std::collections::HashMap;
 
@@ -37,8 +38,8 @@ struct RowRuns {
 const _: () = assert!(std::mem::size_of::<SyntaxRun>() == 12);
 const _: () = assert!(std::mem::size_of::<RowRuns>() == 8);
 
-/// One dense run arena and a compact row index. A sentinel marks rows whose
-/// display shaping still belongs to the legacy renderer.
+/// One dense run arena and a compact row index. A sentinel marks rows drawn
+/// from bat's styled rows instead.
 #[derive(Debug)]
 pub(super) struct SyntaxChunk {
     rows: Vec<RowRuns>,
@@ -91,7 +92,7 @@ impl TypedChunkBuilder {
         }
     }
 
-    fn legacy_row(&mut self) {
+    fn styled_row(&mut self) {
         self.rows.push(RowRuns {
             first: 0,
             len: u32::MAX,
@@ -103,7 +104,7 @@ impl TypedChunkBuilder {
     pub(super) fn push_line(&mut self, line: &str, regions: &[(Style, &str)], too_long: bool) {
         let visible = line.trim_end_matches(['\r', '\n']);
         if self.failed || too_long || !visible.bytes().all(|byte| (b' '..=b'~').contains(&byte)) {
-            self.legacy_row();
+            self.styled_row();
             return;
         }
         let first_run = self.runs.len();
@@ -114,7 +115,7 @@ impl TypedChunkBuilder {
                 let Some(face) = self.face(*style) else {
                     self.failed = true;
                     self.runs.truncate(first_run);
-                    self.legacy_row();
+                    self.styled_row();
                     return;
                 };
                 let run = SyntaxRun {
@@ -257,7 +258,7 @@ mod tests {
     }
 
     #[test]
-    fn unicode_row_preserves_syntax_state_but_uses_legacy_display() {
+    fn unicode_row_preserves_syntax_state_but_uses_bat_styled_row() {
         let rows =
             highlight_chunk("// →\nfn main() {}\n".as_bytes(), Path::new("x.rs"), 1, 2).unwrap();
         assert!(rows.row(0).is_none());
@@ -283,12 +284,12 @@ mod tests {
             .input(Input::from_bytes(source).name(path))
             .line_ranges(LineRanges::from(vec![LineRange::new(1, 1)]))
             .term_width(80);
-        let mut legacy = String::new();
-        bat.print_with_writer(Some(&mut legacy)).unwrap();
+        let mut bat_row = String::new();
+        bat.print_with_writer(Some(&mut bat_row)).unwrap();
         assert_eq!(
             crate::tui::strip_ansi(rendered),
-            crate::tui::strip_ansi(legacy.trim_end_matches('\n'))
+            crate::tui::strip_ansi(bat_row.trim_end_matches('\n'))
         );
-        assert_eq!(foregrounds(rendered), foregrounds(&legacy));
+        assert_eq!(foregrounds(rendered), foregrounds(&bat_row));
     }
 }
