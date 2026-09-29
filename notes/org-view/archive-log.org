@@ -51,6 +51,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 13:36] [[file-rev:e012abd:notes/C119/index.org][C119]] — Fixed in e012abd
 - [2026-09-29 Tue 13:42] [[file-rev:da0a278:notes/C113/index.org][C113]] — Fixed in da0a278
 - [2026-09-29 Tue 14:58] [[file-rev:290f693:notes/C98/index.org][C98]] — Merged in 290f693
+- [2026-09-29 Tue 15:09] [[file-rev:8bde561:notes/C127/index.org][C127]] — Makefile in f9cbc37
 * meta
 :PROPERTIES:
 :LANE:     org-view
