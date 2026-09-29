@@ -55,7 +55,7 @@ use async_open::{
     prepare_existing_source, prepare_initial_source, run_command, spawn_named, Ended, OpenJob,
     WorkerJob,
 };
-use command_palette::CommandPalette;
+use command_palette::{Action as PaletteAction, CommandPalette};
 use file_info::FileInfo;
 use file_picker::{FilePicker, MessageLog};
 use keymap::{
@@ -7694,6 +7694,50 @@ fn follow_xref(nav: &mut Navigation, link: &str, screen: ScreenSize) -> Option<O
     }
 }
 
+/// The overlay a command opens: find file, marked buffers or file info. Key
+/// bindings, the modeline click and `M-x` all open them through here.
+fn command_overlay(
+    command: ViewCommand,
+    nav: &mut Navigation,
+    root_path: &Path,
+    recent_files: &[PathBuf],
+) -> Option<Overlay> {
+    match command {
+        ViewCommand::OpenProjectFile => Some(Overlay::FilePicker(project_file_picker(
+            &mut nav.app,
+            &mut nav.source_view,
+            if nav.current_path == Path::new(file_picker::LOG_PATH) {
+                root_path
+            } else {
+                &nav.current_path
+            },
+            nav.current_revision.as_deref(),
+            recent_files,
+        ))),
+        ViewCommand::OpenMarkedBuffer => Some(Overlay::FilePicker(marked_buffer_picker(
+            &mut nav.app,
+            &mut nav.source_view,
+            &nav.current_path,
+            nav.current_revision.as_deref(),
+            &nav.global_marks,
+        ))),
+        ViewCommand::FileInfo => {
+            let selected_id = if nav.source_view.is_none() {
+                nav.app
+                    .selected_outline_index()
+                    .and_then(|index| nav.app.outline[index].id.clone())
+            } else {
+                None
+            };
+            Some(Overlay::FileInfo(FileInfo::open(
+                nav.location().path,
+                selected_id,
+            )))
+        }
+        _ => None,
+    }
+}
+
 fn palette_event(command: ViewCommand) -> Option<Event> {
     let (code, modifiers) = match command {
         ViewCommand::SearchHeadings => (KeyCode::Char('t'), KeyModifiers::ALT),
@@ -8833,17 +8877,14 @@ fn run_core(
                     },
                 );
                 if hit {
-                    overlay = Overlay::FilePicker(project_file_picker(
-                        &mut nav.app,
-                        &mut nav.source_view,
-                        if nav.current_path == Path::new(file_picker::LOG_PATH) {
-                            &root_path
-                        } else {
-                            &nav.current_path
-                        },
-                        nav.current_revision.as_deref(),
+                    if let Some(opened) = command_overlay(
+                        ViewCommand::OpenProjectFile,
+                        &mut nav,
+                        &root_path,
                         &recent_files,
-                    ));
+                    ) {
+                        overlay = opened;
+                    }
                     redraw = true;
                     continue;
                 }
@@ -8920,42 +8961,16 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::Quit) => return Ok(()),
-                    KeyResolution::Command(ViewCommand::OpenProjectFile) => {
-                        overlay = Overlay::FilePicker(project_file_picker(
-                            &mut nav.app,
-                            &mut nav.source_view,
-                            if nav.current_path == Path::new(file_picker::LOG_PATH) {
-                                &root_path
-                            } else {
-                                &nav.current_path
-                            },
-                            nav.current_revision.as_deref(),
-                            &recent_files,
-                        ));
-                        redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::OpenMarkedBuffer) => {
-                        overlay = Overlay::FilePicker(marked_buffer_picker(
-                            &mut nav.app,
-                            &mut nav.source_view,
-                            &nav.current_path,
-                            nav.current_revision.as_deref(),
-                            &nav.global_marks,
-                        ));
-                        redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::FileInfo) => {
-                        let selected_id = if nav.source_view.is_none() {
-                            nav.app
-                                .selected_outline_index()
-                                .and_then(|index| nav.app.outline[index].id.clone())
-                        } else {
-                            None
-                        };
-                        overlay =
-                            Overlay::FileInfo(FileInfo::open(nav.location().path, selected_id));
+                    KeyResolution::Command(
+                        command @ (ViewCommand::OpenProjectFile
+                        | ViewCommand::OpenMarkedBuffer
+                        | ViewCommand::FileInfo),
+                    ) => {
+                        if let Some(opened) =
+                            command_overlay(command, &mut nav, &root_path, &recent_files)
+                        {
+                            overlay = opened;
+                        }
                         redraw = true;
                         continue;
                     }
@@ -9362,114 +9377,28 @@ fn run_core(
             }
         }
         if let Some(mut palette) = overlay.take_command_palette() {
-            let mut changed = false;
-            match input {
-                Event::Key(key) if key.kind != KeyEventKind::Release => {
-                    if key.code == KeyCode::Esc
-                        || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
-                    {
-                        CommandPalette::clear_viewport(&mut nav.app, &mut nav.source_view);
-                        redraw = true;
-                        continue;
-                    }
-                    if key.code == KeyCode::Enter {
-                        if let Some(command) = palette.selected_command() {
-                            CommandPalette::clear_viewport(&mut nav.app, &mut nav.source_view);
-                            if command == ViewCommand::OpenProjectFile {
-                                overlay = Overlay::FilePicker(project_file_picker(
-                                    &mut nav.app,
-                                    &mut nav.source_view,
-                                    if nav.current_path == Path::new(file_picker::LOG_PATH) {
-                                        &root_path
-                                    } else {
-                                        &nav.current_path
-                                    },
-                                    nav.current_revision.as_deref(),
-                                    &recent_files,
-                                ));
-                            } else if command == ViewCommand::OpenMarkedBuffer {
-                                overlay = Overlay::FilePicker(marked_buffer_picker(
-                                    &mut nav.app,
-                                    &mut nav.source_view,
-                                    &nav.current_path,
-                                    nav.current_revision.as_deref(),
-                                    &nav.global_marks,
-                                ));
-                            } else if command == ViewCommand::ShowLog {
-                                let picker = FilePicker::log(&nav.current_path);
-                                picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
-                                overlay = Overlay::FilePicker(picker);
-                                deferred_event = Some(Event::Key(KeyEvent::new(
-                                    KeyCode::Enter,
-                                    KeyModifiers::NONE,
-                                )));
-                            } else if command == ViewCommand::FileInfo {
-                                let selected_id = if nav.source_view.is_none() {
-                                    nav.app
-                                        .selected_outline_index()
-                                        .and_then(|index| nav.app.outline[index].id.clone())
-                                } else {
-                                    None
-                                };
-                                overlay = Overlay::FileInfo(FileInfo::open(
-                                    nav.location().path,
-                                    selected_id,
-                                ));
-                            } else {
-                                deferred_event = palette_event(command);
-                            }
-                            redraw = true;
-                            continue;
-                        }
-                    }
-                    if let Some(direction) = search_ui::selection_key_direction(key) {
-                        palette.step(direction, search_ui::selection_key_wrap(key));
-                        changed = true;
-                    } else if source_view::edit_query(
-                        &mut palette.query,
-                        &mut palette.input_cursor,
-                        key,
-                    ) == source_view::QueryEdit::Changed
-                    {
-                        palette.refresh();
-                        changed = true;
-                    }
+            match palette.handle(input, &mut nav.app, &mut nav.source_view, screen.height) {
+                PaletteAction::Keep => overlay = Overlay::CommandPalette(palette),
+                PaletteAction::Cancel => {}
+                PaletteAction::Run(ViewCommand::ShowLog) => {
+                    let picker = FilePicker::log(&nav.current_path);
+                    picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
+                    overlay = Overlay::FilePicker(picker);
+                    deferred_event = Some(Event::Key(KeyEvent::new(
+                        KeyCode::Enter,
+                        KeyModifiers::NONE,
+                    )));
                 }
-                Event::Mouse(mouse) => {
-                    let (body_start, viewport) = nav.source_view.as_ref().map_or_else(
-                        || (nav.app.header_rows(), nav.app.viewport_height()),
-                        |view| {
-                            let (_, _, start, viewport) = view.panel_geometry();
-                            (start, viewport)
-                        },
-                    );
-                    let panel = PanelRows::after_viewport(body_start, viewport, screen.height);
-                    if let Some(selected) = search_ui::mouse_selection(
-                        mouse.kind,
-                        mouse.row as usize,
-                        panel.results,
-                        palette.rows(screen.height),
-                        palette.match_count(),
-                        palette.selected,
-                    ) {
-                        palette.selected = selected;
-                        changed = true;
-                    }
-                }
-                Event::Resize(width, height) => {
-                    if let Some(view) = &mut nav.source_view {
-                        view.resize(width as usize, height as usize);
+                PaletteAction::Run(command) => {
+                    if let Some(opened) =
+                        command_overlay(command, &mut nav, &root_path, &recent_files)
+                    {
+                        overlay = opened;
                     } else {
-                        nav.app.reflow(width as usize, height as usize);
+                        deferred_event = palette_event(command);
                     }
-                    changed = true;
                 }
-                _ => {}
             }
-            if changed {
-                palette.adjust_viewport(&mut nav.app, &mut nav.source_view);
-            }
-            overlay = Overlay::CommandPalette(palette);
             redraw = true;
             continue;
         }

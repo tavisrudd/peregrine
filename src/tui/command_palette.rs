@@ -5,7 +5,13 @@ use super::{
     search_prompt, selection_counter, App, HeadingMatcher, PanelRows, SourceView, ViewCommand,
     SEARCH_PROMPT_STYLE,
 };
-use crossterm::{cursor::MoveTo, queue, style::Print};
+use super::{search_ui, source_view};
+use crossterm::{
+    cursor::MoveTo,
+    event::{Event, KeyCode, KeyEventKind, KeyModifiers},
+    queue,
+    style::Print,
+};
 use std::io::{self, Write};
 
 struct Entry {
@@ -110,6 +116,17 @@ pub(super) fn entry_bindings() -> impl Iterator<Item = (&'static str, ViewComman
     ENTRIES.iter().map(|entry| (entry.binding, entry.command))
 }
 
+/// What the event loop does after the palette handled an input.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Action {
+    /// The palette stays open.
+    Keep,
+    /// The palette closed without a command.
+    Cancel,
+    /// The palette closed; run this command.
+    Run(ViewCommand),
+}
+
 pub(super) struct CommandPalette {
     pub(super) query: String,
     pub(super) input_cursor: usize,
@@ -177,6 +194,79 @@ impl CommandPalette {
         if let Some(view) = source_view {
             view.set_external_picker_rows(None);
         }
+    }
+
+    /// Handles one input while the palette is open. The palette edits its
+    /// own query and selection and resizes the window under it; commands and
+    /// every other effect are left to the caller, which applies the returned
+    /// action.
+    pub(super) fn handle(
+        &mut self,
+        input: Event,
+        app: &mut App,
+        source_view: &mut Option<SourceView>,
+        screen_height: usize,
+    ) -> Action {
+        let mut changed = false;
+        match input {
+            Event::Key(key) if key.kind != KeyEventKind::Release => {
+                if key.code == KeyCode::Esc
+                    || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
+                {
+                    Self::clear_viewport(app, source_view);
+                    return Action::Cancel;
+                }
+                if key.code == KeyCode::Enter {
+                    if let Some(command) = self.selected_command() {
+                        Self::clear_viewport(app, source_view);
+                        return Action::Run(command);
+                    }
+                }
+                if let Some(direction) = search_ui::selection_key_direction(key) {
+                    self.step(direction, search_ui::selection_key_wrap(key));
+                    changed = true;
+                } else if source_view::edit_query(&mut self.query, &mut self.input_cursor, key)
+                    == source_view::QueryEdit::Changed
+                {
+                    self.refresh();
+                    changed = true;
+                }
+            }
+            Event::Mouse(mouse) => {
+                let (body_start, viewport) = source_view.as_ref().map_or_else(
+                    || (app.header_rows(), app.viewport_height()),
+                    |view| {
+                        let (_, _, start, viewport) = view.panel_geometry();
+                        (start, viewport)
+                    },
+                );
+                let panel = PanelRows::after_viewport(body_start, viewport, screen_height);
+                if let Some(selected) = search_ui::mouse_selection(
+                    mouse.kind,
+                    mouse.row as usize,
+                    panel.results,
+                    self.rows(screen_height),
+                    self.match_count(),
+                    self.selected,
+                ) {
+                    self.selected = selected;
+                    changed = true;
+                }
+            }
+            Event::Resize(width, height) => {
+                if let Some(view) = source_view {
+                    view.resize(width as usize, height as usize);
+                } else {
+                    app.reflow(width as usize, height as usize);
+                }
+                changed = true;
+            }
+            _ => {}
+        }
+        if changed {
+            self.adjust_viewport(app, source_view);
+        }
+        Action::Keep
     }
 
     pub(super) fn draw(
@@ -266,7 +356,42 @@ impl CommandPalette {
 
 #[cfg(test)]
 mod tests {
-    use super::{CommandPalette, ViewCommand};
+    use super::{Action, CommandPalette, ViewCommand};
+    use crate::tui::App;
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+    use std::path::Path;
+
+    fn key(code: KeyCode) -> Event {
+        Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
+    }
+
+    #[test]
+    fn handle_edits_the_query_and_returns_the_chosen_command() {
+        let mut app = App::new("* Root\n", Path::new("x.org"), 80, 24);
+        let mut view = None;
+        let mut palette = CommandPalette::new();
+        palette.adjust_viewport(&mut app, &mut view);
+        for ch in "log".chars() {
+            assert_eq!(
+                palette.handle(key(KeyCode::Char(ch)), &mut app, &mut view, 24),
+                Action::Keep
+            );
+        }
+        assert_eq!(palette.query, "log");
+        assert_eq!(
+            palette.handle(key(KeyCode::Enter), &mut app, &mut view, 24),
+            Action::Run(ViewCommand::ShowLog)
+        );
+        assert_eq!(app.picker_rows, None);
+        let mut palette = CommandPalette::new();
+        palette.adjust_viewport(&mut app, &mut view);
+        assert!(app.picker_rows.is_some());
+        assert_eq!(
+            palette.handle(key(KeyCode::Esc), &mut app, &mut view, 24),
+            Action::Cancel
+        );
+        assert_eq!(app.picker_rows, None);
+    }
 
     #[test]
     fn orderless_command_completion() {
