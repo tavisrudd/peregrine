@@ -181,9 +181,15 @@ impl Leave {
         history: true,
         point: true,
     };
-    /// `q`, `b` and the mark picker.
+    /// `q`, which walks back through the history.
     pub(super) const BACK: Self = Self {
         history: false,
+        point: false,
+    };
+    /// `b` and the mark picker: `q` comes back to the file left, but the
+    /// point does not join the ring the mark came from.
+    pub(super) const TO_MARK: Self = Self {
+        history: true,
         point: false,
     };
 }
@@ -195,6 +201,16 @@ pub(super) enum Return {
     History,
     /// `b`: point goes to the mark, which pulses.
     MarkRing,
+}
+
+impl Return {
+    /// How the return leaves the buffer on screen.
+    fn leave(self) -> Leave {
+        match self {
+            Return::History => Leave::BACK,
+            Return::MarkRing => Leave::TO_MARK,
+        }
+    }
 }
 
 pub(super) enum Visit {
@@ -446,7 +462,7 @@ impl Navigation {
                     view.restore_external_mark(saved.source_mark());
                     view.pulse_current_line();
                 }
-                self.switch_buffer(key, Buffer::Source(view), Leave::BACK);
+                self.switch_buffer(key, Buffer::Source(view), route.leave());
                 return Visit::Shown;
             }
             Some(Buffer::Document(mut document)) => {
@@ -454,7 +470,7 @@ impl Navigation {
                     if to_mark {
                         document.app.pulse_current_line();
                     }
-                    self.switch_buffer(key, Buffer::Document(document), Leave::BACK);
+                    self.switch_buffer(key, Buffer::Document(document), route.leave());
                     return Visit::Shown;
                 }
                 // The mark lies outside the part of the file this buffer
@@ -463,7 +479,7 @@ impl Navigation {
             None => {}
         }
         if let Some(fresh) = fresh {
-            self.switch_buffer(key, fresh, Leave::BACK);
+            self.switch_buffer(key, fresh, route.leave());
             return Visit::Shown;
         }
         if ViewKind::of(&saved.path) == ViewKind::Source {
@@ -496,7 +512,7 @@ impl Navigation {
         self.switch_buffer(
             key,
             Buffer::Document(DocumentBuffer::new(app, contents)),
-            Leave::BACK,
+            route.leave(),
         );
         Visit::Shown
     }
@@ -527,7 +543,7 @@ impl Navigation {
             view.pulse_current_line();
         }
         let key = view.mark_key();
-        self.switch_buffer(key, Buffer::Source(view), Leave::BACK);
+        self.switch_buffer(key, Buffer::Source(view), route.leave());
     }
 
     /// Act on the outcome of [`Self::visit`]: keep a pending job, or put a
@@ -1228,6 +1244,60 @@ mod tests {
         );
         assert_eq!(nav.app.picker_rows, None);
         assert!(nav.buffers.contains(&(files.b.clone(), None)));
+    }
+
+    #[test]
+    fn q_returns_from_a_file_reached_by_the_mark_picker_or_b() {
+        let files = Files::new("picker-quit");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        let visit = nav.close_file(&files.a, false, WIDTH, HEIGHT).unwrap();
+        assert!(matches!(visit, Visit::Shown));
+        assert!(nav.file_history.is_empty());
+
+        // `r` and Enter on the b.org mark.
+        let mut ring = nav.global_marks.earlier_files.clone();
+        let index = ring.iter().rposition(|mark| mark.path == files.b).unwrap();
+        let selected = ring.remove(index);
+        let to_b = selected.clone();
+        let preview_document = open_document(&files.b);
+        let preview = preview_mark(
+            &selected,
+            preview_document.source.as_ref().unwrap(),
+            WIDTH,
+            HEIGHT,
+            6,
+        );
+        let origin = MarkOrigin {
+            app: std::mem::replace(&mut nav.app, preview),
+            source_view: nav.source_view.take(),
+            stage_rx: nav.stage_rx.take(),
+        };
+        let visit = nav.accept_mark(
+            origin,
+            selected,
+            ring,
+            preview_document.source,
+            WIDTH,
+            HEIGHT,
+        );
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, files.b);
+
+        // `q` goes back to a.org instead of quitting.
+        let visit = nav.close_file(&files.a, false, WIDTH, HEIGHT);
+        assert!(matches!(visit, Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.a);
+
+        // `b` to the b.org mark records a.org the same way.
+        let visit = nav.visit(to_b, Return::MarkRing, WIDTH, HEIGHT);
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, files.b);
+        let visit = nav.close_file(&files.a, false, WIDTH, HEIGHT);
+        assert!(matches!(visit, Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.a);
+        assert!(nav.file_history.is_empty());
     }
 
     #[test]

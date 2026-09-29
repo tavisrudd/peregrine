@@ -126,7 +126,8 @@ arrow, PageUp/PageDown, Home/End or Enter is a different key from the plain
 one and does nothing in the document view unless it is bound, and `C-d` or
 `C-q` is not `d` or `q`. Key releases and bare modifier presses from terminals
 with the kitty keyboard protocol are ignored.
-`q` closes a linked file and quits at the original file; `x q` quits from any
+`q` goes back to the file you left by a link, an `M-.` result, `x f`, `b` or
+the `r` mark picker, and quits at the original file; `x q` quits from any
 file. The files you left most recently stay loaded, as Emacs buffers do,
 without their syntax highlighting, which returns with the file:
 returning to it by `q`, `b`, a link, an `M-.` result, the `r` mark picker or
