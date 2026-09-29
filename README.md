@@ -183,8 +183,10 @@ a Git repository that section is left out). `q`, `ESC`, or `C-g` closes it.
 The file facts are fetched once; its layout adapts to terminal resizes.
 Clicking a source file link opens a syntax-highlighted source view inside `ov`;
 arrows, PageUp/PageDown, and the mouse wheel scroll it. `C-s`, `C-r`, or `/`
-searches source text; `M-t` searches symbols; `r` searches marked lines, and
-`b` returns to the last mark. Source marks remain available when the same file
+searches source text; `M-t` searches symbols; `r` searches every mark in the
+global ring, this file's included; `g m` searches only the marks set in
+this view since it was shown or since the last `r` (in an Org or Markdown
+file it says so in the echo area); and `b` returns to the last mark. Source marks remain available when the same file
 is reopened. `t` shows the full symbol tree; arrows or `j`/`k` select a symbol,
 `/`, `C-s`, or `C-r` searches that tree, and Enter opens a symbol in the source
 view. The header shows the current symbol

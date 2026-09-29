@@ -1067,6 +1067,24 @@ impl SourceView {
         Arc::downgrade(&self.worker_token)
     }
 
+    /// `g m`: open the picker over this file's own marks, the ones set
+    /// since the view was shown. `false` when the file has none.
+    pub(super) fn open_file_mark_picker(&mut self) -> bool {
+        if self.marks.is_empty() {
+            return false;
+        }
+        self.mark_picker = Some(SourceMarkPicker {
+            query: String::new(),
+            input_cursor: 0,
+            matches: Vec::new(),
+            selected: 0,
+            origin: self.current_mark(),
+            layout: self.fold_layout(),
+        });
+        self.refresh_mark_picker();
+        true
+    }
+
     pub(super) fn accepts_global_mark_keys(&self) -> bool {
         self.search().is_none()
             && self.picker.is_none()
@@ -2888,20 +2906,6 @@ impl SourceView {
                     }
                     return false;
                 }
-                if key.modifiers.is_empty() && key.code == KeyCode::Char('r') {
-                    if !self.marks.is_empty() {
-                        self.mark_picker = Some(SourceMarkPicker {
-                            query: String::new(),
-                            input_cursor: 0,
-                            matches: Vec::new(),
-                            selected: 0,
-                            origin: self.current_mark(),
-                            layout: self.fold_layout(),
-                        });
-                        self.refresh_mark_picker();
-                    }
-                    return false;
-                }
                 if key.modifiers.is_empty() && key.code == KeyCode::Char('b') {
                     if self.marks.last().is_some_and(|mark| {
                         self.link_landing
@@ -4124,6 +4128,47 @@ mod tests {
     }
 
     #[test]
+    fn g_m_opens_the_file_mark_picker_and_r_leaves_it_to_the_global_one() {
+        let path = std::env::temp_dir().join(format!("ov-file-marks-{}.rs", std::process::id()));
+        let contents = (1..=60)
+            .map(|line| format!("// line {line}\n"))
+            .collect::<String>();
+        std::fs::write(&path, contents).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(5),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 16).unwrap();
+        // No marks yet: nothing opens.
+        assert!(!view.open_file_mark_picker());
+        assert_eq!(view.input_mode(), None);
+        view.go_to(40);
+        view.push_mark(SourceMark {
+            line: 5,
+            screen_offset: 0,
+        });
+        // A plain `r` reaching the view no longer opens the file picker; the
+        // loop opens the global picker for it.
+        view.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('r'),
+            KeyModifiers::NONE,
+        )));
+        assert!(view.mark_picker.is_none());
+        assert!(view.accepts_global_mark_keys());
+        // `g m` opens the file's own picker, which previews its mark.
+        assert!(view.open_file_mark_picker());
+        assert_eq!(
+            view.input_mode(),
+            Some(super::super::keymap::Mode::MarkSearch)
+        );
+        assert!(!view.accepts_global_mark_keys());
+        assert_eq!(view.mark_picker.as_ref().unwrap().matches, vec![0]);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn source_mark_picker_routes_wheel_by_pane_and_follows_display_order() {
         let path = std::env::temp_dir().join(format!("ov-mark-wheel-{}.rs", std::process::id()));
         let contents = (1..=60)
@@ -4151,10 +4196,7 @@ mod tests {
                 screen_offset: 0,
             },
         ];
-        view.handle(Event::Key(KeyEvent::new(
-            KeyCode::Char('r'),
-            KeyModifiers::NONE,
-        )));
+        assert!(view.open_file_mark_picker());
         assert_eq!(view.mark_picker.as_ref().unwrap().selected, 0);
         assert_eq!(view.mark_picker.as_ref().unwrap().matches, vec![1, 2, 0]);
         let mouse = |row, kind| {
@@ -4732,7 +4774,7 @@ mod tests {
             view.marks.iter().map(|mark| mark.line).collect::<Vec<_>>(),
             vec![10, 1]
         );
-        view.handle(key(KeyCode::Char('r')));
+        assert!(view.open_file_mark_picker());
         assert_eq!(view.point, 1);
         for ch in "item_10".chars() {
             view.handle(key(KeyCode::Char(ch)));
@@ -4753,7 +4795,7 @@ mod tests {
         assert!(String::from_utf8_lossy(&frame).contains("item_10"));
         view.handle(key(KeyCode::Esc));
         assert_eq!(view.point, 40);
-        view.handle(key(KeyCode::Char('r')));
+        assert!(view.open_file_mark_picker());
         for ch in "item_10".chars() {
             view.handle(key(KeyCode::Char(ch)));
         }
@@ -4766,7 +4808,7 @@ mod tests {
         let marks = view.take_marks();
         let mut reopened = SourceView::open(&link, 80, 12).unwrap();
         reopened.restore_marks(marks);
-        reopened.handle(key(KeyCode::Char('r')));
+        assert!(reopened.open_file_mark_picker());
         assert_eq!(reopened.mark_picker.as_ref().unwrap().matches.len(), 2);
         reopened.handle(key(KeyCode::Esc));
         view = reopened;
@@ -4989,7 +5031,7 @@ mod tests {
         let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
         view.handle(key(KeyCode::Char('g')));
         view.handle(key(KeyCode::Char('G')));
-        view.handle(key(KeyCode::Char('r')));
+        assert!(view.open_file_mark_picker());
         let deadline = Instant::now() + Duration::from_secs(5);
         while view.waiting() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(5));
