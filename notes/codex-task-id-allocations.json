@@ -773,8 +773,17 @@
       "last": 97,
       "purpose": "One set of movement primitives",
       "sequence": 86
+    },
+    {
+      "count": 1,
+      "first": 98,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 98,
+      "purpose": "Major mode in the object model",
+      "sequence": 87
     }
   ],
-  "next_id": 98,
+  "next_id": 99,
   "schema": "codex-task-id-allocations-v1"
 }
