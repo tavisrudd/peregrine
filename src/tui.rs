@@ -7416,6 +7416,30 @@ fn read_text_string(path: &Path) -> io::Result<String> {
     String::from_utf8(bytes).map_err(io::Error::other)
 }
 
+/// Environment variables that let a user turn on delta features which break
+/// the row layout (side-by-side, line numbers, hyperlinks, navigate markers)
+/// even with `--no-gitconfig`.
+const DELTA_LAYOUT_ENV: [&str; 3] = ["DELTA_FEATURES", "DELTA_NAVIGATE", "DELTA_PAGER"];
+
+fn delta_command(width: usize) -> Command {
+    let mut command = Command::new("timeout");
+    command.args([
+        "--kill-after=1s",
+        "10s",
+        "delta",
+        // Ignore the user's [delta] gitconfig: hyperlinks, side-by-side
+        // and line numbers would break the row layout.
+        "--no-gitconfig",
+        "--paging=never",
+        "--width",
+        &width.max(20).to_string(),
+    ]);
+    for name in DELTA_LAYOUT_ENV {
+        command.env_remove(name);
+    }
+    command
+}
+
 fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<String>)> {
     let (root, sha) = git_show_location(path)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid commit target"))?;
@@ -7442,18 +7466,7 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
         )));
     }
     crate::input_safety::sanitize_bytes(&mut shown.stdout);
-    let mut delta = Command::new("timeout")
-        .args([
-            "--kill-after=1s",
-            "10s",
-            "delta",
-            // Ignore the user's [delta] gitconfig: hyperlinks, side-by-side
-            // and line numbers would break the row layout.
-            "--no-gitconfig",
-            "--paging=never",
-            "--width",
-            &width.max(20).to_string(),
-        ])
+    let mut delta = delta_command(width)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -11277,6 +11290,20 @@ mod tests {
 
     fn test_modeline(path: &str, columns: usize) -> String {
         super::modeline(&ModelineFixture { path }, columns)
+    }
+
+    #[test]
+    fn delta_ignores_user_features_from_the_environment() {
+        let command = super::delta_command(80);
+        let removed: Vec<_> = command
+            .get_envs()
+            .filter(|(_, value)| value.is_none())
+            .map(|(name, _)| name.to_owned())
+            .collect();
+        for name in ["DELTA_FEATURES", "DELTA_NAVIGATE", "DELTA_PAGER"] {
+            assert!(removed.iter().any(|removed| removed == name), "{name}");
+        }
+        assert!(command.get_args().any(|arg| arg == "--no-gitconfig"));
     }
 
     #[test]
