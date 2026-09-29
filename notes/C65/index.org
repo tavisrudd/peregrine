@@ -50,10 +50,31 @@ Builds to compare: =/nix/store/ap1i2jh97kzwkq1qyix0rf696xnp3s3c-org-view-0.1.0=
   100 and 54 columns; a =bench_ab.py= key latency comparison; the workflow
   checks pass.
 
-* TODO Preview follows the selection
+* DONE Preview follows the selection
 :PROPERTIES:
 :ID:       org:01a0ee2a-35e0-7f3d-90f9-1739e40c947b
 :ADDED:    [2026-09-29 Tue 10:15]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 10:32] \\
+  Introduced by 864f689 (C6 30 ms burst debounce). LatestWorker now runs without debounce and shows superseded loads as they land. Tests: preview_follows_a_held_key_during_the_run, a_held_key_gets_results_while_it_is_held.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:END:
 
 Reproduce, find the build that introduced it, and fix the cause.
+
+* DONE Page keys in find file
+:PROPERTIES:
+:ID:       org:01a0ee39-c3d8-776d-a35a-4062cd1e16dc
+:ADDED:    [2026-09-29 Tue 10:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 10:34] \\
+  Never worked: the picker had no page handling, so the raw key fell through to query editing. PageUp/PageDown now step one visible page, clamped. Test: page_keys_move_the_selection_a_page_and_the_preview_follows.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:END:
+
+PageUp and PageDown should move the =x f= selection a page, clamped at the
+ends, with the preview following.

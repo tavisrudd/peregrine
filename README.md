@@ -166,8 +166,10 @@ files found so far, and the echo area says the list is partial.
 Generated caches such as `__pycache__` and `.pyc` are excluded, judged by the
 path below the picker's root, so a project inside a directory named `target`
 still lists its files; binary files cannot enter the preview. Type Orderless terms to
-filter paths, move with arrows or `C-n`/`C-p`, and press `RET` to keep the
-previewed file; `RET` pressed while a preview is still loading opens the file
+filter paths, move with arrows or `C-n`/`C-p` (PageUp and PageDown move a
+page, stopping at the ends), and press `RET` to keep the
+previewed file. The preview follows the selection, also while a key is held
+or the wheel turns; `RET` pressed while a preview is still loading opens the file
 once it is ready, even if the background listing lands in between. The
 selection is previewed as soon as there is one, so plain `ov` shows the first
 file when the listing arrives. Within `x f`, `C-l` moves to the parent directory, `M-o` moves
