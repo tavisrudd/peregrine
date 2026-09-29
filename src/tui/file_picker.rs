@@ -90,6 +90,10 @@ pub(super) struct FilePicker {
     requested_path: Option<PathBuf>,
     pub(super) pending_accept: bool,
     pub(super) status: Option<String>,
+    /// Why the last project scan may be incomplete. Kept apart from
+    /// `status`, which previews replace, so it stays visible until the next
+    /// scan.
+    scan_notice: Option<String>,
 }
 
 struct PreviewRequest {
@@ -155,6 +159,7 @@ impl FilePicker {
             requested_path: None,
             pending_accept: false,
             status: None,
+            scan_notice: None,
         }
     }
 
@@ -200,6 +205,7 @@ impl FilePicker {
             requested_path: None,
             pending_accept: false,
             status: None,
+            scan_notice: None,
         }
     }
 
@@ -208,6 +214,11 @@ impl FilePicker {
         picker.push_candidate(PathBuf::from(LOG_PATH));
         picker.matches.push(0);
         picker
+    }
+
+    /// The echo-area text: a preview problem first, then a scan notice.
+    pub(super) fn echo(&self) -> Option<&str> {
+        self.status.as_deref().or(self.scan_notice.as_deref())
     }
 
     pub(super) fn waiting(&self) -> bool {
@@ -223,6 +234,9 @@ impl FilePicker {
         matches!(self.kind, PickerKind::ProjectFiles)
     }
 
+    /// Merges a finished project scan. Returns true when one landed; the
+    /// caller then previews the selection, which the scan may have changed
+    /// (in launcher mode it is the first selection there is).
     pub(super) fn poll_scan(&mut self) -> bool {
         let Some(job) = &self.scan_job else {
             return false;
@@ -240,21 +254,10 @@ impl FilePicker {
                         self.push_candidate(path);
                     }
                 }
-                self.refresh();
-                if let Some(path) = selected_path {
-                    if let Some(index) = self
-                        .matches
-                        .iter()
-                        .position(|candidate| self.candidates[*candidate] == path)
-                    {
-                        self.selected = index;
-                    }
-                }
-                if notice.is_some() {
-                    self.status = notice;
-                }
+                self.refilter(selected_path.as_deref());
+                self.scan_notice = notice;
             }
-            Err(error) => self.status = Some(error),
+            Err(error) => self.scan_notice = Some(error),
         }
         true
     }
@@ -337,16 +340,10 @@ impl FilePicker {
             .collect();
         self.query.clear();
         self.input_cursor = 0;
-        self.refresh();
-        if let Some(path) = selected_path {
-            if let Some(selected) = self
-                .matches
-                .iter()
-                .position(|index| self.candidates[*index] == path)
-            {
-                self.selected = selected;
-            }
-        }
+        self.status = None;
+        self.scan_notice = None;
+        self.pending_accept = false;
+        self.refilter(selected_path.as_deref());
         let scan_root = self.root.clone();
         self.scan_job = Some(WorkerJob::spawn_with_deadline(
             "Project scan",
@@ -360,9 +357,19 @@ impl FilePicker {
         self.preview_path.as_deref() == Some(path)
     }
 
+    /// After the user edits the query: re-filter from the top and drop the
+    /// status and any deferred Enter, which belonged to the old query.
     pub(super) fn refresh(&mut self) {
         self.status = None;
         self.pending_accept = false;
+        self.refilter(None);
+    }
+
+    /// Re-filters the candidates for the current query, keeping `keep`
+    /// selected when it still matches. Unlike [`FilePicker::refresh`] it
+    /// leaves the status and a deferred Enter alone, so background updates
+    /// such as a finished scan cannot drop them.
+    fn refilter(&mut self, keep: Option<&Path>) {
         let matcher = HeadingMatcher::new(&self.query);
         self.matches = self
             .labels
@@ -370,7 +377,13 @@ impl FilePicker {
             .enumerate()
             .filter_map(|(index, label)| matcher.matches(label).then_some(index))
             .collect();
-        self.selected = 0;
+        self.selected = keep
+            .and_then(|path| {
+                self.matches
+                    .iter()
+                    .position(|index| self.candidates[*index] == path)
+            })
+            .unwrap_or(0);
     }
 
     pub(super) fn step(&mut self, direction: isize, wrap: bool) {
@@ -1043,7 +1056,7 @@ mod tests {
             assert!(std::time::Instant::now() < deadline);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        assert!(picker.status.is_none(), "{:?}", picker.status);
+        assert!(picker.echo().is_none(), "{:?}", picker.echo());
         assert!(picker
             .candidates
             .iter()
@@ -1487,11 +1500,10 @@ mod tests {
             .any(|path| path.ends_with("src/main.rs")));
         assert!(
             picker
-                .status
-                .as_deref()
+                .echo()
                 .is_some_and(|status| status.starts_with("Include scan failed")),
             "{:?}",
-            picker.status
+            picker.echo()
         );
         fs::remove_dir_all(root).unwrap();
     }
@@ -1539,6 +1551,44 @@ mod tests {
         assert!(picker.ready_for(last));
         assert_eq!(app.outline[0].path, "Note 29");
         assert!(!picker.waiting());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_landing_scan_keeps_a_pending_enter_the_selection_and_the_status() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-pending-enter-{unique}"));
+        fs::create_dir_all(root.join(".git")).unwrap();
+        let current = root.join("origin.org");
+        let target = root.join("target.md");
+        fs::write(&current, "* Origin\n").unwrap();
+        fs::write(&target, "# Target\n").unwrap();
+        for index in 0..20 {
+            fs::write(root.join(format!("a-{index:02}.md")), "# A\n").unwrap();
+        }
+        let mut picker = FilePicker::new(&current, std::slice::from_ref(&target));
+        picker.step(1, false);
+        assert_eq!(picker.selected_path(), Some(target.as_path()));
+        // Enter while the preview is still loading, and a status to keep.
+        picker.pending_accept = true;
+        picker.status = Some("Preview failed for x: y".to_owned());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !picker.poll_scan() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(picker.match_count() > 20);
+        assert_eq!(picker.selected_path(), Some(target.as_path()));
+        assert!(picker.pending_accept);
+        assert_eq!(picker.status.as_deref(), Some("Preview failed for x: y"));
+        // Editing the query is what resets them.
+        picker.query = "a-0".to_owned();
+        picker.refresh();
+        assert!(!picker.pending_accept);
+        assert!(picker.status.is_none());
         fs::remove_dir_all(root).unwrap();
     }
 }

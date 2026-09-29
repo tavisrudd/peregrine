@@ -9304,11 +9304,7 @@ fn run_core(
         if let Some(status) = echo_notice
             .as_ref()
             .map(|(message, _)| message.as_str())
-            .or_else(|| {
-                file_picker
-                    .as_ref()
-                    .and_then(|picker| picker.status.as_deref())
-            })
+            .or_else(|| file_picker.as_ref().and_then(FilePicker::echo))
             .or_else(|| nav.source_view.as_ref().and_then(SourceView::echo_message))
             .or(nav.app.echo_message.as_deref())
         {
@@ -9462,9 +9458,7 @@ fn run_core(
                     !menu_active && notice.render_into(Instant::now(), &mut mtime_echo)
                 });
                 let left_echo = match mode {
-                    DisplayMode::FilePicker => file_picker
-                        .as_ref()
-                        .and_then(|picker| picker.status.as_deref()),
+                    DisplayMode::FilePicker => file_picker.as_ref().and_then(FilePicker::echo),
                     DisplayMode::XrefPicker => {
                         xref_picker.as_ref().and_then(XrefPicker::error_message)
                     }
@@ -9643,6 +9637,17 @@ fn run_core(
             }
             if let Some(picker) = &mut file_picker {
                 if picker.poll_scan() {
+                    // The scan may have changed the selection (in launcher
+                    // mode it makes the first one); preview it.
+                    if let Err(error) = picker.preview(
+                        &mut nav.app,
+                        &mut nav.source_view,
+                        &mut nav.stage_rx,
+                        &messages.join("\n"),
+                        &mut nav.buffers,
+                    ) {
+                        picker.status = Some(format!("Preview failed: {error}"));
+                    }
                     picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
                     redraw = true;
                     continue;

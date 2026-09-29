@@ -1298,11 +1298,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Cancellable jobs]].
 - Card: [[file-rev:c132d5e:notes/C6/index.org][C6 Cancellable jobs]].
 
-*** TODO [#B] Lost Enter
+*** DONE [#B] Lost Enter
 :PROPERTIES:
 :ID: org:01a0eb90-b1a4-75f5-925c-a42eb2bbfb1d
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:51] \\
+  Fixed: refresh is split. refresh (query edits) resets the status and a deferred Enter and filters from the top; refilter (a landing scan, a root change) keeps the selected file, the pending Enter and the status. Scan notices moved to their own scan_notice field shown by FilePicker::echo, so a preview no longer hides them. run_core previews the selection after a scan lands, so launcher mode (plain ov) previews the first file. Test: a_landing_scan_keeps_a_pending_enter_the_selection_and_the_status. tmux: plain ov in a directory previewed .fzfxinclude as soon as the listing arrived, kept the include-scan notice, and RET opened it.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =refresh= at =src/tui/file_picker.rs:310= clears =pending_accept= and
   =status=; =poll_scan= calls it.
 - Problems: the deferred Enter is dropped, and a "Preview failed" message
