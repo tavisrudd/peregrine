@@ -44,6 +44,10 @@ minibuffer and completion panel and gives the preview its rectangle, for
 drawing and mouse alike; no picker asks the previewed buffer where the
 panel goes.
 
+User detail: it happens only when =x f= is opened over a source file, never
+over Org files, so =SourceView::panel_geometry()= is the copy that changes
+with the selection.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee95-452c-7879-9e23-831a7fcd4b77
