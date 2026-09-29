@@ -94,6 +94,9 @@ if ((tree == 0)); then
   flock 8
 fi
 
+# Non-release profiles get their own names, so a debug build is never reused
+# as a release control.
+[[ "$profile" != release ]] && suffix="$suffix-$profile"
 name="org-view-$suffix"
 tests_name="org-view-tests-$suffix"
 if [[ -e "$bin_dir/$name" && $force == 0 ]] && { ((tests == 0)) || [[ -e "$bin_dir/$tests_name" ]]; }; then
