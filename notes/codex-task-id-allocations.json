@@ -35,8 +35,17 @@
       "last": 15,
       "purpose": "Performance method tooling",
       "sequence": 4
+    },
+    {
+      "count": 1,
+      "first": 16,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 16,
+      "purpose": "Point movement before scrolling",
+      "sequence": 5
     }
   ],
-  "next_id": 16,
+  "next_id": 17,
   "schema": "codex-task-id-allocations-v1"
 }
