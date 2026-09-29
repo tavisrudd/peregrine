@@ -198,6 +198,9 @@ the tight loop; retain assertions in tests and debug builds.
    each output surface. The terminal presenter diffs dirty runs against the
    last successfully written image and commits that image only after its
    output completes.
+   Wide glyphs stay whole: a lead cell and its continuation cell carry
+   crate-defined flags, a write that cuts one half erases the other half as
+   a terminal would, and every diff run starts and ends on glyph boundaries.
 
 The frame timer is idle when nothing is dirty. After idle, the first update
 may be immediate. Subsequent burst updates obey the existing adaptive

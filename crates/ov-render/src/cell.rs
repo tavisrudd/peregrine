@@ -54,6 +54,39 @@ pub struct StyledCell {
     pub flags: u16,
 }
 
+impl StyledCell {
+    /// The first cell of a glyph two columns wide. The next cell in the row
+    /// must carry [`Self::WIDE_CONTINUATION`]; the lead holds the glyph and
+    /// style for both columns.
+    pub const WIDE_LEAD: u16 = 1 << 15;
+    /// The second column of a wide glyph. Writers skip it: printing the lead
+    /// already advanced the terminal cursor over this column.
+    pub const WIDE_CONTINUATION: u16 = 1 << 14;
+    /// Print a space in this cell's style and ignore `glyph`. The composer
+    /// uses it to replace half of a wide glyph that lost its other half.
+    pub const ERASED: u16 = 1 << 13;
+    /// Flag bits the crate defines. Callers may use the remaining low bits
+    /// for their own per-cell data; `BaseCell::flags` is copied through
+    /// painting unchanged, so the same bits apply there.
+    pub const RESERVED_FLAGS: u16 = Self::WIDE_LEAD | Self::WIDE_CONTINUATION | Self::ERASED;
+
+    pub const fn is_wide_lead(self) -> bool {
+        self.flags & Self::WIDE_LEAD != 0
+    }
+
+    pub const fn is_wide_continuation(self) -> bool {
+        self.flags & Self::WIDE_CONTINUATION != 0
+    }
+
+    /// This cell as a single-column blank in the same colours and attributes.
+    pub const fn erased(self) -> Self {
+        Self {
+            flags: (self.flags & !(Self::WIDE_LEAD | Self::WIDE_CONTINUATION)) | Self::ERASED,
+            ..self
+        }
+    }
+}
+
 const _: () = assert!(std::mem::size_of::<BaseCell>() == 12);
 const _: () = assert!(std::mem::size_of::<StyledCell>() == 16);
 

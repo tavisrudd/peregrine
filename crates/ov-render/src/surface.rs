@@ -197,30 +197,80 @@ impl FrameComposer {
             local.height,
         );
         self.validate_frame_rect(global)?;
-        self.mark_dirty(global)?;
+        self.mark_dirty(self.with_edge_columns(global))?;
         for row in 0..local.height {
             let src = (local.y + row) * window.width + local.x;
             let dst = (global.y + row) * self.width + global.x;
             self.back[dst..dst + local.width]
                 .copy_from_slice(&window.cells[src..src + local.width]);
         }
+        self.repair_wide_edges(global);
         Ok(())
     }
 
     /// Clear a frame region using a caller-chosen cell, such as when a
-    /// window is closed or a split divider moves.
+    /// window is closed or a split divider moves. The fill cell is always one
+    /// column wide; its wide-glyph flags are dropped.
     pub fn fill(&mut self, rect: Rect, cell: StyledCell) -> Result<(), SurfaceError> {
         self.validate_frame_rect(rect)?;
-        self.mark_dirty(rect)?;
+        self.mark_dirty(self.with_edge_columns(rect))?;
+        let cell = StyledCell {
+            flags: cell.flags & !(StyledCell::WIDE_LEAD | StyledCell::WIDE_CONTINUATION),
+            ..cell
+        };
         for row in rect.y..rect.bottom() {
             let start = row * self.width + rect.x;
             self.back[start..start + rect.width].fill(cell);
         }
+        self.repair_wide_edges(rect);
         Ok(())
     }
 
+    /// `rect` plus the frame column on each side, where a write can orphan
+    /// half of a wide glyph that `repair_wide_edges` then erases.
+    fn with_edge_columns(&self, rect: Rect) -> Rect {
+        if rect.width == 0 || rect.height == 0 {
+            return rect;
+        }
+        let x = rect.x.saturating_sub(1);
+        let right = (rect.right() + 1).min(self.width);
+        Rect::new(x, rect.y, right - x, rect.height)
+    }
+
+    /// Keep every wide glyph in the staged image whole after a write to
+    /// `rect`. A wide glyph cut by the rectangle edge, on either side, is
+    /// replaced by erased single-column cells, as a terminal would blank it.
+    fn repair_wide_edges(&mut self, rect: Rect) {
+        if rect.width == 0 {
+            return;
+        }
+        let right = rect.right() - 1;
+        for row in rect.y..rect.bottom() {
+            let base = row * self.width;
+            let back = &mut self.back[base..base + self.width];
+            // A written continuation cannot pair with a lead outside the
+            // write, and a written lead cannot pair with a continuation
+            // outside it.
+            if back[rect.x].is_wide_continuation() {
+                back[rect.x] = back[rect.x].erased();
+            }
+            if back[right].is_wide_lead() {
+                back[right] = back[right].erased();
+            }
+            if rect.x > 0 && back[rect.x - 1].is_wide_lead() {
+                back[rect.x - 1] = back[rect.x - 1].erased();
+            }
+            if right + 1 < self.width && back[right + 1].is_wide_continuation() {
+                back[right + 1] = back[right + 1].erased();
+            }
+        }
+    }
+
     /// Iterate only changed runs inside dirty rectangles. No run vector is
-    /// created. `front` is unchanged until `commit()`.
+    /// created. `front` is unchanged until `commit()`. A run always holds
+    /// whole glyphs: it never starts on a wide continuation cell or ends on
+    /// a wide lead, even when only one half of the glyph changed. Writers
+    /// print each lead's glyph and skip its continuation cell.
     pub fn diff(&self) -> DiffRuns<'_> {
         DiffRuns {
             frame: self,
@@ -325,10 +375,19 @@ impl<'a> Iterator for DiffRuns<'a> {
             if self.x >= rect.right() {
                 continue;
             }
-            let start = self.x;
+            let back = &self.frame.back[row_start..row_start + self.frame.width];
+            let mut start = self.x;
+            // The staged image keeps wide glyphs whole, so a continuation
+            // always follows its lead in the same row.
+            if back[start].is_wide_continuation() && start > 0 {
+                start -= 1;
+            }
             while self.x < rect.right()
                 && self.frame.front[row_start + self.x] != self.frame.back[row_start + self.x]
             {
+                self.x += 1;
+            }
+            if self.x < self.frame.width && back[self.x].is_wide_continuation() {
                 self.x += 1;
             }
             return Some(DiffRun {
@@ -441,5 +500,191 @@ mod tests {
         frame.terminal_state_unknown();
         let runs: Vec<_> = frame.diff().map(|run| (run.x, run.cells.len())).collect();
         assert_eq!(runs, [(0, 3)]);
+    }
+
+    const CJK: u32 = '中' as u32;
+    const CJK_OTHER: u32 = '文' as u32;
+    const EMOJI: u32 = '🙂' as u32;
+
+    /// The two cells of a double-width glyph.
+    fn wide(glyph: u32) -> [StyledCell; 2] {
+        [
+            StyledCell {
+                glyph,
+                flags: StyledCell::WIDE_LEAD,
+                ..StyledCell::default()
+            },
+            StyledCell {
+                glyph,
+                flags: StyledCell::WIDE_CONTINUATION,
+                ..StyledCell::default()
+            },
+        ]
+    }
+
+    fn row(cells: &[StyledCell]) -> WindowSurface {
+        let mut surface = WindowSurface::new(cells.len(), 1).unwrap();
+        surface.cells_mut().copy_from_slice(cells);
+        surface
+    }
+
+    /// A committed one-row frame holding `cells`.
+    fn committed(cells: &[StyledCell]) -> FrameComposer {
+        let mut frame = FrameComposer::new(cells.len(), 1, 4).unwrap();
+        frame
+            .blit_window(
+                Rect::new(0, 0, cells.len(), 1),
+                &row(cells),
+                Rect::new(0, 0, cells.len(), 1),
+            )
+            .unwrap();
+        frame.commit();
+        frame
+    }
+
+    fn assert_glyphs_whole(frame: &FrameComposer) {
+        for line in frame.back.chunks(frame.width) {
+            for (x, cell) in line.iter().enumerate() {
+                if cell.is_wide_lead() {
+                    assert!(
+                        line.get(x + 1)
+                            .is_some_and(|next| next.is_wide_continuation()),
+                        "lead at {x} without continuation"
+                    );
+                }
+                if cell.is_wide_continuation() {
+                    assert!(
+                        x > 0 && line[x - 1].is_wide_lead(),
+                        "continuation at {x} without lead"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Runs as (x, glyph per cell, whether each cell is erased).
+    fn runs(frame: &FrameComposer) -> Vec<(usize, Vec<(u32, bool)>)> {
+        frame
+            .diff()
+            .map(|run| {
+                let cells = run
+                    .cells
+                    .iter()
+                    .map(|cell| (cell.glyph, cell.flags & StyledCell::ERASED != 0))
+                    .collect();
+                (run.x, cells)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn overwriting_right_half_of_cjk_erases_its_lead() {
+        let [lead, cont] = wide(CJK);
+        let mut frame = committed(&[lead, cont, cell(1)]);
+        frame.fill(Rect::new(1, 0, 1, 1), cell(7)).unwrap();
+        assert_glyphs_whole(&frame);
+        assert_eq!(runs(&frame), [(0, vec![(CJK, true), (7, false)])]);
+        frame.commit();
+        assert_eq!(frame.diff().count(), 0);
+    }
+
+    #[test]
+    fn overwriting_left_half_of_emoji_at_row_edge_erases_its_continuation() {
+        let [lead, cont] = wide(EMOJI);
+        let mut frame = committed(&[cell(1), cell(2), lead, cont]);
+        frame.fill(Rect::new(2, 0, 1, 1), cell(7)).unwrap();
+        assert_glyphs_whole(&frame);
+        assert_eq!(runs(&frame), [(2, vec![(7, false), (EMOJI, true)])]);
+    }
+
+    #[test]
+    fn continuation_only_change_at_row_edge_emits_whole_glyph() {
+        let [lead, cont] = wide(EMOJI);
+        let mut frame = committed(&[cell(1), cell(2), lead, cont]);
+        let recoloured = StyledCell { bg: 5, ..cont };
+        frame
+            .blit_window(
+                Rect::new(0, 0, 4, 1),
+                &row(&[cell(1), cell(2), lead, recoloured]),
+                Rect::new(0, 0, 4, 1),
+            )
+            .unwrap();
+        assert_glyphs_whole(&frame);
+        assert_eq!(runs(&frame), [(2, vec![(EMOJI, false), (EMOJI, false)])]);
+    }
+
+    #[test]
+    fn lead_only_change_at_row_edge_emits_whole_glyph() {
+        let [lead, cont] = wide(CJK);
+        let mut frame = committed(&[cell(1), lead, cont]);
+        let replaced = StyledCell {
+            glyph: CJK_OTHER,
+            ..lead
+        };
+        frame
+            .blit_window(
+                Rect::new(0, 0, 3, 1),
+                &row(&[cell(1), replaced, cont]),
+                Rect::new(0, 0, 3, 1),
+            )
+            .unwrap();
+        assert_glyphs_whole(&frame);
+        assert_eq!(runs(&frame), [(1, vec![(CJK_OTHER, false), (CJK, false)])]);
+    }
+
+    #[test]
+    fn blit_cutting_wide_glyphs_at_both_edges_erases_the_cut_halves() {
+        let [cjk_lead, cjk_cont] = wide(CJK);
+        let [emoji_lead, emoji_cont] = wide(EMOJI);
+        // The window row is `中 a b 🙂`; its middle three cells start on the
+        // CJK continuation and end on the emoji lead.
+        let window = row(&[cjk_lead, cjk_cont, cell(1), emoji_lead, emoji_cont]);
+        let mut frame = committed(&[cell(9); 5]);
+        frame
+            .blit_window(Rect::new(0, 0, 5, 1), &window, Rect::new(1, 0, 3, 1))
+            .unwrap();
+        assert_glyphs_whole(&frame);
+        assert_eq!(
+            runs(&frame),
+            [(1, vec![(CJK, true), (1, false), (EMOJI, true)])]
+        );
+    }
+
+    #[test]
+    fn blit_next_to_wide_glyphs_erases_orphaned_neighbours() {
+        let [cjk_lead, cjk_cont] = wide(CJK);
+        let [emoji_lead, emoji_cont] = wide(EMOJI);
+        let mut frame = committed(&[cjk_lead, cjk_cont, emoji_lead, emoji_cont]);
+        // A two-column window lands on the CJK continuation and emoji lead.
+        let window = row(&[cell(3), cell(4)]);
+        frame
+            .blit_window(Rect::new(1, 0, 2, 1), &window, Rect::new(0, 0, 2, 1))
+            .unwrap();
+        assert_glyphs_whole(&frame);
+        assert_eq!(
+            runs(&frame),
+            [(0, vec![(CJK, true), (3, false), (4, false), (EMOJI, true)])]
+        );
+    }
+
+    #[test]
+    fn wide_lead_in_last_frame_column_is_erased() {
+        let [lead, _] = wide(CJK);
+        let mut frame = committed(&[cell(1), cell(2)]);
+        frame
+            .blit_window(Rect::new(1, 0, 1, 1), &row(&[lead]), Rect::new(0, 0, 1, 1))
+            .unwrap();
+        assert_glyphs_whole(&frame);
+        assert_eq!(runs(&frame), [(1, vec![(CJK, true)])]);
+    }
+
+    #[test]
+    fn discarded_cut_restores_the_whole_glyph() {
+        let [lead, cont] = wide(CJK);
+        let mut frame = committed(&[lead, cont, cell(1)]);
+        frame.fill(Rect::new(1, 0, 1, 1), cell(7)).unwrap();
+        frame.discard_pending();
+        assert_glyphs_whole(&frame);
+        assert_eq!(frame.diff().count(), 0);
     }
 }

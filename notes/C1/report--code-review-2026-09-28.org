@@ -1161,11 +1161,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Tooling and build]].
 - Card: [[file-rev:c132d5e:notes/C12/index.org][C12 Tooling and build]].
 
-*** TODO [#B] Wide glyphs in composer
+*** DONE [#B] Wide glyphs in composer
 :PROPERTIES:
 :ID: org:01a0eb90-b1a7-7ecc-9334-a5ef8032a1d0
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:03] \\
+  StyledCell gains WIDE_LEAD, WIDE_CONTINUATION and ERASED flags (RESERVED_FLAGS). blit_window and fill mark one extra column on each side dirty and erase any wide-glyph half the write orphans, at either rectangle edge or the frame edge; DiffRuns widens each run to whole glyphs. FrameComposer is still not wired into the TUI. Tests in surface.rs: overwriting_right_half_of_cjk_erases_its_lead, overwriting_left_half_of_emoji_at_row_edge_erases_its_continuation, continuation_only_change_at_row_edge_emits_whole_glyph, lead_only_change_at_row_edge_emits_whole_glyph, blit_cutting_wide_glyphs_at_both_edges_erases_the_cut_halves, blit_next_to_wide_glyphs_erases_orphaned_neighbours, wide_lead_in_last_frame_column_is_erased, discarded_cut_restores_the_whole_glyph.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =DiffRuns::next=, =fill= and =blit_window= in
   =crates/ov-render/src/surface.rs=; no width flag in =StyledCell=.
 - Problem: overwriting the right half of a wide glyph emits a run starting at
