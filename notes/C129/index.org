@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C129
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C128 report 2026-09-29: the ? help list cannot scroll; entries past the screen height are unreachable, more so once wrapped at phone width
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef3d-f125-7f9c-9e03-1472915d2352
+:ADDED:    [2026-09-29 Tue 15:16]
+:END:
+#+title: C129 — Help list scrolls
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef3d-f12c-7cb5-a196-3ede5cb8a763
+:ADDED:    [2026-09-29 Tue 15:16]
+:END:
+
+The =?= help list is drawn from the top and cannot scroll; any key closes
+it. At 30 rows the entries past the screen height are unreachable, and at
+phone width the wrapped list (C128) is longer still: at 54x30 it stops
+partway through the =M-RET= entry. The C128 agent also saw a modeline row
+drawn inside the help area at 100x30, likely the same overflow.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef3d-f131-7882-ad18-8eccd3a698ac
+:ADDED:    [2026-09-29 Tue 15:16]
+:END:
+
+- Allowed paths: the help drawing and its keys in =src/tui.rs= and
+  =src/tui/keymap.rs=, =README.md=, tests.
+- Gate: every help row is reachable at 54x30 and 30x20 with the usual
+  paging and line keys (through the shared movement primitives, not a
+  help-only copy); no row draws over the modeline; a test; tmux
+  screenshots.
+
+* TODO Scrollable help
+:PROPERTIES:
+:ID:       org:01a0ef3d-f136-749e-84b2-00d214c68e22
+:ADDED:    [2026-09-29 Tue 15:16]
+:END:
+
+Let the help list scroll, and keep it inside the body rows.
