@@ -57,6 +57,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 15:11] [[file-rev:14b1270:notes/C91/index.org][C91]] — Explicit draw instant in 1b232c1
 - [2026-09-29 Tue 15:16] [[file-rev:e812ac3:notes/C128/index.org][C128]] — Wrapped help in adac9b3
 - [2026-09-29 Tue 15:16] [[file-rev:e812ac3:notes/C76/index.org][C76]] — Directory error in 6d60692, unified in befea6b
+- [2026-09-29 Tue 15:20] [[file-rev:79e6dc1:notes/C100/index.org][C100]] — Typed links in 234a9fa
+- [2026-09-29 Tue 15:20] [[file-rev:79e6dc1:notes/C126/index.org][C126]] — Buffer label in 4bd4bd5, 7612577
 * meta
 :PROPERTIES:
 :LANE:     org-view

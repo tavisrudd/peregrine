@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C100
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C29/C90 discoveries 2026-09-29
 :CREATED_BY: Claude Code
@@ -13,6 +13,10 @@
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 15:04]
   Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 15:20]
+  Note: Typed links in 234a9fa
+  Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C100 — Notice text parsed as Org links

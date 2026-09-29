@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C126
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found in the C98 review (2026-09-29): a file-rev link opened as a document shows the old revision but the modeline omits @rev
 :CREATED_BY: Claude Code
@@ -13,6 +13,10 @@
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 15:04]
   Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 15:20]
+  Note: Buffer label in 4bd4bd5, 7612577
+  Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C126 — Revision missing from the Org modeline
