@@ -217,14 +217,38 @@ pub(super) const URL_OPENER: &str = if cfg!(target_os = "macos") {
 pub(super) fn open_url(url: &str) -> io::Result<()> {
     let mut command = Command::new(URL_OPENER);
     command.arg(url);
-    spawn_reaped(command).map(drop)
+    spawn_reaped(command, "Browser opener").map(drop)
+}
+
+/// Messages from programs that ran without the terminal and failed after
+/// the viewer stopped waiting for them, for the echo area and `*log*`.
+static NOTICES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static NOTICES_PENDING: AtomicBool = AtomicBool::new(false);
+
+/// Take the queued failure notices of detached programs.
+pub(super) fn take_notices() -> Vec<String> {
+    // The relaxed load keeps the common case to a plain read of the flag.
+    if !NOTICES_PENDING.load(Ordering::Relaxed) || !NOTICES_PENDING.swap(false, Ordering::AcqRel) {
+        return Vec::new();
+    }
+    std::mem::take(&mut *NOTICES.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+fn push_notice(notice: String) {
+    NOTICES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(notice);
+    NOTICES_PENDING.store(true, Ordering::Release);
 }
 
 /// Spawn `command` with null stdio and wait for it on an `ov-opener` thread,
-/// so the child is reaped instead of left as a zombie. If that thread cannot
+/// so the child is reaped instead of left as a zombie. A failed exit queues
+/// a notice naming `label` (see [`take_notices`]). If that thread cannot
 /// start, the child is killed and reaped here and the error returned.
 pub(super) fn spawn_reaped(
     mut command: Command,
+    label: &'static str,
 ) -> io::Result<thread::JoinHandle<io::Result<ExitStatus>>> {
     let child = command
         .stdin(Stdio::null())
@@ -240,10 +264,18 @@ pub(super) fn spawn_reaped(
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .take();
-            match child {
+            let status = match child {
                 Some(mut child) => child.wait(),
                 None => Err(io::Error::other("opener was already reaped")),
+            };
+            match &status {
+                Ok(status) if !status.success() => {
+                    push_notice(format!("{label} {}", exit_description(*status)))
+                }
+                Err(error) => push_notice(format!("{label} failed: {error}")),
+                Ok(_) => {}
             }
+            status
         })
         .inspect_err(|_| {
             let child = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
@@ -336,7 +368,8 @@ fn needs_terminal(program: &str, arguments: &[String]) -> bool {
 }
 
 /// Run an editor. A terminal editor gets the released terminal with inherited
-/// stdio; any other editor runs with its output captured for the echo area.
+/// stdio; any other editor runs in the background, and a failed exit shows
+/// later as a notice.
 pub(super) fn run_editor(launch: EditorLaunch, output: &mut impl Write) -> io::Result<()> {
     let EditorLaunch {
         mut command,
@@ -347,20 +380,22 @@ pub(super) fn run_editor(launch: EditorLaunch, output: &mut impl Write) -> io::R
         if status.success() {
             Ok(())
         } else {
-            Err(io::Error::other(match status.code() {
-                Some(code) => format!("editor exited with status {code}"),
-                None => "editor was killed by a signal".to_owned(),
-            }))
-        }
-    } else {
-        let result = command.stdin(Stdio::null()).output()?;
-        if result.status.success() {
-            Ok(())
-        } else {
-            Err(io::Error::other(crate::input_safety::external_message(
-                &result.stderr,
+            Err(io::Error::other(format!(
+                "editor {}",
+                exit_description(status)
             )))
         }
+    } else {
+        // A detached editor may still block (`code --wait`, a slow
+        // `emacsclient -a ''` start), so it never runs on the UI thread.
+        spawn_reaped(command, "Editor").map(drop)
+    }
+}
+
+fn exit_description(status: ExitStatus) -> String {
+    match status.code() {
+        Some(code) => format!("exited with status {code}"),
+        None => "was killed by a signal".to_owned(),
     }
 }
 
@@ -644,15 +679,43 @@ mod tests {
         assert!(tty.raw);
     }
 
+    /// The notice queue is process-wide; tests that read it take turns.
+    static NOTICE_QUEUE: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn detached_editors_run_in_the_background() {
+        let _queue = NOTICE_QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut command = Command::new("sh");
+        command.args(["-c", "sleep 0.3; exit 4"]);
+        let launch = EditorLaunch {
+            command,
+            terminal: false,
+        };
+        let started = std::time::Instant::now();
+        let mut output = Vec::new();
+        run_editor(launch, &mut output).unwrap();
+        assert!(started.elapsed() < std::time::Duration::from_millis(250));
+        assert!(output.is_empty());
+        let deadline = started + std::time::Duration::from_secs(10);
+        let mut notices = Vec::new();
+        while !notices.contains(&"Editor exited with status 4".to_owned()) {
+            assert!(std::time::Instant::now() < deadline, "no editor notice");
+            notices.extend(take_notices());
+            thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
     #[test]
     fn spawned_openers_are_reaped() {
+        let _queue = NOTICE_QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
         let mut command = Command::new("sh");
         command.args(["-c", "exit 3"]);
-        let waiter = spawn_reaped(command).unwrap();
+        let waiter = spawn_reaped(command, "Test opener").unwrap();
         assert_eq!(waiter.thread().name(), Some("ov-opener"));
         let status = waiter.join().unwrap().unwrap();
         assert_eq!(status.code(), Some(3));
-        assert!(spawn_reaped(Command::new("/nonexistent/ov-opener")).is_err());
+        assert!(take_notices().contains(&"Test opener exited with status 3".to_owned()));
+        assert!(spawn_reaped(Command::new("/nonexistent/ov-opener"), "Missing").is_err());
         assert_eq!(
             URL_OPENER,
             if cfg!(target_os = "macos") {

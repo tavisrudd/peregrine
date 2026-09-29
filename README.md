@@ -120,7 +120,8 @@ name, with Emacs syntax by default for `emacsclient`;
 over the terminal: `ov` leaves its screen, waits for the editor to exit, then
 redraws. Editors that return at once and draw elsewhere (`emacsclient` with
 `-n` or `--no-wait`, the VS Code family, and `gvim` or `mvim` without `-f`)
-run with `ov` still on screen.
+run in the background with `ov` still on screen; if one exits with an
+error, the echo area and `*log*` say so.
 In the document and source views, `C-z` suspends `ov` to the shell, restoring
 the terminal first, and `fg` resumes it with a full redraw.
 `x f` opens a project file picker. Recently viewed files appear first; `rg`
