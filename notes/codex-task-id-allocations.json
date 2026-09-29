@@ -836,8 +836,17 @@
       "last": 104,
       "purpose": "Find-file menu jumps at the top",
       "sequence": 93
+    },
+    {
+      "count": 1,
+      "first": 105,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 105,
+      "purpose": "M-. panel placement",
+      "sequence": 94
     }
   ],
-  "next_id": 105,
+  "next_id": 106,
   "schema": "codex-task-id-allocations-v1"
 }
