@@ -2361,7 +2361,11 @@ impl SourceView {
                         self.tree_only = false;
                         return false;
                     }
-                    if !(key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT) {
+                    // Shift only makes another character, so S-<down> is not <down>.
+                    if !(key.modifiers.is_empty()
+                        || key.modifiers == KeyModifiers::SHIFT
+                            && matches!(key.code, KeyCode::Char(_) | KeyCode::BackTab))
+                    {
                         return false;
                     }
                     if matches!(key.code, KeyCode::Esc | KeyCode::Char('t')) {
@@ -2673,7 +2677,11 @@ impl SourceView {
                 if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('g') {
                     return false;
                 }
-                if !(key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT) {
+                // Shift only makes another character, so S-<down> is not <down>.
+                if !(key.modifiers.is_empty()
+                    || key.modifiers == KeyModifiers::SHIFT
+                        && matches!(key.code, KeyCode::Char(_) | KeyCode::BackTab))
+                {
                     return false;
                 }
                 if matches!(key.code, KeyCode::Char('q') | KeyCode::Char('b')) {

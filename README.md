@@ -103,7 +103,10 @@ In the interactive outline view, `?` lists all keys. Common keys are `j`/`k` and
 Space for movement, `t` for the full heading tree, `z` to narrow the contents
 to a subtree, `w` to widen, `M-t` for heading search, and `/`, `C-s`, or `C-r`
 for text search. `r` searches the global mark ring with rendered Org or Markdown
-lines. From the tree, `z` opens the selected subtree in contents.
+lines; its query takes the same editing keys as the other minibuffers
+(`C-a`, `C-e`, `C-k`, `C-u`, `C-w`, `M-d` and so on), and the lines of marks in
+other files fill in as they are read. Enter on a source mark whose preview is
+still loading opens it once the preview is ready. From the tree, `z` opens the selected subtree in contents.
 Keys match their modifiers exactly, as in Emacs: Shift, Ctrl or Alt with an
 arrow, PageUp/PageDown, Home/End or Enter is a different key from the plain
 one and does nothing in the document view unless it is bound, and `C-d` or

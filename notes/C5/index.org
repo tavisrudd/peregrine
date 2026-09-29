@@ -122,12 +122,16 @@ Finding: [[id:org:01a0eb90-b18b-7fa4-ac9f-2028f0afa326][Zoom keys in search]]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b18c-7641-a860-90aabeb4a501][Wake-up repaints]]
 
-* TODO [#B] Mark picker gaps
+* DONE [#B] Mark picker gaps
 :PROPERTIES:
 :ID:       org:01a0eba6-bdfa-794f-8a3e-1dc1377c927d
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:41] \\
+  Fixed: the mark picker edits its query with source_view::edit_query like the file picker, palette and xref, so C-a, C-e, C-b, C-f, C-k, C-u, C-w, C-d, Delete, M-b, M-f, M-d and the word case keys all work; selection keys match modifiers exactly (search_ui::selection_key_direction takes plain or Alt arrows and exactly C-p and C-n, shared by every picker; mark_picker_page_step takes plain PageUp and PageDown and Tab), and SourceView::handle no longer treats Shift with an arrow, PageUp, PageDown or Enter as the plain key (Shift still types characters such as G). MarkPicker::new labels marks in the Org document on screen from memory and hands every other file to a Mark labels worker (load_mark_sources), which reads the file, git show and delta output and prepares bat colors for source-file marks off the UI thread; labels show "…" until the worker delivers, and poll_labels keeps the selected mark selected. Draw no longer runs bat. Enter while the selected source mark preview is still loading sets pending_accept and accepts when the preview arrives. colored_mark_line starts a label at the block that contains it, from MarkSource::blocks: source_block_ranges for Org (case-insensitive #+begin_) and markdown_fence_ranges for Markdown, so a closing fence is no longer taken for an opener and a longer fence holds a shorter one. Tests: mark_picker_keys_match_modifiers_exactly, mark_labels_for_other_files_load_off_the_ui_thread, mark_rows_start_at_their_own_block_only, shifted_arrows_are_not_plain_arrows_in_the_source_view, mark_picker_uses_raw_markdown_line_instead_of_projected_heading (now waits for the worker). Checked in a private tmux server at 100x30 and 54x30: in r, typing alpha then C-a x, C-k, C-w and C-u edit the query; a click on the third result selects it and a click on the prompt row changes nothing (also closes the backlog item on mark menu mouse rows); Enter opens the selected mark. No per-frame work is added; the picker draw loses its bat call.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b18c-7f81-a8f6-4d657a845f11][Mark picker gaps]]
 
 * TODO [#A] Search click off by one

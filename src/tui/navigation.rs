@@ -1332,6 +1332,25 @@ mod tests {
     }
 
     #[test]
+    fn shifted_arrows_are_not_plain_arrows_in_the_source_view() {
+        let files = Files::new("shift");
+        let mut view = open_source(&files.rust);
+        let before = view.view_state();
+        for code in [KeyCode::Down, KeyCode::PageDown, KeyCode::Enter] {
+            view.handle(Event::Key(KeyEvent::new(code, KeyModifiers::SHIFT)));
+        }
+        assert_eq!(view.view_state(), before);
+        view.handle(Event::Key(key(KeyCode::Down)));
+        assert_ne!(view.view_state(), before);
+        // Shift still types a character: `G` goes to the end.
+        view.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('G'),
+            KeyModifiers::SHIFT,
+        )));
+        assert_eq!(view.mark().line, 83);
+    }
+
+    #[test]
     fn history_and_marks_return_to_a_buried_source_view_as_left() {
         let files = Files::new("source-return");
         let mut nav = navigation_at(&files.a);

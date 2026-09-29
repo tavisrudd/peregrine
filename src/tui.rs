@@ -54,6 +54,7 @@ mod window_model_spike;
 mod xref;
 use async_open::{
     prepare_existing_source, prepare_initial_source, prepared_source, OpenJob, WorkerJob,
+    WorkerPermit,
 };
 use command_palette::CommandPalette;
 use file_info::{FileInfo, InfoRenderCache};
@@ -348,6 +349,21 @@ struct MarkPicker {
     preview_index: Option<usize>,
     source_views: HashMap<(PathBuf, Option<String>), SourceView>,
     pending_source: Option<(usize, WorkerJob<SourceView>)>,
+    /// Enter was pressed while the selected source mark's preview loaded.
+    pending_accept: bool,
+    /// Labels for marks in other files, read off the UI thread.
+    label_job: Option<WorkerJob<Vec<LoadedMarkSource>>>,
+}
+
+/// Marks by file for the label worker: candidate index and mark.
+type PendingMarkFiles = HashMap<(PathBuf, Option<String>), Vec<(usize, FileMark)>>;
+
+/// A marked file the label worker read, and the labels of its marks by
+/// candidate index.
+struct LoadedMarkSource {
+    key: (PathBuf, Option<String>),
+    source: MarkSource,
+    labels: Vec<(usize, MarkLabel)>,
 }
 
 enum MarkPreview {
@@ -389,10 +405,81 @@ struct MarkLabel {
 struct MarkSource {
     text: String,
     line_offsets: Vec<usize>,
+    /// Rows of a `git show` view, colored by delta.
     colored_rows: Option<Vec<String>>,
+    /// Syntax-colored marked lines of a source file, by line, prepared by
+    /// the label worker.
+    colored_lines: HashMap<usize, String>,
+    /// First and last line of each Org block or Markdown fence.
+    blocks: Vec<(usize, usize)>,
+}
+
+impl MarkSource {
+    fn new(path: &Path, text: String, colored_rows: Option<Vec<String>>) -> Self {
+        let line_offsets = source_line_offsets(&text);
+        let byte_ranges = match ViewKind::of(path) {
+            ViewKind::Org => source_block_ranges(&text),
+            ViewKind::Markdown => markdown_fence_ranges(&text),
+            _ => Vec::new(),
+        };
+        let line_of = |offset: usize| line_offsets.partition_point(|start| *start <= offset);
+        let blocks = byte_ranges
+            .into_iter()
+            .map(|(start, end)| (line_of(start), line_of(end.saturating_sub(1))))
+            .collect();
+        Self {
+            text,
+            line_offsets,
+            colored_rows,
+            colored_lines: HashMap::new(),
+            blocks,
+        }
+    }
+}
+
+/// Byte ranges of Markdown fenced code blocks. A fence closes only on a line
+/// of the same character, at least as long as the opener; an unclosed fence
+/// runs to the end of the file.
+fn markdown_fence_ranges(source: &str) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut open: Option<(usize, u8, usize)> = None;
+    let mut offset = 0;
+    for raw in source.split_inclusive('\n') {
+        let trimmed = raw.trim_start_matches(' ').trim_end();
+        let fence = trimmed
+            .as_bytes()
+            .first()
+            .copied()
+            .filter(|byte| *byte == b'`' || *byte == b'~');
+        let run = fence.map_or(0, |byte| {
+            trimmed.bytes().take_while(|next| *next == byte).count()
+        });
+        match (open, fence) {
+            (Some((start, marker, length)), Some(byte))
+                if byte == marker && run >= length && trimmed.len() == run =>
+            {
+                ranges.push((start, offset + raw.len()));
+                open = None;
+            }
+            (None, Some(byte)) if run >= 3 => open = Some((offset, byte, run)),
+            _ => {}
+        }
+        offset += raw.len();
+    }
+    if let Some((start, _, _)) = open {
+        ranges.push((start, source.len()));
+    }
+    ranges
 }
 
 impl MarkLabel {
+    /// The label shown until the mark's file has been read.
+    fn loading(saved: &FileMark) -> Self {
+        let mut label = mark_label(saved, "", &[]);
+        label.line = "…".to_owned();
+        label
+    }
+
     fn searchable(&self) -> String {
         format!("{}  {}  {}", self.location, self.line, self.context)
     }
@@ -5192,13 +5279,6 @@ fn previous_char_boundary(text: &str, cursor: usize) -> usize {
         .map_or(0, |(index, _)| index)
 }
 
-fn next_char_boundary(text: &str, cursor: usize) -> usize {
-    text[cursor..]
-        .chars()
-        .next()
-        .map_or(cursor, |ch| cursor + ch.len_utf8())
-}
-
 fn is_word_char(ch: char) -> bool {
     ch.is_alphanumeric() || ch == '_'
 }
@@ -7638,6 +7718,32 @@ fn mark_source_line<'a>(source: &'a str, offsets: &[usize], line: usize) -> Opti
         .map(|line| line.trim_end_matches(['\r', '\n']))
 }
 
+/// One marked line of a source file, syntax-colored by bat. Runs in the
+/// label worker: bat colors from the start of the file.
+fn highlight_source_mark_line(
+    _permit: &WorkerPermit,
+    text: &str,
+    path: &Path,
+    line: usize,
+) -> Option<String> {
+    let mut printer = PrettyPrinter::new();
+    printer
+        .line_numbers(false)
+        .grid(false)
+        .header(false)
+        .snip(false)
+        .input(Input::from_bytes(text.as_bytes()).name(path))
+        .line_ranges(LineRanges::from(vec![LineRange::new(line, line)]))
+        // Wide enough that bat never wraps; rows are clipped when drawn.
+        .term_width(1024);
+    let mut rendered = String::new();
+    printer.print_with_writer(Some(&mut rendered)).ok()?;
+    rendered.lines().next().map(str::to_owned)
+}
+
+/// The rendered row of a mark's line for the picker. Org and Markdown lines
+/// render with the block, fence, table or drawer they sit in; source lines
+/// use the colors the label worker prepared.
 fn colored_mark_line(
     source: &MarkSource,
     path: &Path,
@@ -7652,22 +7758,17 @@ fn colored_mark_line(
                 .get(line.checked_sub(1)?)
                 .cloned();
         }
-        let mut printer = PrettyPrinter::new();
-        printer
-            .line_numbers(false)
-            .grid(false)
-            .header(false)
-            .snip(false)
-            .input(Input::from_bytes(source.text.as_bytes()).name(path))
-            .line_ranges(LineRanges::from(vec![LineRange::new(line, line)]))
-            .term_width(width.max(1));
-        let mut rendered = String::new();
-        printer.print_with_writer(Some(&mut rendered)).ok()?;
-        return rendered.lines().next().map(str::to_owned);
+        return source.colored_lines.get(&line).cloned();
     }
     let target = mark_source_line(&source.text, &source.line_offsets, line)?;
     let mut first = line;
-    if target.trim_start().starts_with('|') {
+    if let Some(&(start, _)) = source
+        .blocks
+        .iter()
+        .find(|(start, end)| (*start..=*end).contains(&line))
+    {
+        first = start;
+    } else if target.trim_start().starts_with('|') {
         while first > 1
             && first > line.saturating_sub(256)
             && mark_source_line(&source.text, &source.line_offsets, first - 1)
@@ -7677,16 +7778,11 @@ fn colored_mark_line(
         }
     } else {
         for previous in (line.saturating_sub(256).max(1)..line).rev() {
-            let trimmed =
-                mark_source_line(&source.text, &source.line_offsets, previous)?.trim_start();
-            if trimmed.starts_with("#+end_") || trimmed.eq_ignore_ascii_case(":END:") {
+            let trimmed = mark_source_line(&source.text, &source.line_offsets, previous)?.trim();
+            if trimmed.eq_ignore_ascii_case(":END:") {
                 break;
             }
-            if trimmed.starts_with("#+begin_")
-                || trimmed.eq_ignore_ascii_case(":PROPERTIES:")
-                || ViewKind::of(path) == ViewKind::Markdown
-                    && (trimmed.starts_with("```") || trimmed.starts_with("~~~"))
-            {
+            if trimmed.eq_ignore_ascii_case(":PROPERTIES:") {
                 first = previous;
                 break;
             }
@@ -7702,16 +7798,19 @@ fn colored_mark_line(
     if first < line {
         // Close the block the fragment starts inside; an unterminated block
         // is plain text in Org and in the renderer.
-        let opener = mark_source_line(&source.text, &source.line_offsets, first)?.trim_start();
-        if ViewKind::of(path) == ViewKind::Markdown && opener.starts_with("```") {
-            fragment.push_str("\n```\n");
-        } else if ViewKind::of(path) == ViewKind::Markdown && opener.starts_with("~~~") {
-            fragment.push_str("\n~~~\n");
+        let opener = mark_source_line(&source.text, &source.line_offsets, first)?.trim();
+        if !fragment.ends_with('\n') {
+            fragment.push('\n');
+        }
+        if ViewKind::of(path) == ViewKind::Markdown
+            && (opener.starts_with("```") || opener.starts_with("~~~"))
+        {
+            let marker = opener.as_bytes()[0];
+            let length = opener.bytes().take_while(|byte| *byte == marker).count();
+            fragment.push_str(&opener[..length]);
+            fragment.push('\n');
         } else if super::starts_ascii_ci(opener, "#+begin_") {
             let kind = opener[8..].split_whitespace().next().unwrap_or("");
-            if !fragment.ends_with('\n') {
-                fragment.push('\n');
-            }
             fragment.push_str("#+end_");
             fragment.push_str(kind);
             fragment.push('\n');
@@ -7729,6 +7828,65 @@ fn colored_mark_line(
     let local_line = line - first + 1;
     let row = rendered.row_for_line(local_line)?;
     rendered.text.lines().nth(row).map(str::to_owned)
+}
+
+/// Read the files of marks outside the document on screen and label them.
+fn load_mark_sources(
+    permit: &WorkerPermit,
+    pending: PendingMarkFiles,
+    width: usize,
+) -> Vec<LoadedMarkSource> {
+    pending
+        .into_iter()
+        .map(|(key, marks)| {
+            let (path, revision) = &key;
+            let (text, colored_rows) = if git_show_location(path).is_some() {
+                git_show_content(path, width).ok().map_or_else(
+                    || (String::new(), None),
+                    |(bytes, rows)| (String::from_utf8(bytes).unwrap_or_default(), Some(rows)),
+                )
+            } else {
+                let link = FileLink {
+                    path: path.clone(),
+                    revision: revision.clone(),
+                    line: None,
+                    search: None,
+                };
+                (
+                    file_link_bytes(&link)
+                        .ok()
+                        .and_then(|bytes| String::from_utf8(bytes).ok())
+                        .unwrap_or_default(),
+                    None,
+                )
+            };
+            let mut source = MarkSource::new(path, text, colored_rows);
+            if ViewKind::of(path) == ViewKind::Source && source.colored_rows.is_none() {
+                for (_, saved) in &marks {
+                    let line = saved.mark.source_line;
+                    if let Some(colored) =
+                        highlight_source_mark_line(permit, &source.text, path, line)
+                    {
+                        source.colored_lines.insert(line, colored);
+                    }
+                }
+            }
+            let labels = marks
+                .iter()
+                .map(|(index, saved)| {
+                    (
+                        *index,
+                        mark_label(saved, &source.text, &source.line_offsets),
+                    )
+                })
+                .collect();
+            LoadedMarkSource {
+                key,
+                source,
+                labels,
+            }
+        })
+        .collect()
 }
 
 fn mark_label(saved: &FileMark, source: &str, offsets: &[usize]) -> MarkLabel {
@@ -7894,63 +8052,40 @@ impl MarkPicker {
             revision: current_revision.map(str::to_owned),
             mark,
         }));
-        let current_offsets = source_line_offsets(current_source);
-        let mut source_cache: HashMap<(PathBuf, Option<String>), MarkSource> = HashMap::new();
-        if ViewKind::of(current_path) == ViewKind::Org {
-            source_cache.insert(
+        // The Org document on screen labels its marks from memory; every
+        // other file is read by a worker, so `r` never waits for a disk
+        // read, `git show` or delta.
+        let mut sources: HashMap<(PathBuf, Option<String>), MarkSource> = HashMap::new();
+        if ViewKind::of(current_path) == ViewKind::Org
+            && candidates.iter().any(|saved| {
+                saved.path == current_path && saved.revision.as_deref() == current_revision
+            })
+        {
+            sources.insert(
                 (current_path.to_owned(), current_revision.map(str::to_owned)),
-                MarkSource {
-                    text: current_source.to_owned(),
-                    line_offsets: current_offsets.clone(),
-                    colored_rows: None,
-                },
+                MarkSource::new(current_path, current_source.to_owned(), None),
             );
         }
+        let mut pending: PendingMarkFiles = HashMap::new();
         let labels = candidates
             .iter()
-            .map(|saved| {
-                if saved.path == current_path
-                    && saved.revision.as_deref() == current_revision
-                    && ViewKind::of(&saved.path) == ViewKind::Org
-                {
-                    mark_label(saved, current_source, &current_offsets)
-                } else {
-                    let key = (saved.path.clone(), saved.revision.clone());
-                    let source = source_cache.entry(key).or_insert_with(|| {
-                        let link = FileLink {
-                            path: saved.path.clone(),
-                            revision: saved.revision.clone(),
-                            line: None,
-                            search: None,
-                        };
-                        let (text, colored_rows) = if git_show_location(&saved.path).is_some() {
-                            git_show_content(&saved.path, origin.width)
-                                .ok()
-                                .map_or_else(
-                                    || (String::new(), None),
-                                    |(bytes, rows)| {
-                                        (String::from_utf8(bytes).unwrap_or_default(), Some(rows))
-                                    },
-                                )
-                        } else {
-                            (
-                                file_link_bytes(&link)
-                                    .ok()
-                                    .and_then(|bytes| String::from_utf8(bytes).ok())
-                                    .unwrap_or_default(),
-                                None,
-                            )
-                        };
-                        MarkSource {
-                            line_offsets: source_line_offsets(&text),
-                            text,
-                            colored_rows,
-                        }
-                    });
+            .enumerate()
+            .map(|(index, saved)| {
+                let key = (saved.path.clone(), saved.revision.clone());
+                if let Some(source) = sources.get(&key) {
                     mark_label(saved, &source.text, &source.line_offsets)
+                } else {
+                    pending.entry(key).or_default().push((index, saved.clone()));
+                    MarkLabel::loading(saved)
                 }
             })
             .collect();
+        let width = origin.width;
+        let label_job = (!pending.is_empty()).then(|| {
+            WorkerJob::spawn("Mark labels", move |permit| {
+                Ok(load_mark_sources(permit, pending, width))
+            })
+        });
         let matches = (0..candidates.len()).rev().collect();
         let preview_index = candidates.len().checked_sub(1);
         Self {
@@ -7959,7 +8094,7 @@ impl MarkPicker {
             origin_stage_rx,
             candidates,
             labels,
-            sources: source_cache,
+            sources,
             matches,
             selected: 0,
             query: String::new(),
@@ -7968,6 +8103,40 @@ impl MarkPicker {
             preview_index,
             source_views: HashMap::new(),
             pending_source: None,
+            pending_accept: false,
+            label_job,
+        }
+    }
+
+    /// Install the labels the worker read. The selected mark stays selected.
+    fn poll_labels(&mut self) -> bool {
+        let Some(result) = self.label_job.as_ref().and_then(WorkerJob::poll) else {
+            return false;
+        };
+        self.label_job = None;
+        for loaded in result.unwrap_or_default() {
+            for (index, label) in loaded.labels {
+                self.labels[index] = label;
+            }
+            self.sources.insert(loaded.key, loaded.source);
+        }
+        let selected = self.matches.get(self.selected).copied();
+        self.refresh();
+        if let Some(position) =
+            selected.and_then(|selected| self.matches.iter().position(|index| *index == selected))
+        {
+            self.selected = position;
+        }
+        true
+    }
+
+    #[cfg(test)]
+    fn wait_for_labels(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.label_job.is_some() {
+            assert!(Instant::now() < deadline, "mark labels did not load");
+            self.poll_labels();
+            std::thread::yield_now();
         }
     }
 
@@ -8336,6 +8505,19 @@ fn follow_xref(nav: &mut Navigation, link: &str, screen: ScreenSize) -> Option<O
             nav.echo(format!("Cannot follow {link}"));
             None
         }
+    }
+}
+
+/// Tab and S-Tab step one mark, PageDown and PageUp half the list. Keys
+/// match their modifiers exactly, as in the document view.
+fn mark_picker_page_step(key: KeyEvent, picker: &MarkPicker, height: usize) -> Option<isize> {
+    let half = half_page(picker.rows(height)) as isize;
+    match (key.modifiers, key.code) {
+        (KeyModifiers::NONE, KeyCode::Tab) => Some(1),
+        (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::BackTab) => Some(-1),
+        (KeyModifiers::NONE, KeyCode::PageDown) => Some(half),
+        (KeyModifiers::NONE, KeyCode::PageUp) => Some(-half),
+        _ => None,
     }
 }
 
@@ -9185,11 +9367,22 @@ fn run_core(
                 }
             }
             if let Some(picker) = &mut mark_picker {
+                if picker.poll_labels() {
+                    redraw = true;
+                    continue;
+                }
                 if let Some(result) = picker.poll_source_preview(screen.width, screen.height) {
                     match result {
                         Ok(MarkPreview::Source(next)) => {
                             if let Some(view) = nav.source_view.replace(next) {
                                 picker.source_views.insert(view.mark_key(), view);
+                            }
+                            if std::mem::take(&mut picker.pending_accept) {
+                                // Enter came while this preview loaded.
+                                deferred_event = Some(Event::Key(KeyEvent::new(
+                                    KeyCode::Enter,
+                                    KeyModifiers::NONE,
+                                )));
                             }
                         }
                         Ok(MarkPreview::Outline(_)) => unreachable!(),
@@ -9200,7 +9393,9 @@ fn run_core(
                     redraw = true;
                     continue;
                 }
-                if picker.pending_source.is_some() && !event::poll(Duration::from_millis(16))? {
+                if (picker.pending_source.is_some() || picker.label_job.is_some())
+                    && !event::poll(Duration::from_millis(16))?
+                {
                     continue;
                 }
             }
@@ -10367,8 +10562,17 @@ fn run_core(
                     if key.code == KeyCode::Enter {
                         if let Some(&index) = picker.matches.get(picker.selected) {
                             if picker.preview_index != Some(index) {
-                                nav.app.echo_message =
-                                    Some("Selected mark could not be previewed".to_owned());
+                                if picker
+                                    .pending_source
+                                    .as_ref()
+                                    .is_some_and(|(pending, _)| *pending == index)
+                                {
+                                    // Accept once the source preview is ready.
+                                    picker.pending_accept = true;
+                                } else {
+                                    nav.app.echo_message =
+                                        Some("Selected mark could not be previewed".to_owned());
+                                }
                                 mark_picker = Some(picker);
                                 redraw = true;
                                 continue;
@@ -10402,95 +10606,21 @@ fn run_core(
                         redraw = true;
                         continue;
                     }
-                    match (key.modifiers, key.code) {
-                        (_, KeyCode::Down | KeyCode::Tab)
-                        | (KeyModifiers::CONTROL, KeyCode::Char('n')) => {
-                            picker.step(1, search_ui::selection_key_wrap(key));
-                            refresh_preview = true;
-                        }
-                        (_, KeyCode::Up | KeyCode::BackTab)
-                        | (KeyModifiers::CONTROL, KeyCode::Char('p')) => {
-                            picker.step(-1, search_ui::selection_key_wrap(key));
-                            refresh_preview = true;
-                        }
-                        (_, KeyCode::PageDown) => {
-                            picker.step(half_page(picker.rows(screen.height)) as isize, false);
-                            refresh_preview = true;
-                        }
-                        (_, KeyCode::PageUp) => {
-                            picker.step(-(half_page(picker.rows(screen.height)) as isize), false);
-                            refresh_preview = true;
-                        }
-                        (_, KeyCode::Backspace) => {
-                            let start = previous_char_boundary(&picker.query, picker.input_cursor);
-                            if start < picker.input_cursor {
-                                picker.query.replace_range(start..picker.input_cursor, "");
-                                picker.input_cursor = start;
-                                picker.refresh();
-                                refresh_preview = true;
-                            }
-                        }
-                        (KeyModifiers::ALT, KeyCode::Char('b')) => {
-                            picker.input_cursor = char_to_byte(
-                                &picker.query,
-                                previous_word_start(
-                                    &picker.query,
-                                    picker.query[..picker.input_cursor].chars().count(),
-                                ),
-                            );
-                        }
-                        (KeyModifiers::ALT, KeyCode::Char('f')) => {
-                            picker.input_cursor = char_to_byte(
-                                &picker.query,
-                                next_word_end(
-                                    &picker.query,
-                                    picker.query[..picker.input_cursor].chars().count(),
-                                ),
-                            );
-                        }
-                        (KeyModifiers::ALT, KeyCode::Char('d')) => {
-                            let cursor = picker.query[..picker.input_cursor].chars().count();
-                            let end =
-                                char_to_byte(&picker.query, next_word_end(&picker.query, cursor));
-                            if end > picker.input_cursor {
-                                picker.query.replace_range(picker.input_cursor..end, "");
-                                picker.refresh();
-                                refresh_preview = true;
-                            }
-                        }
-                        (mods, KeyCode::Char('c' | 'l' | 'u'))
-                            if mods.intersects(KeyModifiers::ALT | KeyModifiers::META) =>
-                        {
-                            let case = match key.code {
-                                KeyCode::Char('c') => WordCase::Capitalize,
-                                KeyCode::Char('l') => WordCase::Lower,
-                                _ => WordCase::Upper,
-                            };
-                            let cursor = picker.query[..picker.input_cursor].chars().count();
-                            if let Some(cursor) =
-                                change_next_word_case(&mut picker.query, cursor, case)
-                            {
-                                picker.input_cursor = char_to_byte(&picker.query, cursor);
-                                picker.refresh();
-                                refresh_preview = true;
-                            }
-                        }
-                        (KeyModifiers::NONE, KeyCode::Left) => {
-                            picker.input_cursor =
-                                previous_char_boundary(&picker.query, picker.input_cursor);
-                        }
-                        (KeyModifiers::NONE, KeyCode::Right) => {
-                            picker.input_cursor =
-                                next_char_boundary(&picker.query, picker.input_cursor);
-                        }
-                        (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(_)) => {
-                            let ch = typed_char(key).unwrap();
-                            picker.query.insert(picker.input_cursor, ch);
-                            picker.input_cursor += ch.len_utf8();
-                            picker.refresh();
-                            refresh_preview = true;
-                        }
-                        _ => {}
+                    if let Some(direction) = search_ui::selection_key_direction(key) {
+                        picker.step(direction, search_ui::selection_key_wrap(key));
+                        refresh_preview = true;
+                    } else if let Some(amount) = mark_picker_page_step(key, &picker, screen.height)
+                    {
+                        picker.step(amount, false);
+                        refresh_preview = true;
+                    } else if source_view::edit_query(
+                        &mut picker.query,
+                        &mut picker.input_cursor,
+                        key,
+                    ) == source_view::QueryEdit::Changed
+                    {
+                        picker.refresh();
+                        refresh_preview = true;
                     }
                 }
                 Event::Resize(..) => {
@@ -10536,6 +10666,7 @@ fn run_core(
                 _ => {}
             }
             if refresh_preview {
+                picker.pending_accept = false;
                 let current_source = nav.document(source);
                 match picker.preview(
                     &nav.current_path,
@@ -14917,7 +15048,7 @@ mod tests {
         let source = ViewKind::Markdown.prepare(raw).into_owned();
         let mut app = App::new(&source, &path, 80, 24);
         app.marks.push(app.mark_for_line(2, 0, 1).unwrap());
-        let picker = super::MarkPicker::new(
+        let mut picker = super::MarkPicker::new(
             app,
             None,
             None,
@@ -14926,6 +15057,10 @@ mod tests {
             None,
             &source,
         );
+        // The raw Markdown line is read off the UI thread.
+        assert_eq!(picker.labels[0].line, "…");
+        assert!(picker.label_job.is_some());
+        picker.wait_for_labels();
         assert_eq!(picker.labels[0].line, "## Child");
         std::fs::remove_file(path).unwrap();
     }
@@ -15041,11 +15176,7 @@ mod tests {
             ("sample.org", "* TODO Review\nText with =code=\n", 1),
             ("sample.md", "# Parent\n## Child\n", 2),
         ] {
-            let source = super::MarkSource {
-                text: source.to_owned(),
-                line_offsets: super::source_line_offsets(source),
-                colored_rows: None,
-            };
+            let source = super::MarkSource::new(Path::new(name), source.to_owned(), None);
             let colored = super::colored_mark_line(&source, Path::new(name), line, 80).unwrap();
             assert!(colored.contains("\x1b["), "{name} mark should be colored");
             assert!(
@@ -15064,11 +15195,7 @@ mod tests {
             ),
             ("sample.md", "```rust\nfn colored() {}\n```\n"),
         ] {
-            let source = super::MarkSource {
-                text: source.to_owned(),
-                line_offsets: super::source_line_offsets(source),
-                colored_rows: None,
-            };
+            let source = super::MarkSource::new(Path::new(name), source.to_owned(), None);
             let colored = super::colored_mark_line(&source, Path::new(name), 2, 80).unwrap();
             assert!(
                 colored.contains("colored"),
@@ -15079,6 +15206,115 @@ mod tests {
                 "{name} code mark should be colored"
             );
         }
+    }
+
+    #[test]
+    fn mark_picker_keys_match_modifiers_exactly() {
+        use super::search_ui::selection_key_direction;
+        let key = |code, modifiers| KeyEvent::new(code, modifiers);
+        assert_eq!(
+            selection_key_direction(key(KeyCode::Down, KeyModifiers::NONE)),
+            Some(1)
+        );
+        assert_eq!(
+            selection_key_direction(key(KeyCode::Up, KeyModifiers::ALT)),
+            Some(-1)
+        );
+        assert_eq!(
+            selection_key_direction(key(KeyCode::Down, KeyModifiers::SHIFT)),
+            None
+        );
+        assert_eq!(
+            selection_key_direction(key(KeyCode::Up, KeyModifiers::CONTROL)),
+            None
+        );
+        assert_eq!(
+            selection_key_direction(key(KeyCode::Char('n'), KeyModifiers::CONTROL)),
+            Some(1)
+        );
+        assert_eq!(
+            selection_key_direction(key(
+                KeyCode::Char('n'),
+                KeyModifiers::CONTROL | KeyModifiers::ALT
+            )),
+            None
+        );
+        let app = App::new("* A\n", Path::new("a.org"), 80, 24);
+        let picker = super::MarkPicker::new(
+            app,
+            None,
+            None,
+            &super::GlobalMarkRing::default(),
+            Path::new("a.org"),
+            None,
+            "* A\n",
+        );
+        let half = super::half_page(picker.rows(24)) as isize;
+        let step =
+            |code, modifiers| super::mark_picker_page_step(key(code, modifiers), &picker, 24);
+        assert_eq!(step(KeyCode::PageDown, KeyModifiers::NONE), Some(half));
+        assert_eq!(step(KeyCode::PageUp, KeyModifiers::NONE), Some(-half));
+        assert_eq!(step(KeyCode::PageDown, KeyModifiers::SHIFT), None);
+        assert_eq!(step(KeyCode::PageUp, KeyModifiers::CONTROL), None);
+        assert_eq!(step(KeyCode::Tab, KeyModifiers::NONE), Some(1));
+        assert_eq!(step(KeyCode::BackTab, KeyModifiers::SHIFT), Some(-1));
+    }
+
+    #[test]
+    fn mark_labels_for_other_files_load_off_the_ui_thread() {
+        let path = std::env::temp_dir().join(format!("ov-mark-label-{}.rs", std::process::id()));
+        std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
+        let mut ring = super::GlobalMarkRing::default();
+        ring.push(super::FileMark::source(
+            &path,
+            None,
+            super::SourceMark {
+                line: 2,
+                screen_offset: 0,
+            },
+        ));
+        let app = App::new("* Here\n", Path::new("here.org"), 80, 24);
+        let mut picker = super::MarkPicker::new(
+            app,
+            None,
+            None,
+            &ring,
+            Path::new("here.org"),
+            None,
+            "* Here\n",
+        );
+        assert_eq!(picker.labels[0].line, "…");
+        picker.wait_for_labels();
+        assert_eq!(picker.labels[0].line, "fn second() {}");
+        let key = (path.clone(), None);
+        let colored = super::colored_mark_line(&picker.sources[&key], &path, 2, 80).unwrap();
+        assert!(colored.contains("\x1b["));
+        assert_eq!(strip_ansi(&colored), "fn second() {}");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn mark_rows_start_at_their_own_block_only() {
+        // A closing fence is not an opener: the paragraph after it renders
+        // as text, not as code.
+        let markdown = "```\ncode\n```\nplain *emph* line\n";
+        let source = super::MarkSource::new(Path::new("s.md"), markdown.to_owned(), None);
+        assert_eq!(source.blocks, vec![(1, 3)]);
+        let row = strip_ansi(&super::colored_mark_line(&source, Path::new("s.md"), 4, 80).unwrap());
+        assert!(row.contains("plain emph line"), "{row:?}");
+        // A longer fence holds a shorter one.
+        let nested = "````\n```\ninside\n````\n";
+        let source = super::MarkSource::new(Path::new("s.md"), nested.to_owned(), None);
+        assert_eq!(source.blocks, vec![(1, 4)]);
+        // Org block keywords match in any case.
+        let org = "* H\n#+BEGIN_SRC rust\nfn colored() {}\n#+END_SRC\ntext after\n";
+        let source = super::MarkSource::new(Path::new("s.org"), org.to_owned(), None);
+        assert_eq!(source.blocks, vec![(2, 4)]);
+        let row = super::colored_mark_line(&source, Path::new("s.org"), 3, 80).unwrap();
+        assert!(strip_ansi(&row).contains("fn colored()"));
+        let text =
+            strip_ansi(&super::colored_mark_line(&source, Path::new("s.org"), 5, 80).unwrap());
+        assert!(text.contains("text after"));
     }
 
     #[test]

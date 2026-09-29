@@ -141,12 +141,18 @@ pub(super) fn wheel_direction(kind: MouseEventKind) -> Option<isize> {
     }
 }
 
+/// Up and Down, plain or with Alt to wrap, and exactly `C-p` and `C-n`.
+/// Shift or Ctrl with an arrow is another key, as in the document view.
 pub(super) fn selection_key_direction(key: KeyEvent) -> Option<isize> {
+    let arrow = key
+        .modifiers
+        .difference(KeyModifiers::ALT | KeyModifiers::META)
+        .is_empty();
     match key.code {
-        KeyCode::Up => Some(-1),
-        KeyCode::Down => Some(1),
-        KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL) => Some(-1),
-        KeyCode::Char('n') if key.modifiers.contains(KeyModifiers::CONTROL) => Some(1),
+        KeyCode::Up if arrow => Some(-1),
+        KeyCode::Down if arrow => Some(1),
+        KeyCode::Char('p') if key.modifiers == KeyModifiers::CONTROL => Some(-1),
+        KeyCode::Char('n') if key.modifiers == KeyModifiers::CONTROL => Some(1),
         _ => None,
     }
 }
