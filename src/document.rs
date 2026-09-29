@@ -187,11 +187,7 @@ fn escape_org_prose(line: &mut String) {
 /// Protect a literal line that could not be wrapped in an Org block.
 fn escape_literal_line(line: &mut String) {
     let rest = line.trim_start();
-    if rest.starts_with('*')
-        || rest.starts_with('|')
-        || rest.starts_with(':')
-        || rest.starts_with("#")
-    {
+    if rest.starts_with(['*', '-', '+', '|', ':', '#']) {
         let indent = line.len() - rest.len();
         line.insert(indent, MARKDOWN_PROSE_ESCAPE);
     }

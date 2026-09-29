@@ -2735,12 +2735,13 @@ fn render_view_with_source_highlighting(
                 );
                 display_pending = true;
             }
-            let body = if layout.markdown && trimmed.starts_with(document::MARKDOWN_PROSE_ESCAPE) {
-                body.replacen(document::MARKDOWN_PROSE_ESCAPE, "", 1)
+            // An escaped Markdown line is literal text: drop the escape and
+            // do not turn a leading `*`, `-` or `+` into a bullet.
+            if layout.markdown && trimmed.starts_with(document::MARKDOWN_PROSE_ESCAPE) {
+                (body.replacen(document::MARKDOWN_PROSE_ESCAPE, "", 1), false)
             } else {
-                body
-            };
-            (prettify_list_bullet(body, color), false)
+                (prettify_list_bullet(body, color), false)
+            }
         };
         if starts_ascii_ci(trimmed, "#+results:") {
             style = PROPERTY_VALUE_COLOR;
@@ -4352,6 +4353,28 @@ mod tests {
                 "{plain}"
             );
         }
+    }
+
+    #[test]
+    fn escaped_markdown_code_lines_get_no_bullets() {
+        // Indented code inside a list item cannot become a block, so its
+        // lines are escaped instead; they must stay literal.
+        let markdown = ViewKind::Markdown.prepare("- item\n\n      * x\n      - y\n");
+        let plain = render_view_with_layout(
+            &markdown,
+            80,
+            false,
+            &HashSet::new(),
+            false,
+            ParagraphLayout {
+                fill_column: 80,
+                markdown: true,
+            },
+        )
+        .text;
+        assert!(plain.contains("* x"), "{plain}");
+        assert!(plain.contains("- y"), "{plain}");
+        assert!(!plain.contains("• x") && !plain.contains("– y"), "{plain}");
     }
 
     #[test]
