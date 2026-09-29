@@ -11160,6 +11160,8 @@ fn run_core(
                 last_resize_input = Some(now);
                 let (width, height) = if fast {
                     let batch = coalesce_ready_resizes(width, height)?;
+                    // The burst may have absorbed a wake's resize.
+                    wake::clear();
                     deferred_event = batch.deferred;
                     (batch.width, batch.height)
                 } else {

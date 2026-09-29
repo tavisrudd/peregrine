@@ -26,14 +26,23 @@ pub(super) fn request() {
 
 /// Whether `input` is the resize a wake produced: a wake is pending and the
 /// terminal size has not changed. A real resize to a new size is never
-/// taken for a wake.
+/// taken for a wake. Every resize clears the request, so a wake that
+/// crossterm merged into a real resize cannot swallow a later one.
 pub(super) fn is_wake(input: &Event, width: usize, height: usize) -> bool {
     take_wake(&REQUESTED, input, width, height)
 }
 
+/// Forget a pending wake whose resize a burst of resize events absorbed:
+/// the loop runs its pass for that burst anyway.
+pub(super) fn clear() {
+    REQUESTED.store(false, Ordering::Release);
+}
+
 fn take_wake(requested: &AtomicBool, input: &Event, width: usize, height: usize) -> bool {
-    matches!(input, Event::Resize(w, h) if (*w as usize, *h as usize) == (width, height))
-        && requested.swap(false, Ordering::AcqRel)
+    let Event::Resize(w, h) = input else {
+        return false;
+    };
+    requested.swap(false, Ordering::AcqRel) && (*w as usize, *h as usize) == (width, height)
 }
 
 #[cfg(test)]
@@ -45,8 +54,12 @@ mod tests {
         let requested = AtomicBool::new(false);
         assert!(!take_wake(&requested, &Event::Resize(80, 24), 80, 24));
         requested.store(true, Ordering::Release);
-        assert!(!take_wake(&requested, &Event::Resize(100, 24), 80, 24));
         assert!(!take_wake(&requested, &Event::FocusGained, 80, 24));
+        // A real resize that carried the wake clears it: the next resize at
+        // the same size is a real one again.
+        assert!(!take_wake(&requested, &Event::Resize(100, 24), 80, 24));
+        assert!(!take_wake(&requested, &Event::Resize(80, 24), 80, 24));
+        requested.store(true, Ordering::Release);
         assert!(take_wake(&requested, &Event::Resize(80, 24), 80, 24));
         // One request wakes the loop once.
         assert!(!take_wake(&requested, &Event::Resize(80, 24), 80, 24));
