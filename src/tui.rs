@@ -771,6 +771,7 @@ struct App {
     echo_message: Option<String>,
     header_hover: Option<usize>,
     cursor: usize,
+    current_line_highlight: CurrentLineHighlight,
     point_column: Option<(usize, usize)>,
     top: usize,
     marks: Vec<Mark>,
@@ -798,6 +799,26 @@ struct App {
     prefetch_top: usize,
     prefetch_direction: isize,
     prefetch_cursor: usize,
+}
+
+#[derive(Default)]
+struct CurrentLineHighlight {
+    initial_point: Option<usize>,
+    activated: bool,
+}
+
+impl CurrentLineHighlight {
+    fn visible(&mut self, point: usize, previewing: bool) -> bool {
+        if previewing {
+            return false;
+        }
+        match self.initial_point {
+            Some(initial) if initial != point => self.activated = true,
+            None => self.initial_point = Some(point),
+            _ => {}
+        }
+        self.activated
+    }
 }
 
 fn source_line_offsets(source: &str) -> Vec<usize> {
@@ -1075,6 +1096,7 @@ impl App {
             echo_message: None,
             header_hover: None,
             cursor: 0,
+            current_line_highlight: CurrentLineHighlight::default(),
             point_column: None,
             top: 0,
             marks: Vec::new(),
@@ -4042,6 +4064,10 @@ impl App {
             .filter(|pulse| pulse.active(Instant::now()))
             .cloned();
         let external_menu = self.picker_rows.is_some();
+        let highlight_current_line = self.current_line_highlight.visible(
+            self.cursor,
+            external_menu || self.viewport_preview.is_some(),
+        );
         let query = if external_menu {
             String::new()
         } else {
@@ -4147,7 +4173,9 @@ impl App {
                     .map_or(row == self.cursor, |preview| {
                         preview.top + screen_row as isize == preview.cursor as isize
                     });
-                let line = if selected {
+                let line = if selected
+                    && (highlight_current_line || (self.search.is_some() && !external_menu))
+                {
                     if self.search.is_some() && !external_menu {
                         paint_search_selected(&line, cols.saturating_sub(1) as usize)
                     } else {
@@ -4165,7 +4193,12 @@ impl App {
                         .map(|line| line + self.source_line_base)
                         == Some(pulse.line)
                 }) {
-                    paint_link_pulse(&line, pulse, Instant::now(), selected)
+                    paint_link_pulse(
+                        &line,
+                        pulse,
+                        Instant::now(),
+                        selected && highlight_current_line,
+                    )
                 } else {
                     line
                 };
@@ -4175,7 +4208,7 @@ impl App {
                             &line,
                             start,
                             end,
-                            if selected {
+                            if selected && highlight_current_line {
                                 HL_LINE_BACKGROUND
                             } else {
                                 "\x1b[49m"
@@ -11382,6 +11415,30 @@ mod tests {
             app.top = 1;
             app.draw(&mut Vec::new()).unwrap();
         }
+    }
+
+    #[test]
+    fn current_line_highlight_starts_after_navigation_and_stays_off_in_preview() {
+        let mut app = App::new("* First\nBody.\n* Second\n", Path::new("x.org"), 80, 18);
+        let mut frame = Vec::new();
+        app.draw(&mut frame).unwrap();
+        assert!(!String::from_utf8(frame)
+            .unwrap()
+            .contains(super::HL_LINE_BACKGROUND));
+
+        app.cursor = 1;
+        let mut frame = Vec::new();
+        app.draw(&mut frame).unwrap();
+        assert!(String::from_utf8(frame)
+            .unwrap()
+            .contains(super::HL_LINE_BACKGROUND));
+
+        app.picker_rows = Some(5);
+        let mut frame = Vec::new();
+        app.draw(&mut frame).unwrap();
+        assert!(!String::from_utf8(frame)
+            .unwrap()
+            .contains(super::HL_LINE_BACKGROUND));
     }
 
     #[test]

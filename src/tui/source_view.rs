@@ -13,8 +13,8 @@ use super::{
     highlight_matches, highlight_ranges, initial_search_selection, line_search_result_rows,
     link_hits, next_word_end, paint_hl_line, paint_search_prompt, paint_search_row,
     paint_search_selected, previous_char_boundary, previous_word_start, render_view,
-    search_line_in_bytes, search_prompt, FileLink, HeadingMatcher, LinkHit, WordCase,
-    SEARCH_PROMPT_STYLE,
+    search_line_in_bytes, search_prompt, CurrentLineHighlight, FileLink, HeadingMatcher, LinkHit,
+    WordCase, SEARCH_PROMPT_STYLE,
 };
 use crate::document::git_show_location;
 use crate::source_outline::{self, Symbol};
@@ -608,6 +608,7 @@ pub(super) struct SourceView {
     pub(super) total: usize,
     top: usize,
     point: usize,
+    current_line_highlight: CurrentLineHighlight,
     point_column: Option<(usize, usize)>,
     width: usize,
     pub(super) height: usize,
@@ -920,6 +921,7 @@ impl SourceView {
             total,
             top,
             point,
+            current_line_highlight: CurrentLineHighlight::default(),
             point_column: None,
             width,
             height,
@@ -2662,6 +2664,10 @@ impl SourceView {
 
     pub(super) fn draw(&mut self, output: &mut impl Write) -> io::Result<()> {
         self.visible_links.clear();
+        let highlight_current_line = self.current_line_highlight.visible(
+            self.point,
+            self.tree_only || self.external_picker_rows.is_some() || self.mark_picker.is_some(),
+        );
         self.refresh_header(Instant::now());
         let header = breadcrumb_layout(&self.header_segments, self.width, self.header_hover).0;
         queue!(output, MoveTo(0, 0), Print(header))?;
@@ -2795,6 +2801,8 @@ impl SourceView {
                     })
                     .map(|search| search.query.as_str());
                 let selected = line_number == self.point;
+                let selected_background = selected
+                    && (highlight_current_line || search.is_some() && self.mark_picker.is_none());
                 let now = Instant::now();
                 let pulse = self
                     .link_flash
@@ -2802,14 +2810,14 @@ impl SourceView {
                     .filter(|pulse| pulse.line == line_number && pulse.active(now))
                     .map(|pulse| CellPulse {
                         needle: &pulse.needle,
-                        rgb: pulse.background_rgb(now, selected),
+                        rgb: pulse.background_rgb(now, selected_background),
                         strength: pulse.strength(now),
                     });
                 if let Some(painted) = self.cell_row.render(
                     raw,
                     self.width.saturating_sub(1),
                     RowEffects {
-                        selected,
+                        selected: selected_background,
                         searching: search.is_some(),
                         query,
                         pulse,
@@ -2855,7 +2863,12 @@ impl SourceView {
                 painted
             };
             let selected = index + 1 == self.point;
-            let painted = if selected {
+            let painted = if selected
+                && (highlight_current_line
+                    || (self.search.is_some()
+                        && self.external_picker_rows.is_none()
+                        && self.mark_picker.is_none()))
+            {
                 if self.search.is_some() && self.external_picker_rows.is_none() {
                     paint_search_selected(&painted, self.width.saturating_sub(1))
                 } else {
@@ -2869,7 +2882,12 @@ impl SourceView {
                 .as_ref()
                 .filter(|pulse| pulse.line == index + 1 && pulse.active(Instant::now()))
             {
-                super::paint_link_pulse(&painted, pulse, Instant::now(), selected)
+                super::paint_link_pulse(
+                    &painted,
+                    pulse,
+                    Instant::now(),
+                    selected && highlight_current_line,
+                )
             } else {
                 painted
             };
@@ -2884,7 +2902,7 @@ impl SourceView {
                         &painted,
                         start,
                         end,
-                        if selected {
+                        if selected && highlight_current_line {
                             super::HL_LINE_BACKGROUND
                         } else {
                             "\x1b[49m"
@@ -3192,6 +3210,41 @@ mod tests {
     }
 
     #[test]
+    fn source_current_line_highlight_waits_for_navigation() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-line-highlight-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        assert!(!String::from_utf8(frame)
+            .unwrap()
+            .contains(super::super::HL_LINE_BACKGROUND));
+
+        view.go_to(2);
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        assert!(String::from_utf8(frame)
+            .unwrap()
+            .contains(super::super::HL_LINE_BACKGROUND));
+
+        view.external_picker_rows = Some(5);
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        assert!(!String::from_utf8(frame)
+            .unwrap()
+            .contains(super::super::HL_LINE_BACKGROUND));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn visible_pending_source_row_uses_cells_then_cached_syntax_stays_colored() {
         let path = std::env::temp_dir()
             .join(format!("ov-source-cell-row-{}", std::process::id()))
@@ -3208,7 +3261,8 @@ mod tests {
         let mut frame = Vec::new();
         view.draw(&mut frame).unwrap();
         let pending = String::from_utf8(frame).unwrap();
-        assert!(pending.contains("\x1b[0m\x1b[48;2;38;38;38mlet sample = 42;"));
+        assert!(pending.contains("let sample = 42;"));
+        assert!(!pending.contains(super::super::HL_LINE_BACKGROUND));
 
         view.cache.insert(
             0,
@@ -3250,7 +3304,7 @@ mod tests {
                 b"let answer = 42;\n",
                 39,
                 RowEffects {
-                    selected: true,
+                    selected: false,
                     ..RowEffects::default()
                 },
                 Some(row),
@@ -3752,7 +3806,7 @@ mod tests {
         view.draw(&mut frame).unwrap();
         let frame = String::from_utf8_lossy(&frame);
         assert!(frame.contains("item_200"));
-        assert!(frame.contains("\x1b[48;2;38;38;38m"));
+        assert!(!frame.contains("\x1b[48;2;38;38;38m"));
         std::fs::remove_file(path).unwrap();
     }
 
