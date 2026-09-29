@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C64
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee2a-3425-7fed-830d-59c7dc0c9850
 :ADDED:    [2026-09-29 Tue 10:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 10:15]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C64 — Unstyled flash in Babel blocks on first render
 #+date: 2026-09-29

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C65
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee2a-35cf-7fdb-98e3-f7796ca6274d
 :ADDED:    [2026-09-29 Tue 10:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 10:15]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C65 — Find-file preview lags a key run
 #+date: 2026-09-29
