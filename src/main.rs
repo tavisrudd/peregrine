@@ -2293,6 +2293,41 @@ fn render_view_with_source_highlighting(
             }
             line = tail.trim_start();
             line_offset = offset + skip + (tail.len() - line.len());
+            if !in_center {
+                // The tail continues the fragment's paragraph: it is body
+                // text, never a list item, table row, keyword or heading.
+                let break_marker = explicit_paragraph_break(line, layout.markdown);
+                let (text, display) = org_text_with_display_math(
+                    &line[..line.len() - break_marker],
+                    line_offset,
+                    &inline,
+                    color,
+                    &labels,
+                    &mut math,
+                );
+                if display {
+                    row += paragraph.flush(
+                        &mut out,
+                        &mut source_first_lines,
+                        &mut source_lines,
+                        fill_width,
+                    );
+                    display_pending = true;
+                }
+                paragraph.append(&text, source_line, current_level + 1);
+                if break_marker > 0 || layout.markdown && line.ends_with("  ") {
+                    row += paragraph.flush(
+                        &mut out,
+                        &mut source_first_lines,
+                        &mut source_lines,
+                        fill_width,
+                    );
+                }
+                blank_count = 0;
+                last_visible_was_table = false;
+                offset = line_end;
+                continue;
+            }
         }
         let center = block_at(&centers, &mut center_cursor, offset)
             .filter(|center| offset == center.begin || offset == center.end_line);
@@ -4188,6 +4223,25 @@ mod tests {
         assert!(rows.contains(&"#+TITLE stays"), "{rows:?}");
         assert!(!view.text.contains('\u{200B}'));
         assert_eq!(view.headings.len(), 1);
+    }
+
+    #[test]
+    fn text_after_multiline_math_stays_paragraph_text() {
+        for (tail, shown) in [
+            ("- not a list item.", "- not a list item."),
+            ("| x |", "| x |"),
+            ("* x", "* x"),
+            ("#+not a keyword", "#+not a keyword"),
+        ] {
+            let source = format!("* T\nText \\(a +\nb\\) {tail}\n");
+            let plain = render(&source, 80, false);
+            let rows: Vec<_> = plain.lines().map(str::trim).collect();
+            assert_eq!(
+                rows,
+                ["◉ T", format!("Text a+b {shown}").as_str()],
+                "{plain}"
+            );
+        }
     }
 
     #[test]
