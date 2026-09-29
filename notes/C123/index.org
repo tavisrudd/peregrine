@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C123
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found while building C98 (2026-09-29): an echo message shown while *log* is on screen is logged, which rebuilds the buffer and drops the echo
+:CREATED_BY: Claude Code
+:SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:ID:       org:01a0ef20-e0f6-7325-809b-0e90321baece
+:ADDED:    [2026-09-29 Tue 14:45]
+:END:
+#+title: C123 — Echo messages vanish on the log
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef20-e0fd-7561-bf3f-37d936358fd0
+:ADDED:    [2026-09-29 Tue 14:45]
+:END:
+
+While =*log*= is on screen, a command that shows an echo message (for
+example =M-.= with no definition rule) also logs it; the new log entry
+rebuilds the =*log*= buffer (=message_log::refresh_log_buffer=), and the
+rebuilt view drops the echo message, so the user sees the message only as a
+new log entry. Pre-existing: the binary before C98 does the same.
+
+Repro: =org-view --tui README.md=, press =g l=, then =M-.=. Nothing appears
+in the echo area; the log gains an entry.
+
+The echo area belongs to the frame, not the buffer: carry the echo message
+across the rebuild with the other window state (as C113 did for the current
+line), or keep it in frame state so a buffer rebuild cannot drop it.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef20-e102-72fa-80f3-38d4576550a8
+:ADDED:    [2026-09-29 Tue 14:45]
+:END:
+
+- Allowed paths: =src/tui/message_log.rs=, the echo state in =src/tui.rs=,
+  tests.
+- Gate: an echo message shown while =*log*= is on screen stays in the echo
+  area until the next command, as elsewhere; a regression test; a tmux
+  check with =g l= then =M-.=.
+
+* TODO Keep the echo through log refreshes
+:PROPERTIES:
+:ID:       org:01a0ef20-e107-78dc-aa54-529b96171fc3
+:ADDED:    [2026-09-29 Tue 14:45]
+:END:
+
+Reproduce, move or carry the echo message so the rebuild keeps it, and add
+the test.

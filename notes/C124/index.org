@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C124
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found while building C98 (2026-09-29): a mode chosen with M-x is lost when the file is reopened from history or marks, and a switched language mode does not tell bat its syntax
+:CREATED_BY: Claude Code
+:SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:ID:       org:01a0ef20-e2fc-7cc8-9499-16c61399f46b
+:ADDED:    [2026-09-29 Tue 14:45]
+:END:
+#+title: C124 — Chosen major mode sticks to the buffer
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef20-e302-7aff-a317-dd721b380f54
+:ADDED:    [2026-09-29 Tue 14:45]
+:END:
+
+Since C98, =M-x org-mode=, =M-x text-mode= and the other mode commands set
+a buffer's major mode. Two gaps found while building it:
+- The mode is kept while the buffer stays loaded (buried and shown again),
+  but a buffer reopened from =q= history, the mark ring or a link returns
+  in the loader's mode, not the one chosen. In Emacs the mode belongs to
+  the buffer for as long as it lives; decide whether a chosen mode should
+  also be remembered per file after the buffer is dropped.
+- A switched language mode does not tell bat which syntax to use: bat
+  still detects the syntax from the path, so =M-x python-mode= on a =.txt=
+  file highlights nothing. The Emacs Lisp full-file pass and Rust's typed
+  rows already follow the mode.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef20-e307-72ae-b2a8-380fc2a15ec1
+:ADDED:    [2026-09-29 Tue 14:45]
+:END:
+
+- Allowed paths: =src/mode.rs=, the buffer and navigation state in
+  =src/tui/navigation.rs=, the source view's highlight setup, tests.
+- Gate: a buffer shown again from history, marks or a link keeps the mode
+  chosen for it while it lives (and per file, if the user decides so); a
+  language mode passes its syntax to bat; tests for both; a tmux check.
+
+* TODO Keep the chosen mode
+:PROPERTIES:
+:ID:       org:01a0ef20-e30c-7e9b-be28-3f6f8e4e45a8
+:ADDED:    [2026-09-29 Tue 14:45]
+:END:
+
+Ask the user whether a chosen mode is remembered per file after its buffer
+is dropped, then carry the mode through every reopen path and pass the
+mode's syntax name to bat.

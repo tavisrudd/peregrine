@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C125
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found while building C98 (2026-09-29): generated-buffer checks and the picker preview call the log's generator directly
+:CREATED_BY: Claude Code
+:SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:ID:       org:01a0ef20-e4bc-786d-af17-811a6b1e5dd5
+:ADDED:    [2026-09-29 Tue 14:45]
+:END:
+#+title: C125 — Generator on the special capability
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef20-e4c4-744f-8ca5-326d5e03e39b
+:ADDED:    [2026-09-29 Tue 14:45]
+:END:
+
+Since C98, special buffers answer through a special capability (name,
+whether the session generates their text, whether =git show= produces it).
+Only =*log*= is generated today, so the generated-buffer checks in
+=src/tui/navigation.rs= (=refresh_generated=, =step_buffer=) and the
+picker preview in =src/tui/file_picker.rs= still call the log's generator
+(=MessageLog::org_source=) directly. A second generated buffer would have
+to add its own branch in each place.
+
+Give the special capability a generator method, so generic code asks the
+buffer's mode to produce its text and never names the log.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef20-e4c7-73e8-92ac-97457c77dc25
+:ADDED:    [2026-09-29 Tue 14:45]
+:END:
+
+- Allowed paths: =src/mode.rs=, =src/tui/navigation.rs=,
+  =src/tui/file_picker.rs=, =src/tui/message_log.rs=, tests.
+- Gate: no generic code calls the log's generator directly; =*log*=
+  behaves as before (refresh, stepping, the =x f= preview); the C98 guard
+  test still passes; a test with a second, test-only generated buffer.
+
+* TODO Generate through the mode
+:PROPERTIES:
+:ID:       org:01a0ef20-e4cc-79d0-a0db-3ba510c2deb4
+:ADDED:    [2026-09-29 Tue 14:45]
+:END:
+
+Add the generator to the special capability, route the three callers
+through it, and add the test-only generated buffer.
