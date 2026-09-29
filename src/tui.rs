@@ -1953,12 +1953,14 @@ impl App {
     }
 
     fn center_cursor(&mut self) {
-        let height = self.viewport_height();
+        self.top = self.clamp_top(self.cursor.saturating_sub(self.viewport_height() / 2));
+    }
+
+    /// `top` kept inside the narrowed subtree and short of the padded end:
+    /// the one clamp for every jump that places the viewport.
+    fn clamp_top(&self, top: usize) -> usize {
         let (start, end) = self.content_range();
-        self.top = self
-            .cursor
-            .saturating_sub(height / 2)
-            .min(eof_max_top(start, end, height));
+        top.clamp(start, eof_max_top(start, end, self.viewport_height()))
     }
 
     fn jump_to_heading(&mut self, offset: usize) -> io::Result<()> {
@@ -3449,15 +3451,35 @@ impl App {
         self.select_heading(offset);
     }
 
+    /// Rows matching `query`, within the narrowed subtree when narrowed.
     fn matches(&self, query: &str) -> Vec<usize> {
         if query.is_empty() {
             return Vec::new();
         }
+        let (start, end) = self.content_range();
         self.plain_lines
             .iter()
             .enumerate()
+            .take(end)
+            .skip(start)
             .filter_map(|(row, line)| match_ranges(line, query).map(|_| row))
             .collect()
+    }
+
+    /// Whether the outline item at `index` lies in the narrowed subtree, or
+    /// the document is not narrowed.
+    fn outline_item_in_narrowing(&self, index: usize) -> bool {
+        let Some(root) = self.narrowed_to else {
+            return true;
+        };
+        let mut next = Some(index);
+        while let Some(index) = next {
+            if self.outline[index].offset == root {
+                return true;
+            }
+            next = self.outline[index].parent;
+        }
+        false
     }
 
     fn search_candidates(&self, mode: SearchMode, query: &str) -> Vec<usize> {
@@ -3469,6 +3491,7 @@ impl App {
                 self.outline
                     .iter()
                     .enumerate()
+                    .filter(|(index, _)| self.outline_item_in_narrowing(*index))
                     .filter_map(|(index, item)| matcher.ranges(&item.path).map(|_| index))
                     .collect()
             }
@@ -3740,7 +3763,7 @@ impl App {
         match mode {
             SearchMode::Lines => {
                 self.cursor = candidate;
-                self.top = self.cursor.saturating_sub(self.viewport_height() / 2);
+                self.center_search_match();
             }
             SearchMode::Headings => self.preview_outline_candidate(candidate),
         }
@@ -3758,7 +3781,17 @@ impl App {
             self.reflow(self.width, self.height);
         }
         self.select_heading(item_offset);
-        self.top = self.cursor.saturating_sub(self.viewport_height() / 2);
+        self.center_search_match();
+    }
+
+    /// Center a search match, even near the end of the file, without
+    /// scrolling out of the narrowed subtree.
+    fn center_search_match(&mut self) {
+        let (start, end) = self.content_range();
+        self.top = self
+            .cursor
+            .saturating_sub(self.viewport_height() / 2)
+            .clamp(start, end.saturating_sub(1).max(start));
     }
 
     fn move_search_match(&mut self, amount: isize, wrap: bool) {
@@ -13431,6 +13464,58 @@ mod tests {
         assert_eq!(strip_ansi(&painted), "  visible text   ");
         assert!(painted.starts_with("  \x1b[48;2;44;93;164mvisible text"));
         assert!(!painted.contains("visible text   \x1b[0m"));
+    }
+
+    #[test]
+    fn search_stays_inside_the_narrowed_subtree() {
+        let mut source = "* A\nonly under a\n".to_owned();
+        for index in 0..20 {
+            source.push_str(&format!("filler {index}\n\n"));
+        }
+        source.push_str("* B\nshared word\n** B child\nshared again\n* C\nshared outside\n");
+        let mut app = App::new(&source, Path::new("n.org"), 80, 24);
+        let b = app
+            .outline
+            .iter()
+            .find(|item| item.path == "B")
+            .unwrap()
+            .offset;
+        app.select_heading(b);
+        app.zoom_content().unwrap();
+        let (start, end) = app.content_range();
+        let type_query = |app: &mut App, query: &str| {
+            for ch in query.chars() {
+                app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+            }
+        };
+        app.start_search(1);
+        type_query(&mut app, "only under");
+        assert!(app.search.as_ref().unwrap().matches.is_empty());
+        app.cancel_search();
+        app.start_search(1);
+        type_query(&mut app, "shared");
+        let matches = app.search.as_ref().unwrap().matches.clone();
+        assert_eq!(matches.len(), 2);
+        assert!(matches.iter().all(|row| (start..end).contains(row)));
+        assert!((start..end).contains(&app.top) && (start..end).contains(&app.cursor));
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!((start..end).contains(&app.cursor));
+        assert_eq!(app.narrowed_to, Some(b));
+        // Heading search offers only the subtree.
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
+        let offered: Vec<_> = app
+            .search
+            .as_ref()
+            .unwrap()
+            .matches
+            .iter()
+            .map(|index| app.outline[*index].path.clone())
+            .collect();
+        assert!(!offered.is_empty());
+        assert!(
+            offered.iter().all(|path| path.starts_with('B')),
+            "{offered:?}"
+        );
     }
 
     #[test]

@@ -146,12 +146,16 @@ Finding: [[id:org:01a0eb90-b18c-7f81-a8f6-4d657a845f11][Mark picker gaps]]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b18e-7a95-9911-afa6a0a929c0][Search click off by one]]
 
-* TODO [#B] Search ignores narrowing
+* DONE [#B] Search ignores narrowing
 :PROPERTIES:
 :ID:       org:01a0eba6-be03-71d6-8d77-8b778b20ec37
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:43] \\
+  Fixed: under narrowing, isearch matches only rows inside the narrowed subtree (App::matches filters to content_range) and heading search offers only headings in that subtree (outline_item_in_narrowing), so neither preview nor RET can leave it. Both previews clamp top inside the narrowed range (center_search_match; a match near the end of the file still centers). center_cursor now uses one clamp_top helper that keeps top inside the narrowed range and short of the padded end. Test: search_stays_inside_the_narrowed_subtree. Checked in a private tmux server: a.org narrowed to Beta, /delta finds nothing, /paragraph 39 and RET lands on beta paragraph 39 inside Beta.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b18f-70a7-b826-b378227eef8c][Search ignores narrowing]]
 
 * TODO [#B] Stale drawer cache
