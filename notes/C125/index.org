@@ -10,7 +10,7 @@
 :ID:       org:01a0ef20-e4bc-786d-af17-811a6b1e5dd5
 :ADDED:    [2026-09-29 Tue 14:45]
 :END:
-#+title: C125 — Generator on the special capability
+#+title: C125 — Special buffers through their mode
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 #+startup: overview
@@ -32,6 +32,16 @@ to add its own branch in each place.
 Give the special capability a generator method, so generic code asks the
 buffer's mode to produce its text and never names the log.
 
+The C98 review found more of the same, to fold in here: whether a buffer
+shows a commit is checked in three places, each with its own loading
+(=file_link_bytes= in =src/tui.rs=, =SourceView::open_in_mode= in
+=src/tui/source_view.rs=, and =src/tui/mark_picker.rs=);
+=refresh_generated= in =src/tui/navigation.rs= calls
+=message_log::refresh_log_buffer= directly; and =Navigation::is_launcher=
+compares paths instead of asking the mode. The special capability should
+load or generate a special buffer's text, refresh it, and say what kind of
+special buffer it is, so none of these name a particular buffer.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ef20-e4c7-73e8-92ac-97457c77dc25
@@ -39,7 +49,8 @@ buffer's mode to produce its text and never names the log.
 :END:
 
 - Allowed paths: =src/mode.rs=, =src/tui/navigation.rs=,
-  =src/tui/file_picker.rs=, =src/tui/message_log.rs=, tests.
+  =src/tui/file_picker.rs=, =src/tui/message_log.rs=, =src/tui.rs=,
+  =src/tui/source_view.rs=, =src/tui/mark_picker.rs=, tests.
 - Gate: no generic code calls the log's generator directly; =*log*=
   behaves as before (refresh, stepping, the =x f= preview); the C98 guard
   test still passes; a test with a second, test-only generated buffer.
