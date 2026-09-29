@@ -1047,6 +1047,12 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Confidence: confirmed with measurement.
 - Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]].
 - Card: [[file-rev:c132d5e:notes/C9/index.org][C9 Source view fixes]].
+- Follow-up: a highlight failure at the furthest parsed chunk of a whole-file
+  pass looped forever resending the error for that chunk and flooded the UI.
+  The worker now fails what waits, ends the full pass and reports it failed
+  once; the view installs at most 64 worker results per poll and keeps polling
+  while results remain. Tests: a_failed_full_pass_reports_once_and_goes_quiet
+  (test-only failure hook), one_poll_installs_a_bounded_number_of_results.
 
 *** DONE [#B] TOML fold range
 :PROPERTIES:

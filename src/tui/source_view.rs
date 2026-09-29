@@ -43,6 +43,8 @@ use unicode_width::UnicodeWidthChar;
 
 const CHUNK: usize = 128;
 const HEADER_SCROLL_HOLD: Duration = Duration::from_millis(500);
+/// Worker results one poll installs at most.
+const MAX_RESULTS_PER_POLL: usize = 64;
 
 #[derive(Clone, Copy, Debug)]
 struct LineSpan {
@@ -719,8 +721,11 @@ fn highlight_worker(
             Ok(None) => continue,
             Err(error) => {
                 broken.get_or_insert(error.clone());
-                if !from_queue && !emit {
-                    // The parse cannot advance any further; fail what waits.
+                if !from_queue {
+                    // The parse failed at its furthest point, so no later
+                    // chunk can ever be reached: fail everything that waits,
+                    // end the full pass (reported as failed on the next
+                    // turn), and never retry this chunk.
                     for waiting in queue.drain(..).rev() {
                         let message = HighlightResult::Chunk {
                             chunk: waiting,
@@ -732,7 +737,9 @@ fn highlight_worker(
                         }
                     }
                     full_next = chunk_count;
-                    continue;
+                    if !emit {
+                        continue;
+                    }
                 }
                 HighlightResult::Chunk {
                     chunk,
@@ -817,6 +824,8 @@ pub(super) struct SourceView {
     request: mpsc::Sender<Request>,
     result: mpsc::Receiver<HighlightResult>,
     error: Option<String>,
+    /// The last poll stopped at its result limit with results still queued.
+    results_backlog: bool,
     /// Read by the scroll harness to pick its warm runs.
     #[cfg(test)]
     full_eligible: bool,
@@ -1037,6 +1046,7 @@ impl SourceView {
             request: request_tx,
             result: result_rx,
             error: None,
+            results_backlog: false,
             #[cfg(test)]
             full_eligible,
             full_pending: full_eligible,
@@ -2099,7 +2109,15 @@ impl SourceView {
             }
             changed = true;
         }
-        loop {
+        // Take a bounded number of worker results per poll, so no producer
+        // can keep the UI thread from drawing; the rest wait for the next
+        // turn of the event loop.
+        self.results_backlog = false;
+        for taken in 0.. {
+            if taken == MAX_RESULTS_PER_POLL {
+                self.results_backlog = true;
+                break;
+            }
             let result = match self.result.try_recv() {
                 Ok(result) => result,
                 Err(mpsc::TryRecvError::Empty) => break,
@@ -2196,7 +2214,10 @@ impl SourceView {
     }
 
     pub(super) fn waiting(&self) -> bool {
-        !self.pending.is_empty() || self.full_pending || self.header_pending.is_some()
+        !self.pending.is_empty()
+            || self.results_backlog
+            || self.full_pending
+            || self.header_pending.is_some()
     }
 
     /// Return true when the viewer should close.
@@ -3227,6 +3248,88 @@ mod scroll_harness;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_full_pass_reports_once_and_goes_quiet() {
+        let source: String = (0..1000).map(|i| format!("fn f{i}() {{}}\n")).collect();
+        let (request_tx, request_rx) = mpsc::channel();
+        let (result_tx, result_rx) = mpsc::channel();
+        let setup = WorkerSetup {
+            source: Arc::new(source.into_bytes()),
+            path: PathBuf::from("many.rs"),
+            total: 1000,
+            delta_rows: None,
+            full_eligible: true,
+            typed_eligible: true,
+        };
+        request_tx.send(Request { chunks: vec![0] }).unwrap();
+        let worker = thread::spawn(move || {
+            highlight::FAIL_AT_CHUNK.with(|chunk| chunk.set(Some(3)));
+            highlight_worker(setup, request_rx, result_tx);
+        });
+        let mut messages = 0;
+        let mut complete = None;
+        while complete.is_none() {
+            match result_rx.recv_timeout(Duration::from_secs(20)).unwrap() {
+                HighlightResult::Chunk { .. } => messages += 1,
+                HighlightResult::FullComplete(result) => complete = Some(result),
+            }
+            assert!(messages < 20, "the worker keeps resending a failed chunk");
+        }
+        assert!(complete.unwrap().is_err());
+        // Nothing more arrives until the view asks again.
+        assert!(result_rx.recv_timeout(Duration::from_millis(200)).is_err());
+        request_tx.send(Request { chunks: vec![6, 1] }).unwrap();
+        let mut answered = Vec::new();
+        while answered.len() < 2 {
+            if let HighlightResult::Chunk { chunk, .. } =
+                result_rx.recv_timeout(Duration::from_secs(20)).unwrap()
+            {
+                answered.push(chunk);
+            }
+        }
+        answered.sort_unstable();
+        assert_eq!(answered, [1, 6]);
+        assert!(result_rx.recv_timeout(Duration::from_millis(200)).is_err());
+        drop(request_tx);
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn one_poll_installs_a_bounded_number_of_results() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-bounded-poll-{}", std::process::id()))
+            .with_extension("py");
+        let source: String = (0..40_000).map(|i| format!("x{i} = {i}\n")).collect();
+        std::fs::write(&path, &source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let (tx, rx) = mpsc::channel();
+        view.result = rx;
+        for chunk in 0..MAX_RESULTS_PER_POLL * 2 + 1 {
+            tx.send(HighlightResult::Chunk {
+                chunk,
+                rows: Ok(vec![String::new()]),
+                typed: None,
+            })
+            .unwrap();
+        }
+        view.poll();
+        assert!(view.waiting(), "results left over keep the view polling");
+        view.poll();
+        view.poll();
+        assert!(rx_is_empty(&view));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    fn rx_is_empty(view: &SourceView) -> bool {
+        matches!(view.result.try_recv(), Err(mpsc::TryRecvError::Empty))
+    }
 
     #[test]
     fn worker_serves_requests_then_completes_the_full_pass() {

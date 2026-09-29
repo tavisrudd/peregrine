@@ -85,6 +85,13 @@ impl Assets {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test hook: make `highlight` fail for this chunk on the current thread.
+    pub(super) static FAIL_AT_CHUNK: std::cell::Cell<Option<usize>> =
+        const { std::cell::Cell::new(None) };
+}
+
 pub(super) struct ChunkHighlighter<'a> {
     source: &'a [u8],
     line_starts: Vec<usize>,
@@ -166,6 +173,10 @@ impl<'a> ChunkHighlighter<'a> {
         rows: bool,
         typed: bool,
     ) -> Result<Option<HighlightedChunk>, String> {
+        #[cfg(test)]
+        if FAIL_AT_CHUNK.with(std::cell::Cell::get) == Some(chunk) {
+            return Err("injected highlight failure".to_owned());
+        }
         let (mut parse, mut state) = self
             .checkpoints
             .get(chunk)
