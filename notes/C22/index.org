@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C22
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   docs/backlog.org: Allow buffer-local paragraph fill overrides
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ebbe-6f50-730f-be2f-f5787c0cfdcb
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+#+title: C22 — Buffer-local fill column
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ebbe-6f57-7e79-8a01-91b4b16248d2
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+This card carries one [[id:org:9e893932-a4c1-479e-989d-889639d419b4][backlog item]] from [[file-rev:4172609:docs/backlog.org][the backlog]].
+
+Org and Markdown keep their mode default fill columns (from
+=--fill-column=, =--org-fill-column= and =--markdown-fill-column=). An
+individual buffer should be able to override its fill column without
+changing other buffers or windows.
+
+Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: C21 YAML block scalar highlighting. Next: C23 Anchor backlinks.
+Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:4172609:performance.org][performance.org]].
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ebbe-6f5c-7505-92ba-eda49025da7f
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+- Allowed paths: the fill settings in [[file-rev:4172609:src/main.rs][main.rs]], buffer state and commands in [[file-rev:4172609:src/tui.rs][tui.rs]] and [[file-rev:4172609:src/tui/keymap.rs][keymap.rs]], their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]] and =HELP=). Other work goes to a new card.
+- Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
+  =run_core= until its mechanical extraction is done, so this card does not
+  start before C10 is =DONE=.
+- No dependency on another new card. C24 Raw and pretty views also needs per-buffer view settings; land this card first and reuse
+  the same per-buffer settings store there.
+- Gate: every task below is =DONE=, and each has:
+  - a regression test;
+  - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
+    =tmux capture-pane= screen quoted under the task at 100 and at 54
+    columns;
+  - a control and candidate performance comparison per [[id:org:ef3118c9-f5b4-4981-9098-607be8ffbc2c][Measurement and acceptance]]
+    in [[file-rev:4172609:performance.org][performance.org]], quoted under the task, because the item touches
+    input or drawing.
+- The checks below pass. Close with =c set C22 done --note ...= naming the
+  commits.
+
+#+begin_src sh
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
+
+* TODO Per-buffer fill override
+:PROPERTIES:
+:ID:       org:01a0ebbe-6f60-7493-a50e-af436f285cc1
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+Add a per-buffer fill column override that falls back to the mode
+default, and a named command to set and clear it. Add a regression test
+that overriding one buffer leaves another buffer of the same mode
+unchanged.

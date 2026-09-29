@@ -1,0 +1,88 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C25
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   docs/backlog.org: Show tree and contents side by side on wide screens
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ebbe-7587-79a0-b08b-12be15600665
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+#+title: C25 — Side-by-side tree and contents
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ebbe-758d-7f63-ab04-f1099b9037b8
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+This card carries one [[id:org:9e074114-1759-46cd-8e60-235b4d668bb0][backlog item]] from [[file-rev:4172609:docs/backlog.org][the backlog]].
+
+On wide terminals, show the tree in a left window and the contents in a right
+window. Moving the tree selection moves the contents view to the matching
+node in parallel. On narrower terminals with enough height, stack the
+contents window below the tree. Fall back to one window when neither
+arrangement fits. The layout adapts as the terminal is resized.
+
+This is the first practical test of the multi-window model and its
+per-window viewport and focus rules. The [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org::decision-layout][responsive layout decision]] under
+[[id:org:01a0ebaf-e0a2-794a-a40d-544bba2f314f][User decisions]] in [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org][the window and position plan]] fixes the behaviour: the split
+orientation is a layout policy computed from frame size, not a fixed
+axis. Folds and zoom belong to each window.
+
+Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: C24 Raw and pretty views. Next: none.
+Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:4172609:performance.org][performance.org]].
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ebbe-7593-7b0b-a961-66dae24ed238
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+- Allowed paths: layout and window state in [[file-rev:4172609:src/tui.rs][tui.rs]], the window model in [[file-rev:4172609:src/tui/window_model_spike.rs][window_model_spike.rs]] and its successor, their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]], =HELP= and [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org][the window and position plan]]). Other work goes to a new card.
+- Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
+  =run_core= until its mechanical extraction is done, so this card does not
+  start before C10 is =DONE=.
+- Depends on the window model: the frame, window and buffer ownership
+  steps of the migration sequence in [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org][the window and position plan]] must land first,
+  and those follow [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]]. Also land after C16 Point movement before scrolling so each window inherits the point rule.
+- Gate: every task below is =DONE=, and each has:
+  - a regression test;
+  - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
+    =tmux capture-pane= screen quoted under the task at 100 and at 54
+    columns;
+  - a control and candidate performance comparison per [[id:org:ef3118c9-f5b4-4981-9098-607be8ffbc2c][Measurement and acceptance]]
+    in [[file-rev:4172609:performance.org][performance.org]], quoted under the task, because the item touches
+    input or drawing.
+- The checks below pass. Close with =c set C25 done --note ...= naming the
+  commits.
+
+#+begin_src sh
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
+
+* TODO Responsive layout policy
+:PROPERTIES:
+:ID:       org:01a0ebbe-7597-7018-9a1e-b3a4ed731d36
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+Compute side-by-side, stacked or single-window layout from frame size.
+Add unit tests for the thresholds, including resize between them.
+
+* TODO Synchronized tree and contents
+:PROPERTIES:
+:ID:       org:01a0ebbf-e10e-71ec-80bc-f83454639530
+:ADDED:    [2026-09-28 Mon 23:00]
+:END:
+
+Move the contents window to the selected tree node as the selection
+moves, with per-window viewport and focus. Add a regression test that
+moving the tree selection updates the contents window's top line.

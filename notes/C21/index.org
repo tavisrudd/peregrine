@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C21
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   docs/backlog.org: Highlight shell and Python in YAML block scalars
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ebbe-6d3c-73ba-96e8-99f4104a2d53
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+#+title: C21 — YAML block scalar highlighting
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ebbe-6d42-73ea-bb70-4c7961bb7176
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+This card carries one [[id:org:ca67c33d-c572-41cf-aa44-b55e7a1a4978][backlog item]] from [[file-rev:4172609:docs/backlog.org][the backlog]].
+
+YAML =|= block scalars often hold shell or Python. Use cheap heuristics to
+detect either language, and syntax-color the block while keeping its
+indentation and raw source positions. Fall back to plain text when neither
+language is clear.
+
+Detection must stay cheap and run off the input path; see the threading and
+cache rules in [[file-rev:4172609:performance.org][performance.org]].
+
+Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: C20 Syntax colors for source tree nodes. Next: C22 Buffer-local fill column.
+Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:4172609:performance.org][performance.org]].
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ebbe-6d47-7436-be79-73f990e53222
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+- Allowed paths: YAML source highlighting in [[file-rev:4172609:src/tui/source_view.rs][source_view.rs]] and its worker path, their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]]). Other work goes to a new card.
+- Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
+  =run_core= until its mechanical extraction is done, so this card does not
+  start before C10 is =DONE=.
+- No dependency on another new card.
+- Gate: every task below is =DONE=, and each has:
+  - a regression test;
+  - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
+    =tmux capture-pane= screen quoted under the task at 100 and at 54
+    columns;
+  - a control and candidate performance comparison per [[id:org:ef3118c9-f5b4-4981-9098-607be8ffbc2c][Measurement and acceptance]]
+    in [[file-rev:4172609:performance.org][performance.org]], quoted under the task, because the item touches
+    input or drawing.
+- The checks below pass. Close with =c set C21 done --note ...= naming the
+  commits.
+
+#+begin_src sh
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
+
+* TODO Language heuristic
+:PROPERTIES:
+:ID:       org:01a0ebbe-6d4b-7101-a5b7-b58242f71e4c
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+Write a shell-or-Python heuristic for a block scalar body, with unit
+tests for clear shell, clear Python and ambiguous bodies.
+
+* TODO Embedded highlighting
+:PROPERTIES:
+:ID:       org:01a0ebbf-da57-737e-824f-7f9e70f7bd3a
+:ADDED:    [2026-09-28 Mon 23:00]
+:END:
+
+Color detected block scalars with the embedded grammar, keeping column
+positions and source lines unchanged. Add a regression test that a
+shell block is colored and an ambiguous one is not.

@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C17
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   docs/backlog.org: Style Markdown inline code
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ebbe-64fc-7b51-b336-0d4af44de81b
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+#+title: C17 — Markdown inline code face
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ebbe-6502-7dd8-bcf7-75ee8086cfa9
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+This card carries one [[id:org:2560a3dc-2019-4c3d-9986-0b9b63c52ccb][backlog item]] from [[file-rev:4172609:docs/backlog.org][the backlog]].
+
+Markdown backtick code spans render in the body face today. Give them a
+distinct face, while keeping source links, search highlights and click
+targets on the same text working.
+
+The ANSI string path in [[file-rev:4172609:src/tui.rs][tui.rs]] and the cell renderer in =crates/ov-render= each
+carry their own copies of the colours, so the face is added to both (see
+[[file-rev:4172609:AGENTS.md][AGENTS.md]] and [[file-rev:4172609:docs/adr-0001-render-system.org][the render system ADR]]).
+
+Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: C16 Point movement before scrolling. Next: C18 Hidden link targets.
+Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:4172609:performance.org][performance.org]].
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ebbe-6506-7c17-8223-36f282408b69
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+- Allowed paths: Markdown inline rendering in [[file-rev:4172609:src/main.rs][main.rs]], the face tables in [[file-rev:4172609:src/tui/faces.rs][faces.rs]] and =crates/ov-render=, their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]]). Other work goes to a new card.
+- Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
+  =run_core= until its mechanical extraction is done, so this card does not
+  start before C10 is =DONE=.
+- No dependency on another new card.
+- Gate: every task below is =DONE=, and each has:
+  - a regression test;
+  - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
+    =tmux capture-pane= screen quoted under the task at 100 and at 54
+    columns;
+  - a control and candidate performance comparison per [[id:org:ef3118c9-f5b4-4981-9098-607be8ffbc2c][Measurement and acceptance]]
+    in [[file-rev:4172609:performance.org][performance.org]], quoted under the task, because the item touches
+    input or drawing.
+- The checks below pass. Close with =c set C17 done --note ...= naming the
+  commits.
+
+#+begin_src sh
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
+
+* TODO Inline code face
+:PROPERTIES:
+:ID:       org:01a0ebbe-650b-7369-b95d-767c8f3b7a37
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+Add an inline code face and apply it to backtick spans in Markdown, in
+both render paths. Add a regression test on ANSI-stripped output plus a
+face check that the span differs from body text.
+
+* TODO Overlays on code spans
+:PROPERTIES:
+:ID:       org:01a0ebbf-d52f-7db5-b6fb-5c72ee7934a4
+:ADDED:    [2026-09-28 Mon 23:00]
+:END:
+
+Check that search highlights, link targets and click hit-testing on a
+code span still line up, and add a test for a search match inside one.

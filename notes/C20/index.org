@@ -1,0 +1,81 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C20
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   docs/backlog.org: Color source tree nodes by language syntax
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ebbe-6b5a-7a05-aa06-c8dfc38705b4
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+#+title: C20 — Syntax colors for source tree nodes
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ebbe-6b60-74a9-bae4-647a60047497
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+This card carries one [[id:org:33ddf3a9-67ab-453d-91a6-a990cd3c1859][backlog item]] from [[file-rev:4172609:docs/backlog.org][the backlog]].
+
+Source outline tree nodes should get language-appropriate syntax faces, as Org
+tree nodes already have. Start with Rust: distinguish declaration keywords
+such as =enum=, =struct=, =impl=, =const= and =fn= from their symbol names.
+The selected-row face and search-match overlays must stay readable on top.
+
+Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: C19 Source outline parents in header. Next: C21 YAML block scalar highlighting.
+Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:4172609:performance.org][performance.org]].
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ebbe-6b65-78aa-b1a0-940bccc549d4
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+- Allowed paths: source tree rendering in [[file-rev:4172609:src/tui/source_view.rs][source_view.rs]] and [[file-rev:4172609:src/source_outline.rs][source_outline.rs]], the face tables in [[file-rev:4172609:src/tui/faces.rs][faces.rs]] and =crates/ov-render=, their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]]). Other work goes to a new card.
+- Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
+  =run_core= until its mechanical extraction is done, so this card does not
+  start before C10 is =DONE=.
+- No dependency on another new card. [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] sets the retirement plan
+  for the ANSI source-row path; follow whatever render path it leaves as
+  the target.
+- Gate: every task below is =DONE=, and each has:
+  - a regression test;
+  - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
+    =tmux capture-pane= screen quoted under the task at 100 and at 54
+    columns;
+  - a control and candidate performance comparison per [[id:org:ef3118c9-f5b4-4981-9098-607be8ffbc2c][Measurement and acceptance]]
+    in [[file-rev:4172609:performance.org][performance.org]], quoted under the task, because the item touches
+    input or drawing.
+- The checks below pass. Close with =c set C20 done --note ...= naming the
+  commits.
+
+#+begin_src sh
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
+
+* TODO Rust tree node faces
+:PROPERTIES:
+:ID:       org:01a0ebbe-6b69-7e1c-9a58-7d9be48ce9bf
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+
+Split Rust outline node text into keyword and name spans and color them
+with syntax faces. Add a regression test that an =impl= and a =fn= node
+carry distinct keyword and name faces.
+
+* TODO Selection and search overlays
+:PROPERTIES:
+:ID:       org:01a0ebbf-d86b-7290-aea7-4b2897be5251
+:ADDED:    [2026-09-28 Mon 23:00]
+:END:
+
+Check that the selected-row face and search-match overlays compose over
+the new faces, and add a test for a search match inside a colored node.
