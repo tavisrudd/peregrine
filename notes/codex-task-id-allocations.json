@@ -512,8 +512,17 @@
       "last": 68,
       "purpose": "Help list alignment",
       "sequence": 57
+    },
+    {
+      "count": 1,
+      "first": 69,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 69,
+      "purpose": "Org markup follows the user's Emacs settings",
+      "sequence": 58
     }
   ],
-  "next_id": 69,
+  "next_id": 70,
   "schema": "codex-task-id-allocations-v1"
 }
