@@ -54,6 +54,8 @@ own status index and is outside this order.
 - [[file-rev:b9b356c:notes/C87/index.org][C87]] — Screenshot recipe keeps default colours.
 - [[file-rev:b9b356c:notes/C88/index.org][C88]] — Slashes swallow overlapping emphasis.
 - [[file-rev:958ddc0:notes/C89/index.org][C89]] — Echo pulse covers the timestamp.
+- [[file-rev:d37ef70:notes/C91/index.org][C91]] — Landing pulse test timing.
+- [[file-rev:d37ef70:notes/C92/index.org][C92]] — Buried symbol link disagrees.
 - [[file-rev:1f74488:notes/C48/index.org][C48]] — Org render and test gaps.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
 - [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.
