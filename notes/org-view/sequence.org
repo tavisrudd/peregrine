@@ -39,6 +39,8 @@ own status index and is outside this order.
 - [[file-rev:601e40f:notes/C59/index.org][C59]] — Typed style runs from the renderer (after C46).
 - [[file-rev:a854e25:notes/C62/index.org][C62]] — Pulse frames delay background results.
 - [[file-rev:a854e25:notes/C63/index.org][C63]] — Cancelled reload loses fold state.
+- [[file-rev:e7cfd69:notes/C67/index.org][C67]] — Emoji width in Org source blocks (after C46).
+- [[file-rev:e7cfd69:notes/C68/index.org][C68]] — Help list alignment.
 - [[file-rev:1f74488:notes/C48/index.org][C48]] — Org render and test gaps.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
 - [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.
