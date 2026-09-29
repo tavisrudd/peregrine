@@ -9569,14 +9569,21 @@ mod tests {
         use unicode_width::UnicodeWidthStr;
         let mut columns = Vec::new();
         for entry in super::HELP {
-            // Keyed entries put a run of two or more spaces after the keys;
-            // free-text entries ("Search: ...") have none.
-            let Some(gap) = entry.find("  ") else {
+            // Free-text entries start with a label such as "Search:" and have
+            // no key column; every other entry is keys, spaces, description.
+            if entry
+                .split(' ')
+                .next()
+                .is_some_and(|word| word.ends_with(':'))
+            {
                 continue;
-            };
+            }
+            let gap = entry
+                .find("  ")
+                .unwrap_or_else(|| panic!("help entry without a key column: {entry:?}"));
             let rest = &entry[gap..];
             let start = gap + (rest.len() - rest.trim_start().len());
-            columns.push((entry.get(..start).unwrap().width(), *entry));
+            columns.push((entry[..start].width(), *entry));
         }
         assert!(columns.len() > 10, "keyed HELP entries were not recognised");
         let (first, _) = columns[0];
