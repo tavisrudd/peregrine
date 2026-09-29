@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C26
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   User request 2026-09-28: M-<right> folds all children, M-<left> unfolds all; top-level heading with no children applies to all
 :CREATED_BY: Claude Code
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebda-d969-7aa5-b579-f4d1dc46a95f
 :ADDED:    [2026-09-28 Mon 23:29]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 05:03]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 #+title: C26 — Fold and unfold children with Alt arrows
 #+date: 2026-09-28

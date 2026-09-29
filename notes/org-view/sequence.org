@@ -12,7 +12,6 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
-- [[file-rev:a10fa2d:notes/C26/index.org][C26]] — Alt-arrow fold commands.
 - [[file-rev:b8b6ef1:notes/C27/index.org][C27]] — Mouse link clicks in tmux.
 - [[file-rev:b8b6ef1:notes/C28/index.org][C28]] — Echo area truncation.
 - [[file-rev:b8b6ef1:notes/C29/index.org][C29]] — Log buffer rendering.
