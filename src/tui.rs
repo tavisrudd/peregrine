@@ -9753,11 +9753,32 @@ mod tests {
         super::draw_echo_area(&mut frame, None, None, None);
         assert!(frame.row_text(1).contains("modeline"));
         assert!(!frame.row_text(2).contains("modeline"));
-        // The empty minibuffer still has its background.
+        // The empty minibuffer is on the terminal's default background.
         assert!(frame
             .row(2)
             .iter()
+            .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+    }
+
+    #[test]
+    fn echo_row_has_no_background_but_the_landing_pulse_shows() {
+        let mut frame = frame_of(&["header", "modeline"], 30, 3);
+        super::draw_echo_area(&mut frame, None, Some("Opened note.org"), None);
+        assert!(frame
+            .row(2)
+            .iter()
+            .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+        let pulse = super::LinkPulse::new(0, "note.org".to_owned());
+        super::draw_echo_area(&mut frame, None, Some("Opened note.org"), Some(&pulse));
+        let row = frame.row(2);
+        assert_eq!(strip_ansi(&frame.row_text(2)).trim_end(), "Opened note.org");
+        assert!(row[..7].iter().all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+        assert!(row[7..15]
+            .iter()
             .all(|cell| cell.bg != canvas::DEFAULT_COLOR));
+        assert!(row[15..]
+            .iter()
+            .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
     }
 
     #[test]
@@ -13031,7 +13052,7 @@ mod tests {
         let footer = test_modeline("notes/example.org", 80);
         assert_eq!(super::visible_width(&footer), 79);
         assert!(footer.contains("\x1b[48;2;34;34;34m"));
-        assert!(footer.contains("\x1b[53m"));
+        assert!(!footer.contains("\x1b[53m"));
         assert!(footer.contains("\x1b[38;2;197;123;219m "));
         assert!(footer.contains("\x1b[38;2;160;160;160mnotes/\x1b[1;38;2;231;231;231mexample.org"));
         assert!(!footer.contains("\x1b[7m"));

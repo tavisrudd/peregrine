@@ -239,12 +239,12 @@ pub(super) trait SearchSelection {
     }
 }
 
-/// Draw a minibuffer or echo row: `text` on the result background across
-/// the whole width.
+/// Draw a minibuffer or echo row: `text` on the terminal's default
+/// background.
 pub(super) fn draw_prompt(canvas: &mut Canvas, row: usize, text: &str, width: usize) {
-    // Mapped for the echo area's landing pulse.
+    // Mapped for the echo area's landing pulse. No fill: the echo area and
+    // minibuffer sit on the terminal's default background.
     canvas.text_mapped(row, 0, text, width);
-    canvas.fill_background(row, 0, width, faces::SEARCH_RESULT.bg.unwrap());
 }
 
 /// The search match face, for the selected result or line or another.
@@ -339,15 +339,15 @@ mod tests {
     }
 
     #[test]
-    fn minibuffer_uses_neutral_backgrounds_and_a_selected_row() {
+    fn minibuffer_prompt_has_no_background_and_results_keep_theirs() {
         let mut canvas = Canvas::new(24, 3);
         draw_prompt(&mut canvas, 0, "Isearch:", 20);
         draw_result(&mut canvas, 1, "match here", 20, false, &[]);
         draw_result(&mut canvas, 2, "match here", 20, true, &[(0, 5)]);
         let background =
             |row: usize, column: usize| canvas.palette.rgb_of(canvas.row(row)[column].bg);
-        assert_eq!(background(0, 19), faces::SEARCH_RESULT.bg);
-        assert_eq!(background(0, 20), None);
+        assert_eq!(background(0, 0), None);
+        assert_eq!(background(0, 19), None);
         assert_eq!(background(1, 0), faces::SEARCH_RESULT.bg);
         assert_eq!(background(2, 0), faces::SEARCH_SELECTED_RESULT.bg);
         assert_eq!(background(2, 2), faces::SEARCH_CURRENT_MATCH.bg);

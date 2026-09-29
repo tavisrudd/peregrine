@@ -50,10 +50,16 @@ absence. Keep the canvas's SGR 53 parsing so styled text still round-trips.
   rows keep theirs, with a test; the modeline emits no overline, with a test; the echo landing pulse still shows; a tmux
   check with screenshots at 100 and 54 columns.
 
-* TODO Default background for echo rows, no modeline overline
+* DONE Default background for echo rows, no modeline overline
 :PROPERTIES:
 :ID:       org:01a0ee38-9b5e-7b2d-8709-ff854423708f
 :ADDED:    [2026-09-29 Tue 10:31]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 11:15] \\
+  draw_prompt no longer fills the result background, so echo and minibuffer rows sit on the default background; picker rows keep theirs and the echo pulse still paints its own background. MODELINE_BAR drops SGR 53 (the overline macro arm is gone; canvas still parses 53). Tests: minibuffer_prompt_has_no_background_and_results_keep_theirs, echo_row_has_no_background_but_the_landing_pulse_shows, idle_echo_area_remains_below_modeline, modeline_is_full_width_and_distinguishes_path_faces (asserts no 53m). tmux check at 100 and 54 columns: idle echo, message with pulse, M-x, x f, isearch.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Stop filling the echo and minibuffer rows with the result background.

@@ -43,15 +43,6 @@ macro_rules! face {
             ansi: concat!("\x1b[48;2;", $r, ";", $g, ";", $b, "m"),
         };
     };
-    ($(#[$doc:meta])* $name:ident, bg($r:literal, $g:literal, $b:literal), overline) => {
-        $(#[$doc])*
-        pub(super) const $name: FaceSpec = FaceSpec {
-            fg: None,
-            bg: Some([$r, $g, $b]),
-            attrs: Face::OVERLINE,
-            ansi: concat!("\x1b[48;2;", $r, ";", $g, ";", $b, "m\x1b[53m"),
-        };
-    };
     ($(#[$doc:meta])* $name:ident,
      fg($r:literal, $g:literal, $b:literal), bg($br:literal, $bg:literal, $bb:literal)) => {
         $(#[$doc])*
@@ -82,7 +73,7 @@ macro_rules! face {
 
 face!(
     /// The modeline band. Segments set their own foreground.
-    MODELINE_BAR, bg(34, 34, 34), overline
+    MODELINE_BAR, bg(34, 34, 34)
 );
 face!(MODELINE_DIRECTORY, fg(160, 160, 160));
 face!(MODELINE_FILENAME, fg(231, 231, 231), bold);
