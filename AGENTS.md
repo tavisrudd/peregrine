@@ -106,7 +106,8 @@ performance, and the workflow rules every session follows.
 - `src/tui/header_line.rs`: `HeaderLine`, the header minor mode every window runs:
   the breadcrumb, the fast-scroll hold, the header row's layout, drawing and hit
   test. A buffer answers its outline question through `HeaderOutline` (the entry
-  enclosing the anchor, parents, whether an entry's row is on screen).
+  enclosing the anchor, parents, whether an entry's row is on screen); `WithHeader`
+  runs the header with its own view as that outline.
 - `src/tui/frame_timing.rs`: `FRAME_BUDGET`, `STARTUP_BUDGET` and `FrameTimer`, the
   per-frame phase marks; a frame over budget becomes a `PERF` entry in `*log*`.
 - `src/tui/navigation.rs`: what the window shows, `q` history, the global mark ring

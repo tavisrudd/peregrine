@@ -3,7 +3,7 @@ mod highlight;
 mod typed_syntax;
 use super::canvas::{self, Canvas, Patch, Style};
 use super::faces::{self, FaceSpec};
-use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline};
+use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
 use super::keymap::typed_char;
 use super::search_ui::{
     contains_rotated_match, draw_line_result, draw_prompt, draw_result, line_indicator,
@@ -912,6 +912,12 @@ pub(super) struct SourceView {
     echo_message: Option<String>,
 }
 
+impl WithHeader for SourceView {
+    fn header_line(&mut self) -> &mut HeaderLine {
+        &mut self.header
+    }
+}
+
 /// A source file's symbol outline for its header: the innermost symbol
 /// enclosing point (or the tree's selection) and its ancestors.
 impl HeaderOutline for SourceView {
@@ -1672,11 +1678,10 @@ impl SourceView {
     /// The header's breadcrumb as it would be drawn now.
     #[cfg(test)]
     fn header_segments(&mut self, now: Instant) -> Vec<(usize, usize, String)> {
-        let mut header = std::mem::take(&mut self.header);
-        header.refresh(self, now);
-        let segments = header.segments().to_vec();
-        self.header = header;
-        segments
+        self.with_header(|header, view| {
+            header.refresh(view, now);
+            header.segments().to_vec()
+        })
     }
 
     fn current_symbol_index(&self) -> Option<usize> {
@@ -3129,9 +3134,8 @@ impl SourceView {
         let highlight_current_line = self
             .current_line_highlight
             .visible(self.point, line_context);
-        let mut header = std::mem::take(&mut self.header);
-        header.draw(self, canvas, self.width, now);
-        self.header = header;
+        let width = self.width;
+        self.with_header(|header, view| header.draw(view, canvas, width, now));
         let content_width = self.width.saturating_sub(1);
         if self.tree_only() {
             let rows = self.tree_rows();
@@ -4106,10 +4110,7 @@ mod tests {
         let now = Instant::now();
         let at = |millis| now + Duration::from_millis(millis);
         let header = |view: &mut SourceView, at: Instant| {
-            let mut header = std::mem::take(&mut view.header);
-            let changed = header.refresh(view, at);
-            view.header = header;
-            changed
+            view.with_header(|header, view| header.refresh(view, at))
         };
         assert!(header(&mut view, now));
         assert!(view.header.segments()[0].2.contains("alpha"));

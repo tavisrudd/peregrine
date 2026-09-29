@@ -67,7 +67,7 @@ use file_info::Action as FileInfoAction;
 use file_picker::{Action as FilePickerAction, FilePicker};
 pub(crate) use frame_timing::LAUNCHED;
 use frame_timing::{FrameTimer, Trigger};
-use header_line::{HeaderAnchor, HeaderLine, HeaderOutline};
+use header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
 use input_pace::{InputPace, Motion};
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
@@ -1453,10 +1453,7 @@ impl App {
     /// segments' columns.
     #[cfg(test)]
     fn breadcrumb(&mut self, columns: usize) -> (String, Vec<header_line::HeaderHit>) {
-        let mut header = std::mem::take(&mut self.header);
-        let row = header.row(self, columns, Instant::now());
-        self.header = header;
-        row
+        self.with_header(|header, app| header.row(app, columns, Instant::now()))
     }
 
     #[cfg(test)]
@@ -4557,6 +4554,12 @@ fn follow_link_from_path(path: &Path, target: &str) -> io::Result<()> {
     }
 }
 
+impl WithHeader for App {
+    fn header_line(&mut self) -> &mut HeaderLine {
+        &mut self.header
+    }
+}
+
 /// A document's outline for its header: the heading the cursor (or the
 /// tree's selection, or a stand-in's line) is in, and its ancestors.
 impl HeaderOutline for App {
@@ -4611,9 +4614,7 @@ impl App {
             canvas.text(0, 0, "Terminal too small", cols);
             return Ok(());
         }
-        let mut header = std::mem::take(&mut self.header);
-        header.draw(self, canvas, cols, Instant::now());
-        self.header = header;
+        self.with_header(|header, app| header.draw(app, canvas, cols, Instant::now()));
         let content_width = cols.saturating_sub(1);
         let body_start = HEADER_ROWS;
         let viewport = self.viewport_height();
@@ -13735,7 +13736,7 @@ mod tests {
 
     #[test]
     fn document_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
-        use super::header_line::HEADER_HOLD;
+        use super::header_line::{WithHeader, HEADER_HOLD};
         for (path, heading) in [("hold.org", "* "), ("hold.md", "# ")] {
             let mut source = format!("{heading}Alpha\n");
             for index in 0..80 {
@@ -13745,12 +13746,8 @@ mod tests {
             let mut app = App::new(&source, Path::new(path), 80, 20);
             let now = Instant::now();
             let at = |millis| now + Duration::from_millis(millis);
-            let refresh = |app: &mut App, at: Instant| {
-                let mut header = std::mem::take(&mut app.header);
-                let changed = header.refresh(app, at);
-                app.header = header;
-                changed
-            };
+            let refresh =
+                |app: &mut App, at: Instant| app.with_header(|header, app| header.refresh(app, at));
             let labels = |app: &App| {
                 app.header
                     .segments()
