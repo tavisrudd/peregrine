@@ -100,6 +100,7 @@ const HELP: &[&str] = &[
     "M-.                 find source definition with project search",
     "b                   undo immediate fold / pop mark ring",
     "r                   search global mark ring",
+    "g m                 search this source file's own marks",
     "Click link          follow Org / view source; M-click opens externally",
     "M-RET               open current point in configured editor",
     "C-z                 suspend to the shell; fg resumes",
@@ -8408,6 +8409,26 @@ fn run_core(
                         let palette = CommandPalette::new();
                         palette.adjust_viewport(&mut nav.app, &mut nav.source_view);
                         overlay = Overlay::CommandPalette(palette);
+                        redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::ShowFileMarks) => {
+                        // `g m`: the source view's own marks; `r` lists every
+                        // mark in the global ring.
+                        match &mut nav.source_view {
+                            Some(view) if view.accepts_global_mark_keys() => {
+                                if !view.open_file_mark_picker() {
+                                    view.set_echo_message("No marks in this file".to_owned());
+                                }
+                            }
+                            Some(_) => {}
+                            None => {
+                                nav.app.echo_message = Some(
+                                    "g m lists a source file's marks; r lists every mark"
+                                        .to_owned(),
+                                );
+                            }
+                        }
                         redraw = true;
                         continue;
                     }

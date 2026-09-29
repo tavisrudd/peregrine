@@ -101,12 +101,16 @@ is still restored. Test:
 100 and 54 columns: a.org, link to b.org, link back, delete b.org, then =q=
 shows "Could not reopen file", =q= stays in a.org, =q= quits.
 
-* TODO Source view mark picker unreachable
+* DONE Source view mark picker unreachable
 :PROPERTIES:
 :ID:       org:01a0ed1c-835e-7399-b860-9faaee31a080
 :ADDED:    [2026-09-29 Tue 05:21]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 09:21] \\
+  Per the user decision, the file-local picker stays and is bound to g m (Command::ShowFileMarks, label "marks in this file"); r still opens the global picker. The source view opens it through SourceView::open_file_mark_picker, and its unreachable plain r branch is gone. In an Org or Markdown file g m says in the echo area that it is for source files; with no marks it says "No marks in this file". g s and g e are unchanged. README and HELP list g m. Tests: keymap::tests::g_m_is_the_file_mark_picker_and_r_the_global_one, source_view::tests::g_m_opens_the_file_mark_picker_and_r_leaves_it_to_the_global_one. tmux at 100 and 54 columns on a source file with marks at lines 1 and 1135: g m opens the file picker, Esc, then r opens the global picker with both marks.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 The source view has its own mark picker, but it cannot be reached: =r= in a
 source view always opens the global picker.
 
