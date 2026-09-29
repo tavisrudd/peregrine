@@ -42,6 +42,7 @@ mod file_picker;
 mod keymap;
 mod mark_picker;
 mod navigation;
+mod overlay;
 mod panic_report;
 mod presenter;
 mod resize_events;
@@ -56,7 +57,7 @@ use async_open::{
     WorkerJob,
 };
 use command_palette::{Action as PaletteAction, CommandPalette};
-use file_info::{Action as FileInfoAction, FileInfo};
+use file_info::Action as FileInfoAction;
 use file_picker::{Action as FilePickerAction, FilePicker, MessageLog};
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
@@ -65,6 +66,7 @@ use mark_picker::{
     file_mark_source, open_mark_picker, Action as MarkPickerAction, MarkPicker, MarkPreview,
 };
 use navigation::{Navigation, PendingVisit, Return, SourceLink};
+use overlay::{command_overlay, Overlay};
 use presenter::{refresh_tmux_clients, resume_screen, FrameLayout, ScreenPresenter, TerminalGuard};
 use resize_events::coalesce_ready_resizes;
 use search_ui::{
@@ -6860,83 +6862,6 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     rx
 }
 
-/// What covers the frame besides its window: at most one minibuffer menu or
-/// panel. It is frame-local state (one frame today). Being one value, two
-/// menus can never be open at once, and drawing and key dispatch match on it
-/// instead of trusting a precedence order.
-#[derive(Default)]
-enum Overlay {
-    #[default]
-    None,
-    /// The file information panel (`x i`), which replaces the whole frame.
-    FileInfo(FileInfo),
-    /// Find file (`x f`), marked buffers (`x b`) or the message log. Boxed
-    /// like the mark picker: it holds the window it opened from.
-    FilePicker(Box<FilePicker>),
-    /// The global mark ring (`r`). Boxed: the picker holds the whole window
-    /// it opened from, and moves by value through its input handler.
-    MarkPicker(Box<MarkPicker>),
-    /// `M-x`.
-    CommandPalette(CommandPalette),
-    /// Definition candidates (`M-.`).
-    Xref(XrefPicker),
-}
-
-impl Overlay {
-    fn is_none(&self) -> bool {
-        matches!(self, Self::None)
-    }
-
-    /// A minibuffer menu drawn below the window, as opposed to no overlay or
-    /// the full-frame file information panel.
-    fn is_menu(&self) -> bool {
-        matches!(
-            self,
-            Self::FilePicker(_) | Self::MarkPicker(_) | Self::CommandPalette(_) | Self::Xref(_)
-        )
-    }
-
-    fn take_file_picker(&mut self) -> Option<Box<FilePicker>> {
-        match std::mem::take(self) {
-            Self::FilePicker(picker) => Some(picker),
-            other => {
-                *self = other;
-                None
-            }
-        }
-    }
-
-    fn take_mark_picker(&mut self) -> Option<Box<MarkPicker>> {
-        match std::mem::take(self) {
-            Self::MarkPicker(picker) => Some(picker),
-            other => {
-                *self = other;
-                None
-            }
-        }
-    }
-
-    fn take_command_palette(&mut self) -> Option<CommandPalette> {
-        match std::mem::take(self) {
-            Self::CommandPalette(palette) => Some(palette),
-            other => {
-                *self = other;
-                None
-            }
-        }
-    }
-
-    fn take_xref(&mut self) -> Option<XrefPicker> {
-        match std::mem::take(self) {
-            Self::Xref(picker) => Some(picker),
-            other => {
-                *self = other;
-                None
-            }
-        }
-    }
-}
-
 #[derive(Clone, Copy)]
 struct FoldReturn {
     heading_line: usize,
@@ -7565,39 +7490,6 @@ fn open_org_file_link(
     Ok((app, source, link.revision.clone()))
 }
 
-fn project_file_picker(
-    app: &mut App,
-    source_view: &mut Option<SourceView>,
-    current_path: &Path,
-    current_revision: Option<&str>,
-    recent_files: &[PathBuf],
-) -> FilePicker {
-    let current = file_location(app, source_view.as_ref(), current_path, current_revision);
-    let recent: Vec<_> = recent_files.iter().rev().cloned().collect();
-    let picker = FilePicker::new(&current.path, &recent);
-    picker.adjust_viewport(app, source_view);
-    picker
-}
-
-fn marked_buffer_picker(
-    app: &mut App,
-    source_view: &mut Option<SourceView>,
-    current_path: &Path,
-    current_revision: Option<&str>,
-    global_marks: &GlobalMarkRing,
-) -> FilePicker {
-    let current = file_location(app, source_view.as_ref(), current_path, current_revision);
-    let paths: Vec<_> = global_marks
-        .earlier_files
-        .iter()
-        .rev()
-        .map(|mark| mark.path.clone())
-        .collect();
-    let picker = FilePicker::marked_buffers(&current.path, &paths);
-    picker.adjust_viewport(app, source_view);
-    picker
-}
-
 /// `u` on the root, `w` and `t` in a `--zoom` view that holds only the zoomed
 /// section: render the whole document and act on it. Returns whether the key
 /// was taken. A minibuffer, the tree or help keeps its keys.
@@ -7693,50 +7585,6 @@ fn follow_xref(nav: &mut Navigation, link: &str, screen: ScreenSize) -> Option<O
             nav.echo(format!("Cannot follow {link}"));
             None
         }
-    }
-}
-
-/// The overlay a command opens: find file, marked buffers or file info. Key
-/// bindings, the modeline click and `M-x` all open them through here.
-fn command_overlay(
-    command: ViewCommand,
-    nav: &mut Navigation,
-    root_path: &Path,
-    recent_files: &[PathBuf],
-) -> Option<Overlay> {
-    match command {
-        ViewCommand::OpenProjectFile => Some(Overlay::FilePicker(Box::new(project_file_picker(
-            &mut nav.app,
-            &mut nav.source_view,
-            if nav.current_path == Path::new(file_picker::LOG_PATH) {
-                root_path
-            } else {
-                &nav.current_path
-            },
-            nav.current_revision.as_deref(),
-            recent_files,
-        )))),
-        ViewCommand::OpenMarkedBuffer => Some(Overlay::FilePicker(Box::new(marked_buffer_picker(
-            &mut nav.app,
-            &mut nav.source_view,
-            &nav.current_path,
-            nav.current_revision.as_deref(),
-            &nav.global_marks,
-        )))),
-        ViewCommand::FileInfo => {
-            let selected_id = if nav.source_view.is_none() {
-                nav.app
-                    .selected_outline_index()
-                    .and_then(|index| nav.app.outline[index].id.clone())
-            } else {
-                None
-            };
-            Some(Overlay::FileInfo(FileInfo::open(
-                nav.location().path,
-                selected_id,
-            )))
-        }
-        _ => None,
     }
 }
 
@@ -8271,21 +8119,7 @@ fn run_core(
                     } else {
                         nav.app.draw(&mut frame)?;
                     }
-                    match &mut overlay {
-                        Overlay::FilePicker(picker) => {
-                            picker.draw(&mut frame, &nav.app, nav.source_view.as_ref())?
-                        }
-                        Overlay::MarkPicker(picker) => {
-                            picker.draw(&mut frame, &nav.app, nav.source_view.as_ref())?
-                        }
-                        Overlay::CommandPalette(palette) => {
-                            palette.draw(&mut frame, &nav.app, nav.source_view.as_ref())?
-                        }
-                        Overlay::Xref(picker) => {
-                            picker.draw(&mut frame, screen.width, screen.height)?
-                        }
-                        Overlay::None | Overlay::FileInfo(_) => {}
-                    }
+                    overlay.draw(&mut frame, &nav.app, nav.source_view.as_ref(), screen)?;
                 }
                 let position_visible = position_notice
                     .as_ref()
@@ -8887,17 +8721,7 @@ fn run_core(
                 ViewKind::Directory => KeyMode::Directory,
             }
         };
-        let overlay_mode = match &overlay {
-            Overlay::CommandPalette(_) => Some(KeyMode::CommandPalette),
-            Overlay::Xref(_) => Some(KeyMode::Xref),
-            Overlay::FilePicker(picker) => Some(if picker.is_project_files() {
-                KeyMode::FindFile
-            } else {
-                KeyMode::BufferSearch
-            }),
-            Overlay::MarkPicker(_) => Some(KeyMode::MarkSearch),
-            Overlay::None | Overlay::FileInfo(_) => None,
-        };
+        let overlay_mode = overlay.key_mode();
         let minor = if overlay_mode.is_some() {
             overlay_mode
         } else if let Some(view) = &nav.source_view {
@@ -11150,19 +10974,6 @@ mod tests {
         app.start_outline_search();
         app.picker_rows = Some(5);
         assert_eq!(app.viewport_height(), 24 - app.header_rows() - 2 - 5 - 1);
-    }
-
-    #[test]
-    fn overlay_take_keeps_a_different_overlay_open() {
-        let mut overlay = super::Overlay::CommandPalette(super::CommandPalette::new());
-        assert!(overlay.is_menu());
-        assert!(overlay.take_xref().is_none());
-        assert!(overlay.take_file_picker().is_none());
-        assert!(overlay.take_mark_picker().is_none());
-        assert!(matches!(overlay, super::Overlay::CommandPalette(_)));
-        assert!(overlay.take_command_palette().is_some());
-        assert!(overlay.is_none());
-        assert!(!overlay.is_menu());
     }
 
     #[test]
