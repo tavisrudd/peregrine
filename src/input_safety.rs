@@ -68,6 +68,9 @@ fn is_bidi_control(ch: char) -> bool {
     matches!(ch, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
+/// Byte length of the unsafe sequence at `index`, or 0 when the byte is safe.
+/// Unsafe: C0 controls other than newline and tab, a carriage return not
+/// followed by a newline, DEL, C1 controls, and bidi controls.
 fn unsafe_control(bytes: &[u8], index: usize) -> usize {
     let byte = bytes[index];
     if byte == 0xC2
@@ -77,12 +80,23 @@ fn unsafe_control(bytes: &[u8], index: usize) -> usize {
     {
         return 2;
     }
-    if (byte < 0x20 && !matches!(byte, b'\n' | b'\r' | b'\t')) || byte == 0x7F {
+    if bidi_control_at(bytes, index) {
+        return 3;
+    }
+    if byte == b'\r' {
+        // A bare carriage return would move the cursor back to column 0 and
+        // let later text overwrite earlier text. CRLF line ends stay.
+        return usize::from(bytes.get(index + 1) != Some(&b'\n'));
+    }
+    if (byte < 0x20 && !matches!(byte, b'\n' | b'\t')) || byte == 0x7F {
         return 1;
     }
     0
 }
 
+/// Replace unsafe controls in place. Single-byte and C1 controls become `?`;
+/// a bidi control becomes U+FFFD, which has the same UTF-8 length. Byte
+/// offsets therefore never move.
 pub(crate) fn sanitize_bytes(bytes: &mut [u8]) -> bool {
     let mut changed = false;
     let mut index = 0;
@@ -92,7 +106,11 @@ pub(crate) fn sanitize_bytes(bytes: &mut [u8]) -> bool {
             index += 1;
             continue;
         }
-        bytes[index..index + count].fill(b'?');
+        if count == 3 {
+            bytes[index..index + 3].copy_from_slice("\u{FFFD}".as_bytes());
+        } else {
+            bytes[index..index + count].fill(b'?');
+        }
         index += count;
         changed = true;
     }
@@ -275,6 +293,19 @@ mod tests {
         assert!(!safe.contains('\u{009b}'));
         assert!(safe.contains('\n'));
         assert!(safe.contains('\t'));
+    }
+
+    #[test]
+    fn bare_carriage_return_and_bidi_are_replaced_in_place() {
+        let source = "rm -rf / is dangerous\rSAFE TEXT\r\nbidi \u{202E}reversed\u{2069} end\r";
+        let safe = sanitize_text(Cow::Borrowed(source));
+        assert_eq!(safe.len(), source.len());
+        assert_eq!(safe.find("SAFE TEXT"), source.find("SAFE TEXT"));
+        assert!(safe.contains("dangerous?SAFE TEXT\r\n"));
+        assert!(safe.ends_with("end?"));
+        assert!(!safe.contains('\u{202E}'));
+        assert!(!safe.contains('\u{2069}'));
+        assert!(safe.contains("\u{FFFD}reversed\u{FFFD}"));
     }
 
     #[test]

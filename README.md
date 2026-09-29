@@ -41,7 +41,10 @@ and verifies the ID; duplicate IDs are reported as errors.
 
 Terminal control characters in file contents, file names, outline labels and
 tool messages are shown as `?` and never reach the terminal as escape
-sequences. A tab in a file name or label shows as a space.
+sequences. That includes a carriage return that does not end a line, so later
+text cannot overwrite earlier text. Bidi override and isolate characters show
+as `�` in file contents and as `?` in labels. A tab in a file name or label
+shows as a space; tabs in file contents expand to the next 8-column stop.
 
 Org and Markdown paragraphs reflow to 80 columns by default, capped at the
 available screen width. `--fill-column N` changes both modes;

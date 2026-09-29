@@ -280,11 +280,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Escape injection]].
 - Card: [[file-rev:c132d5e:notes/C3/index.org][C3 Escape injection]].
 
-*** TODO [#B] Bare CR, tab and bidi
+*** DONE [#B] Bare CR, tab and bidi
 :PROPERTIES:
 :ID: org:01a0eb90-b183-7a50-a6dd-c7fd99973e7b
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:22] \\
+  Fixed at the load boundary: input_safety::sanitize_bytes and sanitize_text replace a carriage return not followed by a newline with ?, and bidi embedding, override and isolate controls (U+202A..U+202E, U+2066..U+2069) with U+FFFD; both keep byte offsets. CRLF line ends are kept. Labels replace CR and bidi with ?, and the row backstop drops them. Tabs: the TUI already expands tabs to 8-column stops in clip_ansi for every body row, and the backstop turns any tab that still reaches a row into a space; --print leaves tabs to the terminal, which expands them from column 0 the same way. The Org renderer was not changed (C8 owns it). Tests: bare_carriage_return_and_bidi_are_replaced_in_place, bare_carriage_returns_and_bidi_cannot_overwrite_rendered_text. tmux: rm -rf / is dangerous CR SAFE TEXT shows as dangerous?SAFE TEXT in Org, Markdown and isearch candidates; bidi shows as U+FFFD. Perf (taskset core 23, release, perf stat -r 10 x 5 interleaved rounds, A/A pair): --print instructions report 123.93M/123.74M/123.93M (control/candidate/control2), README 38.78M/38.81M/38.78M, 4.5 MB synthetic 19.697G/19.717G/19.693G (+0.1 percent, the extra load scan); output hashes identical.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =src/input_safety.rs:56= allows =\r= and =\t=; =visible_width= in
   =src/main.rs= ignores =\r=.
 - Problem: a =\r= in the middle of an Org or Markdown line returns the cursor

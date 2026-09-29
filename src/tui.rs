@@ -12161,6 +12161,23 @@ mod tests {
     }
 
     #[test]
+    fn bare_carriage_returns_and_bidi_cannot_overwrite_rendered_text() {
+        let source =
+            "* Heading\nrm -rf / is dangerous\rSAFE TEXT\nbidi \u{202E}desrever\u{202C} end\r\n";
+        let app = App::new(source, Path::new("x.org"), 80, 24);
+        let text = app.plain_lines.join("\n");
+        assert!(text.contains("dangerous?SAFE TEXT"), "{text:?}");
+        assert!(
+            text.contains("bidi \u{FFFD}desrever\u{FFFD} end"),
+            "{text:?}"
+        );
+        assert!(!text.contains(['\u{202E}', '\u{202C}']));
+        for line in &app.lines {
+            assert!(!super::clip_ansi(line, 80).contains('\r'));
+        }
+    }
+
+    #[test]
     fn tree_search_stays_in_tree_and_accepts_selected_heading() {
         let source = "* Root\n** Alpha\n** Beta target\n** Gamma target\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
