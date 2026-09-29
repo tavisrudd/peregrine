@@ -248,6 +248,27 @@ impl<'a> Iterator for OrgLines<'a> {
     }
 }
 
+/// Byte ranges of `#+begin_` .. `#+end_` blocks, end line included. Like
+/// orgize, a block whose end line does not come before the next headline is
+/// not a block (see the rules above).
+pub(crate) fn block_ranges(source: &str) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut start = 0;
+    for line in structure(source) {
+        match line.kind {
+            LineKind::BlockBegin { .. } => start = line.offset,
+            LineKind::BlockEnd { .. } => {
+                let end = source[line.offset..]
+                    .find('\n')
+                    .map_or(source.len(), |newline| line.offset + newline + 1);
+                ranges.push((start, end));
+            }
+            _ => {}
+        }
+    }
+    ranges
+}
+
 #[cfg(test)]
 mod tests {
     use super::{lines, Heading, LineKind};

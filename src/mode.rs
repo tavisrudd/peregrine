@@ -183,6 +183,24 @@ pub(crate) trait Document: Sync {
     fn fill_column(&self, columns: crate::render::FillColumns) -> usize {
         columns.org
     }
+
+    /// Byte ranges of the text's blocks (Org blocks, Markdown fences), end
+    /// line included: a line inside one renders with the whole block.
+    fn block_ranges(&self, _text: &str) -> Vec<(usize, usize)> {
+        Vec::new()
+    }
+
+    /// Close the block that a text fragment starts inside, opened by the
+    /// line `opener`, so the fragment renders as that block. An Org block
+    /// by default.
+    fn close_block(&self, opener: &str, fragment: &mut String) {
+        if crate::render::starts_ascii_ci(opener, "#+begin_") {
+            let kind = opener[8..].split_whitespace().next().unwrap_or("");
+            fragment.push_str("#+end_");
+            fragment.push_str(kind);
+            fragment.push('\n');
+        }
+    }
 }
 
 /// The window keys every buffer has: `fundamental-mode`'s map.

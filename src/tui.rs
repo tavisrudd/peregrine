@@ -1100,29 +1100,6 @@ fn list_item_indent(line: &str) -> Option<usize> {
     .then_some(indent)
 }
 
-/// Whether a raw source line is an Org headline. A headline always starts a
-/// new section, so it also ends any block or drawer left open above it.
-/// Byte ranges of `#+begin_` .. `#+end_` blocks, end line included. Like
-/// orgize, a block whose end line does not come before the next headline is
-/// not a block (see `org_scan`).
-fn source_block_ranges(source: &str) -> Vec<(usize, usize)> {
-    let mut ranges = Vec::new();
-    let mut start = 0;
-    for line in crate::org_scan::structure(source) {
-        match line.kind {
-            crate::org_scan::LineKind::BlockBegin { .. } => start = line.offset,
-            crate::org_scan::LineKind::BlockEnd { .. } => {
-                let end = source[line.offset..]
-                    .find('\n')
-                    .map_or(source.len(), |newline| line.offset + newline + 1);
-                ranges.push((start, end));
-            }
-            _ => {}
-        }
-    }
-    ranges
-}
-
 fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
     let crate::render::OrgStructure {
         excluded,
@@ -1292,7 +1269,7 @@ impl App {
     ) -> Self {
         let outline = outline_items(source, show_drawers);
         let line_offsets = source_line_offsets(source);
-        let source_blocks = source_block_ranges(source);
+        let source_blocks = crate::org_scan::block_ranges(source);
         let modified = std::fs::metadata(path)
             .and_then(|metadata| metadata.modified())
             .ok();
@@ -11263,9 +11240,9 @@ mod tests {
         let plain = strip_ansi(&app.view.text);
         assert!(!plain.contains('│'), "{plain}");
         assert!(plain.contains("◉ B") && plain.contains("◈ C"), "{plain}");
-        assert!(super::source_block_ranges(source).is_empty());
+        assert!(crate::org_scan::block_ranges(source).is_empty());
         let closed = "* A\n#+begin_src sh\necho hi\n#+end_src\n* B\n";
-        assert_eq!(super::source_block_ranges(closed), [(4, 37)]);
+        assert_eq!(crate::org_scan::block_ranges(closed), [(4, 37)]);
     }
 
     #[test]
@@ -14212,10 +14189,12 @@ mod tests {
             ("sample.org", "* TODO Review\nText with =code=\n", 1),
             ("sample.md", "# Parent\n## Child\n", 2),
         ] {
-            let source =
-                super::mark_picker::MarkSource::new(Path::new(name), source.to_owned(), None);
-            let colored =
-                super::mark_picker::colored_mark_line(&source, Path::new(name), line, 80).unwrap();
+            let source = super::mark_picker::MarkSource::new(
+                crate::mode::mode_for(Path::new(name)),
+                source.to_owned(),
+                None,
+            );
+            let colored = super::mark_picker::colored_mark_line(&source, line, 80).unwrap();
             assert!(colored.contains("\x1b["), "{name} mark should be colored");
             assert!(
                 colored.contains(if name.ends_with(".md") {
@@ -14233,10 +14212,12 @@ mod tests {
             ),
             ("sample.md", "```rust\nfn colored() {}\n```\n"),
         ] {
-            let source =
-                super::mark_picker::MarkSource::new(Path::new(name), source.to_owned(), None);
-            let colored =
-                super::mark_picker::colored_mark_line(&source, Path::new(name), 2, 80).unwrap();
+            let source = super::mark_picker::MarkSource::new(
+                crate::mode::mode_for(Path::new(name)),
+                source.to_owned(),
+                None,
+            );
+            let colored = super::mark_picker::colored_mark_line(&source, 2, 80).unwrap();
             assert!(
                 colored.contains("colored"),
                 "{name} code mark should render"
@@ -14318,8 +14299,7 @@ mod tests {
         picker.wait_for_labels();
         assert_eq!(picker.labels[0].line, "fn second() {}");
         let key = (path.clone(), None);
-        let colored =
-            super::mark_picker::colored_mark_line(&picker.sources[&key], &path, 2, 80).unwrap();
+        let colored = super::mark_picker::colored_mark_line(&picker.sources[&key], 2, 80).unwrap();
         assert!(colored.contains("\x1b["));
         assert_eq!(strip_ansi(&colored), "fn second() {}");
         std::fs::remove_file(path).unwrap();
@@ -14330,28 +14310,33 @@ mod tests {
         // A closing fence is not an opener: the paragraph after it renders
         // as text, not as code.
         let markdown = "```\ncode\n```\nplain *emph* line\n";
-        let source =
-            super::mark_picker::MarkSource::new(Path::new("s.md"), markdown.to_owned(), None);
-        assert_eq!(source.blocks, vec![(1, 3)]);
-        let row = strip_ansi(
-            &super::mark_picker::colored_mark_line(&source, Path::new("s.md"), 4, 80).unwrap(),
+        let source = super::mark_picker::MarkSource::new(
+            crate::mode::mode_for(Path::new("s.md")),
+            markdown.to_owned(),
+            None,
         );
+        assert_eq!(source.blocks, vec![(1, 3)]);
+        let row = strip_ansi(&super::mark_picker::colored_mark_line(&source, 4, 80).unwrap());
         assert!(row.contains("plain emph line"), "{row:?}");
         // A longer fence holds a shorter one.
         let nested = "````\n```\ninside\n````\n";
-        let source =
-            super::mark_picker::MarkSource::new(Path::new("s.md"), nested.to_owned(), None);
+        let source = super::mark_picker::MarkSource::new(
+            crate::mode::mode_for(Path::new("s.md")),
+            nested.to_owned(),
+            None,
+        );
         assert_eq!(source.blocks, vec![(1, 4)]);
         // Org block keywords match in any case.
         let org = "* H\n#+BEGIN_SRC rust\nfn colored() {}\n#+END_SRC\ntext after\n";
-        let source = super::mark_picker::MarkSource::new(Path::new("s.org"), org.to_owned(), None);
-        assert_eq!(source.blocks, vec![(2, 4)]);
-        let row =
-            super::mark_picker::colored_mark_line(&source, Path::new("s.org"), 3, 80).unwrap();
-        assert!(strip_ansi(&row).contains("fn colored()"));
-        let text = strip_ansi(
-            &super::mark_picker::colored_mark_line(&source, Path::new("s.org"), 5, 80).unwrap(),
+        let source = super::mark_picker::MarkSource::new(
+            crate::mode::mode_for(Path::new("s.org")),
+            org.to_owned(),
+            None,
         );
+        assert_eq!(source.blocks, vec![(2, 4)]);
+        let row = super::mark_picker::colored_mark_line(&source, 3, 80).unwrap();
+        assert!(strip_ansi(&row).contains("fn colored()"));
+        let text = strip_ansi(&super::mark_picker::colored_mark_line(&source, 5, 80).unwrap());
         assert!(text.contains("text after"));
     }
 

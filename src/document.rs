@@ -88,7 +88,11 @@ pub(crate) struct OrgDocument;
 /// `markdown-mode`'s document: Markdown projected into Org.
 pub(crate) struct MarkdownDocument;
 
-impl Document for OrgDocument {}
+impl Document for OrgDocument {
+    fn block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
+        crate::org_scan::block_ranges(text)
+    }
+}
 
 impl Document for MarkdownDocument {
     fn prepare<'a>(&self, source: &'a str, path: Option<&Path>) -> Cow<'a, str> {
@@ -101,6 +105,21 @@ impl Document for MarkdownDocument {
 
     fn fill_column(&self, columns: crate::render::FillColumns) -> usize {
         columns.markdown
+    }
+
+    fn block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
+        markdown_fence_ranges(text)
+    }
+
+    fn close_block(&self, opener: &str, fragment: &mut String) {
+        if opener.starts_with("```") || opener.starts_with("~~~") {
+            let marker = opener.as_bytes()[0];
+            let length = opener.bytes().take_while(|byte| *byte == marker).count();
+            fragment.push_str(&opener[..length]);
+            fragment.push('\n');
+        } else {
+            OrgDocument.close_block(opener, fragment);
+        }
     }
 }
 
@@ -713,6 +732,41 @@ pub(crate) fn markdown_anchor_line(source: &str, anchor: &str) -> Option<usize> 
         }
     }
     None
+}
+
+/// Byte ranges of Markdown fenced code blocks. A fence closes only on a line
+/// of the same character, at least as long as the opener; an unclosed fence
+/// runs to the end of the file.
+fn markdown_fence_ranges(source: &str) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut open: Option<(usize, u8, usize)> = None;
+    let mut offset = 0;
+    for raw in source.split_inclusive('\n') {
+        let trimmed = raw.trim_start_matches(' ').trim_end();
+        let fence = trimmed
+            .as_bytes()
+            .first()
+            .copied()
+            .filter(|byte| *byte == b'`' || *byte == b'~');
+        let run = fence.map_or(0, |byte| {
+            trimmed.bytes().take_while(|next| *next == byte).count()
+        });
+        match (open, fence) {
+            (Some((start, marker, length)), Some(byte))
+                if byte == marker && run >= length && trimmed.len() == run =>
+            {
+                ranges.push((start, offset + raw.len()));
+                open = None;
+            }
+            (None, Some(byte)) if run >= 3 => open = Some((offset, byte, run)),
+            _ => {}
+        }
+        offset += raw.len();
+    }
+    if let Some((start, _, _)) = open {
+        ranges.push((start, source.len()));
+    }
+    ranges
 }
 
 #[cfg(test)]
