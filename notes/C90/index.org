@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C90
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User request 2026-09-29: log perf budget outliers with context to *log* without echoing
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee63-eb2c-79f2-908c-499840868fdf
+:ADDED:    [2026-09-29 Tue 11:18]
+:END:
+#+title: C90 — Log frame budget outliers
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee63-eb32-7dec-9323-0f823de6e83c
+:ADDED:    [2026-09-29 Tue 11:18]
+:END:
+
+The user wants every frame that exceeds the 8 ms budget logged to =*log*=,
+with enough context to debug it, and without showing in the echo area.
+=MessageLog= (in =src/tui/file_picker.rs=) already takes log-only entries
+(=push=, =push_warning=, =push_error=, without =set_echo=), but it has no
+timestamps, no level for performance notes, and lives as a local in
+=run_core=. Nothing measures frame time today.
+
+An outlier entry names: the time, the input event (or wake reason) that
+started the frame, the view and file, the window size, the total time from
+input to present and its main phases (input handling, render or reflow,
+highlight and code hold, canvas build, presenter write), rows changed and
+bytes written, and whether a frame was held (C64 code hold) and why. Frames
+within budget cost only the timer reads: no allocation or formatting.
+Startup has its own budget (16 ms to first paint); log a slow start the same
+way. Needs C29's one-entry-per-line log first.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee63-eb38-7143-8552-c6c4cc9b8c66
+:ADDED:    [2026-09-29 Tue 11:18]
+:END:
+
+- Allowed paths: the event loop and frame phases in =src/tui.rs=,
+  =src/tui/presenter.rs=, =MessageLog= (move it to its own module if that
+  helps), =performance.org=, =README.md= (the log's contents), tests.
+- Gate: an over-budget frame writes one =PERF= entry with the context above
+  and nothing in the echo area; an in-budget frame allocates nothing extra
+  (allocation regression); the threshold is the budget constant from
+  =performance.org=; a tmux check that provokes an outlier (a large file or
+  a long code block) and reads =M-x messages=; =bench_ab.py= scroll harness
+  shows no regression.
+
+* TODO Outlier entries in the log
+:PROPERTIES:
+:ID:       org:01a0ee63-eb3c-7f03-ad1e-46168dc7ddf4
+:ADDED:    [2026-09-29 Tue 11:18]
+:END:
+
+Time each frame's phases and log over-budget frames with their context.
