@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C130
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: outline tree for commit views — Summary and meta, Stats, Files > file > hunk
 :CREATED_BY: Claude-Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 15:26]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 15:36]
+  Note: Commit outline in 95985a3
   Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:

@@ -61,6 +61,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 15:20] [[file-rev:79e6dc1:notes/C126/index.org][C126]] — Buffer label in 4bd4bd5, 7612577
 - [2026-09-29 Tue 15:28] [[file-rev:0d7dab8:notes/C87/index.org][C87]] — scripts/pane-shot in 51f51e9
 - [2026-09-29 Tue 15:28] [[file-rev:0d7dab8:notes/C86/index.org][C86]] — Start-up notice in bf2ed64, stderr fallback in df277b2
+- [2026-09-29 Tue 15:36] [[file-rev:3ba07a4:notes/C130/index.org][C130]] — Commit outline in 95985a3
 * meta
 :PROPERTIES:
 :LANE:     org-view
