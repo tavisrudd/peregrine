@@ -159,8 +159,10 @@ checkout and worktree:
 - Never run two heavy builds at once, even in separate worktrees; CPU pinning
   does not isolate memory. Parallel agents share the one lock and queue.
 - Run other heavy processes (benchmarks, large `--print` runs, profilers)
-  under `choom -n 1000` too, and do not keep build trees or large artifacts on
-  a memory-backed file system such as a tmpfs scratch directory.
+  under `choom -n 1000` too. Keep build trees, retained binaries and bulk
+  output under `~/.cache/org-view/`, never in `/tmp` or the session scratch
+  directory; scratch holds only small notes, fixtures and screenshots, and is
+  cleaned up when the task ends.
 - Stop a debugger, tmux session or background build you started once it has
   served its purpose.
 
