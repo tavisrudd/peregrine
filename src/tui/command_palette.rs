@@ -41,6 +41,12 @@ const ENTRIES: &[Entry] = &[
         command: ViewCommand::ShowLog,
     },
     Entry {
+        name: "suspend-frame",
+        binding: "C-z",
+        detail: "Suspend to the shell; fg resumes",
+        command: ViewCommand::Suspend,
+    },
+    Entry {
         name: "file-info",
         binding: "x i",
         detail: "File path, permissions, modified time, Org ID, and Git history",

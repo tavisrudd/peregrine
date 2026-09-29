@@ -72,6 +72,7 @@ pub(super) enum Command {
     Start,
     End,
     EditInEditor,
+    Suspend,
     OpenProjectFile,
     OpenMarkedBuffer,
     ShowLog,
@@ -190,6 +191,7 @@ impl Keymap {
         map.bind_kbd("g s", Command::Start).unwrap();
         map.bind_kbd("g e", Command::End).unwrap();
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
+        map.bind_kbd("C-z", Command::Suspend).unwrap();
         map.bind_kbd("x f", Command::OpenProjectFile).unwrap();
         map.bind_kbd("C-x C-f", Command::OpenProjectFile).unwrap();
         map.bind_kbd("x b", Command::OpenMarkedBuffer).unwrap();
@@ -406,6 +408,7 @@ impl Command {
             Self::Start => "start",
             Self::End => "end",
             Self::EditInEditor => "open editor",
+            Self::Suspend => "suspend",
             Self::OpenProjectFile => "project file",
             Self::OpenMarkedBuffer => "marked buffers",
             Self::ShowLog => "log",
@@ -615,6 +618,19 @@ mod tests {
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)),
             Resolution::Command(Command::OpenProjectFile)
+        );
+    }
+
+    #[test]
+    fn control_z_suspends_the_session() {
+        let mut map = Keymap::document_defaults();
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL)),
+            Resolution::Command(Command::Suspend)
+        );
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE)),
+            Resolution::Unbound
         );
     }
 

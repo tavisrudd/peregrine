@@ -12,16 +12,14 @@ use bat::{
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
-    cursor::{Hide, MoveTo, Show},
+    cursor::{Hide, MoveTo},
     event::{
-        self, DisableFocusChange, DisableMouseCapture, EnableFocusChange, EnableMouseCapture,
-        Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, KeyboardEnhancementFlags,
-        MouseButton, MouseEvent, MouseEventKind, PopKeyboardEnhancementFlags,
-        PushKeyboardEnhancementFlags,
+        self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent,
+        MouseEventKind,
     },
     execute, queue,
     style::{Print, ResetColor},
-    terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
+    terminal::{self, Clear, ClearType},
 };
 use orgize::SyntaxKind;
 use regex::{Regex, RegexBuilder};
@@ -40,6 +38,7 @@ use unicode_width::UnicodeWidthChar;
 mod alloc_regression;
 mod async_open;
 mod command_palette;
+mod external;
 mod faces;
 mod file_info;
 mod file_picker;
@@ -89,6 +88,7 @@ const HELP: &[&str] = &[
     "r                   search global mark ring",
     "Click link          follow Org / view source; M-click opens externally",
     "M-RET               open current point in configured editor",
+    "C-z                 suspend to the shell; fg resumes",
     "TAB / S-TAB         next / previous heading",
     "k / j, ] / [        next / previous list item, then heading",
     "l / h, n / p        next / previous sibling heading",
@@ -4089,65 +4089,6 @@ fn follow_link_from_path(path: &Path, target: &str) -> io::Result<()> {
     }
 }
 
-fn edit_in_editor(path: &Path, line: usize, column: usize) -> io::Result<()> {
-    if !path.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            "file is not available locally",
-        ));
-    }
-    let configured = std::env::var("OV_EDITOR")
-        .or_else(|_| std::env::var("FZFX_EDITOR"))
-        .or_else(|_| std::env::var("EDITOR"))
-        .unwrap_or_else(|_| "emacsclient --no-wait".to_owned());
-    let mut words = configured.split_whitespace();
-    let program = words.next().unwrap_or("emacsclient");
-    let style = std::env::var("FZFX_EDITOR_HANDLE_POS_ARGS_LIKE").unwrap_or_else(|_| {
-        Path::new(program)
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned()
-    });
-    let mut command = Command::new(program);
-    command.args(words);
-    match style.as_str() {
-        "emacs" | "emacsclient" | "mg" | "micro" | "kak" | "jed" | "mcedit" => {
-            command.arg(format!("+{}:{}", line.max(1), column.max(1)));
-        }
-        "nano" | "pico" => {
-            command.arg(format!("+{},{}", line.max(1), column.max(1)));
-        }
-        "vim" | "nvim" | "vi" | "view" | "gvim" => {
-            command.arg(format!("+call cursor({},{})", line.max(1), column.max(1)));
-        }
-        "code" | "code-insiders" | "codium" | "code-oss" => {
-            command.arg("--goto");
-            command.arg(format!(
-                "{}:{}:{}",
-                path.display(),
-                line.max(1),
-                column.max(1)
-            ));
-            let result = command.output()?;
-            return editor_result(result);
-        }
-        _ => {}
-    }
-    let result = command.arg(path).output()?;
-    editor_result(result)
-}
-
-fn editor_result(result: std::process::Output) -> io::Result<()> {
-    if result.status.success() {
-        Ok(())
-    } else {
-        Err(io::Error::other(crate::input_safety::external_message(
-            &result.stderr,
-        )))
-    }
-}
-
 impl App {
     fn draw(&mut self, output: &mut impl Write) -> io::Result<()> {
         // Resize events own geometry changes. Painting must not parse and
@@ -5915,20 +5856,7 @@ struct TerminalGuard;
 
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
-        let _ = terminal::disable_raw_mode();
-        let _ = execute!(
-            io::stdout(),
-            Print("\x1b[?1003l"),
-            Print(pointer_shape_sequence(
-                false,
-                std::env::var_os("TMUX").is_some()
-            )),
-            PopKeyboardEnhancementFlags,
-            DisableFocusChange,
-            DisableMouseCapture,
-            Show,
-            LeaveAlternateScreen
-        );
+        let _ = external::leave_terminal(&mut io::stdout());
     }
 }
 
@@ -6911,6 +6839,12 @@ impl ScreenPresenter {
         self.last_info_frame = None;
     }
 
+    /// Forget everything the terminal showed, after another program had it.
+    fn forget_terminal(&mut self) {
+        self.invalidate();
+        self.pointer_hand = false;
+    }
+
     fn set_pointer_shape(&mut self, output: &mut impl Write, hand: bool) -> io::Result<()> {
         if self.pointer_hand != hand {
             self.pointer_hand = hand;
@@ -7006,6 +6940,24 @@ impl ScreenPresenter {
         )?;
         self.last_info_frame = Some(key);
         Ok(())
+    }
+}
+
+/// Take the screen back after the terminal was released: repaint every row,
+/// and queue a resize when the terminal changed size in the meantime.
+fn resume_screen(
+    presenter: &mut ScreenPresenter,
+    screen: ScreenSize,
+    deferred_event: &mut Option<Event>,
+) {
+    presenter.forget_terminal();
+    if deferred_event.is_some() {
+        return;
+    }
+    if let Ok((width, height)) = terminal::size() {
+        if (width as usize, height as usize) != (screen.width, screen.height) {
+            *deferred_event = Some(Event::Resize(width, height));
+        }
     }
 }
 
@@ -8275,6 +8227,7 @@ fn palette_event(command: ViewCommand) -> Option<Event> {
         ViewCommand::ToggleDrawers => (KeyCode::Char('d'), KeyModifiers::NONE),
         ViewCommand::Recenter => (KeyCode::Char('l'), KeyModifiers::CONTROL),
         ViewCommand::FindDefinition => (KeyCode::Char('.'), KeyModifiers::ALT),
+        ViewCommand::Suspend => (KeyCode::Char('z'), KeyModifiers::CONTROL),
         ViewCommand::MenuNext => (KeyCode::Down, KeyModifiers::NONE),
         ViewCommand::MenuPrevious => (KeyCode::Up, KeyModifiers::NONE),
         ViewCommand::MenuNextWrap => (KeyCode::Down, KeyModifiers::ALT),
@@ -8464,23 +8417,9 @@ fn run_core(
     if launch_from_directory {
         app.path_label = "*files*".to_owned();
     }
-    terminal::enable_raw_mode()?;
     let _guard = TerminalGuard;
     let mut output = io::stdout();
-    execute!(
-        output,
-        EnterAlternateScreen,
-        PushKeyboardEnhancementFlags(
-            KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
-                | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
-                | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
-                | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES,
-        ),
-        EnableMouseCapture,
-        EnableFocusChange,
-        Print("\x1b[?1003h"),
-        Hide
-    )?;
+    external::enter_terminal(&mut output)?;
     let background_ends: Vec<_> = if fast_section.is_some() {
         vec![source.len()]
     } else {
@@ -9348,13 +9287,7 @@ fn run_core(
             // The browser prompt takes its answer before any key binding runs.
             match url_prompt_answer(&input) {
                 UrlPromptAnswer::Open => {
-                    let status = match Command::new("xdg-open")
-                        .arg(&url)
-                        .stdin(Stdio::null())
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null())
-                        .spawn()
-                    {
+                    let status = match external::open_url(&url) {
                         Ok(_) => format!("Opened {url}"),
                         Err(error) => format!("Browser open failed: {error}"),
                     };
@@ -9571,16 +9504,44 @@ fn run_core(
                         let column = source_view
                             .as_ref()
                             .map_or_else(|| app.editor_column(), SourceView::editor_column);
-                        let status =
-                            match edit_in_editor(&location.path, location.mark.source_line, column)
-                            {
-                                Ok(()) => "Opened in editor".to_owned(),
-                                Err(error) => format!("Editor open failed: {error}"),
-                            };
-                        if let Some(view) = &mut source_view {
-                            view.set_echo_message(status);
+                        let launch = if location.path.is_file() {
+                            external::editor_launch(
+                                |name| std::env::var(name).ok(),
+                                &location.path,
+                                location.mark.source_line,
+                                column,
+                            )
                         } else {
-                            app.echo_message = Some(status);
+                            Err(io::Error::new(
+                                io::ErrorKind::NotFound,
+                                "file is not available locally",
+                            ))
+                        };
+                        let status = match launch.and_then(|launch| {
+                            let terminal = launch.terminal;
+                            let result = external::run_editor(launch, &mut output);
+                            if terminal {
+                                resume_screen(&mut presenter, screen, &mut deferred_event);
+                            }
+                            result
+                        }) {
+                            Ok(()) => "Opened in editor".to_owned(),
+                            Err(error) => format!("Editor open failed: {error}"),
+                        };
+                        set_echo(&mut app, source_view.as_mut(), Some(status));
+                        redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::Suspend) => {
+                        let stopped =
+                            external::with_terminal_released(&mut output, external::stop_self)?;
+                        resume_screen(&mut presenter, screen, &mut deferred_event);
+                        if let Err(error) = stopped {
+                            set_echo(
+                                &mut app,
+                                source_view.as_mut(),
+                                Some(format!("Suspend failed: {error}")),
+                            );
                         }
                         redraw = true;
                         continue;

@@ -1,0 +1,430 @@
+//! Handing the terminal to other programs: editors, job-control suspend and
+//! URL openers.
+//!
+//! The interactive session owns the terminal in raw mode on the alternate
+//! screen. [`enter_terminal`] and [`leave_terminal`] are the only places that
+//! switch those modes, so startup, exit, a terminal editor and `C-z` share one
+//! path. [`with_terminal_released`] runs a closure with the terminal restored to
+//! the shell's state and takes it back afterwards; the caller then repaints the
+//! whole screen.
+
+use crossterm::{
+    cursor::{Hide, Show},
+    event::{
+        DisableFocusChange, DisableMouseCapture, EnableFocusChange, EnableMouseCapture,
+        KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+    },
+    execute,
+    style::Print,
+    terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
+};
+use std::{
+    io::{self, Write},
+    path::Path,
+    process::{Command, ExitStatus, Stdio},
+    thread,
+};
+
+/// Put the terminal in the session's modes: raw input, the alternate screen,
+/// kitty keyboard flags, mouse and focus reporting, and a hidden cursor.
+pub(super) fn enter_terminal(output: &mut impl Write) -> io::Result<()> {
+    terminal::enable_raw_mode()?;
+    execute!(
+        output,
+        EnterAlternateScreen,
+        PushKeyboardEnhancementFlags(
+            KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+                | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
+                | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
+                | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES,
+        ),
+        EnableMouseCapture,
+        EnableFocusChange,
+        Print("\x1b[?1003h"),
+        Hide
+    )
+}
+
+/// Undo [`enter_terminal`]. Every step runs even when an earlier one fails.
+pub(super) fn leave_terminal(output: &mut impl Write) -> io::Result<()> {
+    let raw = terminal::disable_raw_mode();
+    let screen = execute!(
+        output,
+        Print("\x1b[?1003l"),
+        Print(super::pointer_shape_sequence(
+            false,
+            std::env::var_os("TMUX").is_some()
+        )),
+        PopKeyboardEnhancementFlags,
+        DisableFocusChange,
+        DisableMouseCapture,
+        Show,
+        LeaveAlternateScreen
+    );
+    raw.and(screen)
+}
+
+/// Run `body` with the terminal handed back to the shell, then take it again.
+/// The screen contents are lost; the caller must repaint everything.
+pub(super) fn with_terminal_released<T>(
+    output: &mut impl Write,
+    body: impl FnOnce() -> T,
+) -> io::Result<T> {
+    leave_terminal(output)?;
+    let value = body();
+    enter_terminal(output)?;
+    Ok(value)
+}
+
+/// Stop this process as a shell's `C-z` would, returning once it continues.
+/// In an orphaned process group, where no shell could resume it, the kernel
+/// ignores the stop and this returns at once.
+#[cfg(unix)]
+pub(super) fn stop_self() -> io::Result<()> {
+    // SAFETY: `raise` has no memory-safety preconditions; SIGTSTP keeps its
+    // default action (stop), which returns here on SIGCONT.
+    if unsafe { libc::raise(libc::SIGTSTP) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+#[cfg(not(unix))]
+pub(super) fn stop_self() -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "suspend needs job control",
+    ))
+}
+
+/// The program that opens a URL in the desktop's browser.
+pub(super) const URL_OPENER: &str = if cfg!(target_os = "macos") {
+    "open"
+} else {
+    "xdg-open"
+};
+
+/// Open `url` with [`URL_OPENER`] without waiting for it.
+pub(super) fn open_url(url: &str) -> io::Result<()> {
+    let mut command = Command::new(URL_OPENER);
+    command.arg(url);
+    spawn_reaped(command).map(drop)
+}
+
+/// Spawn `command` with null stdio and wait for it on a thread, so the child
+/// is reaped instead of left as a zombie.
+pub(super) fn spawn_reaped(
+    mut command: Command,
+) -> io::Result<thread::JoinHandle<io::Result<ExitStatus>>> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    Ok(thread::spawn(move || child.wait()))
+}
+
+const DEFAULT_EDITOR: &str = "emacsclient --no-wait";
+
+/// An editor command ready to run.
+pub(super) struct EditorLaunch {
+    pub(super) command: Command,
+    /// Whether the editor needs the terminal, so the session must release it
+    /// while the editor runs.
+    pub(super) terminal: bool,
+}
+
+/// Build the editor command for `path` at `line` and `column` from
+/// `OV_EDITOR`, `FZFX_EDITOR`, `EDITOR` (the first that is set and not
+/// blank) or `emacsclient --no-wait`. `var` reads the environment.
+pub(super) fn editor_launch(
+    var: impl Fn(&str) -> Option<String>,
+    path: &Path,
+    line: usize,
+    column: usize,
+) -> io::Result<EditorLaunch> {
+    let set = |name: &str| var(name).filter(|value| !value.trim().is_empty());
+    let configured = set("OV_EDITOR")
+        .or_else(|| set("FZFX_EDITOR"))
+        .or_else(|| set("EDITOR"))
+        .unwrap_or_else(|| DEFAULT_EDITOR.to_owned());
+    let words = shell_words(&configured).map_err(|error| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("editor command: {error}"),
+        )
+    })?;
+    let Some((program, arguments)) = words.split_first() else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "editor command is empty",
+        ));
+    };
+    let name = Path::new(program)
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let style = set("FZFX_EDITOR_HANDLE_POS_ARGS_LIKE").unwrap_or_else(|| name.clone());
+    let terminal = needs_terminal(&name, arguments);
+    let (line, column) = (line.max(1), column.max(1));
+    let mut command = Command::new(program);
+    command.args(arguments);
+    match style.as_str() {
+        "emacs" | "emacsclient" | "mg" | "micro" | "kak" | "jed" | "mcedit" => {
+            command.arg(format!("+{line}:{column}"));
+        }
+        "nano" | "pico" => {
+            command.arg(format!("+{line},{column}"));
+        }
+        "vim" | "nvim" | "vi" | "view" | "gvim" => {
+            command.arg(format!("+call cursor({line},{column})"));
+        }
+        "code" | "code-insiders" | "codium" | "code-oss" => {
+            command.arg("--goto");
+            command.arg(format!("{}:{line}:{column}", path.display()));
+            return Ok(EditorLaunch { command, terminal });
+        }
+        _ => {}
+    }
+    command.arg(path);
+    Ok(EditorLaunch { command, terminal })
+}
+
+/// Whether an editor draws in the terminal or blocks until it exits. Only
+/// editors known to return at once and draw elsewhere keep the session on
+/// screen: `emacsclient` with `-n`, the VS Code family, and `gvim` or `mvim`
+/// without `-f`.
+fn needs_terminal(program: &str, arguments: &[String]) -> bool {
+    let has = |flags: &[&str]| arguments.iter().any(|arg| flags.contains(&arg.as_str()));
+    match program {
+        "emacsclient" => !has(&["-n", "--no-wait"]) || has(&["-t", "--tty", "-nw"]),
+        "code" | "code-insiders" | "codium" | "code-oss" => false,
+        "gvim" | "mvim" => has(&["-f", "--nofork"]),
+        _ => true,
+    }
+}
+
+/// Run an editor. A terminal editor gets the released terminal with inherited
+/// stdio; any other editor runs with its output captured for the echo area.
+pub(super) fn run_editor(launch: EditorLaunch, output: &mut impl Write) -> io::Result<()> {
+    let EditorLaunch {
+        mut command,
+        terminal,
+    } = launch;
+    if terminal {
+        let status = with_terminal_released(output, || command.status())??;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other(match status.code() {
+                Some(code) => format!("editor exited with status {code}"),
+                None => "editor was killed by a signal".to_owned(),
+            }))
+        }
+    } else {
+        let result = command.stdin(Stdio::null()).output()?;
+        if result.status.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other(crate::input_safety::external_message(
+                &result.stderr,
+            )))
+        }
+    }
+}
+
+/// Split a command line into words as a POSIX shell does, without
+/// expansions: blanks separate words, single quotes keep everything
+/// literally, double quotes keep everything but `\` before `\`, `"`, `$` and
+/// `` ` ``, and a backslash outside quotes keeps the next character.
+pub(super) fn shell_words(line: &str) -> Result<Vec<String>, &'static str> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut in_word = false;
+    let mut chars = line.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            ' ' | '\t' | '\n' => {
+                if in_word {
+                    words.push(std::mem::take(&mut word));
+                    in_word = false;
+                }
+            }
+            '\'' => {
+                in_word = true;
+                loop {
+                    match chars.next() {
+                        Some('\'') => break,
+                        Some(ch) => word.push(ch),
+                        None => return Err("unterminated single quote"),
+                    }
+                }
+            }
+            '"' => {
+                in_word = true;
+                loop {
+                    match chars.next() {
+                        Some('"') => break,
+                        Some('\\') => match chars.next() {
+                            Some(next @ ('\\' | '"' | '$' | '`')) => word.push(next),
+                            Some('\n') => {}
+                            Some(next) => {
+                                word.push('\\');
+                                word.push(next);
+                            }
+                            None => return Err("unterminated double quote"),
+                        },
+                        Some(ch) => word.push(ch),
+                        None => return Err("unterminated double quote"),
+                    }
+                }
+            }
+            '\\' => {
+                in_word = true;
+                match chars.next() {
+                    Some('\n') => {}
+                    Some(next) => word.push(next),
+                    None => return Err("trailing backslash"),
+                }
+            }
+            _ => {
+                in_word = true;
+                word.push(ch);
+            }
+        }
+    }
+    if in_word {
+        words.push(word);
+    }
+    Ok(words)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn launch(vars: &[(&str, &str)]) -> EditorLaunch {
+        let vars: HashMap<String, String> = vars
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect();
+        editor_launch(
+            |name| vars.get(name).cloned(),
+            Path::new("/work/notes.org"),
+            12,
+            3,
+        )
+        .unwrap()
+    }
+
+    fn argv(launch: &EditorLaunch) -> Vec<String> {
+        std::iter::once(launch.command.get_program())
+            .chain(launch.command.get_args())
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn shell_words_follow_quoting_rules() {
+        assert_eq!(
+            shell_words("emacsclient -a '' -c").unwrap(),
+            ["emacsclient", "-a", "", "-c"]
+        );
+        assert_eq!(
+            shell_words(r#"  "/opt/My Editor/bin/ed"  --flag=a\ b "x\"y\$z\q" "#).unwrap(),
+            ["/opt/My Editor/bin/ed", "--flag=a b", r#"x"y$z\q"#]
+        );
+        assert_eq!(shell_words("a'b'\"c\"d").unwrap(), ["abcd"]);
+        assert_eq!(shell_words("   ").unwrap(), Vec::<String>::new());
+        assert!(shell_words("vim 'open").is_err());
+        assert!(shell_words("vim \"open").is_err());
+        assert!(shell_words("vim \\").is_err());
+    }
+
+    #[test]
+    fn blank_editor_variables_count_as_unset() {
+        let editor = launch(&[("OV_EDITOR", ""), ("FZFX_EDITOR", "  "), ("EDITOR", "nvim")]);
+        assert_eq!(
+            argv(&editor),
+            ["nvim", "+call cursor(12,3)", "/work/notes.org"]
+        );
+        assert!(editor.terminal);
+        let default = launch(&[("OV_EDITOR", ""), ("EDITOR", "")]);
+        assert_eq!(
+            argv(&default),
+            ["emacsclient", "--no-wait", "+12:3", "/work/notes.org"]
+        );
+        assert!(!default.terminal);
+        let styled = launch(&[("EDITOR", "nano"), ("FZFX_EDITOR_HANDLE_POS_ARGS_LIKE", "")]);
+        assert_eq!(argv(&styled), ["nano", "+12,3", "/work/notes.org"]);
+    }
+
+    #[test]
+    fn quoted_editor_arguments_survive() {
+        let editor = launch(&[("OV_EDITOR", "emacsclient -a '' -t")]);
+        assert_eq!(
+            argv(&editor),
+            ["emacsclient", "-a", "", "-t", "+12:3", "/work/notes.org"]
+        );
+        assert!(editor.terminal);
+        let quoted = launch(&[("OV_EDITOR", "'/opt/my editors/vim' -u NONE")]);
+        assert_eq!(
+            argv(&quoted),
+            [
+                "/opt/my editors/vim",
+                "-u",
+                "NONE",
+                "+call cursor(12,3)",
+                "/work/notes.org"
+            ]
+        );
+        let broken = editor_launch(
+            |name| (name == "OV_EDITOR").then(|| "vim 'x".to_owned()),
+            Path::new("/work/notes.org"),
+            1,
+            1,
+        );
+        assert!(broken.is_err());
+    }
+
+    #[test]
+    fn only_detached_editors_keep_the_screen() {
+        let words = |args: &[&str]| args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+        assert!(!needs_terminal("emacsclient", &words(&["-n"])));
+        assert!(!needs_terminal("emacsclient", &words(&["-c", "--no-wait"])));
+        assert!(needs_terminal("emacsclient", &words(&["-c"])));
+        assert!(needs_terminal("emacsclient", &words(&["-n", "-nw"])));
+        assert!(!needs_terminal("code", &[]));
+        assert!(!needs_terminal("gvim", &[]));
+        assert!(needs_terminal("gvim", &words(&["-f"])));
+        for editor in ["vim", "nvim", "nano", "hx", "emacs", "my-editor"] {
+            assert!(needs_terminal(editor, &[]), "{editor}");
+        }
+        let code = launch(&[("EDITOR", "code -r")]);
+        assert_eq!(
+            argv(&code),
+            ["code", "-r", "--goto", "/work/notes.org:12:3"]
+        );
+        assert!(!code.terminal);
+    }
+
+    #[test]
+    fn spawned_openers_are_reaped() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "exit 3"]);
+        let status = spawn_reaped(command).unwrap().join().unwrap().unwrap();
+        assert_eq!(status.code(), Some(3));
+        assert!(spawn_reaped(Command::new("/nonexistent/ov-opener")).is_err());
+        assert_eq!(
+            URL_OPENER,
+            if cfg!(target_os = "macos") {
+                "open"
+            } else {
+                "xdg-open"
+            }
+        );
+    }
+}

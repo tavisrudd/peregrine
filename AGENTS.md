@@ -32,6 +32,8 @@ performance, and the workflow rules every session follows.
 - `src/tui/source_view.rs`, `src/source_outline.rs`: source view, tree-sitter outlines.
   `src/tui/source_view/highlight.rs`: the per-view highlight worker (checkpointed syntax state).
 - `src/tui/async_open.rs`: `WorkerJob` / `WorkerPermit` background primitives.
+- `src/tui/external.rs`: terminal enter/leave, the editor handoff and `C-z` suspend
+  that share it, editor command parsing, and the URL opener.
 - `src/alloc_count.rs` (test only): per-thread counting allocator, `count_allocations`.
   `src/tui/alloc_regression.rs`: warm redraw allocation regressions.
 - `scripts/guarded-cargo`: runs cargo under the host-wide build lock, `choom` and a job cap.

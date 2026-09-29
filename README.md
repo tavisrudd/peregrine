@@ -94,8 +94,19 @@ with the kitty keyboard protocol are ignored.
 file. `g s` and `g e` jump to the start and end. `M-RET` opens the current
 location in an editor. Set `OV_EDITOR` to a command and optional arguments;
 it falls back to `FZFX_EDITOR`, then `EDITOR`, then `emacsclient --no-wait`.
-The line and column argument follows fzfx's editor conventions, with Emacs
-syntax by default for `emacsclient`.
+A variable that is empty or blank counts as unset. The command is split into
+words with shell quoting rules, so `emacsclient -a '' -c` and quoted paths with
+spaces work; nothing else of the shell (variables, globs) applies. The line
+and column argument follows fzfx's editor conventions, chosen by the program
+name, with Emacs syntax by default for `emacsclient`;
+`FZFX_EDITOR_HANDLE_POS_ARGS_LIKE` sets the style explicitly, for example
+`vim` for a wrapper script. A terminal editor such as `vim` or `nano` takes
+over the terminal: `ov` leaves its screen, waits for the editor to exit, then
+redraws. Editors that return at once and draw elsewhere (`emacsclient` with
+`-n` or `--no-wait`, the VS Code family, and `gvim` or `mvim` without `-f`)
+run with `ov` still on screen.
+In the document and source views, `C-z` suspends `ov` to the shell, restoring
+the terminal first, and `fg` resumes it with a full redraw.
 `x f` opens a project file picker. Recently viewed files appear first; `rg`
 fills in the other project files in the background, honoring Git ignore rules.
 A project-root `.fzfxinclude` can list additional ignored files or directories
@@ -134,7 +145,7 @@ are styled as links in place, and can be clicked to follow.
 Esc or `q` returns to the Org file. In Org view, Alt-click or Alt-Enter opens a
 link externally.
 Clicking an `http` or `https` link asks `Open link in browser? y/N`; `y` opens
-it with `xdg-open`, and any other key or a new click cancels. Releasing the
+it with `xdg-open` (`open` on macOS), and any other key or a new click cancels. Releasing the
 button or moving the pointer keeps the question open.
 Markdown headings and fenced blocks retain their raw source line numbers;
 Markdown links to local headings, other files, and source files use the same

@@ -180,9 +180,11 @@ fn warm_source_scroll_allocation_ceiling() {
     };
     sweep(&mut view);
     let ((), count) = count_allocations(|| sweep(&mut view));
-    // Measured 2026-09-28 over FRAMES arrow frames at 100x30.
+    // Measured 2026-09-29 over FRAMES arrow frames at 100x30. The count
+    // follows the scrolled text: adding the C-z binding to keymap.rs moved it
+    // from 4,513 to 4,570 on both the control and the candidate executable.
     assert!(
-        count <= 4_513,
+        count <= 4_570,
         "warm source scroll allocations rose: {count}"
     );
 }
