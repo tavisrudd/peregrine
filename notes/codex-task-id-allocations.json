@@ -746,8 +746,17 @@
       "last": 94,
       "purpose": "Plain source rows after a jump",
       "sequence": 83
+    },
+    {
+      "count": 1,
+      "first": 95,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 95,
+      "purpose": "One preview pipeline",
+      "sequence": 84
     }
   ],
-  "next_id": 95,
+  "next_id": 96,
   "schema": "codex-task-id-allocations-v1"
 }
