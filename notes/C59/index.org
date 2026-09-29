@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C59
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C46 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee18-e8a8-71fe-8125-3c48be1a8d0d
+:ADDED:    [2026-09-29 Tue 09:56]
+:END:
+#+title: C59 — Typed style runs from the renderer
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee18-e8b0-733c-bc74-2a70008e2a94
+:ADDED:    [2026-09-29 Tue 09:56]
+:END:
+
+C46 moved every row onto canvas cells, but the canvas still decodes the
+renderer's and bat's ANSI strings into cells. The natural next step is for
+the Org and Markdown renderer (and source highlighting) to emit typed style
+runs directly, so no escape text is built or parsed on the way to the
+screen. =PaintPlan= and =ThemePalette= in =crates/ov-render= lost their last
+caller in C46; this card either gives them one or deletes them.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee18-e8b5-7254-999a-287ce8e009d4
+:ADDED:    [2026-09-29 Tue 09:56]
+:END:
+
+- Allowed paths: =src/render.rs= and its submodules, the source highlight
+  path, =src/tui/canvas.rs=, =crates/ov-render=, the ADR and =performance.org=.
+- Starts after C46 (retire the ANSI row path) merges.
+- Gate: the renderer emits style runs, the canvas no longer parses escape
+  text for rendered rows; =--print= output unchanged; =bench_ab.py= with the
+  scroll harness shows no regression; unused ov-render APIs are used or
+  removed; the workflow checks pass.
+
+* TODO Renderer emits style runs
+:PROPERTIES:
+:ID:       org:01a0ee18-e8ba-77f8-8baa-125c87816bac
+:ADDED:    [2026-09-29 Tue 09:56]
+:END:
+
+Design the style-run interface in the ADR, then move the renderer onto it.

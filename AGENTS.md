@@ -55,6 +55,10 @@ performance, and the workflow rules every session follows.
 - `src/tui/external.rs`: terminal enter/leave, the editor handoff and `C-z` suspend
   that share it, editor command parsing, and the URL opener.
 - `src/alloc_count.rs` (test only): per-thread counting allocator, `count_allocations`.
+- `src/test_fixtures.rs` (test only): `fixture!` embeds repository files in the test
+  executable and `FixtureDir` writes them to a temporary directory, so tests pass from
+  a retained test executable run away from its checkout. Tests read no file through
+  `CARGO_MANIFEST_DIR` or the working directory.
   `src/tui/alloc_regression.rs`: warm redraw allocation regressions.
 - `scripts/guarded-cargo`: runs cargo under the host-wide build lock, `choom` and a job cap.
 - `scripts/retain-bin.sh`, `scripts/bench_ab.py`: retained control executables and the
@@ -144,6 +148,11 @@ through the `c` CLI (installed by Nix profile from `../agentic-workflow`).
 - Change card state only with `c set C<ID> active|next|waiting|done`. Change
   a task or finding heading's state only with `dss/org-agent-todo-by-id`. Both
   log who made the change. Never edit a TODO keyword by hand.
+- State changes are logged in the heading's `:LOGBOOK:` drawer; load
+  `agent-init.el` before `dss-org-agent.el`, as below, or the entry lands as a
+  bare list item. A note is optional: a terse one-liner only when the state
+  alone does not say enough (a won't-fix reason, a blocker). No narrative and
+  no restated commit message; details live in the commit.
 - Remediation cards link to findings in the C1 report by Org ID. When a fix
   lands, move both the finding and the card's task heading to `DONE`.
 - Quick queries: `c next`, `c C<ID>`, `c route C<ID>`, `c list`, `c check`.
@@ -151,7 +160,8 @@ through the `c` CLI (installed by Nix profile from `../agentic-workflow`).
 
 ```sh
 # Mark a finding or task heading done (IDs are in its :ID: property)
-emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
+emacs -Q --batch -l ~/src/agentic-workflow/emacs/agent-init.el \
+  -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
   '(dss/org-agent-todo-by-id "notes/C1/report--code-review-2026-09-28.org"
      "org:FINDING-ID" "DONE" (list :agent "AGENT" :session-id "SESSION")
      "Fixed in COMMIT.")'

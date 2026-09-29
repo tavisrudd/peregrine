@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C66
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User report 2026-09-29: Org links in source comments show raw [[target][desc]]
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee2b-39ee-7e12-bc31-98c42d77b438
+:ADDED:    [2026-09-29 Tue 10:16]
+:END:
+#+title: C66 — Link labels in source comments
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee2b-39f5-7d64-9e06-ec55e81efaf2
+:ADDED:    [2026-09-29 Tue 10:16]
+:END:
+
+Org links in source file comments can be followed, but the source view draws
+them in their raw form, =[[target][desc]]=, instead of showing =desc= as a
+link the way Org documents do. The user wants the label shown.
+
+Hiding the target changes the displayed columns of a source row, so
+horizontal scrolling, clipping, search matches, the current-line column and
+link hit-testing must use display columns, not source columns. Row painting
+is being rewritten by C46 (cell canvas), so this starts after C46 merges.
+Related: C18 (hidden link targets in Org and Markdown, with
+=links-show-targets=) and C30 (bare URLs in source comments).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee2b-39f8-7910-b42e-201398a99890
+:ADDED:    [2026-09-29 Tue 10:16]
+:END:
+
+- Allowed paths: source view row building and link spans in
+  =src/tui/source_view.rs=, =src/tui/canvas.rs=, the source link code in
+  =src/tui.rs=, their tests, =README.md= link forms.
+- Starts after C46 merges.
+- Gate: a described link shows only its label, styled as a link; a link
+  without a description shows its target; mouse click, hover, keyboard link
+  navigation and search still hit the right text; horizontal scrolling and
+  narrow widths stay aligned; if C18's =links-show-targets= mode has landed,
+  it applies here too; regression tests; a tmux check at 100 and 54 columns
+  with screenshots; a =bench_ab.py= scroll harness comparison; the workflow
+  checks pass.
+
+* TODO Show link labels in source comments
+:PROPERTIES:
+:ID:       org:01a0ee2b-3a01-7175-964c-ea2e0eee5e49
+:ADDED:    [2026-09-29 Tue 10:16]
+:END:
+
+Draw =[[target][desc]]= in source comments as =desc= with the link face.

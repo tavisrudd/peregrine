@@ -421,16 +421,17 @@ mod tests {
 
     #[test]
     fn chunked_rows_match_bat_in_any_request_order() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        use crate::test_fixtures::fixture;
+        // Embedded, so the test does not read the checkout it was built in.
         let mut cases: Vec<(std::path::PathBuf, Vec<u8>)> = [
-            "src/tui/source_view.rs",
-            "src/source_outline/elisp.rs",
-            "Cargo.toml",
-            "README.md",
-            "AGENTS.md",
+            fixture!("src/tui/source_view.rs"),
+            fixture!("src/source_outline/elisp.rs"),
+            fixture!("Cargo.toml"),
+            fixture!("README.md"),
+            fixture!("AGENTS.md"),
         ]
         .iter()
-        .map(|name| (root.join(name), std::fs::read(root.join(name)).unwrap()))
+        .map(|(name, source)| (name.into(), source.to_vec()))
         .collect();
         cases.push((
             "x.py".into(),

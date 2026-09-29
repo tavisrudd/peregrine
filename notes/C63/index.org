@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C63
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C57 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee23-196e-7d1f-b5f0-7953f626409e
+:ADDED:    [2026-09-29 Tue 10:07]
+:END:
+#+title: C63 — Cancelled reload loses fold state
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee23-1975-78ff-8dfd-e8ac54a24ca2
+:ADDED:    [2026-09-29 Tue 10:07]
+:END:
+
+Since C57, going back to a visited source file re-highlights it in the
+background before showing it. Pressing Esc while that runs cancels it, and
+the file's saved state, including its folds, is dropped; the next visit
+opens it fresh.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee23-197a-7d30-872c-673a4002a7fc
+:ADDED:    [2026-09-29 Tue 10:07]
+:END:
+
+- Allowed paths: the buried source view resume in =src/tui/navigation.rs=
+  and =src/tui/async_open.rs=, their tests.
+- Gate: a cancelled resume keeps the buried view and its folds; a regression
+  test; a tmux check; the workflow checks pass.
+
+* TODO Keep the buried view on cancel
+:PROPERTIES:
+:ID:       org:01a0ee23-197f-77b3-8956-cd6fb0d47569
+:ADDED:    [2026-09-29 Tue 10:07]
+:END:
+
+Return the buried view to its slot when its resume is cancelled.

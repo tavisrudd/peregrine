@@ -79,11 +79,13 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
 :ID:       org:01a0eba6-c174-7b3d-835a-4d1078761b9d
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:04] \\
   Display math now comes from orgize LaTeX fragment nodes, which are bounded by their paragraph and never start inside code or verbatim, instead of a raw text scan that never reset. A multi-line fragment is converted whole on the line where it starts; display math (\[ or $$) gets its own row. Markdown foo\[0] no longer opens math (the backslash itself is handled under the Markdown finding). Tests: stray_math_delimiters_do_not_swallow_later_paragraphs, display_math_over_several_lines_is_converted_whole. Checked in tmux at 100, 54 and 30 columns; the C1 report itself had stripped spaces from its summary onward and now renders normally. perf stat instructions, --plain --width 100, median of 3x5 interleaved runs, A/A 1.000: synthetic 3.5 MB Org 3494M to 3273M (0.937), 7 MB Org 0.934, 1.3 MB Markdown 0.981, C1 report 121M to 33M, README 0.980. Follow-up: text after a multi-line fragment on its last line now goes straight to the paragraph body, so a tail such as - x, | x |, * x or #+x is not read as a list item, table row, heading bullet or hidden keyword. Test: text_after_multiline_math_stays_paragraph_text.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 Finding: [[id:org:01a0eb90-b192-72e2-811b-b7d3d35f5b4e][Runaway math mode]]
 
 * DONE [#A] Unterminated blocks
@@ -91,11 +93,13 @@ Finding: [[id:org:01a0eb90-b192-72e2-811b-b7d3d35f5b4e][Runaway math mode]]
 :ID:       org:01a0eba6-c179-7e8b-bcf8-c0f562144b67
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:09] \\
   Block boundaries now come from orgize block nodes (BLOCK_BEGIN to BLOCK_END), stored as BlockRange lists in OrgStructure; the renderer, table layout and centered blocks use them. A #+begin_ line with no end before the next headline is plain text, as in Org. The line scanners in tui.rs (heading and ID sections, zoom, source_block_ranges) end any open block or drawer at a headline and drop unterminated blocks; the mark-row preview closes the Org block its fragment starts in. Tests using headings inside blocks now use Org comma escaping. Test: unterminated_block_ends_at_next_heading_everywhere. tmux at 100 and 54 columns: B and C render as headings, fold and narrow work, --zoom --jump heading:B prints B and C. perf stat instructions against the previous commit: synthetic 3.5 MB Org 3273M to 3268M, 1.3 MB Markdown 1804M to 1800M (a wash); repo docs render the same as before this change.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 Finding: [[id:org:01a0eb90-b193-701a-847a-befe5d85bf07][Unterminated blocks]]
 
 * DONE [#A] Unescaped Markdown
@@ -103,11 +107,13 @@ Finding: [[id:org:01a0eb90-b193-701a-847a-befe5d85bf07][Unterminated blocks]]
 :ID:       org:01a0eba6-c17e-7717-8df3-5e4825d9c950
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:16] \\
   The Markdown projection now marks each line as prose, heading, table or literal. Fence and front-matter content is comma-quoted the way Org quotes block lines (,* and ,#+), and the renderer removes the comma, so an Org snippet in a fence stays inside its box. Prose lines Org would read as a keyword, fixed-width line or drawer get a zero-width space prefix (Org own escape), which the renderer drops. YAML and TOML front matter becomes a yaml or toml block. Only a real closing fence line is rewritten; an unterminated fence ends at the following blank line or at the end of the file, and one closed by the end of a list item (no free line) stays as literal text rather than losing a content line. Top-level indented code between blank lines becomes an example block; otherwise its lines are escaped. Pipeless GitHub tables are enabled and get leading and trailing pipes. Backslash-escaped brackets and parentheses lose the backslash, so foo\[0] shows as foo[0] and cannot open math. Tests: markdown_literals_are_not_parsed_as_org, unterminated_fences_keep_their_content, markdown_fenced_org_and_prose_keywords_render_literally. tmux at 100, 54 and 30 columns; README.md renders the same as before. perf stat instructions against the previous commit: 1.3 MB Markdown 1800M to 1825M (+1.4 percent), 2.7 MB 3616M to 3679M (+1.7 percent), README +0.2 percent; the cost is parsing tables and front matter, which is the fix, and still below the base (1838M). Follow-up: an escaped Markdown line (indented code that could not become a block) no longer gets a list bullet, and such lines starting with - or + are escaped as well as * | : and #. Test: escaped_markdown_code_lines_get_no_bullets. Follow-up: a table inside a Markdown block quote (> | a | b |) keeps its quote markers and shows as quote text instead of a table with > as a column. Test: quoted_markdown_tables_stay_quote_text. Follow-up: backslash escapes follow Markdown's parity rule, so the second backslash of \\[0] is literal and stays; an escaped backslash shows as one backslash, with a zero-width space when a bracket or parenthesis follows so it cannot open math. Test: markdown_backslash_escapes_keep_literal_backslashes. Follow-up: README now states what stays literal (fences, indented code, front matter, keyword, drawer and fixed-width prose lines, quoted tables) and what is still read as Org (links, emphasis and math in prose and inline code, and a lone | x | line).
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 Finding: [[id:org:01a0eb90-b194-79c5-9341-e91de9f12955][Unescaped Markdown]]
 
 * DONE [#B] Dollar math false positives
@@ -115,11 +121,13 @@ Finding: [[id:org:01a0eb90-b194-79c5-9341-e91de9f12955][Unescaped Markdown]]
 :ID:       org:01a0eba6-c184-7df4-bd31-b1280726602b
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:19] \\
   The ad-hoc dollar scan in inline_text now applies Org border rules: the opening $ is not escaped or next to another $, the body does not start with whitespace or ,;. nor end with whitespace or ,. and the closing $ is followed by whitespace, punctuation or the end of the line. Set $HOME/$USER paths and $5-$10 stay literal; $E=mc^2$. still renders (orgize alone rejects math before punctuation, so the supplement stays). Markdown uses the same rules instead of turning math off, so GitHub-style $x^2$ still renders while prices and shell variables stay text. Test: dollar_math_follows_org_border_rules. Repo docs and examples/latex.org render the same as before; tmux at 54 columns checked. perf stat instructions against the previous commit: 3.5 MB Org 3269M to 3251M, Markdown 1825M to 1823M.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 Finding: [[id:org:01a0eb90-b194-7322-b607-8f6209ad15c0][Dollar math false positives]]
 
 * DONE [#B] Table rule rows
@@ -127,11 +135,13 @@ Finding: [[id:org:01a0eb90-b194-7322-b607-8f6209ad15c0][Dollar math false positi
 :ID:       org:01a0eba6-c18a-778a-b6db-4f42f94a0eca
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:21] \\
   A table row is a rule when it starts with |- as in Org, so |---|---| renders as a rule. The Markdown projection rewrites the GitHub delimiter row (| --- | :---: |) as an Org rule line, so it no longer shows as a data row of right-aligned dashes; a data row such as | - | -- | in an Org file stays data. Right alignment now needs a digit. Test: table_rules_render_as_rules_for_org_and_markdown. tmux at 54 columns with a wrapping Markdown table: the rule spans each column. AGENTS.md link-forms table now renders with a proper rule. perf stat instructions against the previous commit: Org 3251M to 3233M, Markdown 1823M to 1721M (fewer delimiter cells to lay out).
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 Finding: [[id:org:01a0eb90-b195-7573-9f6d-ee7d72cfecbc][Table rule rows]]
 
 * DONE [#B] Piped print colour
@@ -139,11 +149,13 @@ Finding: [[id:org:01a0eb90-b195-7573-9f6d-ee7d72cfecbc][Table rule rows]]
 :ID:       org:01a0eba6-c18e-7b2f-b8b8-d72aa481e61c
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:22] \\
   The plain --print path now colours only when stdout is a terminal, like --tree and --zoom --print, through preview_color. The flagless c-org-preview form, which fzf runs with stdout on a pipe, stays coloured unless --plain; README states both. Test: print_is_coloured_only_on_a_terminal. Checked by hand: --print piped has no escapes, --print under script(1) is coloured, c-org-preview piped is coloured. Not a rendering change, so no perf run. Follow-up: --print, --tree --print and --zoom --print are also coloured on a pipe when CLICOLOR_FORCE is set to anything but 0, so benchmarks can measure the coloured renderer; README documents it. The matching bench_ab.py change (set CLICOLOR_FORCE=1 by default, --uncolored for plain) and the performance.org note that comparisons spanning e06b8e7 are not like-for-like landed on main with the merge. Test: print_is_coloured_only_on_a_terminal.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 Finding: [[id:org:01a0eb90-b196-736b-9521-a5e5d6ec6ad3][Piped print colour]]
 
 * DONE [#B] Directory ID lookup
@@ -151,11 +163,13 @@ Finding: [[id:org:01a0eb90-b196-736b-9521-a5e5d6ec6ad3][Piped print colour]]
 :ID:       org:01a0eba6-c193-7c57-942a-8fbfef34f200
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:23] \\
   rg now runs with --no-config --no-ignore --hidden --glob-case-insensitive (and skips .git), so IDs in ignored, hidden or .ORG files are found and duplicates there are caught. Exit code 2 with matches is accepted; candidates are decoded lossily and a read error names the file; the duplicate error lists every file. Test: directory_lookup_searches_hidden_ignored_and_uppercase_files (ignored, hidden, uppercase with Latin-1 bytes, an unreadable subdirectory, duplicates). CLI only, so no tmux or perf run.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 Finding: [[id:org:01a0eb90-b197-7723-bc0c-65cf4836ae1c][Directory ID lookup]]
 
 * DONE [#B] Quadratic math scan
@@ -163,11 +177,13 @@ Finding: [[id:org:01a0eb90-b197-7723-bc0c-65cf4836ae1c][Directory ID lookup]]
 :ID:       org:01a0eba6-c198-72ba-83bc-405dfb80cda9
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:24] \\
   math_ranges is gone. The link scan (visible_link_occurrences) now takes math from the orgize parse it already runs: single-line LaTeX fragments from the inline spans and multi-line ones from OrgStructure.display_math, the same ranges the renderer draws as math. No extra pass over the text remains. Test: link_scan_skips_math_in_linear_time (a link inside multi-line display math is not a target; 40,000 lines of \(x\) with no \[ finish in 0.3 s in a debug build, where the old scan rescanned to the end at every step). The link scan is not on the --print path, so perf stat on --print does not apply; the hover path now does one parse instead of a parse plus a quadratic scan.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 Finding: [[id:org:01a0eb90-b198-7288-b6ea-172674f77e17][Quadratic math scan]]
 
 * DONE [#B] Reflow stray space
@@ -175,11 +191,13 @@ Finding: [[id:org:01a0eb90-b198-7288-b6ea-172674f77e17][Quadratic math scan]]
 :ID:       org:01a0eba6-c19d-756d-bf61-ccd83db1b30f
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:26] \\
   wrap_line now tracks whether the current row holds a word instead of testing current.trim(), which was non-empty after a wrap inside a styled span because of the re-opened escape sequence. The continuation row no longer gets a leading space, and the escape no longer becomes an extra whitespace-separated token, so Paragraph::flush maps later rows to the right source line. Test: wrapping_inside_a_styled_span_adds_no_space_or_word. Coloured output of the repo docs differs from before only by that removed space (for example docs/pandoc-tex-spike.org at 54 columns); checked in tmux at 30 columns. perf stat instructions against the previous commit: Org 3233M to 3185M, Markdown 1721M to 1697M.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 Finding: [[id:org:01a0eb90-b198-74f3-865a-0add9c57827d][Reflow stray space]]
 
 * DONE [#C] Minor rendering issues
@@ -187,9 +205,11 @@ Finding: [[id:org:01a0eb90-b198-74f3-865a-0add9c57827d][Reflow stray space]]
 :ID:       org:01a0eba6-c1a2-74ca-be68-68747350e90a
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:32] \\
   Fixed: Markdown slugs follow GitHub (underscores and every dash kept, each space a dash, repeats numbered -1, -2) in both the projection and markdown_anchor_line, which now counts newlines incrementally. Backticked commit links need 7 to 40 lowercase hex characters with a digit and a letter, so dates and words stay text; existence is still only checked when the link is followed, to keep Git off the load path. Tabs in plain rows expand from the row start and table cells treat them as spaces. No-break spaces no longer break rows. --tree --zoom --jump prints only the target subtree, and the unreachable search branch of print_tree is replaced by an error. [[#custom-id]] without a description shows the heading title. visible_width measures text runs as strings, and table-cell wrapping keeps ZWJ, variation-selector and skin-tone sequences as one glyph (width 2, as in kitty and other grapheme-aware terminals; a terminal that draws each part separately still shows them wider). README now mentions the hidden meta heading and COMMENT subtrees. --jump line:, id: and heading: trim spaces after the colon. #+TODO, #+SEQ_TODO and #+TYP_TODO keywords are recognized, and headings show priority cookies and tags. --zoom --print uses the same width floor (12) as --print. read_text_bytes checks the full text only when the first read came back short. Not fixed: line breaking for CJK text and single tokens wider than the row, because breaking inside a word needs the word-to-source-line mapping in Paragraph::flush to count pieces, which belongs with the cell renderer work; emphasis spanning a line break, because orgize spans that cross lines need per-line pieces in render_range. Tests: minor_rendering_fixes, markdown_slugs_match_github, markdown_backtick_commit_resolves_once_to_embedded_target, jump_prefixes_ignore_spaces_after_the_colon, and a zoomed print_tree check. tmux at 54 columns. The first string-based visible_width cost 22 percent more instructions on docs/adr-0001-render-system.org (9.40M to 11.51M, --plain --width 100); an ASCII fast path, measuring only non-ASCII runs as strings, brings it to 9.23M, below the previous commit. Follow-up: heading keyword, priority, title and tags now come from one pass over the headline's children as source slices (no per-headline rowan walks or String allocations); todo_keywords finds # with memchr and checks only line starts; wrap_table_cell computes each glyph width once (char width, string width only for joined emoji) and keeps styles by index instead of cloning a String per character. bench_ab receipt ~/.cache/org-view/ab/20260929T002315-c8-perf2 (control fc03fe3, output identical on every document, A/A null 0.998 to 1.0003): source-heavy-400 0.960 at 100 and 0.957 at 54 columns, other documents 0.93 to 0.98. Follow-up: visible_width measured a keycap such as 1 + U+FE0F as one column where the string width is two. It now measures text between controls as a string, with ASCII-only stretches and ASCII bytes away from non-ASCII text still counted a byte per column; ASCII controls are zero columns. Test: visible_width_fast_path_matches_string_width, a property test over random strings against unicode-width on the text between controls. bench_ab receipt ~/.cache/org-view/ab/20260929T002649-c8-keycap3 (control 56d9399, output identical, A/A null 0.9997 to 1.0009): 0.99 to 1.03, the most on AGENTS.md (1.031) and the C1 report at 54 columns (1.029), whose rows mix ASCII with box-drawing and emoji.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 Finding: [[id:org:01a0eb90-b199-7d96-8eff-a4ef1febfbb7][Minor rendering issues]]

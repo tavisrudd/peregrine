@@ -84,7 +84,7 @@ const HELP: &[&str] = &[
     "PageUp / PageDown   scroll half a page",
     "C-l                 center / top / bottom current line",
     "g s / g e           start / end (push mark)",
-    "q                   close current file; quit at original file",
+    "q                   go back a file; quit when none is left",
     "x q / M--           quit all files",
     "x f / C-x C-f       find a project file with live preview",
     "x b                 switch among marked files",
@@ -92,6 +92,7 @@ const HELP: &[&str] = &[
     "M-.                 find source definition with project search",
     "b                   undo immediate fold / pop mark ring",
     "r                   search global mark ring",
+    "g m                 search this source file's own marks",
     "Click link          follow Org / view source; M-click opens externally",
     "M-RET               open current point in configured editor",
     "C-z                 suspend to the shell; fg resumes",
@@ -7345,7 +7346,6 @@ fn run_core(
     initial_source_job: Option<WorkerJob<SourceView>>,
     launch_from_directory: bool,
 ) -> io::Result<()> {
-    let started_in_source = initial_source_job.is_some();
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -7816,6 +7816,15 @@ fn run_core(
                 .min();
             if let Some(due) = pulse_due {
                 if !event::poll(due.saturating_duration_since(Instant::now()))? {
+                    // Each pulse frame loops back before the source view's
+                    // own poll below, so take the highlight worker's rows
+                    // here too; otherwise rows reached during a pulse stay
+                    // plain until it ends.
+                    if let Some(view) = &mut nav.source_view {
+                        if view.poll() {
+                            redraw = true;
+                        }
+                    }
                     continue;
                 }
             }
@@ -7896,7 +7905,7 @@ fn run_core(
                             }
                         }
                         Err(error) => {
-                            nav.restore_return(saved, route);
+                            nav.return_failed(saved, route);
                             echo_notice = Some((
                                 format!("Could not reopen file: {error}"),
                                 Some(Instant::now() + Duration::from_secs(5)),
@@ -8399,6 +8408,26 @@ fn run_core(
                         redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(ViewCommand::ShowFileMarks) => {
+                        // `g m`: the source view's own marks; `r` lists every
+                        // mark in the global ring.
+                        match &mut nav.source_view {
+                            Some(view) if view.accepts_global_mark_keys() => {
+                                if !view.open_file_mark_picker() {
+                                    view.set_echo_message("No marks in this file".to_owned());
+                                }
+                            }
+                            Some(_) => {}
+                            None => {
+                                nav.app.echo_message = Some(
+                                    "g m lists a source file's marks; r lists every mark"
+                                        .to_owned(),
+                                );
+                            }
+                        }
+                        redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(ViewCommand::FindDefinition) => {
                         if let Some(view) = &mut nav.source_view {
                             let picker = XrefPicker::new(view);
@@ -8474,12 +8503,7 @@ fn run_core(
                         if pending_visit.is_some() {
                             continue;
                         }
-                        let Some(visit) = nav.close_file(
-                            &root_path,
-                            started_in_source,
-                            screen.width,
-                            screen.height,
-                        ) else {
+                        let Some(visit) = nav.close_file(screen.width, screen.height) else {
                             return Ok(());
                         };
                         nav.settle(visit, Return::History, &mut pending_visit);
@@ -8779,9 +8803,7 @@ fn run_core(
                 }
             } else if close && pending_visit.is_none() {
                 // The view's own close key goes back like `q`.
-                let Some(visit) =
-                    nav.close_file(&root_path, started_in_source, screen.width, screen.height)
-                else {
+                let Some(visit) = nav.close_file(screen.width, screen.height) else {
                     return Ok(());
                 };
                 nav.settle(visit, Return::History, &mut pending_visit);
@@ -9447,11 +9469,13 @@ mod tests {
 
     #[test]
     fn bare_relative_paths_resolve_links_from_the_working_directory() {
+        // `..` exists below every working directory; a named subdirectory
+        // would tie the test to running from the checkout.
         let cwd = std::env::current_dir().unwrap().canonicalize().unwrap();
         assert_eq!(super::link_directory(Path::new("x.org")).unwrap(), cwd);
         assert_eq!(
-            super::link_directory(Path::new("src/x.org")).unwrap(),
-            cwd.join("src")
+            super::link_directory(Path::new("../x.org")).unwrap(),
+            cwd.parent().unwrap_or(&cwd)
         );
     }
 
@@ -10559,6 +10583,42 @@ mod tests {
     }
 
     #[test]
+    fn heading_jumps_match_custom_todo_keywords_on_both_paths() {
+        // `--jump heading:` strips the file's own `#+TODO` and `#+SEQ_TODO`
+        // words (fast-access keys and done words included) on the zoom
+        // fast path and in the viewer's outline, and both pick one heading.
+        let source = "#+TODO: NEXT(n) BLOCKED(b) | FIXED(f)\n#+SEQ_TODO: TRIAGE | WONTFIX\n* Intro\n* NEXT [#A] Write the parser :code:\n** BLOCKED Waiting on review\n* FIXED Crash on empty file\n* TRIAGE Mystery report\n* WONTFIX Old idea\n";
+        let mut app = App::new(source, Path::new("custom.org"), 80, 24);
+        for (query, line, heading) in [
+            (
+                "Write the parser",
+                4,
+                "* NEXT [#A] Write the parser :code:\n",
+            ),
+            ("parser NEXT", 4, "* NEXT [#A] Write the parser :code:\n"),
+            ("** Waiting BLOCKED", 5, "** BLOCKED Waiting on review\n"),
+            ("* Crash FIXED", 6, "* FIXED Crash on empty file\n"),
+            ("Mystery TRIAGE", 7, "* TRIAGE Mystery report\n"),
+            ("* Old WONTFIX", 8, "* WONTFIX Old idea\n"),
+        ] {
+            let target = InitialTarget::Jump(JumpTarget::Heading(query.to_owned()));
+            let section = super::zoom_source_section(source, &target).unwrap();
+            assert!(section.starts_with(heading), "{query}: {section:?}");
+            app.apply_initial_target(&target).unwrap();
+            assert_eq!(app.view.source_lines[app.cursor], Some(line), "{query}");
+        }
+        // The keyword is not part of the title, and tags are not matched.
+        for query in ["* Waiting", "code"] {
+            let target = InitialTarget::Jump(JumpTarget::Heading(query.to_owned()));
+            assert!(
+                super::zoom_source_section(source, &target).is_err(),
+                "{query}"
+            );
+            assert!(app.apply_initial_target(&target).is_err(), "{query}");
+        }
+    }
+
+    #[test]
     fn a_file_level_id_opens_the_file_at_its_start() {
         let roam = ":PROPERTIES:\n:ID: file-node\n:END:\n#+title: Node\nBody\n* H\ntext\n";
         let mut app = App::new(roam, Path::new("roam.org"), 80, 24);
@@ -10968,8 +11028,11 @@ mod tests {
         let source = "* First\n- one\n  wrapped text\n- two\n  - nested\n- three\n\n* Second\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
         app.move_by(1);
-        let line = |app: &App| app.view.source_lines[app.cursor];
+        // The first item's continuation line joins its row, so each row is
+        // read by the source line it starts on.
+        let line = |app: &App| app.view.source_first_lines[app.cursor];
         assert_eq!(line(&app), Some(2));
+        assert_eq!(app.view.source_lines[app.cursor], Some(3));
         app.key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
         assert_eq!(line(&app), Some(4));
         app.key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
@@ -11643,7 +11706,12 @@ mod tests {
 
     #[test]
     fn file_link_custom_id_pulses_remote_headline() {
-        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/link-test/links.org");
+        use crate::test_fixtures::{fixture, FixtureDir};
+        let dir = FixtureDir::new(&[
+            fixture!("examples/link-test/links.org"),
+            fixture!("examples/link-test/other.org"),
+        ]);
+        let fixture = dir.path().join("examples/link-test/links.org");
         let link = super::file_link_target(&fixture, "file:other.org::#remote-custom").unwrap();
         let (app, _, _) = super::open_org_file_link(&link, 80, 24).unwrap();
         assert_eq!(app.link_flash.as_ref().unwrap().needle, "Remote target");

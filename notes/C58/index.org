@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C58
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C46 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee18-e6e1-7264-8ccf-c16514e4718a
+:ADDED:    [2026-09-29 Tue 09:56]
+:END:
+#+title: C58 — Heading search cuts TODO keywords
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee18-e6e9-77c6-b9aa-8fc913046046
+:ADDED:    [2026-09-29 Tue 09:56]
+:END:
+
+Heading search (=M-t=) cuts a heading's TODO keyword short: =TODO= shows as
+=TO= and =DONE= as =DO=. The path width does not allow for the two-column
+result marker. Repro: open an Org file with a TODO heading and press =M-t=.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee18-e6ef-765a-b319-b14abfeaece9
+:ADDED:    [2026-09-29 Tue 09:56]
+:END:
+
+- Allowed paths: the heading search result rows in =src/tui/search_ui.rs=
+  and =src/tui.rs=, their tests.
+- Starts after C46 (retire the ANSI row path) merges.
+- Gate: keywords show in full; a regression test at 100 and 54 columns; a
+  tmux check with screenshots; the workflow checks pass.
+
+* TODO Full keywords in heading search
+:PROPERTIES:
+:ID:       org:01a0ee18-e6f3-79df-be59-23b1862ba633
+:ADDED:    [2026-09-29 Tue 09:56]
+:END:
+
+Account for the result marker's width when laying out heading search rows.

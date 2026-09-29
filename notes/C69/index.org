@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C69
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User request 2026-09-29: follow the emphasis and sub/superscript settings in ~/.emacs.d/lisp/dss-org-mode.el
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee31-87a5-710f-99d8-b5ecd073d05b
+:ADDED:    [2026-09-29 Tue 10:23]
+:END:
+#+title: C69 — Org markup follows the user's Emacs settings
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee31-87ac-77fc-9a01-3a76d50385cf
+:ADDED:    [2026-09-29 Tue 10:23]
+:END:
+
+The user wants Org rendering to follow their Emacs settings in
+=~/.emacs.d/lisp/dss-org-mode.el= (the =org-use-sub-superscripts= through
+=dss/enable-org-inline-backtick-fontification= block) and =org-pretty-entities t=
+in =~/.emacs.d/init.el=. These become ov's Org defaults; no config file.
+
+| Emacs setting                                  | ov before                        | Wanted                                        |
+|------------------------------------------------|----------------------------------|-----------------------------------------------|
+| =org-hide-emphasis-markers nil=                | markers hidden                   | markers shown, with the emphasis face         |
+| =/…/= removed from =org-emphasis-alist=        | =/ital/= drawn italic            | plain text, slashes kept                      |
+| backticks fontified as =org-code=              | backticks plain                  | code face in paragraphs and list items only   |
+| =org-use-sub-superscripts '{}= with pretty entities | =x_1= and =x_{1}= both raw  | =x_1= raw; =x_{1}= and =x^{2}= as sub/superscript |
+| =org-pretty-entities t=                        | check                            | =\alpha= and other entities as their glyphs   |
+
+Sub and superscripts: use Unicode sub/superscript characters when every
+character has one; otherwise show the braced content with a sub/superscript
+face and without the braces. Keep headings, tables, links and =--print=
+consistent with the view.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee31-87b2-7eaf-be41-3d36e1f2c763
+:ADDED:    [2026-09-29 Tue 10:23]
+:END:
+
+- Allowed paths: inline markup in =src/render.rs=, =src/latex.rs=, Org colours
+  and faces, their tests, =README.md= (describe the markup rules).
+- Gate: each row of the table has a regression test on ANSI-stripped text
+  (and face where relevant); Markdown rendering is unchanged (=--print=
+  parity on the repo's Markdown files); =bench_ab.py= on =--print= shows no
+  regression; a tmux check at 100 and 54 columns with screenshots; the
+  workflow checks pass.
+
+* TODO Markup follows the Emacs settings
+:PROPERTIES:
+:ID:       org:01a0ee31-87b6-77fd-9697-bca5c7189cfa
+:ADDED:    [2026-09-29 Tue 10:23]
+:END:
+
+Implement each row of the table as the Org default.

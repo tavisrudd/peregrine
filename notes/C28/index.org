@@ -51,3 +51,11 @@ Reorder or shorten long echo messages so the reason stays visible at
 narrow widths: put the reason before the path, or elide the middle of the
 path. Measure widths with =unicode-width=. Add a regression test with a long
 path at phone width.
+
+Also seen during C41 (2026-09-29): at 54 columns, with a long error message,
+the echo row looked about one column wider than the modeline above it. Check
+the echo row's width against the modeline while fixing truncation.
+
+Also seen during C41 (2026-09-29): after =g m= reports "No marks in this
+file" and a mark is then set and accepted through =g m=, the old message stays
+in the echo area. Clear stale echo messages when a picker accepts.

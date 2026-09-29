@@ -82,11 +82,13 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
 :ID:       org:01a0eba6-ba56-7874-a63a-50d46674d5bd
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 22:48] \\
   Removed the empty if left over from the echo_title reset; fmt, workspace tests and clippy pass. Clippy with -D warnings is the regression check.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 Finding: [[id:org:01a0eb90-b17f-7923-8307-8ca8c0d83ce8][Clippy gate fails]]
 
 * DONE [#A] Long-title header panic
@@ -104,12 +106,14 @@ Fixed before this card was created; see the finding's log.
 :ID:       org:01a0eba6-ba61-7cf7-b5b8-0d65277d54fe
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:03] \\
   Fixed in the C2 commit "give title row no source line; render and shorten title": the Title row maps to no source line, so source_lines stays monotonic and line lookups (d toggle, adopt_stage, --jump line:, reflow anchor, preview selection) skip it; unmapped leading rows stand for line 1 in the viewport preview and adopt_stage, so a preview from the top keeps the row and the cursor on it. One helper, org_title_row, decides whether the row exists from the whole-document title for both the preview and reflow; the title is rendered through the inline renderer (links show labels, markers go) and shortened with an ellipsis. Regression tests: title_row_after_body_text_keeps_source_lines_monotonic, title_row_shifts_headings_code_links_and_folds_together, title_row_renders_markup_and_shortens_at_narrow_width, title_row_preview_and_full_render_agree, title_row_preview_from_the_top_keeps_title_and_cursor, distinct_org_title_suppression_boundaries. Accepted behaviour: the synthetic Title: text stays searchable.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
   Follow-up: the C2 commit "keep marks and long titles correct on the title row" fixed three review findings on the first fix. Marks and the position indicator treat the title row as line 1, so G then b returns to it and it reads 1/N; a long title is no longer cut at the 80-column fill before shortening; and a title that renders to nothing, such as [[]], gives no title row. Regression test: title_row_keeps_marks_and_position, plus new cases in title_row_renders_markup_and_shortens_at_narrow_width.
+:END:
+
 Finding: [[id:org:01a0eb90-b180-702e-a496-9ba9de75190f][Title row mapping and markup]]
 
 * DONE [#B] Panic reports lose details
@@ -117,9 +121,11 @@ Finding: [[id:org:01a0eb90-b180-702e-a496-9ba9de75190f][Title row mapping and ma
 :ID:       org:01a0eba6-ba65-763b-bf46-3674645de23c
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:04] \\
   Fixed in a878105 and 4f01534: a scoped hook in src/tui/panic_report.rs records session and background panics with location and trimmed backtrace; reports print after the terminal is restored; background notices go to the echo area and *log*. Tests in panic_report.rs; checked in tmux. Idle wake for notices waits for the C5 wake signal.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 Finding: [[id:org:01a0eb96-2eb5-7976-86be-a4eb2770d382][Panic reports lose details]]

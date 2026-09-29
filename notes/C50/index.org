@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C50
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C31 discovery 2026-09-29: zoomed and large-file jump sections render without the file's #+TODO lines
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0edd4-470a-73af-8ca9-242cc778e93a
+:ADDED:    [2026-09-29 Tue 08:41]
+:END:
+#+title: C50 — Zoomed sections lose custom TODO keywords
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0edd4-4713-7d27-8673-92068d12a8c5
+:ADDED:    [2026-09-29 Tue 08:41]
+:END:
+
+A zoomed section is rendered from the section text alone, so the file's
+=#+TODO= and =#+SEQ_TODO= lines never reach the renderer. The same happens
+without =--zoom= when a heading or ID jump opens a file over the large-file
+limit, because only the jumped-to section is loaded. Custom keywords then draw
+as title text: a done word such as =FIXED= shows in the title colour instead
+of the done colour, and the outline and heading search inside the zoomed view
+treat the keyword as part of the title.
+
+Repro: a file with =#+TODO: NEXT | FIXED= and =* FIXED Crash=, then
+=org-view --zoom --jump 'heading:Crash' FILE=.
+
+Found while working C31. The render path is being rebuilt by C46, so this
+starts after C46 lands.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0edd4-4718-7d85-bec8-eed0efaa7ae1
+:ADDED:    [2026-09-29 Tue 08:41]
+:END:
+
+- Allowed paths: =print_zoomed_contents= and the zoom and large-file jump
+  setup in =src/tui.rs=, =visible_source= and =render_view*= in
+  =src/render.rs=, their tests.
+- Starts after C46 (retire the ANSI row path).
+- Gate:
+  - The task below is =DONE=, with a regression test for both the zoom and
+    the large-file jump paths.
+  - A tmux check on a private socket at 100 and 54 columns, with the screen
+    text read and a screenshot inspected.
+  - The workflow checks pass.
+
+* TODO Pass the file's keywords to zoomed sections
+:PROPERTIES:
+:ID:       org:01a0edd4-471d-7dfd-873e-1ce73f459250
+:ADDED:    [2026-09-29 Tue 08:41]
+:END:
+
+Carry the whole file's TODO keywords into the render of a zoomed or
+partially loaded section, so keyword colours, the outline and heading search
+match the full-file view.

@@ -660,6 +660,16 @@ impl OpenJob {
         }
     }
 
+    /// Show a buried source view again, already moved to the link's target,
+    /// once [`resume_buried_source`] has highlighted the rows on screen.
+    pub(super) fn resume(view: SourceView) -> Self {
+        let target = display_home_path(&view.mark_key().0);
+        Self {
+            inner: resume_buried_source(view),
+            target,
+        }
+    }
+
     pub(super) fn opening_status(&self) -> String {
         format!("Opening {}…", self.target)
     }
@@ -693,6 +703,24 @@ pub(super) fn prepared_source(
         view.set_external_picker_rows(picker_rows);
         view.restore_external_mark(mark);
         view.wait_for_first_viewport(permit)?;
+        Ok(view)
+    })
+}
+
+/// Restart a buried source view's highlight worker and wait, off the UI
+/// thread, until the rows it will show are highlighted, so its first frame
+/// is never plain text: the previous screen stays until then. A worker that
+/// could not start or misses the deadline still hands the view back, to show
+/// as plain text rather than lose its state; only cancelling drops it.
+pub(super) fn resume_buried_source(mut view: SourceView) -> WorkerJob<SourceView> {
+    WorkerJob::spawn("Source preview", move |permit| {
+        if view.resume_highlighting() {
+            if let Err(error) = view.wait_for_first_viewport(permit) {
+                if permit.cancelled() {
+                    return Err(error);
+                }
+            }
+        }
         Ok(view)
     })
 }
@@ -989,7 +1017,20 @@ mod tests {
             }
         }
         let mut files = Vec::new();
-        let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        // `cargo test` sets the variable at run time too, and then the
+        // sources must be there. A test executable run on its own, such as a
+        // retained control, has only the build-time path; when that checkout
+        // is gone there is no source to check.
+        let workspace = match std::env::var_os("CARGO_MANIFEST_DIR") {
+            Some(directory) => std::path::PathBuf::from(directory),
+            None => {
+                let built = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+                if !built.join("src").is_dir() {
+                    return;
+                }
+                built
+            }
+        };
         sources(&workspace.join("src"), &mut files);
         for entry in std::fs::read_dir(workspace.join("crates")).unwrap() {
             sources(&entry.unwrap().path().join("src"), &mut files);

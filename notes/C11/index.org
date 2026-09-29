@@ -63,7 +63,8 @@ Mark a finding and its task done (IDs from the task heading and its
 =Finding:= link; =SESSION= is the observed session ID):
 
 #+begin_src sh
-emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
+emacs -Q --batch -l ~/src/agentic-workflow/emacs/agent-init.el \
+  -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
   '(dss/org-agent-todo-by-id "notes/C1/report--code-review-2026-09-28.org"
      "FINDING-ID" "DONE" (list :agent "AGENT" :session-id "SESSION")
      "Fixed in COMMIT.")'

@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C56
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C51 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee03-d1eb-7e2d-b94b-32018a97e5f4
+:ADDED:    [2026-09-29 Tue 09:33]
+:END:
+#+title: C56 — Binary exits on first tmux launch
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee03-d1f2-7474-b642-b7316d616305
+:ADDED:    [2026-09-29 Tue 09:33]
+:END:
+
+During C51, a retained control binary started directly as a fresh private
+tmux session's command exited at once and the pane closed; the same binary
+wrapped in =bash -c= worked. Not investigated; it may be a real startup bug
+(for example a zero terminal size at launch) or a harness quirk.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee03-d1f7-70d6-bbd9-fabe647f91b3
+:ADDED:    [2026-09-29 Tue 09:33]
+:END:
+
+- Allowed paths: startup and terminal setup in =src/tui.rs= and
+  =src/tui/external.rs=, their tests; =AGENTS.md= if the tmux recipe needs a
+  change.
+- Gate: the cause is found; a fix with a regression test if it is a program
+  bug, or a note in the AGENTS.md recipe if it is a harness quirk; the
+  workflow checks pass.
+
+* TODO Find why the first launch exits
+:PROPERTIES:
+:ID:       org:01a0ee03-d1fc-78fc-8329-a4c0b2385799
+:ADDED:    [2026-09-29 Tue 09:33]
+:END:
+
+Reproduce with a retained binary as the direct =new-session= command,
+capture its exit status and stderr, and find the cause.

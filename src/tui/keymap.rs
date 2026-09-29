@@ -84,6 +84,7 @@ pub(super) enum Command {
     IsearchReverse,
     ToggleTree,
     ShowMarks,
+    ShowFileMarks,
     ToggleDrawers,
     FoldChildren,
     UnfoldChildren,
@@ -211,6 +212,7 @@ impl Keymap {
         map.bind_kbd("M--", Command::Quit).unwrap();
         map.bind_kbd("g s", Command::Start).unwrap();
         map.bind_kbd("g e", Command::End).unwrap();
+        map.bind_kbd("g m", Command::ShowFileMarks).unwrap();
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
         map.bind_kbd("C-z", Command::Suspend).unwrap();
         map.bind_kbd("x f", Command::OpenProjectFile).unwrap();
@@ -520,6 +522,7 @@ impl Command {
             Self::IsearchReverse => "reverse search",
             Self::ToggleTree => "tree",
             Self::ShowMarks => "marks",
+            Self::ShowFileMarks => "marks in this file",
             Self::ToggleDrawers => "drawers",
             Self::FoldChildren => "fold children",
             Self::UnfoldChildren => "unfold children",
@@ -1028,6 +1031,35 @@ mod tests {
             assert_eq!(map.feed(g), Resolution::Prefix);
             map.cancel();
         }
+    }
+
+    #[test]
+    fn g_m_is_the_file_mark_picker_and_r_the_global_one() {
+        let mut map = Keymap::document_defaults();
+        let plain = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
+        for (major, minors) in [
+            (Mode::Source, &[][..]),
+            (Mode::Org, &[][..]),
+            (Mode::Markdown, &[][..]),
+            (Mode::Org, &[Mode::Tree][..]),
+        ] {
+            map.set_modes(major, minors, &[]);
+            for (second, command) in [
+                ('m', Command::ShowFileMarks),
+                ('s', Command::Start),
+                ('e', Command::End),
+            ] {
+                assert_eq!(map.feed(plain('g')), Resolution::Prefix);
+                assert_eq!(map.feed(plain(second)), Resolution::Command(command));
+            }
+            if minors.is_empty() {
+                assert_eq!(
+                    map.feed(plain('r')),
+                    Resolution::Command(Command::ShowMarks)
+                );
+            }
+        }
+        assert!(!Command::ShowFileMarks.passes_key_through());
     }
 
     #[test]

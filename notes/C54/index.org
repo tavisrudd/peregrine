@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C54
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C51 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee03-ce90-71c8-923c-5056298b9137
+:ADDED:    [2026-09-29 Tue 09:33]
+:END:
+#+title: C54 — Org list reflow gaps
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee03-ce98-75d8-8e27-08abdb3dc593
+:ADDED:    [2026-09-29 Tue 09:33]
+:END:
+
+C51 made Org list items reflow, with three gaps left:
+
+- A line indented more than the bullet but less than the item text ends the
+  item; Org continues the item there.
+- An item's second paragraph (after a blank line) keeps one row per source
+  line.
+- Item text that resumes after a block, drawer or nested child item keeps one
+  row per source line.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee03-ce9c-7aca-98d4-c790f34c0a2f
+:ADDED:    [2026-09-29 Tue 09:33]
+:END:
+
+- Allowed paths: the paragraph and list reflow code in =src/render.rs=, its
+  tests, =README.md= if the rules are described there.
+- Gate: the task is =DONE= with a regression test; a tmux check at 100 and 54
+  columns; =--print= parity against a retained control, where every diff is
+  the intended change; the workflow checks pass.
+
+* TODO Close the Org list reflow gaps
+:PROPERTIES:
+:ID:       org:01a0ee03-cea1-778b-9f86-27df68d1a7ca
+:ADDED:    [2026-09-29 Tue 09:33]
+:END:
+
+Reflow each of the three cases the way Org fills them.

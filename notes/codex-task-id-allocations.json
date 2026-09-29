@@ -341,8 +341,188 @@
       "last": 49,
       "purpose": "Full review and architecture plan",
       "sequence": 38
+    },
+    {
+      "count": 1,
+      "first": 50,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 50,
+      "purpose": "Zoomed sections lose custom TODO keywords",
+      "sequence": 39
+    },
+    {
+      "count": 1,
+      "first": 51,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 51,
+      "purpose": "Org list items do not reflow",
+      "sequence": 40
+    },
+    {
+      "count": 1,
+      "first": 52,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 52,
+      "purpose": "Mark picker line column widths",
+      "sequence": 41
+    },
+    {
+      "count": 1,
+      "first": 53,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 53,
+      "purpose": "Mark preview misses text above the heading",
+      "sequence": 42
+    },
+    {
+      "count": 1,
+      "first": 54,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 54,
+      "purpose": "Org list reflow gaps",
+      "sequence": 43
+    },
+    {
+      "count": 1,
+      "first": 55,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 55,
+      "purpose": "Wrapped rows that look like list items",
+      "sequence": 44
+    },
+    {
+      "count": 1,
+      "first": 56,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 56,
+      "purpose": "Binary exits on first tmux launch",
+      "sequence": 45
+    },
+    {
+      "count": 1,
+      "first": 57,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 57,
+      "purpose": "Unstyled flash on Org to Rust link",
+      "sequence": 46
+    },
+    {
+      "count": 1,
+      "first": 58,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 58,
+      "purpose": "Heading search cuts TODO keywords",
+      "sequence": 47
+    },
+    {
+      "count": 1,
+      "first": 59,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 59,
+      "purpose": "Typed style runs from the renderer",
+      "sequence": 48
+    },
+    {
+      "count": 1,
+      "first": 60,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 60,
+      "purpose": "One current-line face while searching",
+      "sequence": 49
+    },
+    {
+      "count": 1,
+      "first": 61,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 61,
+      "purpose": "Link hover in tmux checks",
+      "sequence": 50
+    },
+    {
+      "count": 1,
+      "first": 62,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 62,
+      "purpose": "Pulse frames delay background results",
+      "sequence": 51
+    },
+    {
+      "count": 1,
+      "first": 63,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 63,
+      "purpose": "Cancelled reload loses fold state",
+      "sequence": 52
+    },
+    {
+      "count": 1,
+      "first": 64,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 64,
+      "purpose": "Unstyled flash in Babel blocks on first render",
+      "sequence": 53
+    },
+    {
+      "count": 1,
+      "first": 65,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 65,
+      "purpose": "Find-file preview lags a key run",
+      "sequence": 54
+    },
+    {
+      "count": 1,
+      "first": 66,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 66,
+      "purpose": "Link labels in source comments",
+      "sequence": 55
+    },
+    {
+      "count": 1,
+      "first": 67,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 67,
+      "purpose": "Emoji width in Org source blocks",
+      "sequence": 56
+    },
+    {
+      "count": 1,
+      "first": 68,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 68,
+      "purpose": "Help list alignment",
+      "sequence": 57
+    },
+    {
+      "count": 1,
+      "first": 69,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 69,
+      "purpose": "Org markup follows the user's Emacs settings",
+      "sequence": 58
     }
   ],
-  "next_id": 50,
+  "next_id": 70,
   "schema": "codex-task-id-allocations-v1"
 }

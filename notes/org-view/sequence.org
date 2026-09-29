@@ -12,6 +12,8 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
+- [[file-rev:515a7ec:notes/C66/index.org][C66]] — Link labels in source comments (user report, after C46).
+- [[file-rev:e603f26:notes/C69/index.org][C69]] — Org markup follows the user's Emacs settings (user request).
 - [[file-rev:39dca9c:notes/C47/index.org][C47]] — Modal confirmation for opening links.
 - [[file-rev:b8b6ef1:notes/C28/index.org][C28]] — Echo area truncation.
 - [[file-rev:b8b6ef1:notes/C29/index.org][C29]] — Log buffer rendering.
@@ -23,10 +25,23 @@ own status index and is outside this order.
 - [[file-rev:783df6a:notes/C37/index.org][C37]] — Source view header and outline pickers.
 - [[file-rev:783df6a:notes/C38/index.org][C38]] — Which-key and file info layout.
 - [[file-rev:783df6a:notes/C39/index.org][C39]] — Paging and resize polish.
-- [[file-rev:faa358e:notes/C41/index.org][C41]] — History and quit edge cases.
 - [[file-rev:faa358e:notes/C42/index.org][C42]] — Signal and terminal edge cases.
 - [[file-rev:faa358e:notes/C43/index.org][C43]] — UI-thread loads on link follow.
 - [[file-rev:faa358e:notes/C44/index.org][C44]] — Outline memory.
+- [[file-rev:4ca9352:notes/C50/index.org][C50]] — Zoomed sections lose custom TODO keywords (after C46).
+- [[file-rev:7157dce:notes/C52/index.org][C52]] — Mark picker line column widths (after C46).
+- [[file-rev:7157dce:notes/C53/index.org][C53]] — Mark preview misses text above the heading.
+- [[file-rev:de436fb:notes/C54/index.org][C54]] — Org list reflow gaps.
+- [[file-rev:de436fb:notes/C55/index.org][C55]] — Wrapped rows that look like list items.
+- [[file-rev:de436fb:notes/C56/index.org][C56]] — Binary exits on first tmux launch.
+- [[file-rev:601e40f:notes/C58/index.org][C58]] — Heading search cuts TODO keywords (after C46).
+- [[file-rev:601e40f:notes/C60/index.org][C60]] — One current-line face while searching (user decision, after C46).
+- [[file-rev:601e40f:notes/C61/index.org][C61]] — Link hover in tmux checks.
+- [[file-rev:601e40f:notes/C59/index.org][C59]] — Typed style runs from the renderer (after C46).
+- [[file-rev:a854e25:notes/C62/index.org][C62]] — Pulse frames delay background results.
+- [[file-rev:a854e25:notes/C63/index.org][C63]] — Cancelled reload loses fold state.
+- [[file-rev:e7cfd69:notes/C67/index.org][C67]] — Emoji width in Org source blocks (after C46).
+- [[file-rev:e7cfd69:notes/C68/index.org][C68]] — Help list alignment.
 - [[file-rev:1f74488:notes/C48/index.org][C48]] — Org render and test gaps.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
 - [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.

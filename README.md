@@ -56,7 +56,8 @@ with IDs and exits. `--jump` accepts a raw source line, `line:`, `id:`, an
 `org:...` ID, `heading:`, or a `<<named target>>`. An ID in the file's own
 property drawer, before the first heading (an org-roam file node), names the
 whole file. Heading matching uses Orderless terms against the title the
-outline shows (without tags or priority), with `*`, `**`, `>**`, or `<***`
+outline shows (without tags or priority) and its TODO keyword, including
+keywords the file declares on `#+TODO:` lines, with `*`, `**`, `>**`, or `<***`
 after `heading:` to constrain depth. A named target inside a source or example
 block, or a `<<<radio>>>` target, does not match. `--zoom --print` renders only
 the matching subtree. When given a
@@ -74,8 +75,10 @@ UTF-8, or is more than half control characters; any other file opens with its
 stray bytes shown as `?`. A tab in a file name or label
 shows as a space; tabs in file contents expand to the next 8-column stop.
 
-Org and Markdown paragraphs reflow to 80 columns by default, capped at the
-available screen width. `--fill-column N` changes both modes;
+Org and Markdown paragraphs and list items reflow to 80 columns by default,
+capped at the available screen width. A list item's lines join into one
+paragraph that wraps under the item's text; in Org, a line indented less than
+the item's text ends the item, and a `\\` line break starts a new row. `--fill-column N` changes both modes;
 `--org-fill-column N` and `--markdown-fill-column N` override one mode. Source
 blocks and tables keep their own viewport-based layout. As in Org, a
 headline line always starts a heading, even inside a `#+begin_` block, and a
@@ -108,7 +111,7 @@ In the interactive outline view, `?` lists all keys. Common keys are `j`/`k` and
 Space for movement, `t` for the full heading tree, `z` to narrow the contents
 to a subtree, `w` to widen, `M-t` for heading search, and `/`, `C-s`, or `C-r`
 for text search; in a narrowed subtree both searches cover only that subtree. `r` searches the global mark ring with rendered Org or Markdown
-lines; its query takes the same editing keys as the other minibuffers
+lines, listing each marked line once; its query takes the same editing keys as the other minibuffers
 (`C-a`, `C-e`, `C-k`, `C-u`, `C-w`, `M-d` and so on), and the lines of marks in
 other files fill in as they are read. Enter on a source mark whose preview is
 still loading opens it once the preview is ready. From the tree, `z` opens the selected subtree in contents.
@@ -125,8 +128,9 @@ arrow, PageUp/PageDown, Home/End or Enter is a different key from the plain
 one and does nothing in the document view unless it is bound, and `C-d` or
 `C-q` is not `d` or `q`. Key releases and bare modifier presses from terminals
 with the kitty keyboard protocol are ignored.
-`q` closes a linked file and quits at the original file; `x q` quits from any
-file. The files you left most recently stay loaded, as Emacs buffers do,
+`q` goes back to the file you left by a link, an `M-.` result, `x f`, `b` or
+the `r` mark picker, in the original file too, and quits when there is no
+file left to go back to; `x q` quits from any file. The files you left most recently stay loaded, as Emacs buffers do,
 without their syntax highlighting, which returns with the file:
 returning to it by `q`, `b`, a link, an `M-.` result, the `r` mark picker or
 `x f` shows it exactly as you left it, with the same folds, point, scroll
@@ -181,8 +185,10 @@ a Git repository that section is left out). `q`, `ESC`, or `C-g` closes it.
 The file facts are fetched once; its layout adapts to terminal resizes.
 Clicking a source file link opens a syntax-highlighted source view inside `ov`;
 arrows, PageUp/PageDown, and the mouse wheel scroll it. `C-s`, `C-r`, or `/`
-searches source text; `M-t` searches symbols; `r` searches marked lines, and
-`b` returns to the last mark. Source marks remain available when the same file
+searches source text; `M-t` searches symbols; `r` searches every mark in the
+global ring, this file's included; `g m` searches only the marks set in
+this view since it was shown or since the last `r` (in an Org or Markdown
+file it says so in the echo area); and `b` returns to the last mark. Source marks remain available when the same file
 is reopened. `t` shows the full symbol tree; arrows or `j`/`k` select a symbol,
 `/`, `C-s`, or `C-r` searches that tree, and Enter opens a symbol in the source
 view. The header shows the current symbol

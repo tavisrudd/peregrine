@@ -89,10 +89,13 @@ property face, including when adjacent properties contain links or dates.
 :PROPERTIES:
 :ID:       org:1b38525f-ee9c-41f7-84c6-b2eb310e785f
 :END:
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:41] \\
   Verified with the C5 mark picker fix: in a private tmux server a click on a result row selects that row and a click on the Marks prompt row selects nothing. Hit testing uses MarkPicker::panel_rows, the rows draw paints.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 Clicking a mark result currently selects the next row. The search input row
 also accepts clicks as if it were the first result. Make hit testing use the
 displayed result rows and exclude the input and separator rows.
@@ -101,10 +104,13 @@ displayed result rows and exclude the input and separator rows.
 :PROPERTIES:
 :ID:       org:36a42b14-99c0-4e4b-966d-e7158c2cc4b6
 :END:
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:21] \\
   Done with the C8 table rule fix: the Markdown delimiter row becomes an Org rule, drawn across each column at its displayed width, including wrapped tables (checked in tmux at 54 columns).
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 The horizontal rules under Markdown table headers currently appear as short
 detached segments near the right side of each column. Align each rule with
 its column's displayed width, including wide tables whose cells wrap.
@@ -116,10 +122,13 @@ Carded as [[file-rev:395ce56:notes/C24/index.org][C24 Raw and pretty views]].
 :PROPERTIES:
 :ID:       org:6f3c666e-0f9c-40ac-bd36-753860bc5d24
 :END:
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:04] \\
   Done with the C8 runaway math fix: multi-line fragments come from orgize and are converted whole on their first line, display math on its own row; wrapped rows map to the fragment's first source line.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 An embedded display equation split over several raw Org lines currently shows
 some TeX syntax unconverted and breaks the surrounding paragraph layout. Parse
 the complete math span before paragraph wrapping and retain a source-to-display

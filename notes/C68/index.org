@@ -1,0 +1,43 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C68
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C46 review 2026-09-29: pre-existing
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee2c-d2d2-7f0c-a7fa-cd2da59f7ff6
+:ADDED:    [2026-09-29 Tue 10:18]
+:END:
+#+title: C68 — Help list alignment
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee2c-d2d9-7b51-baf7-d69741c5a039
+:ADDED:    [2026-09-29 Tue 10:18]
+:END:
+
+The last =HELP= entry in =src/tui.rs=, =q, M-/ close; ESC, C-g cancels
+views=, starts its description two columns left of the others.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee2c-d2de-7db0-84ed-4b8cfb22d42c
+:ADDED:    [2026-09-29 Tue 10:18]
+:END:
+
+- Allowed paths: =HELP= in =src/tui.rs=, a test.
+- Gate: every =HELP= description starts in the same column, checked by a
+  test; the workflow checks pass.
+
+* TODO Align the help list
+:PROPERTIES:
+:ID:       org:01a0ee2c-d2e3-768f-acc3-65973c245f36
+:ADDED:    [2026-09-29 Tue 10:18]
+:END:
+
+Align the entry and add a test that all descriptions share one column.

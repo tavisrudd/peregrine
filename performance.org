@@ -127,6 +127,16 @@ this file states the TUI-specific rules and current migration state.
 9. Remove process startup by two-point differencing: measure the same content
    at size N and at 2N and take the difference as the per-copy cost.
    Differences of a few hundred branch misses per copy are subtraction noise.
+   <<input-path-layout>>
+   The input path moves the heap layout, down to the length of each
+   directory in it, and with it the count of one binary on one content: the
+   same binary's per-copy instructions on the synthetic Org file ranged over
+   1.6 per cent at 54 columns and 0.7 per cent at 100 across seven path
+   lengths, while the environment size moved nothing. A code change that
+   only shifts allocations moves the layout the same way, so one path can
+   show a fixed candidate ratio of about 1 per cent that is layout, not
+   work. Measure over several paths and read the median, with the control's
+   own spread over them as the band.
 10. Check output parity: hash the =--print= output of every run on both arms.
     A difference must be the intended change, declared with its reason.
     Measure the coloured renderer: since e06b8e7 a piped =--print= is plain
@@ -189,7 +199,11 @@ generated multi-megabyte Org file with long source blocks and wrapping tables
 (=source_heavy_fixture= in =bench.py=, =--synthetic-blocks= sets its size).
 Each document is printed at widths 100 and 54, at N and 2N, with three arms
 per round in the rotating order of rule 4 after one discarded warm-up, pinned
-to =--cpu= (default 18) with address randomization off. It exits nonzero when
+to =--cpu= (default 18) with address randomization off. Rounds also rotate
+through corpus paths of =--layouts= different lengths (default 6), per
+[[input-path-layout][the input path rule]]; the control and the null share
+each round's path, so the null stays exact while the candidate's range
+includes the layout spread. It exits nonzero when
 output hashes or scroll parity differ between arms, when an arm has no scroll
 results for a case, or when a scroll run fails; =--allow-diff= reports these
 without failing. With
@@ -198,9 +212,12 @@ without failing. With
 frames over 8 ms; that harness's background syntax worker shares the pinned
 core with the UI thread (=--scroll-cpus= widens it), so frames over budget in
 cold cases reflect that preemption on every arm. It writes =receipt.json=,
-=summary.txt=, raw rows and its own copies of the corpus to
-=~/.cache/org-view/ab/<stamp>-<label>/=; documents are keyed by their index
-and source path, so two documents with the same file name stay apart.
+=summary.txt=, raw rows and the generated synthetic document to
+=~/.cache/org-view/ab/<stamp>-<label>/=. The runs read corpus copies from
+=~/.cache/org-view/ab-corpus/<digest>/=, named by the content, so every
+receipt of the same corpus uses the same paths and receipts compare with
+each other; documents are keyed by their index and source path, so two
+documents with the same file name stay apart.
 
 #+begin_src sh
 B=~/.cache/org-view/bin
@@ -211,9 +228,15 @@ choom -n 1000 -- scripts/bench_ab.py $B/org-view-<control> $B/org-view-<candidat
 
 The summary lists, per document and width, output parity, the candidate over
 control instruction ratio of the per-copy cost with its range over rounds,
-the null ratio, the cycle ratio, and the control's instructions per copy. Read
-the candidate ratio against the spread of the null, which depends on the
-content. In the A/A run of 2026-09-28 (six rounds, address randomization off,
+the null ratio, the cycle ratio, the control's instructions per copy, and the
+control's own per-copy range over rounds (the layout band). Read the
+candidate median against the spread of the null, which depends on the
+content, and against the layout band. For the synthetic Org file on
+2026-09-29 (C6 port control 6229172 against candidate 0406e03, which changes
+no =--print= code, =~/.cache/org-view/ab/20260929T090959-c45-a2/=) the
+candidate ranged over 0.9974 to 1.0106 at 54 columns with median 1.0013, and
+the control's own band was 0.9975 to 1.0044; a receipt with a different
+label repeated every figure. In the A/A run of 2026-09-28 (six rounds, address randomization off,
 =~/.cache/org-view/ab/20260928T232527-aa2-7418d42/=), the per-copy
 instruction null ranged over:
 
@@ -341,6 +364,12 @@ diagnostic figures, not a terminal frame-latency claim.
   from the same regions, for every Rust row.
   Rows are highlighted without wrapping, so the syntax cache and the full
   pass survive every resize.
+  A buried source view drops its worker and highlighted rows. A link, =q=
+  or =b= back to it restarts the worker in a background job and shows the
+  view only once the rows on screen are highlighted, so the previous screen
+  stays until then and the first frame is never plain text. Link pulse
+  frames also take the worker's results, so rows reached during a pulse do
+  not wait for it to end.
 - Background jobs (=WorkerJob=, =LatestWorker= in =src/tui/async_open.rs=)
   run on named threads, carry a cancellation token, a generation and a
   deadline, and kill and reap the child processes they start when cancelled,
@@ -372,15 +401,17 @@ diagnostic figures, not a terminal frame-latency claim.
   (its scope repository and the lazily loaded syntax contexts) use the
   randomly seeded std hasher, which the viewer cannot configure. Compare such
   documents against the A/A null.
-- With address randomization off, one binary lands on one fixed heap layout,
-  and syntect's highlighter does a layout-dependent amount of work (its
-  search cache is keyed by pattern address). A change that only moves heap
+- With address randomization off, one binary on one input path lands on
+  one fixed heap layout, and the work done depends on it: glibc =malloc=
+  (free-list scans and consolidation) and, in native profiles, syntect's
+  Oniguruma searches. The input path and any change that only moves heap
   allocations can therefore shift the per-copy instructions of
-  source-heavy documents by a fraction of a per cent in either direction.
-  When a candidate that adds no work shows such a shift, rerun
-  =bench_ab.py= with =--aslr= and check that the ratio falls inside the
-  null's range, and attribute the difference with callgrind before calling
-  it a regression.
+  source-heavy documents by up to about 1.6 per cent in either direction
+  (see [[input-path-layout][the input path rule]]). =bench_ab.py= rotates
+  the corpus path over rounds to measure that band; attribute a shift
+  outside it with callgrind before calling it a regression. A rebuild of
+  one revision with an unrelated text change repeated the control's counts
+  exactly, so code placement alone does not move them.
 - Test executables from C15 onward link the test-only counting allocator,
   which changes allocation cost in every test, so a =source_scroll_harness=
   comparison against a control retained before C15 is not like-for-like.

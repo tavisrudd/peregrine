@@ -68,11 +68,13 @@ cargo clippy --workspace --all-targets -- -D warnings
 :ID:       org:01a0ebbc-c9c4-72eb-855f-947312827027
 :ADDED:    [2026-09-28 Mon 22:56]
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:02] \\
   Added scripts/retain-bin.sh; retained HEAD 41726091ac88 and its test executable end to end, output quoted under the heading.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 A script that builds a release binary at a given revision in a detached
 worktree, copies it to a cache outside the repository, hashes it, and appends
 revision, dirty flag, rustc version and profile to a manifest. Controls are
@@ -120,11 +122,13 @@ shows it).
 :ADDED:    [2026-09-28 Mon 22:56]
 :ID:       org:01a0ebbd-1533-77ee-820c-b0c8b3641027
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:09] \\
   Added scripts/bench_ab.py (landed in 7418d42); A/A run of the retained 7418d42 control against itself passed parity with every instruction null at 1.0, receipt summary quoted under the heading.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 A harness that runs a control and a candidate binary on a fixed corpus with
 alternating order, an A/A null, one pinned core, the six-event =perf stat=
 set, two-point differencing for startup, output parity hashes and the load
@@ -230,11 +234,13 @@ instruction ratios decide.
 :ADDED:    [2026-09-28 Mon 22:56]
 :ID:       org:01a0ebbd-1537-74fb-acf0-f861fd313b11
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:08] \\
   Added the test-only counting allocator (src/alloc_count.rs) and src/tui/alloc_regression.rs: warm presenter repaint asserts zero; App::draw and SourceView scroll frames assert measured ceilings, recorded as debt with call sites in performance.org.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 A test-only counting allocator with per-thread counts, and a regression test
 that enters the warm redraw path repeatedly after setup and observes zero
 allocations. Where the path allocates today, record the count as debt in
@@ -283,11 +289,13 @@ test tui::alloc_regression::warm_source_scroll_allocation_ceiling ... ok
 :ADDED:    [2026-09-28 Mon 22:56]
 :ID:       org:01a0ebbd-153c-7f22-935b-4de9075a3e48
 :END:
-
+:LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:10] \\
   performance.org gained the method rules, tool subsections and current-state debt; AGENTS.md points at the scripts.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+
 Add the missing rules to =performance.org= under measurement and acceptance,
 describe the new tools, and update its current-state section.
 

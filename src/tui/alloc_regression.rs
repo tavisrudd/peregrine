@@ -103,8 +103,15 @@ fn warm_document_redraw_allocation_ceiling() {
     // frames, paging frames), FRAMES each, identical over repeated runs once
     // the warm-up waits for the source block highlight threads. What remains
     // is the header, modeline and prompt labels built as strings each frame.
-    for (width, unchanged_ceiling, paging_ceiling) in [(100, 240, 348), (54, 240, 339)] {
-        let mut app = App::new(&document(), Path::new("alloc.org"), width, 30);
+    // The path is absolute, so its header label and the counts are the same
+    // from every working directory.
+    for (width, unchanged_ceiling, paging_ceiling) in [(100, 260, 368), (54, 240, 339)] {
+        let mut app = App::new(
+            &document(),
+            Path::new("/ov-alloc-fixture/alloc.org"),
+            width,
+            30,
+        );
         let mut presenter = ScreenPresenter::default();
         let mut frame = Canvas::default();
         let mut painted = Vec::with_capacity(64 * 1024);

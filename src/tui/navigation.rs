@@ -10,7 +10,7 @@
 //! that changed on disk after it was left is read again.
 
 use super::{
-    async_open::{prepared_source, OpenJob, WorkerJob},
+    async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob},
     file_location, file_picker,
     mark_picker::{file_mark_source, spawn_full_mark_view},
     org_file_search_target, App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget,
@@ -181,9 +181,15 @@ impl Leave {
         history: true,
         point: true,
     };
-    /// `q`, `b` and the mark picker.
+    /// `q`, which walks back through the history.
     pub(super) const BACK: Self = Self {
         history: false,
+        point: false,
+    };
+    /// `b` and the mark picker: `q` comes back to the file left, but the
+    /// point does not join the ring the mark came from.
+    pub(super) const TO_MARK: Self = Self {
+        history: true,
         point: false,
     };
 }
@@ -197,11 +203,21 @@ pub(super) enum Return {
     MarkRing,
 }
 
+impl Return {
+    /// How the return leaves the buffer on screen.
+    fn leave(self) -> Leave {
+        match self {
+            Return::History => Leave::BACK,
+            Return::MarkRing => Leave::TO_MARK,
+        }
+    }
+}
+
 pub(super) enum Visit {
     Shown,
     /// The source file is being prepared off the UI thread.
     Pending(PendingVisit),
-    /// The location, to put back with [`Navigation::restore_return`], and
+    /// The location, for [`Navigation::return_failed`], and
     /// why it could not be shown.
     Failed(FileMark, String),
 }
@@ -214,8 +230,8 @@ pub(super) struct PendingVisit {
 
 pub(super) enum SourceLink {
     Shown,
-    /// The file is opening off the UI thread; [`Navigation::finish_source_open`]
-    /// shows it.
+    /// The file is opening, or a buried view of it is being highlighted
+    /// again, off the UI thread; [`Navigation::finish_source_open`] shows it.
     Open(OpenJob),
 }
 
@@ -442,19 +458,20 @@ impl Navigation {
         }
         match self.reuse(&key) {
             Some(Buffer::Source(mut view)) => {
+                // Shown by `finish_visit` once its rows are highlighted, so
+                // the first frame is never plain text.
                 if to_mark {
                     view.restore_external_mark(saved.source_mark());
-                    view.pulse_current_line();
                 }
-                self.switch_buffer(key, Buffer::Source(view), Leave::BACK);
-                return Visit::Shown;
+                let job = resume_buried_source(view);
+                return Visit::Pending(PendingVisit { saved, route, job });
             }
             Some(Buffer::Document(mut document)) => {
                 if !to_mark || land_on_mark(&mut document.app, saved.mark) {
                     if to_mark {
                         document.app.pulse_current_line();
                     }
-                    self.switch_buffer(key, Buffer::Document(document), Leave::BACK);
+                    self.switch_buffer(key, Buffer::Document(document), route.leave());
                     return Visit::Shown;
                 }
                 // The mark lies outside the part of the file this buffer
@@ -463,7 +480,7 @@ impl Navigation {
             None => {}
         }
         if let Some(fresh) = fresh {
-            self.switch_buffer(key, fresh, Leave::BACK);
+            self.switch_buffer(key, fresh, route.leave());
             return Visit::Shown;
         }
         if ViewKind::of(&saved.path) == ViewKind::Source {
@@ -496,27 +513,15 @@ impl Navigation {
         self.switch_buffer(
             key,
             Buffer::Document(DocumentBuffer::new(app, contents)),
-            Leave::BACK,
+            route.leave(),
         );
         Visit::Shown
     }
 
     /// `q`: go back to the previous location in the history, as it was
-    /// left. `None` when there is nothing to go back to and the session ends.
-    pub(super) fn close_file(
-        &mut self,
-        root: &Path,
-        started_in_source: bool,
-        width: usize,
-        height: usize,
-    ) -> Option<Visit> {
-        let current = self.location();
-        if current.path == root
-            && current.revision.is_none()
-            && self.source_view.is_some() == started_in_source
-        {
-            return None;
-        }
+    /// left. `None` when there is nothing to go back to and the session ends,
+    /// in the starting file or any other.
+    pub(super) fn close_file(&mut self, width: usize, height: usize) -> Option<Visit> {
         let saved = self.file_history.pop()?;
         Some(self.visit(saved, Return::History, width, height))
     }
@@ -527,11 +532,12 @@ impl Navigation {
             view.pulse_current_line();
         }
         let key = view.mark_key();
-        self.switch_buffer(key, Buffer::Source(view), Leave::BACK);
+        self.switch_buffer(key, Buffer::Source(view), route.leave());
     }
 
-    /// Act on the outcome of [`Self::visit`]: keep a pending job, or put a
-    /// failed location back and say why in the echo area.
+    /// Act on the outcome of [`Self::visit`]: keep a pending job, or settle
+    /// a failed return with [`Self::return_failed`] and say why in the echo
+    /// area.
     pub(super) fn settle(
         &mut self,
         visit: Visit,
@@ -542,7 +548,7 @@ impl Navigation {
             Visit::Shown => {}
             Visit::Pending(job) => *pending = Some(job),
             Visit::Failed(saved, message) => {
-                self.restore_return(saved, route);
+                self.return_failed(saved, route);
                 self.echo(message);
             }
         }
@@ -557,8 +563,16 @@ impl Navigation {
         }
     }
 
-    /// Put a location whose return failed or was cancelled back where it
-    /// came from.
+    /// A return to `saved` failed. A history location is dropped, so the
+    /// next `q` goes further back and `q` still quits once the history is
+    /// empty; a mark goes back to the ring.
+    pub(super) fn return_failed(&mut self, saved: FileMark, route: Return) {
+        if route == Return::MarkRing {
+            self.global_marks.push(saved);
+        }
+    }
+
+    /// Put a location whose return was cancelled back where it came from.
     pub(super) fn restore_return(&mut self, saved: FileMark, route: Return) {
         match route {
             Return::History => self.file_history.push(saved),
@@ -710,12 +724,12 @@ impl Navigation {
             };
             match line {
                 Some(Ok(line)) => {
-                    view.land_on_link(line, link.search.as_deref());
-                    self.switch_buffer(key, Buffer::Source(view), Leave::FORWARD);
-                    if let Some(view) = &self.source_view {
-                        self.global_marks.source_landing(view);
-                    }
-                    return Ok(SourceLink::Shown);
+                    // A buried view has no highlighted rows; showing it now
+                    // would paint plain text until its worker catches up.
+                    // Restart the worker off the UI thread instead, and let
+                    // `finish_source_open` land and show it like a new open.
+                    view.aim_at_link(line, link.search.as_deref());
+                    return Ok(SourceLink::Open(OpenJob::resume(view)));
                 }
                 Some(Err(error)) => {
                     self.buffers.bury(key, Buffer::Source(view));
@@ -1124,6 +1138,29 @@ mod tests {
         }
     }
 
+    fn wait_for_open(job: &OpenJob) -> SourceView {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(result) = job.poll() {
+                return result.unwrap();
+            }
+            assert!(Instant::now() < deadline, "source job did not finish");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// Show a visit that went off the UI thread.
+    fn finish_pending_visit(nav: &mut Navigation, visit: Visit) {
+        match visit {
+            Visit::Pending(pending) => {
+                let view = wait_for_source(&pending.job);
+                nav.finish_visit(pending.route, view);
+            }
+            Visit::Shown => {}
+            Visit::Failed(_, error) => panic!("{error}"),
+        }
+    }
+
     #[test]
     fn history_returns_to_a_buried_document_exactly_as_left() {
         let files = Files::new("history");
@@ -1139,7 +1176,7 @@ mod tests {
         assert_eq!(nav.current_path, files.b);
         assert!(nav.buffers.contains(&(files.a.clone(), None)));
 
-        let visit = nav.close_file(&files.a, false, WIDTH, HEIGHT).unwrap();
+        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, files.a);
         assert_eq!(document_state(&nav.app), left);
@@ -1165,6 +1202,50 @@ mod tests {
         assert_eq!(cursor, heading_row(&nav.app, "Gamma"));
         // The history holds both files; `q` goes back to b, then a.
         assert_eq!(nav.file_history.len(), 2);
+    }
+
+    #[test]
+    fn q_at_the_starting_file_goes_back_while_there_is_history() {
+        let files = Files::new("root-quit");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        nav.follow_document_link(&files.link(&files.a, Some("*Gamma")), WIDTH, HEIGHT)
+            .unwrap();
+        assert_eq!(nav.current_path, files.a);
+        // Back at the starting file by a link, `q` goes back to b.org.
+        assert!(matches!(nav.close_file(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.b);
+        assert!(matches!(nav.close_file(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.a);
+        // With no history left, `q` quits.
+        assert!(nav.close_file(WIDTH, HEIGHT).is_none());
+    }
+
+    #[test]
+    fn q_drops_a_history_file_that_cannot_be_reopened() {
+        let files = Files::new("history-gone");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        nav.follow_document_link(&files.link(&files.a, Some("*Gamma")), WIDTH, HEIGHT)
+            .unwrap();
+        fs::remove_file(&files.b).unwrap();
+        let mut pending = None;
+
+        // `q` says why b.org cannot come back and stays in a.org.
+        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
+        assert!(matches!(visit, Visit::Failed(..)));
+        nav.settle(visit, Return::History, &mut pending);
+        assert_eq!(nav.current_path, files.a);
+        let echo = nav.app.echo_message.clone().unwrap();
+        assert!(echo.starts_with("Could not reopen file"), "{echo}");
+
+        // The next `q` goes further back, and the one after quits.
+        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
+        assert!(matches!(visit, Visit::Shown));
+        assert!(nav.close_file(WIDTH, HEIGHT).is_none());
+        assert!(pending.is_none());
     }
 
     #[test]
@@ -1228,6 +1309,129 @@ mod tests {
         );
         assert_eq!(nav.app.picker_rows, None);
         assert!(nav.buffers.contains(&(files.b.clone(), None)));
+    }
+
+    #[test]
+    fn q_returns_from_a_file_reached_by_the_mark_picker_or_b() {
+        let files = Files::new("picker-quit");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
+        assert!(matches!(visit, Visit::Shown));
+        assert!(nav.file_history.is_empty());
+
+        // `r` and Enter on the b.org mark.
+        let mut ring = nav.global_marks.earlier_files.clone();
+        let index = ring.iter().rposition(|mark| mark.path == files.b).unwrap();
+        let selected = ring.remove(index);
+        let to_b = selected.clone();
+        let preview_document = open_document(&files.b);
+        let preview = preview_mark(
+            &selected,
+            preview_document.source.as_ref().unwrap(),
+            WIDTH,
+            HEIGHT,
+            6,
+        );
+        let origin = MarkOrigin {
+            app: std::mem::replace(&mut nav.app, preview),
+            source_view: nav.source_view.take(),
+            stage_rx: nav.stage_rx.take(),
+        };
+        let visit = nav.accept_mark(
+            origin,
+            selected,
+            ring,
+            preview_document.source,
+            WIDTH,
+            HEIGHT,
+        );
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, files.b);
+
+        // `q` goes back to a.org instead of quitting.
+        let visit = nav.close_file(WIDTH, HEIGHT);
+        assert!(matches!(visit, Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.a);
+
+        // `b` to the b.org mark records a.org the same way.
+        let visit = nav.visit(to_b, Return::MarkRing, WIDTH, HEIGHT);
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, files.b);
+        let visit = nav.close_file(WIDTH, HEIGHT);
+        assert!(matches!(visit, Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.a);
+        assert!(nav.file_history.is_empty());
+    }
+
+    #[test]
+    fn the_mark_picker_lists_a_line_recorded_twice_once() {
+        let files = Files::new("picker-repeat");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        nav.follow_document_link(&files.link(&files.a, Some("*Gamma")), WIDTH, HEIGHT)
+            .unwrap();
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        // b.org:1 is both in the ring and the buffer's own landing mark.
+        let line_of = |saved: &FileMark| (saved.path.clone(), saved.mark.source_line);
+        let mut recorded: Vec<_> = nav.global_marks.earlier_files.iter().map(line_of).collect();
+        recorded.extend(
+            nav.app
+                .marks
+                .iter()
+                .map(|mark| (files.b.clone(), mark.source_line)),
+        );
+        let mut unique = recorded.clone();
+        unique.sort();
+        unique.dedup();
+        assert!(unique.len() < recorded.len(), "{recorded:?}");
+
+        let startup = OutlineDocument::from_source(ViewKind::Org, "", &files.a);
+        let picker = open_mark_picker(&mut nav, &startup, WIDTH, HEIGHT).unwrap();
+        let listed: Vec<_> = picker.candidates.iter().map(line_of).collect();
+        let mut unique = listed.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), listed.len(), "{listed:?}");
+        // The most recent record of b.org:1 is the newest row.
+        assert_eq!(listed.last(), Some(&(files.b.clone(), 1)));
+    }
+
+    #[test]
+    fn a_mark_preview_in_a_short_subtree_shows_the_text_after_it() {
+        let files = Files::new("picker-short");
+        let document = open_document(&files.a);
+        let source = document.source.unwrap();
+        // "child body" on line 7 is the only body line of Alpha child.
+        let mut app = App::from_document(&source, &files.a, WIDTH, HEIGHT);
+        app.cursor = app
+            .lines
+            .iter()
+            .position(|line| crate::tui::strip_ansi(line).contains("child body"))
+            .unwrap();
+        let saved = FileMark {
+            path: files.a.clone(),
+            revision: None,
+            mark: app.current_mark().unwrap(),
+        };
+        assert_eq!(saved.mark.source_line, 7);
+        let preview = preview_mark(&saved, &source, WIDTH, HEIGHT, 6);
+        let rows: Vec<String> = preview
+            .lines
+            .iter()
+            .map(|line| crate::tui::strip_ansi(line))
+            .collect();
+        assert!(rows[preview.cursor].contains("child body"), "{rows:?}");
+        // The rows below the subtree hold Beta, not blanks, down to the
+        // bottom of the window.
+        let below = &rows[preview.cursor + 1..];
+        assert!(below.iter().any(|row| row.contains("Beta")), "{rows:?}");
+        assert!(below.len() >= HEIGHT, "{rows:?}");
+        // The preview still holds only part of the file.
+        assert!(preview.source.len() < source.len());
     }
 
     #[test]
@@ -1338,10 +1542,10 @@ mod tests {
             .unwrap();
         assert!(nav.source_view.is_none());
         let link = file_link_target(&files.b, &result).unwrap();
-        assert!(matches!(
-            nav.follow_source_link(link, WIDTH, HEIGHT).unwrap(),
-            SourceLink::Shown
-        ));
+        let SourceLink::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
+            panic!("a buried source view is shown once highlighted");
+        };
+        nav.finish_source_open(wait_for_open(&job));
         assert_eq!(nav.current_path, files.rust);
         // `x i` and new marks name the file on screen.
         assert_eq!(nav.location().path, files.rust);
@@ -1408,8 +1612,8 @@ mod tests {
         nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
             .unwrap();
 
-        let visit = nav.close_file(&files.a, false, WIDTH, HEIGHT).unwrap();
-        assert!(matches!(visit, Visit::Shown));
+        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.rust);
         assert_eq!(nav.source_view.as_ref().unwrap().view_state(), left);
         assert!(nav.app.source.is_empty());
@@ -1424,9 +1628,67 @@ mod tests {
             }
         };
         let visit = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT);
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         let (point, _, folded, _) = nav.source_view.as_ref().unwrap().view_state();
         assert_eq!((point, folded), (83, vec![0]));
+    }
+
+    /// Whether every row of code in the view's first frame, drawn before
+    /// any further poll of its worker, carries a syntax colour.
+    fn first_frame_is_highlighted(view: &mut SourceView) -> bool {
+        let mut frame = crate::tui::canvas::Canvas::new(200, 60);
+        view.draw(&mut frame).unwrap();
+        let code_rows: Vec<String> = (0..frame.height())
+            .filter(|&row| {
+                let text = frame.row_text(row);
+                text.contains("let item_") || text.contains("fn ")
+            })
+            .map(|row| frame.row_ansi(row))
+            .collect();
+        !code_rows.is_empty() && code_rows.iter().all(|row| row.contains("\x1b[38;2;"))
+    }
+
+    #[test]
+    fn a_buried_source_view_is_shown_only_once_its_rows_are_highlighted() {
+        let files = Files::new("resume-first-frame");
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(open_source(&files.rust)),
+            Leave::FORWARD,
+        );
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+
+        // A link into the buried file keeps b.org on screen while the
+        // worker highlights the landing rows, then shows them coloured.
+        let link = files.link(&files.rust, Some("fn second"));
+        let SourceLink::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
+            panic!("a buried source view must be highlighted off the UI thread");
+        };
+        assert_eq!(nav.current_path, files.b);
+        assert!(nav.source_view.is_none());
+        nav.finish_source_open(wait_for_open(&job));
+        assert_eq!(nav.current_path, files.rust);
+        let view = nav.source_view.as_mut().unwrap();
+        assert_eq!(view.mark().line, 83);
+        assert!(view.link_flash_deadline().is_some(), "the landing pulses");
+        assert!(first_frame_is_highlighted(view));
+
+        // `q` back to the buried file is the same: b.org stays until the
+        // rows are coloured.
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        let Visit::Pending(pending) = nav.close_file(WIDTH, HEIGHT).unwrap() else {
+            panic!("a buried source view must be highlighted off the UI thread");
+        };
+        assert_eq!(nav.current_path, files.b);
+        let view = wait_for_source(&pending.job);
+        nav.finish_visit(pending.route, view);
+        assert_eq!(nav.current_path, files.rust);
+        assert!(first_frame_is_highlighted(
+            nav.source_view.as_mut().unwrap()
+        ));
     }
 
     #[test]

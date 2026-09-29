@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C65
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     GATED
+:ORIGIN:   User report 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee2a-35cf-7fdb-98e3-f7796ca6274d
+:ADDED:    [2026-09-29 Tue 10:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 10:15]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:END:
+#+title: C65 — Find-file preview lags a key run
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee2a-35d6-74cc-8f40-e6fd7e596e2e
+:ADDED:    [2026-09-29 Tue 10:15]
+:END:
+
+In the =x f= find-file picker, holding an arrow key or scrolling moves the
+selection, but the preview only updates after the run stops. It should
+follow the selection as it moves. The user calls it new.
+Builds to compare: =/nix/store/ap1i2jh97kzwkq1qyix0rf696xnp3s3c-org-view-0.1.0=
+(before 2026-09-29 morning), =/nix/store/knrm5nn9hscdp9p9b843qqyd01rxby9b-org-view-0.1.0=
+(3a2f20c) and =/nix/store/papy5nbmmm1wszqw9yd080fr9z2zy1ls-org-view-0.1.0= (8c0ea49).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee2a-35db-7b1d-b973-2180376bb9c5
+:ADDED:    [2026-09-29 Tue 10:15]
+:END:
+
+- Allowed paths: =src/tui/file_picker.rs=, the picker preview jobs in
+  =src/tui/async_open.rs=, the event loop wake handling in =src/tui.rs=, their
+  tests, =performance.org=.
+- Gate: the build that introduced it is named, or it is shown to be older;
+  the preview follows the selection during a held key and a wheel run
+  without stalling input (per
+  =notes/file-picker-regression-2026-09-28.md=: typing, Esc and C-g, cursor
+  stability on a large synthetic listing); a regression test; a tmux check at
+  100 and 54 columns; a =bench_ab.py= key latency comparison; the workflow
+  checks pass.
+
+* TODO Preview follows the selection
+:PROPERTIES:
+:ID:       org:01a0ee2a-35e0-7f3d-90f9-1739e40c947b
+:ADDED:    [2026-09-29 Tue 10:15]
+:END:
+
+Reproduce, find the build that introduced it, and fix the cause.
