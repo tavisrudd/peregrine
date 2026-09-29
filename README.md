@@ -236,6 +236,8 @@ A preview appears only once its rows are coloured, keeping the previous one
 until then, and once a held key stops only the file it stopped on is shown.
 Previews of a location (`x b`, `r`, `g m`) highlight the previewed line;
 `x f` previews a file in general and does not.
+When a query matches nothing, the picker says "No match", the window shows its own
+buffer again, and `Enter` does nothing.
 `g l` or `M-x messages` shows `*log*`, the in-memory message log; `q`, `ESC` or
 `C-g` goes back to the buffer before it, and `g l` on `*log*` stays there. `M-x` opens a
 temporary command minibuffer with the same completion keys; its initial

@@ -40,10 +40,15 @@ name gives 0/0. Repro: open an Org file, =M-x messages=, =x b=, type
   wrong; typing, =Esc=/=C-g= and cursor stability checked per
   =notes/file-picker-regression-2026-09-28.md=; a test.
 
-* TODO No stale preview
+* DONE No stale preview
 :PROPERTIES:
 :ID:       org:01a0ef65-0090-71c9-8865-11e11e98c855
 :ADDED:    [2026-09-29 Tue 15:59]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 16:11] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Drop the preview when the query has no match, in the shared pipeline.

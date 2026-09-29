@@ -7,7 +7,7 @@ use super::preview::{Landing, Preview, PreviewOptions, Target};
 use super::{
     canvas::Canvas,
     faces, fixed_panel_rows, related_map, search_prompt,
-    search_ui::{begin_result, draw_prompt, draw_result, end_result, match_patch},
+    search_ui::{begin_result, draw_prompt, end_result, match_patch},
     selection_counter, visible_width, App, HeadingMatcher, PanelRows, SourceView,
     SEARCH_PROMPT_STYLE,
 };
@@ -143,6 +143,7 @@ impl FilePicker {
                 }
                 if key.code == KeyCode::Enter {
                     let Some(path) = self.selected_path().map(Path::to_owned) else {
+                        nav.echo(search_ui::NO_MATCH.to_owned());
                         return Action::Keep;
                     };
                     self.show_selection(nav, messages, screen.height);
@@ -209,6 +210,7 @@ impl FilePicker {
     ) {
         self.preview.set_picker_rows(nav, self.panel_rows(height));
         let Some(path) = self.selected_path().map(Path::to_owned) else {
+            self.preview.clear(nav);
             return;
         };
         // A generated buffer (the log, the one there is) has no file: its
@@ -587,16 +589,14 @@ impl FilePicker {
             );
             end_result(canvas, row, content_width, selected);
         }
-        for row in self.matches.len().saturating_sub(first).min(rows)..rows {
-            draw_result(
-                canvas,
-                candidates_start + row,
-                "",
-                width.saturating_sub(1),
-                false,
-                &[],
-            );
-        }
+        search_ui::draw_blank_results(
+            canvas,
+            candidates_start,
+            self.matches.len().saturating_sub(first).min(rows),
+            rows,
+            width.saturating_sub(1),
+            self.matches.is_empty(),
+        );
         Ok(())
     }
 }

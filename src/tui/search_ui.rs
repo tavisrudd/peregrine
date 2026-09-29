@@ -302,6 +302,29 @@ pub(super) fn draw_result(
     end_result(canvas, row, width, selected);
 }
 
+/// What a picker says when its query matches nothing.
+pub(super) const NO_MATCH: &str = "No match";
+
+/// Blank result rows `from..rows` of a picker whose results start at row
+/// `start`; the first says "No match" when `none_matched`.
+pub(super) fn draw_blank_results(
+    canvas: &mut Canvas,
+    start: usize,
+    from: usize,
+    rows: usize,
+    width: usize,
+    none_matched: bool,
+) {
+    for row in from..rows {
+        let text = if none_matched && row == 0 {
+            NO_MATCH
+        } else {
+            ""
+        };
+        draw_result(canvas, start + row, text, width, false, &[]);
+    }
+}
+
 /// A line search result row: the line indicator, then styled `text` with
 /// the matches of `query` highlighted. Tabs in `text` expand from the start
 /// of the row's content, as the whole row is one piece of text.
