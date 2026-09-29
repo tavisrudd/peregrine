@@ -641,11 +641,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#A] Search click off by one
+*** DONE [#A] Search click off by one
 :PROPERTIES:
 :ID: org:01a0eb90-b18e-7a95-9911-afa6a0a929c0
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:42] \\
+  Fixed: App::mouse takes the first result row from PanelRows::after_viewport, the same helper draw paints the results with, for both clicks and the wheel, and a click must land at or below that row, so the prompt row selects nothing and the last painted row is clickable. The test mouse_wheel_scrolls_and_candidate_click_selects asserted the off-by-one value; it now checks that the prompt row is inert, that the first and second result rows select the first and second visible matches, and that the drawn row at that position shows the selected match. Checked in a private tmux server at 100x30 and 54x30: /paragraph 1 in a.org, a click on the first result keeps beta paragraph 1 selected, the second selects beta paragraph 10, the third at phone width selects beta paragraph 11, and a click on the prompt changes nothing.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =App::mouse= passes =body_end + 1= as the first result row (near
   =src/tui.rs:3826= and 3894); =draw= paints results at
   =PanelRows::after_viewport(..).results=, which is =body_end + 2=.

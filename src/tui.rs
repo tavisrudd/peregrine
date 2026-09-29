@@ -4035,6 +4035,8 @@ impl App {
         let body_start = self.header_rows();
         let viewport = self.viewport_height();
         let body_end = body_start + viewport;
+        // Search results start where `draw` paints them, below the prompt.
+        let results_row = PanelRows::after_viewport(body_start, viewport, self.height).results;
         let y = mouse.row as usize;
         let link = self.link_at(mouse);
         match mouse.kind {
@@ -4058,7 +4060,7 @@ impl App {
                         .search
                         .as_mut()
                         .unwrap()
-                        .mouse(mouse.kind, y, body_end + 1, rows)
+                        .mouse(mouse.kind, y, results_row, rows)
                     {
                         self.search.as_mut().unwrap().rebase_if_wrapped();
                         let search = self.search.as_ref().unwrap();
@@ -4119,14 +4121,16 @@ impl App {
                             self.push_mark_if_point_changed(before);
                         }
                     }
-                } else if self.search.is_some() && y > body_end && y < self.height.saturating_sub(1)
+                } else if self.search.is_some()
+                    && y >= results_row
+                    && y < self.height.saturating_sub(1)
                 {
                     let rows = self.search_rows();
                     if self
                         .search
                         .as_mut()
                         .unwrap()
-                        .mouse(mouse.kind, y, body_end + 1, rows)
+                        .mouse(mouse.kind, y, results_row, rows)
                     {
                         self.search.as_mut().unwrap().rebase_if_wrapped();
                         let search = self.search.as_ref().unwrap();
@@ -14236,20 +14240,41 @@ mod tests {
         for ch in "item".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
-        let body_end = app.header_rows() + app.viewport_height();
+        let panel =
+            super::PanelRows::after_viewport(app.header_rows(), app.viewport_height(), app.height);
         let search = app.search.as_ref().unwrap();
         let first = first_visible_match(search.matches.len(), search.selected, app.search_rows());
-        app.mouse(MouseEvent {
+        let click = |row: usize| MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 5,
-            row: (body_end + 2) as u16,
+            row: row as u16,
             modifiers: KeyModifiers::NONE,
-        });
+        };
+        // The prompt row is not a result.
+        let before = app.search.as_ref().unwrap().selected;
+        app.mouse(click(panel.prompt));
+        assert_eq!(app.search.as_ref().unwrap().selected, before);
+        // The first painted result row selects the first visible match.
+        app.mouse(click(panel.results));
+        assert_eq!(app.search.as_ref().unwrap().selected, first);
+        app.mouse(click(panel.results + 1));
         assert_eq!(app.search.as_ref().unwrap().selected, first + 1);
+        // The drawn result rows match these rows.
+        let mut frame = Vec::new();
+        app.draw(&mut frame).unwrap();
+        let mut rows = Vec::new();
+        super::split_frame_rows(&frame, &mut rows, app.height);
+        let painted = strip_ansi(&String::from_utf8_lossy(&rows[panel.results + 1]));
+        let selected = app.search.as_ref().unwrap().matches[first + 1];
+        assert!(
+            painted.contains(app.plain_lines[selected].trim()),
+            "{painted:?} vs {:?}",
+            app.plain_lines[selected]
+        );
         app.mouse(MouseEvent {
             kind: MouseEventKind::ScrollDown,
             column: 5,
-            row: (body_end + 2) as u16,
+            row: panel.results as u16,
             modifiers: KeyModifiers::NONE,
         });
         assert_eq!(app.search.as_ref().unwrap().selected, first + 2);
