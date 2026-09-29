@@ -125,8 +125,17 @@
       "last": 25,
       "purpose": "Side-by-side tree and contents",
       "sequence": 14
+    },
+    {
+      "count": 1,
+      "first": 26,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 26,
+      "purpose": "Fold and unfold children with Alt arrows",
+      "sequence": 15
     }
   ],
-  "next_id": 26,
+  "next_id": 27,
   "schema": "codex-task-id-allocations-v1"
 }
