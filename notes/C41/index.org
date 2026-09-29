@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C41
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     GATED
 :ORIGIN:   Bugs found during C6 and remediation work 2026-09-29
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 08:42]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+- Card state STARTED → WAITING [2026-09-29 Tue 09:08]
+  Note: Four tasks fixed and merged (496a2f9, a08707a, dbf1d79, 299b7a7, 1079de0). Open: the source view's own mark picker is unreachable because r opens the global picker. Decide: remove the file-local picker, or keep it under its own key as Emacs does. Do it after C46 either way.
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
