@@ -210,8 +210,13 @@ link, not verbatim text. Use only these forms, which
   commit first, then add the link pinned to that commit in a follow-up commit.
 - Give a target heading an ID (`org-id-get-create` or the stamp command) before
   linking it.
-- `c set … done` writes its archive-log line with a plain `file:` link. Convert
-  that line to `file-rev:` before committing the closeout.
+- `c set … done` writes its archive-log line as a `file-rev:` link pinned to
+  `HEAD`, and `c related C<ID> files` follows a card's `file-rev:` links.
+- The `c` tool is new. If it gets in the way (a wrong link form, a failing
+  check, a missing command), fix it in `~/src/agentic-workflow`: change
+  `bin/`, add a test under `tests/`, run
+  `python3 -m unittest discover -s tests`, commit there, then
+  `nix profile upgrade c`.
 
 Diagrams and commands:
 
