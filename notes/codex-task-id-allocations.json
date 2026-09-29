@@ -1115,8 +1115,17 @@
       "last": 135,
       "purpose": "Shorter git failure messages",
       "sequence": 124
+    },
+    {
+      "count": 1,
+      "first": 136,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 136,
+      "purpose": "Buffer picker previews with no match",
+      "sequence": 125
     }
   ],
-  "next_id": 136,
+  "next_id": 137,
   "schema": "codex-task-id-allocations-v1"
 }
