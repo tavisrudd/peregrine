@@ -6,8 +6,8 @@ use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
 use crate::render::{
     document_title, heading_style, plain_title_text, render_view, render_view_with_layout,
-    render_view_with_source_highlighting, visible_source, visible_width, CodeHighlightCache,
-    HeadingRow, RenderOutput,
+    render_view_with_source_highlighting, visible_source, visible_width, wrap_line,
+    CodeHighlightCache, HeadingRow, RenderOutput,
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
@@ -128,8 +128,56 @@ const HELP: &[&str] = &[
     "d                   show / hide drawers and COMMENT entries",
     "Search: ESC/C-g cancels and restores the old cursor",
     "?                   toggle help",
-    "q, M-/            close; ESC, C-g cancel views",
+    "q, M-/              close; ESC, C-g cancel views",
 ];
+
+/// Below this width the keys of a help entry sit on their own row and the
+/// description wraps under them, since the description column is too narrow.
+const HELP_STACK_WIDTH: usize = 40;
+
+/// The `?` list laid out for `width` columns: an entry that fits is one row;
+/// otherwise its description wraps under the description column, or under the
+/// keys when the column would be too narrow. No text is cut.
+fn help_rows(width: usize) -> Vec<String> {
+    let mut rows = Vec::new();
+    for entry in HELP {
+        if visible_width(entry) <= width {
+            rows.push((*entry).to_owned());
+            continue;
+        }
+        // Free-text entries start with a label such as "Search:"; the rest
+        // are keys, a gap of spaces, then the description.
+        let keyed = !entry
+            .split(' ')
+            .next()
+            .is_some_and(|word| word.ends_with(':'));
+        let gap = entry.find("  ").filter(|_| keyed);
+        let Some(gap) = gap else {
+            push_wrapped(&mut rows, "", "  ", entry, width);
+            continue;
+        };
+        let keys = &entry[..gap];
+        let description = entry[gap..].trim_start();
+        let column = entry.len() - description.len();
+        if width >= HELP_STACK_WIDTH {
+            let lead = format!("{keys:<column$}");
+            push_wrapped(&mut rows, &lead, &" ".repeat(column), description, width);
+        } else {
+            rows.push(keys.to_owned());
+            push_wrapped(&mut rows, "  ", "  ", description, width);
+        }
+    }
+    rows
+}
+
+/// Wrap `text` after `first` (or `rest` on continuation rows) into `rows`.
+fn push_wrapped(rows: &mut Vec<String>, first: &str, rest: &str, text: &str, width: usize) {
+    let room = width.saturating_sub(visible_width(rest)).max(1);
+    for (index, line) in wrap_line(text, room, false).into_iter().enumerate() {
+        let lead = if index == 0 { first } else { rest };
+        rows.push(format!("{lead}{line}"));
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SearchMode {
@@ -1254,6 +1302,13 @@ impl App {
         Self::from_document(&document, path, width, height)
     }
 
+    /// Label the buffer as `revision` of its file, as the source view does.
+    fn set_revision(&mut self, revision: Option<&str>) {
+        if revision.is_some() {
+            self.path_label = buffer_label(self.major_mode, &self.path, revision);
+        }
+    }
+
     /// A view of `source`, text `major_mode` has already prepared.
     fn new_with_view(
         source: &str,
@@ -1277,9 +1332,7 @@ impl App {
             source_blocks,
             major_mode,
             path: path.to_owned(),
-            path_label: major_mode
-                .buffer_name(path)
-                .unwrap_or_else(|| display_path(path)),
+            path_label: buffer_label(major_mode, path, None),
             modified_label: modified.map(|modified| {
                 let local: DateTime<Local> = modified.into();
                 format_modified_label(local, Local::now())
@@ -4588,8 +4641,8 @@ impl App {
             self.active_query().to_owned()
         };
         if self.help() {
-            for (screen_row, entry) in HELP.iter().take(viewport).enumerate() {
-                canvas.text(screen_row + body_start, 0, entry, cols);
+            for (screen_row, row) in help_rows(cols).iter().take(viewport).enumerate() {
+                canvas.text(screen_row + body_start, 0, row, cols);
             }
         } else if self.tree_only() {
             let tree = self.tree_cache.as_ref().unwrap();
@@ -4933,6 +4986,24 @@ fn prepend_org_title_row(rendered: &mut RenderOutput, row: &str) {
     }
 }
 
+/// The modeline name of a buffer, from its identity: the major mode's
+/// buffer name, else the display path with `@revision` for an old revision.
+/// Document and source views share it.
+pub(super) fn buffer_label(
+    major_mode: &'static MajorMode,
+    path: &Path,
+    revision: Option<&str>,
+) -> String {
+    let label = if let Some(name) = major_mode.buffer_name(path) {
+        name
+    } else if let Some(revision) = revision {
+        format!("{}@{revision}", display_path(path))
+    } else {
+        display_path(path)
+    };
+    crate::input_safety::sanitize_label_owned(label)
+}
+
 /// The modeline's path label, compacted to `max_width`. A document mode's
 /// file (`drop_extension`) may lose its extension first, since the icon and
 /// the mode name already say what it is.
@@ -5053,6 +5124,15 @@ struct PositionNotice {
     fade: NoticeFade,
 }
 
+/// How a transient notice at the right of the echo row fades.
+///
+/// Layout rule: the echo row shows the message at the left and a notice at
+/// the right only while the notice is visible and both fit
+/// (`echo_with_right_into`). The file time (`Mtime`) is a notice of its own
+/// clock, not of the message: it starts when the file is shown, and fades
+/// over about 1.8 s. A message that outlives that, such as a 2 s
+/// "No outline for this file", then shows alone. That is intended, so the
+/// file time never stays beside a message.
 #[derive(Clone, Copy)]
 enum NoticeFade {
     Position,
@@ -5776,6 +5856,7 @@ fn draw_link_pulse(
     selected: bool,
 ) {
     if let Some((from, to)) = canvas.pulse_columns(&pulse.needle) {
+        let to = pulse.max_columns.map_or(to, |limit| to.min(from + limit));
         canvas.pulse(
             row,
             from,
@@ -5790,6 +5871,9 @@ fn draw_link_pulse(
 struct LinkPulse {
     line: usize,
     needle: String,
+    /// Caps the pulse at this many columns from where it starts; `None`
+    /// pulses the whole needle, or the whole trimmed row for an empty one.
+    max_columns: Option<usize>,
     started: Instant,
     frame: u8,
 }
@@ -5799,8 +5883,18 @@ impl LinkPulse {
         Self {
             line,
             needle,
+            max_columns: None,
             started: Instant::now(),
             frame: 0,
+        }
+    }
+
+    /// The pulse of an echo-area `message`: it covers the message only, not
+    /// the file time the row may also show at the right.
+    fn echo(message: &str) -> Self {
+        Self {
+            max_columns: Some(visible_width(message)),
+            ..Self::new(0, String::new())
         }
     }
 
@@ -6558,6 +6652,7 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let source_line_base = app.source_line_base;
     let total_source_lines = app.total_source_lines;
     let title = app.title.clone();
+    let path_label = app.path_label.clone();
     let (tx, rx) = mpsc::channel();
     spawn_named("ov-view-update", move || {
         let mut prepared = App::new_with_view(
@@ -6573,6 +6668,7 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
         prepared.source_line_base = source_line_base;
         prepared.total_source_lines = total_source_lines;
         prepared.title = title;
+        prepared.path_label = path_label;
         let _ = tx.send(prepared);
     });
     rx
@@ -7100,11 +7196,22 @@ fn follow_id_elsewhere(
     match result {
         Ok(None) => {}
         Ok(Some(duplicate)) => {
-            messages.push_duplicate_id(&duplicate);
-            nav.echo(format!("{} (M-x messages)", duplicate.summary));
+            announce_duplicate_id(nav, messages, &duplicate);
         }
         Err(error) => nav.echo(format!("Link failed: {error}")),
     }
+}
+
+/// Logs a duplicate ID and shows its one-line summary in the echo area.
+fn announce_duplicate_id(
+    nav: &mut Navigation,
+    messages: &mut MessageLog,
+    duplicate: &crate::paths::DuplicateId,
+) {
+    let echo = format!("{} (M-x messages)", duplicate.summary);
+    messages.push_duplicate_id(duplicate);
+    messages.mark_echo_logged(&echo);
+    nav.echo(echo);
 }
 
 fn link_search_root(path: &Path) -> &Path {
@@ -7171,6 +7278,15 @@ fn historical_file_exists(path: &Path, revision: &str) -> bool {
     .is_ok_and(|output| output.success())
 }
 
+/// The error for a link whose target is a directory. The reason comes first,
+/// since the echo area cuts long paths at the edge.
+pub(super) fn directory_link_error(path: &Path) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!("target is a directory: {}", display_home_path(path)),
+    )
+}
+
 fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
     if let Some(revision) = &link.revision {
         let bytes = historical_file_bytes(&link.path, revision)?;
@@ -7186,6 +7302,8 @@ fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
         git_show_content(&link.path, 120).map(|(plain, _)| plain)
     } else if link.path.is_file() {
         crate::input_safety::read_text_bytes(&link.path)
+    } else if link.path.is_dir() {
+        Err(directory_link_error(&link.path))
     } else {
         Err(io::Error::new(
             io::ErrorKind::NotFound,
@@ -7234,6 +7352,8 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
         "--no-ext-diff",
         "--format=fuller",
         "--color=never",
+        &format!("--stat={}", width.max(40)),
+        "--patch",
         sha,
     ]);
     let mut shown = run_command(
@@ -7467,14 +7587,15 @@ pub(super) fn run(
     path: &Path,
     target: Option<InitialTarget>,
     zoom: bool,
+    duplicate: Option<&crate::paths::DuplicateId>,
 ) -> io::Result<()> {
-    run_interactive(source, path, target, zoom, None, false)
+    run_interactive(source, path, target, zoom, None, false, duplicate)
 }
 
 pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
     let launcher = directory.join(crate::mode::LAUNCHER_NAME);
     let empty = OutlineDocument::from_source(mode_for(&launcher), "", &launcher);
-    run_interactive(&empty, &launcher, None, false, None, true)
+    run_interactive(&empty, &launcher, None, false, None, true, None)
 }
 
 fn run_interactive(
@@ -7484,6 +7605,7 @@ fn run_interactive(
     zoom: bool,
     initial_source_job: Option<WorkerJob<SourceView>>,
     launch_from_directory: bool,
+    duplicate: Option<&crate::paths::DuplicateId>,
 ) -> io::Result<()> {
     let result = panic_report::run_capturing(|| {
         run_core(
@@ -7493,6 +7615,7 @@ fn run_interactive(
             zoom,
             initial_source_job,
             launch_from_directory,
+            duplicate,
         )
     });
     // Workers may still wait on children (a project scan, git, delta);
@@ -7543,6 +7666,7 @@ fn run_core(
     zoom: bool,
     initial_source_job: Option<WorkerJob<SourceView>>,
     launch_from_directory: bool,
+    duplicate: Option<&crate::paths::DuplicateId>,
 ) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
@@ -7712,6 +7836,10 @@ fn run_core(
         messages.push(format!("Opening {}…", display_home_path(&start_path)));
     } else {
         messages.push_opened(&start_path);
+    }
+    // The warning of the lookup that chose this file, shown on the first frame.
+    if let Some(duplicate) = duplicate {
+        announce_duplicate_id(&mut nav, &mut messages, duplicate);
     }
     let mut last_echo_path: Option<PathBuf> = None;
     let mut echo_notice: Option<(String, Option<Instant>)> = None;
@@ -8978,11 +9106,11 @@ fn run_core(
                         .as_ref()
                         .and_then(SourceView::tree_unavailable_message)
                     {
+                        echo_pulse = Some(LinkPulse::echo(message));
                         echo_notice = Some((
                             message.to_owned(),
                             Some(Instant::now() + Duration::from_secs(2)),
                         ));
-                        echo_pulse = Some(LinkPulse::new(0, String::new()));
                         redraw = true;
                         continue;
                     }
@@ -9159,11 +9287,12 @@ fn run_core(
                 && nav.app.search().is_none()
                 && nav.app.outline.is_empty()
             {
+                let message = "No outline for this file";
+                echo_pulse = Some(LinkPulse::echo(message));
                 echo_notice = Some((
-                    "No outline for this file".to_owned(),
+                    message.to_owned(),
                     Some(Instant::now() + Duration::from_secs(2)),
                 ));
-                echo_pulse = Some(LinkPulse::new(0, String::new()));
                 redraw = true;
                 continue;
             }
@@ -9473,7 +9602,7 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
     }
     let job = prepare_initial_source(link, width as usize, height as usize);
     let empty = OutlineDocument::from_source(mode_for(path), "", path);
-    run_interactive(&empty, path, None, false, Some(job), false)
+    run_interactive(&empty, path, None, false, Some(job), false, None)
 }
 
 #[cfg(test)]
@@ -9496,6 +9625,62 @@ mod tests {
         time::{Duration, Instant},
     };
     use unicode_width::UnicodeWidthChar;
+
+    #[test]
+    fn help_descriptions_share_one_column() {
+        use unicode_width::UnicodeWidthStr;
+        let mut columns = Vec::new();
+        for entry in super::HELP {
+            // Free-text entries start with a label such as "Search:" and have
+            // no key column; every other entry is keys, spaces, description.
+            if entry
+                .split(' ')
+                .next()
+                .is_some_and(|word| word.ends_with(':'))
+            {
+                continue;
+            }
+            let gap = entry
+                .find("  ")
+                .unwrap_or_else(|| panic!("help entry without a key column: {entry:?}"));
+            let rest = &entry[gap..];
+            let start = gap + (rest.len() - rest.trim_start().len());
+            columns.push((entry[..start].width(), *entry));
+        }
+        assert!(columns.len() > 10, "keyed HELP entries were not recognised");
+        let (first, _) = columns[0];
+        for (column, entry) in &columns {
+            assert_eq!(*column, first, "misaligned help entry: {entry:?}");
+        }
+    }
+
+    #[test]
+    fn help_rows_show_every_description_in_full_at_narrow_widths() {
+        use unicode_width::UnicodeWidthStr;
+        for width in [54, 30, 20] {
+            let rows = super::help_rows(width);
+            assert!(rows.iter().all(|row| row.width() <= width), "width {width}");
+            // Words in order: no row loses text to the right edge.
+            let flat: Vec<&str> = rows.iter().flat_map(|row| row.split_whitespace()).collect();
+            let expected: Vec<&str> = super::HELP
+                .iter()
+                .flat_map(|entry| entry.split_whitespace())
+                .collect();
+            assert_eq!(flat, expected, "width {width}");
+        }
+        let rows = super::help_rows(54);
+        let at = rows
+            .iter()
+            .position(|row| row.contains("find a project file"))
+            .unwrap();
+        assert!(rows[at + 1].starts_with(&" ".repeat(20)), "{rows:?}");
+        let narrow = super::help_rows(30);
+        let at = narrow
+            .iter()
+            .position(|row| row == "x f / C-x C-f")
+            .unwrap();
+        assert!(narrow[at + 1].starts_with("  find a"), "{narrow:?}");
+    }
 
     #[test]
     fn position_flash_requires_movement_within_buffer_away_from_link_pulse() {
@@ -9977,6 +10162,37 @@ mod tests {
         assert_eq!(super::visible_width(&line), 39);
         assert!(line.starts_with("Opened note.org"));
         assert!(line.ends_with("09-27 14:20"));
+    }
+
+    #[test]
+    fn the_echo_pulse_covers_the_message_and_not_the_file_time() {
+        let mut frame = frame_of(&["header", "modeline"], 40, 3);
+        let line = super::echo_with_right(Some("No outline"), Some("09-27 14:20"), 40).unwrap();
+        let pulse = super::LinkPulse::echo("No outline");
+        super::draw_echo_area(&mut frame, None, Some(&line), Some(&pulse));
+        let row = frame.row(2);
+        assert!(row[..10]
+            .iter()
+            .all(|cell| cell.bg != canvas::DEFAULT_COLOR));
+        assert!(row[10..]
+            .iter()
+            .all(|cell| cell.bg == canvas::DEFAULT_COLOR));
+    }
+
+    #[test]
+    fn the_file_time_fades_on_its_own_clock_and_a_longer_message_shows_alone() {
+        let started = Instant::now();
+        let notice = super::PositionNotice {
+            label: "09-27 14:20".to_owned(),
+            since: started,
+            fade: super::NoticeFade::Mtime,
+        };
+        let mut shown = String::new();
+        assert!(notice.render_into(started + Duration::from_millis(1700), &mut shown));
+        assert!(!notice.render_into(started + Duration::from_millis(1900), &mut shown));
+        // Once the time is gone the row is the message alone.
+        let line = super::echo_with_right(Some("No outline for this file"), None, 60).unwrap();
+        assert_eq!(line, "No outline for this file");
     }
 
     #[test]
@@ -14251,6 +14467,11 @@ mod tests {
         assert!(String::from_utf8_lossy(&plain).contains("preview fixture"));
         assert!(String::from_utf8_lossy(&plain).contains("record 1999"));
         assert!(colored.iter().any(|line| line.contains("example.txt")));
+        assert!(String::from_utf8_lossy(&plain).contains("1 file changed"));
+        let outline = crate::source_outline::parse(&crate::mode::GIT_SHOW_MODE, &plain);
+        let labels: Vec<&str> = outline.iter().map(|symbol| symbol.label.as_str()).collect();
+        assert_eq!(labels[0], "Summary: preview fixture");
+        assert!(labels.contains(&"example.txt"), "{labels:?}");
         assert!(colored.iter().any(|line| line.contains("\x1b[")));
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -14909,5 +15130,37 @@ mod tests {
             StartupInput::Ignore
         );
         assert_eq!(startup_input(&Event::FocusGained), StartupInput::Ignore);
+    }
+
+    #[test]
+    fn a_start_up_duplicate_id_shows_in_the_echo_area_and_the_message_log() {
+        let path = Path::new("/srv/notes/a.org");
+        let app = App::from_document(
+            &crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "* One\n", path),
+            path,
+            80,
+            24,
+        );
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned(), None);
+        let mut messages = super::message_log::MessageLog::default();
+        let duplicate = crate::paths::DuplicateId {
+            summary: "Duplicate ID in 2 files; opened a.org".to_owned(),
+            details: String::new(),
+            id: "x".to_owned(),
+            root: "/srv/notes".into(),
+            chosen: path.to_owned(),
+            others: vec!["/srv/notes/b.org".into()],
+        };
+        super::announce_duplicate_id(&mut nav, &mut messages, &duplicate);
+        assert_eq!(
+            nav.app.echo_message.as_deref(),
+            Some("Duplicate ID in 2 files; opened a.org (M-x messages)")
+        );
+        assert!(messages
+            .org_source()
+            .contains("Duplicate Org ID \"x\" in 2 files"));
+        // The event loop notes the echo text it shows; no INFO copy follows.
+        messages.note_echo(nav.app.echo_message.as_deref().unwrap());
+        assert_eq!(messages.entries().count(), 1);
     }
 }

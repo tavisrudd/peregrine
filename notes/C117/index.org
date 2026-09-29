@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C117
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   User decision 2026-09-29: the source header may keep a shrinking breadcrumb for 250 ms during fast scrolling only; otherwise it updates at once
 :CREATED_BY: Claude Code
 :SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :ID:       org:01a0eed1-effa-750d-9754-9bbc8c6084af
 :ADDED:    [2026-09-29 Tue 13:18]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 15:04]
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C117 — Header minor mode and one input pace
 #+date: 2026-09-29
@@ -91,7 +96,9 @@ Define the outline question the major mode answers (the symbols enclosing a
 line, with their lines and depths), move the header breadcrumb, hold and
 drawing into one minor mode used by every window, and delete both copies.
 
-The outline question is =HeaderOutline=, a small trait the buffer answers
+Decision (coordinator, 2026-09-29): the outline question is a buffer
+trait, as AGENTS.md says a buffer exposes its rows, outline, links, point
+and folds. The outline question is =HeaderOutline=, a small trait the buffer answers
 from the outline its major mode built (the entry enclosing the anchor, its
 parent, whether an entry's row is on screen, its label), not a slot in
 =src/mode.rs=: mode capabilities are stateless and take text, while the

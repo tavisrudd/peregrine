@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C89
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C70 discovery 2026-09-29
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee61-76cb-7af9-8d42-83945b1f494f
 :ADDED:    [2026-09-29 Tue 11:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 15:30]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 15:37]
+  Note: Pulse capped in d914554; time fade intended
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C89 — Echo pulse covers the timestamp
 #+date: 2026-09-29
@@ -37,10 +46,16 @@ the intended notice layout.
 - Gate: the pulse covers the message only; the timestamp rule for notices is
   stated and tested; a tmux check.
 
-* TODO Pulse only the message
+* DONE Pulse only the message
 :PROPERTIES:
 :ID:       org:01a0ee61-76dd-79da-bf99-129fdf31b966
 :ADDED:    [2026-09-29 Tue 11:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:36] \\
+  Timestamp rule: the file time fades on its own 1.8 s clock; intended, documented and tested.
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Limit the echo pulse to the message columns.

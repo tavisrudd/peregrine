@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C100
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C29/C90 discoveries 2026-09-29
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee8f-7fee-755a-83d7-ce9e95f0abac
 :ADDED:    [2026-09-29 Tue 12:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 15:04]
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 15:20]
+  Note: Typed links in 234a9fa
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C100 — Notice text parsed as Org links
 #+date: 2026-09-29
@@ -35,10 +44,15 @@ unescaped.
 - Gate: free text shows literally, including =[[...]]=; paths the entry
   types as =OrgPath= stay links; a regression test.
 
-* TODO Escape free text in log nodes
+* DONE Escape free text in log nodes
 :PROPERTIES:
 :ID:       org:01a0ee8f-7fff-7ec9-9d1a-2cd3c2c2bcf6
 :ADDED:    [2026-09-29 Tue 12:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:10] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Escape link syntax in free text when serializing =OrgNode=.

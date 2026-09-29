@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C68
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C46 review 2026-09-29: pre-existing
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee2c-d2d2-7f0c-a7fa-cd2da59f7ff6
 :ADDED:    [2026-09-29 Tue 10:18]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 15:04]
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 15:11]
+  Note: Aligned in 269147c; test tightened in a9e779e
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C68 — Help list alignment
 #+date: 2026-09-29
@@ -34,10 +43,15 @@ views=, starts its description two columns left of the others.
 - Gate: every =HELP= description starts in the same column, checked by a
   test.
 
-* TODO Align the help list
+* DONE Align the help list
 :PROPERTIES:
 :ID:       org:01a0ee2c-d2e3-768f-acc3-65973c245f36
 :ADDED:    [2026-09-29 Tue 10:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:10] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Align the entry and add a test that all descriptions share one column.

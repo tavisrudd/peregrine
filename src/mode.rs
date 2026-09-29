@@ -13,6 +13,7 @@
 //! and this module is the only code that names file types. Everything else
 //! asks the buffer's mode.
 
+use crate::commit_outline::CommitOutline;
 use crate::source_outline::{self, Grammar, Symbol};
 use crate::tui::{faces, faces::FaceSpec, keymap::Command};
 use std::{
@@ -711,6 +712,7 @@ pub(crate) static GIT_SHOW_MODE: MajorMode = MajorMode {
     label: "Commit",
     parent: Some(&SPECIAL_MODE),
     special: Some(&CommitBuffer),
+    symbols: Some(&CommitOutline),
     ..MajorMode::BASE
 };
 
@@ -901,6 +903,7 @@ mod tests {
         assert!(TEXT_MODE.document().is_none());
         assert!(RUST_MODE.document().is_none());
         assert!(GIT_SHOW_MODE.document().is_none());
+        assert!(GIT_SHOW_MODE.symbols().is_some());
         assert_eq!(RUST_MODE.prepare("fn main() {}", None), "fn main() {}");
         assert_eq!(TSX_MODE.icon().glyph, TYPESCRIPT_MODE.icon().glyph);
         assert_eq!(JS_MODULE_MODE.icon().glyph, JS_MODE.icon().glyph);

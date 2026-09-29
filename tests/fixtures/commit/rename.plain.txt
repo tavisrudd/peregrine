@@ -1,0 +1,54 @@
+commit 75f2e65dcf83c58cd182d9ad4f69bd28e542ecc1
+Author:     T <t@e.x>
+AuthorDate: Tue Sep 29 15:27:29 2026 -0700
+Commit:     T <t@e.x>
+CommitDate: Tue Sep 29 15:27:29 2026 -0700
+
+    Second: rename, binary, edit
+    
+    body line
+---
+ a.rs               |   4 ++--
+ added.txt          |   1 +
+ bin.dat            | Bin 300 -> 300 bytes
+ old.txt => new.txt |   1 +
+ 4 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/a.rs b/a.rs
+index c82673e..76ccebe 100644
+--- a/a.rs
++++ b/a.rs
+@@ -1,5 +1,5 @@
+ fn main() {
+-    one();
++    one(1);
+ }
+ 
+ fn two() {
+@@ -9,5 +9,5 @@ fn two() {
+     d();
+     e();
+     f();
+-    g();
++    g(2);
+ }
+diff --git a/added.txt b/added.txt
+new file mode 100644
+index 0000000..a702f6c
+--- /dev/null
++++ b/added.txt
+@@ -0,0 +1 @@
++brand
+diff --git a/bin.dat b/bin.dat
+index fa9ba82..bcfa936 100644
+Binary files a/bin.dat and b/bin.dat differ
+diff --git a/old.txt b/new.txt
+similarity index 50%
+rename from old.txt
+rename to new.txt
+index 587be6b..b77b4eb 100644
+--- a/old.txt
++++ b/new.txt
+@@ -1 +1,2 @@
+ x
++y

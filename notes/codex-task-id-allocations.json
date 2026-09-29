@@ -1034,8 +1034,53 @@
       "last": 126,
       "purpose": "Revision missing from the Org modeline",
       "sequence": 115
+    },
+    {
+      "count": 1,
+      "first": 127,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 127,
+      "purpose": "Makefile for build, test and deploy",
+      "sequence": 116
+    },
+    {
+      "count": 1,
+      "first": 128,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 128,
+      "purpose": "Help list at phone width",
+      "sequence": 117
+    },
+    {
+      "count": 1,
+      "first": 129,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 129,
+      "purpose": "Help list scrolls",
+      "sequence": 118
+    },
+    {
+      "count": 1,
+      "first": 130,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 130,
+      "purpose": "Commit view outline",
+      "sequence": 119
+    },
+    {
+      "count": 1,
+      "first": 131,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 131,
+      "purpose": "Echo notices logged twice",
+      "sequence": 120
     }
   ],
-  "next_id": 127,
+  "next_id": 132,
   "schema": "codex-task-id-allocations-v1"
 }

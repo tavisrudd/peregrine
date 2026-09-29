@@ -51,6 +51,19 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 13:36] [[file-rev:e012abd:notes/C119/index.org][C119]] — Fixed in e012abd
 - [2026-09-29 Tue 13:42] [[file-rev:da0a278:notes/C113/index.org][C113]] — Fixed in da0a278
 - [2026-09-29 Tue 14:58] [[file-rev:290f693:notes/C98/index.org][C98]] — Merged in 290f693
+- [2026-09-29 Tue 15:09] [[file-rev:8bde561:notes/C127/index.org][C127]] — Makefile in f9cbc37
+- [2026-09-29 Tue 15:11] [[file-rev:14b1270:notes/C68/index.org][C68]] — Aligned in 269147c; test tightened in a9e779e
+- [2026-09-29 Tue 15:11] [[file-rev:14b1270:notes/C101/index.org][C101]] — FRAME_BUDGET in 0dea0a8
+- [2026-09-29 Tue 15:11] [[file-rev:14b1270:notes/C91/index.org][C91]] — Explicit draw instant in 1b232c1
+- [2026-09-29 Tue 15:16] [[file-rev:e812ac3:notes/C128/index.org][C128]] — Wrapped help in adac9b3
+- [2026-09-29 Tue 15:16] [[file-rev:e812ac3:notes/C76/index.org][C76]] — Directory error in 6d60692, unified in befea6b
+- [2026-09-29 Tue 15:20] [[file-rev:79e6dc1:notes/C100/index.org][C100]] — Typed links in 234a9fa
+- [2026-09-29 Tue 15:20] [[file-rev:79e6dc1:notes/C126/index.org][C126]] — Buffer label in 4bd4bd5, 7612577
+- [2026-09-29 Tue 15:28] [[file-rev:0d7dab8:notes/C87/index.org][C87]] — scripts/pane-shot in 51f51e9
+- [2026-09-29 Tue 15:28] [[file-rev:0d7dab8:notes/C86/index.org][C86]] — Start-up notice in bf2ed64, stderr fallback in df277b2
+- [2026-09-29 Tue 15:36] [[file-rev:3ba07a4:notes/C130/index.org][C130]] — Commit outline in 95985a3
+- [2026-09-29 Tue 15:37] [[file-rev:e613ed1:notes/C131/index.org][C131]] — One entry per event in 500dc0e
+- [2026-09-29 Tue 15:37] [[file-rev:e613ed1:notes/C89/index.org][C89]] — Pulse capped in d914554; time fade intended
 * meta
 :PROPERTIES:
 :LANE:     org-view

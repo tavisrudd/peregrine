@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C126
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found in the C98 review (2026-09-29): a file-rev link opened as a document shows the old revision but the modeline omits @rev
 :CREATED_BY: Claude Code
 :SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :ID:       org:01a0ef29-76ae-78de-b672-372dba1f53e7
 :ADDED:    [2026-09-29 Tue 14:54]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 15:04]
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 15:20]
+  Note: Buffer label in 4bd4bd5, 7612577
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C126 — Revision missing from the Org modeline
 #+date: 2026-09-29
@@ -48,10 +57,15 @@ should come from the buffer's identity (path and revision) in one place.
   mode, through a mode switch and back; a regression test; a tmux check
   following a =file-rev:= link.
 
-* TODO Label from the buffer identity
+* DONE Label from the buffer identity
 :PROPERTIES:
 :ID:       org:01a0ef29-76c1-73f1-96cb-a402f6e96473
 :ADDED:    [2026-09-29 Tue 14:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:12] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Build the label once from the buffer's path and revision, used by the

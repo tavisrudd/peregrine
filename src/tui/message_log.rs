@@ -6,7 +6,7 @@
 
 use super::frame_timing::FrameReport;
 use super::{App, ViewMode};
-use crate::org_node::{file_link, write_document, FileSpot, OrgBlock, OrgNode};
+use crate::org_node::{file_link, write_document, FileSpot, OrgBlock, OrgNode, OrgText};
 use crate::paths::display_home_path;
 use chrono::{DateTime, Local};
 use std::collections::{HashSet, VecDeque};
@@ -108,6 +108,13 @@ impl MessageLog {
         }
     }
 
+    /// Marks an echo-area text as covered by an entry the event already
+    /// logged, so [`MessageLog::note_echo`] does not add an INFO copy of it.
+    pub(super) fn mark_echo_logged(&mut self, text: &str) {
+        self.last_notice.clear();
+        self.last_notice.push_str(text);
+    }
+
     /// Records a file shown for the first time in this session.
     pub(super) fn push_opened(&mut self, path: &Path) {
         self.push_entry(
@@ -182,14 +189,15 @@ impl MessageLog {
 impl From<&LogEntry> for OrgNode {
     fn from(entry: &LogEntry) -> Self {
         let stamp = entry.at.format("%H:%M:%S%.3f");
-        let mut node = OrgNode::new(Some(entry.level.keyword()), String::new());
+        let mut node = OrgNode::new(Some(entry.level.keyword()), "");
         match &entry.kind {
             EntryKind::FileOpened { path } => {
-                node.title = format!("{stamp} Opened {}", file_link(path, None, None));
+                node.title =
+                    OrgText::from(format!("{stamp} Opened ")).with(file_link(path, None, None));
             }
             EntryKind::Notice { text } => {
                 let mut lines = text.lines();
-                node.title = format!("{stamp} {}", lines.next().unwrap_or(""));
+                node.title = format!("{stamp} {}", lines.next().unwrap_or("")).into();
                 let rest: Vec<String> = lines.map(str::to_owned).collect();
                 if !rest.is_empty() {
                     node.body.push(OrgBlock::Example(rest));
@@ -208,19 +216,21 @@ impl From<&LogEntry> for OrgNode {
                 node.title = format!(
                     "{stamp} Duplicate Org ID {id:?} in {} files",
                     others.len() + 1
-                );
+                )
+                .into();
                 node.body.push(OrgBlock::Paragraph(vec![format!(
                     "Below {}:",
                     display_home_path(root)
-                )]));
+                )
+                .into()]));
                 node.body.push(OrgBlock::List(
-                    std::iter::once(format!("{} (opened)", link(chosen)))
-                        .chain(others.iter().map(|file| link(file)))
+                    std::iter::once(OrgText::from(link(chosen)).with(" (opened)"))
+                        .chain(others.iter().map(|file| link(file).into()))
                         .collect(),
                 ));
             }
             EntryKind::FrameOutlier(report) => {
-                node.title = format!("{stamp} {}", report.summary());
+                node.title = format!("{stamp} {}", report.summary()).into();
                 report.fill(&mut node);
             }
         }

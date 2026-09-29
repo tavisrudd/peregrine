@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C101
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C29/C90 discoveries 2026-09-29
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee8f-819f-7aaf-b735-1a6f9b565a73
 :ADDED:    [2026-09-29 Tue 12:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 15:04]
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 15:11]
+  Note: FRAME_BUDGET in 0dea0a8
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C101 — Scroll harness budget constant
 #+date: 2026-09-29
@@ -33,10 +42,15 @@ budget is =FRAME_BUDGET= in =src/tui/frame_timing.rs=.
 - Allowed paths: =src/tui/source_view/scroll_harness.rs=.
 - Gate: the harness uses =FRAME_BUDGET=.
 
-* TODO Use FRAME_BUDGET
+* DONE Use FRAME_BUDGET
 :PROPERTIES:
 :ID:       org:01a0ee8f-81b1-7a53-8fd8-0c3e0b5f127b
 :ADDED:    [2026-09-29 Tue 12:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:10] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Replace the literal with the shared constant.

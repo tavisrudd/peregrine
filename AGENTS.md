@@ -72,8 +72,9 @@ performance, and the workflow rules every session follows.
   `mode_for`, the mode loader: the file type rules, the only code that names file types.
 - `src/document.rs`: `OutlineDocument`, text a mode has prepared, and the Org and Markdown
   document capabilities (the Markdown to Org projection).
-- `src/org_node.rs`: `OrgNode`, a small Org tree for generated buffers, and its one
-  serializer to Org text (all escaping, file links).
+- `src/org_node.rs`: `OrgNode`, a small Org tree for generated buffers whose text is
+  typed (`OrgText`: free text or links), and its one serializer to Org text (all
+  escaping; only a typed link becomes link syntax).
 - `src/org_scan.rs`: the one Org line scanner (headings, property drawers, blocks) for
   every text lookup that runs without a full parse; follows the renderer's rules.
 - `src/paths.rs`: display paths and input resolution, including the `rg` Org ID lookup.
@@ -110,6 +111,8 @@ performance, and the workflow rules every session follows.
   per-frame phase marks; a frame over budget becomes a `PERF` entry in `*log*`.
 - `src/tui/navigation.rs`: what the window shows, `q` history, the global mark ring
   and buried buffers. Every file switch goes through `Navigation::switch_buffer`.
+- `src/commit_outline.rs`: the commit mode's `Symbols`: Summary, Stats and Files > file > hunk
+  parsed from `git show --stat --patch` text, git's own or delta's rows.
 - `src/tui/source_view.rs`, `src/source_outline.rs`: source view, tree-sitter outlines.
   `src/tui/source_view/highlight.rs`: the per-view highlight worker (checkpointed syntax state).
 - `src/tui/async_open.rs`: `WorkerJob` / `WorkerPermit` background primitives, and
@@ -124,9 +127,12 @@ performance, and the workflow rules every session follows.
   file, embedded by `build.rs`, for tests that scan the production source (such as
   the mode loader's guard).
   `src/tui/alloc_regression.rs`: warm redraw allocation regressions.
+- `Makefile`: `build`, `release`, `test` and `deploy` over `scripts/guarded-cargo`.
 - `scripts/guarded-cargo`: runs cargo under the host-wide build lock, `choom` and a job cap.
 - `scripts/retain-bin.sh`, `scripts/bench_ab.py`: retained control executables and the
   interleaved control/candidate comparison; `bench*.py` at the root measure other stages.
+- `scripts/pane-shot`: tmux pane to PNG with default colours and full glyphs
+  (`pane-shot SOCKET PANE OUT.png`); the recipe in section 3 uses it.
 - `scripts/frame_check.py`: the frame consistency checker. It scrolls the viewer and toggles
   drawers and folds in a pseudo-terminal, and replays every synchronized update with pyte (run
   it through `nix shell` with a Python that has pyte; the script's docstring has the command).
@@ -255,6 +261,10 @@ scripts/guarded-cargo test --workspace      # default-members already covers ov-
 scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 ```
 
+`make test` runs these three; `make build`, `make release` and `make deploy`
+(`nix profile upgrade org-view` under the same build lock; it deploys the
+committed `main`, not uncommitted work) are the other targets.
+
 Builds and memory: this host has limited RAM, and parallel builds have
 crashed it through the OOM killer. The rule is host-wide, across every
 checkout and worktree:
@@ -304,9 +314,9 @@ PANE=$(choom -n 1000 -- $T new-session -d -s check -x 100 -y 30 -P -F '#{pane_id
   'target/debug/org-view README.md')
 $T send-keys -t "$PANE" '/' 'link' Enter   # type keys as a user would
 $T capture-pane -t "$PANE" -p -J           # read the rendered text
-$T capture-pane -t "$PANE" -p -e | freeze --language text -o "$SCRATCH/wide.png"  # screenshot
+scripts/pane-shot ov-check "$PANE" "$SCRATCH/wide.png"  # screenshot, socket name first
 $T resize-window -t "$PANE" -x 54 -y 30    # check phone width too
-$T capture-pane -t "$PANE" -p -e | freeze --language text -o "$SCRATCH/phone.png"
+scripts/pane-shot ov-check "$PANE" "$SCRATCH/phone.png"
 $T kill-server                             # always stop the private server
 ```
 
@@ -319,12 +329,16 @@ $T kill-server                             # always stop the private server
   `-L <private-socket>` (one socket per agent, such as `ov-check-c4`), and the
   session ends with `kill-server` on that socket. A crash or OOM kill in a
   test then cannot take down the user's sessions. `~/.claude/bin/pane-capture`
-  uses the default server, so pipe `capture-pane -p -e` into `freeze` instead.
+  uses the default server; use `scripts/pane-shot SOCKET PANE OUT.png` instead.
+  It fixes what plain `freeze` gets wrong: freeze ignores SGR 39 and 49
+  (default colours), so text after a styled span kept the span's colour, and
+  its font lacks glyphs such as `ᵢ` and `↳`; the script rewrites those codes
+  and renders through DejaVu Sans Mono.
 - Address panes by ID (`-t %42`), never by the current pane or a window name.
 - Do not use fixed sleeps. Poll the capture until the expected text appears
   (for example 100 tries at 50 ms), and dump the screen when it times out.
-- Look at the screenshot, not only the text: `pane-capture` renders the pane
-  with its colours to a PNG (via `freeze`) that the Read tool displays. Check
+- Look at the screenshot, not only the text: `scripts/pane-shot` renders the
+  pane with its colours to a PNG that the Read tool displays. Check
   alignment, colours, truncation, wrapped rows and stray escape residue, at
   desktop and at phone width.
 - Before clicking links or opening URLs in a test session, put logging stubs

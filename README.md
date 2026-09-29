@@ -12,6 +12,12 @@ nix profile install .
 cargo build --release
 ```
 
+From a checkout, `make build` (debug), `make release`, `make test` (format
+check, workspace tests and clippy with warnings denied) and `make deploy` run
+the same steps under the host build lock. `make deploy` runs
+`nix profile upgrade org-view` under that lock; it builds the committed `main`
+branch of the flake, so uncommitted work is not deployed.
+
 The Nix package installs `org-view`, `ov`, and a `c-org-preview` compatibility
 alias.
 
@@ -72,8 +78,9 @@ preferred copy among the tracked ones (or among all, when none is tracked)
 opens: first a path with no hidden directory below the search directory,
 then the one with the fewest directories, then path order. A warning
 naming the opened file and the number of files holding the ID goes to stderr for
-`--print` and `--jump` (the exit status stays 0) and to the echo area for a
-link, with the full list in `*log*`. An ID that no file holds is an error.
+`--print` (the exit status stays 0), and to the echo area on the first frame
+for `--jump` in the viewer and for a followed link, with the full list in
+`*log*`. An ID that no file holds is an error.
 
 Terminal control characters and invalid UTF-8 bytes in file contents, file
 names, outline labels and tool messages are shown as `?` and never reach the terminal as escape
@@ -309,6 +316,10 @@ colored by `delta`, which runs with `--no-gitconfig` and without
 `DELTA_FEATURES`, `DELTA_NAVIGATE` and `DELTA_PAGER`, so personal delta
 settings such as hyperlinks or side-by-side cannot break the layout. Without
 `delta` on `PATH`, the commit view shows plain `git show` output.
+A commit view has an outline: Summary (subject, author and dates), Stats (the
+diffstat) and Files, with a heading per changed file (`old → new` for a rename)
+and per hunk, labelled as `delta` labels it (`1254: struct Cli {`). `t`, `M-t`
+and the header use it as they do a source file's symbols.
 
 For `file-rev:` links, `ov` tries the document's repository and enclosing Git
 repositories before reporting a missing revision. A `.ov-related-map` file next

@@ -13,7 +13,7 @@ use super::search_ui::{
 };
 use super::{buffer, preview::PreviewOptions};
 use super::{
-    change_next_word_case, char_to_byte, complete_search_word, display_path, file_link_bytes,
+    change_next_word_case, char_to_byte, complete_search_word, file_link_bytes,
     first_visible_match, git_show_content, half_page, initial_search_selection,
     line_search_result_rows, next_word_end, previous_char_boundary, previous_word_start,
     query_ranges, search_line_in_bytes, search_prompt, strip_ansi, CurrentLineHighlight, FileLink,
@@ -1273,14 +1273,7 @@ impl SourceView {
         let viewport = height.saturating_sub(2);
         let top = point.saturating_sub(1).saturating_sub(viewport / 2);
         let path = link.path.clone();
-        let path_label = if let Some(name) = major_mode.buffer_name(&path) {
-            name
-        } else if let Some(revision) = &link.revision {
-            format!("{}@{revision}", display_path(&path))
-        } else {
-            display_path(&path)
-        };
-        let path_label = crate::input_safety::sanitize_label_owned(path_label);
+        let path_label = super::buffer_label(major_mode, &path, link.revision.as_deref());
         let modified = fs::metadata(&path)
             .and_then(|metadata| metadata.modified())
             .ok();
@@ -3119,6 +3112,12 @@ impl SourceView {
     }
 
     pub(super) fn draw(&mut self, canvas: &mut Canvas) -> io::Result<()> {
+        self.draw_at(canvas, Instant::now())
+    }
+
+    /// `draw` at an explicit time, so the landing pulse and header can be
+    /// composed for a chosen instant instead of the wall clock.
+    fn draw_at(&mut self, canvas: &mut Canvas, now: Instant) -> io::Result<()> {
         self.visible_links.clear();
         let line_context = if self.tree_only() {
             LineContext::Hidden
@@ -3131,7 +3130,7 @@ impl SourceView {
             .current_line_highlight
             .visible(self.point, line_context);
         let mut header = std::mem::take(&mut self.header);
-        header.draw(self, canvas, self.width, Instant::now());
+        header.draw(self, canvas, self.width, now);
         self.header = header;
         let content_width = self.width.saturating_sub(1);
         if self.tree_only() {
@@ -3199,7 +3198,6 @@ impl SourceView {
             self.draw_footer(canvas);
             return Ok(());
         }
-        let now = Instant::now();
         for row in 0..self.viewport() {
             let Some(line_number) = self.visible.line_at(self.top + row) else {
                 break;
@@ -3949,12 +3947,20 @@ mod tests {
         };
         let mut view = SourceView::open(&link, 40, 12).unwrap();
         view.cache.clear();
-        let mut pulse = super::super::LinkPulse::new(1, "answer".to_owned());
-        pulse.started = Instant::now() - Duration::from_millis(300);
+        let pulse = super::super::LinkPulse::new(1, "answer".to_owned());
+        // Compose at the pulse's peak (300 ms in) by passing the time, so a
+        // stalled machine cannot move the test past the pulse window.
+        let now = pulse.started + Duration::from_millis(300);
         view.link_flash = Some(pulse);
         let mut frame = Canvas::new(200, 60);
-        view.draw(&mut frame).unwrap();
+        view.draw_at(&mut frame, now).unwrap();
         assert!(frame.ansi().contains("\x1b[48;2;44;93;164manswer"));
+        // The time decides the pulse, not the wall clock: a second later it
+        // has ended.
+        let mut stalled = Canvas::new(200, 60);
+        view.draw_at(&mut stalled, now + Duration::from_secs(1))
+            .unwrap();
+        assert!(!stalled.ansi().contains("\x1b[48;2;44;93;164manswer"));
         std::fs::remove_file(path).unwrap();
     }
 

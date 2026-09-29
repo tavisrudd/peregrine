@@ -540,6 +540,7 @@ impl Navigation {
         match buffer {
             Buffer::Document(document) => {
                 self.app = document.app;
+                self.app.set_revision(key.1.as_deref());
                 self.app.picker_rows = None;
                 self.switched_source = document.source;
                 self.stage_rx = document.stage_rx;
@@ -1048,6 +1049,10 @@ impl Navigation {
         width: usize,
         height: usize,
     ) -> io::Result<SourceLink> {
+        // Before any open starts, so the view stays in place.
+        if link.revision.is_none() && link.path.is_dir() {
+            return Err(super::directory_link_error(&link.path));
+        }
         let key = (link.path.clone(), link.revision.clone());
         let has_target = link.line.is_some() || link.search.is_some();
         if self.shows(&key) {
@@ -1616,6 +1621,33 @@ mod tests {
         assert_eq!(nav.current_path, files.a);
         assert_eq!(document_state(&nav.app), left);
         assert!(nav.buffers.contains(&(files.b.clone(), None)));
+    }
+
+    #[test]
+    fn a_directory_link_leaves_the_view_and_names_the_directory() {
+        let files = Files::new("directory-link");
+        let mut nav = navigation_at(&files.a);
+        let link = FileLink {
+            path: files.root.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let error = match nav.follow_source_link(link, WIDTH, HEIGHT) {
+            Ok(_) => panic!("a directory opened"),
+            Err(error) => error.to_string(),
+        };
+        assert!(error.starts_with("target is a directory: "), "{error}");
+        assert_eq!(nav.current_path, files.a);
+        assert!(nav.source_view.is_none());
+        let read = super::file_link_bytes(&FileLink {
+            path: files.root.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        })
+        .unwrap_err();
+        assert_eq!(read.to_string(), error);
     }
 
     #[test]
@@ -2342,6 +2374,38 @@ mod tests {
         assert_eq!(nav.current_path, files.rust);
         assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 40);
         assert!(nav.buffers.contains(&(files.a.clone(), None)));
+    }
+
+    #[test]
+    fn a_document_of_an_old_revision_is_labelled_with_it() {
+        let files = Files::new("revision-label");
+        let mut nav = navigation_at(&files.a);
+        let key = (files.b.clone(), Some("0123abcd".to_owned()));
+        let app = App::from_document(
+            &OutlineDocument::from_source(mode_for(&files.b), "* B\n", &files.b),
+            &files.b,
+            WIDTH,
+            HEIGHT,
+        );
+        nav.show(
+            key,
+            Buffer::Document(DocumentBuffer::new(
+                app,
+                OutlineDocument::from_source(mode_for(&files.b), "* B\n", &files.b).into_owned(),
+            )),
+        );
+        assert!(
+            super::super::ModelineData::modeline_path(&nav.app).ends_with("@0123abcd"),
+            "{}",
+            super::super::ModelineData::modeline_path(&nav.app)
+        );
+        let rebuilt = super::super::spawn_view_update(&nav.app).recv().unwrap();
+        assert!(
+            super::super::ModelineData::modeline_path(&rebuilt).ends_with("@0123abcd"),
+            "a re-render keeps the revision label"
+        );
+        let plain = super::super::buffer_label(mode_for(&files.b), &files.b, None);
+        assert!(!plain.contains('@'));
     }
 
     #[test]

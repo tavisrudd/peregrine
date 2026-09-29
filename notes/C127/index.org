@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C127
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-09-29: add a Makefile with make build, make test, make deploy
+:CREATED_BY: Claude Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef33-8771-7292-8019-70e1f93e4900
+:ADDED:    [2026-09-29 Tue 15:05]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 15:05]
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 15:09]
+  Note: Makefile in f9cbc37
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
+#+title: C127 — Makefile for build, test and deploy
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef33-8779-70c3-a162-ce1530676223
+:ADDED:    [2026-09-29 Tue 15:05]
+:END:
+
+The user wants short entry points for the common chores: =make build=,
+=make test= and =make deploy=. Each must follow the host build rules in
+=AGENTS.md= "Builds and memory": cargo only through =scripts/guarded-cargo=,
+and deploy (=nix profile upgrade org-view=) under the same build lock and
+=choom -n 1000=, so it never overlaps a cargo build.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef33-877f-73b9-addc-237ce336f265
+:ADDED:    [2026-09-29 Tue 15:05]
+:END:
+
+- Allowed paths: a new =Makefile= at the repository root, =README.md=
+  (install and build section), =AGENTS.md= (commands in "Commits and code
+  checks" and the architecture map's scripts entry).
+- Gate: =make build=, =make test= (fmt check, workspace tests, clippy with
+  =-D warnings=, as in =AGENTS.md=) and =make deploy= work from a clean
+  checkout; all targets are phony; =make deploy= takes the build lock; the
+  docs name the targets.
+
+* DONE Makefile targets
+:PROPERTIES:
+:ID:       org:01a0ef33-8784-7931-8aad-6caf5ffb5e1b
+:ADDED:    [2026-09-29 Tue 15:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:08] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
+
+Add the Makefile with the three targets over the existing scripts, and
+document them.

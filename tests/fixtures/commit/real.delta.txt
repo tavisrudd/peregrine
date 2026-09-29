@@ -1,0 +1,94 @@
+commit befea6b22ba5fc617fc5f9e1bf56e656a85554cc
+Author:     Tavis Rudd <tavis@damnsimple.com>
+AuthorDate: Tue Sep 29 15:16:47 2026 -0700
+Commit:     Tavis Rudd <tavis@damnsimple.com>
+CommitDate: Tue Sep 29 15:16:47 2026 -0700
+
+    C76: one directory link error for the follow and read paths
+---
+ src/tui.rs            | 14 ++++++++++----
+ src/tui/navigation.rs | 11 ++++-------
+ 2 files changed, 14 insertions(+), 11 deletions(-)
+
+
+src/tui.rs
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+───────────────────────────────────────────────────────────────────────┐
+7309: fn historical_file_exists(path: &Path, revision: &str) -> bool { │
+───────────────────────────────────────────────────────────────────────┘
+    .is_ok_and(|output| output.success())
+}
+
+/// The error for a link whose target is a directory. The reason comes first,
+/// since the echo area cuts long paths at the edge.
+pub(super) fn directory_link_error(path: &Path) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!("target is a directory: {}", display_home_path(path)),
+    )
+}
+
+fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
+    if let Some(revision) = &link.revision {
+        let bytes = historical_file_bytes(&link.path, revision)?;
+
+───────────────────────────────────────────────────────────────────┐
+7334: fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> { │
+───────────────────────────────────────────────────────────────────┘
+    } else if link.path.is_file() {
+        crate::input_safety::read_text_bytes(&link.path)
+    } else if link.path.is_dir() {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} is a directory", display_home_path(&link.path)),
+        ))
+        Err(directory_link_error(&link.path))
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::NotFound,
+
+src/tui/navigation.rs
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────┐
+16: │
+────┘
+use super::{
+    async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob, WorkerPermit},
+    buffer::{PickerPanel, PreviewView},
+    display_home_path, file_link_bytes, file_location,
+    file_link_bytes, file_location,
+    mark_picker::{file_mark_source, preview_mark, spawn_full_mark_view},
+    message_log, org_file_search_target,
+    preview::{Landing, Request},
+
+────────────────────────┐
+1025: impl Navigation { │
+────────────────────────┘
+        width: usize,
+        height: usize,
+    ) -> io::Result<SourceLink> {
+        // The reason comes first: the echo area cuts long paths at the edge.
+        // Before any open starts, so the view stays in place.
+        if link.revision.is_none() && link.path.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("target is a directory: {}", display_home_path(&link.path)),
+            ));
+            return Err(super::directory_link_error(&link.path));
+        }
+        let key = (link.path.clone(), link.revision.clone());
+        let has_target = link.line.is_some() || link.search.is_some();
+
+──────────────────┐
+1623: mod tests { │
+──────────────────┘
+            search: None,
+        })
+        .unwrap_err();
+        assert!(read.to_string().ends_with("is a directory"), "{read}");
+        assert_eq!(read.to_string(), error);
+    }
+
+    #[test]

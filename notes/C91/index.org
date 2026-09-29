@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C91
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C81 discovery 2026-09-29
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee65-ffa7-7e24-8afd-045d9d40ff46
 :ADDED:    [2026-09-29 Tue 11:20]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 15:04]
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 15:11]
+  Note: Explicit draw instant in 1b232c1
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C91 — Landing pulse test timing
 #+date: 2026-09-29
@@ -34,10 +43,15 @@ pulse window, which a busy machine can miss.
 - Allowed paths: the test and, if needed, an injectable clock for the pulse.
 - Gate: the test does not depend on wall-clock timing.
 
-* TODO Pulse test without wall-clock timing
+* DONE Pulse test without wall-clock timing
 :PROPERTIES:
 :ID:       org:01a0ee65-ffb9-71f7-bb0a-f8c6d57ae66d
 :ADDED:    [2026-09-29 Tue 11:20]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:10] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Drive the pulse with a test clock instead of real time.
