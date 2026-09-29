@@ -14,6 +14,7 @@ bat = { version = "=0.26.1", default-features = false, features = ["regex-onig"]
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "=4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 crossterm = "0.29"
+ignore = "0.4.25"
 orgize = { version = "=0.10.0-alpha.10", default-features = false }
 ov-render = { path = "crates/ov-render" }
 pulldown-cmark = { version = "=0.13.0", default-features = false }

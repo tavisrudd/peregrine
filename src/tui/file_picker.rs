@@ -9,11 +9,11 @@ use super::{
 use crate::display_home_path;
 use crate::document::{project_root, OutlineDocument, ViewKind};
 use crossterm::{cursor::MoveTo, queue, style::Print};
+use ignore::WalkBuilder;
 use std::{
     collections::HashSet,
     io::{self, Write},
     path::{Path, PathBuf},
-    process::Command,
     sync::mpsc,
 };
 use unicode_width::UnicodeWidthChar;
@@ -685,7 +685,7 @@ fn preview_end(contents: &str) -> usize {
 }
 
 fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, String> {
-    let mut files = rg_files(root, &[], false)?;
+    let mut files = walk_files(root, root, false)?;
     let include_file = root.join(".fzfxinclude");
     if include_file.is_file() {
         let source = std::fs::read_to_string(&include_file)
@@ -698,7 +698,9 @@ fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, Str
             .filter(|path| root.join(path).exists())
             .collect();
         if !include_paths.is_empty() {
-            files.extend(rg_files(root, &include_paths, true)?);
+            for path in include_paths {
+                files.extend(walk_files(root, &root.join(path), true)?);
+            }
         }
     }
     files.retain(|path| !known_junk(path));
@@ -707,49 +709,38 @@ fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, Str
     Ok(files)
 }
 
-fn rg_files(root: &Path, paths: &[PathBuf], no_ignore: bool) -> Result<Vec<PathBuf>, String> {
-    let mut command = Command::new("timeout");
-    command
-        .args([
-            "--kill-after=1s",
-            "10s",
-            "rg",
-            "--no-config",
-            "--files",
-            "--null",
-            "--hidden",
-        ])
-        .current_dir(root);
+fn walk_files(root: &Path, start: &Path, no_ignore: bool) -> Result<Vec<PathBuf>, String> {
+    let mut builder = WalkBuilder::new(start);
+    builder.hidden(false).follow_links(no_ignore);
     if no_ignore {
-        command.args(["--no-ignore", "-L"]);
+        builder.standard_filters(false);
     }
-    for directory in JUNK_DIRECTORIES {
-        command.arg("-g").arg(format!("!**/{directory}/**"));
+    builder.filter_entry({
+        let root = root.to_owned();
+        move |entry| !known_junk(entry.path().strip_prefix(&root).unwrap_or(entry.path()))
+    });
+    let mut files = Vec::new();
+    let mut first_error = None;
+    for result in builder.build() {
+        match result {
+            Ok(entry) => {
+                let file_type = entry.file_type();
+                if file_type.is_some_and(|kind| kind.is_file())
+                    || file_type.is_some_and(|kind| kind.is_symlink()) && entry.path().is_file()
+                {
+                    files.push(entry.into_path());
+                }
+            }
+            Err(error) => {
+                first_error.get_or_insert_with(|| error.to_string());
+            }
+        }
     }
-    for extension in JUNK_EXTENSIONS {
-        command.arg("-g").arg(format!("!**/*.{extension}"));
+    if files.is_empty() {
+        if let Some(error) = first_error {
+            return Err(error);
+        }
     }
-    if !paths.is_empty() {
-        command.arg("--").args(paths);
-    }
-    let output = command
-        .output()
-        .map_err(|error| format!("Could not list project files: {error}"))?;
-    if output.status.code() == Some(124) {
-        return Err("Project scan timed out".to_owned());
-    }
-    // A followed include symlink can contain inaccessible or disappearing paths.
-    // ripgrep still writes the files it found; keep those usable results.
-    let partial_listing = output.status.code() == Some(2) && !output.stdout.is_empty();
-    if !output.status.success() && output.status.code() != Some(1) && !partial_listing {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
-    }
-    let files: Vec<PathBuf> = output
-        .stdout
-        .split(|byte| *byte == 0)
-        .filter(|entry| !entry.is_empty())
-        .map(|entry| root.join(String::from_utf8_lossy(entry).as_ref()))
-        .collect();
     Ok(files)
 }
 
