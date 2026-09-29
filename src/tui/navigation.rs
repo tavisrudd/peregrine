@@ -959,7 +959,7 @@ mod tests {
     use crate::tui::{
         file_link_target,
         file_picker::FilePicker,
-        mark_picker::{open_mark_picker, preview_mark, MarkPreview},
+        mark_picker::{open_mark_picker, preview_mark, Action as MarkPickerAction, MarkPreview},
     };
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use std::time::{Duration, Instant};
@@ -1472,6 +1472,35 @@ mod tests {
     }
 
     #[test]
+    fn cancelling_the_mark_picker_restores_the_origin_window() {
+        let files = Files::new("picker-cancel");
+        let mut nav = navigation_at(&files.a);
+        nav.global_marks.push(FileMark::source(
+            &files.rust,
+            None,
+            crate::tui::SourceMark {
+                line: 40,
+                screen_offset: 4,
+            },
+        ));
+        let startup = OutlineDocument::from_source(ViewKind::Org, "", &files.a);
+        let picker = open_mark_picker(&mut nav, &startup, WIDTH, HEIGHT).unwrap();
+        assert!(nav.app.source.is_empty());
+        let esc = Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        let screen = crate::tui::ScreenSize {
+            width: WIDTH,
+            height: HEIGHT,
+        };
+        assert!(matches!(
+            Box::new(picker).handle(esc, &mut nav, &startup, screen),
+            MarkPickerAction::Closed
+        ));
+        assert_eq!(nav.app.path, files.a);
+        assert!(!nav.app.source.is_empty());
+        assert_eq!(nav.app.picker_rows, None);
+    }
+
+    #[test]
     fn a_source_mark_in_the_document_mark_picker_previews_and_opens_as_source() {
         let files = Files::new("picker-source");
         let mut nav = navigation_at(&files.a);
@@ -1505,22 +1534,16 @@ mod tests {
         assert_eq!(view.mark().line, 40);
         nav.source_view = Some(view);
 
-        let index = picker.matches[picker.selected];
-        let mut ordered = std::mem::take(&mut picker.candidates);
-        crate::tui::promote_mark(&mut ordered, index);
-        let selected = ordered.pop().unwrap();
-        let visit = nav.accept_mark(
-            MarkOrigin {
-                app: picker.origin,
-                source_view: picker.origin_source_view,
-                stage_rx: picker.origin_stage_rx,
-            },
-            selected,
-            ordered,
-            picker.preview_source.take(),
-            WIDTH,
-            HEIGHT,
-        );
+        let enter = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        let screen = crate::tui::ScreenSize {
+            width: WIDTH,
+            height: HEIGHT,
+        };
+        let MarkPickerAction::Accepted(visit) =
+            Box::new(picker).handle(enter, &mut nav, &startup, screen)
+        else {
+            panic!("Enter on a previewed mark accepts it");
+        };
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, files.rust);
         assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 40);

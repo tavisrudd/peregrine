@@ -4,17 +4,17 @@
 use super::{
     async_open::{prepare_existing_source, prepared_source, spawn_named, WorkerJob, WorkerPermit},
     file_link_bytes, git_show_content, half_page, highlight_ranges, modeline_file_label,
-    navigation::Navigation,
-    search_prompt,
+    navigation::{MarkOrigin, Navigation, Visit},
+    promote_mark, search_prompt,
     search_ui::{
-        first_visible_match, fixed_panel_rows, prompt as paint_search_prompt,
+        self, first_visible_match, fixed_panel_rows, prompt as paint_search_prompt,
         result as paint_search_row, selection_counter, stepped_index, PanelRows, SearchSelection,
         PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
-    source_block_ranges, source_line_offsets,
+    source_block_ranges, source_line_offsets, source_view,
     source_view::SourceView,
-    strip_ansi, zoom_source_section, App, FileLink, FileMark, GlobalMarkRing, HeadingMatcher,
-    InitialTarget, JumpTarget,
+    strip_ansi, wheel_direction, zoom_source_section, App, FileLink, FileMark, GlobalMarkRing,
+    HeadingMatcher, InitialTarget, JumpTarget, ScreenSize,
 };
 use crate::{
     document::{git_show_location, OutlineDocument, ViewKind},
@@ -27,7 +27,7 @@ use bat::{
 };
 use crossterm::{
     cursor::MoveTo,
-    event::{KeyCode, KeyEvent, KeyModifiers},
+    event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
     queue,
     style::Print,
 };
@@ -37,6 +37,16 @@ use std::{
     path::{Path, PathBuf},
     sync::mpsc,
 };
+
+/// What the event loop does after the mark picker handled an input.
+pub(super) enum Action {
+    /// The picker stays open.
+    Keep(Box<MarkPicker>),
+    /// The picker closed and the window it opened from is back.
+    Closed,
+    /// The chosen mark is shown; settle this visit.
+    Accepted(Visit),
+}
 
 pub(super) struct MarkPicker {
     pub(super) origin: App,
@@ -516,6 +526,158 @@ pub(super) fn spawn_full_mark_view(
 }
 
 impl MarkPicker {
+    /// Handles one input while the picker is open. The picker owns the
+    /// window it opened from, so it takes itself by value: `Keep` hands it
+    /// back, `Closed` has put the origin back in `nav`, and `Accepted` has
+    /// shown the chosen mark, leaving the visit for the caller to settle.
+    pub(super) fn handle(
+        mut self: Box<Self>,
+        input: Event,
+        nav: &mut Navigation,
+        source: &OutlineDocument<'_>,
+        screen: ScreenSize,
+    ) -> Action {
+        let mut refresh_preview = false;
+        match input {
+            Event::Key(key) if key.kind != KeyEventKind::Release => {
+                if key.code == KeyCode::Esc
+                    || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
+                {
+                    nav.app = self.origin;
+                    nav.app.picker_rows = None;
+                    nav.source_view = self.origin_source_view;
+                    if let Some(view) = &mut nav.source_view {
+                        view.set_external_picker_rows(None);
+                    }
+                    nav.stage_rx = self.origin_stage_rx;
+                    return Action::Closed;
+                }
+                if key.code == KeyCode::Enter {
+                    if let Some(&index) = self.matches.get(self.selected) {
+                        if self.preview_index != Some(index) {
+                            if self
+                                .pending_source
+                                .as_ref()
+                                .is_some_and(|(pending, _)| *pending == index)
+                            {
+                                // Accept once the source preview is ready.
+                                self.pending_accept = true;
+                            } else {
+                                nav.app.echo_message =
+                                    Some("Selected mark could not be previewed".to_owned());
+                            }
+                            return Action::Keep(self);
+                        }
+                        let mut ordered = std::mem::take(&mut self.candidates);
+                        promote_mark(&mut ordered, index);
+                        let selected = ordered.pop().unwrap();
+                        let visit = nav.accept_mark(
+                            MarkOrigin {
+                                app: self.origin,
+                                source_view: self.origin_source_view,
+                                stage_rx: self.origin_stage_rx,
+                            },
+                            selected,
+                            ordered,
+                            self.preview_source.take(),
+                            screen.width,
+                            screen.height,
+                        );
+                        return Action::Accepted(visit);
+                    }
+                    nav.app = self.origin;
+                    nav.app.picker_rows = None;
+                    nav.source_view = self.origin_source_view;
+                    if let Some(view) = &mut nav.source_view {
+                        view.set_external_picker_rows(None);
+                    }
+                    nav.stage_rx = self.origin_stage_rx;
+                    return Action::Closed;
+                }
+                if let Some(direction) = search_ui::selection_key_direction(key) {
+                    self.step(direction, search_ui::selection_key_wrap(key));
+                    refresh_preview = true;
+                } else if let Some(amount) = mark_picker_page_step(key, &self, screen.height) {
+                    self.step(amount, false);
+                    refresh_preview = true;
+                } else if source_view::edit_query(&mut self.query, &mut self.input_cursor, key)
+                    == source_view::QueryEdit::Changed
+                {
+                    self.refresh();
+                    refresh_preview = true;
+                }
+            }
+            Event::Resize(..) => {
+                for label in &mut self.labels {
+                    label.colored = None;
+                }
+                let rows = self.rows(screen.height);
+                nav.app.picker_rows = Some(rows);
+                nav.app.reflow(screen.width, screen.height);
+                nav.app.center_cursor();
+                if self.preview_index.is_none() && self.origin_source_view.is_none() {
+                    self.origin.picker_rows = Some(rows);
+                    self.origin.reflow(screen.width, screen.height);
+                    self.origin.ensure_visible();
+                }
+                // The origin view is drawn while no mark is previewed, so
+                // it follows the screen too.
+                for view in [nav.source_view.as_mut(), self.origin_source_view.as_mut()]
+                    .into_iter()
+                    .flatten()
+                {
+                    view.resize(screen.width, screen.height);
+                    view.set_external_picker_rows(Some(rows));
+                }
+            }
+            Event::Mouse(mouse) => {
+                refresh_preview = self.mouse(
+                    mouse.kind,
+                    mouse.row as usize,
+                    self.panel_rows(&nav.app, nav.source_view.as_ref()).results,
+                    self.rows(screen.height),
+                );
+                if !refresh_preview && wheel_direction(mouse.kind).is_some() {
+                    if let Some(view) = &mut nav.source_view {
+                        view.handle(Event::Mouse(mouse));
+                    } else {
+                        nav.app.mouse(mouse);
+                    }
+                }
+            }
+            _ => {}
+        }
+        if refresh_preview {
+            self.pending_accept = false;
+            let current_source = nav.document(source);
+            match self.preview(
+                &nav.current_path,
+                nav.current_revision.as_deref(),
+                current_source,
+                screen.width,
+                screen.height,
+            ) {
+                Ok(Some(MarkPreview::Outline(next))) => {
+                    if let Some(view) = nav.source_view.take() {
+                        self.source_views.insert(view.mark_key(), view);
+                    }
+                    nav.app = next;
+                }
+                Ok(Some(MarkPreview::Source(next))) => {
+                    if let Some(view) = nav.source_view.replace(next) {
+                        self.source_views.insert(view.mark_key(), view);
+                    }
+                }
+                Ok(None) => {
+                    nav.app.picker_rows = Some(self.rows(screen.height));
+                    nav.app.center_cursor();
+                }
+                Err(error) => nav.app.echo_message = Some(format!("Mark preview failed: {error}")),
+            }
+        }
+        Action::Keep(self)
+    }
+
     pub(super) fn new(
         origin: App,
         origin_source_view: Option<SourceView>,

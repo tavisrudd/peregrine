@@ -62,9 +62,9 @@ use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
 };
 use mark_picker::{
-    file_mark_source, mark_picker_page_step, open_mark_picker, MarkPicker, MarkPreview,
+    file_mark_source, open_mark_picker, Action as MarkPickerAction, MarkPicker, MarkPreview,
 };
-use navigation::{MarkOrigin, Navigation, PendingVisit, Return, SourceLink};
+use navigation::{Navigation, PendingVisit, Return, SourceLink};
 use presenter::{refresh_tmux_clients, resume_screen, FrameLayout, ScreenPresenter, TerminalGuard};
 use resize_events::coalesce_ready_resizes;
 use search_ui::{
@@ -6870,10 +6870,12 @@ enum Overlay {
     None,
     /// The file information panel (`x i`), which replaces the whole frame.
     FileInfo(FileInfo),
-    /// Find file (`x f`), marked buffers (`x b`) or the message log.
-    FilePicker(FilePicker),
-    /// The global mark ring (`r`).
-    MarkPicker(MarkPicker),
+    /// Find file (`x f`), marked buffers (`x b`) or the message log. Boxed
+    /// like the mark picker: it holds the window it opened from.
+    FilePicker(Box<FilePicker>),
+    /// The global mark ring (`r`). Boxed: the picker holds the whole window
+    /// it opened from, and moves by value through its input handler.
+    MarkPicker(Box<MarkPicker>),
     /// `M-x`.
     CommandPalette(CommandPalette),
     /// Definition candidates (`M-.`).
@@ -6894,7 +6896,7 @@ impl Overlay {
         )
     }
 
-    fn take_file_picker(&mut self) -> Option<FilePicker> {
+    fn take_file_picker(&mut self) -> Option<Box<FilePicker>> {
         match std::mem::take(self) {
             Self::FilePicker(picker) => Some(picker),
             other => {
@@ -6904,7 +6906,7 @@ impl Overlay {
         }
     }
 
-    fn take_mark_picker(&mut self) -> Option<MarkPicker> {
+    fn take_mark_picker(&mut self) -> Option<Box<MarkPicker>> {
         match std::mem::take(self) {
             Self::MarkPicker(picker) => Some(picker),
             other => {
@@ -7703,7 +7705,7 @@ fn command_overlay(
     recent_files: &[PathBuf],
 ) -> Option<Overlay> {
     match command {
-        ViewCommand::OpenProjectFile => Some(Overlay::FilePicker(project_file_picker(
+        ViewCommand::OpenProjectFile => Some(Overlay::FilePicker(Box::new(project_file_picker(
             &mut nav.app,
             &mut nav.source_view,
             if nav.current_path == Path::new(file_picker::LOG_PATH) {
@@ -7713,14 +7715,14 @@ fn command_overlay(
             },
             nav.current_revision.as_deref(),
             recent_files,
-        ))),
-        ViewCommand::OpenMarkedBuffer => Some(Overlay::FilePicker(marked_buffer_picker(
+        )))),
+        ViewCommand::OpenMarkedBuffer => Some(Overlay::FilePicker(Box::new(marked_buffer_picker(
             &mut nav.app,
             &mut nav.source_view,
             &nav.current_path,
             nav.current_revision.as_deref(),
             &nav.global_marks,
-        ))),
+        )))),
         ViewCommand::FileInfo => {
             let selected_id = if nav.source_view.is_none() {
                 nav.app
@@ -8003,7 +8005,7 @@ fn run_core(
     let mut overlay = if launch_from_directory {
         let picker = FilePicker::from_directory(path.parent().unwrap_or(Path::new(".")));
         picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
-        Overlay::FilePicker(picker)
+        Overlay::FilePicker(Box::new(picker))
     } else {
         Overlay::None
     };
@@ -9242,7 +9244,7 @@ fn run_core(
                         picker.preview_source = (ViewKind::of(&saved.path) != ViewKind::Source)
                             .then(|| file_mark_source(&saved).ok())
                             .flatten();
-                        overlay = Overlay::MarkPicker(picker);
+                        overlay = Overlay::MarkPicker(Box::new(picker));
                     }
                     redraw = true;
                     continue;
@@ -9383,7 +9385,7 @@ fn run_core(
                 PaletteAction::Run(ViewCommand::ShowLog) => {
                     let picker = FilePicker::log(&nav.current_path);
                     picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
-                    overlay = Overlay::FilePicker(picker);
+                    overlay = Overlay::FilePicker(Box::new(picker));
                     deferred_event = Some(Event::Key(KeyEvent::new(
                         KeyCode::Enter,
                         KeyModifiers::NONE,
@@ -9423,160 +9425,14 @@ fn run_core(
             redraw = true;
             continue;
         }
-        if let Some(mut picker) = overlay.take_mark_picker() {
-            let mut refresh_preview = false;
-            match input {
-                Event::Key(key) if key.kind != KeyEventKind::Release => {
-                    if key.code == KeyCode::Esc
-                        || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
-                    {
-                        nav.app = picker.origin;
-                        nav.app.picker_rows = None;
-                        nav.source_view = picker.origin_source_view;
-                        if let Some(view) = &mut nav.source_view {
-                            view.set_external_picker_rows(None);
-                        }
-                        nav.stage_rx = picker.origin_stage_rx;
-                        redraw = true;
-                        continue;
-                    }
-                    if key.code == KeyCode::Enter {
-                        if let Some(&index) = picker.matches.get(picker.selected) {
-                            if picker.preview_index != Some(index) {
-                                if picker
-                                    .pending_source
-                                    .as_ref()
-                                    .is_some_and(|(pending, _)| *pending == index)
-                                {
-                                    // Accept once the source preview is ready.
-                                    picker.pending_accept = true;
-                                } else {
-                                    nav.app.echo_message =
-                                        Some("Selected mark could not be previewed".to_owned());
-                                }
-                                overlay = Overlay::MarkPicker(picker);
-                                redraw = true;
-                                continue;
-                            }
-                            let mut ordered = std::mem::take(&mut picker.candidates);
-                            promote_mark(&mut ordered, index);
-                            let selected = ordered.pop().unwrap();
-                            let visit = nav.accept_mark(
-                                MarkOrigin {
-                                    app: picker.origin,
-                                    source_view: picker.origin_source_view,
-                                    stage_rx: picker.origin_stage_rx,
-                                },
-                                selected,
-                                ordered,
-                                picker.preview_source.take(),
-                                screen.width,
-                                screen.height,
-                            );
-                            nav.settle(visit, Return::MarkRing, &mut pending_visit);
-                            redraw = true;
-                            continue;
-                        }
-                        nav.app = picker.origin;
-                        nav.app.picker_rows = None;
-                        nav.source_view = picker.origin_source_view;
-                        if let Some(view) = &mut nav.source_view {
-                            view.set_external_picker_rows(None);
-                        }
-                        nav.stage_rx = picker.origin_stage_rx;
-                        redraw = true;
-                        continue;
-                    }
-                    if let Some(direction) = search_ui::selection_key_direction(key) {
-                        picker.step(direction, search_ui::selection_key_wrap(key));
-                        refresh_preview = true;
-                    } else if let Some(amount) = mark_picker_page_step(key, &picker, screen.height)
-                    {
-                        picker.step(amount, false);
-                        refresh_preview = true;
-                    } else if source_view::edit_query(
-                        &mut picker.query,
-                        &mut picker.input_cursor,
-                        key,
-                    ) == source_view::QueryEdit::Changed
-                    {
-                        picker.refresh();
-                        refresh_preview = true;
-                    }
-                }
-                Event::Resize(..) => {
-                    for label in &mut picker.labels {
-                        label.colored = None;
-                    }
-                    let rows = picker.rows(screen.height);
-                    nav.app.picker_rows = Some(rows);
-                    nav.app.reflow(screen.width, screen.height);
-                    nav.app.center_cursor();
-                    if picker.preview_index.is_none() && picker.origin_source_view.is_none() {
-                        picker.origin.picker_rows = Some(rows);
-                        picker.origin.reflow(screen.width, screen.height);
-                        picker.origin.ensure_visible();
-                    }
-                    // The origin view is drawn while no mark is previewed, so
-                    // it follows the screen too.
-                    for view in [nav.source_view.as_mut(), picker.origin_source_view.as_mut()]
-                        .into_iter()
-                        .flatten()
-                    {
-                        view.resize(screen.width, screen.height);
-                        view.set_external_picker_rows(Some(rows));
-                    }
-                }
-                Event::Mouse(mouse) => {
-                    refresh_preview = picker.mouse(
-                        mouse.kind,
-                        mouse.row as usize,
-                        picker
-                            .panel_rows(&nav.app, nav.source_view.as_ref())
-                            .results,
-                        picker.rows(screen.height),
-                    );
-                    if !refresh_preview && wheel_direction(mouse.kind).is_some() {
-                        if let Some(view) = &mut nav.source_view {
-                            view.handle(Event::Mouse(mouse));
-                        } else {
-                            nav.app.mouse(mouse);
-                        }
-                    }
-                }
-                _ => {}
-            }
-            if refresh_preview {
-                picker.pending_accept = false;
-                let current_source = nav.document(source);
-                match picker.preview(
-                    &nav.current_path,
-                    nav.current_revision.as_deref(),
-                    current_source,
-                    screen.width,
-                    screen.height,
-                ) {
-                    Ok(Some(MarkPreview::Outline(next))) => {
-                        if let Some(view) = nav.source_view.take() {
-                            picker.source_views.insert(view.mark_key(), view);
-                        }
-                        nav.app = next;
-                    }
-                    Ok(Some(MarkPreview::Source(next))) => {
-                        if let Some(view) = nav.source_view.replace(next) {
-                            picker.source_views.insert(view.mark_key(), view);
-                        }
-                    }
-                    Ok(None) => {
-                        nav.app.picker_rows = Some(picker.rows(screen.height));
-                        nav.app.center_cursor();
-                    }
-                    Err(error) => {
-                        nav.app.echo_message = Some(format!("Mark preview failed: {error}"))
-                    }
+        if let Some(picker) = overlay.take_mark_picker() {
+            match picker.handle(input, &mut nav, source, screen) {
+                MarkPickerAction::Keep(picker) => overlay = Overlay::MarkPicker(picker),
+                MarkPickerAction::Closed => {}
+                MarkPickerAction::Accepted(visit) => {
+                    nav.settle(visit, Return::MarkRing, &mut pending_visit);
                 }
             }
-            overlay = Overlay::MarkPicker(picker);
             redraw = true;
             continue;
         }
@@ -9589,7 +9445,7 @@ fn run_core(
                 && !nav.app.help
             {
                 match open_mark_picker(&mut nav, source, screen.width, screen.height) {
-                    Ok(picker) => overlay = Overlay::MarkPicker(picker),
+                    Ok(picker) => overlay = Overlay::MarkPicker(Box::new(picker)),
                     Err(message) => nav.app.echo_message = Some(message),
                 }
                 redraw = true;
