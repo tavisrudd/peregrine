@@ -9,7 +9,7 @@ use super::{
 use crate::display_home_path;
 use crate::document::{project_root, OutlineDocument, ViewKind};
 use crossterm::{cursor::MoveTo, queue, style::Print};
-use ignore::WalkBuilder;
+use ignore::{WalkBuilder, WalkState};
 use std::{
     collections::HashSet,
     io::{self, Write},
@@ -79,6 +79,7 @@ pub(super) struct FilePicker {
     pub(super) input_cursor: usize,
     scan_job: Option<StreamJob<ScanUpdate>>,
     filter_job: Option<StreamJob<FilterUpdate>>,
+    filter_pending_replace: bool,
     index_job: Option<StreamJob<Arc<CharIndex>>>,
     index: Option<Arc<CharIndex>>,
     filter_end: usize,
@@ -314,6 +315,7 @@ impl FilePicker {
             input_cursor: 0,
             scan_job: Some(scan_job),
             filter_job: None,
+            filter_pending_replace: false,
             index_job: None,
             index: None,
             filter_end: 0,
@@ -361,6 +363,7 @@ impl FilePicker {
             input_cursor: 0,
             scan_job: None,
             filter_job: None,
+            filter_pending_replace: false,
             index_job: None,
             index: None,
             filter_end: 0,
@@ -414,11 +417,15 @@ impl FilePicker {
                 } else if self.filter_job.is_none() {
                     self.start_filter(from);
                 }
-                true
+                from < 64
             }
             Ok(ScanUpdate::Done) | Err(mpsc::TryRecvError::Disconnected) => {
                 self.scan_job = None;
                 self.start_index();
+                if self.filter_job.is_none() && self.filter_pending_replace {
+                    self.matches.clear();
+                    self.filter_pending_replace = false;
+                }
                 true
             }
             Ok(ScanUpdate::Error(error)) => {
@@ -563,12 +570,14 @@ impl FilePicker {
         self.status = None;
         self.pending_accept = false;
         self.filter_job = None;
-        self.matches.clear();
         self.selected = 0;
         if self.query.trim().is_empty() && self.candidates.len() <= 64 {
+            self.matches.clear();
             self.matches.extend(0..self.candidates.len());
+            self.filter_pending_replace = false;
             return;
         }
+        self.filter_pending_replace = true;
         self.start_filter(0);
     }
 
@@ -620,8 +629,14 @@ impl FilePicker {
         for _ in 0..8 {
             match job.try_recv() {
                 Ok(FilterUpdate::Batch(batch)) => {
+                    let replacing = self.filter_pending_replace;
+                    let before = self.matches.len();
+                    if self.filter_pending_replace {
+                        self.matches.clear();
+                        self.filter_pending_replace = false;
+                    }
                     self.matches.extend(batch);
-                    changed = true;
+                    changed |= replacing || before < 64 || self.selected + 64 >= before;
                 }
                 Ok(FilterUpdate::Done) | Err(mpsc::TryRecvError::Disconnected) => {
                     done = true;
@@ -634,6 +649,9 @@ impl FilePicker {
             self.filter_job = None;
             if self.filter_end < self.candidates.len() {
                 self.start_filter(self.filter_end);
+            } else if self.scan_job.is_none() && self.filter_pending_replace {
+                self.matches.clear();
+                self.filter_pending_replace = false;
             }
             changed = true;
         }
@@ -678,6 +696,7 @@ impl FilePicker {
         };
         if path == self.original_path {
             self.restore(app, source_view, stage_rx);
+            self.adjust_viewport(app, source_view);
             return Ok(());
         }
         if self.preview_path.as_deref() == Some(&path) {
@@ -814,14 +833,17 @@ impl FilePicker {
             ),
             (PickerKind::MarkedBuffers, _) => "Buffers".to_owned(),
         };
-        let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}/{}  {scope}:\x1b[0m {}",
+        let count = super::search_ui::selection_counter(
             if self.matches.is_empty() {
                 0
             } else {
                 self.selected + 1
             },
-            self.matches.len(),
+            (self.scan_job.is_none() && self.filter_job.is_none() && !self.filter_pending_replace)
+                .then_some(self.matches.len()),
+        );
+        let prompt = format!(
+            "{SEARCH_PROMPT_STYLE}{count}  {scope}:\x1b[0m {}",
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count()),
         );
         queue!(
@@ -1025,7 +1047,7 @@ fn scan_project(
         }
         true
     };
-    if let Err(error) = walk_files(root, root, false, cancel, &mut emit) {
+    if let Err(error) = walk_files(root, root, cancel, &mut emit) {
         let _ = send.send(ScanUpdate::Error(error));
         return;
     }
@@ -1053,7 +1075,7 @@ fn scan_project(
                 if cancel.load(Ordering::Relaxed) {
                     return;
                 }
-                if let Err(error) = walk_files(root, &root.join(path), true, cancel, &mut emit) {
+                if let Err(error) = walk_files_parallel(root, &root.join(path), cancel, &mut emit) {
                     let _ = send.send(ScanUpdate::Error(error));
                     return;
                 }
@@ -1069,15 +1091,11 @@ fn scan_project(
 fn walk_files(
     root: &Path,
     start: &Path,
-    no_ignore: bool,
     cancel: &AtomicBool,
     on_file: &mut impl FnMut(PathBuf) -> bool,
 ) -> Result<(), String> {
     let mut builder = WalkBuilder::new(start);
-    builder.hidden(false).follow_links(no_ignore);
-    if no_ignore {
-        builder.standard_filters(false);
-    }
+    builder.hidden(false);
     builder.filter_entry({
         let root = root.to_owned();
         move |entry| !known_junk(entry.path().strip_prefix(&root).unwrap_or(entry.path()))
@@ -1111,6 +1129,109 @@ fn walk_files(
         }
     }
     Ok(())
+}
+
+struct ParallelWalkBatch {
+    send: mpsc::SyncSender<Result<Vec<PathBuf>, String>>,
+    paths: Vec<PathBuf>,
+    limit: usize,
+}
+
+impl ParallelWalkBatch {
+    fn push(&mut self, path: PathBuf) -> bool {
+        self.paths.push(path);
+        if self.paths.len() < self.limit {
+            return true;
+        }
+        self.limit = 128;
+        self.flush()
+    }
+
+    fn flush(&mut self) -> bool {
+        self.paths.is_empty() || self.send.send(Ok(std::mem::take(&mut self.paths))).is_ok()
+    }
+}
+
+impl Drop for ParallelWalkBatch {
+    fn drop(&mut self) {
+        let _ = self.flush();
+    }
+}
+
+fn walk_files_parallel(
+    root: &Path,
+    start: &Path,
+    cancel: &AtomicBool,
+    on_file: &mut impl FnMut(PathBuf) -> bool,
+) -> Result<(), String> {
+    let mut builder = WalkBuilder::new(start);
+    builder.hidden(false).follow_links(true).threads(8);
+    builder.filter_entry({
+        let root = root.to_owned();
+        move |entry| !known_junk(entry.path().strip_prefix(&root).unwrap_or(entry.path()))
+    });
+    let (send, recv) = mpsc::sync_channel::<Result<Vec<PathBuf>, String>>(16);
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            builder.build_parallel().run(|| {
+                let send = send.clone();
+                let mut batch = ParallelWalkBatch {
+                    send,
+                    paths: Vec::with_capacity(128),
+                    limit: 32,
+                };
+                Box::new(move |result: Result<ignore::DirEntry, ignore::Error>| {
+                    if cancel.load(Ordering::Relaxed) {
+                        return WalkState::Quit;
+                    }
+                    match result {
+                        Ok(entry) => {
+                            let file_type = entry.file_type();
+                            if (file_type.is_some_and(|kind| kind.is_file())
+                                || file_type.is_some_and(|kind| kind.is_symlink())
+                                    && entry.path().is_file())
+                                && !batch.push(entry.into_path())
+                            {
+                                return WalkState::Quit;
+                            }
+                        }
+                        Err(error) => {
+                            if batch.send.send(Err(error.to_string())).is_err() {
+                                return WalkState::Quit;
+                            }
+                        }
+                    }
+                    WalkState::Continue
+                })
+            });
+        });
+        let mut files = 0;
+        let mut first_error = None;
+        while let Ok(update) = recv.recv() {
+            if cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            match update {
+                Ok(paths) => {
+                    files += paths.len();
+                    for path in paths {
+                        if !on_file(path) {
+                            return Ok(());
+                        }
+                    }
+                }
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
+            }
+        }
+        if files == 0 {
+            if let Some(error) = first_error {
+                return Err(error);
+            }
+        }
+        Ok(())
+    })
 }
 
 #[cfg(test)]
@@ -1168,6 +1289,29 @@ mod tests {
         assert_eq!(picker.match_count(), 1);
         assert_eq!(picker.selected_path(), Some(recent.as_path()));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn restoring_original_preview_keeps_picker_rows_visible() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("ov-picker-restore-{unique}.org"));
+        fs::write(&path, "* Original\n").unwrap();
+        let mut picker = FilePicker::marked_buffers(&path, std::slice::from_ref(&path));
+        let mut app = App::new("* Original\n", &path, 80, 24);
+        let mut source_view = None;
+        let mut stage_rx = None;
+        picker.adjust_viewport(&mut app, &mut source_view);
+        picker.query = " ".to_owned();
+        picker.refresh();
+        finish_filter(&mut picker);
+        picker
+            .preview(&mut app, &mut source_view, &mut stage_rx, "")
+            .unwrap();
+        assert!(app.picker_rows.is_some());
+        fs::remove_file(path).unwrap();
     }
 
     #[test]
@@ -1469,8 +1613,15 @@ mod tests {
         fs::create_dir_all(root.join("__pycache__")).unwrap();
         fs::create_dir_all(root.join("src")).unwrap();
         fs::create_dir_all(root.join("notes")).unwrap();
-        fs::write(root.join(".gitignore"), "ignored.py\nnotes/\n").unwrap();
+        fs::create_dir_all(root.join("notes/scratch")).unwrap();
+        fs::write(
+            root.join(".gitignore"),
+            "ignored.py\nnotes/\nnotes/parent-ignored.org\n",
+        )
+        .unwrap();
         fs::write(root.join(".ignore"), "ignored-by-ignore.rs\n").unwrap();
+        fs::write(root.join("notes/.gitignore"), "scratch/\n").unwrap();
+        fs::write(root.join("notes/.ignore"), "draft.org\n").unwrap();
         fs::write(
             root.join(".fzfxinclude"),
             "# Include project notes\nnotes\n",
@@ -1478,6 +1629,9 @@ mod tests {
         .unwrap();
         fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
         fs::write(root.join("notes/plan.org"), "* Plan\n").unwrap();
+        fs::write(root.join("notes/parent-ignored.org"), "* Ignore me too\n").unwrap();
+        fs::write(root.join("notes/draft.org"), "* Ignore this draft\n").unwrap();
+        fs::write(root.join("notes/scratch/ignored.org"), "* Ignore me\n").unwrap();
         fs::write(root.join("notes/cache.pyc"), b"\0bytecode").unwrap();
         fs::write(root.join("ignored.py"), "print('ignored')\n").unwrap();
         fs::write(root.join("ignored-by-ignore.rs"), "fn ignored() {}\n").unwrap();
@@ -1494,6 +1648,18 @@ mod tests {
             .candidates
             .iter()
             .any(|path| path.ends_with("notes/plan.org")));
+        assert!(!picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("notes/scratch/ignored.org")));
+        assert!(!picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("notes/parent-ignored.org")));
+        assert!(!picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("notes/draft.org")));
         assert!(!picker
             .candidates
             .iter()

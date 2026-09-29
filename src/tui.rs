@@ -4192,13 +4192,15 @@ impl App {
         if let Some(search) = self.search.as_ref().filter(|_| !external_menu) {
             let name = if search.mode == SearchMode::Headings {
                 format!(
-                    "{}/{}  Go to heading",
-                    if search.matches.is_empty() {
-                        0
-                    } else {
-                        search.selected + 1
-                    },
-                    search.matches.len()
+                    "{}  Go to heading",
+                    search_ui::selection_counter(
+                        if search.matches.is_empty() {
+                            0
+                        } else {
+                            search.selected + 1
+                        },
+                        Some(search.matches.len())
+                    )
                 )
             } else {
                 format!("Isearch {}", if search.direction >= 0 { "→" } else { "←" })
@@ -7715,13 +7717,15 @@ impl MarkPicker {
         let rows = self.rows(height);
         let panel = PanelRows::after_viewport(body_start, viewport, height);
         let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}/{}  Marks:\x1b[0m {}",
-            if self.matches.is_empty() {
-                0
-            } else {
-                self.selected + 1
-            },
-            self.matches.len(),
+            "{SEARCH_PROMPT_STYLE}{}  Marks:\x1b[0m {}",
+            search_ui::selection_counter(
+                if self.matches.is_empty() {
+                    0
+                } else {
+                    self.selected + 1
+                },
+                Some(self.matches.len()),
+            ),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
         queue!(
@@ -8393,7 +8397,14 @@ fn run_core(
                 .flatten()
                 .min();
             if let Some(due) = pulse_due {
-                if !event::poll(due.saturating_duration_since(Instant::now()))? {
+                let picker_waiting = file_picker.as_ref().is_some_and(FilePicker::waiting);
+                let wait = due.saturating_duration_since(Instant::now());
+                let wait = if picker_waiting {
+                    wait.min(Duration::from_millis(8))
+                } else {
+                    wait
+                };
+                if !event::poll(wait)? && !picker_waiting {
                     continue;
                 }
             }
@@ -8550,6 +8561,9 @@ fn run_core(
                     redraw = true;
                 }
             }
+            if redraw && file_picker.is_some() {
+                continue;
+            }
             if let Some(picker) = &mut mark_picker {
                 if let Some(result) = picker.poll_source_preview(app.width, app.height) {
                     match result {
@@ -8656,7 +8670,7 @@ fn run_core(
                 redraw = false;
                 continue;
             }
-            if source_view.is_none() && !event::poll(Duration::ZERO)? {
+            if file_picker.is_none() && source_view.is_none() && !event::poll(Duration::ZERO)? {
                 if app.poll_code_highlighting() {
                     redraw = true;
                     continue;
@@ -8665,15 +8679,17 @@ fn run_core(
                     continue;
                 }
             }
-            if source_view.is_none()
+            if file_picker.is_none()
+                && source_view.is_none()
                 && stage_rx.is_none()
                 && !event::poll(Duration::ZERO)?
                 && app.prefetch_code_row()
             {
                 continue;
             }
-            if file_picker.as_ref().is_some_and(FilePicker::waiting)
-                && !event::poll(Duration::from_millis(30))?
+            if !redraw
+                && file_picker.as_ref().is_some_and(FilePicker::waiting)
+                && !event::poll(Duration::from_millis(8))?
             {
                 continue;
             }
