@@ -26,6 +26,11 @@ performance, and the workflow rules every session follows.
 
 ## Architecture
 
+- One implementation per behaviour. A feature shared by several views or
+  pickers (preview, current-line highlight, landing pulse, search matches,
+  echo messages) lives in one place; where uses differ, they set explicit
+  options on it rather than copying it. When you find two copies, record
+  them on a card to merge.
 - `src/main.rs`: module list and `main`, which calls `cli::run`.
 - `src/cli.rs`: arguments, `--print`/`--tree`/`--jump`/`--zoom` output, print or TUI choice.
 - `src/render.rs`: the Org/Markdown renderer (`render_view*`, inline markup, drawers,

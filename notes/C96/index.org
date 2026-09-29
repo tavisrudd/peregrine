@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C96
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User direction 2026-09-29: hl-line and similar shared behaviour have a single implementation
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee76-1ba8-71b7-a62c-8e99c079c56d
+:ADDED:    [2026-09-29 Tue 11:38]
+:END:
+#+title: C96 — One current-line highlight
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee76-1baf-776d-9ea0-f98b5179c9fb
+:ADDED:    [2026-09-29 Tue 11:38]
+:END:
+
+The current-line highlight is implemented separately in the Org and
+Markdown views, the source view and previews, and the copies drift (C60:
+Org keeps a darker line while searching, source views a lighter one). The
+user wants one implementation, with options where uses differ, per the
+"one implementation per behaviour" rule in =AGENTS.md=. C95 lists the copies
+it finds while unifying previews. Settle C60's face question here too.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee76-1bb4-74f4-896c-dce32651e6a2
+:ADDED:    [2026-09-29 Tue 11:38]
+:END:
+
+- Allowed paths: the current-line highlight code in the views, previews,
+  =src/tui/canvas.rs= and =src/tui/faces.rs=, their tests.
+- Starts after C95 merges.
+- Gate: one highlight implementation used by every view and preview, with
+  explicit options (on or off, face while searching); C60 decided and
+  closed; tests per view; a tmux check across Org, Markdown, Rust, =*log*=
+  and each picker's preview.
+
+* TODO One highlight for every view
+:PROPERTIES:
+:ID:       org:01a0ee76-1bba-7e1c-963f-9feb93c26848
+:ADDED:    [2026-09-29 Tue 11:38]
+:END:
+
+Merge the current-line highlight copies into one with options.
