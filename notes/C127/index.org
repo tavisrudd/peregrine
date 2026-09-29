@@ -46,10 +46,15 @@ and deploy (=nix profile upgrade org-view=) under the same build lock and
   checkout; all targets are phony; =make deploy= takes the build lock; the
   docs name the targets.
 
-* TODO Makefile targets
+* DONE Makefile targets
 :PROPERTIES:
 :ID:       org:01a0ef33-8784-7931-8aad-6caf5ffb5e1b
 :ADDED:    [2026-09-29 Tue 15:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:08] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Add the Makefile with the three targets over the existing scripts, and

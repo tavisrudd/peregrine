@@ -117,6 +117,7 @@ performance, and the workflow rules every session follows.
   file, embedded by `build.rs`, for tests that scan the production source (such as
   the mode loader's guard).
   `src/tui/alloc_regression.rs`: warm redraw allocation regressions.
+- `Makefile`: `build`, `release`, `test` and `deploy` over `scripts/guarded-cargo`.
 - `scripts/guarded-cargo`: runs cargo under the host-wide build lock, `choom` and a job cap.
 - `scripts/retain-bin.sh`, `scripts/bench_ab.py`: retained control executables and the
   interleaved control/candidate comparison; `bench*.py` at the root measure other stages.
@@ -247,6 +248,10 @@ cargo fmt --check
 scripts/guarded-cargo test --workspace      # default-members already covers ov-render
 scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 ```
+
+`make test` runs these three; `make build`, `make release` and `make deploy`
+(`nix profile upgrade org-view` under the same build lock; it deploys the
+committed `main`, not uncommitted work) are the other targets.
 
 Builds and memory: this host has limited RAM, and parallel builds have
 crashed it through the OOM killer. The rule is host-wide, across every
