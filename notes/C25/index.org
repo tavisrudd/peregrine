@@ -33,7 +33,7 @@ This is the first practical test of the multi-window model and its
 per-window viewport and focus rules. The [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org::decision-layout][responsive layout decision]] under
 [[id:org:01a0ebaf-e0a2-794a-a40d-544bba2f314f][User decisions]] in [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org][the window and position plan]] fixes the behaviour: the split
 orientation is a layout policy computed from frame size, not a fixed
-axis. Folds and zoom belong to each window.
+axis. Folds belong to the buffer and zoom to each window.
 
 Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:395ce56:notes/C24/index.org][C24 Raw and pretty views]]. Next: none.
 Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:4172609:performance.org][performance.org]].

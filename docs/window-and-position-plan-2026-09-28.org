@@ -108,8 +108,11 @@ Zoom is per window, including when two windows display the same buffer.
 :ID:       org:01a0ebaf-e0a2-794a-a40d-544bba2f314f
 :END:
 
-- <<decision-folds>> Folds are owned by the window, like zoom. Two windows on one buffer fold
-  independently.
+- <<decision-folds>> Folds are owned by the buffer, as in Emacs. Every window
+  showing a buffer shows the same folds. A second, independent fold state
+  comes from an indirect (virtual) buffer over the same source, as Emacs's
+  =clone-indirect-buffer= does, not from window-local folds. Zoom stays with
+  the window.
 - <<decision-links>> A followed link opens in the current window. Contents buffers have only one
   window today; revisit the target rule when a second contents window exists.
 - <<decision-cursor>> A real cursor is wanted. Today there is only a line indicator. The cursor
@@ -207,11 +210,12 @@ and column within its body. Header and modeline clicks use separate hit maps.
 
 #+begin_src rust
 Session { buffers, frames, focus_target, keymap_definitions, global_mark_ring }
-Buffer  { id, immutable_source, line_index, parse_and_syntax_caches, generation }
+Buffer  { id, immutable_source, line_index, parse_and_syntax_caches, folds,
+          generation }
 Frame   { id, display_surface, root_split_node, selected_window_id,
           minibuffer_host, echo_area, presenter }
 MinibufferHost { id, owning_frame, keymap_state, panel_session }
-Window  { id, frame_id, buffer_id, point, goal_column, viewport, folds,
+Window  { id, frame_id, buffer_id, point, goal_column, viewport,
           search_state, keymap_state }
 Viewport { start_source_pos, horizontal_offset, zoom_root }
 Node    = Leaf(WindowId) | Split { axis, ratio, first, second }
@@ -225,7 +229,9 @@ a =WindowRef { frame_id, window_id }=. Frame, window, and split-node IDs should
 be stable generational handles stored in dense arenas, so deletion cannot
 make stale references alias newly created objects. Parse results are
 buffer-owned. Width-dependent render results may be shared by cache key where
-projections match; fold/zoom projections remain window-owned.
+projections match; fold projections are buffer-owned (an indirect buffer
+gives a second fold state over the same source) and zoom projections remain
+window-owned.
 
 ** Bury versus full close
 
@@ -239,7 +245,8 @@ in every window that displays it. See [[https://www.gnu.org/software/emacs/manua
   previous live view, or the launcher buffer if there is no previous view.
   Keep the buried buffer loaded and leave every other window/frame alone.
   Save this window's point, viewport, zoom, horizontal scroll, and eventually
-  fold/search projection so revisiting the buffer restores its local view.
+  search projection so revisiting the buffer restores its local view; folds
+  stay with the buffer.
 - *Full close*: remove the buffer from the session registry and replace it in
   every window of every frame that displays it. Each window chooses its own
   previous live view, falling back to the launcher. Invalidate pending work
@@ -364,8 +371,8 @@ instead of creating an invisible new pane.
    =document/position= and =render/layout=. Add adapters from existing line
    marks. Test source-to-cell and cell-to-source mapping on Org, Markdown,
    and source files before enabling character movement.
-2. Extract buffer-owned state from =App= and =SourceView=. Move point, scroll,
-   zoom, fold projection, and search selection into a shared window view
+2. Extract buffer-owned state, including folds, from =App= and =SourceView=.
+   Move point, scroll, zoom and search selection into a shared window view
    interface. Preserve the current single-window behavior at this stage.
 3. Add a rectangle-aware leaf renderer. It emits header/body/modeline rows
    clipped to its rectangle. Frame composition reserves that frame's

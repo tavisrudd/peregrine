@@ -12,7 +12,8 @@ performance, and the workflow rules every session follows.
   mark ring. It must feel instant on a phone over SSH and on a wide desktop.
 - Target model: session → frames → windows → buffers. One frame today, but
   keep `FrameId` and frame-local state explicit in code and plans.
-- Folds and zoom belong to the window, not the buffer. Links open in the
+- Folds belong to the buffer (use an indirect buffer for a second fold
+  state, as in Emacs); zoom belongs to the window. Links open in the
   current window.
 - A real cursor (source position with column) is wanted; today there is only a
   line indicator. It depends on the source-position model landing first.

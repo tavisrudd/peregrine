@@ -30,7 +30,7 @@ The user asked for Alt-arrow fold commands in Org and Markdown views:
 - When point is on a top-level heading that has no children, or above the
   first heading, both commands apply to every heading in the document.
 
-Folds belong to the window (see the folds decision in the window plan's user
+Folds belong to the buffer (see the folds decision in the window plan's user
 decisions). The commands are named, bound in =src/tui/keymap.rs=, listed in
 =HELP= and the README, and appear in =M-x=. Plain =<left>= and =<right>= keep
 their current fold and unfold meaning.
