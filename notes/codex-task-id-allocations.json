@@ -134,8 +134,17 @@
       "last": 26,
       "purpose": "Fold and unfold children with Alt arrows",
       "sequence": 15
+    },
+    {
+      "count": 1,
+      "first": 27,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 27,
+      "purpose": "Mouse link clicks in tmux",
+      "sequence": 16
     }
   ],
-  "next_id": 27,
+  "next_id": 28,
   "schema": "codex-task-id-allocations-v1"
 }
