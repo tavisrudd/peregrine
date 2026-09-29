@@ -2,7 +2,7 @@
 //! and row painting.
 
 use super::{
-    block_at, excluded_overlaps, inline_text, joins_previous, untab, visible_width, InlineSpan,
+    block_at, excluded_overlaps, inline_text, joins_previous, untab, visible_width, Markup,
     OrgStructure, StableHashMap,
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -70,7 +70,7 @@ pub(super) fn table_layouts(
     let mut widths_scratch = Vec::<usize>::new();
     let mut offset = 0;
     let excluded = &structure.excluded;
-    let spans = &structure.inline;
+    let markup = structure.markup();
     let headings = &structure.headings;
     let mut excluded_cursor = 0;
     let mut block_cursor = 0;
@@ -92,9 +92,10 @@ pub(super) fn table_layouts(
                     widths[index] = widths[index].max(visible_width(&inline_text(
                         &untab(cell.trim()),
                         cell_offset + cell.len() - cell.trim_start().len(),
-                        spans,
+                        markup,
                         false,
                         labels,
+                        "",
                     )));
                     cell_offset += cell.len() + 1;
                 }
@@ -282,7 +283,7 @@ pub(super) fn render_table_row(
     line: &str,
     offset: usize,
     widths: &[usize],
-    spans: &[InlineSpan],
+    markup: Markup<'_>,
     color: bool,
     labels: &StableHashMap<String, String>,
 ) -> Vec<String> {
@@ -313,9 +314,10 @@ pub(super) fn render_table_row(
         let content = inline_text(
             &untab(cell.trim()),
             cell_offset + leading,
-            spans,
+            markup,
             color,
             labels,
+            "",
         );
         let right_align = cell.trim().bytes().any(|byte| byte.is_ascii_digit())
             && cell

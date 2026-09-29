@@ -14,7 +14,8 @@ use crate::document::ViewKind;
 use crate::latex;
 use crate::paths::display_path;
 use orgize::{
-    ast::{Clock, Drawer, Headline, Keyword, PropertyDrawer},
+    ast::{Clock, Drawer, Entity, Headline, Keyword, PropertyDrawer},
+    config::UseSubSuperscript,
     rowan::ast::AstNode,
     ParseConfig, SyntaxKind,
 };
@@ -59,8 +60,51 @@ pub(crate) struct OrgStructure {
     /// LaTeX fragments that span lines, such as `\[ ... \]` over several
     /// lines. Bounded by their paragraph, so a stray delimiter cannot run on.
     pub(crate) display_math: Vec<Range>,
+    /// The glyph each Org entity in `inline` shows, by its start offset.
+    entities: Vec<(usize, Box<str>)>,
+    rules: MarkupRules,
 }
+
+/// Which inline markup rules a document renders under. Org follows the
+/// user's Emacs settings (README lists the rules); Markdown converted to
+/// Org keeps its hidden markers and italics.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum MarkupRules {
+    #[default]
+    Org,
+    Markdown,
+}
+
+/// A backtick code span in an Org paragraph or list item. Orgize has no
+/// such object, and the renderer never collects inline source blocks, so
+/// their kind names these spans.
+const BACKTICK_CODE: SyntaxKind = SyntaxKind::INLINE_SRC;
+
+/// The inline objects of one document and the rules they render under.
+#[derive(Clone, Copy)]
+pub(crate) struct Markup<'a> {
+    spans: &'a [InlineSpan],
+    entities: &'a [(usize, Box<str>)],
+    rules: MarkupRules,
+}
+
+impl OrgStructure {
+    fn markup(&self) -> Markup<'_> {
+        Markup {
+            spans: &self.inline,
+            entities: &self.entities,
+            rules: self.rules,
+        }
+    }
+}
+
 const ORG_LATEX_COLOR: &str = "\x1b[38;2;188;143;203m";
+/// Emphasis and backtick markers in Org text: a very dark grey, just
+/// visible, so the markers never hide text but do not draw the eye.
+const ORG_MARKER_COLOR: &str = "\x1b[38;2;72;77;88m";
+/// Superscript and subscript text that has no Unicode script characters.
+const ORG_SUPERSCRIPT_COLOR: &str = "\x1b[38;2;188;143;203m";
+const ORG_SUBSCRIPT_COLOR: &str = "\x1b[38;2;86;182;194m";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -394,11 +438,27 @@ pub(crate) fn visible_source(
     folded: &HashSet<usize>,
     show_drawers: bool,
 ) -> OrgStructure {
-    let config = ParseConfig {
+    visible_source_with_rules(source, folded, show_drawers, MarkupRules::Org)
+}
+
+fn visible_source_with_rules(
+    source: &str,
+    folded: &HashSet<usize>,
+    show_drawers: bool,
+    rules: MarkupRules,
+) -> OrgStructure {
+    let org_rules = rules == MarkupRules::Org;
+    let mut config = ParseConfig {
         todo_keywords: todo_keywords(source),
         ..Default::default()
     };
+    if org_rules {
+        // `org-use-sub-superscripts '{}`: `x_{1}` is a subscript, `x_1` text.
+        config.use_sub_superscript = UseSubSuperscript::Brace;
+    }
     let org = config.parse(source);
+    let mut entities = Vec::new();
+    let mut paragraphs = Vec::new();
     let mut excluded = Vec::new();
     let mut headings = HeadingArena::default();
     let mut inline = Vec::new();
@@ -527,21 +587,40 @@ pub(crate) fn visible_source(
             let range = node.text_range();
             excluded.push((range.start().into(), range.end().into()));
         }
-        if matches!(
-            node.kind(),
-            SyntaxKind::CODE
-                | SyntaxKind::VERBATIM
-                | SyntaxKind::BOLD
-                | SyntaxKind::ITALIC
-                | SyntaxKind::UNDERLINE
-                | SyntaxKind::STRIKE
-                | SyntaxKind::LINK
-                | SyntaxKind::TARGET
-                | SyntaxKind::RADIO_TARGET
-                | SyntaxKind::TIMESTAMP_ACTIVE
-                | SyntaxKind::TIMESTAMP_INACTIVE
-                | SyntaxKind::LATEX_FRAGMENT
-        ) {
+        if org_rules && node.kind() == SyntaxKind::PARAGRAPH {
+            paragraphs.push(node.clone());
+        }
+        // Org rules: `/…/` is not emphasis (the user removed it from
+        // `org-emphasis-alist`), and entities and braced scripts render.
+        let org_object = org_rules
+            && matches!(
+                node.kind(),
+                SyntaxKind::ENTITY | SyntaxKind::SUPERSCRIPT | SyntaxKind::SUBSCRIPT
+            );
+        if org_object
+            || matches!(
+                node.kind(),
+                SyntaxKind::CODE
+                    | SyntaxKind::VERBATIM
+                    | SyntaxKind::BOLD
+                    | SyntaxKind::UNDERLINE
+                    | SyntaxKind::STRIKE
+                    | SyntaxKind::LINK
+                    | SyntaxKind::TARGET
+                    | SyntaxKind::RADIO_TARGET
+                    | SyntaxKind::TIMESTAMP_ACTIVE
+                    | SyntaxKind::TIMESTAMP_INACTIVE
+                    | SyntaxKind::LATEX_FRAGMENT
+            )
+            || (!org_rules && node.kind() == SyntaxKind::ITALIC)
+        {
+            if let Some(entity) = Entity::cast(node.clone()) {
+                if let Some(glyph) = entity_glyph(entity.utf8()) {
+                    entities.push((usize::from(node.text_range().start()), glyph));
+                } else {
+                    continue;
+                }
+            }
             let range = node.text_range();
             let (start, end): (usize, usize) = (range.start().into(), range.end().into());
             if !source[start..end].contains('\n') {
@@ -570,6 +649,10 @@ pub(crate) fn visible_source(
     drawers.sort_unstable_by_key(|drawer| drawer.start);
     latex_environments.sort_unstable_by_key(|range| range.0);
     display_math.sort_unstable();
+    if org_rules {
+        add_backtick_spans(source, &paragraphs, &display_math, &mut inline);
+    }
+    entities.sort_unstable_by_key(|(start, _)| *start);
     blocks.sort_unstable_by_key(|block| block.begin);
     centers.sort_unstable_by_key(|block| block.begin);
     OrgStructure {
@@ -581,7 +664,104 @@ pub(crate) fn visible_source(
         drawers,
         latex_environments,
         display_math,
+        entities,
+        rules,
     }
+}
+
+/// The glyph `org-pretty-entities` shows for an entity, from its UTF-8
+/// column. Orgize copies Org's `\x2002` escapes literally; decode them.
+fn entity_glyph(utf8: &str) -> Option<Box<str>> {
+    if utf8.is_empty() {
+        return None;
+    }
+    if !utf8.starts_with("\\x") {
+        return Some(utf8.into());
+    }
+    utf8.split("\\x")
+        .filter(|hex| !hex.is_empty())
+        .map(|hex| u32::from_str_radix(hex, 16).ok().and_then(char::from_u32))
+        .collect::<Option<String>>()
+        .map(String::into_boxed_str)
+}
+
+/// Add the backtick code spans of Org paragraphs and list items, found as
+/// `dss/fontify-org-inline-backticks` finds them: a backtick, one or more
+/// characters that are neither a backtick nor a newline, and a backtick,
+/// starting in the paragraph's own text (not inside another object; a
+/// heading, table cell or block is never a paragraph). A span that holds a
+/// link or cuts through another object is skipped; objects wholly inside a
+/// span are dropped, so its text shows literally. `inline` is sorted and
+/// stays sorted.
+fn add_backtick_spans(
+    source: &str,
+    paragraphs: &[orgize::SyntaxNode],
+    display_math: &[Range],
+    inline: &mut Vec<InlineSpan>,
+) {
+    let bytes = source.as_bytes();
+    let mut found = Vec::new();
+    for paragraph in paragraphs {
+        let mut consumed = 0;
+        for token in paragraph
+            .children_with_tokens()
+            .filter_map(|child| child.into_token())
+            .filter(|token| token.kind() == SyntaxKind::TEXT)
+        {
+            let end = usize::from(token.text_range().end());
+            let mut at = usize::from(token.text_range().start()).max(consumed);
+            while at < end {
+                let Some(relative) = source[at..end].find('`') else {
+                    break;
+                };
+                let open = at + relative;
+                let close = bytes[open + 1..]
+                    .iter()
+                    .position(|byte| matches!(byte, b'`' | b'\n'))
+                    .map(|relative| open + 1 + relative);
+                match close {
+                    Some(close) if bytes[close] == b'`' && close > open + 1 => {
+                        found.push((open, close + 1));
+                        at = close + 1;
+                        consumed = at;
+                    }
+                    _ => at = open + 1,
+                }
+            }
+        }
+    }
+    if found.is_empty() {
+        return;
+    }
+    let mut dropped = vec![false; inline.len()];
+    let mut accepted = Vec::new();
+    for (start, end) in found {
+        let math = display_math.partition_point(|range| range.1 <= start);
+        if display_math.get(math).is_some_and(|range| range.0 < end) {
+            continue;
+        }
+        let first = inline.partition_point(|span| span.0 < start);
+        let inside = first + inline[first..].partition_point(|span| span.0 < end);
+        if inline[first..inside]
+            .iter()
+            .any(|span| span.1 > end || span.2 == SyntaxKind::LINK)
+            || source[start..end].contains("[[")
+        {
+            continue;
+        }
+        dropped[first..inside].fill(true);
+        accepted.push((start, end, BACKTICK_CODE));
+    }
+    if accepted.is_empty() {
+        return;
+    }
+    let mut index = 0;
+    inline.retain(|_| {
+        index += 1;
+        !dropped[index - 1]
+    });
+    inline.extend(accepted);
+    inline.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
 }
 
 pub(crate) fn starts_ascii_ci(text: &str, prefix: &str) -> bool {
@@ -648,7 +828,7 @@ pub(crate) fn excluded_overlaps(
 fn link_labels(
     line: &str,
     offset: usize,
-    spans: &[InlineSpan],
+    markup: Markup<'_>,
     color: bool,
     labels: &StableHashMap<String, String>,
 ) -> String {
@@ -669,7 +849,7 @@ fn link_labels(
             if color {
                 out.push_str("\x1b[1;4;38;2;81;175;239m");
             }
-            out.push_str(&inline_text(label, label_offset, spans, false, labels));
+            out.push_str(&inline_text(label, label_offset, markup, false, labels, ""));
             if color {
                 out.push_str("\x1b[0m");
             }
@@ -693,8 +873,8 @@ fn link_labels(
 
 fn inline_style(kind: SyntaxKind) -> &'static str {
     match kind {
-        SyntaxKind::CODE => "\x1b[38;2;255;211;155m", // org-code: burlywood1
-        SyntaxKind::VERBATIM => "\x1b[38;2;123;194;117m", // org-verbatim: green
+        SyntaxKind::CODE | BACKTICK_CODE => "\x1b[38;2;255;211;155m", // org-code: burlywood1
+        SyntaxKind::VERBATIM => "\x1b[38;2;123;194;117m",             // org-verbatim: green
         SyntaxKind::BOLD => "\x1b[1m",
         SyntaxKind::ITALIC => "\x1b[3m",
         SyntaxKind::UNDERLINE => "\x1b[4m",
@@ -720,37 +900,63 @@ fn append_anchor(out: &mut String, color: bool, parent_style: &str) {
     }
 }
 
+/// Render one line's inline markup. `parent_style` is the style the line is
+/// drawn in, such as a heading's face, restored after each styled span.
 fn inline_text(
     line: &str,
     offset: usize,
-    spans: &[InlineSpan],
+    markup: Markup<'_>,
     color: bool,
     labels: &StableHashMap<String, String>,
+    parent_style: &str,
 ) -> String {
+    /// A marker of an Org emphasis or backtick span, in the marker face.
+    /// An opening marker follows text in `parent_style`; a closing one
+    /// follows the span's own style, which it clears first. `resume` is the
+    /// style that follows the marker inside `parent_style`.
+    fn push_marker(
+        out: &mut String,
+        marker: &str,
+        color: bool,
+        closing: bool,
+        parent_style: &str,
+        resume: &str,
+    ) {
+        if color {
+            if closing {
+                out.push_str("\x1b[0m");
+                out.push_str(parent_style);
+            }
+            out.push_str(ORG_MARKER_COLOR);
+        }
+        out.push_str(marker);
+        if color {
+            out.push_str("\x1b[0m");
+            out.push_str(parent_style);
+            out.push_str(resume);
+        }
+    }
+    /// `markup.spans` holds this line's spans, rescanned links and math included.
     fn render_range(
         line: &str,
         base: usize,
         range: std::ops::Range<usize>,
-        spans: &[InlineSpan],
+        markup: Markup<'_>,
         color: bool,
         labels: &StableHashMap<String, String>,
         parent_style: &str,
     ) -> String {
         let mut out = String::new();
         let mut cursor = range.start;
+        let spans = markup.spans;
         for (span_start, span_end, kind) in spans {
             if *span_start < cursor || *span_end > range.end || *span_start < range.start {
                 continue;
             }
             out.push_str(&line[cursor - base..span_start - base]);
+            let text = &line[span_start - base..span_end - base];
             if *kind == SyntaxKind::LINK {
-                out.push_str(&link_labels(
-                    &line[span_start - base..span_end - base],
-                    *span_start,
-                    spans,
-                    color,
-                    labels,
-                ));
+                out.push_str(&link_labels(text, *span_start, markup, color, labels));
                 if color {
                     out.push_str(parent_style);
                 }
@@ -763,7 +969,7 @@ fn inline_text(
                 if color {
                     out.push_str(ORG_DATE_COLOR);
                 }
-                out.push_str(&line[span_start - base..span_end - base]);
+                out.push_str(text);
                 if color {
                     out.push_str("\x1b[0m");
                     out.push_str(parent_style);
@@ -772,20 +978,80 @@ fn inline_text(
                 if color {
                     out.push_str(ORG_LATEX_COLOR);
                 }
-                let fragment = &line[span_start - base..span_end - base];
-                out.push_str(&latex::fragment(fragment));
+                out.push_str(&latex::fragment(text));
                 if color {
                     out.push_str("\x1b[0m");
                 }
-                for _ in fragment.match_indices("\\label{") {
+                for _ in text.match_indices("\\label{") {
                     append_anchor(&mut out, color, "");
                 }
                 if color {
                     out.push_str(parent_style);
                 }
+            } else if *kind == SyntaxKind::ENTITY {
+                // `org-pretty-entities`: `\alpha` and `\alpha{}` show as α.
+                let at = markup
+                    .entities
+                    .partition_point(|(start, _)| start < span_start);
+                match markup
+                    .entities
+                    .get(at)
+                    .filter(|(start, _)| start == span_start)
+                {
+                    Some((_, glyph)) => out.push_str(glyph),
+                    None => out.push_str(text),
+                }
+            } else if matches!(kind, SyntaxKind::SUPERSCRIPT | SyntaxKind::SUBSCRIPT)
+                && text.len() >= 3
+                && text.as_bytes()[1] == b'{'
+                && text.ends_with('}')
+            {
+                // `^{…}` and `_{…}`: Unicode script characters when every
+                // character has one, else the content in a script face.
+                let upper = *kind == SyntaxKind::SUPERSCRIPT;
+                let inner = span_start + 2..span_end - 1;
+                let content = &line[inner.start - base..inner.end - base];
+                let nested = spans
+                    .iter()
+                    .any(|(start, end, _)| *start >= inner.start && *end <= inner.end);
+                match (!nested)
+                    .then(|| latex::org_script(content, upper))
+                    .flatten()
+                {
+                    Some(scripted) => out.push_str(&scripted),
+                    None => {
+                        let style = if upper {
+                            ORG_SUPERSCRIPT_COLOR
+                        } else {
+                            ORG_SUBSCRIPT_COLOR
+                        };
+                        if color {
+                            out.push_str(style);
+                        }
+                        let nested_style = format!("{parent_style}{style}");
+                        out.push_str(&render_range(
+                            line,
+                            base,
+                            inner,
+                            markup,
+                            color,
+                            labels,
+                            &nested_style,
+                        ));
+                        if color {
+                            out.push_str("\x1b[0m");
+                            out.push_str(parent_style);
+                        }
+                    }
+                }
+            } else if matches!(kind, SyntaxKind::SUPERSCRIPT | SyntaxKind::SUBSCRIPT) {
+                out.push_str(text);
             } else if span_end - span_start >= 2 {
                 let style = inline_style(*kind);
-                if color {
+                let markers = markup.rules == MarkupRules::Org;
+                if markers {
+                    push_marker(&mut out, &text[..1], color, false, parent_style, style);
+                } else if color {
                     out.push_str(style);
                 }
                 let nested_style = format!("{parent_style}{style}");
@@ -793,12 +1059,21 @@ fn inline_text(
                     line,
                     base,
                     span_start + 1..span_end - 1,
-                    spans,
+                    markup,
                     color,
                     labels,
                     &nested_style,
                 ));
-                if color {
+                if markers {
+                    push_marker(
+                        &mut out,
+                        &text[text.len() - 1..],
+                        color,
+                        true,
+                        parent_style,
+                        "",
+                    );
+                } else if color {
                     out.push_str("\x1b[0m");
                     out.push_str(parent_style);
                 }
@@ -808,6 +1083,7 @@ fn inline_text(
         out.push_str(&line[cursor - base..range.end - base]);
         out
     }
+    let spans = markup.spans;
     let first = spans.partition_point(|(start, _, _)| *start < offset);
     let last = spans.partition_point(|(start, _, _)| *start < offset + line.len());
     let mut line_spans = spans[first..last].to_vec();
@@ -820,8 +1096,11 @@ fn inline_text(
         let end = start + 2 + relative_end + 2;
         if !line_spans.iter().any(|(span_start, span_end, kind)| {
             matches!(
-                kind,
-                SyntaxKind::CODE | SyntaxKind::VERBATIM | SyntaxKind::LATEX_FRAGMENT
+                *kind,
+                SyntaxKind::CODE
+                    | SyntaxKind::VERBATIM
+                    | SyntaxKind::LATEX_FRAGMENT
+                    | BACKTICK_CODE
             ) && *span_start < offset + end
                 && *span_end > offset + start
         }) {
@@ -844,8 +1123,11 @@ fn inline_text(
             || bytes.get(open + 1) == Some(&b'$')
             || line_spans.iter().any(|(span_start, span_end, kind)| {
                 matches!(
-                    kind,
-                    SyntaxKind::CODE | SyntaxKind::VERBATIM | SyntaxKind::LATEX_FRAGMENT
+                    *kind,
+                    SyntaxKind::CODE
+                        | SyntaxKind::VERBATIM
+                        | SyntaxKind::LATEX_FRAGMENT
+                        | BACKTICK_CODE
                 ) && *span_start <= offset + open
                     && offset + open < *span_end
             })
@@ -880,10 +1162,13 @@ fn inline_text(
         line,
         offset,
         offset..offset + line.len(),
-        &line_spans,
+        Markup {
+            spans: &line_spans,
+            ..markup
+        },
         color,
         labels,
-        "",
+        parent_style,
     )
 }
 
@@ -912,7 +1197,7 @@ struct DisplayMath<'a> {
 fn org_text_with_display_math(
     line: &str,
     offset: usize,
-    spans: &[InlineSpan],
+    markup: Markup<'_>,
     color: bool,
     labels: &StableHashMap<String, String>,
     math: &mut DisplayMath<'_>,
@@ -935,9 +1220,10 @@ fn org_text_with_display_math(
             output.push_str(&inline_text(
                 &line[cursor - offset..math_start - offset],
                 cursor,
-                spans,
+                markup,
                 color,
                 labels,
+                "",
             ));
             let fragment = &math.source[math_start..math_end];
             display |= is_display_fragment(fragment);
@@ -964,9 +1250,10 @@ fn org_text_with_display_math(
         output.push_str(&inline_text(
             &line[cursor - offset..],
             cursor,
-            spans,
+            markup,
             color,
             labels,
+            "",
         ));
     }
     (output, display)
@@ -1090,7 +1377,11 @@ fn render_drawer_value(text: &str, base: &str, labels: &StableHashMap<String, St
         rendered.push_str(&link_labels(
             &rest[start..start + end + 4],
             0,
-            &[],
+            Markup {
+                spans: &[],
+                entities: &[],
+                rules: MarkupRules::Org,
+            },
             true,
             labels,
         ));
@@ -1573,7 +1864,12 @@ pub(crate) fn render_view_with_source_highlighting(
     highlight_source_blocks: bool,
     layout: ParagraphLayout,
 ) -> RenderOutput {
-    let structure = visible_source(source, folded, show_drawers);
+    let rules = if layout.markdown {
+        MarkupRules::Markdown
+    } else {
+        MarkupRules::Org
+    };
+    let structure = visible_source_with_rules(source, folded, show_drawers, rules);
     let labels = custom_id_labels(source, &structure.headings);
     let fill_width = layout.width(width);
     let table_widths = table_layouts(
@@ -1592,7 +1888,14 @@ pub(crate) fn render_view_with_source_highlighting(
         blocks,
         centers,
         display_math,
+        entities,
+        rules,
     } = structure;
+    let inline = Markup {
+        spans: &inline,
+        entities: &entities,
+        rules,
+    };
     let mut block_cursor = 0;
     let mut center_cursor = 0;
     let mut code_end_line = 0;
@@ -1671,7 +1974,7 @@ pub(crate) fn render_view_with_source_highlighting(
                 let (text, display) = org_text_with_display_math(
                     &line[..line.len() - break_marker],
                     line_offset,
-                    &inline,
+                    inline,
                     color,
                     &labels,
                     &mut math,
@@ -1741,7 +2044,7 @@ pub(crate) fn render_view_with_source_highlighting(
             last_visible_was_table = true;
             blank_count = 0;
             let indent = " ".repeat(current_level);
-            for (index, visual) in render_table_row(line, offset, widths, &inline, color, &labels)
+            for (index, visual) in render_table_row(line, offset, widths, inline, color, &labels)
                 .into_iter()
                 .enumerate()
             {
@@ -1861,7 +2164,7 @@ pub(crate) fn render_view_with_source_highlighting(
             let (text, _) = org_text_with_display_math(
                 trimmed,
                 line_offset + leading,
-                &inline,
+                inline,
                 color,
                 &labels,
                 &mut math,
@@ -1928,6 +2231,13 @@ pub(crate) fn render_view_with_source_highlighting(
             let title_start = heading.title_start;
             current_level = level;
             style = heading_style(level, face == Some("DONE"));
+            // Org titles keep the heading face after an emphasis or link;
+            // Markdown titles keep their earlier rendering.
+            let title_style = if inline.rules == MarkupRules::Org {
+                style
+            } else {
+                ""
+            };
             let mut headline = String::new();
             for _ in 1..level {
                 if color {
@@ -1982,12 +2292,33 @@ pub(crate) fn render_view_with_source_highlighting(
                         headline.push_str(style);
                     }
                     headline.push(' ');
-                    headline.push_str(&inline_text(rest, title_start + 8, &inline, color, &labels));
+                    headline.push_str(&inline_text(
+                        rest,
+                        title_start + 8,
+                        inline,
+                        color,
+                        &labels,
+                        title_style,
+                    ));
                 } else {
-                    headline.push_str(&inline_text(title, title_start, &inline, color, &labels));
+                    headline.push_str(&inline_text(
+                        title,
+                        title_start,
+                        inline,
+                        color,
+                        &labels,
+                        title_style,
+                    ));
                 }
             } else {
-                headline.push_str(&inline_text(title, title_start, &inline, color, &labels));
+                headline.push_str(&inline_text(
+                    title,
+                    title_start,
+                    inline,
+                    color,
+                    &labels,
+                    title_style,
+                ));
             }
             let tags = headings.tags(heading);
             if !tags.is_empty() {
@@ -2029,7 +2360,7 @@ pub(crate) fn render_view_with_source_highlighting(
             let (body, display) = org_text_with_display_math(
                 body_line,
                 line_offset,
-                &inline,
+                inline,
                 color,
                 &labels,
                 &mut math,
@@ -2244,7 +2575,7 @@ pub(crate) fn document_title(source: &str) -> Option<String> {
 }
 
 /// Renders an Org title's inline markup (links show their label, emphasis
-/// markers go) as plain text on one line. A leading word keeps the renderer
+/// markers stay, as in the view) as plain text on one line. A leading word keeps the renderer
 /// from reading a title such as `* x` or `- x` as a heading or list item.
 pub(crate) fn plain_title_text(title: &str) -> String {
     let width = title.len() + 80;
@@ -2469,7 +2800,7 @@ mod tests {
         let preview = render(source, 76, false);
         assert!(preview.contains("TODO C7 — A card"));
         assert!(preview.contains("– [ ] Keep checklist"));
-        assert!(preview.contains("Bold claim and inline code."));
+        assert!(preview.contains("*Bold claim* and =inline code=."));
         assert!(preview.contains("linked note"));
         assert!(!preview.contains("(<file-rev:abc:~/src/x.org>)"));
         assert!(preview.contains("│ :PROPERTIES:"));
@@ -2552,12 +2883,11 @@ mod tests {
 
     #[test]
     fn colors_inline_org_emphasis_and_keeps_literal_source() {
-        let source = "* Styled\n=code= ~verbatim~ *bold* /italic/ _under_ +strike+\n#+begin_src sh\nprintf '=literal= *literal*'\n#+end_src\n";
+        let source = "* Styled\n=code= ~verbatim~ *bold* _under_ +strike+\n#+begin_src sh\nprintf '=literal= *literal*'\n#+end_src\n";
         let preview = render(source, 100, true);
         assert!(preview.contains("\x1b[38;2;123;194;117mcode\x1b[0m"));
         assert!(preview.contains("\x1b[38;2;255;211;155mverbatim\x1b[0m"));
         assert!(preview.contains("\x1b[1mbold\x1b[0m"));
-        assert!(preview.contains("\x1b[3mitalic\x1b[0m"));
         assert!(preview.contains("\x1b[4munder\x1b[0m"));
         assert!(preview.contains("\x1b[9mstrike\x1b[0m"));
         assert!(preview.contains("=literal= *literal*"));
@@ -2627,8 +2957,8 @@ mod tests {
     fn link_descriptions_render_inline_markup_before_link_color() {
         let source = "* Test\n[[file:x][=Readout::decode=]]\n";
         let preview = render(source, 80, true);
-        assert!(preview.contains("\x1b[1;4;38;2;81;175;239mReadout::decode\x1b[0m"));
-        assert!(!preview.contains("=Readout::decode="));
+        // Org markers stay visible inside the link face.
+        assert!(preview.contains("\x1b[1;4;38;2;81;175;239m=Readout::decode=\x1b[0m"));
     }
 
     #[test]
@@ -3209,7 +3539,7 @@ mod tests {
     fn stray_math_delimiters_do_not_swallow_later_paragraphs() {
         let source = "* Regex\nUse =foo\\(= in regex.\n\nThis paragraph keeps its spaces.\n* Next\nOpen \\[ never closed.\n\nStill has spaces here.\n";
         let plain = render(source, 80, false);
-        assert!(plain.contains("Use foo\\( in regex."), "{plain}");
+        assert!(plain.contains("Use =foo\\(= in regex."), "{plain}");
         assert!(
             plain.contains("This paragraph keeps its spaces."),
             "{plain}"
@@ -3337,5 +3667,142 @@ mod tests {
         assert!(!shown.contains("(<id:org:sample>)"));
         let hidden = render_view(source, 100, true, &HashSet::new(), false).text;
         assert!(!hidden.contains("Sample"));
+    }
+
+    fn org_rows(source: &str, width: usize) -> (String, Vec<String>) {
+        let colored = render(source, width, true);
+        let plain = crate::tui::strip_ansi(&colored);
+        assert_eq!(
+            plain,
+            render(source, width, false),
+            "colour changes the text"
+        );
+        let rows = plain.lines().map(str::to_owned).collect();
+        (colored, rows)
+    }
+
+    fn markdown_view(source: &str, width: usize) -> String {
+        let prepared = ViewKind::Markdown.prepare(source);
+        render_view_with_layout(
+            &prepared,
+            width,
+            true,
+            &HashSet::new(),
+            false,
+            ParagraphLayout {
+                fill_column: width,
+                markdown: true,
+            },
+        )
+        .text
+    }
+
+    const MARKER: &str = super::ORG_MARKER_COLOR;
+
+    #[test]
+    fn org_emphasis_markers_stay_visible_in_the_marker_face() {
+        let source = "* Title *bold* rest\n=verb= ~code~ *bold* _under_ +strike+ *a _u_ b*.\n";
+        let (colored, rows) = org_rows(source, 100);
+        assert!(rows[0].contains("Title *bold* rest"), "{rows:?}");
+        assert!(
+            rows[1].contains("=verb= ~code~ *bold* _under_ +strike+ *a _u_ b*."),
+            "{rows:?}"
+        );
+        // Markers are in the marker face; the text between keeps its face.
+        assert!(colored.contains(&format!(
+            "{MARKER}*\x1b[0m\x1b[1mbold\x1b[0m{MARKER}*\x1b[0m"
+        )));
+        assert!(colored.contains(&format!("{MARKER}=\x1b[0m\x1b[38;2;123;194;117mverb")));
+        // A nested span's markers keep the outer face under the marker colour.
+        assert!(colored.contains(&format!("a {MARKER}_\x1b[0m\x1b[1m\x1b[4mu")));
+        // A heading keeps its face after an emphasis span.
+        let heading = super::heading_style(1, false);
+        assert!(colored.contains(&format!("{MARKER}*\x1b[0m{heading} rest")));
+    }
+
+    #[test]
+    fn org_markers_wrap_and_align_like_text() {
+        let source = "Words before a *strongly emphasised phrase that must wrap* and after.\n\n| *b* | =x= |\n|-----+-----|\n| longer cell | y |\n";
+        let (_, rows) = org_rows(source, 30);
+        for row in &rows {
+            assert!(visible_width(row) <= 30, "{row:?} in {rows:?}");
+        }
+        let text: Vec<_> = rows.iter().map(|row| row.trim()).collect();
+        assert!(
+            text.iter().any(|row| row.ends_with("*strongly")),
+            "{rows:?}"
+        );
+        assert!(text.iter().any(|row| row.contains("wrap*")), "{rows:?}");
+        let table: Vec<_> = rows.iter().filter(|row| row.contains('│')).collect();
+        assert_eq!(table.len(), 2, "{rows:?}");
+        assert!(table[0].contains("│ *b*         │ =x= │"), "{table:?}");
+        assert_eq!(visible_width(table[0]), visible_width(table[1]));
+    }
+
+    #[test]
+    fn org_slashes_are_plain_text_but_markdown_keeps_italics() {
+        let (colored, rows) = org_rows("A /path/ and /not italic/ here.\n", 80);
+        assert!(rows[0].contains("A /path/ and /not italic/ here."));
+        assert!(!colored.contains("\x1b[3m"));
+        // Markdown keeps the renderer's earlier rules, slashes included.
+        assert!(markdown_view("A /slash/ word.\n", 80).contains("\x1b[3mslash\x1b[0m"));
+    }
+
+    #[test]
+    fn org_backticks_are_code_in_paragraphs_and_list_items_only() {
+        let code = "\x1b[38;2;255;211;155m";
+        let source = "* Head `h`\nSee `p` and `a *b* c`.\n- item `i`\n  more `m`\n\n| `t` |\n: fixed `f`\n#+begin_quote\nquote `q`\n#+end_quote\nLink `[[x][y]]`.\n";
+        let (colored, rows) = org_rows(source, 80);
+        for text in ["`p`", "`a *b* c`", "`i`", "`m`", "`h`", "`t`", "`f`", "`q`"] {
+            assert!(
+                rows.iter().any(|row| row.contains(text)),
+                "{text} in {rows:?}"
+            );
+        }
+        for inside in ["p", "a *b* c", "i", "m"] {
+            assert!(
+                colored.contains(&format!("{MARKER}`\x1b[0m{code}{inside}\x1b[0m{MARKER}`")),
+                "{inside}"
+            );
+        }
+        for outside in ["h", "t", "f", "q"] {
+            assert!(
+                !colored.contains(&format!("{code}{outside}\x1b[0m")),
+                "{outside}"
+            );
+        }
+        // A backtick span never hides a link.
+        assert!(rows.iter().any(|row| row.contains("Link `y`.")), "{rows:?}");
+        assert!(!markdown_view("A `c` span.\n", 80).contains(MARKER));
+    }
+
+    #[test]
+    fn org_braced_scripts_render_and_bare_underscores_stay() {
+        let source = "* H_{2}O\nx_1 and x_{12}, y^{2}, e^{-i}, z^{Q}, v_{\\alpha}.\n\n| a^{n} |\n";
+        let (colored, rows) = org_rows(source, 80);
+        assert!(rows[0].contains("H₂O"), "{rows:?}");
+        assert!(
+            rows[1].contains("x_1 and x₁₂, y², e⁻ⁱ, zQ, vα."),
+            "{rows:?}"
+        );
+        assert!(rows.iter().any(|row| row.contains("│ aⁿ │")), "{rows:?}");
+        assert!(colored.contains(&format!("z{}Q\x1b[0m", super::ORG_SUPERSCRIPT_COLOR)));
+        assert!(colored.contains(&format!("v{}α\x1b[0m", super::ORG_SUBSCRIPT_COLOR)));
+        let markdown = crate::tui::strip_ansi(&markdown_view("x_{1} y^{2}\n", 80));
+        assert!(markdown.contains("x_{1} y^{2}"), "{markdown}");
+    }
+
+    #[test]
+    fn org_entities_render_as_glyphs() {
+        let source = "* \\alpha heading\n\\alpha, \\beta{} and \\to x, \\nbsp{}y, \\notanentity.\n\n| \\pi |\n";
+        let (_, rows) = org_rows(source, 80);
+        assert!(rows[0].contains("α heading"), "{rows:?}");
+        assert!(
+            rows[1].contains("α, β and → x, \u{a0}y, \\notanentity."),
+            "{rows:?}"
+        );
+        assert!(rows.iter().any(|row| row.contains("│ π │")), "{rows:?}");
+        let markdown = crate::tui::strip_ansi(&markdown_view("A \\alpha here.\n", 80));
+        assert!(markdown.contains("\\alpha"), "{markdown}");
     }
 }

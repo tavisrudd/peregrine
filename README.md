@@ -63,7 +63,17 @@ block, or a `<<<radio>>>` target, does not match. `--zoom --print` renders only
 the matching subtree. When given a
 directory and an ID target, the CLI uses `rg` to find the owning `.org` file,
 including hidden and ignored files and any case of the extension, and verifies
-the ID; a duplicate ID is an error that lists the files.
+the ID. `id:` links to another file use the same lookup below the linking
+file's repository root. When several files hold the ID, a file tracked by
+Git in the repository holding the search directory is canonical: if exactly
+one copy is tracked, it opens with no warning, so ignored and untracked
+copies and copies in other worktrees never get in the way. Otherwise the
+preferred copy among the tracked ones (or among all, when none is tracked)
+opens: first a path with no hidden directory below the search directory,
+then the one with the fewest directories, then path order. A warning
+naming the opened file and the number of files holding the ID goes to stderr for
+`--print` and `--jump` (the exit status stays 0) and to the echo area for a
+link, with the full list in `*log*`. An ID that no file holds is an error.
 
 Terminal control characters and invalid UTF-8 bytes in file contents, file
 names, outline labels and tool messages are shown as `?` and never reach the terminal as escape
@@ -84,6 +94,26 @@ blocks and tables keep their own viewport-based layout. As in Org, a
 headline line always starts a heading, even inside a `#+begin_` block, and a
 block with no `#+end_` line before the next heading shows as plain text.
 Inside a block, the comma Org uses to quote a `*` or `#+` line is not shown.
+
+Org inline markup follows these Emacs settings (`org-hide-emphasis-markers
+nil`, `/` removed from `org-emphasis-alist`, backtick fontification,
+`org-use-sub-superscripts '{}` and `org-pretty-entities t`):
+
+- Emphasis markers (`*bold*`, `=verbatim=`, `~code~`, `_underline_`,
+  `+strike+`) always stay visible, in a very dark grey; the text between them
+  keeps its face. Headings, tables and link labels show them too.
+- `/text/` is plain text with its slashes, never italic.
+- `` `code` `` in a paragraph or list item shows in the code face, backticks
+  kept. Backticks in headings, table cells, fixed-width lines and blocks, and
+  spans that hold a link, stay plain.
+- `x_1` stays literal. `x_{12}` and `y^{2}` show as subscript and
+  superscript characters (`x₁₂`, `y²`) when every character has one;
+  otherwise the braced content shows without its braces in a subscript or
+  superscript colour.
+- Entities such as `\alpha`, `\to` or `\alpha{}` show as their glyphs (`α`,
+  `→`).
+
+Markdown keeps its own rendering: hidden markers and none of the rules above.
 Markdown is shown through an Org projection. Code fences, indented code and
 YAML or TOML front matter are shown as boxes, and their contents stay literal
 even when they look like Org. GitHub tables are shown as tables; a table in
@@ -102,7 +132,7 @@ until drawers are shown (`d`). `--tree --zoom --jump TARGET` prints only the
 target's subtree.
 
 An interactive Org view shows the document's `#+TITLE` as a `Title:` row above
-the contents, with links shown by their labels and emphasis markers removed.
+the contents, with links shown by their labels and inline markup rendered as in the body.
 A title wider than the screen ends in `…`. The row is left out when the first
 heading already contains the title, ignoring case, and when the view starts
 partway into the file.

@@ -65,6 +65,11 @@ buffer.
 Fix: check for a buried buffer before loading, and move the read, parse and
 render off the UI thread through =WorkerJob::spawn=, following invariant 2.
 
+Also the Org ID lookup behind =id:= links (=resolve_input_path= in
+=src/paths.rs=): its =rg= search, which has no deadline, and since C75 a
+=git ls-files= call run when an ID has several matches, both run on the UI
+thread.
+
 * TODO Isearch passes over the document per keystroke
 :PROPERTIES:
 :ID:       org:01a0ed1c-8580-7e3f-9723-83c1ce44bc02

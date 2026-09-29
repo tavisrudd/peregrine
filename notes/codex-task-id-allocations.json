@@ -665,8 +665,35 @@
       "last": 85,
       "purpose": "Org header follows the top row",
       "sequence": 74
+    },
+    {
+      "count": 1,
+      "first": 86,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 86,
+      "purpose": "Duplicate ID warning with --jump",
+      "sequence": 75
+    },
+    {
+      "count": 1,
+      "first": 87,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 87,
+      "purpose": "Screenshot recipe keeps default colours",
+      "sequence": 76
+    },
+    {
+      "count": 1,
+      "first": 88,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 88,
+      "purpose": "Slashes swallow overlapping emphasis",
+      "sequence": 77
     }
   ],
-  "next_id": 86,
+  "next_id": 89,
   "schema": "codex-task-id-allocations-v1"
 }

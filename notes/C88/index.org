@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C88
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C69 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee54-041d-76fc-a6b7-cf37f977e356
+:ADDED:    [2026-09-29 Tue 11:01]
+:END:
+#+title: C88 — Slashes swallow overlapping emphasis
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee54-0424-7588-adbd-a1daf9e71ef4
+:ADDED:    [2026-09-29 Tue 11:01]
+:END:
+
+Since C69, =/…/= renders as plain text, but orgize still parses it as
+italic first, so markup that overlaps it is lost: =/a *b/ c*= renders without
+the bold. Emacs, with =/= removed from =org-emphasis-alist=, keeps the bold.
+There is no orgize option to stop parsing =/= as emphasis.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee54-0429-75e7-8632-75c9634eefaf
+:ADDED:    [2026-09-29 Tue 11:01]
+:END:
+
+- Allowed paths: inline markup in =src/render.rs=, its tests.
+- Gate: overlapping markup renders as Emacs does with the user's settings;
+  a regression test.
+
+* TODO Overlapping markup across slashes
+:PROPERTIES:
+:ID:       org:01a0ee54-042c-7652-aa02-7263c097527d
+:ADDED:    [2026-09-29 Tue 11:01]
+:END:
+
+Re-parse the text of a dropped italic span so markup overlapping it survives.

@@ -50,9 +50,9 @@ mod wake;
 #[cfg(test)]
 mod window_model_spike;
 mod xref;
+pub(crate) use async_open::run_command;
 use async_open::{
-    prepare_existing_source, prepare_initial_source, run_command, spawn_named, Ended, OpenJob,
-    WorkerJob,
+    prepare_existing_source, prepare_initial_source, spawn_named, Ended, OpenJob, WorkerJob,
 };
 use canvas::{Canvas, Patch};
 use command_palette::{Action as PaletteAction, CommandPalette};
@@ -7003,6 +7003,32 @@ fn clears_echo(input: &Event) -> bool {
     }
 }
 
+/// Follow an `id:` link from `origin` to the file below its search root
+/// that holds `id`. A duplicate ID opens the preferred copy, with a short
+/// warning in the echo area and the full list in the message log.
+fn follow_id_elsewhere(
+    nav: &mut Navigation,
+    messages: &mut MessageLog,
+    origin: &Path,
+    id: &str,
+    screen: ScreenSize,
+) {
+    let target = InitialTarget::Jump(JumpTarget::Id(id.to_owned()));
+    let result = resolve_input_path(link_search_root(origin), Some(&target)).and_then(|found| {
+        let contents = read_text_string(&found.path)?;
+        nav.follow_id_link(id, found.path, &contents, screen.width, screen.height)?;
+        Ok(found.duplicate)
+    });
+    match result {
+        Ok(None) => {}
+        Ok(Some(duplicate)) => {
+            messages.push_warning(duplicate.details);
+            nav.echo(format!("{} (M-x messages)", duplicate.summary));
+        }
+        Err(error) => nav.echo(format!("Link failed: {error}")),
+    }
+}
+
 fn link_search_root(path: &Path) -> &Path {
     path.ancestors()
         .find(|candidate| {
@@ -8883,15 +8909,7 @@ fn run_core(
                     continue;
                 }
                 if let Some(id) = link.strip_prefix("id:") {
-                    let target = InitialTarget::Jump(JumpTarget::Id(id.to_owned()));
-                    let result = resolve_input_path(link_search_root(&origin), Some(&target))
-                        .and_then(|file| read_text_string(&file).map(|contents| (file, contents)))
-                        .and_then(|(file, contents)| {
-                            nav.follow_id_link(id, file, &contents, screen.width, screen.height)
-                        });
-                    if let Err(error) = result {
-                        nav.echo(format!("Link failed: {error}"));
-                    }
+                    follow_id_elsewhere(&mut nav, &mut messages, &origin, id, screen);
                     redraw = true;
                     continue;
                 }
@@ -9201,26 +9219,8 @@ fn run_core(
                                 continue;
                             }
                             Ok(Some(InternalLink::IdElsewhere(id))) => {
-                                let target = InitialTarget::Jump(JumpTarget::Id(id.clone()));
-                                let result = resolve_input_path(
-                                    link_search_root(&nav.current_path),
-                                    Some(&target),
-                                )
-                                .and_then(|file| {
-                                    read_text_string(&file).map(|contents| (file, contents))
-                                })
-                                .and_then(|(file, contents)| {
-                                    nav.follow_id_link(
-                                        &id,
-                                        file,
-                                        &contents,
-                                        screen.width,
-                                        screen.height,
-                                    )
-                                });
-                                if let Err(error) = result {
-                                    nav.app.echo_message = Some(format!("Link failed: {error}"));
-                                }
+                                let origin = nav.current_path.clone();
+                                follow_id_elsewhere(&mut nav, &mut messages, &origin, &id, screen);
                                 redraw = true;
                                 continue;
                             }
@@ -9954,7 +9954,7 @@ mod tests {
         );
         assert_eq!(
             plain_rows(&app)[0].trim_end(),
-            "Title: Read the example with bold and code"
+            "Title: Read the example with *bold* and =code="
         );
         assert!(!app.lines[0].contains("\x1b[1;4;38;2;81;175;239m"));
         assert!(app.links.iter().all(|hit| hit.row > 0));

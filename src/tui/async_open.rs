@@ -147,14 +147,14 @@ pub(super) enum Ended {
     Stopped,
 }
 
-pub(super) struct ProcessOutput {
+pub(crate) struct ProcessOutput {
     pub(super) ended: Ended,
-    pub(super) stdout: Vec<u8>,
+    pub(crate) stdout: Vec<u8>,
     pub(super) stderr: Vec<u8>,
 }
 
 impl ProcessOutput {
-    pub(super) fn code(&self) -> Option<i32> {
+    pub(crate) fn code(&self) -> Option<i32> {
         match self.ended {
             Ended::Exited(status) => status.code(),
             _ => None,
@@ -306,7 +306,7 @@ fn drain_pipe(receive: &Receiver<Vec<u8>>, into: &mut Vec<u8>, until: Instant) {
 /// `input`, when given, is written to the child's standard input from a
 /// separate thread, so a child that fills its output pipe cannot deadlock.
 /// Output written before a deadline or cancellation is kept.
-pub(super) fn run_command(
+pub(crate) fn run_command(
     command: &mut Command,
     input: Option<Arc<Vec<u8>>>,
     deadline: Instant,
