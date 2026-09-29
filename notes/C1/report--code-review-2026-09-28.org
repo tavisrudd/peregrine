@@ -1048,11 +1048,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]].
 - Card: [[file-rev:c132d5e:notes/C9/index.org][C9 Source view fixes]].
 
-*** TODO [#B] TOML fold range
+*** DONE [#B] TOML fold range
 :PROPERTIES:
 :ID: org:01a0eb90-b19e-7e68-a7ea-df18b2b39b29
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 00:03] \\
+  A TOML table now records its parent table, and placing a table extends only that enclosing chain, so a sibling array element that shares the key prefix keeps its own range. Test: toml_subtable_extends_only_its_own_array_element. Checked in tmux: folding the first [[items]] element hides only its own keys, not the second element and its [items.sub]. Perf: the outline pass walks the parent chain instead of every earlier table, which is less work per table; no benchmark was run for this outline-only change.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =src/source_outline/data.rs:223=.
 - Problem: placing =[items.sub]= extends the =end_line= of every earlier table
   with a matching prefix, including sibling array elements.

@@ -212,7 +212,9 @@ fn table_name(node: Node<'_>, source: &[u8]) -> Option<String> {
 
 pub(super) fn toml(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
     let mut result = Vec::new();
-    let mut tables: Vec<(Vec<String>, usize)> = Vec::new();
+    // Each table's key path, its outline index, and its parent table's
+    // position in this list.
+    let mut tables: Vec<(Vec<String>, usize, Option<usize>)> = Vec::new();
     let mut cursor = root.walk();
     for node in root.named_children(&mut cursor) {
         if node.kind() == "pair" {
@@ -226,19 +228,19 @@ pub(super) fn toml(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
         if path.is_empty() {
             continue;
         }
-        let parent = tables
-            .iter()
-            .rev()
-            .find(|(candidate, _)| candidate.len() < path.len() && path.starts_with(candidate));
-        let (depth, parent_name, own_name) = if let Some((candidate, index)) = parent {
-            (
-                result[*index].depth + 1,
-                result[*index].qualified.clone(),
-                path[candidate.len()..].join("."),
-            )
-        } else {
-            (0, String::new(), path.join("."))
-        };
+        let parent = tables.iter().rposition(|(candidate, _, _)| {
+            candidate.len() < path.len() && path.starts_with(candidate)
+        });
+        let (depth, parent_name, own_name) =
+            if let Some((candidate, index, _)) = parent.map(|position| &tables[position]) {
+                (
+                    result[*index].depth + 1,
+                    result[*index].qualified.clone(),
+                    path[candidate.len()..].join("."),
+                )
+            } else {
+                (0, String::new(), path.join("."))
+            };
         let kind = if node.kind() == "table_array_element" {
             "array"
         } else {
@@ -256,10 +258,13 @@ pub(super) fn toml(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
             }
         }
         let index = push(&mut result, node, depth, entry, &parent_name);
-        for (ancestor, parent_index) in &tables {
-            if ancestor.len() < path.len() && path.starts_with(ancestor) {
-                result[*parent_index].end_line = result[*parent_index].end_line.max(end_line(node));
-            }
+        // Only the enclosing chain grows: an earlier sibling element of the
+        // same array table shares the key prefix but does not contain this one.
+        let mut ancestor = parent;
+        while let Some(position) = ancestor {
+            let (_, parent_index, next) = &tables[position];
+            result[*parent_index].end_line = result[*parent_index].end_line.max(end_line(node));
+            ancestor = *next;
         }
         let qualified = result[index].qualified.clone();
         let mut child_cursor = node.walk();
@@ -269,7 +274,7 @@ pub(super) fn toml(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
         {
             toml_pair(pair, source, depth + 1, &qualified, &mut result);
         }
-        tables.push((path, index));
+        tables.push((path, index, parent));
     }
     result
 }

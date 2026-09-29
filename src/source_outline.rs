@@ -655,4 +655,26 @@ mod tests {
             .unwrap_err()
             .contains("ambiguous"));
     }
+
+    #[test]
+    fn toml_subtable_extends_only_its_own_array_element() {
+        let source =
+            b"[[items]]\nname = \"first\"\n[[items]]\nname = \"second\"\n[items.sub]\nkey = 1\n";
+        let symbols = parse(Path::new("x.toml"), source);
+        let ranges: Vec<_> = symbols
+            .iter()
+            .map(|symbol| (symbol.label.as_str(), symbol.line, symbol.end_line))
+            .collect();
+        assert_eq!(
+            ranges,
+            [
+                ("array items · first", 1, 2),
+                ("name", 2, 2),
+                ("array items · second", 3, 6),
+                ("name", 4, 4),
+                ("table sub", 5, 6),
+                ("key", 6, 6)
+            ]
+        );
+    }
 }

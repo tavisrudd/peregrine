@@ -108,12 +108,16 @@ Finding: [[id:org:01a0eb90-b19c-77c5-a8de-cc14aba46b3f][Symbol path gaps]]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b19e-737f-b12c-8b3f9b32df2a][Large-file highlighting]]
 
-* TODO [#B] TOML fold range
+* DONE [#B] TOML fold range
 :PROPERTIES:
 :ID:       org:01a0eba6-c2ea-7740-99ae-7aee1ad1541d
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 00:03] \\
+  A TOML table now records its parent table, and placing a table extends only that enclosing chain, so a sibling array element that shares the key prefix keeps its own range. Test: toml_subtable_extends_only_its_own_array_element. Checked in tmux: folding the first [[items]] element hides only its own keys, not the second element and its [items.sub]. Perf: the outline pass walks the parent chain instead of every earlier table, which is less work per table; no benchmark was run for this outline-only change.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b19e-7e68-a7ea-df18b2b39b29][TOML fold range]]
 
 * TODO [#B] Resize drops syntax cache
