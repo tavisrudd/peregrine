@@ -60,6 +60,10 @@ own status index and is outside this order.
 - [[file-rev:958ddc0:notes/C89/index.org][C89]] — Echo pulse covers the timestamp.
 - [[file-rev:d37ef70:notes/C91/index.org][C91]] — Landing pulse test timing.
 - [[file-rev:d37ef70:notes/C92/index.org][C92]] — Buried symbol link disagrees.
+- [[file-rev:3809d2a:notes/C102/index.org][C102]] — Startup over budget on large files.
+- [[file-rev:3809d2a:notes/C99/index.org][C99]] — Long headings at narrow widths.
+- [[file-rev:3809d2a:notes/C100/index.org][C100]] — Notice text parsed as Org links.
+- [[file-rev:3809d2a:notes/C101/index.org][C101]] — Scroll harness budget constant.
 - [[file-rev:1f74488:notes/C48/index.org][C48]] — Org render and test gaps.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
 - [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.
