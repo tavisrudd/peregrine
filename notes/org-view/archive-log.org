@@ -23,6 +23,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 05:15] [[file-rev:6e53d0c:notes/C26/index.org][C26]] — Alt-arrow child fold commands in 6e53d0c (fold-children, unfold-children) for Org, Markdown and source views; reviewed by the coordinator; checks pass.
 - [2026-09-29 Tue 05:19] [[file-rev:08a7da8:notes/C6/index.org][C6]] — Commits on main: 4bdeb01 5adba19 320456e a524fc6 2bc7e8a 864f689 9452810 26a12b5 4f5a4fd b2ec859 70a42fa d33b082 03c784a dda4449 c1c30b6 3bef9c3 67bfb7c 08a7da8 . Ported onto main after C5; reviewed; review fixes (group kill on exit, exit labelling, child registry on quit and panic, cancel wiring for git and delta, debounce, thread-name and palette tests, log levels) included. Open: a viewer killed by a signal still leaves child groups. Checks pass.
 - [2026-09-29 Tue 05:22] [[file-rev:3be9f95:notes/C27/index.org][C27]] — Mouse link following works; the injection method was wrong. Corrected, proven click recipe in AGENTS.md (3be9f95).
+- [2026-09-29 Tue 07:12] [[file-rev:f3aea93:notes/C35/index.org][C35]] — Fixed-key hash maps in f3aea93; Markdown without code blocks repeats exactly; syntect residue documented in performance.org. Reviewed by the coordinator; checks pass.
 * meta
 :PROPERTIES:
 :LANE:     org-view

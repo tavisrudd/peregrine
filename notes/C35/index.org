@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C35
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   Remediation work 2026-09-28/29: Markdown --print instruction counts vary between runs
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 04:52]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+- Card state STARTED → DONE [2026-09-29 Tue 07:12]
+  Note: Fixed-key hash maps in f3aea93; Markdown without code blocks repeats exactly; syntect residue documented in performance.org. Reviewed by the coordinator; checks pass.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
