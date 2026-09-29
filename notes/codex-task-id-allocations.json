@@ -431,8 +431,17 @@
       "last": 59,
       "purpose": "Typed style runs from the renderer",
       "sequence": 48
+    },
+    {
+      "count": 1,
+      "first": 60,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 60,
+      "purpose": "One current-line face while searching",
+      "sequence": 49
     }
   ],
-  "next_id": 60,
+  "next_id": 61,
   "schema": "codex-task-id-allocations-v1"
 }
