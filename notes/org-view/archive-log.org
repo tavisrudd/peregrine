@@ -13,6 +13,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-28 Mon 23:10] [[file-rev:e0adf04:notes/C2/index.org][C2]] — Clippy fixed in f513078; title row fixed in 0713644 and e0adf04; panic reports fixed in a878105 and 4f01534; long-title panic fixed earlier in 0b3000e. fmt, workspace tests and clippy pass.
 - [2026-09-28 Mon 23:31] [[file-rev:c49aef4:notes/C15/index.org][C15]] — retain-bin.sh (9c1e580, 078f1e6), bench_ab.py (2cbc300, af7f842), allocation regressions (eeb592a, 5b4c72a), performance.org method rules (16f741d, 90e04a9); reviewed and merged onto main.
 - [2026-09-28 Mon 23:34] [[file-rev:82a28fb:notes/C12/index.org][C12]] — Benchmarks 4d10d25, flake f033ed1, wide glyphs b781368, render crate e487ac0 and 7a2ce89, build hygiene a9ae1da; reviewed and merged. Open: HL_LINE_BACKGROUND duplicate in src/tui.rs and xdg-open on macOS (route to C7).
+- [2026-09-29 Tue 00:11] [[file-rev:83eb16f:notes/C3/index.org][C3]] — File names and backstop 1e0034b, JSON labels 6350b2f, CR and bidi 77f95a7, delta 21584fc; review follow-ups feafd26, bc8f53c, 6c50a4e, 8250317, 83eb16f. Reviewed and merged; checks pass.
 * meta
 :PROPERTIES:
 :LANE:     org-view
