@@ -1064,7 +1064,7 @@ impl MessageLog {
     }
 
     /// The Org text of the `*log*` buffer.
-    fn source(&self) -> String {
+    pub(super) fn source(&self) -> String {
         let mut source = String::new();
         for (level, text) in &self.entries {
             for line in text.lines() {

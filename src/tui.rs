@@ -98,7 +98,8 @@ const HELP: &[&str] = &[
     "M-RET               open current point in configured editor",
     "C-z                 suspend to the shell; fg resumes",
     "TAB / S-TAB         next / previous heading",
-    "k / j, ] / [        next / previous list item, then heading",
+    "k / j               next / previous list item, then heading",
+    "[ / ]               previous / next buffer (window's buffer order)",
     "l / h, n / p        next / previous sibling heading",
     "Tree: k / j next / previous; l / h siblings",
     "u                   current heading, then parent",
@@ -1791,12 +1792,8 @@ impl App {
         self.recenter_step = 0;
         match key.code {
             KeyCode::Char('q') => return true,
-            KeyCode::Char('k') | KeyCode::Down | KeyCode::Tab | KeyCode::Char(']') => {
-                tree.move_by(1, height)
-            }
-            KeyCode::Char('j') | KeyCode::Up | KeyCode::BackTab | KeyCode::Char('[') => {
-                tree.move_by(-1, height)
-            }
+            KeyCode::Char('k') | KeyCode::Down | KeyCode::Tab => tree.move_by(1, height),
+            KeyCode::Char('j') | KeyCode::Up | KeyCode::BackTab => tree.move_by(-1, height),
             KeyCode::Char('l') | KeyCode::Char('n') => tree.move_sibling(true, height),
             KeyCode::Char('h') | KeyCode::Char('p') => tree.move_sibling(false, height),
             KeyCode::Char('u') => tree.move_parent(height),
@@ -2332,12 +2329,9 @@ impl App {
         if key.kind == KeyEventKind::Release {
             return false;
         }
-        let jump_mark = matches!(
-            key.code,
-            KeyCode::Tab | KeyCode::BackTab | KeyCode::Char('[') | KeyCode::Char(']')
-        )
-        .then(|| self.current_mark())
-        .flatten();
+        let jump_mark = matches!(key.code, KeyCode::Tab | KeyCode::BackTab)
+            .then(|| self.current_mark())
+            .flatten();
         let height = self.viewport_height();
         let Some(preview) = self.viewport_preview.as_mut() else {
             return false;
@@ -2366,7 +2360,7 @@ impl App {
             KeyCode::PageDown => preview.move_by(half_page(height) as isize, height),
             KeyCode::PageUp => preview.move_by(-(half_page(height) as isize), height),
             KeyCode::Char(' ') => preview.move_by(height as isize, height),
-            KeyCode::Tab | KeyCode::Char(']') => {
+            KeyCode::Tab => {
                 if let Some(row) = preview
                     .headings
                     .iter()
@@ -2377,7 +2371,7 @@ impl App {
                     preview.move_by(0, height);
                 }
             }
-            KeyCode::BackTab | KeyCode::Char('[') => {
+            KeyCode::BackTab => {
                 if let Some(row) = preview
                     .headings
                     .iter()
@@ -4269,14 +4263,14 @@ impl App {
             }
             KeyCode::Tab => self.jump_with_mark(Self::next_heading),
             KeyCode::BackTab => self.jump_with_mark(Self::previous_heading),
-            KeyCode::Char('k') | KeyCode::Char(']') => {
+            KeyCode::Char('k') => {
                 self.jump_with_mark(|app| {
                     if !app.list_item(true) {
                         app.next_heading();
                     }
                 });
             }
-            KeyCode::Char('j') | KeyCode::Char('[') => {
+            KeyCode::Char('j') => {
                 self.jump_with_mark(|app| {
                     if !app.list_item(false) {
                         app.previous_heading();
@@ -7373,6 +7367,8 @@ fn palette_event(command: ViewCommand) -> Option<Event> {
         ViewCommand::FoldChildren => (KeyCode::Right, KeyModifiers::ALT),
         ViewCommand::UnfoldChildren => (KeyCode::Left, KeyModifiers::ALT),
         ViewCommand::Recenter => (KeyCode::Char('l'), KeyModifiers::CONTROL),
+        ViewCommand::PreviousBuffer => (KeyCode::Char('['), KeyModifiers::NONE),
+        ViewCommand::NextBuffer => (KeyCode::Char(']'), KeyModifiers::NONE),
         ViewCommand::FindDefinition => (KeyCode::Char('.'), KeyModifiers::ALT),
         ViewCommand::Suspend => (KeyCode::Char('z'), KeyModifiers::CONTROL),
         ViewCommand::MenuNext => (KeyCode::Down, KeyModifiers::NONE),
@@ -8399,8 +8395,14 @@ fn run_core(
             redraw = true;
             continue;
         }
+        // A step still being prepared when `[` or `]` arrives: the next step
+        // continues from it, so held or repeated keys walk on.
+        let mut cancelled_step = None;
         if pending_visit.is_some() && matches!(input, Event::Key(_) | Event::Mouse(_)) {
             let PendingVisit { saved, route, .. } = pending_visit.take().unwrap();
+            if route == Return::Step {
+                cancelled_step = Some((saved.path.clone(), saved.revision.clone()));
+            }
             nav.restore_return(saved, route);
         }
         if let Overlay::FileInfo(info) = &mut overlay {
@@ -8675,6 +8677,22 @@ fn run_core(
                             return Ok(());
                         };
                         nav.settle(visit, Return::History, &mut pending_visit);
+                        redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(
+                        command @ (ViewCommand::PreviousBuffer | ViewCommand::NextBuffer),
+                    ) => {
+                        if let Some(visit) = nav.step_buffer(
+                            command == ViewCommand::PreviousBuffer,
+                            cancelled_step.as_ref(),
+                            // The one generated buffer `[` and `]` reach.
+                            |_| Some(messages.source()),
+                            screen.width,
+                            screen.height,
+                        ) {
+                            nav.settle(visit, Return::Step, &mut pending_visit);
+                        }
                         redraw = true;
                         continue;
                     }

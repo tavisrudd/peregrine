@@ -51,10 +51,16 @@ buffer's point, folds and zoom.
   history and =b= is stated in the README and tested; a tmux check across an
   Org, a Markdown and a Rust buffer and =*log*=.
 
-* TODO previous-buffer and next-buffer on [ and ]
+* DONE previous-buffer and next-buffer on [ and ]
 :PROPERTIES:
 :ID:       org:01a0ee70-5c9b-7806-9d47-4570640eb4ef
 :ADDED:    [2026-09-29 Tue 11:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 11:41] \\
+  previous-buffer and next-buffer walk the window buffer order in Navigation (most recent first, wrapping, no reorder while stepping; any other switch puts its buffer first). One generic path for every buffer kind: files via visit (buried or read again), generated buffers such as *log* through a generate callback. Steps add no q history and no mark, so q keeps the link route and b the last mark (README). j and k keep item moves. Tests: navigation step tests (walk and state, reorder after a switch with q, log regenerated, cancelled step continues, unreadable buffer drops out) and keymap brackets test. tmux at 100 and 54 columns across start.org, notes.md, code.rs and *log*.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Add the two commands and bind them to =[= and =]=.
