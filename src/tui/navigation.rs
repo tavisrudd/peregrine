@@ -243,6 +243,9 @@ pub(super) enum Return {
     MarkRing,
     /// `[` and `]`: the buffer comes back as it was left.
     Step,
+    /// `M-x MODE`: the buffer on screen shows again in another major mode,
+    /// in the same place in the history and the buffer order.
+    ModeSwitch,
 }
 
 impl Return {
@@ -251,7 +254,7 @@ impl Return {
         match self {
             Return::History => Leave::BACK,
             Return::MarkRing => Leave::TO_MARK,
-            Return::Step => Leave::STEP,
+            Return::Step | Return::ModeSwitch => Leave::STEP,
         }
     }
 }
@@ -535,6 +538,61 @@ impl Navigation {
         (self.current_path, self.current_revision) = key;
     }
 
+    /// `M-x MODE`: show the buffer on screen again in `mode`, as Emacs's
+    /// mode commands do, keeping point on its source line. A mode with a
+    /// document shows the file's text as that document at once; any other
+    /// shows it in the source view once its rows are highlighted, as a
+    /// pending visit. The buffer's marks move to the global ring. A special
+    /// buffer, whose text the session makes, keeps its mode.
+    pub(super) fn set_major_mode(
+        &mut self,
+        mode: &'static MajorMode,
+        width: usize,
+        height: usize,
+    ) -> Visit {
+        let saved = self.location();
+        if self.major_mode().is_special() {
+            let name = self.major_mode().name;
+            return Visit::Failed(saved, format!("A {name} buffer keeps its mode"));
+        }
+        let link = FileLink {
+            path: saved.path.clone(),
+            revision: saved.revision.clone(),
+            line: None,
+            search: None,
+        };
+        if mode.document().is_none() {
+            let job = prepared_source(link, mode, saved.source_mark(), width, height, None);
+            return Visit::Pending(PendingVisit {
+                saved,
+                route: Return::ModeSwitch,
+                job,
+            });
+        }
+        let raw = match super::file_link_bytes(&link).and_then(|bytes| {
+            String::from_utf8(bytes)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+        }) {
+            Ok(raw) => raw,
+            Err(error) => return Visit::Failed(saved, format!("Could not read file: {error}")),
+        };
+        let contents = OutlineDocument::from_source(mode, &raw, &saved.path).into_owned();
+        let mut app = App::from_document(&contents, &saved.path, width, height);
+        super::buffer::LandOnMark::land_on_mark(&mut app, &saved);
+        self.replace_shown(Buffer::Document(DocumentBuffer::new(app, contents)));
+        Visit::Shown
+    }
+
+    /// Put `next` on screen in place of the buffer shown, as the same file:
+    /// the buffer shown is dropped, not buried, and the history and buffer
+    /// order stay as they are. Its marks move to the global ring.
+    fn replace_shown(&mut self, next: Buffer) {
+        let key = self.key();
+        self.leave_marks(false);
+        drop(self.take_shown());
+        self.show(key, next);
+    }
+
     /// The one way the window changes buffer: record the location left as
     /// `leave` says, bury that buffer as it is, and show `next` as `key`.
     pub(super) fn switch_buffer(&mut self, key: BufferKey, next: Buffer, leave: Leave) {
@@ -749,14 +807,15 @@ impl Navigation {
                 line: None,
                 search: None,
             };
-            let job = prepared_source(link, saved.source_mark(), width, height, None);
+            let mode = mode_for(&link.path);
+            let job = prepared_source(link, mode, saved.source_mark(), width, height, None);
             return Visit::Pending(PendingVisit { saved, route, job });
         }
         let contents = match file_mark_source(&saved) {
             Ok(contents) => contents,
             Err(error) => {
                 let what = match route {
-                    Return::History | Return::Step => "file",
+                    Return::History | Return::Step | Return::ModeSwitch => "file",
                     Return::MarkRing => "mark",
                 };
                 return Visit::Failed(saved, format!("Could not reopen {what}: {error}"));
@@ -787,6 +846,10 @@ impl Navigation {
 
     /// Show the source view a pending visit prepared.
     pub(super) fn finish_visit(&mut self, route: Return, mut view: SourceView) {
+        if route == Return::ModeSwitch {
+            self.replace_shown(Buffer::Source(view));
+            return;
+        }
         if route == Return::MarkRing {
             view.pulse_current_line();
         }
@@ -831,6 +894,7 @@ impl Navigation {
             Return::History => {}
             Return::MarkRing => self.global_marks.push(saved),
             Return::Step => self.forget_window_buffer(&mark_key(&saved)),
+            Return::ModeSwitch => {}
         }
     }
 
@@ -840,8 +904,9 @@ impl Navigation {
             Return::History => self.file_history.push(saved),
             Return::MarkRing => self.global_marks.push(saved),
             // A step is not queued anywhere; the next `[` or `]` continues
-            // from it (see `step_buffer`).
-            Return::Step => {}
+            // from it (see `step_buffer`). A cancelled mode switch leaves
+            // the buffer as it was.
+            Return::Step | Return::ModeSwitch => {}
         }
     }
 
@@ -1452,6 +1517,60 @@ mod tests {
             Visit::Shown => {}
             Visit::Failed(_, error) => panic!("{error}"),
         }
+    }
+
+    #[test]
+    fn mode_commands_show_the_buffer_again_in_place_keeping_point() {
+        let files = Files::new("mode-switch");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        nav.app.move_by(12);
+        let line = nav.location().mark.source_line;
+        assert!(line > 1);
+        let order = window_order(&nav);
+        // Org to text-mode: the raw text in the source view.
+        let visit = nav.set_major_mode(&crate::mode::TEXT_MODE, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        assert!(nav.source_view.is_some(), "text-mode shows the raw text");
+        assert_eq!(nav.major_mode(), &crate::mode::TEXT_MODE);
+        assert_eq!(nav.current_path, files.b);
+        assert_eq!(nav.location().mark.source_line, line);
+        assert_eq!(window_order(&nav), order);
+        assert!(!nav.buffers.contains(&(files.b.clone(), None)));
+        // And back: org-mode shows the document again.
+        let visit = nav.set_major_mode(&crate::mode::ORG_MODE, WIDTH, HEIGHT);
+        assert!(matches!(visit, Visit::Shown));
+        assert!(nav.source_view.is_none());
+        assert_eq!(nav.major_mode(), &crate::mode::ORG_MODE);
+        assert_eq!(nav.location().mark.source_line, line);
+        assert_eq!(window_order(&nav), order);
+        assert!(!nav.buffers.contains(&(files.b.clone(), None)));
+        // `q` still goes back to the file before.
+        assert!(matches!(nav.close_file(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.a);
+    }
+
+    #[test]
+    fn a_special_buffer_keeps_its_mode() {
+        let files = Files::new("mode-special");
+        let mut nav = navigation_at(&files.a);
+        let log_path = PathBuf::from(message_log::LOG_PATH);
+        let app = App::new("* INFO one\n", &log_path, WIDTH, HEIGHT);
+        nav.switch_buffer(
+            (log_path.clone(), None),
+            Buffer::Document(DocumentBuffer {
+                app,
+                source: None,
+                stage_rx: None,
+                partial_zoom: false,
+                fold_return: None,
+            }),
+            Leave::FORWARD,
+        );
+        let visit = nav.set_major_mode(&crate::mode::TEXT_MODE, WIDTH, HEIGHT);
+        assert!(matches!(visit, Visit::Failed(..)));
+        assert_eq!(nav.major_mode(), &crate::mode::LOG_MODE);
     }
 
     #[test]

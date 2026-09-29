@@ -1159,8 +1159,18 @@ impl SourceView {
         assert!(self.outline_ready, "source outline did not load");
     }
 
+    /// Open `link` in the major mode the loader picks for it.
     pub(super) fn open(link: &FileLink, width: usize, height: usize) -> io::Result<Self> {
-        let major_mode = mode_for(&link.path);
+        Self::open_in_mode(link, mode_for(&link.path), width, height)
+    }
+
+    /// Open `link` as a buffer in `major_mode`.
+    pub(super) fn open_in_mode(
+        link: &FileLink,
+        major_mode: &'static MajorMode,
+        width: usize,
+        height: usize,
+    ) -> io::Result<Self> {
         let (mut bytes, delta_rows) = if major_mode.shows_commit() {
             let (plain, colored) = git_show_content(&link.path, width)?;
             (plain, Some(Arc::new(colored)))

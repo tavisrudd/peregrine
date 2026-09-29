@@ -230,7 +230,13 @@ Previews of a location (`x b`, `r`, `g m`) highlight the previewed line;
 `C-g` goes back to the buffer before it, and `g l` on `*log*` stays there. `M-x` opens a
 temporary command minibuffer with the same completion keys; its initial
 commands demonstrate project files, outline search, text search, the tree,
-marks, drawers, and recentering.
+marks, drawers, and recentering. Each major mode is an `M-x` command too
+(`org-mode`, `markdown-mode`, `text-mode`, `fundamental-mode`, `prog-mode`
+and the languages, such as `rust-mode`): it shows the buffer again in that
+mode, keeping point, so `M-x text-mode` shows an Org file's raw text and
+`M-x org-mode` renders it again. A file opens in the mode its type picks;
+`*log*`, `*files*` and commit views keep theirs. The modeline shows the
+buffer's mode at its right end, as `(Org)`.
 `x i` opens temporary file information with the path, permissions, modified
 time (with its UTC offset), available Org ID, and recent Git commits (outside
 a Git repository that section is left out). `q`, `ESC`, or `C-g` closes it.

@@ -5261,14 +5261,24 @@ fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize)
     (label, padding)
 }
 
+/// The modeline: the buffer's icon and path on the left and, when it fits
+/// with a space on either side, its major mode's name on the right, as
+/// Emacs writes it: `(Org)`.
 fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
     let (path, padding) = modeline_parts(buffer, columns);
+    let label = buffer.modeline_mode().label;
+    let name_width = visible_width(label) + 2;
+    let (fill, open, label, close) = if padding >= name_width + 2 {
+        (padding - name_width - 1, "(", label, ") ")
+    } else {
+        (padding, "", "", "")
+    };
     format!(
-        "{}{path}\x1b[0m{}{}{}\x1b[0m",
+        "{}{path}\x1b[0m{}{}{:fill$}{open}{label}{close}\x1b[0m",
         faces::MODELINE_BAR.ansi,
         faces::MODELINE_BAR.ansi,
         faces::MODELINE_DIRECTORY.ansi,
-        " ".repeat(padding)
+        ""
     )
 }
 
@@ -9119,6 +9129,10 @@ fn run_core(
                     if let Some(opened) = open_log(&mut nav, &mut deferred_event, screen.height) {
                         overlay = opened;
                     }
+                }
+                PaletteAction::Run(ViewCommand::SetMajorMode(mode)) => {
+                    let visit = nav.set_major_mode(mode, screen.width, screen.height);
+                    nav.settle(visit, Return::ModeSwitch, &mut pending_visit);
                 }
                 PaletteAction::Run(command) => {
                     if let Some(opened) =
@@ -13441,6 +13455,14 @@ mod tests {
             40,
         ));
         assert!(log.starts_with("󰍩 "), "{log}");
+        // The mode's name sits at the right end while it fits.
+        let wide = strip_ansi(&test_modeline("notes/card.org", 40));
+        assert!(wide.ends_with(" (Org) "), "{wide:?}");
+        assert_eq!(super::visible_width(&wide), 39);
+        let rust = strip_ansi(&test_modeline("src/main.rs", 40));
+        assert!(rust.ends_with(" (Rust) "), "{rust:?}");
+        let narrow = strip_ansi(&test_modeline("notes/card.org", 16));
+        assert!(!narrow.contains("(Org)"), "{narrow:?}");
         assert_eq!(
             crate::mode::mode_for(Path::new("src/main.rs")).icon().glyph,
             ""

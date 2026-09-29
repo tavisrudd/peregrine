@@ -11,6 +11,7 @@ use super::{search_ui, source_view};
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use std::io;
 
+#[derive(Clone)]
 struct Entry {
     name: &'static str,
     binding: &'static str,
@@ -18,7 +19,8 @@ struct Entry {
     command: ViewCommand,
 }
 
-const ENTRIES: &[Entry] = &[
+/// The fixed commands, before the major modes.
+const COMMANDS: &[Entry] = &[
     Entry {
         name: "xref-find-definitions",
         binding: "M-.",
@@ -117,11 +119,26 @@ const ENTRIES: &[Entry] = &[
     },
 ];
 
+/// Every command `M-x` offers: the fixed ones, then each major mode that is
+/// a command, which sets the buffer's mode.
+fn entries() -> &'static [Entry] {
+    static ENTRIES: std::sync::OnceLock<Vec<Entry>> = std::sync::OnceLock::new();
+    ENTRIES.get_or_init(|| {
+        let modes = crate::mode::commands().map(|mode| Entry {
+            name: mode.name,
+            binding: "",
+            detail: mode.doc.unwrap_or_default(),
+            command: ViewCommand::SetMajorMode(mode),
+        });
+        COMMANDS.iter().map(Entry::clone).chain(modes).collect()
+    })
+}
+
 /// Each entry's key binding and command, so a test can check the palette
 /// against the keymap.
 #[cfg(test)]
 pub(super) fn entry_bindings() -> impl Iterator<Item = (&'static str, ViewCommand)> {
-    ENTRIES.iter().map(|entry| (entry.binding, entry.command))
+    entries().iter().map(|entry| (entry.binding, entry.command))
 }
 
 /// What the event loop does after the palette handled an input.
@@ -147,7 +164,7 @@ impl CommandPalette {
         Self {
             query: String::new(),
             input_cursor: 0,
-            matches: (0..ENTRIES.len()).collect(),
+            matches: (0..entries().len()).collect(),
             selected: 0,
         }
     }
@@ -163,12 +180,12 @@ impl CommandPalette {
     pub(super) fn selected_command(&self) -> Option<ViewCommand> {
         self.matches
             .get(self.selected)
-            .map(|index| ENTRIES[*index].command)
+            .map(|index| entries()[*index].command)
     }
 
     pub(super) fn refresh(&mut self) {
         let matcher = HeadingMatcher::new(&self.query);
-        self.matches = ENTRIES
+        self.matches = entries()
             .iter()
             .enumerate()
             .filter_map(|(index, entry)| {
@@ -283,19 +300,19 @@ impl CommandPalette {
         let panel = PanelRows::for_frame(height, rows);
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}  M-x:\x1b[0m {}",
-            selection_counter(self.selected, self.matches.len(), ENTRIES.len()),
+            selection_counter(self.selected, self.matches.len(), entries().len()),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
         draw_prompt(canvas, panel.prompt, &prompt, width);
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = HeadingMatcher::new(&self.query);
-        let keys = ENTRIES
+        let keys = entries()
             .iter()
             .map(|entry| entry.binding.len())
             .max()
             .unwrap_or(0);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
-            let entry = &ENTRIES[index];
+            let entry = &entries()[index];
             let (plain, label) = if width < 56 {
                 (
                     format!("{:<keys$}  {}", entry.binding, entry.name),

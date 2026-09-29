@@ -162,10 +162,15 @@ default methods.
 One loader picks a buffer's major mode from file type rules; buffers carry
 it; keymap modes come from it.
 
-* TODO Switch major mode with M-x
+* DONE Switch major mode with M-x
 :PROPERTIES:
 :ID:       org:01a0ee7f-1eab-7575-8479-37a794b78466
 :ADDED:    [2026-09-29 Tue 11:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 14:30] \\
+  Agent: Claude Code
+  Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 
 As in Emacs, each registered major mode is a named command (=org-mode=,
@@ -178,6 +183,21 @@ shows the current major mode. The user's examples: an Org file switched to
 =text-mode= or =fundamental-mode= shows its raw text, and =org-mode= switches
 it back. C24's raw and pretty views should be built on this switch rather
 than as a separate mechanism.
+
+Built as =Navigation::set_major_mode=: every mode with a =doc= in its
+descriptor is an =M-x= entry running =SetMajorMode=. A mode with the
+document capability re-reads the file and shows it as that document at
+once; any other opens the source view in that mode off the UI thread, as a
+pending visit with the =ModeSwitch= route. Either way the new buffer
+replaces the shown one in place (=replace_shown=): same history and buffer
+order, point kept on its source line, marks moved to the global ring. Folds
+are not carried over. Special buffers (=*log*=, =*files*=, commits) keep
+their mode. The modeline shows the mode's =label= at its right end.
+
+For C24: the raw view is =M-x fundamental-mode= (or =text-mode=) and the
+pretty view the file's own mode, so C24 needs only a toggle command that
+calls =set_major_mode= with the buffer's loader mode or =fundamental-mode=,
+and remembers the pretty mode it left; no second raw-view mechanism.
 
 * TODO Delegate by mode
 :PROPERTIES:

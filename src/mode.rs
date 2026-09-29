@@ -28,6 +28,11 @@ pub(crate) type KeyBinding = (&'static str, Command);
 pub(crate) struct MajorMode {
     /// The command name, as `M-x` lists it.
     pub(crate) name: &'static str,
+    /// The name the modeline shows, as Emacs's `mode-name`.
+    pub(crate) label: &'static str,
+    /// What `M-x` says the mode is for. A mode without it is not a command:
+    /// special buffers need their session's data.
+    pub(crate) doc: Option<&'static str>,
     parent: Option<&'static MajorMode>,
     /// The keys this mode adds to the keys it inherits; a key bound here
     /// shadows the same key in a parent's map.
@@ -52,6 +57,8 @@ impl MajorMode {
     /// A mode with no capabilities of its own, for struct update syntax.
     const BASE: Self = Self {
         name: "",
+        label: "",
+        doc: None,
         parent: None,
         keys: &[],
         icon: None,
@@ -145,6 +152,11 @@ impl MajorMode {
     /// Whether the session generates the buffer's text from its own data.
     pub(crate) fn is_generated(&'static self) -> bool {
         self.special().is_some_and(|special| special.generated())
+    }
+
+    /// Whether the session makes the buffer rather than it visiting a file.
+    pub(crate) fn is_special(&'static self) -> bool {
+        self.special().is_some()
     }
 
     /// Whether the buffer's text is a commit that `git show` produces.
@@ -448,6 +460,8 @@ impl Special for CommitBuffer {
 
 pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
     name: "fundamental-mode",
+    label: "Fundamental",
+    doc: Some("Raw text, with no mode features"),
     keys: WINDOW_KEYS,
     icon: Some(Icon {
         glyph: "",
@@ -458,12 +472,16 @@ pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
 
 pub(crate) static TEXT_MODE: MajorMode = MajorMode {
     name: "text-mode",
+    label: "Text",
+    doc: Some("Raw text, as prose"),
     parent: Some(&FUNDAMENTAL_MODE),
     ..MajorMode::BASE
 };
 
 pub(crate) static ORG_MODE: MajorMode = MajorMode {
     name: "org-mode",
+    label: "Org",
+    doc: Some("Org outline: headings, folds, links and rendered markup"),
     icon: Some(Icon {
         glyph: "",
         face: &faces::MODELINE_ICON_ORG,
@@ -476,6 +494,8 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
 
 pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
     name: "markdown-mode",
+    label: "Markdown",
+    doc: Some("Markdown shown as an outline, like Org"),
     icon: Some(Icon {
         glyph: "",
         face: &faces::MODELINE_ICON_MARKDOWN,
@@ -488,12 +508,16 @@ pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
 
 pub(crate) static PROG_MODE: MajorMode = MajorMode {
     name: "prog-mode",
+    label: "Prog",
+    doc: Some("Raw text as a program in no particular language"),
     parent: Some(&FUNDAMENTAL_MODE),
     ..MajorMode::BASE
 };
 
 pub(crate) static RUST_MODE: MajorMode = MajorMode {
     name: "rust-mode",
+    label: "Rust",
+    doc: Some("Rust source with its symbol outline"),
     definitions: Some(&RustDefinitions),
     highlight: Some(&RustHighlight),
     symbols: Some(&Grammar {
@@ -510,6 +534,8 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
 
 pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     name: "python-mode",
+    label: "Python",
+    doc: Some("Python source with its symbol outline"),
     definitions: Some(&PythonDefinitions),
     symbols: Some(&Grammar {
         language: || tree_sitter_python::LANGUAGE.into(),
@@ -525,6 +551,8 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
 
 pub(crate) static JS_MODE: MajorMode = MajorMode {
     name: "js-mode",
+    label: "JavaScript",
+    doc: Some("JavaScript source with its symbol outline"),
     definitions: Some(&ScriptDefinitions),
     symbols: Some(&Grammar {
         language: || tree_sitter_javascript::LANGUAGE.into(),
@@ -541,6 +569,8 @@ pub(crate) static JS_MODE: MajorMode = MajorMode {
 /// JavaScript modules, which differ from `js-mode` only in highlighting.
 pub(crate) static JS_MODULE_MODE: MajorMode = MajorMode {
     name: "js-module-mode",
+    label: "JS Module",
+    doc: Some("JavaScript module source (.mjs highlighting)"),
     highlight: Some(&ModuleHighlight),
     parent: Some(&JS_MODE),
     ..MajorMode::BASE
@@ -548,6 +578,8 @@ pub(crate) static JS_MODULE_MODE: MajorMode = MajorMode {
 
 pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     name: "typescript-mode",
+    label: "TypeScript",
+    doc: Some("TypeScript source with its symbol outline"),
     definitions: Some(&ScriptDefinitions),
     symbols: Some(&Grammar {
         language: || tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
@@ -563,6 +595,8 @@ pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
 
 pub(crate) static TSX_MODE: MajorMode = MajorMode {
     name: "tsx-mode",
+    label: "TSX",
+    doc: Some("TypeScript JSX source with its symbol outline"),
     symbols: Some(&Grammar {
         language: || tree_sitter_typescript::LANGUAGE_TSX.into(),
         outline: source_outline::declarations,
@@ -573,6 +607,8 @@ pub(crate) static TSX_MODE: MajorMode = MajorMode {
 
 pub(crate) static GO_MODE: MajorMode = MajorMode {
     name: "go-mode",
+    label: "Go",
+    doc: Some("Go source with its symbol outline"),
     definitions: Some(&GoDefinitions),
     symbols: Some(&Grammar {
         language: || tree_sitter_go::LANGUAGE.into(),
@@ -584,6 +620,8 @@ pub(crate) static GO_MODE: MajorMode = MajorMode {
 
 pub(crate) static JSON_MODE: MajorMode = MajorMode {
     name: "json-mode",
+    label: "JSON",
+    doc: Some("JSON data with its key outline"),
     symbols: Some(&Grammar {
         language: || tree_sitter_json::LANGUAGE.into(),
         outline: source_outline::json_outline,
@@ -598,6 +636,8 @@ pub(crate) static JSON_MODE: MajorMode = MajorMode {
 
 pub(crate) static TOML_MODE: MajorMode = MajorMode {
     name: "toml-mode",
+    label: "TOML",
+    doc: Some("TOML data with its table outline"),
     symbols: Some(&Grammar {
         language: || tree_sitter_toml_ng::LANGUAGE.into(),
         outline: source_outline::toml_outline,
@@ -612,6 +652,8 @@ pub(crate) static TOML_MODE: MajorMode = MajorMode {
 
 pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
     name: "emacs-lisp-mode",
+    label: "ELisp",
+    doc: Some("Emacs Lisp source with its definition outline"),
     definitions: Some(&ElispDefinitions),
     highlight: Some(&ElispHighlight),
     symbols: Some(&Grammar {
@@ -629,6 +671,7 @@ pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
 /// Buffers the session makes rather than files the user edits.
 pub(crate) static SPECIAL_MODE: MajorMode = MajorMode {
     name: "special-mode",
+    label: "Special",
     parent: Some(&FUNDAMENTAL_MODE),
     special: Some(&SpecialBuffer),
     ..MajorMode::BASE
@@ -637,6 +680,7 @@ pub(crate) static SPECIAL_MODE: MajorMode = MajorMode {
 /// `*log*`: the session's messages as Org text.
 pub(crate) static LOG_MODE: MajorMode = MajorMode {
     name: "log-mode",
+    label: "Log",
     icon: Some(Icon {
         glyph: "󰍩",
         face: &faces::MODELINE_ICON_OTHER,
@@ -651,6 +695,7 @@ pub(crate) static LOG_MODE: MajorMode = MajorMode {
 /// `*files*`: the directory launcher behind the file picker.
 pub(crate) static FILES_MODE: MajorMode = MajorMode {
     name: "files-mode",
+    label: "Files",
     icon: Some(Icon {
         glyph: "",
         face: &faces::MODELINE_ICON_OTHER,
@@ -663,6 +708,7 @@ pub(crate) static FILES_MODE: MajorMode = MajorMode {
 /// A commit shown through `git show`.
 pub(crate) static GIT_SHOW_MODE: MajorMode = MajorMode {
     name: "git-show-mode",
+    label: "Commit",
     parent: Some(&SPECIAL_MODE),
     special: Some(&CommitBuffer),
     ..MajorMode::BASE
@@ -690,6 +736,11 @@ pub(crate) static MODES: &[&MajorMode] = &[
     &FILES_MODE,
     &GIT_SHOW_MODE,
 ];
+
+/// The modes `M-x` offers as commands, each setting the buffer's mode.
+pub(crate) fn commands() -> impl Iterator<Item = &'static MajorMode> {
+    MODES.iter().copied().filter(|mode| mode.doc.is_some())
+}
 
 /// The virtual path of the `*log*` buffer.
 pub(crate) const LOG_PATH: &str = "*log*.org";
@@ -915,5 +966,12 @@ mod tests {
         for (_, mode) in RULES {
             assert!(MODES.contains(mode), "{mode:?}");
         }
+        // Every mode a file can be in is a command; special ones are not.
+        for mode in MODES {
+            assert!(!mode.label.is_empty(), "{mode:?}");
+            assert_eq!(mode.doc.is_some(), !mode.is_special(), "{mode:?}");
+        }
+        assert!(commands().any(|mode| mode == &ORG_MODE));
+        assert!(!commands().any(|mode| mode == &LOG_MODE));
     }
 }

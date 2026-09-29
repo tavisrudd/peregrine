@@ -136,6 +136,8 @@ pub(crate) enum Command {
     PageDown,
     HalfPageDown,
     HalfPageUp,
+    /// Show the buffer on screen again in this major mode (`M-x org-mode`).
+    SetMajorMode(&'static MajorMode),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -593,6 +595,7 @@ impl Command {
             Self::PageDown => "next page",
             Self::HalfPageDown => "half page down",
             Self::HalfPageUp => "half page up",
+            Self::SetMajorMode(mode) => mode.name,
         }
     }
 
