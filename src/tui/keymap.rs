@@ -112,6 +112,25 @@ pub(super) enum Command {
     FindFileParentDirectory,
     FindFileChildDirectory,
     FindFileAnchorDirectory,
+    NextHeading,
+    PreviousHeading,
+    NextItem,
+    PreviousItem,
+    NextSibling,
+    PreviousSibling,
+    UpHeading,
+    ToggleFold,
+    FoldEntry,
+    UnfoldEntry,
+    NarrowToSubtree,
+    Widen,
+    ToggleHelp,
+    PopMark,
+    LineDown,
+    LineUp,
+    PageDown,
+    HalfPageDown,
+    HalfPageUp,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -278,7 +297,80 @@ impl Keymap {
             .unwrap();
         map.bind_kbd_in(file, "C-o", Command::FindFileAnchorDirectory)
             .unwrap();
+        // Window keys. Each resolves to a named command and then reaches the
+        // window's key handler unchanged (see `Command::passes_key_through`).
+        let shared = [
+            ("t", Command::ToggleTree),
+            ("r", Command::ShowMarks),
+            ("b", Command::PopMark),
+            ("z", Command::NarrowToSubtree),
+            ("w", Command::Widen),
+            ("l", Command::NextSibling),
+            ("n", Command::NextSibling),
+            ("h", Command::PreviousSibling),
+            ("p", Command::PreviousSibling),
+            ("u", Command::UpHeading),
+            ("/", Command::IsearchForward),
+            ("C-s", Command::IsearchForward),
+            ("C-r", Command::IsearchReverse),
+            ("C-l", Command::Recenter),
+            ("SPC", Command::PageDown),
+            ("<down>", Command::LineDown),
+            ("<up>", Command::LineUp),
+            ("<next>", Command::HalfPageDown),
+            ("<prior>", Command::HalfPageUp),
+        ];
+        for mode in [Mode::Org, Mode::Markdown] {
+            let scope = Scope::Major(mode);
+            for (key, command) in shared.iter().copied().chain([
+                ("TAB", Command::NextHeading),
+                ("<backtab>", Command::PreviousHeading),
+                ("S-<backtab>", Command::PreviousHeading),
+                ("k", Command::NextItem),
+                ("]", Command::NextItem),
+                ("j", Command::PreviousItem),
+                ("[", Command::PreviousItem),
+                ("RET", Command::ToggleFold),
+                ("<left>", Command::FoldEntry),
+                ("<right>", Command::UnfoldEntry),
+                ("d", Command::ToggleDrawers),
+                ("?", Command::ToggleHelp),
+            ]) {
+                map.bind_kbd_in(scope, key, command).unwrap();
+            }
+        }
+        let source = Scope::Major(Mode::Source);
+        for (key, command) in shared
+            .iter()
+            .copied()
+            .chain([("k", Command::LineDown), ("j", Command::LineUp)])
+        {
+            map.bind_kbd_in(source, key, command).unwrap();
+        }
         map
+    }
+
+    /// Every key sequence bound to `command` in `scope`, as `kbd` labels,
+    /// sorted. Only tests query it until `describe-key` and `where-is`
+    /// commands exist.
+    #[cfg(test)]
+    pub(super) fn where_is(&self, scope: Scope, command: Command) -> Vec<String> {
+        fn walk(node: &KeyNode, prefix: &mut Vec<String>, command: Command, out: &mut Vec<String>) {
+            if node.command == Some(command) {
+                out.push(prefix.join(" "));
+            }
+            for (key, child) in &node.children {
+                prefix.push(key.label());
+                walk(child, prefix, command, out);
+                prefix.pop();
+            }
+        }
+        let mut out = Vec::new();
+        if let Some(root) = self.bindings.get(&scope) {
+            walk(root, &mut Vec::new(), command, &mut out);
+        }
+        out.sort();
+        out
     }
 
     pub(super) fn bind(&mut self, keys: &[KeyChord], command: Command) {
@@ -456,7 +548,64 @@ impl Command {
             Self::FindFileParentDirectory => "parent directory",
             Self::FindFileChildDirectory => "selected child directory",
             Self::FindFileAnchorDirectory => "selected file directory",
+            Self::NextHeading => "next heading",
+            Self::PreviousHeading => "previous heading",
+            Self::NextItem => "next list item, then heading",
+            Self::PreviousItem => "previous list item, then heading",
+            Self::NextSibling => "next sibling",
+            Self::PreviousSibling => "previous sibling",
+            Self::UpHeading => "current heading, then parent",
+            Self::ToggleFold => "fold or expand entry",
+            Self::FoldEntry => "fold entry",
+            Self::UnfoldEntry => "expand entry",
+            Self::NarrowToSubtree => "narrow to subtree",
+            Self::Widen => "widen",
+            Self::ToggleHelp => "help",
+            Self::PopMark => "undo fold or pop mark",
+            Self::LineDown => "next line",
+            Self::LineUp => "previous line",
+            Self::PageDown => "next page",
+            Self::HalfPageDown => "half page down",
+            Self::HalfPageUp => "half page up",
         }
+    }
+
+    /// Commands that the window's own key handler carries out from the key
+    /// itself. The loop resolves the key to name it (for which-key and
+    /// `where_is`), then passes the unchanged key on, so every key the window
+    /// understands goes through the keymap without changing what it does.
+    pub(super) fn passes_key_through(self) -> bool {
+        matches!(
+            self,
+            Self::ToggleTree
+                | Self::ShowMarks
+                | Self::ToggleDrawers
+                | Self::Recenter
+                | Self::IsearchForward
+                | Self::IsearchReverse
+                | Self::SearchHeadings
+                | Self::FoldChildren
+                | Self::UnfoldChildren
+                | Self::NextHeading
+                | Self::PreviousHeading
+                | Self::NextItem
+                | Self::PreviousItem
+                | Self::NextSibling
+                | Self::PreviousSibling
+                | Self::UpHeading
+                | Self::ToggleFold
+                | Self::FoldEntry
+                | Self::UnfoldEntry
+                | Self::NarrowToSubtree
+                | Self::Widen
+                | Self::ToggleHelp
+                | Self::PopMark
+                | Self::LineDown
+                | Self::LineUp
+                | Self::PageDown
+                | Self::HalfPageDown
+                | Self::HalfPageUp
+        )
     }
 }
 
@@ -787,9 +936,10 @@ mod tests {
                     Resolution::Command(Command::UnfoldChildren)
                 );
             }
-            assert_eq!(
+            // A plain arrow is a window key, never the children command.
+            assert_ne!(
                 map.feed(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE)),
-                Resolution::Unbound
+                Resolution::Command(Command::FoldChildren)
             );
         }
         map.set_modes(Mode::Org, &[Mode::Minibuffer, Mode::Isearch], &[]);
@@ -858,6 +1008,58 @@ mod tests {
             let resolves = bound || sent;
             assert!(resolves, "palette shows {binding:?} for {command:?}");
         }
+    }
+
+    #[test]
+    fn every_document_window_key_resolves_to_a_named_command() {
+        let mut map = Keymap::document_defaults();
+        let press = |code, modifiers| KeyEvent::new(code, modifiers);
+        let none = KeyModifiers::NONE;
+        let keys = [
+            press(KeyCode::Tab, none),
+            press(KeyCode::BackTab, KeyModifiers::SHIFT),
+            press(KeyCode::Enter, none),
+            press(KeyCode::Left, none),
+            press(KeyCode::Right, none),
+            press(KeyCode::Up, none),
+            press(KeyCode::Down, none),
+            press(KeyCode::PageUp, none),
+            press(KeyCode::PageDown, none),
+            press(KeyCode::Char(' '), none),
+            press(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            press(KeyCode::Char('r'), KeyModifiers::CONTROL),
+            press(KeyCode::Char('l'), KeyModifiers::CONTROL),
+        ]
+        .into_iter()
+        .chain(
+            "kj][lnhpuztwdb?r/"
+                .chars()
+                .map(|ch| press(KeyCode::Char(ch), none)),
+        );
+        for mode in [Mode::Org, Mode::Markdown] {
+            map.set_modes(mode, &[], &[]);
+            for key in keys.clone() {
+                let Resolution::Command(command) = map.feed(key) else {
+                    panic!("{key:?} is not bound in {mode:?}");
+                };
+                assert!(command.passes_key_through(), "{key:?} -> {command:?}");
+            }
+        }
+        assert_eq!(
+            map.where_is(Scope::Major(Mode::Org), Command::NextSibling),
+            ["l", "n"]
+        );
+        assert_eq!(
+            map.where_is(Scope::Major(Mode::Source), Command::LineDown),
+            ["down", "k"]
+        );
+        // The tree's minor map is not text input, so the major map still
+        // names its keys.
+        map.set_modes(Mode::Org, &[Mode::Tree], &[]);
+        assert_eq!(
+            map.feed(press(KeyCode::Char('z'), none)),
+            Resolution::Command(Command::NarrowToSubtree)
+        );
     }
 
     #[test]

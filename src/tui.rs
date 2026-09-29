@@ -8990,8 +8990,10 @@ fn run_core(
                         ));
                     }
                     KeyResolution::Command(command) => {
-                        if let Some(event) = palette_event(command) {
-                            input = event;
+                        if !command.passes_key_through() {
+                            if let Some(event) = palette_event(command) {
+                                input = event;
+                            }
                         }
                     }
                     KeyResolution::Unbound => {}
