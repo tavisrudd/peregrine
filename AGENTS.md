@@ -143,24 +143,39 @@ cargo clippy --workspace --all-targets -- -D warnings
 - Tests: assert on ANSI-stripped text, not escape codes; no leftover `eprintln!`.
 
 Checking interactive behaviour: unit tests do not cover `run_core`, so verify
-UI fixes in a real terminal as well. Drive the debug binary in a detached tmux
-session and read the screen back:
+every UI-visible fix in a real terminal as well, both by reading the screen
+text and by looking at a screenshot. Drive the debug binary in a detached tmux
+session:
 
 ```sh
 cargo build
-tmux new-session -d -s ovcheck -x 100 -y 30 'target/debug/org-view README.md'
-tmux send-keys -t ovcheck '/' 'link' Enter   # type keys as a user would
-tmux capture-pane -p -t ovcheck              # read the rendered screen
-tmux resize-window -t ovcheck -x 54 -y 30    # check phone width too
-tmux kill-session -t ovcheck
+# Fixed size; keep the pane ID and pass it to every later tmux command
+PANE=$(tmux new-session -d -s ov-check -x 100 -y 30 -P -F '#{pane_id}' \
+  'target/debug/org-view README.md')
+tmux send-keys -t "$PANE" '/' 'link' Enter   # type keys as a user would
+tmux capture-pane -t "$PANE" -p -J           # read the rendered text
+tmux capture-pane -t "$PANE" -p -e           # with colours, when they matter
+~/.claude/bin/pane-capture "$PANE" "$SCRATCH/wide.png"   # screenshot to inspect
+tmux resize-window -t "$PANE" -x 54 -y 30    # check phone width too
+~/.claude/bin/pane-capture "$PANE" "$SCRATCH/phone.png"
+tmux kill-session -t ov-check
 ```
 
+- Address panes by ID (`-t %42`), never by the current pane or a window name.
+  Give each parallel agent its own session name.
+- Do not use fixed sleeps. Poll the capture until the expected text appears
+  (for example 100 tries at 50 ms), and dump the screen when it times out.
+- Look at the screenshot, not only the text: `pane-capture` renders the pane
+  with its colours to a PNG (via `freeze`) that the Read tool displays. Check
+  alignment, colours, truncation, wrapped rows and stray escape residue, at
+  desktop and at phone width.
 - Before clicking links or opening URLs in a test session, put a logging stub
   named `xdg-open` first on `PATH`, so no real browser or editor launches.
 - Mouse and kitty-protocol keys can be injected with
   `tmux send-keys -l` and raw escape sequences, such as SGR mouse
   `\e[<0;10;5M` and key release `\e[113;1:3u`.
-- Keep scratch files under the session's scratch directory, not the repo.
+- Keep scratch files, screenshots included, under the session's scratch
+  directory, not the repo.
 
 ### 4. Keeping docs current
 
