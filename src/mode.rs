@@ -35,6 +35,7 @@ pub(crate) struct MajorMode {
     icon: Option<Icon>,
     document: Option<&'static dyn Document>,
     symbols: Option<&'static dyn Symbols>,
+    highlight: Option<&'static dyn Highlight>,
     special: Option<&'static dyn Special>,
 }
 
@@ -54,6 +55,7 @@ impl MajorMode {
         icon: None,
         document: None,
         symbols: None,
+        highlight: None,
         special: None,
     };
 
@@ -98,6 +100,13 @@ impl MajorMode {
     /// The symbol outline of the buffer's text, for modes that have one.
     pub(crate) fn symbols(&'static self) -> Option<&'static dyn Symbols> {
         self.lineage().find_map(|mode| mode.symbols)
+    }
+
+    /// How the source view highlights the buffer's text.
+    pub(crate) fn highlight(&'static self) -> &'static dyn Highlight {
+        self.lineage()
+            .find_map(|mode| mode.highlight)
+            .unwrap_or(&DefaultHighlight)
     }
 
     /// What makes the buffer special, for a buffer the session makes
@@ -222,6 +231,58 @@ pub(crate) trait Symbols: Sync {
     fn symbols(&self, source: &[u8]) -> Vec<Symbol>;
 }
 
+/// How the source view's highlight worker treats a mode's text. bat picks
+/// the syntax from the path unless the mode names one.
+pub(crate) trait Highlight: Sync {
+    /// Whether a file of at most 512 KiB gets the whole-file syntax pass.
+    fn full_pass(&self) -> bool {
+        false
+    }
+
+    /// Whether highlighted chunks also carry typed syntax rows.
+    fn typed_rows(&self) -> bool {
+        false
+    }
+
+    /// The bat syntax to use instead of the one bat picks from the path.
+    fn syntax(&self) -> Option<&'static str> {
+        None
+    }
+}
+
+struct DefaultHighlight;
+struct RustHighlight;
+struct ElispHighlight;
+struct ModuleHighlight;
+
+impl Highlight for DefaultHighlight {}
+
+impl Highlight for RustHighlight {
+    fn full_pass(&self) -> bool {
+        true
+    }
+
+    fn typed_rows(&self) -> bool {
+        true
+    }
+}
+
+impl Highlight for ElispHighlight {
+    fn full_pass(&self) -> bool {
+        true
+    }
+}
+
+impl Highlight for ModuleHighlight {
+    /// bat's JavaScript (Babel) grammar can panic on valid module input
+    /// with unsupported regex subroutine calls. TypeScript's grammar
+    /// handles JavaScript modules without putting a failing grammar in the
+    /// hot path.
+    fn syntax(&self) -> Option<&'static str> {
+        Some("TypeScript")
+    }
+}
+
 /// A buffer the session makes rather than a file the user visits.
 pub(crate) trait Special: Sync {
     /// The buffer's name when it is not its file's path.
@@ -323,6 +384,7 @@ pub(crate) static PROG_MODE: MajorMode = MajorMode {
 
 pub(crate) static RUST_MODE: MajorMode = MajorMode {
     name: "rust-mode",
+    highlight: Some(&RustHighlight),
     symbols: Some(&Grammar {
         language: || tree_sitter_rust::LANGUAGE.into(),
         outline: source_outline::declarations,
@@ -366,6 +428,7 @@ pub(crate) static JS_MODE: MajorMode = MajorMode {
 /// JavaScript modules, which differ from `js-mode` only in highlighting.
 pub(crate) static JS_MODULE_MODE: MajorMode = MajorMode {
     name: "js-module-mode",
+    highlight: Some(&ModuleHighlight),
     parent: Some(&JS_MODE),
     ..MajorMode::BASE
 };
@@ -434,6 +497,7 @@ pub(crate) static TOML_MODE: MajorMode = MajorMode {
 
 pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
     name: "emacs-lisp-mode",
+    highlight: Some(&ElispHighlight),
     symbols: Some(&Grammar {
         language: || tree_sitter_elisp::LANGUAGE.into(),
         outline: source_outline::elisp_outline,
@@ -654,6 +718,11 @@ mod tests {
         assert!(JS_MODULE_MODE.symbols().is_some());
         assert!(PROG_MODE.symbols().is_none());
         assert!(ORG_MODE.symbols().is_none());
+        assert!(RUST_MODE.highlight().typed_rows());
+        assert!(EMACS_LISP_MODE.highlight().full_pass());
+        assert!(!PYTHON_MODE.highlight().full_pass());
+        assert_eq!(JS_MODULE_MODE.highlight().syntax(), Some("TypeScript"));
+        assert_eq!(JS_MODE.highlight().syntax(), None);
         assert!(LOG_MODE.is_generated());
         assert!(!ORG_MODE.is_generated());
         assert!(GIT_SHOW_MODE.shows_commit());

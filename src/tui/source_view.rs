@@ -563,13 +563,10 @@ enum HighlightResult {
     FullComplete(Result<(), String>),
 }
 
-/// Whether a file gets the whole-file syntax pass: Rust and Elisp files of
-/// at most 512 KiB with more than one chunk.
-fn full_cache_eligible(path: &Path, bytes: usize, lines: usize) -> bool {
-    path.extension()
-        .is_some_and(|extension| extension == "el" || extension == "rs")
-        && bytes <= 512 * 1024
-        && lines > CHUNK
+/// Whether a file gets the whole-file syntax pass: a file of at most 512
+/// KiB with more than one chunk, in a mode that asks for the pass.
+fn full_cache_eligible(mode: &'static MajorMode, bytes: usize, lines: usize) -> bool {
+    mode.highlight().full_pass() && bytes <= 512 * 1024 && lines > CHUNK
 }
 
 /// What the highlight worker needs to know about one file.
@@ -581,6 +578,9 @@ struct WorkerSetup {
     delta_rows: Option<Arc<Vec<String>>>,
     full_eligible: bool,
     typed_eligible: bool,
+    /// The bat syntax the mode names, if bat should not pick it from the
+    /// path.
+    syntax: Option<&'static str>,
 }
 
 /// The background highlight loop. Assets load once; syntect state is kept
@@ -616,6 +616,7 @@ fn highlight_worker(
         delta_rows,
         full_eligible,
         typed_eligible,
+        syntax,
     } = setup;
     let chunk_count = total.div_ceil(CHUNK);
     if let Some(rows) = delta_rows {
@@ -644,16 +645,9 @@ fn highlight_worker(
     }
     let assets = std::panic::catch_unwind(highlight::Assets::load)
         .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned());
-    // bat's JavaScript (Babel) grammar can panic on valid .mjs input with
-    // unsupported regex subroutine calls. TypeScript's grammar handles
-    // JavaScript modules without putting a failing grammar in the hot path.
-    let language = path
-        .extension()
-        .is_some_and(|extension| extension == "mjs")
-        .then_some("TypeScript");
     let mut highlighter = match &assets {
         Ok(assets) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            assets.highlighter(&source, &path, language)
+            assets.highlighter(&source, &path, syntax)
         }))
         .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned())),
         Err(error) => Err(error.clone()),
@@ -1257,9 +1251,9 @@ impl SourceView {
                 let _ = outline_tx.send(prepare_outline(symbols, total));
             });
         }
-        let full_eligible = delta_rows.is_none() && full_cache_eligible(&path, bytes.len(), total);
-        let typed_eligible =
-            delta_rows.is_none() && path.extension().is_some_and(|extension| extension == "rs");
+        let full_eligible =
+            delta_rows.is_none() && full_cache_eligible(major_mode, bytes.len(), total);
+        let typed_eligible = delta_rows.is_none() && major_mode.highlight().typed_rows();
         let (request_tx, request_rx) = mpsc::channel::<Request>();
         let (result_tx, result_rx) = mpsc::channel::<HighlightResult>();
         let setup = WorkerSetup {
@@ -1269,6 +1263,7 @@ impl SourceView {
             delta_rows,
             full_eligible,
             typed_eligible,
+            syntax: major_mode.highlight().syntax(),
         };
         let worker_setup = Box::new(setup.clone());
         let worker_token = Arc::new(());
@@ -3683,6 +3678,7 @@ mod tests {
             delta_rows: None,
             full_eligible: true,
             typed_eligible: true,
+            syntax: None,
         };
         request_tx.send(Request { chunks: vec![0] }).unwrap();
         let worker = thread::spawn(move || {
@@ -3790,6 +3786,7 @@ mod tests {
             delta_rows: None,
             full_eligible: true,
             typed_eligible: true,
+            syntax: None,
         };
         request_tx.send(Request { chunks: vec![6] }).unwrap();
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx));
