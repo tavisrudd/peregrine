@@ -15,13 +15,33 @@ use std::{
 
 const TEXT_SAMPLE_BYTES: usize = 8 * 1024;
 
+/// Bytes of invalid UTF-8 in `sample`. A sequence cut off at the end of the
+/// sample is not counted: the sample boundary can split a valid character.
+fn invalid_utf8_bytes(sample: &[u8]) -> usize {
+    let mut invalid = 0;
+    let mut start = 0;
+    while let Err(error) = std::str::from_utf8(&sample[start..]) {
+        let Some(length) = error.error_len() else {
+            break;
+        };
+        invalid += length;
+        start += error.valid_up_to() + length;
+    }
+    invalid
+}
+
+/// Whether the leading sample of a file is binary rather than text. Binary
+/// means a NUL byte (compiled code, most images, UTF-16 text), a UTF-16 byte
+/// order mark, more than a tenth of the bytes invalid UTF-8, or more than
+/// half of them control characters. Text with fewer stray bytes is shown
+/// with each control character and invalid byte as `?` (see
+/// [`sanitize_bytes`]).
 pub(crate) fn looks_binary(bytes: &[u8]) -> bool {
     let sample = &bytes[..bytes.len().min(TEXT_SAMPLE_BYTES)];
-    if sample.contains(&0)
-        || std::str::from_utf8(sample)
-            .err()
-            .is_some_and(|error| error.error_len().is_some())
-    {
+    if sample.contains(&0) || sample.starts_with(b"\xff\xfe") || sample.starts_with(b"\xfe\xff") {
+        return true;
+    }
+    if invalid_utf8_bytes(sample) * 10 > sample.len() {
         return true;
     }
     let controls = sample
@@ -30,7 +50,7 @@ pub(crate) fn looks_binary(bytes: &[u8]) -> bool {
             (**byte < 0x20 && !matches!(**byte, b'\n' | b'\r' | b'\t')) || **byte == 0x7f
         })
         .count();
-    controls >= 4 && controls * 100 >= sample.len()
+    controls * 2 > sample.len()
 }
 
 pub(crate) fn read_text_bytes(path: &Path) -> io::Result<Vec<u8>> {
@@ -430,6 +450,50 @@ mod tests {
         assert!(looks_binary(b"\xff\xfeinvalid utf8"));
         assert!(!looks_binary(b"fn main() { println!(\"hello\"); }\n"));
         assert!(!looks_binary("α = 1\n".as_bytes()));
+    }
+
+    #[test]
+    fn binary_detection_boundary() {
+        // Text with a few terminal controls, CRLF line ends or stray Latin-1
+        // bytes is text; it is shown sanitized.
+        assert!(!looks_binary(b"a\x1bb\x1bc\x1bd\x1b plain text\n"));
+        assert!(!looks_binary(b"ding\x07\x07\x07\x07 done\n"));
+        assert!(!looks_binary(b"\x1b[31mred\x1b[0m \x1b[1mbold\x1b[0m\n"));
+        assert!(!looks_binary(b"line one\r\nline two\r\n\r\n"));
+        assert!(!looks_binary(
+            b"caf\xe9 cr\xe8me br\xfbl\xe9e, then plain words for the rest of it\n"
+        ));
+        assert!(!looks_binary(b""));
+        // A multibyte character cut off by the sample boundary is not invalid.
+        let mut long = "é".repeat(TEXT_SAMPLE_BYTES);
+        long.push('\n');
+        assert!(!looks_binary(&long.as_bytes()[1..]));
+        assert!(!looks_binary(long.as_bytes()));
+
+        // UTF-16, images, compiled code and mostly-control data are binary.
+        assert!(looks_binary(b"\xff\xfeh\0i\0\n\0"));
+        assert!(looks_binary(b"\xfe\xff\0h\0i"));
+        assert!(looks_binary(b"\xff\xfe\x2d\x4e\x87\x65")); // 中文 without NUL
+        assert!(looks_binary(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"));
+        assert!(looks_binary(b"\xff\xd8\xff\xe0\0\x10JFIF\0"));
+        assert!(looks_binary(b"GIF89a\x01\0\x01\0\x80\0\0"));
+        assert!(looks_binary(b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0"));
+        assert!(looks_binary(b"\xcf\xfa\xed\xfe\x07\0\0\x01"));
+        assert!(looks_binary(b"\x1b\x1b\x1b\x07\x08 x\x01\x02"));
+        let random: Vec<u8> = (0..4096_u32)
+            .map(|index| (index.wrapping_mul(2_654_435_761) >> 13) as u8 | 0x80)
+            .collect();
+        assert!(looks_binary(&random));
+    }
+
+    #[test]
+    fn file_reader_shows_text_with_controls_sanitized() {
+        let path = std::env::temp_dir().join(format!("ov-ctl-text-{}.txt", std::process::id()));
+        std::fs::write(&path, b"a\x1bb\x1bc\x1bd\x1b plain text\n").unwrap();
+        let mut bytes = read_text_bytes(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        sanitize_bytes(&mut bytes);
+        assert_eq!(bytes, b"a?b?c?d? plain text\n");
     }
 
     #[test]

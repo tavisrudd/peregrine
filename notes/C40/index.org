@@ -50,12 +50,16 @@ contents are shown as =?=. The threshold is in =looks_binary= in
     =performance.org= "Measurement and acceptance" and cite it.
   - The workflow checks pass.
 
-* TODO Control characters in small text files
+* DONE Control characters in small text files
 :PROPERTIES:
 :ID:       org:01a0ec40-f896-77f5-b1af-e91af7f35ed2
 :ADDED:    [2026-09-29 Tue 01:21]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 04:55] \\
+  looks_binary in src/input_safety.rs now refuses a file only for a NUL byte, a UTF-16 byte order mark, more than a tenth invalid UTF-8 (a sequence cut by the 8 KiB sample end is not counted), or more than half control characters; other files open with controls and invalid bytes shown as ?. README.md states the rule. Tests: binary_detection_boundary (ESC, BEL and SGR text, CRLF, Latin-1, split sample boundary, UTF-16 with and without NUL, PNG, JPEG, GIF, ELF, Mach-O, mostly-control and random high bytes) and file_reader_shows_text_with_controls_sanitized (the four-ESC repro). A sweep of 537 real binaries, images, fonts, archives and .pyc files still classed all as binary, and every tracked org-view file and /etc text file as text. tmux check on a private socket at 100 and 54 columns showed a?b?c?d? plain text; an ELF binary still exits with binary file.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Decide the rule and make the code and =README.md= agree. For example, treat
 only NUL and invalid UTF-8 as binary and show other control characters as
 =?=, or raise the threshold so it only catches files that are mostly control

@@ -63,7 +63,10 @@ Terminal control characters and invalid UTF-8 bytes in file contents, file
 names, outline labels and tool messages are shown as `?` and never reach the terminal as escape
 sequences. That includes a carriage return that does not end a line, so later
 text cannot overwrite earlier text. Bidi override and isolate characters show
-as `�` in file contents and as `?` in labels. A tab in a file name or label
+as `�` in file contents and as `?` in labels. A file is refused as binary only when its first 8 KiB
+holds a NUL byte or a UTF-16 byte order mark, is more than a tenth invalid
+UTF-8, or is more than half control characters; any other file opens with its
+stray bytes shown as `?`. A tab in a file name or label
 shows as a space; tabs in file contents expand to the next 8-column stop.
 
 Org and Markdown paragraphs reflow to 80 columns by default, capped at the
