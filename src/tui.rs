@@ -39,6 +39,7 @@ mod file_info;
 mod file_picker;
 mod keymap;
 mod mark_picker;
+mod message_log;
 mod navigation;
 mod overlay;
 mod panic_report;
@@ -57,13 +58,14 @@ use async_open::{
 use canvas::{Canvas, Patch};
 use command_palette::{Action as PaletteAction, CommandPalette};
 use file_info::Action as FileInfoAction;
-use file_picker::{Action as FilePickerAction, FilePicker, MessageLog};
+use file_picker::{Action as FilePickerAction, FilePicker};
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
 };
 use mark_picker::{
     file_mark_source, open_mark_picker, Action as MarkPickerAction, MarkPicker, MarkPreview,
 };
+use message_log::MessageLog;
 use navigation::{Navigation, PendingVisit, Return, SourceLink};
 use overlay::{command_overlay, Overlay};
 use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, TerminalGuard};
@@ -1201,7 +1203,7 @@ impl App {
             source_line_offsets: line_offsets,
             source_blocks,
             path: path.to_owned(),
-            path_label: if path == Path::new(file_picker::LOG_PATH) {
+            path_label: if path == Path::new(message_log::LOG_PATH) {
                 "*log*".to_owned()
             } else {
                 display_path(path)
@@ -4590,7 +4592,6 @@ impl App {
                         search.mode == SearchMode::Lines
                             && contains_rotated_match(&search.matches, search.wrap_start, row)
                     });
-                    let log = self.path == Path::new(file_picker::LOG_PATH);
                     let text = if self.highlighted_code_line(row).is_some() {
                         self.highlighted_code_line(row).unwrap_or("")
                     } else {
@@ -4601,12 +4602,7 @@ impl App {
                     } else {
                         Vec::new()
                     };
-                    if log && text.trim_start().starts_with("ERROR  ") {
-                        let error = canvas.style_of(&LOG_ERROR);
-                        canvas.text_styled(y, 0, text, content_width, error);
-                    } else if log && text.trim_start().starts_with("WARN   ") {
-                        canvas.text_face(y, 0, text, content_width, &faces::SEARCH_WRAPPED_LINE);
-                    } else if line_search || pulse.is_some() {
+                    if line_search || pulse.is_some() {
                         canvas.text_mapped(y, 0, text, content_width);
                     } else {
                         canvas.text(y, 0, text, content_width);
@@ -4736,14 +4732,6 @@ impl App {
         Ok(())
     }
 }
-
-/// Error lines in the message log.
-const LOG_ERROR: faces::FaceSpec = faces::FaceSpec {
-    fg: Some([190, 105, 105]),
-    bg: None,
-    attrs: 0,
-    ansi: "\x1b[38;2;190;105;105m",
-};
 
 /// Remove every escape sequence, using the same sequence grammar as the row
 /// backstop (`input_safety::escape_end`).
@@ -5173,7 +5161,7 @@ fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize)
 }
 
 fn file_type_glyph(path: &Path) -> (&'static str, &'static faces::FaceSpec) {
-    if path == Path::new("*log*") || path == Path::new(file_picker::LOG_PATH) {
+    if path == Path::new("*log*") || path == Path::new(message_log::LOG_PATH) {
         return ("󰍩", &faces::MODELINE_ICON_OTHER);
     }
     match path
@@ -7041,7 +7029,7 @@ fn follow_id_elsewhere(
     match result {
         Ok(None) => {}
         Ok(Some(duplicate)) => {
-            messages.push_warning(duplicate.details);
+            messages.push_duplicate_id(&duplicate);
             nav.echo(format!("{} (M-x messages)", duplicate.summary));
         }
         Err(error) => nav.echo(format!("Link failed: {error}")),
@@ -7767,7 +7755,7 @@ fn run_core(
                 && pending_source_open.is_none()
                 && !recent_files.contains(&nav.current_path)
             {
-                messages.push(format!("Opened {}", display_home_path(&nav.current_path)));
+                messages.push_opened(&nav.current_path);
             }
             last_echo_path = Some(nav.current_path.clone());
         }
@@ -7781,9 +7769,7 @@ fn run_core(
             .or_else(|| nav.source_view.as_ref().and_then(SourceView::echo_message))
             .or(nav.app.echo_message.as_deref())
         {
-            if messages.last() != Some(status) {
-                messages.push(status.to_owned());
-            }
+            messages.note_echo(status);
         }
         if !matches!(
             overlay,
@@ -8003,10 +7989,7 @@ fn run_core(
                                 ));
                             } else {
                                 nav.source_view = Some(view);
-                                messages.push(format!(
-                                    "Opened {}",
-                                    display_home_path(&nav.current_path)
-                                ));
+                                messages.push_opened(&nav.current_path);
                             }
                             redraw = true;
                             continue;

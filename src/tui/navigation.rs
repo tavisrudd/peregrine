@@ -13,8 +13,8 @@ use super::{
     async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob},
     file_location, file_picker,
     mark_picker::{file_mark_source, spawn_full_mark_view},
-    org_file_search_target, App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget,
-    JumpTarget, Mark, SourceView,
+    message_log, org_file_search_target, App, FileLink, FileMark, FoldReturn, GlobalMarkRing,
+    InitialTarget, JumpTarget, Mark, SourceView,
 };
 use crate::document::{markdown_anchor_line, OutlineDocument, ViewKind};
 use std::{
@@ -309,7 +309,7 @@ impl Navigation {
 
     /// The `*log*` and launcher buffers are generated, not files.
     fn is_virtual(&self) -> bool {
-        self.current_path == Path::new(file_picker::LOG_PATH)
+        self.current_path == Path::new(message_log::LOG_PATH)
             || self.launcher.as_deref() == Some(self.current_path.as_path())
     }
 
@@ -909,7 +909,7 @@ impl Navigation {
                 fold_return: None,
             })
         };
-        let landing = !self.is_virtual() && path != Path::new(file_picker::LOG_PATH);
+        let landing = !self.is_virtual() && path != Path::new(message_log::LOG_PATH);
         self.switch_buffer((path, None), next, Leave::FORWARD);
         if landing {
             if let Some(view) = &mut self.source_view {
@@ -1455,7 +1455,7 @@ mod tests {
                 &mut nav.app,
                 &mut nav.source_view,
                 &mut nav.stage_rx,
-                &crate::tui::file_picker::MessageLog::default(),
+                &crate::tui::message_log::MessageLog::default(),
                 &mut nav.buffers,
             )
             .unwrap();
@@ -1492,7 +1492,7 @@ mod tests {
                 &mut nav.app,
                 &mut nav.source_view,
                 &mut nav.stage_rx,
-                &crate::tui::file_picker::MessageLog::default(),
+                &crate::tui::message_log::MessageLog::default(),
                 &mut nav.buffers,
             )
             .unwrap();

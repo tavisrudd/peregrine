@@ -236,8 +236,12 @@ action it reported; `*log*` keeps them all. A prompt such as the browser
 question stays until it is answered. File opens are recorded in `*log*` without appearing
 in the echo area; errors still appear there. An internal error in a background
 thread appears in the echo area and `*log*`, and a background job that
-panics reports the same detail. `*log*` keeps the most recent 1000 messages,
-each marked `INFO`, `WARN` (a partial project scan) or `ERROR`; crash reports, with file, line and
+panics reports the same detail. `*log*` keeps the most recent 1000 entries.
+Each entry is its own Org heading: a level keyword (`INFO`, `WARN` for a partial
+project scan or a duplicate Org ID, `ERROR`), the time to the millisecond, and a
+one-line summary; details such as the files that share an Org ID or the rest of a
+multi-line error are the heading's body. File names are links to the file. Heading
+movement, `t`, `M-t` and folding work on entries as on any Org file. Crash reports, with file, line and
 any backtrace, print after the terminal is restored. Org links in source comments (after `//`,
 or on lines starting with `#`, `/*` or `*`) keep their literal `[[…]]` text,
 are styled as links in place, and can be clicked to follow.

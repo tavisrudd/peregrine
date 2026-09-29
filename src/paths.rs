@@ -164,8 +164,14 @@ pub(crate) struct DuplicateId {
     /// One line for the echo area: the chosen file and how many others.
     pub(crate) summary: String,
     /// One line naming the search root and every candidate file, for
-    /// stderr and the message log.
+    /// stderr.
     pub(crate) details: String,
+    /// The ID, the search root, the file opened and the other files that
+    /// hold it, for the message log.
+    pub(crate) id: String,
+    pub(crate) root: PathBuf,
+    pub(crate) chosen: PathBuf,
+    pub(crate) others: Vec<PathBuf>,
 }
 
 impl DuplicateId {
@@ -189,7 +195,14 @@ impl DuplicateId {
             input_safety::sanitize_label_owned(format!("{id:?}")),
             display_home_path(root)
         );
-        Self { summary, details }
+        Self {
+            summary,
+            details,
+            id: id.to_owned(),
+            root: root.to_owned(),
+            chosen: chosen.to_owned(),
+            others: others.to_vec(),
+        }
     }
 }
 

@@ -412,6 +412,11 @@ pub(crate) fn todo_style(keyword: &str) -> &'static str {
         "TODO" => "\x1b[1;38;2;0;95;255m",
         "DONE" | "CANCELLED" => "\x1b[1;38;2;34;139;34m",
         "STARTED" | "WAITING" => "\x1b[1;38;2;255;165;0m",
+        // The `*log*` levels, which that buffer declares as keywords.
+        "ERROR" => "\x1b[1;38;2;220;95;95m",
+        "WARN" => "\x1b[1;38;2;255;165;0m",
+        "PERF" => "\x1b[1;38;2;188;143;203m",
+        "INFO" => "\x1b[38;2;137;140;145m",
         _ => "",
     }
 }
@@ -2259,7 +2264,14 @@ pub(crate) fn render_view_with_source_highlighting(
             headline.push(' ');
             if let Some(word) = keyword {
                 if color {
-                    headline.push_str(todo_style(face.unwrap_or("")));
+                    // A keyword with a face of its own keeps it; any other
+                    // borrows the TODO or DONE face.
+                    let own = todo_style(word);
+                    headline.push_str(if own.is_empty() {
+                        todo_style(face.unwrap_or(""))
+                    } else {
+                        own
+                    });
                 }
                 headline.push_str(word);
                 if color {

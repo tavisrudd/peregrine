@@ -49,10 +49,16 @@ Three bugs in the =*log*= buffer:
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
 
-* TODO One log entry per line
+* DONE One log entry per line
 :PROPERTIES:
 :ID:       org:01a0ec18-5b1d-722f-a165-f350df0ddb00
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 11:30] \\
+  MessageLog moved to src/tui/message_log.rs as a ring buffer of typed, timestamped entries; each converts to an OrgNode (src/org_node.rs) and *log* is their Org text, one heading per entry with details as the body, file names as links. Tests: message_log::tests (each_entry_is_its_own_timestamped_heading, the_log_buffer_has_an_entry_per_heading_with_foldable_details), org_node::tests.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Render each =*log*= entry on its own line instead of reflowing the
