@@ -126,6 +126,20 @@ Compare the candidates and record the decision in the window plan.
 One loader picks a buffer's major mode from file type rules; buffers carry
 it; keymap modes come from it.
 
+* TODO Switch major mode with M-x
+:PROPERTIES:
+:ID:       org:01a0ee7f-1eab-7575-8479-37a794b78466
+:ADDED:    [2026-09-29 Tue 11:48]
+:END:
+
+As in Emacs, each registered major mode is a named command (=org-mode=,
+=markdown-mode=, =text-mode=, =prog-mode= languages such as =rust-mode=,
+=fundamental-mode=) listed in =M-x=. Running one sets the current buffer's
+major mode and shows it again in that mode in the window, keeping point
+(and folds where the new mode has the same headings). The mode belongs to
+the buffer, as in Emacs; it is not tied to the file's type. The modeline
+shows the current major mode.
+
 * TODO Delegate by mode
 :PROPERTIES:
 :ID:       org:01a0ee7c-121b-7499-bcbc-86cde044ebcb
