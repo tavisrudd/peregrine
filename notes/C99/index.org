@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C99
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C29/C90 discoveries 2026-09-29
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee8f-7e39-7c18-ba9a-656b8a436add
 :ADDED:    [2026-09-29 Tue 12:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 15:39]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C99 — Long headings at narrow widths
 #+date: 2026-09-29

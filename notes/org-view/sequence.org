@@ -17,7 +17,6 @@ own status index and is outside this order.
 - [[file-rev:414d5f0:notes/C94/index.org][C94]] — Plain source rows after a jump (frame invariant 2).
 - [[file-rev:515a7ec:notes/C66/index.org][C66]] — Link labels in source comments (user report, after C46).
 - [[file-rev:39dca9c:notes/C47/index.org][C47]] — Modal confirmation for opening links.
-- [[file-rev:b8b6ef1:notes/C28/index.org][C28]] — Echo area truncation.
 - [[file-rev:b8b6ef1:notes/C30/index.org][C30]] — Bare URLs in source comments.
 - [[file-rev:b8b6ef1:notes/C32/index.org][C32]] — Markdown literal gaps.
 - [[file-rev:b8b6ef1:notes/C33/index.org][C33]] — Warm redraw allocations.
@@ -53,7 +52,6 @@ own status index and is outside this order.
 - [[file-rev:b9b356c:notes/C88/index.org][C88]] — Slashes swallow overlapping emphasis.
 - [[file-rev:d37ef70:notes/C92/index.org][C92]] — Buried symbol link disagrees.
 - [[file-rev:3809d2a:notes/C102/index.org][C102]] — Startup over budget on large files.
-- [[file-rev:3809d2a:notes/C99/index.org][C99]] — Long headings at narrow widths.
 - [[file-rev:42665a5:notes/C106/index.org][C106]] — Cancellable document renders.
 - [[file-rev:42665a5:notes/C105/index.org][C105]] — M-. panel placement.
 - [[file-rev:42665a5:notes/C107/index.org][C107]] — Colour in the g m list.
