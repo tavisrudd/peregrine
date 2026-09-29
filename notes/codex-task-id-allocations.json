@@ -998,8 +998,17 @@
       "last": 122,
       "purpose": "Home and End in pickers",
       "sequence": 111
+    },
+    {
+      "count": 1,
+      "first": 123,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 123,
+      "purpose": "Echo messages vanish on the log",
+      "sequence": 112
     }
   ],
-  "next_id": 123,
+  "next_id": 124,
   "schema": "codex-task-id-allocations-v1"
 }
