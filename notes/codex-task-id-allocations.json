@@ -1160,8 +1160,17 @@
       "last": 140,
       "purpose": "Hover stays after a click",
       "sequence": 129
+    },
+    {
+      "count": 1,
+      "first": 141,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 141,
+      "purpose": "Keys outside the keymap",
+      "sequence": 130
     }
   ],
-  "next_id": 141,
+  "next_id": 142,
   "schema": "codex-task-id-allocations-v1"
 }
