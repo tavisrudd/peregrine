@@ -10526,16 +10526,22 @@ fn run_core(
                         _ => {}
                     }
                 }
-                Event::Resize(width, height) => {
+                Event::Resize(..) => {
                     for label in &mut picker.labels {
                         label.colored = None;
                     }
-                    app.picker_rows = Some(picker.rows(height as usize));
-                    app.reflow(width as usize, height as usize);
+                    let rows = picker.rows(screen.height);
+                    app.picker_rows = Some(rows);
+                    app.reflow(screen.width, screen.height);
                     app.center_cursor();
-                    if let Some(view) = &mut source_view {
-                        view.resize(width as usize, height as usize);
-                        view.set_external_picker_rows(Some(picker.rows(height as usize)));
+                    // The origin view is drawn while no mark is previewed, so
+                    // it follows the screen too.
+                    for view in [source_view.as_mut(), picker.origin_source_view.as_mut()]
+                        .into_iter()
+                        .flatten()
+                    {
+                        view.resize(screen.width, screen.height);
+                        view.set_external_picker_rows(Some(rows));
                     }
                 }
                 Event::Mouse(mouse) => {
