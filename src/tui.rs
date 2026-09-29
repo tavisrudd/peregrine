@@ -7884,7 +7884,7 @@ fn run_core(
             redraw = true;
         }
         // A held header ends at its hold or with the fast scrolling.
-        if nav.header().due().is_some_and(|due| now >= due) {
+        if nav.header_mut().expire(now) {
             redraw = true;
         }
         if let Some(pulse) = &mut echo_pulse {

@@ -86,6 +86,9 @@ pub(super) struct HeaderLine {
     ready: bool,
     /// When a held breadcrumb must show the current state.
     hold_until: Option<Instant>,
+    /// A hold ended (`expire`) before a refresh showed the current state:
+    /// the next refresh shows it and starts no new hold.
+    hold_expired: bool,
     /// Until when the window scrolls fast, from its input pace.
     fast_until: Option<Instant>,
     hover: Option<usize>,
@@ -114,6 +117,20 @@ impl HeaderLine {
         Some(self.fast_until.map_or(hold, |fast| hold.min(fast)))
     }
 
+    /// Ends a hold that is due at `now`, whether or not a frame draws the
+    /// header, so a frame that skips it (an overlay, a terminal too small)
+    /// cannot leave a past deadline for the event loop to wake for. Returns
+    /// whether a hold ended: the header shows the current state when next
+    /// drawn.
+    pub(super) fn expire(&mut self, now: Instant) -> bool {
+        if self.due().is_none_or(|due| now < due) {
+            return false;
+        }
+        self.hold_until = None;
+        self.hold_expired = true;
+        true
+    }
+
     /// Updates the segments from the buffer's outline. Returns whether the
     /// header changed.
     pub(super) fn refresh(&mut self, outline: &dyn HeaderOutline, now: Instant) -> bool {
@@ -139,11 +156,12 @@ impl HeaderLine {
         self.next.truncate(count);
         if self.ready && self.next == self.shown {
             self.hold_until = None;
+            self.hold_expired = false;
             return false;
         }
         let shrinking = self.next.len() < self.shown.len() && self.shown.starts_with(&self.next);
         let fast = self.fast_until.is_some_and(|until| now < until);
-        if self.ready && shrinking && fast && outline.header_may_hold() {
+        if self.ready && shrinking && fast && !self.hold_expired && outline.header_may_hold() {
             let until = *self.hold_until.get_or_insert(now + HEADER_HOLD);
             if now < until {
                 return false;
@@ -152,6 +170,7 @@ impl HeaderLine {
         std::mem::swap(&mut self.shown, &mut self.next);
         self.ready = true;
         self.hold_until = None;
+        self.hold_expired = false;
         self.laid_out = None;
         true
     }
@@ -458,6 +477,29 @@ mod tests {
         outline.top = 0;
         assert!(header.refresh(&outline, at(start, 70)));
         assert_eq!(labels(&header), ["beta"]);
+    }
+
+    #[test]
+    fn a_due_hold_expires_without_a_refresh_and_is_not_held_again() {
+        let start = Instant::now();
+        let mut outline = Outline::new();
+        let mut header = HeaderLine::default();
+        header.refresh(&outline, start);
+        header.note_pace(Some(at(start, 10_000)));
+        outline.top = 15;
+        assert!(!header.refresh(&outline, at(start, 10)));
+        let due = at(start, 10) + HEADER_HOLD;
+        assert!(!header.expire(due - Duration::from_millis(1)));
+        assert_eq!(header.due(), Some(due));
+        // A frame that does not draw the header: the hold still ends.
+        assert!(header.expire(due));
+        assert_eq!(header.due(), None);
+        assert!(!header.expire(due + HEADER_HOLD));
+        // Still scrolling fast, the next refresh shows the current state
+        // instead of holding again.
+        assert!(header.refresh(&outline, due + HEADER_HOLD));
+        assert_eq!(labels(&header), ["alpha"]);
+        assert_eq!(header.due(), None);
     }
 
     #[test]
