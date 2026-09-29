@@ -821,6 +821,27 @@ fn prepare_outline(symbols: Vec<Symbol>, total: usize) -> PreparedOutline {
     }
 }
 
+/// What a source window shows and where its keys go; the states exclude
+/// each other.
+enum SourceMode {
+    Source,
+    /// Incremental search in the source.
+    Search(SourceSearch),
+    /// The symbol tree, with its own symbol search.
+    Tree(Option<SourceTreeSearch>),
+}
+
+impl SourceMode {
+    /// The search, borrowing only the mode, so a draw loop can hold it while
+    /// it writes other fields.
+    fn search(&self) -> Option<&SourceSearch> {
+        match self {
+            Self::Search(search) => Some(search),
+            _ => None,
+        }
+    }
+}
+
 pub(super) struct SourceView {
     path: PathBuf,
     path_label: String,
@@ -844,7 +865,8 @@ pub(super) struct SourceView {
     landing_target: Option<String>,
     mark_picker: Option<SourceMarkPicker>,
     external_picker_rows: Option<usize>,
-    search: Option<SourceSearch>,
+    /// Source, incremental search or the symbol tree: one mode at a time.
+    mode: SourceMode,
     cache: HashMap<usize, Vec<String>>,
     typed_cache: HashMap<usize, SyntaxChunk>,
     cell_row: CellRowScratch,
@@ -876,11 +898,9 @@ pub(super) struct SourceView {
     zoom: Option<usize>,
     visible: VisibleLines,
     picker: Option<SymbolPicker>,
-    tree_only: bool,
     tree_selected: usize,
     tree_top: usize,
     last_tree_click: Option<(Instant, usize)>,
-    tree_search: Option<SourceTreeSearch>,
     recenter_step: u8,
     header_hover: Option<usize>,
     header_segments: Vec<(usize, usize, String)>,
@@ -894,6 +914,93 @@ pub(super) struct SourceView {
 }
 
 impl SourceView {
+    fn search(&self) -> Option<&SourceSearch> {
+        self.mode.search()
+    }
+
+    fn search_mut(&mut self) -> Option<&mut SourceSearch> {
+        match &mut self.mode {
+            SourceMode::Search(search) => Some(search),
+            _ => None,
+        }
+    }
+
+    /// Starts a search in the source, or with `None` ends one.
+    fn set_search(&mut self, search: Option<SourceSearch>) {
+        match search {
+            Some(search) => {
+                debug_assert!(matches!(
+                    self.mode,
+                    SourceMode::Source | SourceMode::Search(_)
+                ));
+                self.mode = SourceMode::Search(search);
+            }
+            None => {
+                if matches!(self.mode, SourceMode::Search(_)) {
+                    self.mode = SourceMode::Source;
+                }
+            }
+        }
+    }
+
+    fn take_search(&mut self) -> Option<SourceSearch> {
+        match std::mem::replace(&mut self.mode, SourceMode::Source) {
+            SourceMode::Search(search) => Some(search),
+            other => {
+                self.mode = other;
+                None
+            }
+        }
+    }
+
+    fn tree_only(&self) -> bool {
+        matches!(self.mode, SourceMode::Tree(_))
+    }
+
+    /// Shows the symbol tree, or with `false` returns to the source and
+    /// drops any symbol search in the tree.
+    fn set_tree_only(&mut self, tree: bool) {
+        if tree {
+            if !self.tree_only() {
+                debug_assert!(matches!(self.mode, SourceMode::Source));
+                self.mode = SourceMode::Tree(None);
+            }
+        } else if self.tree_only() {
+            self.mode = SourceMode::Source;
+        }
+    }
+
+    fn tree_search(&self) -> Option<&SourceTreeSearch> {
+        match &self.mode {
+            SourceMode::Tree(search) => search.as_ref(),
+            _ => None,
+        }
+    }
+
+    fn tree_search_mut(&mut self) -> Option<&mut SourceTreeSearch> {
+        match &mut self.mode {
+            SourceMode::Tree(search) => search.as_mut(),
+            _ => None,
+        }
+    }
+
+    /// Starts or ends a symbol search in the tree; outside the tree there is
+    /// none to set.
+    fn set_tree_search(&mut self, search: Option<SourceTreeSearch>) {
+        if let SourceMode::Tree(current) = &mut self.mode {
+            *current = search;
+        } else {
+            debug_assert!(search.is_none(), "a tree search needs the tree");
+        }
+    }
+
+    fn take_tree_search(&mut self) -> Option<SourceTreeSearch> {
+        match &mut self.mode {
+            SourceMode::Tree(search) => search.take(),
+            _ => None,
+        }
+    }
+
     pub(super) fn mark_key(&self) -> (PathBuf, Option<String>) {
         (self.path.clone(), self.revision.clone())
     }
@@ -955,9 +1062,9 @@ impl SourceView {
     }
 
     pub(super) fn accepts_global_mark_keys(&self) -> bool {
-        self.search.is_none()
+        self.search().is_none()
             && self.picker.is_none()
-            && self.tree_search.is_none()
+            && self.tree_search().is_none()
             && self.mark_picker.is_none()
     }
 
@@ -967,11 +1074,11 @@ impl SourceView {
             Some(Mode::MarkSearch)
         } else if self.picker.is_some() {
             Some(Mode::HeadingSearch)
-        } else if self.tree_search.is_some() {
+        } else if self.tree_search().is_some() {
             Some(Mode::TreeSearch)
-        } else if self.search.is_some() {
+        } else if self.search().is_some() {
             Some(Mode::Isearch)
-        } else if self.tree_only {
+        } else if self.tree_only() {
             Some(Mode::Tree)
         } else {
             None
@@ -1146,7 +1253,7 @@ impl SourceView {
             landing_target: link.search.clone(),
             mark_picker: None,
             external_picker_rows: None,
-            search: None,
+            mode: SourceMode::Source,
             cache: HashMap::new(),
             typed_cache: HashMap::new(),
             cell_row: CellRowScratch::with_width(width.saturating_sub(1)),
@@ -1172,11 +1279,9 @@ impl SourceView {
             zoom: None,
             visible: VisibleLines::rebuild(total, &[], &HashSet::new(), None),
             picker: None,
-            tree_only: false,
             tree_selected: 0,
             tree_top: 0,
             last_tree_click: None,
-            tree_search: None,
             recenter_step: 0,
             header_hover: None,
             header_segments: Vec::new(),
@@ -1194,7 +1299,7 @@ impl SourceView {
 
     pub(super) fn viewport(&self) -> usize {
         let external_menu = self.external_picker_rows.is_some();
-        let panel_active = self.picker_rows() > 0 || external_menu || self.search.is_some();
+        let panel_active = self.picker_rows() > 0 || external_menu || self.search().is_some();
         self.height.saturating_sub(
             3 + self.picker_rows()
                 + self.external_picker_rows.unwrap_or(0)
@@ -1220,7 +1325,7 @@ impl SourceView {
             self.width,
             self.height,
             1,
-            if self.tree_only {
+            if self.tree_only() {
                 self.tree_rows()
             } else {
                 self.viewport()
@@ -1261,7 +1366,7 @@ impl SourceView {
             picker.mouse(mouse.kind, mouse.row as usize, results_row, rows)
         } else if let Some(picker) = &mut self.picker {
             picker.mouse(mouse.kind, mouse.row as usize, results_row, rows)
-        } else if let Some(search) = &mut self.search {
+        } else if let Some(search) = self.search_mut() {
             search.mouse(mouse.kind, mouse.row as usize, results_row, rows)
         } else {
             false
@@ -1272,7 +1377,7 @@ impl SourceView {
             } else if self.picker.is_some() {
                 self.preview_picker();
             } else {
-                self.search.as_mut().unwrap().rebase_if_wrapped();
+                self.search_mut().unwrap().rebase_if_wrapped();
                 self.preview_search();
             }
         } else {
@@ -1432,14 +1537,14 @@ impl SourceView {
             .saturating_sub(
                 3 + self.external_picker_rows.unwrap_or(0)
                     + usize::from(
-                        self.tree_search.is_some() || self.external_picker_rows.is_some(),
+                        self.tree_search().is_some() || self.external_picker_rows.is_some(),
                     ),
             )
             .max(1)
     }
 
     fn start_tree_search(&mut self, reverse: bool) {
-        self.tree_search = Some(SourceTreeSearch {
+        self.set_tree_search(Some(SourceTreeSearch {
             query: String::new(),
             input_cursor: 0,
             matches: Vec::new(),
@@ -1447,12 +1552,12 @@ impl SourceView {
             origin_selected: self.tree_selected,
             origin_top: self.tree_top,
             reverse,
-        });
+        }));
         self.ensure_tree_visible();
     }
 
     fn refresh_tree_search(&mut self) {
-        let Some(search) = &self.tree_search else {
+        let Some(search) = self.tree_search() else {
             return;
         };
         let matcher = HeadingMatcher::new(&search.query);
@@ -1475,7 +1580,7 @@ impl SourceView {
                 .partition_point(|index| *index < search.origin_selected)
                 .min(matches.len().saturating_sub(1))
         };
-        let search = self.tree_search.as_mut().unwrap();
+        let search = self.tree_search_mut().unwrap();
         search.matches = matches;
         search.selected = selected;
         if let Some(&index) = search.matches.get(selected) {
@@ -1485,7 +1590,7 @@ impl SourceView {
     }
 
     fn step_tree_search(&mut self, amount: isize, wrap: bool) {
-        if let Some(search) = &mut self.tree_search {
+        if let Some(search) = self.tree_search_mut() {
             if search.step(amount, wrap) {
                 self.tree_selected = search.matches[search.selected];
                 self.ensure_tree_visible();
@@ -1494,7 +1599,7 @@ impl SourceView {
     }
 
     fn breadcrumb_indices(&self) -> Vec<usize> {
-        let selected = if self.tree_only {
+        let selected = if self.tree_only() {
             self.outline
                 .get(self.tree_selected)
                 .map(|_| self.tree_selected)
@@ -1520,7 +1625,7 @@ impl SourceView {
             .into_iter()
             .filter(|index| {
                 let line = self.outline[*index].line;
-                if self.tree_only {
+                if self.tree_only() {
                     *index < self.tree_top || *index >= self.tree_top + self.tree_rows()
                 } else {
                     self.visible
@@ -1543,7 +1648,7 @@ impl SourceView {
         }
         let disappearing =
             next.len() < self.header_segments.len() && self.header_segments.starts_with(&next);
-        if disappearing && !self.tree_only {
+        if disappearing && !self.tree_only() {
             let deadline = *self.header_pending.get_or_insert(now + HEADER_SCROLL_HOLD);
             if now < deadline {
                 return false;
@@ -1676,7 +1781,7 @@ impl SourceView {
             }
             MouseEventKind::Down(MouseButton::Left) => {
                 if let Some(line) = hit {
-                    self.tree_only = false;
+                    self.set_tree_only(false);
                     self.jump_to(line);
                 }
                 true
@@ -1725,7 +1830,7 @@ impl SourceView {
     fn accept_tree(&mut self) {
         if let Some(symbol) = self.outline.get(self.tree_selected) {
             let line = symbol.line;
-            self.tree_only = false;
+            self.set_tree_only(false);
             self.jump_to(line);
         }
     }
@@ -1736,7 +1841,7 @@ impl SourceView {
         }
         if self.picker.is_some() || self.mark_picker.is_some() {
             self.height.saturating_sub(3) / 2
-        } else if self.search.is_some() {
+        } else if self.search().is_some() {
             line_search_result_rows(self.height)
         } else {
             0
@@ -1979,7 +2084,7 @@ impl SourceView {
                 .take(rows)
                 .map(|&index| self.marks[index].line.saturating_sub(1) / CHUNK)
                 .collect()
-        } else if let Some(search) = &self.search {
+        } else if let Some(search) = self.search() {
             let first = first_visible_match(search.matches.len(), search.selected, rows);
             search.matches[first..]
                 .iter()
@@ -1992,7 +2097,7 @@ impl SourceView {
     }
 
     fn refresh_search(&mut self) {
-        let Some(search) = &self.search else { return };
+        let Some(search) = self.search() else { return };
         let query = search.query.clone();
         let origin = search.anchor_line;
         let reverse = search.reverse;
@@ -2027,7 +2132,7 @@ impl SourceView {
         let selected = initial_search_selection(&matches, origin, reverse);
         let (selected, wrap_start) = rotate_line_matches(&mut matches, origin, selected, reverse);
         let origin = {
-            let search = self.search.as_mut().unwrap();
+            let search = self.search_mut().unwrap();
             search.matches = matches;
             search.selected = selected;
             search.wrap_start = wrap_start;
@@ -2043,8 +2148,7 @@ impl SourceView {
 
     fn preview_search(&mut self) {
         if let Some(line) = self
-            .search
-            .as_ref()
+            .search()
             .and_then(|search| search.matches.get(search.selected))
             .copied()
         {
@@ -2056,7 +2160,7 @@ impl SourceView {
 
     fn start_search(&mut self, reverse: bool) {
         let origin = self.current_mark();
-        self.search = Some(SourceSearch {
+        self.set_search(Some(SourceSearch {
             query: String::new(),
             input_cursor: 0,
             matches: Vec::new(),
@@ -2066,7 +2170,7 @@ impl SourceView {
             layout: self.fold_layout(),
             anchor_line: origin.line,
             reverse,
-        });
+        }));
         if self.visible_row() >= self.top + self.viewport() {
             self.top = self
                 .visible_row()
@@ -2076,7 +2180,7 @@ impl SourceView {
     }
 
     fn step_search(&mut self, amount: isize, wrap: bool) {
-        if let Some(search) = &mut self.search {
+        if let Some(search) = self.search_mut() {
             if !search.step(amount, wrap) {
                 return;
             }
@@ -2086,7 +2190,7 @@ impl SourceView {
     }
 
     fn switch_search_direction(&mut self, reverse: bool) {
-        let Some(search) = &mut self.search else {
+        let Some(search) = self.search_mut() else {
             return;
         };
         if search.reverse == reverse {
@@ -2112,12 +2216,12 @@ impl SourceView {
     }
 
     fn complete_selected_search_word(&mut self) {
-        let Some(search) = &self.search else { return };
+        let Some(search) = self.search() else { return };
         let Some(&line) = search.matches.get(search.selected) else {
             return;
         };
         let content = super::strip_ansi(&self.colored_source_line(line));
-        let search = self.search.as_mut().unwrap();
+        let search = self.search_mut().unwrap();
         let cursor = search.query[..search.input_cursor].chars().count();
         if let Some(cursor) = complete_search_word(&mut search.query, cursor, &content) {
             search.input_cursor = char_to_byte(&search.query, cursor);
@@ -2266,7 +2370,7 @@ impl SourceView {
             self.outline_ready = true;
             self.rebuild_visibility(self.visible_row().saturating_sub(self.top));
             self.refresh_picker();
-            if self.tree_only {
+            if self.tree_only() {
                 self.select_current_symbol();
                 self.refresh_tree_search();
             }
@@ -2389,11 +2493,11 @@ impl SourceView {
 
     /// Return true when the viewer should close.
     pub(super) fn handle(&mut self, input: Event) -> bool {
-        let was_tree = self.tree_only;
+        let was_tree = self.tree_only();
         let close = self.handle_input(input);
         // The tree does not request syntax, so the contents may have missed
         // chunks (after a resize or a jump) while it was open.
-        if was_tree && !self.tree_only {
+        if was_tree && !self.tree_only() {
             self.request_visible();
         }
         close
@@ -2432,8 +2536,8 @@ impl SourceView {
                 }
             }
         }
-        if self.tree_only {
-            if self.tree_search.is_some() {
+        if self.tree_only() {
+            if self.tree_search().is_some() {
                 match input {
                     Event::Key(key) if key.kind != KeyEventKind::Release => {
                         if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l')
@@ -2445,27 +2549,27 @@ impl SourceView {
                             || key.modifiers.contains(KeyModifiers::CONTROL)
                                 && key.code == KeyCode::Char('g')
                         {
-                            let search = self.tree_search.take().unwrap();
+                            let search = self.take_tree_search().unwrap();
                             self.tree_selected = search.origin_selected;
                             self.tree_top = search.origin_top;
                             return false;
                         }
                         if key.code == KeyCode::Enter {
-                            self.tree_search = None;
+                            self.set_tree_search(None);
                             return false;
                         }
                         if key.modifiers == KeyModifiers::CONTROL
                             && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('r'))
                         {
                             let reverse = key.code == KeyCode::Char('r');
-                            self.tree_search.as_mut().unwrap().reverse = reverse;
+                            self.tree_search_mut().unwrap().reverse = reverse;
                             self.step_tree_search(if reverse { -1 } else { 1 }, false);
                             return false;
                         }
                         if let Some(direction) = selection_key_direction(key) {
                             self.step_tree_search(direction, selection_key_wrap(key));
                         } else {
-                            let search = self.tree_search.as_mut().unwrap();
+                            let search = self.tree_search_mut().unwrap();
                             if edit_query(&mut search.query, &mut search.input_cursor, key)
                                 == QueryEdit::Changed
                             {
@@ -2499,7 +2603,7 @@ impl SourceView {
                     if key.modifiers.contains(KeyModifiers::CONTROL)
                         && key.code == KeyCode::Char('g')
                     {
-                        self.tree_only = false;
+                        self.set_tree_only(false);
                         return false;
                     }
                     // Shift only makes another character, so S-<down> is not <down>.
@@ -2510,7 +2614,7 @@ impl SourceView {
                         return false;
                     }
                     if matches!(key.code, KeyCode::Esc | KeyCode::Char('t')) {
-                        self.tree_only = false;
+                        self.set_tree_only(false);
                         return false;
                     }
                     let page = self.height.saturating_sub(3).max(1) as isize;
@@ -2518,11 +2622,11 @@ impl SourceView {
                         KeyCode::Enter => self.accept_tree(),
                         KeyCode::Char('z') => {
                             let index = self.tree_selected;
-                            self.tree_only = false;
+                            self.set_tree_only(false);
                             self.zoom_to(index);
                         }
                         KeyCode::Char('w') => {
-                            self.tree_only = false;
+                            self.set_tree_only(false);
                             self.widen();
                         }
                         KeyCode::Tab => self.set_fold(self.tree_selected, None),
@@ -2586,7 +2690,7 @@ impl SourceView {
             }
             return false;
         }
-        if self.search.is_some() {
+        if self.search().is_some() {
             match input {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
                     if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
@@ -2597,12 +2701,12 @@ impl SourceView {
                         || key.modifiers.contains(KeyModifiers::CONTROL)
                             && key.code == KeyCode::Char('g')
                     {
-                        let search = self.search.take().unwrap();
+                        let search = self.take_search().unwrap();
                         self.restore_origin(search.layout, search.origin);
                         return false;
                     }
                     if key.code == KeyCode::Enter {
-                        let search = self.search.take().unwrap();
+                        let search = self.take_search().unwrap();
                         if !search.matches.is_empty() && self.point != search.origin.line {
                             self.push_mark(search.origin);
                         } else if search.matches.is_empty() {
@@ -2625,7 +2729,7 @@ impl SourceView {
                     if let Some(direction) = selection_key_direction(key) {
                         self.step_search(direction, selection_key_wrap(key));
                     } else {
-                        let search = self.search.as_mut().unwrap();
+                        let search = self.search_mut().unwrap();
                         if edit_query(&mut search.query, &mut search.input_cursor, key)
                             == QueryEdit::Changed
                         {
@@ -2775,7 +2879,7 @@ impl SourceView {
                     if let Some(message) = self.tree_unavailable_message() {
                         self.echo_message = Some(message.to_owned());
                     } else {
-                        self.tree_only = true;
+                        self.set_tree_only(true);
                         self.select_current_symbol();
                     }
                     return false;
@@ -2920,7 +3024,7 @@ impl SourceView {
         self.top = self
             .top
             .min(super::eof_max_top(0, self.visible.len, self.viewport()));
-        if self.tree_only {
+        if self.tree_only() {
             self.ensure_tree_visible();
         } else {
             self.request_visible();
@@ -2988,12 +3092,12 @@ impl SourceView {
         self.visible_links.clear();
         let highlight_current_line = self.current_line_highlight.visible(
             self.point,
-            self.tree_only || self.external_picker_rows.is_some() || self.mark_picker.is_some(),
+            self.tree_only() || self.external_picker_rows.is_some() || self.mark_picker.is_some(),
         );
         self.refresh_header(Instant::now());
         let header = breadcrumb_layout(&self.header_segments, self.width, self.header_hover).0;
         queue!(output, MoveTo(0, 0), Print(header))?;
-        if self.tree_only {
+        if self.tree_only() {
             let rows = self.tree_rows();
             if self.outline.is_empty() && rows > 0 && self.external_picker_rows.is_none() {
                 let status = if self.outline_ready {
@@ -3019,8 +3123,7 @@ impl SourceView {
                     symbol.label
                 );
                 let text = if let Some(search) = self
-                    .tree_search
-                    .as_ref()
+                    .tree_search()
                     .filter(|_| self.external_picker_rows.is_none())
                 {
                     if search.query.is_empty() {
@@ -3039,7 +3142,7 @@ impl SourceView {
                 };
                 let text = clip_ansi(&text, self.width.saturating_sub(1));
                 let text = if self.tree_top + row == self.tree_selected {
-                    if self.tree_search.is_some() && self.external_picker_rows.is_none() {
+                    if self.tree_search().is_some() && self.external_picker_rows.is_none() {
                         paint_search_selected(&text, self.width.saturating_sub(1))
                     } else {
                         paint_hl_line(&text, self.width.saturating_sub(1))
@@ -3050,8 +3153,7 @@ impl SourceView {
                 queue!(output, MoveTo(0, (row + 1) as u16), Print(text))?;
             }
             if let Some(search) = self
-                .tree_search
-                .as_ref()
+                .tree_search()
                 .filter(|_| self.external_picker_rows.is_none())
             {
                 let panel = PanelRows::after_viewport(1, rows, self.height);
@@ -3110,8 +3212,8 @@ impl SourceView {
                     .unwrap_or(self.source.len());
                 let raw = &self.source[start..end];
                 let search = self
-                    .search
-                    .as_ref()
+                    .mode
+                    .search()
                     .filter(|_| self.external_picker_rows.is_none());
                 let query = search
                     .filter(|search| {
@@ -3165,8 +3267,7 @@ impl SourceView {
                 painted
             };
             let painted = if let Some(search) = self
-                .search
-                .as_ref()
+                .search()
                 .filter(|_| self.external_picker_rows.is_none())
             {
                 if !search.query.is_empty()
@@ -3182,11 +3283,11 @@ impl SourceView {
             let selected = index + 1 == self.point;
             let painted = if selected
                 && (highlight_current_line
-                    || (self.search.is_some()
+                    || (self.search().is_some()
                         && self.external_picker_rows.is_none()
                         && self.mark_picker.is_none()))
             {
-                if self.search.is_some() && self.external_picker_rows.is_none() {
+                if self.search().is_some() && self.external_picker_rows.is_none() {
                     paint_search_selected(&painted, self.width.saturating_sub(1))
                 } else {
                     paint_hl_line(&painted, self.width.saturating_sub(1))
@@ -3336,8 +3437,8 @@ impl SourceView {
             }
         }
         if let Some(search) = self
-            .search
-            .as_ref()
+            .mode
+            .search()
             .filter(|_| self.external_picker_rows.is_none())
         {
             let first_row = panel.results;
@@ -3416,7 +3517,7 @@ impl super::PositionData for SourceView {
     }
 
     fn position_key(&self) -> (bool, usize) {
-        if self.tree_only {
+        if self.tree_only() {
             (true, self.tree_selected)
         } else {
             (false, self.point)
@@ -3424,7 +3525,7 @@ impl super::PositionData for SourceView {
     }
 
     fn position_label(&self) -> String {
-        if self.tree_only {
+        if self.tree_only() {
             format!(
                 "{}/{}",
                 if self.outline.is_empty() {
@@ -3450,8 +3551,8 @@ impl super::PositionData for SourceView {
 
 impl SourceView {
     pub(super) fn position_notice_allowed(&self) -> bool {
-        self.search.is_none()
-            && self.tree_search.is_none()
+        self.search().is_none()
+            && self.tree_search().is_none()
             && self.picker.is_none()
             && self.mark_picker.is_none()
     }
@@ -3508,6 +3609,31 @@ mod tests {
         assert!(result_rx.recv_timeout(Duration::from_millis(200)).is_err());
         drop(request_tx);
         worker.join().unwrap();
+    }
+
+    #[test]
+    fn leaving_the_symbol_tree_drops_its_search() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-mode-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        assert!(matches!(view.mode, SourceMode::Source));
+        view.set_tree_only(true);
+        view.start_tree_search(false);
+        assert!(view.tree_search().is_some());
+        // A header click leaves the tree while its search is open.
+        view.set_tree_only(false);
+        assert!(matches!(view.mode, SourceMode::Source));
+        view.set_tree_only(true);
+        assert!(view.tree_search().is_none());
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
@@ -3873,12 +3999,12 @@ mod tests {
             KeyCode::Char('t'),
             KeyModifiers::NONE,
         )));
-        assert!(view.tree_only);
+        assert!(view.tree_only());
         // Rows the contents need went missing while the tree was open.
         view.cache.clear();
         view.fully_cached = false;
         view.handle(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
-        assert!(!view.tree_only);
+        assert!(!view.tree_only());
         assert!(
             !view.pending.is_empty(),
             "leaving the tree must request syntax"
@@ -4204,7 +4330,7 @@ mod tests {
         assert_eq!(view.visible.line_at(view.visible.len - 1), Some(303));
         view.handle(key(KeyCode::Char('t')));
         view.handle(key(KeyCode::Char('z')));
-        assert!(!view.tree_only);
+        assert!(!view.tree_only());
         assert_eq!(view.zoom, Some(0));
         std::fs::remove_file(path).unwrap();
     }
@@ -4448,7 +4574,7 @@ mod tests {
         let source: String = (0..60).map(|i| format!("fn f{i}() {{}}\n")).collect();
         let (mut view, path) = open_ready("tree-modeline-click", "rs", &source, None);
         key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        assert!(view.tree_only);
+        assert!(view.tree_only());
         let selected = view.tree_selected;
         let modeline = view.tree_rows() + 1;
         view.handle(Event::Mouse(MouseEvent {
@@ -4800,7 +4926,7 @@ mod tests {
         assert!(view.outline_ready);
         let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
         view.handle(key(KeyCode::Char('t')));
-        assert!(view.tree_only);
+        assert!(view.tree_only());
         let mut frame = Vec::new();
         view.draw(&mut frame).unwrap();
         let frame = String::from_utf8(frame).unwrap();
@@ -4813,19 +4939,19 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         }));
         view.handle(key(KeyCode::Enter));
-        assert!(!view.tree_only);
+        assert!(!view.tree_only());
         assert_eq!(view.point, 3);
         assert_eq!(view.marks.last().unwrap().line, 2);
         view.handle(key(KeyCode::Char('t')));
         view.handle(key(KeyCode::Esc));
-        assert!(!view.tree_only);
+        assert!(!view.tree_only());
         assert_eq!(view.point, 3);
         view.handle(key(KeyCode::Char('t')));
         assert!(!view.handle(Event::Key(KeyEvent::new(
             KeyCode::Char('g'),
             KeyModifiers::CONTROL,
         ))));
-        assert!(!view.tree_only);
+        assert!(!view.tree_only());
         assert_eq!(view.breadcrumb_indices().len(), 2);
         view.handle(Event::Key(crossterm::event::KeyEvent::new(
             KeyCode::Char('t'),
@@ -4897,7 +5023,7 @@ mod tests {
         let key = |code, modifiers| Event::Key(crossterm::event::KeyEvent::new(code, modifiers));
         view.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));
         assert_eq!(view.picker_rows(), 4);
-        assert!(view.search.as_ref().unwrap().matches.is_empty());
+        assert!(view.search().unwrap().matches.is_empty());
         for ch in "item_20".chars() {
             view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
         }
@@ -4907,7 +5033,7 @@ mod tests {
             "matches use the shared search height"
         );
         assert_eq!(view.point, 20);
-        assert_eq!(view.search.as_ref().unwrap().matches, vec![20]);
+        assert_eq!(view.search().unwrap().matches, vec![20]);
         for _ in "item_20".chars() {
             view.handle(key(KeyCode::Backspace, KeyModifiers::NONE));
         }
@@ -4920,7 +5046,7 @@ mod tests {
             view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         view.handle(key(KeyCode::Enter, KeyModifiers::NONE));
-        assert!(view.search.is_none());
+        assert!(view.search().is_none());
         assert_eq!(view.marks.last().unwrap().line, 10);
         view.handle(key(KeyCode::Char('r'), KeyModifiers::CONTROL));
         for ch in "item_30".chars() {
@@ -4928,7 +5054,7 @@ mod tests {
         }
         assert_eq!(view.point, 30);
         view.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
-        assert!(view.search.is_none());
+        assert!(view.search().is_none());
         assert_eq!(view.point, 20);
         std::fs::remove_file(path).unwrap();
     }
@@ -4951,19 +5077,19 @@ mod tests {
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
         view.start_search(false);
-        view.search.as_mut().unwrap().query = "needle".to_owned();
+        view.search_mut().unwrap().query = "needle".to_owned();
         view.refresh_search();
-        assert_eq!(view.search.as_ref().unwrap().matches, [3, 4, 5, 2]);
+        assert_eq!(view.search().unwrap().matches, [3, 4, 5, 2]);
         for _ in 0..3 {
             view.step_search(1, false);
         }
         assert_eq!(view.point, 2);
-        assert_eq!(view.search.as_ref().unwrap().matches, [2, 3, 4, 5]);
-        assert_eq!(view.search.as_ref().unwrap().wrap_start, 4);
+        assert_eq!(view.search().unwrap().matches, [2, 3, 4, 5]);
+        assert_eq!(view.search().unwrap().wrap_start, 4);
         view.step_search(1, false);
         assert_eq!(view.point, 3);
         view.switch_search_direction(true);
-        assert_eq!(view.search.as_ref().unwrap().matches, [2, 3, 4, 5]);
+        assert_eq!(view.search().unwrap().matches, [2, 3, 4, 5]);
         assert_eq!(view.point, 3);
         std::fs::remove_file(path).unwrap();
     }
@@ -4995,7 +5121,7 @@ mod tests {
         }
         assert_eq!(view.point, 2);
         view.handle(key(KeyCode::Enter));
-        assert!(view.search.is_none());
+        assert!(view.search().is_none());
         view.handle(key(KeyCode::Down));
         assert_eq!(view.point, 3);
         view.handle(key(KeyCode::Up));
@@ -5129,7 +5255,7 @@ mod tests {
                 KeyModifiers::NONE,
             )));
         }
-        assert_eq!(view.search.as_ref().unwrap().matches, vec![1]);
+        assert_eq!(view.search().unwrap().matches, vec![1]);
         std::fs::remove_file(path).unwrap();
     }
 
@@ -5155,13 +5281,13 @@ mod tests {
         view.handle(key(KeyCode::Char('t'), KeyModifiers::NONE));
         let origin = view.tree_selected;
         view.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));
-        assert!(view.tree_only && view.tree_search.is_some());
+        assert!(view.tree_only() && view.tree_search().is_some());
         for ch in "second".chars() {
             view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         assert_eq!(view.outline[view.tree_selected].line, 3);
         view.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
-        assert!(view.tree_only && view.tree_search.is_none());
+        assert!(view.tree_only() && view.tree_search().is_none());
         assert_eq!(view.tree_selected, origin);
         std::fs::remove_file(path).unwrap();
     }
@@ -5251,7 +5377,7 @@ mod tests {
             KeyCode::Char('t'),
             KeyModifiers::NONE,
         ))));
-        assert!(!view.tree_only);
+        assert!(!view.tree_only());
         assert_eq!(view.echo_message(), Some("No outline for this file"));
         std::fs::remove_file(path).unwrap();
     }
