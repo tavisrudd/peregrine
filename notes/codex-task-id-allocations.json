@@ -791,8 +791,17 @@
       "last": 99,
       "purpose": "Long headings at narrow widths",
       "sequence": 88
+    },
+    {
+      "count": 1,
+      "first": 100,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 100,
+      "purpose": "Notice text parsed as Org links",
+      "sequence": 89
     }
   ],
-  "next_id": 100,
+  "next_id": 101,
   "schema": "codex-task-id-allocations-v1"
 }
