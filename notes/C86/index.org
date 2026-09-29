@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C86
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C75 discovery 2026-09-29
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee53-306c-7439-adf5-1a1c986dcdd6
 :ADDED:    [2026-09-29 Tue 11:00]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 15:22]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C86 — Duplicate ID warning with --jump
 #+date: 2026-09-29
