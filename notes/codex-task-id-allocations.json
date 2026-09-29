@@ -1070,8 +1070,17 @@
       "last": 130,
       "purpose": "Commit view outline",
       "sequence": 119
+    },
+    {
+      "count": 1,
+      "first": 131,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 131,
+      "purpose": "Echo notices logged twice",
+      "sequence": 120
     }
   ],
-  "next_id": 131,
+  "next_id": 132,
   "schema": "codex-task-id-allocations-v1"
 }
