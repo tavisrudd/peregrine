@@ -87,12 +87,16 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b182-7078-8b3a-deb3a01e5740][Unsanitized file names]]
 
-* TODO [#A] JSON label escapes
+* DONE [#A] JSON label escapes
 :PROPERTIES:
 :ID:       org:01a0eba6-bb8b-7059-82d2-554ae2e55daf
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:14] \\
+  Fixed: source_outline::parse sanitizes every Symbol label and qualified path once with input_safety::sanitize_label, so JSON keys decoded from \u001b, \u0007 or \u009b escapes (and tabs, CR, bidi) cannot reach the tree, imenu picker, breadcrumbs or ov --tree. Test: json_keys_with_escaped_controls_become_safe_labels. tmux: t on evil.json lists ?]2;PWNED-TITLE?k, ?31mred, tab key, cr?key, bidi?key; pane title unchanged; ov --tree output has no raw controls. Perf: parse runs once per open in the outline worker; clean labels are not copied (sanitize_label returns borrowed text).
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b183-7985-991c-480cd7e86244][JSON label escapes]]
 
 * TODO [#B] Bare CR, tab and bidi

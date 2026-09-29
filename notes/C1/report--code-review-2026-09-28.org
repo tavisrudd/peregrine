@@ -259,11 +259,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b4-73d4-9668-57d60367f500][Escape injection]].
 - Card: [[file-rev:c132d5e:notes/C3/index.org][C3 Escape injection]].
 
-*** TODO [#A] JSON label escapes
+*** DONE [#A] JSON label escapes
 :PROPERTIES:
 :ID: org:01a0eb90-b183-7985-991c-480cd7e86244
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:14] \\
+  Fixed: source_outline::parse sanitizes every Symbol label and qualified path once with input_safety::sanitize_label, so JSON keys decoded from \u001b, \u0007 or \u009b escapes (and tabs, CR, bidi) cannot reach the tree, imenu picker, breadcrumbs or ov --tree. Test: json_keys_with_escaped_controls_become_safe_labels. tmux: t on evil.json lists ?]2;PWNED-TITLE?k, ?31mred, tab key, cr?key, bidi?key; pane title unchanged; ov --tree output has no raw controls. Perf: parse runs once per open in the outline worker; clean labels are not copied (sanitize_label returns borrowed text).
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =json_string= in =src/source_outline/data.rs:23=; printed by the
   source tree, the imenu picker, the header breadcrumbs and =ov --tree=.
 - Problem: the raw file is sanitized, then =serde_json= decodes the ASCII text

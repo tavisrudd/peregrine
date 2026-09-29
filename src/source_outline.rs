@@ -121,7 +121,25 @@ fn label(node: Node<'_>, source: &[u8]) -> Option<String> {
     }
 }
 
+/// Parse the symbol outline. Labels are sanitized here once: JSON decoding
+/// can turn the text `\u001b` into a real ESC byte even though the source
+/// bytes were already sanitized.
 pub(crate) fn parse(path: &Path, source: &[u8]) -> Vec<Symbol> {
+    let mut symbols = parse_raw(path, source);
+    for symbol in &mut symbols {
+        sanitize_symbol_text(&mut symbol.label);
+        sanitize_symbol_text(&mut symbol.qualified);
+    }
+    symbols
+}
+
+fn sanitize_symbol_text(text: &mut String) {
+    if let std::borrow::Cow::Owned(safe) = crate::input_safety::sanitize_label(text) {
+        *text = safe;
+    }
+}
+
+fn parse_raw(path: &Path, source: &[u8]) -> Vec<Symbol> {
     let Some(language) = language(path) else {
         return Vec::new();
     };
@@ -312,6 +330,29 @@ mod tests {
             .unwrap_err()
             .contains("ambiguous"));
         assert_eq!(resolve_target(&symbols, "run"), Ok(None));
+    }
+
+    #[test]
+    fn json_keys_with_escaped_controls_become_safe_labels() {
+        let source = br#"{
+  "\u001b]2;PWNED-TITLE\u0007k": {"inner": 1},
+  "\u009b31mred": {"inner": 2},
+  "tab\tcr\rbidi\u202e": {"inner": 3}
+}
+"#;
+        let symbols = parse(Path::new("evil.json"), source);
+        let labels: Vec<_> = symbols.iter().map(|symbol| symbol.label.as_str()).collect();
+        assert!(labels.contains(&"?]2;PWNED-TITLE?k"), "{labels:?}");
+        assert!(labels.contains(&"?31mred"), "{labels:?}");
+        assert!(labels.contains(&"tab cr?bidi?"), "{labels:?}");
+        for symbol in &symbols {
+            for text in [&symbol.label, &symbol.qualified] {
+                assert!(
+                    !text.chars().any(|ch| ch.is_control() || ch == '\u{202E}'),
+                    "{text:?}"
+                );
+            }
+        }
     }
 
     #[test]
