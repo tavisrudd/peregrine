@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C87
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C69 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee54-0289-7bc1-95ba-2cbf47f79182
+:ADDED:    [2026-09-29 Tue 11:01]
+:END:
+#+title: C87 — Screenshot recipe keeps default colours
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee54-0291-7ceb-b919-8c49aa6dc80f
+:ADDED:    [2026-09-29 Tue 11:01]
+:END:
+
+=freeze= ignores SGR 39 (default foreground), which tmux emits in
+=capture-pane -e= output, so text after a styled span keeps the previous
+colour in screenshots, and attribute changes such as strike-through are
+hidden. Real terminals are correct. C69 worked around it by rewriting SGR 39
+to an explicit colour before =freeze=. The screenshot font also lacks some
+glyphs (=ᵢ=, =↳=).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee54-0296-7d6b-a1f4-5bf811a6c4c6
+:ADDED:    [2026-09-29 Tue 11:01]
+:END:
+
+- Allowed paths: the screenshot recipe in =AGENTS.md= section 3, a small
+  helper script under =scripts/= if useful.
+- Gate: the recipe produces screenshots whose colours match the pane; a
+  font with the missing glyphs is named or configured.
+
+* TODO Faithful screenshots
+:PROPERTIES:
+:ID:       org:01a0ee54-029a-7a8a-9ada-0874193cb0a0
+:ADDED:    [2026-09-29 Tue 11:01]
+:END:
+
+Add the SGR 39 rewrite (and a fuller font) to the screenshot recipe.
