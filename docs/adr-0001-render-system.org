@@ -292,6 +292,14 @@ with one face resolution path. The incremental sequence is:
 5. Remove direct ANSI writes and old full-view reconstruction paths only
    after output parity and perf gates pass.
 
+Next render milestone (user decision of 2026-09-29, recorded under "User
+decisions" in [[file-rev:5f8863e:docs/window-and-position-plan-2026-09-28.org][the window and position plan]]):
+the ANSI source-row path retires, and every row kind moves to the
+=ov-render= cell path and cell-diff presenter. That work starts right after
+the C10 structural-drift card, before typed syntax widens to more
+languages. Until it lands, the ANSI row path stays behind one marked
+boundary that the migration deletes whole.
+
 The current implementation remains authoritative until each migration
 step is measured and integrated. This ADR does not claim live multi-window
 support or an already allocation-free paint path.

@@ -186,6 +186,12 @@ Zoom is per window, including when two windows display the same buffer.
   the manner of a =straight.el= and =use-package= configuration. A
   =config-reload= command rebuilds and checks the image, and swaps it in only
   when every check passes.
+- <<decision-ansi-retirement>> The ANSI source-row path retires on
+  2026-09-29 (decided 2026-09-29). The cell-diff presenter for every row
+  kind is the next render milestone and starts right after the C10
+  structural-drift card; typed syntax does not widen to more languages
+  before it lands. Until then the ANSI row path stays behind one marked
+  boundary, so the migration can delete it whole.
 
 * Source position model
 
