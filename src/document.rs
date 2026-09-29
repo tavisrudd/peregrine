@@ -264,6 +264,7 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
     let mut escapes = Vec::new();
     let mut code_block: Option<(usize, Option<String>)> = None;
     let mut item_depth = 0_usize;
+    let mut quote_depth = 0_usize;
     let mut kinds = vec![LineKind::Prose; lines.len()];
     let mut append_end = false;
     let mut headings = Vec::new();
@@ -271,6 +272,8 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
     for (event, range) in parser {
         match event {
             Event::Start(Tag::Item) => item_depth += 1,
+            Event::Start(Tag::BlockQuote(_)) => quote_depth += 1,
+            Event::End(TagEnd::BlockQuote(_)) => quote_depth = quote_depth.saturating_sub(1),
             Event::End(TagEnd::Item) => item_depth = item_depth.saturating_sub(1),
             Event::Start(Tag::Heading { level, id, .. }) => {
                 heading = Some((
@@ -446,7 +449,9 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
                     kinds[end] = LineKind::Literal;
                 }
             }
-            Event::Start(Tag::Table(_)) => {
+            // A table in a block quote keeps its `>` markers and shows as
+            // quote text; Org has no quoted tables.
+            Event::Start(Tag::Table(_)) if quote_depth == 0 => {
                 let start = line_at(range.start);
                 let end = line_at(range.end.saturating_sub(1));
                 for kind in kinds.iter_mut().take(end + 1).skip(start) {
@@ -797,6 +802,12 @@ mod tests {
         assert_eq!(super::markdown_anchor_line(source, "#intro-1-1"), Some(3));
         let view = markdown_outline_source("# A_b\n[x](#a_b)\n");
         assert!(view.contains("[[*A_b][x]]"), "{view}");
+    }
+
+    #[test]
+    fn quoted_markdown_tables_stay_quote_text() {
+        let view = markdown_outline_source("> | a | b |\n> |---|---|\n> | 1 | 2 |\n");
+        assert_eq!(view, "> | a | b |\n> |---|---|\n> | 1 | 2 |\n");
     }
 
     #[test]
