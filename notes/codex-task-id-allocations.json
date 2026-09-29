@@ -1097,8 +1097,17 @@
       "last": 133,
       "purpose": "Readable hunk numbers in commit views",
       "sequence": 122
+    },
+    {
+      "count": 1,
+      "first": 134,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 134,
+      "purpose": "Buffer marks in every buffer",
+      "sequence": 123
     }
   ],
-  "next_id": 134,
+  "next_id": 135,
   "schema": "codex-task-id-allocations-v1"
 }
