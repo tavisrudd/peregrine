@@ -29,6 +29,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 09:16] [[file-rev:3a2f20c:notes/C45/index.org][C45]] — Fixtures embedded so tests pass from a retained test binary anywhere (542e3e1); the --print instruction shift is heap layout set by the input path, and bench_ab.py now rotates corpus paths and reports the band (efde23e).
 - [2026-09-29 Tue 09:21] [[file-rev:8345208:notes/C41/index.org][C41]] — q history fixes 496a2f9, a08707a, 1079de0; mark picker rows dbf1d79; short previews 299b7a7; source view file-local mark picker on g m 076b82f (user decision).
 - [2026-09-29 Tue 09:34] [[file-rev:0f24ef4:notes/C51/index.org][C51]] — Org list items reflow (881a9dd).
+- [2026-09-29 Tue 10:07] [[file-rev:a854e25:notes/C57/index.org][C57]] — Resumed source views highlight before showing; pulse frames collect highlights (62b2d99).
 * meta
 :PROPERTIES:
 :LANE:     org-view
