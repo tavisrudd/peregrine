@@ -37,10 +37,16 @@ the intended notice layout.
 - Gate: the pulse covers the message only; the timestamp rule for notices is
   stated and tested; a tmux check.
 
-* TODO Pulse only the message
+* DONE Pulse only the message
 :PROPERTIES:
 :ID:       org:01a0ee61-76dd-79da-bf99-129fdf31b966
 :ADDED:    [2026-09-29 Tue 11:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:36] \\
+  Timestamp rule: the file time fades on its own 1.8 s clock; intended, documented and tested.
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Limit the echo pulse to the message columns.
