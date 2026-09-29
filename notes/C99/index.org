@@ -37,10 +37,31 @@ long headings in any Org file lose their end.
   keywords placed sensibly), the source-line map stays right; a tmux check at
   54 and 30 columns on =*log*= and the C1 report.
 
-* TODO Wrap long headings
+* DONE Wrap long headings
 :PROPERTIES:
 :ID:       org:01a0ee8f-7e4b-7abf-af3e-92994fada65e
 :ADDED:    [2026-09-29 Tue 12:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:54] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 
 Wrap headings that do not fit instead of cutting them off.
+
+Wrapping reuses the paragraph wrapper (=wrap_rows=) with a hang-under
+option, which also breaks a word wider than a row. Tags follow the title
+text as one word (not right-aligned). The hanging indent is capped at a third
+of the width, so at 30 columns a heading with a keyword and priority indents
+to column 10 while its first row's title starts at column 12.
+
+Perf receipt: =~/.cache/org-view/ab/20260929T155416-c99b/receipt.json=.
+Headings that fit stay identical in output but cost about 0.7 to 1.0 per cent
+more instructions on the C1 report and README (one width measurement per
+heading line, which decides whether to wrap); a synthetic file of 3000 long
+headings costs 1.5 to 1.6 times, because its output has more rows.
+
+Open, not done here: the =t= tree still cuts long headings at one row each; a
+search phrase that spans the wrap point does not match (as in paragraphs); the
+current-line highlight covers the one row at point, not the whole heading.

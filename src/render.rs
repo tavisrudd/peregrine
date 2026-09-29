@@ -26,7 +26,7 @@ use std::{
     hash::{BuildHasherDefault, DefaultHasher},
     path::Path,
 };
-use unicode_width::UnicodeWidthStr;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 type Range = (usize, usize);
 type InlineSpan = (usize, usize, SyntaxKind);
@@ -1539,17 +1539,22 @@ impl<'a> Iterator for Words<'a> {
 }
 
 pub(crate) fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
-    wrap_rows(line, width, preserve, None)
+    wrap_rows(line, width, preserve, None, None)
 }
 
 /// `wrap_line`, also pushing each row's word count to `row_words` when given,
 /// so a reflowed paragraph maps its rows to source lines without counting
-/// every row's words again.
+/// every row's words again. `hang_under` overrides the continuation indent
+/// that is otherwise read from a list marker: rows after the first indent
+/// to the width of that text (a heading passes what precedes its title)
+/// and a word wider than a row breaks at the edge. Its width is measured
+/// only when the line wraps.
 fn wrap_rows(
     line: &str,
     width: usize,
     preserve: bool,
     mut row_words: Option<&mut Vec<usize>>,
+    hang_under: Option<&str>,
 ) -> Vec<String> {
     if preserve || visible_width(line) <= width || line.trim_start().starts_with('|') {
         if let Some(counts) = row_words {
@@ -1559,7 +1564,10 @@ fn wrap_rows(
     }
     let indent = line.chars().take_while(|c| *c == ' ').count();
     let trimmed = line.trim_start();
-    let hanging = if ["– ", "➤ ", "• "]
+    let break_words = hang_under.is_some();
+    let hanging = if let Some(text) = hang_under {
+        visible_width(text).saturating_sub(indent)
+    } else if ["– ", "➤ ", "• "]
         .iter()
         .any(|marker| trimmed.starts_with(marker))
     {
@@ -1602,13 +1610,24 @@ fn wrap_rows(
             }
             row_word_count = 0;
             // Size the row once: it fills to about `width` columns.
-            current = String::with_capacity(width.min(line.len()) + 32);
-            current.push_str(&prefix);
+            current = continuation_row(&prefix, &active_style, width.min(line.len()) + 32);
             current_width = prefix.len();
-            current.push_str(
-                &active_style.replace("\x1b[1;4;38;2;81;175;239m", "\x1b[4;1;38;2;81;175;239m"),
-            );
             row_has_words = false;
+        }
+        if break_words && !row_has_words && current_width + word_width > width {
+            // A word wider than a row (a file path) breaks at the edge.
+            break_word(
+                word,
+                width,
+                &prefix,
+                &mut current,
+                &mut current_width,
+                &mut out,
+                &mut active_style,
+            );
+            row_has_words = true;
+            row_word_count += 1;
+            continue;
         }
         if row_has_words {
             current.push(' ');
@@ -1630,6 +1649,52 @@ fn wrap_rows(
         }
     }
     out
+}
+
+/// A fresh continuation row: the hanging indent, then the style still open
+/// from the row before.
+fn continuation_row(prefix: &str, active_style: &str, capacity: usize) -> String {
+    let mut row = String::with_capacity(capacity);
+    row.push_str(prefix);
+    row.push_str(&active_style.replace("\x1b[1;4;38;2;81;175;239m", "\x1b[4;1;38;2;81;175;239m"));
+    row
+}
+
+/// Appends `word` to `current`, ending a row into `out` at each `width`
+/// columns, so a word wider than a row still shows all of its characters.
+/// Every row takes at least one glyph beyond its indent.
+fn break_word(
+    word: &str,
+    width: usize,
+    prefix: &str,
+    current: &mut String,
+    current_width: &mut usize,
+    out: &mut Vec<String>,
+    active_style: &mut String,
+) {
+    let mut rest = word;
+    while let Some(ch) = rest.chars().next() {
+        if ch == '\x1b' {
+            let end = rest.find('m').map_or(rest.len(), |index| index + 1);
+            current.push_str(&rest[..end]);
+            update_active_sgr(active_style, &rest[..end]);
+            rest = &rest[end..];
+            continue;
+        }
+        let columns = UnicodeWidthChar::width(ch).unwrap_or(0);
+        if *current_width + columns > width && *current_width > prefix.len() {
+            if !active_style.is_empty() {
+                current.push_str("\x1b[0m");
+            }
+            let full =
+                std::mem::replace(current, continuation_row(prefix, active_style, width + 32));
+            out.push(full);
+            *current_width = prefix.len();
+        }
+        current.push(ch);
+        *current_width += columns;
+        rest = &rest[ch.len_utf8()..];
+    }
 }
 
 fn update_active_sgr(active: &mut String, text: &str) {
@@ -1774,8 +1839,9 @@ fn push_formatted(
     preserve: bool,
     color: bool,
     style: &str,
+    hang_under: Option<&str>,
 ) -> usize {
-    let pieces = wrap_line(text, width, preserve);
+    let pieces = wrap_rows(text, width, preserve, None, hang_under);
     let count = pieces.len();
     for piece in pieces {
         let piece = expand_tabs(&piece);
@@ -1828,7 +1894,7 @@ impl Paragraph {
         let mut word_index = 0;
         let mut count = 0;
         self.row_words.clear();
-        let rows = wrap_rows(&self.text, width, false, Some(&mut self.row_words));
+        let rows = wrap_rows(&self.text, width, false, Some(&mut self.row_words), None);
         for (line, row_words) in rows.into_iter().zip(&self.row_words) {
             let first_word = word_index;
             word_index += row_words;
@@ -2248,6 +2314,8 @@ pub(crate) fn render_view_with_source_highlighting(
             .get(latex_cursor)
             .is_some_and(|range| range.0 <= offset && offset < range.1);
         let break_marker = explicit_paragraph_break(line, layout.markdown);
+        // Where a heading's title text starts: its rows wrap under it.
+        let mut title_offset = None;
         let (text, preserve) = if let Some(heading) = heading {
             let level = heading.level;
             let title = headings.title(heading);
@@ -2313,6 +2381,7 @@ pub(crate) fn render_view_with_source_highlighting(
                 }
                 headline.push(' ');
             }
+            title_offset = Some(headline.len());
             if keyword.is_none() {
                 if let Some(rest) = title.strip_prefix("COMMENT ") {
                     if color {
@@ -2556,7 +2625,15 @@ pub(crate) fn render_view_with_source_highlighting(
                 } else {
                     fill_width
                 };
-                let count = push_formatted(&mut out, &indented, line_width, preserve, color, style);
+                let count = push_formatted(
+                    &mut out,
+                    &indented,
+                    line_width,
+                    preserve && title_offset.is_none(),
+                    color,
+                    style,
+                    title_offset.map(|end| &indented[..end]),
+                );
                 source_first_lines.extend(std::iter::repeat_n(Some(source_line), count));
                 source_lines.extend(std::iter::repeat_n(Some(source_line), count));
                 row += count;
@@ -3868,5 +3945,86 @@ mod tests {
         assert!(rows.iter().any(|row| row.contains("│ π │")), "{rows:?}");
         let markdown = crate::tui::strip_ansi(&markdown_view("A \\alpha here.\n", 80));
         assert!(markdown.contains("\\alpha"), "{markdown}");
+    }
+
+    const LONG_HEADING: &str =
+        "* TODO [#A] Alpha bravo charlie delta echo foxtrot golf hotel :one:two:\nbody\n** Next\n";
+
+    fn plain_rows(source: &str, width: usize) -> (super::RenderOutput, Vec<String>) {
+        let view = render_view(source, width, true, &HashSet::new(), false);
+        let rows = view.text.lines().map(crate::tui::strip_ansi).collect();
+        (view, rows)
+    }
+
+    #[test]
+    fn a_long_heading_wraps_under_its_title_at_54_columns() {
+        let (view, rows) = plain_rows(LONG_HEADING, 54);
+        assert_eq!(
+            rows[..4],
+            [
+                "⌖ TODO [#A] Alpha bravo charlie delta echo foxtrot",
+                "            golf hotel :one:two:",
+                "  body",
+                "*◈ Next",
+            ]
+            .map(String::from),
+            "{rows:?}"
+        );
+        assert_eq!(view.source_lines[..4], [Some(1), Some(1), Some(2), Some(3)]);
+        assert_eq!(
+            view.source_first_lines[..4],
+            [Some(1), Some(1), Some(2), Some(3)]
+        );
+        assert_eq!(view.headings[0].row, 0);
+        assert_eq!(view.headings[1].row, 3);
+        assert!(rows.iter().all(|row| visible_width(row) <= 54), "{rows:?}");
+    }
+
+    #[test]
+    fn a_long_heading_wraps_with_a_capped_indent_at_30_columns() {
+        let (view, rows) = plain_rows(LONG_HEADING, 30);
+        assert_eq!(
+            rows[..5],
+            [
+                "⌖ TODO [#A] Alpha bravo",
+                "          charlie delta echo",
+                "          foxtrot golf hotel",
+                "          :one:two:",
+                "  body",
+            ]
+            .map(String::from),
+            "{rows:?}"
+        );
+        assert_eq!(
+            view.source_lines[..6],
+            [Some(1), Some(1), Some(1), Some(1), Some(2), Some(3)]
+        );
+        assert!(view.row_contains_line(3, 1));
+        assert_eq!(view.row_for_line(1), Some(0));
+        assert_eq!(view.headings[1].row, 5);
+    }
+
+    #[test]
+    fn a_heading_word_wider_than_a_row_breaks_at_the_edge() {
+        let path = "/tmp/very/deeply/nested/directory/with/long/names/file.org";
+        let source = format!("* INFO T Opened [[file:{path}][{path}]]\nbody\n");
+        let (view, rows) = plain_rows(&source, 30);
+        assert!(rows.len() > 3, "{rows:?}");
+        assert!(rows.iter().all(|row| visible_width(row) <= 30), "{rows:?}");
+        let joined: String = rows[..rows.len() - 1]
+            .iter()
+            .map(|row| row.trim())
+            .collect::<Vec<_>>()
+            .join("");
+        assert!(joined.contains(&path.replace(' ', "")), "{joined}");
+        assert!(rows[1].starts_with("  "), "{rows:?}");
+        assert_eq!(view.source_lines[rows.len() - 2], Some(1));
+        assert_eq!(view.source_lines[rows.len() - 1], Some(2));
+    }
+
+    #[test]
+    fn a_heading_that_fits_is_not_rewrapped() {
+        let (_, rows) = plain_rows("* TODO Short  :t:\n", 54);
+        assert_eq!(rows[0], "⌖ TODO Short  :t:");
     }
 }
