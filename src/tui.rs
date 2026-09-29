@@ -8241,6 +8241,41 @@ fn run_interactive(
     })
 }
 
+/// The terminal size in cells.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct ScreenSize {
+    width: usize,
+    height: usize,
+}
+
+/// Resize whichever view is on screen to `screen` if it was laid out for
+/// another size: a view kept in the history, on a stack, or behind a source
+/// view misses the resize events that arrive while it is hidden. Returns
+/// whether anything changed.
+fn fit_active_view(
+    screen: ScreenSize,
+    app: &mut App,
+    source_view: Option<&mut SourceView>,
+    stage_rx: &mut Option<mpsc::Receiver<App>>,
+) -> bool {
+    if let Some(view) = source_view {
+        let (width, height, _, _) = view.panel_geometry();
+        if (width, height) == (screen.width, screen.height) {
+            return false;
+        }
+        view.resize(screen.width, screen.height);
+        return true;
+    }
+    if (app.width, app.height) == (screen.width, screen.height) {
+        return false;
+    }
+    app.record_resize(screen.width, screen.height);
+    if app.loading.is_none() && stage_rx.is_none() {
+        *stage_rx = Some(spawn_view_update(app));
+    }
+    true
+}
+
 fn run_core(
     source: &OutlineDocument<'_>,
     path: &Path,
@@ -8257,6 +8292,12 @@ fn run_core(
         ));
     }
     let (width, height) = terminal::size()?;
+    // The one terminal size for this session. Every resize event updates it
+    // before dispatch; views, pickers, jobs and the presenter all read it.
+    let mut screen = ScreenSize {
+        width: width as usize,
+        height: height as usize,
+    };
     let fast_section = if !zoom && source.len() > 64 * 1024 {
         match target.as_ref() {
             Some(target @ InitialTarget::Jump(JumpTarget::Id(_) | JumpTarget::Heading(_))) => {
@@ -8402,7 +8443,6 @@ fn run_core(
     let mut pending_source_open: Option<OpenJob> = None;
     let mut pending_history_source: Option<(FileMark, WorkerJob<SourceView>)> = None;
     let mut file_info: Option<FileInfo> = None;
-    let mut file_info_size: Option<(usize, usize)> = None;
     let mut source_stack: Vec<SourceView> = Vec::new();
     let mut source_returns: Vec<SourceReturn> = Vec::new();
     let mut file_history: Vec<FileMark> = Vec::new();
@@ -8439,6 +8479,10 @@ fn run_core(
     let mut which_key_visible = false;
     loop {
         let now = Instant::now();
+        if fit_active_view(screen, &mut app, source_view.as_mut(), &mut stage_rx) {
+            input_burst = 0;
+            redraw = true;
+        }
         if which_key_due.is_some_and(|due| now >= due) {
             which_key_due = None;
             which_key_visible = true;
@@ -8632,8 +8676,10 @@ fn run_core(
                 let which_key = (!menu_active && which_key_visible)
                     .then(|| keymap.which_key())
                     .flatten();
-                let (screen_width, screen_height) =
-                    file_info_size.unwrap_or((app.width, app.height));
+                let ScreenSize {
+                    width: screen_width,
+                    height: screen_height,
+                } = screen;
                 frame.clear();
                 if mode != DisplayMode::FileInfo {
                     if let Some(view) = source_view.as_mut().or_else(|| {
@@ -8665,10 +8711,11 @@ fn run_core(
                             &app,
                             source_view.as_ref(),
                         )?,
-                        DisplayMode::XrefPicker => xref_picker
-                            .as_ref()
-                            .unwrap()
-                            .draw(&mut frame, app.width, app.height)?,
+                        DisplayMode::XrefPicker => xref_picker.as_ref().unwrap().draw(
+                            &mut frame,
+                            screen.width,
+                            screen.height,
+                        )?,
                         DisplayMode::Document | DisplayMode::FileInfo => {}
                     }
                 }
@@ -8772,10 +8819,14 @@ fn run_core(
                     match result {
                         Ok(view) => {
                             let (width, height, _, _) = view.panel_geometry();
-                            if (width, height) != (app.width, app.height) {
+                            if (width, height) != (screen.width, screen.height) {
                                 let mark = view.mark();
                                 pending_initial_source = Some(prepare_existing_source(
-                                    view, mark, app.width, app.height, None,
+                                    view,
+                                    mark,
+                                    screen.width,
+                                    screen.height,
+                                    None,
                                 ));
                             } else {
                                 source_view = Some(view);
@@ -8799,7 +8850,7 @@ fn run_core(
                     app.echo_message = None;
                     match opened {
                         Ok(mut next) => {
-                            next.resize(app.width, app.height);
+                            next.resize(screen.width, screen.height);
                             if let Some(current) = &mut source_view {
                                 let same_file = current.mark_key() == next.mark_key();
                                 if !same_file {
@@ -8857,12 +8908,16 @@ fn run_core(
                     match result {
                         Ok(view) => {
                             let (width, height, _, _) = view.panel_geometry();
-                            if (width, height) != (app.width, app.height) {
+                            if (width, height) != (screen.width, screen.height) {
                                 let mark = saved.source_mark();
                                 pending_history_source = Some((
                                     saved,
                                     prepare_existing_source(
-                                        view, mark, app.width, app.height, None,
+                                        view,
+                                        mark,
+                                        screen.width,
+                                        screen.height,
+                                        None,
                                     ),
                                 ));
                             } else {
@@ -8907,7 +8962,7 @@ fn run_core(
                 }
             }
             if let Some(picker) = &mut mark_picker {
-                if let Some(result) = picker.poll_source_preview(app.width, app.height) {
+                if let Some(result) = picker.poll_source_preview(screen.width, screen.height) {
                     match result {
                         Ok(MarkPreview::Source(next)) => {
                             if let Some(view) = source_view.replace(next) {
@@ -8934,7 +8989,7 @@ fn run_core(
                     let unique = picker.unique_result();
                     if let Some(view) = &mut source_view {
                         view.set_external_picker_rows(
-                            unique.is_none().then(|| picker.rows(app.height)),
+                            unique.is_none().then(|| picker.rows(screen.height)),
                         );
                         if let Some(candidate) = &unique {
                             view.queue_internal_link(candidate.link());
@@ -9093,6 +9148,12 @@ fn run_core(
         if ignored_input(&input) {
             continue;
         }
+        if let Event::Resize(width, height) = input {
+            screen = ScreenSize {
+                width: width as usize,
+                height: height as usize,
+            };
+        }
         let focus_gained = matches!(input, Event::FocusGained);
         let manual_refresh = matches!(input, Event::Key(key) if key.code == KeyCode::Char('l') && key.modifiers == KeyModifiers::CONTROL && key.kind != KeyEventKind::Release);
         if focus_gained || manual_refresh {
@@ -9169,19 +9230,7 @@ fn run_core(
                 {
                     file_info = None
                 }
-                Event::Resize(width, height) => {
-                    file_info_size = Some((width as usize, height as usize));
-                }
                 _ => {}
-            }
-            if file_info.is_none() {
-                if let Some((width, height)) = file_info_size.take() {
-                    if let Some(view) = &mut source_view {
-                        view.resize(width, height);
-                    } else if app.width != width || app.height != height {
-                        app.reflow(width, height);
-                    }
-                }
             }
             redraw = true;
             continue;
@@ -9204,7 +9253,7 @@ fn run_core(
                     || {
                         modeline_filename_hit(
                             &app,
-                            app.width,
+                            screen.width,
                             mouse.row as usize,
                             mouse.column as usize,
                             modeline_row,
@@ -9213,7 +9262,7 @@ fn run_core(
                     |view| {
                         modeline_filename_hit(
                             view,
-                            app.width,
+                            screen.width,
                             mouse.row as usize,
                             mouse.column as usize,
                             modeline_row,
@@ -9341,7 +9390,6 @@ fn run_core(
                             None
                         };
                         file_info = Some(FileInfo::open(current_path.clone(), selected_id));
-                        file_info_size = Some((app.width, app.height));
                         redraw = true;
                         continue;
                     }
@@ -9355,7 +9403,7 @@ fn run_core(
                     KeyResolution::Command(ViewCommand::FindDefinition) => {
                         if let Some(view) = &mut source_view {
                             let picker = XrefPicker::new(view);
-                            view.set_external_picker_rows(Some(picker.rows(app.height)));
+                            view.set_external_picker_rows(Some(picker.rows(screen.height)));
                             xref_picker = Some(picker);
                         } else {
                             app.echo_message =
@@ -9422,8 +9470,8 @@ fn run_core(
                             let job = prepared_source(
                                 file,
                                 saved.source_mark(),
-                                app.width,
-                                app.height,
+                                screen.width,
+                                screen.height,
                                 None,
                             );
                             pending_history_source = Some((saved, job));
@@ -9433,8 +9481,8 @@ fn run_core(
                                     let mut next = App::from_document(
                                         &contents,
                                         &saved.path,
-                                        app.width,
-                                        app.height,
+                                        screen.width,
+                                        screen.height,
                                     );
                                     next.marks.push(saved.mark);
                                     next.pop_mark();
@@ -9550,15 +9598,13 @@ fn run_core(
             }
         }
         if let Some(mut picker) = xref_picker.take() {
-            if let Event::Resize(width, height) = &input {
-                app.width = *width as usize;
-                app.height = *height as usize;
+            if let Event::Resize(..) = &input {
                 if let Some(view) = &mut source_view {
-                    view.resize(app.width, app.height);
-                    view.set_external_picker_rows(Some(picker.rows(app.height)));
+                    view.resize(screen.width, screen.height);
+                    view.set_external_picker_rows(Some(picker.rows(screen.height)));
                 }
             }
-            match picker.handle(input, app.height) {
+            match picker.handle(input, screen.height) {
                 XrefAction::Keep => {
                     xref_picker = Some(picker);
                     redraw = true;
@@ -9599,7 +9645,7 @@ fn run_core(
                         let (path, revision) = view.mark_key();
                         let saved = global_marks.earlier_files.last().unwrap().clone();
                         let origin_view = source_view.take().unwrap();
-                        let (width, height) = (app.width, app.height);
+                        let (width, height) = (screen.width, screen.height);
                         let origin =
                             std::mem::replace(&mut app, App::new("", &path, width, height));
                         let mut picker = MarkPicker::new(
@@ -9611,7 +9657,7 @@ fn run_core(
                             revision.as_deref(),
                             "",
                         );
-                        let rows = picker.rows(app.height);
+                        let rows = picker.rows(screen.height);
                         if let Some(view) = &mut picker.origin_source_view {
                             view.set_external_picker_rows(Some(rows));
                         }
@@ -9621,8 +9667,8 @@ fn run_core(
                             &path,
                             revision.as_deref(),
                             &empty,
-                            app.width,
-                            app.height,
+                            screen.width,
+                            screen.height,
                         ) {
                             Ok(Some(MarkPreview::Source(next))) => source_view = Some(next),
                             Ok(Some(MarkPreview::Outline(next))) => app = next,
@@ -9666,8 +9712,8 @@ fn run_core(
                                         line: None,
                                         search: None,
                                     },
-                                    app.width,
-                                    app.height,
+                                    screen.width,
+                                    screen.height,
                                 )
                                 .map(|mut next| {
                                     next.restore_external_mark(saved.source_mark());
@@ -9691,8 +9737,8 @@ fn run_core(
                                     let mut next = App::from_document(
                                         &contents,
                                         &saved.path,
-                                        app.width,
-                                        app.height,
+                                        screen.width,
+                                        screen.height,
                                     );
                                     next.marks.push(saved.mark);
                                     if next.pop_mark() {
@@ -9809,7 +9855,7 @@ fn run_core(
                                 OutlineDocument::from_source(ViewKind::of(&file), &contents, &file)
                                     .into_owned();
                             let mut next =
-                                App::from_document(&document, &file, app.width, app.height);
+                                App::from_document(&document, &file, screen.width, screen.height);
                             match next.apply_initial_target(&target) {
                                 Ok(()) => {
                                     file_history.push(file_location(
@@ -9861,7 +9907,7 @@ fn run_core(
                 };
                 if let Some(file) = destination {
                     if ViewKind::of(&file.path).is_outline() {
-                        match open_org_file_link(&file, app.width, app.height) {
+                        match open_org_file_link(&file, screen.width, screen.height) {
                             Ok((mut next, contents, revision)) => {
                                 file_history.push(file_location(
                                     &app,
@@ -9894,7 +9940,7 @@ fn run_core(
                                 .set_echo_message(format!("Link failed: {error}")),
                         }
                     } else {
-                        let job = OpenJob::start(file, app.width, app.height);
+                        let job = OpenJob::start(file, screen.width, screen.height);
                         source_view.as_mut().unwrap().clear_echo_message();
                         app.echo_message = None;
                         messages.push(job.opening_status());
@@ -10009,7 +10055,6 @@ fn run_core(
                                     None
                                 };
                                 file_info = Some(FileInfo::open(current_path.clone(), selected_id));
-                                file_info_size = Some((app.width, app.height));
                             } else {
                                 deferred_event = palette_event(command);
                             }
@@ -10038,12 +10083,12 @@ fn run_core(
                             (start, viewport)
                         },
                     );
-                    let panel = PanelRows::after_viewport(body_start, viewport, app.height);
+                    let panel = PanelRows::after_viewport(body_start, viewport, screen.height);
                     if let Some(selected) = search_ui::mouse_selection(
                         mouse.kind,
                         mouse.row as usize,
                         panel.results,
-                        palette.rows(app.height),
+                        palette.rows(screen.height),
                         palette.match_count(),
                         palette.selected,
                     ) {
@@ -10052,8 +10097,6 @@ fn run_core(
                     }
                 }
                 Event::Resize(width, height) => {
-                    app.width = width as usize;
-                    app.height = height as usize;
                     if let Some(view) = &mut source_view {
                         view.resize(width as usize, height as usize);
                     } else {
@@ -10175,8 +10218,8 @@ fn run_core(
                                         stage_rx = Some(spawn_full_mark_view(
                                             contents.clone(),
                                             current_path.clone(),
-                                            app.width,
-                                            app.height,
+                                            screen.width,
+                                            screen.height,
                                         ));
                                     }
                                     switched_source = Some(contents);
@@ -10228,12 +10271,12 @@ fn run_core(
                             (start, viewport)
                         },
                     );
-                    let panel = PanelRows::after_viewport(body_start, viewport, app.height);
+                    let panel = PanelRows::after_viewport(body_start, viewport, screen.height);
                     if let Some(selected) = search_ui::mouse_selection(
                         mouse.kind,
                         mouse.row as usize,
                         picker.candidate_row_start(panel.results),
-                        picker.visible_candidate_rows(app.height),
+                        picker.visible_candidate_rows(screen.height),
                         picker.match_count(),
                         picker.selected,
                     ) {
@@ -10242,8 +10285,6 @@ fn run_core(
                     }
                 }
                 Event::Resize(width, height) => {
-                    app.width = width as usize;
-                    app.height = height as usize;
                     if let Some(view) = &mut source_view {
                         view.resize(width as usize, height as usize);
                     } else {
@@ -10330,8 +10371,8 @@ fn run_core(
                                 stage_rx = Some(spawn_full_mark_view(
                                     full_source.clone().into_owned(),
                                     current_path.clone(),
-                                    app.width,
-                                    app.height,
+                                    screen.width,
+                                    screen.height,
                                 ));
                             } else {
                                 stage_rx = None;
@@ -10359,11 +10400,11 @@ fn run_core(
                             refresh_preview = true;
                         }
                         (_, KeyCode::PageDown) => {
-                            picker.step(half_page(picker.rows(app.height)) as isize, false);
+                            picker.step(half_page(picker.rows(screen.height)) as isize, false);
                             refresh_preview = true;
                         }
                         (_, KeyCode::PageUp) => {
-                            picker.step(-(half_page(picker.rows(app.height)) as isize), false);
+                            picker.step(-(half_page(picker.rows(screen.height)) as isize), false);
                             refresh_preview = true;
                         }
                         (_, KeyCode::Backspace) => {
@@ -10455,7 +10496,7 @@ fn run_core(
                         mouse.kind,
                         mouse.row as usize,
                         picker.panel_rows(&app, source_view.as_ref()).results,
-                        picker.rows(app.height),
+                        picker.rows(screen.height),
                     );
                     if !refresh_preview && wheel_direction(mouse.kind).is_some() {
                         if let Some(view) = &mut source_view {
@@ -10473,8 +10514,8 @@ fn run_core(
                     &current_path,
                     current_revision.as_deref(),
                     current_source,
-                    app.width,
-                    app.height,
+                    screen.width,
+                    screen.height,
                 ) {
                     Ok(Some(MarkPreview::Outline(next))) => {
                         if let Some(view) = source_view.take() {
@@ -10488,7 +10529,7 @@ fn run_core(
                         }
                     }
                     Ok(None) => {
-                        app.picker_rows = Some(picker.rows(app.height));
+                        app.picker_rows = Some(picker.rows(screen.height));
                         app.center_cursor();
                     }
                     Err(error) => app.echo_message = Some(format!("Mark preview failed: {error}")),
@@ -10536,9 +10577,9 @@ fn run_core(
                         let preview = preview_mark(
                             &saved,
                             owned.as_ref().unwrap_or(current_source),
-                            app.width,
-                            app.height,
-                            MarkPicker::rows_for_height(app.height),
+                            screen.width,
+                            screen.height,
+                            MarkPicker::rows_for_height(screen.height),
                         );
                         let origin = std::mem::replace(&mut app, preview);
                         let mut picker = MarkPicker::new(
@@ -10684,7 +10725,7 @@ fn run_core(
                             line: None,
                             search: None,
                         };
-                        match SourceView::open(&file, app.width, app.height) {
+                        match SourceView::open(&file, screen.width, screen.height) {
                             Ok(mut view) => {
                                 view.restore_external_mark(saved.source_mark());
                                 view.pulse_current_line();
@@ -10716,8 +10757,8 @@ fn run_core(
                                 let mut previous = App::from_document(
                                     &contents,
                                     &saved.path,
-                                    app.width,
-                                    app.height,
+                                    screen.width,
+                                    screen.height,
                                 );
                                 previous.marks.push(saved.mark);
                                 if previous.pop_mark() {
@@ -10758,7 +10799,7 @@ fn run_core(
                         .is_some_and(|root| root.row == app.cursor && root.level > 1)
                 {
                     let before = app.current_mark();
-                    let mut full = App::from_document(source, path, app.width, app.height);
+                    let mut full = App::from_document(source, path, screen.width, screen.height);
                     full.marks = app.marks.clone();
                     if let Some(target) = &target {
                         full.apply_initial_target(target)?;
@@ -10778,7 +10819,7 @@ fn run_core(
                     && key.modifiers.is_empty()
                     && matches!(key.code, KeyCode::Char('w') | KeyCode::Char('t'))
                 {
-                    let mut full = App::from_document(source, path, app.width, app.height);
+                    let mut full = App::from_document(source, path, screen.width, screen.height);
                     full.marks = app.marks.clone();
                     if let Some(target) = &target {
                         full.apply_initial_target(target)?;
@@ -10877,8 +10918,8 @@ fn run_core(
                                     let mut full = App::from_document(
                                         full_source,
                                         &current_path,
-                                        app.width,
-                                        app.height,
+                                        screen.width,
+                                        screen.height,
                                     );
                                     full.marks = std::mem::take(&mut app.marks);
                                     app = full;
@@ -10916,7 +10957,10 @@ fn run_core(
                                         )
                                         .into_owned();
                                         let mut next = App::from_document(
-                                            &document, &file, app.width, app.height,
+                                            &document,
+                                            &file,
+                                            screen.width,
+                                            screen.height,
                                         );
                                         match next.apply_initial_target(&target) {
                                             Ok(()) => {
@@ -10964,7 +11008,8 @@ fn run_core(
                             Ok(None) => {
                                 if let Some(file) = file_link_target(&current_path, &link) {
                                     if ViewKind::of(&file.path).is_outline() {
-                                        match open_org_file_link(&file, app.width, app.height) {
+                                        match open_org_file_link(&file, screen.width, screen.height)
+                                        {
                                             Ok((mut next, contents, revision)) => {
                                                 let point = app.current_mark();
                                                 if file.path == current_path
@@ -11001,7 +11046,7 @@ fn run_core(
                                             }
                                         }
                                     } else {
-                                        let job = OpenJob::start(file, app.width, app.height);
+                                        let job = OpenJob::start(file, screen.width, screen.height);
                                         app.echo_message = None;
                                         messages.push(job.opening_status());
                                         echo_notice = None;
@@ -11048,7 +11093,11 @@ fn run_core(
                 } else {
                     (width, height)
                 };
-                app.record_resize(width as usize, height as usize);
+                screen = ScreenSize {
+                    width: width as usize,
+                    height: height as usize,
+                };
+                app.record_resize(screen.width, screen.height);
                 if app.loading.is_none() && stage_rx.is_none() {
                     stage_rx = Some(spawn_view_update(&app));
                     input_burst = 0;
@@ -15309,5 +15358,48 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
         assert!(app.cursor < two);
         assert!(app.key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)));
+    }
+
+    #[test]
+    fn hidden_views_fit_the_screen_when_they_return() {
+        use super::{fit_active_view, FileLink, ScreenSize, SourceView};
+        let screen = ScreenSize {
+            width: 100,
+            height: 40,
+        };
+        // An Org view that missed resizes while a source view was on top.
+        let mut app = App::new("* One\nBody\n", Path::new("fit.org"), 100, 30);
+        let mut stage_rx = None;
+        assert!(fit_active_view(screen, &mut app, None, &mut stage_rx));
+        assert_eq!((app.width, app.height), (100, 40));
+        assert!(stage_rx.is_some());
+        assert!(!fit_active_view(screen, &mut app, None, &mut stage_rx));
+
+        // A source view laid out before the resize is refitted, and the Org
+        // view behind it is left alone until it returns.
+        let path = std::env::temp_dir()
+            .join(format!("ov-fit-screen-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "fn main() {}\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 100, 30).unwrap();
+        let mut behind = App::new("* One\n", Path::new("behind.org"), 100, 30);
+        let mut stage_rx = None;
+        assert!(fit_active_view(
+            screen,
+            &mut behind,
+            Some(&mut view),
+            &mut stage_rx
+        ));
+        assert_eq!(view.panel_geometry().0, 100);
+        assert_eq!(view.panel_geometry().1, 40);
+        assert_eq!(behind.height, 30);
+        assert!(stage_rx.is_none());
+        std::fs::remove_file(path).unwrap();
     }
 }
