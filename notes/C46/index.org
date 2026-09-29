@@ -83,11 +83,43 @@ modeline, echo area, pickers and overlays as cell rows through one presenter.
 Delete the ANSI row builders, =clip_ansi= on the paint path, and the
 duplicated colour constants; faces come from one table.
 
-* TODO Parity and performance evidence
+* DONE Parity and performance evidence
 :PROPERTIES:
 :ID:       org:01a0ed8a-7c0c-71d7-aa9f-36657e9e17fc
 :ADDED:    [2026-09-29 Tue 07:21]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 09:55] \\
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:END:
 
 Capture-with-colours comparisons against a retained control, the scroll
 harness and =bench_ab.py=, recorded under this task.
+
+Control =fbc4746=, candidate =811c7cd=, rustc 1.93.1, release builds
+retained with =scripts/retain-bin.sh=.
+
+Parity: =capture-pane -p -e= screens of Org, Markdown, Rust source with
+CJK, emoji and tabs, help, =M-x=, find file, marks, isearch, heading
+search, tree, imenu, file info, fold, hover and a followed link, at
+100×30, 54×30 and 30×12. ANSI-stripped text is identical. Cells are
+identical except two deliberate changes: the current line while searching
+a non-ASCII source row now has the same background as on ASCII rows, and
+"Terminal too small" is clipped instead of wrapping. The mtime echo fade
+differs only by capture timing.
+
+Performance: receipt
+=~/.cache/org-view/ab/20260929T095212-c46-final/receipt.json= (six
+rounds, A/A null equal to control). Scroll harness p50 in µs, control /
+candidate:
+
+| Size   | Arrow    | Page    | Wheel   |
+|--------+----------+---------+---------|
+| 100×30 | 15 / 12  | 16 / 14 | 15 / 12 |
+| 54×30  | 13 / 9.5 | 14 / 12 | 13 / 9  |
+
+=--print= instruction ratios stay within 1% with identical output (the
+renderer is unchanged). Warm redraw allocations fell from 3,700 to 240
+per twenty unchanged Org frames and from 4,303 to 360 for twenty source
+scroll frames; the ceilings in =src/tui/alloc_regression.rs= are lowered.
