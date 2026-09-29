@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C133
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C117 merge check 2026-09-29: delta's hunk line numbers render dark blue, nearly invisible on the background
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef5a-1a81-7458-9d7f-0cd89f9b052a
+:ADDED:    [2026-09-29 Tue 15:47]
+:END:
+#+title: C133 — Readable hunk numbers in commit views
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef5a-1a89-7315-8903-aee03508ea4d
+:ADDED:    [2026-09-29 Tue 15:47]
+:END:
+
+In a commit view, the line numbers in delta's hunk header boxes (such as
+=6962:= in =6962: fn apply_wheel_delta(=) render in a dark blue that is
+nearly invisible on the dark background. Delta runs with
+=--no-gitconfig= (=delta_command= in =src/tui.rs=), so its default theme
+chooses the colour; the viewer's own faces are in =src/tui/faces.rs=.
+Repro: a Markdown file inside this repository holding a commit hash in
+backticks, click it, look at a hunk box.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef5a-1a8e-7a37-9988-331f1ee98b5d
+:ADDED:    [2026-09-29 Tue 15:47]
+:END:
+
+- Allowed paths: =delta_command= in =src/tui.rs=, =src/tui/faces.rs=,
+  tests.
+- Gate: hunk numbers readable (contrast checked in a screenshot); delta
+  arguments still ignore personal settings; a test on the delta
+  arguments.
+
+* TODO Hunk number colour
+:PROPERTIES:
+:ID:       org:01a0ef5a-1a93-7edb-8bb5-fa750f9c3034
+:ADDED:    [2026-09-29 Tue 15:47]
+:END:
+
+Pass delta a hunk header style whose line number colour reads on the
+background, taken from the face table.
