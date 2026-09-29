@@ -68,6 +68,8 @@ own status index and is outside this order.
 - [[file-rev:42665a5:notes/C105/index.org][C105]] — M-. panel placement.
 - [[file-rev:42665a5:notes/C107/index.org][C107]] — Colour in the g m list.
 - [[file-rev:42665a5:notes/C108/index.org][C108]] — Mark previews of generated buffers.
+- [[file-rev:0be6a2f:notes/C109/index.org][C109]] — Deferred event overwrite in resize coalescing.
+- [[file-rev:0be6a2f:notes/C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
 - [[file-rev:1f74488:notes/C48/index.org][C48]] — Org render and test gaps.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
 - [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.
