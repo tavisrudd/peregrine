@@ -26,6 +26,11 @@ tmux session's command exited at once and the pane closed; the same binary
 wrapped in =bash -c= worked. Not investigated; it may be a real startup bug
 (for example a zero terminal size at launch) or a harness quirk.
 
+Cause found during C95: a retained binary named =org-view-<rev>= is not
+recognised as the viewer by its name, so without =--tui= it prints and
+exits. A harness quirk, not a startup bug; the retained binary needs
+=--tui= (or name-independent detection).
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee03-d1f7-70d6-bbd9-fabe647f91b3

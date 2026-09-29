@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C106
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C95 discoveries 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0eea3-e456-774b-bfec-98f6674e1dfc
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+#+title: C106 — Cancellable document renders
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eea3-e45d-7d59-bf98-9862da2b97cc
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+
+The preview pipeline (C95) cancels a load at its next check, but a
+document render is one bounded batch (64 KiB, or a mark's section), so a
+superseded render still runs to its end. The user asked for render batches
+that can be cancelled so the latest choice wins.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eea3-e462-7ec8-b3b3-368e696c32c3
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+
+- Allowed paths: the renderer entry in =src/render.rs=, the preview and
+  open jobs in =src/tui/async_open.rs= and =src/tui/preview.rs=, tests.
+- Gate: a document render polls cancellation between chunks and stops for a
+  superseded preview; output unchanged (=--print= parity); =bench_ab.py=
+  shows no regression.
+
+* TODO Chunked cancellable renders
+:PROPERTIES:
+:ID:       org:01a0eea3-e467-7f62-a185-ce5ecb308713
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+
+Split document renders into chunks that poll the cancel token.

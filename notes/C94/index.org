@@ -29,6 +29,9 @@ in documents; the source view needs the same hold for any jump that shows
 rows the highlight worker has not reached (search, =g e=, marks, links,
 paging far).
 
+From C95: a hold until rows are coloured exists for source views, but only
+while a picker previews them; drop that condition so it covers every jump.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee70-c444-77e8-bd29-6ee79519168f

@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C107
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C95 discoveries 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0eea3-e655-743f-b729-47acab6bfe21
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+#+title: C107 — Colour in the g m list
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eea3-e65b-7d3e-97bb-99d6fe5985e8
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+
+In the =g m= mark list, marks in chunks the highlight worker has not
+reached yet show without colour, then gain it later: the list mixes styled
+and plain rows (frame invariant 2).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eea3-e65f-7a79-95ff-f759f376c997
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+
+- Allowed paths: the =g m= list rows in =src/tui/source_view.rs=, the
+  highlight worker requests, tests.
+- Gate: list rows are coloured before they are shown, or shown plain
+  consistently until all visible rows are coloured; a test.
+
+* TODO Styled mark list rows
+:PROPERTIES:
+:ID:       org:01a0eea3-e663-7fc1-9ee3-68e2ca446d81
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+
+Request highlighting for listed marks before drawing the list.

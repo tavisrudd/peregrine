@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C105
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C95 discoveries 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0eea3-e253-7d94-b2a6-3db66e6d7430
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+#+title: C105 — M-. panel placement
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eea3-e25b-75ad-aaa3-32f5104e2948
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+
+Since C104 one frame-level function (=PanelRows::for_frame=) places the
+panel for =x f=, =x b=, =r= and =M-x=. The =M-.= definition results
+(=src/tui/xref.rs=) still use their own formula and sit one row differently.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eea3-e260-7994-9fd1-c4b6f0ebd825
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+
+- Allowed paths: =src/tui/xref.rs=, =src/tui/search_ui.rs=, tests.
+- Gate: =M-.= uses =PanelRows::for_frame= for drawing and mouse; a test; a
+  tmux check over Org and source buffers.
+
+* TODO M-. on the frame layout
+:PROPERTIES:
+:ID:       org:01a0eea3-e266-7ebe-b156-aa3f2a9d15c5
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+
+Move =M-.= onto the shared panel placement.

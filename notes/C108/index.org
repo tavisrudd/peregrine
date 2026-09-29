@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C108
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C95 discoveries 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0eea3-e86d-7fd7-b583-c83b5769b814
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+#+title: C108 — Mark previews of generated buffers
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eea3-e873-799c-b4e8-822ff7993d23
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+
+Since C95, =r= previews read the file from disk, so a mark set in a
+generated buffer such as =*log*= cannot be previewed. The preview should ask
+the buffer (through the buffer interface) for its text instead of assuming
+a file. Also decide with the user whether =r= should reuse buried buffers as
+=x b= does; C95 left it out because a cancelled preview would leave the
+buried buffer's point at the mark.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eea3-e878-703d-b46c-d7c71d0c12b6
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+
+- Allowed paths: =src/tui/preview.rs=, =src/tui/buffer.rs=, the mark
+  picker, tests.
+- Gate: marks in generated buffers preview; the buried-buffer choice is
+  recorded; tests.
+
+* TODO Preview marks from any buffer
+:PROPERTIES:
+:ID:       org:01a0eea3-e87d-7c0b-92c3-51bf2d81ae34
+:ADDED:    [2026-09-29 Tue 12:28]
+:END:
+
+Take preview text from the buffer interface, not only from disk.

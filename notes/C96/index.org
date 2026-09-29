@@ -28,6 +28,10 @@ user wants one implementation, with options where uses differ, per the
 "one implementation per behaviour" rule in =AGENTS.md=. C95 lists the copies
 it finds while unifying previews. Settle C60's face question here too.
 
+From C95: whether a preview highlights the current line is already one
+shared decision; the drawing is still two copies, in the document view's
+and the source view's draw, each deciding which view it is.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee76-1bb4-74f4-896c-dce32651e6a2
