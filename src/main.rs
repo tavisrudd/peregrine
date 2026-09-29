@@ -1253,9 +1253,10 @@ fn expand_tabs(row: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-/// Terminal columns of `text`, skipping SGR escapes. ASCII counts a byte
-/// per column; other runs are measured as strings so emoji joined by ZWJ or
-/// given a variation selector count as the one glyph a terminal draws.
+/// Terminal columns of `text`, skipping SGR escapes. Text between escapes,
+/// tabs and other ASCII controls is measured as one string, so emoji joined
+/// by ZWJ, keycaps and variation selectors count as the glyph a terminal
+/// draws; an all-ASCII stretch counts a column per byte. Controls are zero.
 fn visible_width(text: &str) -> usize {
     let bytes = text.as_bytes();
     let mut count = 0;
@@ -1275,20 +1276,54 @@ fn visible_width(text: &str) -> usize {
                 count += 8 - count % 8;
                 index += 1;
             }
-            0x20..=0x7e => {
-                count += 1;
-                index += 1;
-            }
-            byte if byte < 0x80 => index += 1,
+            byte if byte < 0x20 || byte == 0x7f => index += 1,
             _ => {
                 let end = bytes[index..]
                     .iter()
-                    .position(|byte| byte.is_ascii())
+                    .position(|byte| *byte < 0x20 || *byte == 0x7f)
                     .map_or(bytes.len(), |relative| index + relative);
-                count += UnicodeWidthStr::width(&text[index..end]);
+                count += stretch_width(&text[index..end]);
                 index = end;
             }
         }
+    }
+    count
+}
+
+/// Width of text without controls. ASCII counts a column per byte; each
+/// non-ASCII run is measured as a string together with one ASCII neighbour
+/// on each side (a keycap `1` + U+FE0F, or a digit after a ZWJ), and runs
+/// separated by a single ASCII byte are measured together. Two adjacent
+/// printable ASCII bytes never join, so this equals the whole-string width.
+fn stretch_width(stretch: &str) -> usize {
+    if stretch.is_ascii() {
+        return stretch.len();
+    }
+    let bytes = stretch.as_bytes();
+    let mut count = 0;
+    let mut index = 0;
+    while index < bytes.len() {
+        let Some(relative) = bytes[index..].iter().position(|byte| !byte.is_ascii()) else {
+            count += bytes.len() - index;
+            break;
+        };
+        let run = index + relative;
+        let start = if run > index { run - 1 } else { run };
+        count += start - index;
+        let mut end = run;
+        loop {
+            while end < bytes.len() && !bytes[end].is_ascii() {
+                end += 1;
+            }
+            if end + 1 < bytes.len() && !bytes[end + 1].is_ascii() {
+                end += 1;
+            } else {
+                end = (end + 1).min(bytes.len());
+                break;
+            }
+        }
+        count += UnicodeWidthStr::width(&stretch[start..end]);
+        index = end;
     }
     count
 }
@@ -3442,6 +3477,55 @@ mod tests {
             view.text.contains("\x1b[38;2;153;153;153m"),
             "done custom keyword dims the heading"
         );
+    }
+
+    #[test]
+    fn visible_width_fast_path_matches_string_width() {
+        // Reference: unicode-width over the text between ASCII controls,
+        // which count as zero columns and join nothing.
+        let reference = |text: &str| {
+            text.split(|ch: char| ch.is_ascii_control())
+                .map(unicode_width::UnicodeWidthStr::width)
+                .sum::<usize>()
+        };
+        assert_eq!(visible_width("1\u{fe0f}\u{20e3}"), 2);
+        assert_eq!(visible_width("#\u{fe0f}"), reference("#\u{fe0f}"));
+        let alphabet = [
+            "a",
+            "Z",
+            " ",
+            "#",
+            "*",
+            "1",
+            "\u{7}",
+            "\r",
+            "\u{7f}",
+            "\u{fe0f}",
+            "\u{20e3}",
+            "\u{200d}",
+            "👨",
+            "👍",
+            "\u{1f3fd}",
+            "界",
+            "e\u{301}",
+            "\u{a0}",
+            "é",
+            "☺",
+        ];
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        for _ in 0..5000 {
+            let mut text = String::new();
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            for _ in 0..(seed >> 60) as usize + 1 {
+                seed = seed
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                text.push_str(alphabet[(seed >> 33) as usize % alphabet.len()]);
+            }
+            assert_eq!(visible_width(&text), reference(&text), "{text:?}");
+        }
     }
 
     #[test]
