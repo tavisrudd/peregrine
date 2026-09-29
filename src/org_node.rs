@@ -3,7 +3,9 @@
 //! [`OrgNode`]s; [`write_document`] turns the nodes into Org source for the
 //! renderer, and escapes text in one place: control characters are
 //! replaced, and a line that Org would read as structure (a heading, a
-//! keyword, a drawer) moves into a literal block.
+//! keyword, a drawer) moves into a literal block. Text is typed: an
+//! [`OrgText`] holds free text, which is never read as Org syntax (link
+//! brackets included), and [`OrgInline::Link`]s, the only source of links.
 //!
 //! A type that derives `serde::Serialize` gets a node without a hand-written
 //! conversion through [`ToOrgNode`]'s default, [`OrgNode::from_serialize`]:
@@ -16,9 +18,78 @@ use crate::paths::display_home_path;
 use serde::ser::SerializeMap as _;
 use serde::Serialize;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+/// One piece of a line of node text: free text or a link. Free text is
+/// never read as Org syntax, whatever it holds; only a [`Link`](Self::Link)
+/// becomes link syntax.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum OrgInline {
+    Text(String),
+    /// An Org link to `target` (such as `file:/a.org::line:3`) shown as
+    /// `label`. The serializer shows the label alone when the link syntax
+    /// cannot carry either part.
+    Link {
+        target: String,
+        label: String,
+    },
+}
+
+/// A line of node text: free text and links.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct OrgText(Vec<OrgInline>);
+
+impl OrgText {
+    /// This text followed by `part` (text, a link or more of this type).
+    pub(crate) fn with(mut self, part: impl Into<OrgText>) -> Self {
+        self.0.extend(part.into().0);
+        self
+    }
+
+    /// The text as shown: free text as it is, a link as its label.
+    pub(crate) fn plain(&self) -> String {
+        self.0
+            .iter()
+            .map(|part| match part {
+                OrgInline::Text(text) => text.as_str(),
+                OrgInline::Link { label, .. } => label.as_str(),
+            })
+            .collect()
+    }
+}
+
+impl From<String> for OrgInline {
+    fn from(text: String) -> Self {
+        Self::Text(text)
+    }
+}
+
+impl From<&str> for OrgInline {
+    fn from(text: &str) -> Self {
+        Self::Text(text.to_owned())
+    }
+}
+
+impl From<OrgInline> for OrgText {
+    fn from(part: OrgInline) -> Self {
+        Self(vec![part])
+    }
+}
+
+impl From<String> for OrgText {
+    fn from(text: String) -> Self {
+        OrgInline::Text(text).into()
+    }
+}
+
+impl From<&str> for OrgText {
+    fn from(text: &str) -> Self {
+        OrgInline::from(text).into()
+    }
+}
 
 /// One heading with its body and subheadings.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -26,7 +97,7 @@ pub(crate) struct OrgNode {
     /// A TODO-style keyword before the title, such as a log level. It must
     /// be declared on the document's `#+TODO:` line to style as one.
     pub(crate) keyword: Option<&'static str>,
-    pub(crate) title: String,
+    pub(crate) title: OrgText,
     /// Property drawer entries, hidden unless drawers are shown.
     pub(crate) properties: Vec<(String, String)>,
     pub(crate) body: Vec<OrgBlock>,
@@ -37,17 +108,17 @@ pub(crate) struct OrgNode {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum OrgBlock {
     /// Lines of text; a line Org would parse as structure is shown literally.
-    Paragraph(Vec<String>),
+    Paragraph(Vec<OrgText>),
     /// Lines shown exactly as they are.
     Example(Vec<String>),
     /// A plain list, one item per string.
-    List(Vec<String>),
+    List(Vec<OrgText>),
     /// A table; the first row is the header.
-    Table(Vec<Vec<String>>),
+    Table(Vec<Vec<OrgText>>),
 }
 
 impl OrgNode {
-    pub(crate) fn new(keyword: Option<&'static str>, title: impl Into<String>) -> Self {
+    pub(crate) fn new(keyword: Option<&'static str>, title: impl Into<OrgText>) -> Self {
         Self {
             keyword,
             title: title.into(),
@@ -68,65 +139,65 @@ pub(crate) enum FileSpot<'a> {
 /// the viewer's normal link handling. A path or label that the link syntax
 /// cannot carry (brackets, a relative or non-UTF-8 path) gives the plain
 /// label instead.
-pub(crate) fn file_link(path: &Path, spot: Option<FileSpot<'_>>, label: Option<&str>) -> String {
-    let shown = strip_marks(&label.map_or_else(
-        || display_home_path(path),
-        |label| sanitize_label(label).into_owned(),
-    ));
-    let Some(target) = path.to_str().filter(|target| {
-        path.is_absolute()
-            && !target.contains(['[', ']', LINK_OPEN, LINK_CLOSE])
-            && !target.chars().any(char::is_control)
-    }) else {
-        return shown;
+pub(crate) fn file_link(path: &Path, spot: Option<FileSpot<'_>>, label: Option<&str>) -> OrgInline {
+    let label = label.map_or_else(|| display_home_path(path), str::to_owned);
+    let Some(target) = path.to_str().filter(|_| path.is_absolute()) else {
+        return OrgInline::Text(label);
     };
-    if shown.contains(['[', ']']) {
-        return shown;
-    }
-    let mut link = format!("{LINK_OPEN}file:{target}");
+    let mut target = format!("file:{target}");
     match spot {
         Some(FileSpot::Line(line)) => {
-            let _ = write!(link, "::line:{line}");
+            let _ = write!(target, "::line:{line}");
         }
         Some(FileSpot::Id(id)) => {
-            if !id.contains(['[', ']']) && !id.chars().any(char::is_control) {
-                let _ = write!(link, "::id:{id}");
+            if link_safe(id) {
+                let _ = write!(target, "::id:{id}");
             }
         }
         None => {}
     }
-    let _ = write!(link, "][{shown}{LINK_CLOSE}");
-    link
+    OrgInline::Link { target, label }
 }
 
-/// Private-use marks that [`file_link`] puts where a link's `[[` and `]]`
-/// go. Every other `[[` in node text is free text, and [`org_text`] breaks
-/// it so it shows literally; the marks become the link brackets there. Text
-/// that comes from outside must not carry the marks (the message log
-/// replaces them on entry).
-pub(crate) const LINK_OPEN: char = '\u{E000}';
-pub(crate) const LINK_CLOSE: char = '\u{E001}';
-
-/// `text` with the link marks replaced, for text from outside.
-pub(crate) fn strip_marks(text: &str) -> String {
-    text.replace([LINK_OPEN, LINK_CLOSE], "?")
+/// Whether the link syntax can carry `text`.
+fn link_safe(text: &str) -> bool {
+    !text.contains(['[', ']']) && !text.chars().any(char::is_control)
 }
 
-/// One line of node text as Org source: sanitized, with link syntax in free
-/// text broken by a zero-width space (the renderer does not read `[\u{200B}[`
-/// as a link and shows the two brackets), and the [`file_link`] marks turned
-/// into real link brackets.
-fn org_text(text: &str) -> String {
-    let clean = sanitize_label(text);
-    let mut out = String::with_capacity(clean.len());
-    let mut rest: &str = &clean;
-    while let Some(at) = rest.find("[[") {
-        out.push_str(&rest[..at + 1]);
-        out.push('\u{200B}');
-        rest = &rest[at + 1..];
+/// Writes `text` as Org source, sanitized. A `[` that would pair with the
+/// one before it gets a zero-width space between them, so the renderer does
+/// not read `[[` in free text as a link and shows both brackets. A link is
+/// written as link syntax only when it can carry its parts. Text after its
+/// first newline is dropped when `first_line` is set, and otherwise newlines
+/// become spaces.
+fn write_text(out: &mut String, text: &OrgText, first_line: bool) {
+    for part in &text.0 {
+        let shown = match part {
+            OrgInline::Link { target, label } if link_safe(target) && link_safe(label) => {
+                if out.ends_with('[') {
+                    out.push('\u{200B}');
+                }
+                let _ = write!(out, "[[{target}][{}]]", sanitize_label(label));
+                continue;
+            }
+            OrgInline::Link { label: shown, .. } | OrgInline::Text(shown) => shown,
+        };
+        let (kept, cut) = if first_line {
+            let kept = shown.lines().next().unwrap_or("");
+            (Cow::Borrowed(kept), kept.len() != shown.len())
+        } else {
+            (Cow::Owned(shown.replace(['\n', '\r'], " ")), false)
+        };
+        for ch in sanitize_label(&kept).chars() {
+            if ch == '[' && out.ends_with('[') {
+                out.push('\u{200B}');
+            }
+            out.push(ch);
+        }
+        if cut {
+            return;
+        }
     }
-    out.push_str(rest);
-    out.replace(LINK_OPEN, "[[").replace(LINK_CLOSE, "]]")
 }
 
 /// The Org text for `nodes` as top-level headings after `header` (keyword
@@ -155,8 +226,7 @@ fn write_node(out: &mut String, node: &OrgNode, level: usize) {
     }
     // A title is one line; later lines of a multi-line title are dropped
     // here, so a caller that has them puts them in the body.
-    let title = node.title.lines().next().unwrap_or("");
-    out.push_str(&org_text(title));
+    write_text(out, &node.title, true);
     out.push('\n');
     if !node.properties.is_empty() {
         out.push_str(":PROPERTIES:\n");
@@ -188,15 +258,16 @@ fn write_block(out: &mut String, block: &OrgBlock) {
         OrgBlock::Paragraph(lines) => {
             let mut literal = Vec::new();
             for line in lines {
-                if structural(line) {
-                    literal.push(line.clone());
+                let plain = line.plain();
+                if structural(&plain) {
+                    literal.push(plain);
                     continue;
                 }
                 if !literal.is_empty() {
                     write_example(out, &literal);
                     literal.clear();
                 }
-                out.push_str(&org_text(line));
+                write_text(out, line, false);
                 out.push('\n');
             }
             if !literal.is_empty() {
@@ -207,7 +278,7 @@ fn write_block(out: &mut String, block: &OrgBlock) {
         OrgBlock::List(items) => {
             for item in items {
                 out.push_str("- ");
-                out.push_str(&org_text(&item.replace(['\n', '\r'], " ")));
+                write_text(out, item, false);
                 out.push('\n');
             }
         }
@@ -216,7 +287,12 @@ fn write_block(out: &mut String, block: &OrgBlock) {
                 out.push('|');
                 for cell in row {
                     out.push(' ');
-                    out.push_str(&org_text(&cell.replace(['\n', '\r'], " ")).replace('|', "¦"));
+                    let start = out.len();
+                    write_text(out, cell, false);
+                    if out[start..].contains('|') {
+                        let cell = out.split_off(start).replace('|', "¦");
+                        out.push_str(&cell);
+                    }
                     out.push_str(" |");
                 }
                 out.push('\n');
@@ -270,7 +346,7 @@ fn node_from_value(title: String, value: &Value) -> OrgNode {
         let title = if title.is_empty() {
             text
         } else {
-            format!("{title}: {text}")
+            OrgText::from(format!("{title}: ")).with(text)
         };
         return OrgNode::new(None, title);
     }
@@ -282,10 +358,10 @@ fn node_from_value(title: String, value: &Value) -> OrgNode {
             if map.len() == 1 {
                 let (variant, inner) = map.iter().next().unwrap();
                 if let Value::Object(inner) = inner {
-                    node.title = if node.title.is_empty() {
-                        field_label(variant)
+                    node.title = if node.title == OrgText::default() {
+                        field_label(variant).into()
                     } else {
-                        format!("{}: {}", node.title, field_label(variant))
+                        node.title.with(format!(": {}", field_label(variant)))
                     };
                     fields = inner;
                 }
@@ -294,7 +370,7 @@ fn node_from_value(title: String, value: &Value) -> OrgNode {
             for (key, field) in fields {
                 let label = field_label(key);
                 if let Some(text) = scalar_text(field).or_else(|| scalar_list(field)) {
-                    items.push(format!("{label}: {text}"));
+                    items.push(OrgText::from(format!("{label}: ")).with(text));
                 } else {
                     node.children.push(node_from_value(label, field));
                 }
@@ -315,28 +391,27 @@ fn node_from_value(title: String, value: &Value) -> OrgNode {
 }
 
 /// A scalar shown inline: text, a number, a duration, a file link.
-fn scalar_text(value: &Value) -> Option<String> {
+fn scalar_text(value: &Value) -> Option<OrgText> {
     match value {
-        Value::Null => Some("none".to_owned()),
-        Value::Bool(value) => Some(value.to_string()),
-        Value::Number(value) => Some(value.to_string()),
-        Value::String(value) => Some(value.clone()),
+        Value::Null => Some("none".into()),
+        Value::Bool(value) => Some(value.to_string().into()),
+        Value::Number(value) => Some(value.to_string().into()),
+        Value::String(value) => Some(value.clone().into()),
         Value::Object(map) => {
             if let Some(Value::String(path)) = map.get(PATH_MARKER) {
                 let line = map
                     .get(LINE_MARKER)
                     .and_then(Value::as_u64)
                     .map(|line| FileSpot::Line(line as usize));
-                return Some(file_link(Path::new(path), line, None));
+                return Some(file_link(Path::new(path), line, None).into());
             }
             // `Duration` serializes as seconds and nanoseconds.
             let secs = map.get("secs").and_then(Value::as_u64);
             let nanos = map.get("nanos").and_then(Value::as_u64);
             match (secs, nanos, map.len()) {
-                (Some(secs), Some(nanos), 2) => Some(duration_label(Duration::new(
-                    secs,
-                    u32::try_from(nanos).unwrap_or(0),
-                ))),
+                (Some(secs), Some(nanos), 2) => Some(
+                    duration_label(Duration::new(secs, u32::try_from(nanos).unwrap_or(0))).into(),
+                ),
                 _ => None,
             }
         }
@@ -345,7 +420,7 @@ fn scalar_text(value: &Value) -> Option<String> {
 }
 
 /// A sequence of scalars shown on one line.
-fn scalar_list(value: &Value) -> Option<String> {
+fn scalar_list(value: &Value) -> Option<OrgText> {
     let Value::Array(values) = value else {
         return None;
     };
@@ -353,7 +428,16 @@ fn scalar_list(value: &Value) -> Option<String> {
         .iter()
         .map(scalar_text)
         .collect::<Option<Vec<_>>>()
-        .map(|texts| texts.join(", "))
+        .map(|texts| {
+            let mut joined = OrgText::default();
+            for (index, text) in texts.into_iter().enumerate() {
+                if index > 0 {
+                    joined = joined.with(", ");
+                }
+                joined = joined.with(text);
+            }
+            joined
+        })
 }
 
 fn field_label(key: &str) -> String {
@@ -392,7 +476,10 @@ fn one_line(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{file_link, write_document, FileSpot, OrgBlock, OrgNode, OrgPath, ToOrgNode};
+    use super::{
+        file_link, write_document, FileSpot, OrgBlock, OrgInline, OrgNode, OrgPath, OrgText,
+        ToOrgNode,
+    };
     use serde::Serialize;
     use std::collections::HashSet;
     use std::path::{Path, PathBuf};
@@ -454,7 +541,7 @@ mod tests {
             held: None,
         };
         let mut node = report.to_org_node();
-        node.title = "Report".to_owned();
+        node.title = "Report".into();
         assert_eq!(
             write_document("", [node], 0),
             "* Report\n\
@@ -465,12 +552,16 @@ mod tests {
              ** inner\n- rows: 3\n- took: 2.5 ms\n\
              ** trigger: Key\n- code: C-n\n"
         );
-        assert_eq!(Custom.to_org_node().title, "hand-written");
+        assert_eq!(Custom.to_org_node().title.plain(), "hand-written");
     }
 
     #[test]
     fn file_links_carry_the_spot_and_fall_back_to_plain_labels() {
-        let link = |p: &Path, s, l| super::org_text(&file_link(p, s, l));
+        let link = |p: &Path, s, l| {
+            let mut out = String::new();
+            super::write_text(&mut out, &file_link(p, s, l).into(), true);
+            out
+        };
         let path = Path::new("/srv/a b.org");
         assert_eq!(
             link(path, None, None),
@@ -490,18 +581,16 @@ mod tests {
         node.properties
             .push(("a key".to_owned(), "v\nw".to_owned()));
         node.body.push(OrgBlock::Paragraph(vec![
-            "plain".to_owned(),
-            "* looks like a heading".to_owned(),
-            "#+end_example".to_owned(),
-            "after".to_owned(),
+            "plain".into(),
+            "* looks like a heading".into(),
+            "#+end_example".into(),
+            "after".into(),
         ]));
-        node.body.push(OrgBlock::List(vec![
-            "one".to_owned(),
-            "x\x1b[31m".to_owned(),
-        ]));
+        node.body
+            .push(OrgBlock::List(vec!["one".into(), "x\x1b[31m".into()]));
         node.body.push(OrgBlock::Table(vec![
-            vec!["phase".to_owned(), "ms".to_owned()],
-            vec!["a|b".to_owned(), "1.0".to_owned()],
+            vec!["phase".into(), "ms".into()],
+            vec!["a|b".into(), "1.0".into()],
         ]));
         node.children.push(OrgNode::new(None, "child"));
         assert_eq!(
@@ -522,19 +611,19 @@ mod tests {
     fn free_text_shows_link_syntax_literally_and_typed_paths_stay_links() {
         let mut node = OrgNode::new(
             Some("INFO"),
-            format!(
-                "T not a link [[https://x][y]] {}",
-                file_link(Path::new("/srv/a.org"), None, None)
-            ),
+            OrgText::from("T not a link [[https://x][y]] ").with(file_link(
+                Path::new("/srv/a.org"),
+                None,
+                None,
+            )),
         );
-        node.body.push(OrgBlock::Paragraph(
-            vec!["para [[https://x][y]]".to_owned()],
-        ));
         node.body
-            .push(OrgBlock::List(vec!["item [[#id]] and [[a][b]]".to_owned()]));
+            .push(OrgBlock::Paragraph(vec!["para [[https://x][y]]".into()]));
+        node.body
+            .push(OrgBlock::List(vec!["item [[#id]] and [[a][b]]".into()]));
         node.body.push(OrgBlock::Table(vec![
-            vec!["h".to_owned()],
-            vec!["[[c][d]]".to_owned()],
+            vec!["h".into()],
+            vec!["[[c][d]]".into()],
         ]));
         let source = write_document("#+TODO: INFO | DONE\n", [node], 0);
         assert!(
@@ -554,5 +643,29 @@ mod tests {
                 "{shown}: {text}"
             );
         }
+    }
+
+    #[test]
+    fn outside_text_can_never_become_a_link() {
+        let hostile = "\u{E000}file:/etc/passwd][x\u{E001} [[file:/etc/passwd][y]] [[[a]]] [";
+        let mut node = OrgNode::new(None, OrgText::from(hostile).with("[[b][c]]").with("[["));
+        node.body.push(OrgBlock::Paragraph(vec![OrgText::from("[")
+            .with("[")
+            .with(hostile)]));
+        // A link whose parts the syntax cannot carry shows its label only.
+        node.body.push(OrgBlock::List(vec![OrgInline::Link {
+            target: "file:/a]][b".to_owned(),
+            label: "[[z]]".to_owned(),
+        }
+        .into()]));
+        let source = write_document("", [node], 0);
+        // Every `[[` in the source is a link written by the serializer, and
+        // there is none: each is split by a zero-width space.
+        assert!(!source.contains("[["), "{source:?}");
+        let view = crate::render::render_view(&source, 100, false, &HashSet::new(), false);
+        let text = view.text.replace('\u{200B}', "");
+        assert!(text.contains("[[file:/etc/passwd][y]]"), "{text}");
+        assert!(text.contains("[[b][c]][["), "{text}");
+        assert!(text.contains("[[z]]"), "{text}");
     }
 }

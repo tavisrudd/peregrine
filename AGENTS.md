@@ -72,8 +72,9 @@ performance, and the workflow rules every session follows.
   `mode_for`, the mode loader: the file type rules, the only code that names file types.
 - `src/document.rs`: `OutlineDocument`, text a mode has prepared, and the Org and Markdown
   document capabilities (the Markdown to Org projection).
-- `src/org_node.rs`: `OrgNode`, a small Org tree for generated buffers, and its one
-  serializer to Org text (all escaping, file links).
+- `src/org_node.rs`: `OrgNode`, a small Org tree for generated buffers whose text is
+  typed (`OrgText`: free text or links), and its one serializer to Org text (all
+  escaping; only a typed link becomes link syntax).
 - `src/org_scan.rs`: the one Org line scanner (headings, property drawers, blocks) for
   every text lookup that runs without a full parse; follows the renderer's rules.
 - `src/paths.rs`: display paths and input resolution, including the `rg` Org ID lookup.
