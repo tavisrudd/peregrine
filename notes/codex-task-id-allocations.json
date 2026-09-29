@@ -287,8 +287,17 @@
       "last": 43,
       "purpose": "UI-thread loads on link follow",
       "sequence": 32
+    },
+    {
+      "count": 1,
+      "first": 44,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 44,
+      "purpose": "Outline memory",
+      "sequence": 33
     }
   ],
-  "next_id": 44,
+  "next_id": 45,
   "schema": "codex-task-id-allocations-v1"
 }
