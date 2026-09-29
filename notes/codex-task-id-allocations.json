@@ -44,8 +44,17 @@
       "last": 16,
       "purpose": "Point movement before scrolling",
       "sequence": 5
+    },
+    {
+      "count": 1,
+      "first": 17,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 17,
+      "purpose": "Markdown inline code face",
+      "sequence": 6
     }
   ],
-  "next_id": 17,
+  "next_id": 18,
   "schema": "codex-task-id-allocations-v1"
 }
