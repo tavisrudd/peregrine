@@ -181,3 +181,16 @@ Finding: [[id:org:01a0eb90-b190-708b-9c13-bb28272b9768][Stale drawer cache]]
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b191-7b20-a1bb-fd6ab62d83a2][Minor Org view issues]]
+
+Performance of the whole card: one bench_ab run (receipt
+~/.cache/org-view/ab/20260929T015050-c5-card, core 17, six rounds, load 2.3
+to 2.6) compared control fa27118 with 24c10fa. The --print output hashes
+match on every document. Per-copy instruction ratios, candidate over
+control, lie between 0.9989 and 1.0021 on the repository documents, with A/A
+nulls between 0.9996 and 1.0002; the synthetic source-heavy file reads 1.0065
+at 100 columns and 1.0049 at 54 with an exact null. No file on the --print
+path changed (src/main.rs, src/document.rs, src/latex.rs and crates/ are
+untouched), and the first run of this card, after the file-switch change,
+read the same file at 0.997 and 0.993, so these ratios reflect code layout,
+not added work. source_scroll_harness frame medians and p95 match across
+arms at 100x30 and 54x30.
