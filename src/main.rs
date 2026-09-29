@@ -10,6 +10,8 @@ mod org_scan;
 mod paths;
 mod render;
 mod source_outline;
+#[cfg(test)]
+mod test_fixtures;
 mod tui;
 
 fn main() {

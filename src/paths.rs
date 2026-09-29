@@ -151,19 +151,37 @@ mod tests {
 
     #[test]
     fn relative_input_paths_become_absolute() {
+        use crate::test_fixtures::{fixture, FixtureDir};
         let cwd = std::env::current_dir().unwrap();
         let bare = resolve_input_path(Path::new("x.org"), None).unwrap();
         assert_eq!(bare, cwd.join("x.org"));
         assert_eq!(bare.parent(), Some(cwd.as_path()));
+        let dir = FixtureDir::new(&[fixture!("tests/fixtures/lookup/nested/match.org")]);
+        // A relative path from the working directory to the fixtures, so the
+        // test runs from any directory, not only the checkout.
+        let mut relative = std::path::PathBuf::new();
+        for _ in cwd.components().skip(1) {
+            relative.push("..");
+        }
+        let relative = relative.join(dir.path().strip_prefix("/").unwrap());
         let target = InitialTarget::Jump(JumpTarget::Id("org:lookup-target".into()));
-        let found = resolve_input_path(Path::new("tests/fixtures/lookup"), Some(&target)).unwrap();
+        let found =
+            resolve_input_path(&relative.join("tests/fixtures/lookup"), Some(&target)).unwrap();
         assert!(found.is_absolute());
         assert!(found.ends_with("lookup/nested/match.org"));
     }
 
     #[test]
     fn directory_lookup_verifies_exact_id_and_rejects_duplicates() {
-        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        use crate::test_fixtures::{fixture, FixtureDir};
+        let dir = FixtureDir::new(&[
+            fixture!("tests/fixtures/lookup/other.org"),
+            fixture!("tests/fixtures/lookup/nested/match.org"),
+            fixture!("tests/fixtures/lookup/nested/archive.org_archive"),
+            fixture!("tests/fixtures/duplicates/one.org"),
+            fixture!("tests/fixtures/duplicates/two.org"),
+        ]);
+        let fixtures = dir.path().join("tests/fixtures");
         let target = InitialTarget::Jump(JumpTarget::Id("org:lookup-target".into()));
         let found = resolve_input_path(&fixtures.join("lookup"), Some(&target)).unwrap();
         assert!(found.ends_with("lookup/nested/match.org"));

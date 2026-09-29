@@ -48,12 +48,16 @@ test binary for the control/candidate comparison.
     noise band.
   - The workflow checks pass.
 
-* TODO Tests that depend on the build directory
+* DONE Tests that depend on the build directory
 :PROPERTIES:
 :ID:       org:01a0ed1c-8782-7bc2-9333-03d9847897d6
 :ADDED:    [2026-09-29 Tue 05:21]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 08:44] \\
+  Fixed. The four named tests (the lookup test now lives in src/paths.rs, not src/main.rs) read fixtures through the compile-time CARGO_MANIFEST_DIR, which for a retained control is a deleted worktree. They now embed their fixtures with the new test-only fixture! macro (src/test_fixtures.rs) and write them to a FixtureDir temporary directory. Running the retained test executable outside the checkout showed three more location-dependent tests, fixed the same way: relative_input_paths_become_absolute (embedded fixture reached by a relative path from the working directory), bare_relative_paths_resolve_links_from_the_working_directory (uses ../x.org instead of src/x.org), and production_threads_are_all_named (a source lint: it uses the run-time CARGO_MANIFEST_DIR under cargo test and returns when a standalone executable has no source tree). warm_document_redraw_allocation_ceiling counted one allocation more per frame at width 100 outside the checkout, because its relative path was labelled project-relative only inside it; it now uses a fixed absolute path, with the ceilings re-measured (width 100: 3720 and 3589; width 54 unchanged). Evidence: the full suite passes under cargo test and from a retained release test executable run from /, the scratch directory and the main checkout.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 Four tests fail only from a retained release test binary:
 
 - =directory_lookup_verifies_exact_id_and_rejects_duplicates= in

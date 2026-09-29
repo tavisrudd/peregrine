@@ -109,11 +109,19 @@ fn warm_presenter_repaint_does_not_allocate() {
 
 #[test]
 fn warm_document_redraw_allocation_ceiling() {
-    // Measured 2026-09-28: (width, unchanged frames, paging frames), FRAMES
+    // Measured 2026-09-29: (width, unchanged frames, paging frames), FRAMES
     // each, identical over 100 runs once the warm-up waits for the source
-    // block highlight threads.
-    for (width, unchanged_ceiling, paging_ceiling) in [(100, 3_700, 3_569), (54, 3_500, 3_681)] {
-        let mut app = App::new(&document(), Path::new("alloc.org"), width, 30);
+    // block highlight threads. The path is absolute, so its header label and
+    // the counts are the same from every working directory: a relative path
+    // is shown project-relative only when the test runs inside the checkout,
+    // and that label drew one allocation fewer per frame at width 100.
+    for (width, unchanged_ceiling, paging_ceiling) in [(100, 3_720, 3_589), (54, 3_500, 3_681)] {
+        let mut app = App::new(
+            &document(),
+            Path::new("/ov-alloc-fixture/alloc.org"),
+            width,
+            30,
+        );
         let mut presenter = ScreenPresenter::default();
         let mut frame = Vec::with_capacity(64 * 1024);
         let mut painted = Vec::with_capacity(64 * 1024);
