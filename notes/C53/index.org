@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C53
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C41 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0edfc-e30a-73a2-823b-4590d3a78575
+:ADDED:    [2026-09-29 Tue 09:26]
+:END:
+#+title: C53 — Mark preview misses text above the heading
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0edfc-e310-7fea-a8c6-32c7418921b2
+:ADDED:    [2026-09-29 Tue 09:26]
+:END:
+
+A mark preview in the =r= picker starts at the heading of the mark's
+section, so text between that heading and the marked line's context above it
+is hidden when the mark sits far into a long section, and text before the
+first heading is never shown.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0edfc-e316-7216-800b-4197f3d1deb5
+:ADDED:    [2026-09-29 Tue 09:26]
+:END:
+
+- Allowed paths: =preview_mark= and =preview_end= in =src/tui/mark_picker.rs=,
+  their tests.
+- Gate: the preview shows the marked line with context above it; a
+  regression test; a tmux check at 100 and 54 columns; the workflow checks
+  pass.
+
+* TODO Context above the marked line
+:PROPERTIES:
+:ID:       org:01a0edfc-e31b-718d-9406-9a982bbe98c7
+:ADDED:    [2026-09-29 Tue 09:26]
+:END:
+
+Start the preview far enough above the marked line to show context, not
+only at the section heading.
