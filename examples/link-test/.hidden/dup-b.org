@@ -1,0 +1,8 @@
+#+TITLE: Duplicate ID, hidden copy
+
+* Duplicate target in a hidden directory
+:PROPERTIES:
+:ID: ov-link-duplicate
+:END:
+
+This copy under a hidden directory should lose to dup-a.org.

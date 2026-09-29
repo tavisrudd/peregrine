@@ -1,0 +1,8 @@
+#+TITLE: Duplicate ID, visible copy
+
+* Duplicate target
+:PROPERTIES:
+:ID: ov-link-duplicate
+:END:
+
+This visible file holds ov-link-duplicate; a link to that ID should open here and warn about the other copy.

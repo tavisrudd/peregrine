@@ -62,6 +62,34 @@ These two files were deleted after commit c18f65698. They exercise Git fallback.
 - Historical source via tilde: [[file-rev:c18f65698:~/src/org-view/examples/link-test/historical.rs::archived_marker][deleted source via tilde]]
 - Existing file with a revision: [[file-rev:c18f65698:../../README.md::Install][latest README, revision fallback available]]
 
+* Broken links
+:PROPERTIES:
+:ID: ov-link-broken-links
+:END:
+
+Each link below fails in a different way. Following one should leave you
+here with a short reason in the echo area, never crash or open the wrong
+place.
+
+- Missing file: [[file:missing.org][missing.org]]
+- Missing heading in an existing file: [[file:other.org::*No such heading][other.org, no such heading]]
+- Missing custom ID in an existing file: [[file:other.org::#no-such-custom][other.org, no such custom ID]]
+- Missing anchor or text in an existing file: [[file:other.org::no such phrase anywhere][other.org, no such text]]
+- Line past the end: [[file:other.org::line:99999][other.org line 99999]]
+- Unknown Org ID: [[id:ov-link-no-such-id][unknown ID]]
+- Duplicate Org ID (in dup-a.org and .hidden/dup-b.org): [[id:ov-link-duplicate][duplicate ID]]
+- Missing local heading: [[*No such local heading][no such local heading]]
+- Missing local custom ID: [[#no-such-local-custom][no such local custom ID]]
+- Missing local anchor: [[no-such-local-anchor][no such local anchor]]
+- Missing source symbol: [[file:source.rs::symbol:no/such/function][source.rs, no such symbol]]
+- Source line past the end: [[file:source.rs::line:99999][source.rs line 99999]]
+- Invalid source regex: [[file:source.rs::/[unclosed/][source.rs, invalid regex]]
+- Unknown revision: [[file-rev:0000000:historical.org::archived-anchor][unknown revision]]
+- Path absent at a real revision: [[file-rev:c18f65698:never-existed.org][file absent at c18f65698]]
+- Directory as a file: [[file:.][this directory]]
+- Empty file path: [[file:][empty file path]]
+- Unknown link type: [[nosuchscheme:target][unknown link type]]
+
 * Local target
 :PROPERTIES:
 :ID: ov-link-local
