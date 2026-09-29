@@ -1079,8 +1079,17 @@
       "last": 131,
       "purpose": "Echo notices logged twice",
       "sequence": 120
+    },
+    {
+      "count": 1,
+      "first": 132,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 132,
+      "purpose": "Help as a buffer",
+      "sequence": 121
     }
   ],
-  "next_id": 132,
+  "next_id": 133,
   "schema": "codex-task-id-allocations-v1"
 }
