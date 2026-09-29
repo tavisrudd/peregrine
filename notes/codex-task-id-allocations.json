@@ -314,8 +314,17 @@
       "last": 46,
       "purpose": "Retire the ANSI row path",
       "sequence": 35
+    },
+    {
+      "count": 1,
+      "first": 47,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 47,
+      "purpose": "Modal confirmation for opening links",
+      "sequence": 36
     }
   ],
-  "next_id": 47,
+  "next_id": 48,
   "schema": "codex-task-id-allocations-v1"
 }
