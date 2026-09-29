@@ -245,8 +245,9 @@ in every window that displays it. See [[https://www.gnu.org/software/emacs/manua
   previous live view, or the launcher buffer if there is no previous view.
   Keep the buried buffer loaded and leave every other window/frame alone.
   Save this window's point, viewport, zoom, horizontal scroll, and eventually
-  search projection so revisiting the buffer restores its local view; folds
-  stay with the buffer.
+  search projection so revisiting the buffer restores its local view. Folds
+  stay with the buffer, so a buried buffer comes back with exactly the folds
+  it had.
 - *Full close*: remove the buffer from the session registry and replace it in
   every window of every frame that displays it. Each window chooses its own
   previous live view, falling back to the launcher. Invalidate pending work
