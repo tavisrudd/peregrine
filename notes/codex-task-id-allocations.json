@@ -962,8 +962,17 @@
       "last": 118,
       "purpose": "Hidden folders in x f outside projects",
       "sequence": 107
+    },
+    {
+      "count": 1,
+      "first": 119,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 119,
+      "purpose": "Build guard counts the ZFS cache",
+      "sequence": 108
     }
   ],
-  "next_id": 119,
+  "next_id": 120,
   "schema": "codex-task-id-allocations-v1"
 }
