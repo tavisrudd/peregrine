@@ -24,8 +24,14 @@
 The Org header shows the selected heading's breadcrumb, not that of the
 section at the top row, so while scrolling it is often empty although the
 top row belongs to a section. Emacs-style breadcrumbs (and the source view's
-header, C19) follow the top of the window. Needs a user decision on which
-the header should show.
+header, C19) follow the top of the window.
+
+User direction 2026-09-29: when scrolling down, the current-line marker sits
+on the top viewport row, so the header already shows that row's section;
+keep it. When scrolling up, the marker sits on the bottom row; there the
+header should show the top row's section, not the marker's. Movement
+without scrolling keeps the header on the marker's section. Also find why
+the header was seen empty while the top row was inside a section.
 
 * Scope and gate
 :PROPERTIES:
@@ -34,13 +40,15 @@ the header should show.
 :END:
 
 - Allowed paths: the header breadcrumb in =src/tui.rs=, its tests.
-- Gate: the user's decision recorded in the window plan; if changed, a
-  regression test and a tmux check while scrolling.
+- Gate: the rule above recorded in the window plan's user decisions;
+  regression tests for scrolling up, scrolling down and moving without
+  scrolling; no empty header while the top row is in a section; a tmux
+  check while scrolling both ways at 100 and 54 columns.
 
-* TODO Decide what the header follows
+* TODO Header follows the top row when scrolling up
 :PROPERTIES:
 :ID:       org:01a0ee4e-b5f4-75ca-bae8-4718621fa665
 :ADDED:    [2026-09-29 Tue 10:55]
 :END:
 
-Ask the user: selected heading or top-row section; then apply it.
+Show the top row's section while scrolling up; fix the empty header.
