@@ -35,6 +35,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 10:47] [[file-rev:64fb0c9:notes/C79/index.org][C79]] — Test race fixed; Nix build unblocked.
 - [2026-09-29 Tue 10:50] [[file-rev:6a9b21b:notes/C78/index.org][C78]] — M-- quits from every state (0e18a21).
 - [2026-09-29 Tue 10:51] [[file-rev:6a9b21b:notes/C64/index.org][C64]] — Frames hold until on-screen code is coloured (84787a7).
+- [2026-09-29 Tue 11:00] [[file-rev:47da98a:notes/C75/index.org][C75]] — Tracked copy opens silently; else preferred copy with a warning (306088e).
 * meta
 :PROPERTIES:
 :LANE:     org-view
