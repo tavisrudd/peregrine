@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C93
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User request 2026-09-29: prev-buffer / next-buffer bound to [ and ]
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee70-5c8a-7dee-b938-770f28506181
+:ADDED:    [2026-09-29 Tue 11:32]
+:END:
+#+title: C93 — Previous and next buffer
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee70-5c91-7e96-952b-52b73d049457
+:ADDED:    [2026-09-29 Tue 11:32]
+:END:
+
+Add Emacs's =previous-buffer= and =next-buffer= as named commands and bind
+=[= and =]= to them in every view. Today =[= and =]= are aliases of =j= and
+=k= (previous and next list item or heading) in Org and Markdown; those stay
+on =j= and =k=.
+
+As in Emacs, the commands step through the window's buffer history: the
+shown buffer and the buried ones (=BufferList= in =src/tui/navigation.rs=),
+most recent first, without changing that order while stepping, so repeated
+=[= walks back and =]= walks forward again. Special buffers such as =*log*=
+take part. Switches go through =Navigation::switch_buffer= and keep each
+buffer's point, folds and zoom.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee70-5c96-765e-aaf4-608ce26eba60
+:ADDED:    [2026-09-29 Tue 11:32]
+:END:
+
+- Allowed paths: =src/tui/keymap.rs=, =src/tui/navigation.rs=, the command
+  dispatch in =src/tui.rs=, =README.md=, =HELP=, their tests.
+- Gate: =[= and =]= walk back and forth through the buffers with point and
+  folds kept; =j= and =k= still move by item; the interaction with =q=
+  history and =b= is stated in the README and tested; a tmux check across an
+  Org, a Markdown and a Rust buffer and =*log*=.
+
+* TODO previous-buffer and next-buffer on [ and ]
+:PROPERTIES:
+:ID:       org:01a0ee70-5c9b-7806-9d47-4570640eb4ef
+:ADDED:    [2026-09-29 Tue 11:32]
+:END:
+
+Add the two commands and bind them to =[= and =]=.
