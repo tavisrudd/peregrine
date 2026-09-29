@@ -27,6 +27,11 @@ result background, =SEARCH_RESULT= (a near-black grey), filled by
 =draw_prompt= in =src/tui/search_ui.rs= (on the C46 canvas). Picker result
 rows keep their background.
 
+The modeline also loses its overline: =MODELINE_BAR= in =src/tui/faces.rs=
+adds SGR 53, which only WezTerm draws and which does not look good there.
+The test that asserts the overline on the footer changes to assert its
+absence. Keep the canvas's SGR 53 parsing so styled text still round-trips.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee38-9b59-7ef9-bd09-00f28cf055d1
@@ -37,10 +42,10 @@ rows keep their background.
   drawing in =src/tui.rs=, their tests.
 - Starts right after C46 merges.
 - Gate: echo and minibuffer rows carry no background colour while picker
-  rows keep theirs, with a test; the echo landing pulse still shows; a tmux
+  rows keep theirs, with a test; the modeline emits no overline, with a test; the echo landing pulse still shows; a tmux
   check with screenshots at 100 and 54 columns; the workflow checks pass.
 
-* TODO Default background for echo rows
+* TODO Default background for echo rows, no modeline overline
 :PROPERTIES:
 :ID:       org:01a0ee38-9b5e-7b2d-8709-ff854423708f
 :ADDED:    [2026-09-29 Tue 10:31]
