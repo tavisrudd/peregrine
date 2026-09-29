@@ -148,6 +148,11 @@ Zoom is per window, including when two windows display the same buffer.
   guest languages are preferred; TypeScript is a strong candidate if the
   toolchain enforces immutability at the boundary, and a fast typed Lisp
   compiled to WebAssembly (possibly through LLVM) is also welcome.
+  Unlike Emacs packages, which run with the user's full authority, an
+  extension has no ambient access: no file system, network, process,
+  environment or clock unless its manifest declares that capability and the
+  user grants it, scoped as narrowly as possible (for example, read-only
+  access to the current buffer). Extensions are pinned by content hash.
 - <<decision-commands>> Extensions add commands the Emacs way: a named
   function with a docstring and an interactive spec, which appears in =M-x=
   with completion and help, and can be bound to keys. =M-:= evaluates an
