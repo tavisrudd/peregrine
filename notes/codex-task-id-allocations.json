@@ -1025,8 +1025,17 @@
       "last": 125,
       "purpose": "Generator on the special capability",
       "sequence": 114
+    },
+    {
+      "count": 1,
+      "first": 126,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 126,
+      "purpose": "Revision missing from the Org modeline",
+      "sequence": 115
     }
   ],
-  "next_id": 126,
+  "next_id": 127,
   "schema": "codex-task-id-allocations-v1"
 }
