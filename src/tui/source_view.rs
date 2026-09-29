@@ -1,5 +1,6 @@
 use super::async_open::WorkerPermit;
 mod cell_row;
+mod highlight;
 mod typed_syntax;
 use super::keymap::typed_char;
 use super::search_ui::{
@@ -17,10 +18,6 @@ use super::{
 };
 use crate::document::git_show_location;
 use crate::source_outline::{self, Symbol};
-use bat::{
-    line_range::{LineRange, LineRanges},
-    Input, PrettyPrinter,
-};
 use cell_row::{CellPulse, CellRowScratch, RowEffects};
 use crossterm::{
     cursor::MoveTo,
@@ -514,133 +511,220 @@ pub(super) fn edit_query(query: &mut String, cursor: &mut usize, key: KeyEvent) 
 }
 
 struct Request {
+    /// Chunks the view needs, most urgent first. A newer request replaces
+    /// the worker's queue.
     chunks: Vec<usize>,
-    width: usize,
-    epoch: u64,
-}
-
-struct ResultChunk {
-    chunk: usize,
-    width: usize,
-    epoch: u64,
-    rows: Result<Vec<String>, String>,
+    /// Emit every chunk again and report completion (the view dropped its
+    /// cache).
+    restart_full: bool,
 }
 
 enum HighlightResult {
-    Chunk(ResultChunk),
-    TypedChunk {
+    /// Rows depend only on the source, never on the request that asked for
+    /// them, so the view keeps every chunk it receives.
+    Chunk {
         chunk: usize,
-        width: usize,
-        epoch: u64,
-        rows: Option<SyntaxChunk>,
+        rows: Result<Vec<String>, String>,
+        typed: Option<SyntaxChunk>,
     },
-    FullChunk {
-        chunk: usize,
-        width: usize,
-        rows: Vec<String>,
-    },
-    FullComplete {
-        width: usize,
-        result: Result<(), String>,
-    },
+    FullComplete(Result<(), String>),
 }
 
-struct FullChunkWriter<'a> {
-    result: &'a mpsc::Sender<HighlightResult>,
-    width: usize,
+/// What the highlight worker needs to know about one file.
+struct WorkerSetup {
+    source: Arc<Vec<u8>>,
+    path: PathBuf,
     total: usize,
-    pending: String,
-    rows: Vec<String>,
-    count: usize,
+    delta_rows: Option<Arc<Vec<String>>>,
+    full_eligible: bool,
+    typed_eligible: bool,
 }
 
-impl FullChunkWriter<'_> {
-    fn push_line(&mut self, line: &str) -> std::fmt::Result {
-        self.rows.push(line.trim_end_matches('\r').to_owned());
-        self.count += 1;
-        if self.rows.len() == CHUNK {
-            self.send_chunk()?;
-        }
-        Ok(())
-    }
-
-    fn send_chunk(&mut self) -> std::fmt::Result {
-        if self.rows.is_empty() {
-            return Ok(());
-        }
-        let chunk = (self.count - self.rows.len()) / CHUNK;
-        self.result
-            .send(HighlightResult::FullChunk {
-                chunk,
-                width: self.width,
-                rows: std::mem::take(&mut self.rows),
-            })
-            .map_err(|_| std::fmt::Error)
-    }
-
-    fn finish(mut self) -> Result<(), String> {
-        if !self.pending.is_empty() {
-            let pending = std::mem::take(&mut self.pending);
-            self.push_line(&pending)
-                .map_err(|error| error.to_string())?;
-        }
-        self.send_chunk().map_err(|error| error.to_string())?;
-        if self.count != self.total {
-            return Err(format!(
-                "Full source highlight returned {} rows for {} source lines",
-                self.count, self.total
-            ));
-        }
-        Ok(())
-    }
-}
-
-impl std::fmt::Write for FullChunkWriter<'_> {
-    fn write_str(&mut self, text: &str) -> std::fmt::Result {
-        for part in text.split_inclusive('\n') {
-            if let Some(line) = part.strip_suffix('\n') {
-                if self.pending.is_empty() {
-                    self.push_line(line)?;
-                } else {
-                    self.pending.push_str(line);
-                    let pending = std::mem::take(&mut self.pending);
-                    self.push_line(&pending)?;
+/// The background highlight loop. Assets load once; syntect state is kept
+/// at every chunk boundary the parse has passed, so a chunk costs its own
+/// lines plus any lines between the furthest parsed point and it. New
+/// requests are read between chunks. With `full_eligible`, idle time walks
+/// the rest of the file and reports completion.
+fn highlight_worker(
+    setup: WorkerSetup,
+    requests: mpsc::Receiver<Request>,
+    results: mpsc::Sender<HighlightResult>,
+) {
+    let WorkerSetup {
+        source,
+        path,
+        total,
+        delta_rows,
+        full_eligible,
+        typed_eligible,
+    } = setup;
+    let chunk_count = total.div_ceil(CHUNK);
+    if let Some(rows) = delta_rows {
+        while let Ok(mut request) = requests.recv() {
+            while let Ok(newer) = requests.try_recv() {
+                request = newer;
+            }
+            for chunk in request.chunks {
+                let rows = rows
+                    .iter()
+                    .skip(chunk * CHUNK)
+                    .take(CHUNK)
+                    .cloned()
+                    .collect();
+                let message = HighlightResult::Chunk {
+                    chunk,
+                    rows: Ok(rows),
+                    typed: None,
+                };
+                if results.send(message).is_err() {
+                    return;
                 }
-            } else {
-                self.pending.push_str(part);
             }
         }
-        Ok(())
+        return;
     }
-}
-
-fn render_full_source_stream(
-    source: &[u8],
-    path: &Path,
-    width: usize,
-    total: usize,
-    result: &mpsc::Sender<HighlightResult>,
-) -> Result<(), String> {
-    let mut printer = PrettyPrinter::new();
-    printer
-        .line_numbers(false)
-        .grid(false)
-        .header(false)
-        .snip(false)
-        .input(Input::from_bytes(source).name(path))
-        .term_width(width.max(1));
-    let mut rendered = FullChunkWriter {
-        result,
-        width,
-        total,
-        pending: String::new(),
-        rows: Vec::with_capacity(CHUNK),
-        count: 0,
+    let assets = std::panic::catch_unwind(highlight::Assets::load)
+        .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned());
+    // bat's JavaScript (Babel) grammar can panic on valid .mjs input with
+    // unsupported regex subroutine calls. TypeScript's grammar handles
+    // JavaScript modules without putting a failing grammar in the hot path.
+    let language = path
+        .extension()
+        .is_some_and(|extension| extension == "mjs")
+        .then_some("TypeScript");
+    let mut highlighter = match &assets {
+        Ok(assets) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            assets.highlighter(&source, &path, language)
+        }))
+        .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned())),
+        Err(error) => Err(error.clone()),
     };
-    printer
-        .print_with_writer(Some(&mut rendered))
-        .map_err(|error| error.to_string())?;
-    rendered.finish()
+    let mut broken = highlighter.as_ref().err().cloned();
+    let mut queue: Vec<usize> = Vec::new();
+    // Next chunk the full pass emits; `chunk_count` once it has finished.
+    let mut full_next = if full_eligible { 0 } else { chunk_count };
+    let mut full_reported = !full_eligible;
+    loop {
+        let message = if queue.is_empty() && full_reported {
+            match requests.recv() {
+                Ok(message) => Some(message),
+                Err(_) => return,
+            }
+        } else {
+            match requests.try_recv() {
+                Ok(message) => Some(message),
+                Err(mpsc::TryRecvError::Empty) => None,
+                Err(mpsc::TryRecvError::Disconnected) => return,
+            }
+        };
+        if let Some(mut request) = message {
+            while let Ok(newer) = requests.try_recv() {
+                request.restart_full |= newer.restart_full;
+                request.chunks = newer.chunks;
+            }
+            queue = request.chunks;
+            queue.retain(|chunk| *chunk < chunk_count);
+            queue.reverse();
+            if request.restart_full && full_eligible {
+                full_next = 0;
+                full_reported = false;
+            }
+            continue;
+        }
+        let Ok(active) = &mut highlighter else {
+            // No highlighter: answer every request with an error so the view
+            // falls back to plain rows, and report the full pass as failed.
+            let error = broken.clone().unwrap_or_default();
+            for chunk in queue.drain(..).rev() {
+                let message = HighlightResult::Chunk {
+                    chunk,
+                    rows: Err(error.clone()),
+                    typed: None,
+                };
+                if results.send(message).is_err() {
+                    return;
+                }
+            }
+            if !full_reported {
+                full_reported = true;
+                let _ = results.send(HighlightResult::FullComplete(Err(error)));
+            }
+            continue;
+        };
+        // One unit of work: a queued chunk that starts at a checkpoint, else
+        // one chunk of progress toward the nearest queued chunk, else one
+        // chunk of the full pass.
+        let reachable = active.reachable();
+        let (chunk, emit, from_queue) =
+            if let Some(position) = queue.iter().rposition(|chunk| *chunk < reachable) {
+                (queue.remove(position), true, true)
+            } else if !queue.is_empty() {
+                (
+                    reachable - 1,
+                    full_eligible && full_next == reachable - 1,
+                    false,
+                )
+            } else if full_next < chunk_count {
+                (full_next.min(reachable - 1), true, false)
+            } else {
+                if !full_reported {
+                    full_reported = true;
+                    let result = match &broken {
+                        Some(error) => Err(error.clone()),
+                        None => Ok(()),
+                    };
+                    if results.send(HighlightResult::FullComplete(result)).is_err() {
+                        return;
+                    }
+                }
+                continue;
+            };
+        let outcome = if let Some(error) = &broken {
+            Err(error.clone())
+        } else {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                active.highlight(chunk, emit, typed_eligible)
+            }))
+            .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned()))
+        };
+        if full_next == chunk && emit {
+            full_next += 1;
+        }
+        let message = match outcome {
+            Ok(Some(highlighted)) => HighlightResult::Chunk {
+                chunk,
+                rows: Ok(highlighted.rows),
+                typed: highlighted.typed,
+            },
+            Ok(None) => continue,
+            Err(error) => {
+                broken.get_or_insert(error.clone());
+                if !from_queue && !emit {
+                    // The parse cannot advance any further; fail what waits.
+                    for waiting in queue.drain(..).rev() {
+                        let message = HighlightResult::Chunk {
+                            chunk: waiting,
+                            rows: Err(error.clone()),
+                            typed: None,
+                        };
+                        if results.send(message).is_err() {
+                            return;
+                        }
+                    }
+                    full_next = chunk_count;
+                    continue;
+                }
+                HighlightResult::Chunk {
+                    chunk,
+                    rows: Err(error),
+                    typed: None,
+                }
+            }
+        };
+        if results.send(message).is_err() {
+            return;
+        }
+    }
 }
 
 struct PreparedOutline {
@@ -708,14 +792,10 @@ pub(super) struct SourceView {
     search: Option<SourceSearch>,
     cache: HashMap<usize, Vec<String>>,
     typed_cache: HashMap<usize, SyntaxChunk>,
-    typed_pending: HashMap<usize, u64>,
-    typed_eligible: bool,
     cell_row: CellRowScratch,
     pending: HashSet<usize>,
     request: mpsc::Sender<Request>,
-    full_request: Option<mpsc::Sender<usize>>,
     result: mpsc::Receiver<HighlightResult>,
-    epoch: u64,
     error: Option<String>,
     full_eligible: bool,
     full_pending: bool,
@@ -868,135 +948,21 @@ impl SourceView {
             && bytes.len() <= 512 * 1024
             && total > CHUNK
             && delta_rows.is_none();
-        let typed_eligible = delta_rows.is_none()
-            && bytes.len() <= 512 * 1024
-            && path.extension().is_some_and(|extension| extension == "rs");
+        let typed_eligible =
+            delta_rows.is_none() && path.extension().is_some_and(|extension| extension == "rs");
         let (request_tx, request_rx) = mpsc::channel::<Request>();
         let (result_tx, result_rx) = mpsc::channel::<HighlightResult>();
-        let full_request = if full_eligible {
-            let (full_tx, full_rx) = mpsc::channel::<usize>();
-            let full_bytes = Arc::clone(&bytes);
-            let full_path = path.clone();
-            let full_result = result_tx.clone();
-            thread::Builder::new()
-                .name("ov-highlight-full-source".to_owned())
-                .spawn(move || {
-                    while let Ok(mut width) = full_rx.recv() {
-                        while let Ok(newer) = full_rx.try_recv() {
-                            width = newer;
-                        }
-                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            render_full_source_stream(
-                                &full_bytes,
-                                &full_path,
-                                width,
-                                total,
-                                &full_result,
-                            )
-                        }))
-                        .unwrap_or_else(|_| Err("Full syntax highlighting failed".to_owned()));
-                        if full_result
-                            .send(HighlightResult::FullComplete { width, result })
-                            .is_err()
-                        {
-                            return;
-                        }
-                    }
-                })?;
-            let _ = full_tx.send(width);
-            Some(full_tx)
-        } else {
-            None
+        let setup = WorkerSetup {
+            source: Arc::clone(&bytes),
+            path: path.clone(),
+            total,
+            delta_rows,
+            full_eligible,
+            typed_eligible,
         };
-        let render_bytes = Arc::clone(&bytes);
         thread::Builder::new()
             .name("ov-highlight-source".to_owned())
-            .spawn(move || {
-                let mut printer = PrettyPrinter::new();
-                printer
-                    .line_numbers(false)
-                    .grid(false)
-                    .header(false)
-                    .snip(false);
-                // bat's JavaScript (Babel) grammar can panic on valid .mjs
-                // input with unsupported regex subroutine calls. TypeScript's
-                // grammar handles JavaScript modules and keeps the viewport
-                // styled without putting a failing grammar in the hot path.
-                if path.extension().is_some_and(|extension| extension == "mjs") {
-                    printer.language("TypeScript");
-                }
-                while let Ok(mut request) = request_rx.recv() {
-                    while let Ok(newer) = request_rx.try_recv() {
-                        request = newer;
-                    }
-                    for &chunk in &request.chunks {
-                        let from = chunk * CHUNK + 1;
-                        let to = (chunk + 1) * CHUNK;
-                        if let Some(rows) = &delta_rows {
-                            let rows = rows.iter().skip(from - 1).take(CHUNK).cloned().collect();
-                            if result_tx
-                                .send(HighlightResult::Chunk(ResultChunk {
-                                    chunk,
-                                    width: request.width,
-                                    epoch: request.epoch,
-                                    rows: Ok(rows),
-                                }))
-                                .is_err()
-                            {
-                                return;
-                            }
-                            continue;
-                        }
-                        let rows = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            let mut rendered = String::new();
-                            printer
-                                .input(Input::from_bytes(&render_bytes).name(&path))
-                                .line_ranges(LineRanges::from(vec![LineRange::new(from, to)]))
-                                .term_width(request.width.max(1));
-                            printer
-                                .print_with_writer(Some(&mut rendered))
-                                .map(|_| rendered.lines().map(str::to_owned).collect())
-                                .map_err(|error| error.to_string())
-                        }))
-                        .unwrap_or_else(|_| {
-                            Err("Syntax highlighting failed; showing plain text".to_owned())
-                        });
-                        if result_tx
-                            .send(HighlightResult::Chunk(ResultChunk {
-                                chunk,
-                                width: request.width,
-                                epoch: request.epoch,
-                                rows,
-                            }))
-                            .is_err()
-                        {
-                            return;
-                        }
-                        // Type the same source in the worker *after* sending
-                        // bat's ready ANSI rows. This cannot postpone the
-                        // initial colored viewport or block the UI loop.
-                        if typed_eligible && from <= 2_048 {
-                            let rows =
-                                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                    typed_syntax::highlight_chunk(&render_bytes, &path, from, to)
-                                }))
-                                .ok()
-                                .flatten();
-                            if result_tx
-                                .send(HighlightResult::TypedChunk {
-                                    chunk,
-                                    width: request.width,
-                                    epoch: request.epoch,
-                                    rows,
-                                })
-                                .is_err()
-                            {
-                                return;
-                            }
-                        }
-                    }
-                }
-            })?;
+            .spawn(move || highlight_worker(setup, request_rx, result_tx))?;
         let mut view = Self {
             path: link.path.clone(),
             path_label,
@@ -1021,14 +987,10 @@ impl SourceView {
             search: None,
             cache: HashMap::new(),
             typed_cache: HashMap::new(),
-            typed_pending: HashMap::new(),
-            typed_eligible,
             cell_row: CellRowScratch::with_width(width.saturating_sub(1)),
             pending: HashSet::new(),
             request: request_tx,
-            full_request,
             result: result_rx,
-            epoch: 0,
             error: None,
             full_eligible,
             full_pending: full_eligible,
@@ -2013,20 +1975,10 @@ impl SourceView {
         if needed.is_empty() || needed.iter().all(|chunk| self.pending.contains(chunk)) {
             return;
         }
-        self.epoch += 1;
         self.pending = needed.iter().copied().collect();
-        self.typed_pending.clear();
-        if self.typed_eligible {
-            for &chunk in &needed {
-                if chunk * CHUNK < 2_048 {
-                    self.typed_pending.insert(chunk, self.epoch);
-                }
-            }
-        }
         let _ = self.request.send(Request {
             chunks: needed,
-            width: self.width,
-            epoch: self.epoch,
+            restart_full: false,
         });
     }
 
@@ -2102,83 +2054,50 @@ impl SourceView {
                     break;
                 }
             };
-            let result = match result {
-                HighlightResult::TypedChunk {
-                    chunk,
-                    width,
-                    epoch,
-                    rows,
-                } => {
-                    if self.typed_pending.get(&chunk) == Some(&epoch) {
-                        self.typed_pending.remove(&chunk);
+            match result {
+                HighlightResult::FullComplete(result) => {
+                    if !self.full_pending {
+                        continue;
                     }
-                    if width == self.width && epoch == self.epoch {
-                        if let Some(rows) = rows {
-                            self.typed_cache.insert(chunk, rows);
-                            let end = (self.top + self.viewport()).min(self.visible.len);
-                            changed |= (self.top..end).any(|row| {
-                                self.visible
-                                    .line_at(row)
-                                    .is_some_and(|line| (line - 1) / CHUNK == chunk)
-                            });
+                    self.full_pending = false;
+                    match result {
+                        Ok(()) if self.cache.len() == self.total.div_ceil(CHUNK) => {
+                            self.pending.clear();
+                            self.fully_cached = true;
+                        }
+                        Ok(()) => {
+                            self.error = Some("Full syntax cache is incomplete".to_owned());
+                            changed = true;
+                        }
+                        Err(error) => {
+                            self.error = Some(error);
+                            changed = true;
                         }
                     }
-                    continue;
                 }
-                HighlightResult::FullChunk { chunk, width, rows } => {
-                    if width == self.width {
-                        self.cache.insert(chunk, rows);
-                        self.pending.remove(&chunk);
-                        let end = (self.top + self.viewport()).min(self.visible.len);
-                        changed |= (self.top..end).any(|row| {
+                HighlightResult::Chunk { chunk, rows, typed } => {
+                    let requested = self.pending.remove(&chunk);
+                    let rows = match rows {
+                        Ok(rows) => rows,
+                        Err(error) => {
+                            self.error = Some(error);
+                            let first = chunk * CHUNK + 1;
+                            let last = (first + CHUNK).min(self.total + 1);
+                            (first..last).map(|line| self.source_line(line)).collect()
+                        }
+                    };
+                    self.cache.insert(chunk, rows);
+                    match typed {
+                        Some(typed) => self.typed_cache.insert(chunk, typed),
+                        None => self.typed_cache.remove(&chunk),
+                    };
+                    let end = (self.top + self.viewport()).min(self.visible.len);
+                    changed |= requested
+                        || (self.top..end).any(|row| {
                             self.visible
                                 .line_at(row)
                                 .is_some_and(|line| (line - 1) / CHUNK == chunk)
                         });
-                    }
-                    continue;
-                }
-                HighlightResult::FullComplete { width, result } => {
-                    if width == self.width {
-                        self.full_pending = false;
-                        match result {
-                            Ok(()) if self.cache.len() == self.total.div_ceil(CHUNK) => {
-                                self.pending.clear();
-                                self.epoch += 1;
-                                self.fully_cached = true;
-                            }
-                            Ok(()) => {
-                                self.error = Some("Full syntax cache is incomplete".to_owned());
-                                changed = true;
-                            }
-                            Err(error) => {
-                                self.error = Some(error);
-                                changed = true;
-                            }
-                        }
-                    }
-                    continue;
-                }
-                HighlightResult::Chunk(result) => result,
-            };
-            if result.epoch != self.epoch || result.width != self.width {
-                continue;
-            }
-            self.pending.remove(&result.chunk);
-            match result.rows {
-                Ok(rows) => {
-                    self.cache.insert(result.chunk, rows);
-                    changed = true;
-                }
-                Err(error) => {
-                    self.error = Some(error);
-                    let first = result.chunk * CHUNK + 1;
-                    let last = (first + CHUNK).min(self.total + 1);
-                    self.cache.insert(
-                        result.chunk,
-                        (first..last).map(|line| self.source_line(line)).collect(),
-                    );
-                    changed = true;
                 }
             }
         }
@@ -2213,10 +2132,7 @@ impl SourceView {
     }
 
     pub(super) fn waiting(&self) -> bool {
-        !self.pending.is_empty()
-            || !self.typed_pending.is_empty()
-            || self.full_pending
-            || self.header_pending.is_some()
+        !self.pending.is_empty() || self.full_pending || self.header_pending.is_some()
     }
 
     /// Return true when the viewer should close.
@@ -2723,12 +2639,15 @@ impl SourceView {
             // Rows paint at width - 1; grow the cell scratch here, not while painting.
             self.cell_row.prepare(width.saturating_sub(1));
             self.cache.clear();
+            self.typed_cache.clear();
             self.pending.clear();
-            self.typed_pending.clear();
             self.fully_cached = false;
             self.full_pending = self.full_eligible;
-            if let Some(request) = &self.full_request {
-                let _ = request.send(width);
+            if self.full_eligible {
+                let _ = self.request.send(Request {
+                    chunks: Vec::new(),
+                    restart_full: true,
+                });
             }
         }
         self.width = width;
@@ -3249,21 +3168,79 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mjs_highlighting_handles_javascript_grammar() {
-        let source = b"export const x = 1;\nfunction hello(name) { return `Hi ${name}`; }\n";
-        let mut rendered = String::new();
-        let mut printer = PrettyPrinter::new();
-        printer
-            .line_numbers(false)
-            .grid(false)
-            .header(false)
-            .snip(false);
-        printer
-            .input(Input::from_bytes(source).name(PathBuf::from("sample.mjs")))
-            .term_width(80)
-            .print_with_writer(Some(&mut rendered))
+    fn worker_serves_requests_then_completes_the_full_pass() {
+        let source: String = (0..1000).map(|i| format!("fn f{i}() {{}}\n")).collect();
+        let (request_tx, request_rx) = mpsc::channel();
+        let (result_tx, result_rx) = mpsc::channel();
+        let setup = WorkerSetup {
+            source: Arc::new(source.clone().into_bytes()),
+            path: PathBuf::from("many.rs"),
+            total: 1000,
+            delta_rows: None,
+            full_eligible: true,
+            typed_eligible: true,
+        };
+        request_tx
+            .send(Request {
+                chunks: vec![6],
+                restart_full: false,
+            })
             .unwrap();
-        assert!(rendered.contains("hello"));
+        let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx));
+        let mut rows = HashMap::new();
+        loop {
+            match result_rx.recv_timeout(Duration::from_secs(20)).unwrap() {
+                HighlightResult::Chunk {
+                    chunk,
+                    rows: got,
+                    typed,
+                } => {
+                    assert!(typed.is_some());
+                    rows.insert(chunk, got.unwrap());
+                }
+                HighlightResult::FullComplete(result) => {
+                    result.unwrap();
+                    break;
+                }
+            }
+        }
+        assert_eq!(rows.len(), 8);
+        let expected =
+            highlight::highlight_lines(source.as_bytes(), Path::new("many.rs"), 1, 1000, false)
+                .unwrap()
+                .rows;
+        let all: Vec<_> = (0..8).flat_map(|chunk| rows[&chunk].clone()).collect();
+        assert_eq!(all, expected);
+        drop(request_tx);
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn chunk_results_from_superseded_requests_are_kept() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-stale-chunk-{}", std::process::id()))
+            .with_extension("py");
+        let source: String = (0..1000).map(|i| format!("x{i} = {i}\n")).collect();
+        std::fs::write(&path, &source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let (tx, rx) = mpsc::channel();
+        view.result = rx;
+        view.pending.clear();
+        tx.send(HighlightResult::Chunk {
+            chunk: 5,
+            rows: Ok(vec!["\x1b[38;2;1;2;3mx640 = 640\x1b[0m".to_owned()]),
+            typed: None,
+        })
+        .unwrap();
+        view.poll();
+        assert!(view.cache.contains_key(&5));
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
@@ -3282,12 +3259,11 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         view.result = rx;
         view.pending.insert(0);
-        tx.send(HighlightResult::Chunk(ResultChunk {
+        tx.send(HighlightResult::Chunk {
             chunk: 0,
-            width: view.width,
-            epoch: view.epoch,
             rows: Err("Syntax highlighting failed".to_owned()),
-        }))
+            typed: None,
+        })
         .unwrap();
         assert!(view.poll());
         assert_eq!(view.cache[&0][0], "export const answer = 42;");
@@ -3823,41 +3799,31 @@ mod tests {
     }
 
     #[test]
-    fn bat_range_has_one_row_per_source_line() {
+    fn highlighted_chunk_has_one_row_per_source_line() {
         let source = (1..=260)
             .map(|i| format!("let line_{i} = {i};\n"))
             .collect::<String>();
-        let mut printer = PrettyPrinter::new();
-        let mut output = String::new();
-        printer
-            .line_numbers(false)
-            .grid(false)
-            .header(false)
-            .snip(false)
-            .input(Input::from_bytes(source.as_bytes()).name("example.rs"))
-            .line_ranges(LineRanges::from(vec![LineRange::new(129, 256)]))
-            .term_width(80);
-        printer.print_with_writer(Some(&mut output)).unwrap();
-        let rows: Vec<_> = output.lines().collect();
+        let rows =
+            highlight::highlight_lines(source.as_bytes(), Path::new("example.rs"), 129, 256, false)
+                .unwrap()
+                .rows;
         assert_eq!(rows.len(), 128);
-        assert!(output.contains("\x1b[38;2;"), "bat must emit syntax colors");
-        assert!(super::super::strip_ansi(rows[0])
+        assert!(
+            rows[0].contains("\x1b[38;2;"),
+            "rows must carry syntax colors"
+        );
+        assert!(super::super::strip_ansi(&rows[0])
             .trim_start()
             .starts_with("let line_129"));
-        assert!(super::super::strip_ansi(rows[127]).contains("line_256"));
+        assert!(super::super::strip_ansi(&rows[127]).contains("line_256"));
 
         let fixture = include_str!("../../examples/link-test/source.rs");
-        output.clear();
-        printer
-            .input(Input::from_bytes(fixture.as_bytes()).name("source.rs"))
-            .line_ranges(LineRanges::from(vec![LineRange::new(129, 256)]))
-            .term_width(48);
-        printer.print_with_writer(Some(&mut output)).unwrap();
-        assert_eq!(
-            output.lines().count(),
-            128,
-            "bat rows must match raw source lines"
-        );
+        let total = fixture.lines().count();
+        let rows =
+            highlight::highlight_lines(fixture.as_bytes(), Path::new("source.rs"), 1, total, false)
+                .unwrap()
+                .rows;
+        assert_eq!(rows.len(), total, "rows must match raw source lines");
     }
 
     #[test]

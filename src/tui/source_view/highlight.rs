@@ -1,0 +1,439 @@
+//! Chunked syntax highlighting with syntect state checkpoints.
+//!
+//! The worker parses a source file at most once from the top. The parse and
+//! highlight state at the start of every chunk it has passed is kept, so any
+//! earlier chunk is re-highlighted from its own checkpoint and a later one
+//! only continues from the furthest point reached. Rows are written in the
+//! exact form bat's printer uses (no wrapping, no decorations), and typed rows
+//! come from the same regions, so the two displays cannot disagree.
+
+use std::{fmt::Write as _, path::Path};
+
+use bat::{assets::HighlightingAssets, SyntaxMapping};
+use syntect::{
+    highlighting::{
+        Color, FontStyle, HighlightIterator, HighlightState, Highlighter, Style, Theme,
+    },
+    parsing::{ParseState, ScopeStack, SyntaxReference, SyntaxSet},
+};
+
+use super::typed_syntax::{SyntaxChunk, TypedChunkBuilder};
+
+/// bat skips syntax highlighting on lines longer than this.
+const LONG_LINE: usize = 16 * 1024;
+
+/// One highlighted chunk: bat-compatible ANSI rows, and typed rows when the
+/// caller asked for them.
+pub(super) struct HighlightedChunk {
+    pub(super) rows: Vec<String>,
+    pub(super) typed: Option<SyntaxChunk>,
+}
+
+/// Owns the loaded assets for the lifetime of a worker. Build the per-file
+/// [`ChunkHighlighter`] from it with [`Assets::highlighter`].
+pub(super) struct Assets {
+    assets: HighlightingAssets,
+}
+
+impl Assets {
+    pub(super) fn load() -> Self {
+        Self {
+            assets: HighlightingAssets::from_binary(),
+        }
+    }
+
+    /// Choose the syntax the way bat does for a named input: path mappings,
+    /// file name and extension, then the first line, then plain text. A
+    /// `language` token overrides detection, as bat's `--language` does.
+    pub(super) fn highlighter<'a>(
+        &'a self,
+        source: &'a [u8],
+        path: &Path,
+        language: Option<&str>,
+    ) -> Result<ChunkHighlighter<'a>, String> {
+        let syntax_set = self.assets.get_syntax_set().map_err(|e| e.to_string())?;
+        let syntax = if let Some(language) = language {
+            syntax_set.find_syntax_by_token(language)
+        } else {
+            let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
+            match self
+                .assets
+                .get_syntax_for_path(&absolute, &SyntaxMapping::default())
+            {
+                Ok(found) => Some(found.syntax),
+                Err(bat::error::Error::UndetectedSyntax(_)) => {
+                    let first = source
+                        .split_inclusive(|byte| *byte == b'\n')
+                        .next()
+                        .unwrap_or_default();
+                    std::str::from_utf8(first).ok().and_then(|line| {
+                        syntax_set.find_syntax_by_first_line(
+                            line.strip_prefix('\u{feff}').unwrap_or(line),
+                        )
+                    })
+                }
+                Err(error) => return Err(error.to_string()),
+            }
+        }
+        .unwrap_or_else(|| syntax_set.find_syntax_plain_text());
+        Ok(ChunkHighlighter::new(
+            source,
+            syntax_set,
+            syntax,
+            self.assets.get_theme(""),
+        ))
+    }
+}
+
+pub(super) struct ChunkHighlighter<'a> {
+    source: &'a [u8],
+    line_starts: Vec<usize>,
+    chunk: usize,
+    syntax_set: &'a SyntaxSet,
+    highlighter: Highlighter<'a>,
+    /// `checkpoints[k]` is the state at the first line of chunk `k`.
+    checkpoints: Vec<(ParseState, HighlightState)>,
+    /// Lines run through the parser so far, for tests of the checkpoints.
+    parsed_lines: usize,
+}
+
+impl<'a> ChunkHighlighter<'a> {
+    fn new(
+        source: &'a [u8],
+        syntax_set: &'a SyntaxSet,
+        syntax: &SyntaxReference,
+        theme: &'a Theme,
+    ) -> Self {
+        let mut line_starts = Vec::new();
+        if !source.is_empty() {
+            line_starts.push(0);
+            line_starts.extend(
+                source
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, byte)| **byte == b'\n' && index + 1 < source.len())
+                    .map(|(index, _)| index + 1),
+            );
+        }
+        let highlighter = Highlighter::new(theme);
+        let start = (
+            ParseState::new(syntax),
+            HighlightState::new(&highlighter, ScopeStack::new()),
+        );
+        Self {
+            source,
+            line_starts,
+            chunk: super::CHUNK,
+            syntax_set,
+            highlighter,
+            checkpoints: vec![start],
+            parsed_lines: 0,
+        }
+    }
+
+    pub(super) fn chunk_count(&self) -> usize {
+        self.line_starts.len().div_ceil(self.chunk)
+    }
+
+    /// Chunks from `0..reachable()` start at a saved checkpoint; the next
+    /// chunk continues from the furthest parsed line.
+    pub(super) fn reachable(&self) -> usize {
+        self.checkpoints.len()
+    }
+
+    fn line(&self, index: usize) -> std::borrow::Cow<'a, str> {
+        let start = self.line_starts[index];
+        let end = self
+            .line_starts
+            .get(index + 1)
+            .copied()
+            .unwrap_or(self.source.len());
+        let line = String::from_utf8_lossy(&self.source[start..end]);
+        if index == 0 {
+            if let Some(stripped) = line.strip_prefix('\u{feff}') {
+                return stripped.to_owned().into();
+            }
+        }
+        line
+    }
+
+    /// Highlight chunk `chunk`, which must be below [`Self::reachable`]. With
+    /// `rows == false` only the state advances (used to reach a far chunk of
+    /// a file whose rows nobody asked for).
+    pub(super) fn highlight(
+        &mut self,
+        chunk: usize,
+        rows: bool,
+        typed: bool,
+    ) -> Result<Option<HighlightedChunk>, String> {
+        let (mut parse, mut state) = self
+            .checkpoints
+            .get(chunk)
+            .cloned()
+            .ok_or_else(|| format!("syntax chunk {chunk} is not reachable yet"))?;
+        let first = chunk * self.chunk;
+        let last = (first + self.chunk).min(self.line_starts.len());
+        let mut output = rows.then(|| Vec::with_capacity(last - first));
+        let mut typed = (rows && typed).then(|| TypedChunkBuilder::new(last - first));
+        for index in first..last {
+            let line = self.line(index);
+            let too_long = line.len() > LONG_LINE;
+            let for_highlighting = if too_long { "\n" } else { &line };
+            self.parsed_lines += 1;
+            let ops = parse
+                .parse_line(for_highlighting, self.syntax_set)
+                .map_err(|error| error.to_string())?;
+            let mut regions: Vec<(Style, &str)> =
+                HighlightIterator::new(&mut state, &ops, for_highlighting, &self.highlighter)
+                    .collect();
+            if too_long {
+                if let Some(first) = regions.first_mut() {
+                    first.1 = &line;
+                }
+            }
+            if let Some(output) = &mut output {
+                output.push(bat_row(&regions));
+            }
+            if let Some(typed) = &mut typed {
+                typed.push_line(&line, &regions, too_long);
+            }
+        }
+        if chunk + 1 == self.checkpoints.len() && chunk + 1 < self.chunk_count() {
+            self.checkpoints.push((parse, state));
+        }
+        Ok(output.map(|rows| HighlightedChunk {
+            rows,
+            typed: typed.map(TypedChunkBuilder::finish),
+        }))
+    }
+}
+
+/// bat's terminal color for a theme color (true color output).
+fn write_color(output: &mut String, color: Color) -> bool {
+    match color.a {
+        0 => match color.r {
+            0..=7 => {
+                let _ = write!(output, "{}", 30 + color.r);
+            }
+            n => {
+                let _ = write!(output, "38;5;{n}");
+            }
+        },
+        1 => return false,
+        _ => {
+            let _ = write!(output, "38;2;{};{};{}", color.r, color.g, color.b);
+        }
+    }
+    true
+}
+
+/// One display row exactly as bat prints a line without wrapping or
+/// decorations: each region painted with its style and reset, line endings
+/// dropped.
+fn bat_row(regions: &[(Style, &str)]) -> String {
+    let mut row = String::new();
+    for (style, text) in regions {
+        let trimmed = text.trim_end_matches(['\r', '\n']);
+        if !trimmed.is_empty() {
+            let bold = style.font_style.contains(FontStyle::BOLD);
+            let underline = style.font_style.contains(FontStyle::UNDERLINE);
+            let mut codes = String::new();
+            if bold {
+                codes.push('1');
+            }
+            if underline {
+                if !codes.is_empty() {
+                    codes.push(';');
+                }
+                codes.push('4');
+            }
+            let mark = codes.len();
+            if !codes.is_empty() {
+                codes.push(';');
+            }
+            if !write_color(&mut codes, style.foreground) {
+                codes.truncate(mark);
+            }
+            if codes.is_empty() {
+                row.push_str(trimmed);
+            } else {
+                row.push_str("\x1b[");
+                row.push_str(&codes);
+                row.push('m');
+                row.push_str(trimmed);
+                row.push_str("\x1b[0m");
+            }
+        }
+        row.push_str(&text[trimmed.len()..]);
+    }
+    let end = row.trim_end_matches(['\r', '\n']).len();
+    row.truncate(end);
+    row
+}
+
+#[cfg(test)]
+pub(super) fn highlight_lines(
+    source: &[u8],
+    path: &Path,
+    first: usize,
+    last: usize,
+    typed: bool,
+) -> Option<HighlightedChunk> {
+    let assets = Assets::load();
+    let mut highlighter = assets.highlighter(source, path, None).ok()?;
+    let mut rows = Vec::new();
+    let mut typed_chunks = Vec::new();
+    for chunk in 0..highlighter.chunk_count() {
+        let result = highlighter.highlight(chunk, true, typed).ok()??;
+        rows.extend(result.rows);
+        typed_chunks.extend(result.typed);
+    }
+    let rows = rows.get(first - 1..last)?.to_vec();
+    let typed = typed_chunks
+        .into_iter()
+        .nth((first - 1) / super::CHUNK)
+        .filter(|_| (first - 1) / super::CHUNK == (last - 1) / super::CHUNK);
+    Some(HighlightedChunk { rows, typed })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bat::{Input, PrettyPrinter};
+
+    fn bat_rows(source: &[u8], path: &Path) -> Vec<String> {
+        let mut printer = PrettyPrinter::new();
+        printer
+            .line_numbers(false)
+            .grid(false)
+            .header(false)
+            .snip(false)
+            .input(Input::from_bytes(source).name(path))
+            .term_width(100);
+        let mut rendered = String::new();
+        printer.print_with_writer(Some(&mut rendered)).unwrap();
+        rendered
+            .lines()
+            .map(|line| line.trim_end_matches('\r').to_owned())
+            .collect()
+    }
+
+    fn chunked_rows(source: &[u8], path: &Path, order: &[usize]) -> Vec<String> {
+        let assets = Assets::load();
+        let mut highlighter = assets.highlighter(source, path, None).unwrap();
+        let count = highlighter.chunk_count();
+        let mut chunks = vec![None; count];
+        for &chunk in order.iter().filter(|chunk| **chunk < count) {
+            while highlighter.reachable() <= chunk {
+                let next = highlighter.reachable() - 1;
+                highlighter.highlight(next, false, false).unwrap();
+            }
+            chunks[chunk] = Some(
+                highlighter
+                    .highlight(chunk, true, false)
+                    .unwrap()
+                    .unwrap()
+                    .rows,
+            );
+        }
+        for (chunk, rows) in chunks.iter_mut().enumerate() {
+            if rows.is_none() {
+                *rows = Some(
+                    highlighter
+                        .highlight(chunk, true, false)
+                        .unwrap()
+                        .unwrap()
+                        .rows,
+                );
+            }
+        }
+        chunks.into_iter().flatten().flatten().collect()
+    }
+
+    #[test]
+    fn chunked_rows_match_bat_in_any_request_order() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut cases: Vec<(std::path::PathBuf, Vec<u8>)> = [
+            "src/tui/source_view.rs",
+            "src/source_outline/elisp.rs",
+            "Cargo.toml",
+            "README.md",
+            "AGENTS.md",
+        ]
+        .iter()
+        .map(|name| (root.join(name), std::fs::read(root.join(name)).unwrap()))
+        .collect();
+        cases.push((
+            "x.py".into(),
+            b"#!/usr/bin/env python3\nclass A:\n    '''doc\n    string'''\n    def f(self):\n        return 1\n"
+                .to_vec(),
+        ));
+        cases.push((
+            "noext".into(),
+            b"#!/bin/sh\necho \"hi\" # comment\n".to_vec(),
+        ));
+        cases.push((
+            "x.go".into(),
+            b"package main\n\n/* open\ncomment */\nfunc (a A) String() string {\n\treturn \"a\"\r\n}".to_vec(),
+        ));
+        cases.push(("long.rs".into(), {
+            let mut long = b"// long\nlet s = \"".to_vec();
+            long.extend(std::iter::repeat_n(b'x', LONG_LINE + 10));
+            long.extend_from_slice(b"\";\nfn after() {}\n");
+            long
+        }));
+        cases.push((
+            "bom.rs".into(),
+            "\u{feff}fn main() {}\n".as_bytes().to_vec(),
+        ));
+        for (path, source) in cases {
+            let expected = bat_rows(&source, &path);
+            assert_eq!(
+                chunked_rows(&source, &path, &[]),
+                expected,
+                "{}",
+                path.display()
+            );
+            assert_eq!(
+                chunked_rows(&source, &path, &[9, 3, 0, 20, 1]),
+                expected,
+                "{}",
+                path.display()
+            );
+        }
+    }
+
+    #[test]
+    fn earlier_chunks_restart_from_checkpoints_without_reparsing() {
+        let source: String = (0..1200)
+            .map(|i| format!("let v{i} = \"{i}\";\n"))
+            .collect();
+        let assets = Assets::load();
+        let mut highlighter = assets
+            .highlighter(source.as_bytes(), Path::new("x.rs"), None)
+            .unwrap();
+        while highlighter.reachable() <= 8 {
+            let next = highlighter.reachable() - 1;
+            assert!(highlighter.highlight(next, false, false).unwrap().is_none());
+        }
+        assert_eq!(highlighter.parsed_lines, 8 * super::super::CHUNK);
+        let late = highlighter.highlight(8, true, true).unwrap().unwrap();
+        let early = highlighter.highlight(2, true, true).unwrap().unwrap();
+        assert_eq!(highlighter.parsed_lines, 10 * super::super::CHUNK);
+        assert!(crate::tui::strip_ansi(&late.rows[0]).starts_with("let v1024 "));
+        assert!(crate::tui::strip_ansi(&early.rows[0]).starts_with("let v256 "));
+        assert!(late.typed.unwrap().row(0).is_some());
+    }
+
+    #[test]
+    fn mjs_uses_the_typescript_grammar() {
+        let source = b"export const x = 1;\nfunction hello(name) { return `Hi ${name}`; }\n";
+        let assets = Assets::load();
+        let mut highlighter = assets
+            .highlighter(source, Path::new("x.mjs"), Some("TypeScript"))
+            .unwrap();
+        let rows = highlighter.highlight(0, true, false).unwrap().unwrap().rows;
+        assert!(rows[0].contains("\x1b["));
+        assert!(crate::tui::strip_ansi(&rows[1]).contains("hello"));
+    }
+}

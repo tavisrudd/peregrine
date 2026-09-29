@@ -1023,11 +1023,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]].
 - Card: [[file-rev:c132d5e:notes/C9/index.org][C9 Source view fixes]].
 
-*** TODO [#B] Large-file highlighting
+*** DONE [#B] Large-file highlighting
 :PROPERTIES:
 :ID: org:01a0eb90-b19e-737f-b12c-8b3f9b32df2a
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 00:02] \\
+  One highlight worker per view now loads bat assets once and keeps syntect parse and highlight state at every chunk boundary it has passed, so the file is parsed from the top at most once; it reads new requests between chunks, the view keeps every chunk result it receives (no epoch or width filter), the full-cache pass is the same worker idle work, and typed runs come from the same regions for every Rust row. Rows are written the way bat prints them. Tests: chunked_rows_match_bat_in_any_request_order (whole files in several languages, CRLF, BOM, 16 KiB lines, shebang), earlier_chunks_restart_from_checkpoints_without_reparsing, worker_serves_requests_then_completes_the_full_pass, chunk_results_from_superseded_requests_are_kept. Perf, release scroll harness sweep on core 16, 6 interleaved rounds with an A/A control, control fa71be4: cold settle on src/tui.rs 1097 to 336 ms (arrow, 100x30; 54x30 alike), on a 2.6 MB generated Rust file 5388 to 1648 ms, on a 437 KiB full-cache file 512 to 272 ms; A/A within a few percent; cold frame p50 and p95 equal within 1 us. Warm frames: the control sweep aborts on its 8 ms budget assert in every warm run, so there is no full warm pair; candidate warm p50 27 to 36 us, and the one control warm sample (54x30 arrow) was 30/33 us against 27/29. bench_ab receipt ~/.cache/org-view/ab/20260928T235132-c9-highlight-warm: --print instruction ratios 0.992 to 1.004, A/A 1.000, output hashes equal. In tmux, 30 PageUps near the end of the 2.6 MB file coloured the view in 62 ms against 5410 ms for the control.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: worker at =src/tui/source_view.rs:843=; =request_visible= near 1907;
   epoch filter near 2058; =typed_syntax.rs:82=.
 - Problems: bat's =line_ranges= highlights all earlier lines to keep state, so

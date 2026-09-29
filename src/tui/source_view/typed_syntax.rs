@@ -2,11 +2,10 @@
 //! use the same embedded syntax set and dark default theme; bat's ANSI rows
 //! remain the display fallback until a row can be shaped into cells.
 
-use std::{collections::HashMap, path::Path};
+use std::collections::HashMap;
 
-use bat::{assets::HighlightingAssets, SyntaxMapping};
 use ov_render::Face;
-use syntect::{easy::HighlightLines, highlighting::FontStyle};
+use syntect::highlighting::{FontStyle, Style};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(C)]
@@ -64,127 +63,147 @@ impl SyntaxChunk {
     }
 }
 
-/// Return rows for one requested chunk. Earlier lines are parsed to retain
-/// language state; their style runs are never allocated. The caller bounds
-/// this work and catches syntax-engine panics in its background worker.
-pub(super) fn highlight_chunk(
-    source: &[u8],
-    path: &Path,
-    first: usize,
-    last: usize,
-) -> Option<SyntaxChunk> {
-    // Bat's bundled JavaScript grammar has triggered an unsupported Oniguruma
-    // subroutine-call panic for .mjs in this environment. Leave those rows on
-    // the guarded ANSI/plain fallback until the grammar is replaced.
-    if path.extension().is_some_and(|extension| extension == "mjs") {
-        return None;
+/// Collects the typed rows of one chunk from the syntect regions the
+/// highlight worker already computed for its ANSI rows, so both displays
+/// always agree.
+pub(super) struct TypedChunkBuilder {
+    rows: Vec<RowRuns>,
+    runs: Vec<SyntaxRun>,
+    faces: Vec<Face>,
+    colors: Vec<[u8; 3]>,
+    face_ids: HashMap<StyleKey, u16>,
+    failed: bool,
+}
+
+impl TypedChunkBuilder {
+    pub(super) fn new(capacity: usize) -> Self {
+        Self {
+            rows: Vec::with_capacity(capacity),
+            runs: Vec::new(),
+            faces: vec![Face {
+                fg: Face::DEFAULT_COLOR,
+                bg: Face::DEFAULT_COLOR,
+                attrs: 0,
+            }],
+            colors: vec![[0, 0, 0], [255, 255, 255]],
+            face_ids: HashMap::new(),
+            failed: false,
+        }
     }
-    let assets = HighlightingAssets::from_binary();
-    let syntax = assets
-        .get_syntax_for_path(path, &SyntaxMapping::default())
-        .ok()?;
-    let theme = assets.get_theme("");
-    let mut highlighter = HighlightLines::new(syntax.syntax, theme);
-    let source = String::from_utf8_lossy(source);
-    let mut rows = Vec::with_capacity(last.saturating_sub(first).saturating_add(1));
-    let mut runs: Vec<SyntaxRun> = Vec::new();
-    let mut faces = vec![Face {
-        fg: Face::DEFAULT_COLOR,
-        bg: Face::DEFAULT_COLOR,
-        attrs: 0,
-    }];
-    let mut colors = vec![[0, 0, 0], [255, 255, 255]];
-    let mut face_ids: HashMap<StyleKey, u16> = HashMap::new();
-    for (index, line) in source.split_inclusive('\n').enumerate() {
-        let number = index + 1;
-        if number > last {
-            break;
-        }
-        let too_long = line.len() > 16 * 1024;
-        let highlighted = highlighter
-            .highlight_line(if too_long { "\n" } else { line }, syntax.syntax_set)
-            .ok()?;
-        if number < first {
-            continue;
-        }
+
+    fn legacy_row(&mut self) {
+        self.rows.push(RowRuns {
+            first: 0,
+            len: u32::MAX,
+        });
+    }
+
+    /// Add one source line. Rows that are too long for highlighting or not
+    /// printable ASCII keep the legacy display path.
+    pub(super) fn push_line(&mut self, line: &str, regions: &[(Style, &str)], too_long: bool) {
         let visible = line.trim_end_matches(['\r', '\n']);
-        if too_long || !visible.bytes().all(|byte| (b' '..=b'~').contains(&byte)) {
-            rows.push(RowRuns {
-                first: 0,
-                len: u32::MAX,
-            });
-            continue;
+        if self.failed || too_long || !visible.bytes().all(|byte| (b' '..=b'~').contains(&byte)) {
+            self.legacy_row();
+            return;
         }
-        let first_run = runs.len();
+        let first_run = self.runs.len();
         let mut start = 0;
-        for (style, text) in highlighted {
+        for (style, text) in regions {
             let end = (start + text.len()).min(visible.len());
             if start < end {
-                let mut attrs = 0;
-                if style.font_style.contains(FontStyle::BOLD) {
-                    attrs |= Face::BOLD;
-                }
-                if style.font_style.contains(FontStyle::UNDERLINE) {
-                    attrs |= Face::UNDERLINE;
-                }
-                let foreground = (style.foreground.a != 1).then_some([
-                    style.foreground.r,
-                    style.foreground.g,
-                    style.foreground.b,
-                ]);
-                let key = StyleKey { foreground, attrs };
-                let face = if let Some(&face) = face_ids.get(&key) {
-                    face
-                } else {
-                    let face = u16::try_from(faces.len()).ok()?;
-                    let fg = if let Some(color) = foreground {
-                        let id = u16::try_from(colors.len()).ok()?;
-                        colors.push(color);
-                        id
-                    } else {
-                        Face::DEFAULT_COLOR
-                    };
-                    faces.push(Face {
-                        fg,
-                        bg: Face::DEFAULT_COLOR,
-                        attrs,
-                    });
-                    face_ids.insert(key, face);
-                    face
+                let Some(face) = self.face(*style) else {
+                    self.failed = true;
+                    self.runs.truncate(first_run);
+                    self.legacy_row();
+                    return;
                 };
                 let run = SyntaxRun {
                     start: start as u32,
                     end: end as u32,
                     face,
                 };
-                let within_row = runs.len() > first_run;
-                if let Some(previous) = runs.last_mut().filter(|previous| {
+                let within_row = self.runs.len() > first_run;
+                if let Some(previous) = self.runs.last_mut().filter(|previous| {
                     within_row && previous.end == run.start && previous.face == run.face
                 }) {
                     previous.end = run.end;
                 } else {
-                    runs.push(run);
+                    self.runs.push(run);
                 }
             }
             start += text.len();
         }
-        rows.push(RowRuns {
+        self.rows.push(RowRuns {
             first: first_run as u32,
-            len: (runs.len() - first_run) as u32,
+            len: (self.runs.len() - first_run) as u32,
         });
     }
-    Some(SyntaxChunk {
-        rows,
-        runs,
-        faces,
-        colors,
-    })
+
+    fn face(&mut self, style: Style) -> Option<u16> {
+        let mut attrs = 0;
+        if style.font_style.contains(FontStyle::BOLD) {
+            attrs |= Face::BOLD;
+        }
+        if style.font_style.contains(FontStyle::UNDERLINE) {
+            attrs |= Face::UNDERLINE;
+        }
+        let foreground = (style.foreground.a != 1).then_some([
+            style.foreground.r,
+            style.foreground.g,
+            style.foreground.b,
+        ]);
+        let key = StyleKey { foreground, attrs };
+        if let Some(&face) = self.face_ids.get(&key) {
+            return Some(face);
+        }
+        let face = u16::try_from(self.faces.len()).ok()?;
+        let fg = if let Some(color) = foreground {
+            let id = u16::try_from(self.colors.len()).ok()?;
+            self.colors.push(color);
+            id
+        } else {
+            Face::DEFAULT_COLOR
+        };
+        self.faces.push(Face {
+            fg,
+            bg: Face::DEFAULT_COLOR,
+            attrs,
+        });
+        self.face_ids.insert(key, face);
+        Some(face)
+    }
+
+    pub(super) fn finish(self) -> SyntaxChunk {
+        SyntaxChunk {
+            rows: self.rows,
+            runs: self.runs,
+            faces: self.faces,
+            colors: self.colors,
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::cell_row::{CellRowScratch, RowEffects};
+    use super::super::highlight::highlight_lines;
     use super::*;
+    use std::path::Path;
+
+    fn highlight_chunk(
+        source: &[u8],
+        path: &Path,
+        first: usize,
+        last: usize,
+    ) -> Option<SyntaxChunk> {
+        let chunk = highlight_lines(source, path, first, last, true)?.typed?;
+        // Rows of the chunk before `first` are not part of the request.
+        let skip = (first - 1) % super::super::CHUNK;
+        Some(SyntaxChunk {
+            rows: chunk.rows[skip..skip + (last - first + 1)].to_vec(),
+            ..chunk
+        })
+    }
     use bat::{
         line_range::{LineRange, LineRanges},
         Input, PrettyPrinter,
@@ -244,11 +263,6 @@ mod tests {
             highlight_chunk("// →\nfn main() {}\n".as_bytes(), Path::new("x.rs"), 1, 2).unwrap();
         assert!(rows.row(0).is_none());
         assert!(rows.row(1).is_some());
-    }
-
-    #[test]
-    fn mjs_avoids_the_known_syntect_grammar_failure() {
-        assert!(highlight_chunk(b"export const x = 1;\n", Path::new("x.mjs"), 1, 1).is_none());
     }
 
     #[test]

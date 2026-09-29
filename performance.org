@@ -315,6 +315,16 @@ diagnostic figures, not a terminal frame-latency claim.
   no input clears the frame deadline and draws at once, even right after a
   background frame such as the position-notice fade; later inputs of the burst
   wait for the deadline.
+- Each source view has one highlight worker. It loads bat's assets once and
+  keeps syntect's parse and highlight state at every 128-line chunk boundary
+  it has passed, so a chunk costs its own lines plus any lines between the
+  furthest parsed point and it; the file is parsed from the top at most once.
+  It reads new requests between chunks, and the view keeps every chunk it
+  receives, whichever request asked for it. Rows are written the way bat's
+  printer writes them (a parity test compares whole files against bat). For
+  =.rs= and =.el= files up to 512 KiB the worker's idle time walks the rest
+  of the file to fill the full cache. Typed runs for the cell renderer come
+  from the same regions, for every Rust row.
 - The general document presenter still uses =Vec<Vec<u8>>= row storage and
   constructs a frame before diffing it. Move it toward a packed row arena and
   explicit dirty ranges, with retained output parity and a measured gain.

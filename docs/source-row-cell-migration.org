@@ -38,8 +38,8 @@ and fallback while typed syntax spans and link hit maps move upstream.
 
 - [X] Plain visible ASCII source row uses =ov-render= while syntax is pending.
 - [X] Selected-line and isearch overlays have focused style/padding checks.
-- [X] Typed syntax spans arrive from the background worker for eligible Rust
-  ASCII rows in the first 2,048 source lines.
+- [X] Typed syntax spans arrive from the background worker for Rust ASCII
+  rows, built from the same syntect regions as the ANSI rows.
 - [X] Landing pulse uses a cell overlay on ASCII source rows.
 - [ ] Source-comment link display and hover use cell hit maps and overlays.
 - [ ] Cell diff presenter replaces the ANSI fallback.
@@ -86,6 +86,8 @@ background parse while the ANSI reference still runs. Revision-backed files
 do not request typed work, because their worker supplies pre-rendered delta
 rows. Later work should replace duplicate background parsing with checkpointed
 syntax state and measure parity for more languages before removing bat rows.
+Superseded by the checkpointed highlight worker below: the limit and the
+duplicate parse are gone.
 
 Verification: 256 application tests passed (3 ignored), 14 =ov-render=
 tests passed, and strict workspace Clippy passed. The Rust foreground parity
@@ -106,3 +108,15 @@ syntax foreground for contrast while preserving other syntax faces. A live
 Source-comment links and their hover hit maps still use the legacy path.
 After this slice, 258 application tests passed (3 ignored), 14 =ov-render=
 tests passed, and strict workspace Clippy passed.
+
+* Checkpointed highlight worker (2026-09-28)
+
+One worker per source view now produces both the ANSI rows and the typed
+runs from a single syntect pass. It loads bat's assets once, keeps the parse
+and highlight state at every chunk boundary it has passed, and writes rows the
+way bat's printer does without wrapping or decorations; a test compares whole
+files in several languages against bat, in any chunk request order. Because
+typed runs and ANSI rows come from the same regions, the two displays cannot
+drift, including on lines over 16 KiB that syntect skips. Typed runs now cover
+every Rust row, not only the first 2,048 lines; the scroll harness showed no
+warm-frame cost from the wider cell route. Measurements are in the [[file-rev:fa71be4:notes/C9/index.org][C9 card]].
