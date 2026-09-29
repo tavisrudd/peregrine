@@ -4,6 +4,7 @@
 //! Org, one heading per entry with its details as the body, when the
 //! `*log*` buffer is opened or the log changes while it is shown.
 
+use super::frame_timing::FrameReport;
 use super::{App, ViewMode};
 use crate::org_node::{file_link, write_document, FileSpot, OrgBlock, OrgNode};
 use crate::paths::display_home_path;
@@ -26,6 +27,8 @@ const LEVEL_KEYWORDS: &str = "#+TODO: INFO WARN PERF ERROR | DONE\n";
 pub(super) enum Level {
     Info,
     Warn,
+    /// A frame or the startup over its performance budget.
+    Perf,
     Error,
 }
 
@@ -34,6 +37,7 @@ impl Level {
         match self {
             Self::Info => "INFO",
             Self::Warn => "WARN",
+            Self::Perf => "PERF",
             Self::Error => "ERROR",
         }
     }
@@ -56,6 +60,8 @@ pub(super) enum EntryKind {
         chosen: PathBuf,
         others: Vec<PathBuf>,
     },
+    /// A frame or the startup over its budget, with its phases and context.
+    FrameOutlier(Box<FrameReport>),
 }
 
 #[derive(Debug)]
@@ -123,6 +129,12 @@ impl MessageLog {
                 others: duplicate.others.clone(),
             },
         );
+    }
+
+    /// Records a frame over budget. It goes to the log only, never to the
+    /// echo area.
+    pub(super) fn push_frame(&mut self, report: FrameReport) {
+        self.push_entry(Level::Perf, EntryKind::FrameOutlier(Box::new(report)));
     }
 
     fn push_notice(&mut self, level: Level, text: String) {
@@ -206,6 +218,10 @@ impl From<&LogEntry> for OrgNode {
                         .chain(others.iter().map(|file| link(file)))
                         .collect(),
                 ));
+            }
+            EntryKind::FrameOutlier(report) => {
+                node.title = format!("{stamp} {}", report.summary());
+                report.fill(&mut node);
             }
         }
         node
@@ -481,5 +497,51 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
         log.push("Opened d.org".to_owned());
         assert!(!super::refresh_log_buffer(&mut app, &log));
+    }
+
+    #[test]
+    fn a_frame_outlier_is_a_perf_heading_with_phases_and_context() {
+        use super::super::frame_timing::{report_path, FrameContext, FrameReport, Phases, Trigger};
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use std::time::Duration;
+        let mut log = MessageLog::default();
+        log.push("Opened a.org".to_owned());
+        log.push_frame(FrameReport {
+            trigger: Trigger::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE)),
+            budget: Duration::from_millis(8),
+            total: Duration::from_micros(12_340),
+            phases: Phases {
+                input: Duration::from_millis(2),
+                canvas: Duration::from_micros(10_340),
+                ..Phases::default()
+            },
+            context: FrameContext {
+                view: "org",
+                file: report_path(PathBuf::from("/srv/a.org"), Some(40)),
+                window: "100x30".to_owned(),
+                rows_written: 28,
+                bytes_written: 4096,
+                held: None,
+            },
+        });
+        // A notice already shown is not repeated after the report.
+        log.note_echo("Opened a.org");
+        assert_eq!(
+            untimed(&log),
+            "#+TODO: INFO WARN PERF ERROR | DONE\n\
+             * INFO T Opened a.org\n\
+             * PERF T 12.3 ms over 8.0 ms: key j in org a.org\n\
+             | phase | time |\n|-\n| input | 2.0 ms |\n| canvas | 10.3 ms |\n\
+             ** Context\n\
+             - view: org\n\
+             - file: [[file:/srv/a.org::line:40][/srv/a.org]]\n\
+             - window: 100x30\n\
+             - rows written: 28\n\
+             - bytes written: 4096\n\
+             - held: none\n"
+        );
+        let app = super::super::App::new(&log.org_source(), Path::new(super::LOG_PATH), 100, 30);
+        assert_eq!(app.outline.len(), 3);
+        assert_eq!(app.outline[1].keyword.as_deref(), Some("PERF"));
     }
 }

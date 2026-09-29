@@ -4,11 +4,21 @@
 //! renderer, and escapes text in one place: control characters are
 //! replaced, and a line that Org would read as structure (a heading, a
 //! keyword, a drawer) moves into a literal block.
+//!
+//! A type that derives `serde::Serialize` gets a node without a hand-written
+//! conversion through [`ToOrgNode`]'s default, [`OrgNode::from_serialize`]:
+//! scalar fields become a `key: value` list, nested structs and sequences
+//! child headings, and an enum variant the heading. A type overrides
+//! `to_org_node` (or implements `From<&T> for OrgNode`) for a nicer shape.
 
 use crate::input_safety::sanitize_label;
 use crate::paths::display_home_path;
+use serde::ser::SerializeMap as _;
+use serde::Serialize;
+use serde_json::Value;
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// One heading with its body and subheadings.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -32,6 +42,8 @@ pub(crate) enum OrgBlock {
     Example(Vec<String>),
     /// A plain list, one item per string.
     List(Vec<String>),
+    /// A table; the first row is the header.
+    Table(Vec<Vec<String>>),
 }
 
 impl OrgNode {
@@ -47,6 +59,7 @@ impl OrgNode {
 /// A place inside a linked file.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum FileSpot<'a> {
+    Line(usize),
     Id(&'a str),
 }
 
@@ -69,10 +82,16 @@ pub(crate) fn file_link(path: &Path, spot: Option<FileSpot<'_>>, label: Option<&
         return shown;
     }
     let mut link = format!("[[file:{target}");
-    if let Some(FileSpot::Id(id)) = spot {
-        if !id.contains(['[', ']']) && !id.chars().any(char::is_control) {
-            let _ = write!(link, "::id:{id}");
+    match spot {
+        Some(FileSpot::Line(line)) => {
+            let _ = write!(link, "::line:{line}");
         }
+        Some(FileSpot::Id(id)) => {
+            if !id.contains(['[', ']']) && !id.chars().any(char::is_control) {
+                let _ = write!(link, "::id:{id}");
+            }
+        }
+        None => {}
     }
     let _ = write!(link, "][{shown}]]");
     link
@@ -160,7 +179,158 @@ fn write_block(out: &mut String, block: &OrgBlock) {
                 out.push('\n');
             }
         }
+        OrgBlock::Table(rows) => {
+            for (index, row) in rows.iter().enumerate() {
+                out.push('|');
+                for cell in row {
+                    out.push(' ');
+                    out.push_str(&one_line(cell).replace('|', "¦"));
+                    out.push_str(" |");
+                }
+                out.push('\n');
+                if index == 0 && rows.len() > 1 {
+                    out.push_str("|-\n");
+                }
+            }
+        }
     }
+}
+
+/// A file (and line) in serialized data, which the serde fallback shows as
+/// a file link. Serializes as a map with a marker key.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct OrgPath {
+    pub(crate) path: PathBuf,
+    pub(crate) line: Option<usize>,
+}
+
+const PATH_MARKER: &str = "$org_path";
+const LINE_MARKER: &str = "$org_line";
+
+impl Serialize for OrgPath {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(2))?;
+        map.serialize_entry(PATH_MARKER, &self.path)?;
+        map.serialize_entry(LINE_MARKER, &self.line)?;
+        map.end()
+    }
+}
+
+/// Conversion to an [`OrgNode`], by default through the serde fallback.
+pub(crate) trait ToOrgNode: Serialize {
+    fn to_org_node(&self) -> OrgNode {
+        OrgNode::from_serialize(self)
+    }
+}
+
+impl OrgNode {
+    /// The default node for any serializable value: see the module notes.
+    pub(crate) fn from_serialize<T: Serialize + ?Sized>(value: &T) -> Self {
+        match serde_json::to_value(value) {
+            Ok(value) => node_from_value(String::new(), &value),
+            Err(error) => Self::new(None, format!("(not shown: {error})")),
+        }
+    }
+}
+
+fn node_from_value(title: String, value: &Value) -> OrgNode {
+    if let Some(text) = scalar_text(value) {
+        let title = if title.is_empty() {
+            text
+        } else {
+            format!("{title}: {text}")
+        };
+        return OrgNode::new(None, title);
+    }
+    let mut node = OrgNode::new(None, title);
+    match value {
+        Value::Object(map) => {
+            // An enum variant with data: `{"Variant": {...}}`.
+            let mut fields = map;
+            if map.len() == 1 {
+                let (variant, inner) = map.iter().next().unwrap();
+                if let Value::Object(inner) = inner {
+                    node.title = if node.title.is_empty() {
+                        field_label(variant)
+                    } else {
+                        format!("{}: {}", node.title, field_label(variant))
+                    };
+                    fields = inner;
+                }
+            }
+            let mut items = Vec::new();
+            for (key, field) in fields {
+                let label = field_label(key);
+                if let Some(text) = scalar_text(field).or_else(|| scalar_list(field)) {
+                    items.push(format!("{label}: {text}"));
+                } else {
+                    node.children.push(node_from_value(label, field));
+                }
+            }
+            if !items.is_empty() {
+                node.body.push(OrgBlock::List(items));
+            }
+        }
+        Value::Array(values) => {
+            for (index, item) in values.iter().enumerate() {
+                node.children
+                    .push(node_from_value(format!("{}", index + 1), item));
+            }
+        }
+        _ => {}
+    }
+    node
+}
+
+/// A scalar shown inline: text, a number, a duration, a file link.
+fn scalar_text(value: &Value) -> Option<String> {
+    match value {
+        Value::Null => Some("none".to_owned()),
+        Value::Bool(value) => Some(value.to_string()),
+        Value::Number(value) => Some(value.to_string()),
+        Value::String(value) => Some(value.clone()),
+        Value::Object(map) => {
+            if let Some(Value::String(path)) = map.get(PATH_MARKER) {
+                let line = map
+                    .get(LINE_MARKER)
+                    .and_then(Value::as_u64)
+                    .map(|line| FileSpot::Line(line as usize));
+                return Some(file_link(Path::new(path), line, None));
+            }
+            // `Duration` serializes as seconds and nanoseconds.
+            let secs = map.get("secs").and_then(Value::as_u64);
+            let nanos = map.get("nanos").and_then(Value::as_u64);
+            match (secs, nanos, map.len()) {
+                (Some(secs), Some(nanos), 2) => Some(duration_label(Duration::new(
+                    secs,
+                    u32::try_from(nanos).unwrap_or(0),
+                ))),
+                _ => None,
+            }
+        }
+        Value::Array(_) => None,
+    }
+}
+
+/// A sequence of scalars shown on one line.
+fn scalar_list(value: &Value) -> Option<String> {
+    let Value::Array(values) = value else {
+        return None;
+    };
+    values
+        .iter()
+        .map(scalar_text)
+        .collect::<Option<Vec<_>>>()
+        .map(|texts| texts.join(", "))
+}
+
+fn field_label(key: &str) -> String {
+    key.replace('_', " ")
+}
+
+/// A duration in milliseconds with one decimal, the log's unit for frames.
+pub(crate) fn duration_label(duration: Duration) -> String {
+    format!("{:.1} ms", duration.as_secs_f64() * 1000.0)
 }
 
 /// Lines shown as they are, in an example block. Every line is indented,
@@ -190,8 +360,80 @@ fn one_line(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{file_link, write_document, FileSpot, OrgBlock, OrgNode};
-    use std::path::Path;
+    use super::{file_link, write_document, FileSpot, OrgBlock, OrgNode, OrgPath, ToOrgNode};
+    use serde::Serialize;
+    use std::path::{Path, PathBuf};
+    use std::time::Duration;
+
+    #[derive(Serialize)]
+    struct Inner {
+        rows: u32,
+        took: Duration,
+    }
+
+    #[derive(Serialize)]
+    enum Trigger {
+        Key { code: String },
+    }
+
+    #[derive(Serialize)]
+    struct Report {
+        view_name: &'static str,
+        file: OrgPath,
+        tags: Vec<&'static str>,
+        inner: Inner,
+        trigger: Trigger,
+        held: Option<String>,
+    }
+
+    impl ToOrgNode for Report {}
+
+    struct Custom;
+
+    impl Serialize for Custom {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            serializer.serialize_str("custom")
+        }
+    }
+
+    impl ToOrgNode for Custom {
+        fn to_org_node(&self) -> OrgNode {
+            OrgNode::new(Some("INFO"), "hand-written")
+        }
+    }
+
+    #[test]
+    fn the_serde_fallback_lists_scalars_and_nests_structs_and_an_override_wins() {
+        let report = Report {
+            view_name: "contents",
+            file: OrgPath {
+                path: PathBuf::from("/srv/a.org"),
+                line: Some(12),
+            },
+            tags: vec!["a", "b"],
+            inner: Inner {
+                rows: 3,
+                took: Duration::from_micros(2500),
+            },
+            trigger: Trigger::Key {
+                code: "C-n".to_owned(),
+            },
+            held: None,
+        };
+        let mut node = report.to_org_node();
+        node.title = "Report".to_owned();
+        assert_eq!(
+            write_document("", [node], 0),
+            "* Report\n\
+             - view name: contents\n\
+             - file: [[file:/srv/a.org::line:12][/srv/a.org]]\n\
+             - tags: a, b\n\
+             - held: none\n\
+             ** inner\n- rows: 3\n- took: 2.5 ms\n\
+             ** trigger: Key\n- code: C-n\n"
+        );
+        assert_eq!(Custom.to_org_node().title, "hand-written");
+    }
 
     #[test]
     fn file_links_carry_the_spot_and_fall_back_to_plain_labels() {
@@ -226,6 +468,10 @@ mod tests {
             "one".to_owned(),
             "x\x1b[31m".to_owned(),
         ]));
+        node.body.push(OrgBlock::Table(vec![
+            vec!["phase".to_owned(), "ms".to_owned()],
+            vec!["a|b".to_owned(), "1.0".to_owned()],
+        ]));
         node.children.push(OrgNode::new(None, "child"));
         assert_eq!(
             write_document("#+TODO: WARN | DONE\n", [node], 0),
@@ -236,6 +482,7 @@ mod tests {
              #+begin_example\n  * looks like a heading\n  #+end_example\n#+end_example\n\
              after\n\
              - one\n- x?[31m\n\
+             | phase | ms |\n|-\n| a¦b | 1.0 |\n\
              ** child\n"
         );
     }

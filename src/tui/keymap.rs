@@ -167,6 +167,31 @@ pub(super) enum Mode {
     Custom(u32),
 }
 
+impl Mode {
+    /// The mode's name, as a frame report names the view.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Org => "org",
+            Self::Markdown => "markdown",
+            Self::Source => "source",
+            Self::Directory => "directory",
+            Self::Tree => "tree",
+            Self::Isearch => "isearch",
+            Self::HeadingSearch => "heading search",
+            Self::TreeSearch => "tree search",
+            Self::MarkSearch => "mark search",
+            Self::FindFile => "find file",
+            Self::BufferSearch => "buffer search",
+            Self::CommandPalette => "M-x",
+            Self::Xref => "xref",
+            Self::Minibuffer => "minibuffer",
+            Self::Help => "help",
+            Self::Log => "log",
+            Self::Custom(_) => "custom",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum Scope {
     /// Single keys that win over every other scope and every overlay,
@@ -429,6 +454,15 @@ impl Keymap {
         }
     }
 
+    /// The innermost active mode: the most specific minor mode, else the
+    /// major mode.
+    pub(super) fn innermost_mode(&self) -> Option<Mode> {
+        self.active.iter().find_map(|scope| match scope {
+            Scope::Minor(mode) | Scope::Major(mode) => Some(*mode),
+            _ => None,
+        })
+    }
+
     pub(super) fn cancel(&mut self) {
         self.pending.clear();
     }
@@ -645,6 +679,11 @@ impl Command {
                 | Self::HalfPageUp
         )
     }
+}
+
+/// A key as Emacs writes it, such as `C-n` or `M-x`.
+pub(super) fn key_label(key: KeyEvent) -> String {
+    KeyChord::from(key).label()
 }
 
 impl KeyChord {

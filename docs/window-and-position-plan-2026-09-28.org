@@ -205,7 +205,10 @@ Zoom is per window, including when two windows display the same buffer.
   entries (time, level, kind with its data: paths as paths, durations as
   durations), never stored as text. Each entry converts to an =OrgNode=
   (=src/org_node.rs=, a small Org tree with one serializer that does all
-  escaping), and =*log*= is the Org text of those nodes, regenerated only
+  escaping); a type that derives =serde::Serialize= gets a default node
+  through =ToOrgNode= (scalar fields as a list, nested data as child
+  headings, paths as links), and a hand-written conversion overrides it.
+  =*log*= is the Org text of those nodes, regenerated only
   when the log changes, never per frame. Each entry is its own heading
   (level keyword, time to the millisecond, summary) with its details as the
   body, so heading movement, the tree, =M-t= and folding work on entries.

@@ -251,9 +251,12 @@ in the echo area; errors still appear there. An internal error in a background
 thread appears in the echo area and `*log*`, and a background job that
 panics reports the same detail. `*log*` keeps the most recent 1000 entries.
 Each entry is its own Org heading: a level keyword (`INFO`, `WARN` for a partial
-project scan or a duplicate Org ID, `ERROR`), the time to the millisecond, and a
+project scan or a duplicate Org ID, `PERF` for a frame over the 8 ms budget or a
+start over 16 ms to the first frame, `ERROR`), the time to the millisecond, and a
 one-line summary; details such as the files that share an Org ID or the rest of a
-multi-line error are the heading's body. File names are links to the file. Heading
+multi-line error are the heading's body; a `PERF` entry lists the frame's phases
+(input, update, code hold, canvas, terminal write) and what was on screen, and never
+shows in the echo area. File names are links to the file. Heading
 movement, `t`, `M-t` and folding work on entries as on any Org file. While
 `*log*` is shown it follows new entries: with point on the last entry, point
 moves to each new one, as in Emacs's `*Messages*`. A file opened from a `*log*`

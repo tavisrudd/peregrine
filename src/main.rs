@@ -16,5 +16,6 @@ mod test_fixtures;
 mod tui;
 
 fn main() {
+    let _ = tui::LAUNCHED.set(std::time::Instant::now());
     cli::run();
 }

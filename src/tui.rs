@@ -37,6 +37,7 @@ mod external;
 mod faces;
 mod file_info;
 mod file_picker;
+mod frame_timing;
 mod keymap;
 mod mark_picker;
 mod message_log;
@@ -59,6 +60,8 @@ use canvas::{Canvas, Patch};
 use command_palette::{Action as PaletteAction, CommandPalette};
 use file_info::Action as FileInfoAction;
 use file_picker::{Action as FilePickerAction, FilePicker};
+pub(crate) use frame_timing::LAUNCHED;
+use frame_timing::{FrameTimer, Trigger};
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
 };
@@ -7013,6 +7016,33 @@ fn clears_buffer_echo(input: &Event) -> bool {
     }
 }
 
+/// The `*log*` entry for a frame over budget: its timing, plus what was on
+/// screen. Runs only for such a frame.
+fn frame_report(
+    (trigger, budget, total, phases): (Trigger, Duration, Duration, frame_timing::Phases),
+    nav: &Navigation,
+    keymap: &Keymap,
+    screen: ScreenSize,
+    written: presenter::Written,
+) -> frame_timing::FrameReport {
+    let location = nav.location();
+    frame_timing::FrameReport {
+        trigger,
+        budget,
+        total,
+        phases,
+        context: frame_timing::FrameContext {
+            // Before the first input no mode is set yet.
+            view: keymap.innermost_mode().map_or("first frame", KeyMode::name),
+            file: frame_timing::report_path(location.path, Some(location.mark.source_line)),
+            window: format!("{}x{}", screen.width, screen.height),
+            rows_written: written.rows,
+            bytes_written: written.bytes,
+            held: (!phases.code_hold.is_zero()).then_some("code highlighting"),
+        },
+    }
+}
+
 /// Shows `*log*` (`g l`, `M-x messages`) through the buffer picker, which
 /// accepts it at once; already on `*log*`, it stays, as Emacs's
 /// `view-echo-area-messages` does.
@@ -7688,11 +7718,15 @@ fn run_core(
     let mut echo_line = String::with_capacity(256);
     let mut which_key_due: Option<Instant> = None;
     let mut which_key_visible = false;
+    // The frame in progress, from its input to its present; the first is
+    // measured from launch.
+    let mut frame_timer = FrameTimer::at_launch(Instant::now());
     loop {
         if pending_initial_source.is_none() && deferred_event.is_none() {
             deferred_event = startup_queue.pop_front();
         }
         let now = Instant::now();
+        frame_timer.pass(now);
         if fit_active_view(
             screen,
             &mut nav.app,
@@ -7812,6 +7846,7 @@ fn run_core(
             messages.note_echo(status);
         }
         if nav.refresh_generated(&messages) {
+            frame_timer.log_refreshed();
             redraw = true;
         }
         if !matches!(
@@ -7883,11 +7918,13 @@ fn run_core(
             }
             let remaining = frame_wait(frame_deadline, Instant::now());
             if !remaining.is_zero() {
+                let pacing = Instant::now();
                 if let Some(input) = deferred_event.take() {
                     early_event = Some(input);
                 } else if event::poll(remaining)? {
                     early_event = Some(event::read()?);
                 }
+                frame_timer.add_paced(pacing.elapsed());
             }
             // A document frame whose code blocks on screen are still being
             // highlighted is held, keeping the previous screen whole, so
@@ -7902,6 +7939,7 @@ fn run_core(
                 && document_drawn
                 && nav.app.hold_for_code_highlighting(Instant::now())
             {
+                frame_timer.hold(Instant::now());
                 if let Some(input) = deferred_event.take() {
                     early_event = Some(input);
                 } else if event::poll(CODE_HOLD_POLL)? {
@@ -7911,6 +7949,8 @@ fn run_core(
                 }
             }
             if early_event.is_none() {
+                frame_timer.drawing(now);
+                frame_timer.canvas(Instant::now());
                 // Build a complete frame before touching the terminal, then
                 // paint only changed body rows. Fixed rows remain intact.
                 let which_key = (!menu_active && which_key_visible)
@@ -7981,7 +8021,18 @@ fn run_core(
                     echo_visible.then_some(echo_line.as_str()),
                     shown_echo_pulse,
                 );
+                let writing = Instant::now();
                 presenter.present(&mut output, &mut frame)?;
+                if let Some(outlier) = frame_timer.presented(writing, Instant::now()) {
+                    // Over budget: to `*log*` only, never the echo area.
+                    messages.push_frame(frame_report(
+                        outlier,
+                        &nav,
+                        &keymap,
+                        screen,
+                        presenter.last_written(),
+                    ));
+                }
                 let hand_pointer = overlay.is_none()
                     && nav
                         .source_view
@@ -7991,6 +8042,9 @@ fn run_core(
                 frame_deadline = Some(Instant::now() + frame_interval(screen_width));
                 redraw = false;
             }
+        } else {
+            // Nothing to draw: an input that changed nothing ends here.
+            frame_timer = FrameTimer::default();
         }
         if early_event.is_none() && deferred_event.is_none() {
             let pulse_due = nav.source_view.as_ref().map_or_else(
@@ -8343,8 +8397,10 @@ fn run_core(
         };
         if wake::is_wake(&input, screen.width, screen.height) {
             // The loop top already drained what the wake was for.
+            frame_timer.input(Instant::now(), Trigger::Wake);
             continue;
         }
+        frame_timer.input(Instant::now(), Trigger::of(&input));
         if ignored_input(&input) {
             continue;
         }
