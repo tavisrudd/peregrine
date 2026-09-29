@@ -46,10 +46,15 @@ backticks, click it, look at a hunk box.
   arguments still ignore personal settings; a test on the delta
   arguments.
 
-* TODO Hunk number colour
+* DONE Hunk number colour
 :PROPERTIES:
 :ID:       org:01a0ef5a-1a93-7edb-8bb5-fa750f9c3034
 :ADDED:    [2026-09-29 Tue 15:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 16:14] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Pass delta a hunk header style whose line number colour reads on the

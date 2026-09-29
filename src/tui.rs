@@ -7320,6 +7320,66 @@ fn link_search_root(path: &Path) -> &Path {
         .unwrap_or(path)
 }
 
+/// The short wording for a failed `git show` that git's stderr `message`
+/// explains in a few known ways, in the viewer's words; `None` for any other
+/// failure. `path` is the file asked for at `revision`, if any.
+fn short_git_failure(message: &str, path: Option<&str>, revision: &str) -> Option<String> {
+    if message.contains("does not exist in") || message.contains("exists on disk, but not in") {
+        path.map(|path| format!("{path} not in {revision}"))
+    } else if message.contains("invalid object name")
+        || message.contains("bad revision")
+        || message.contains("unknown revision")
+    {
+        Some(format!("unknown revision {revision}"))
+    } else if message.contains("not a git repository") {
+        Some("not a git repository".to_owned())
+    } else {
+        None
+    }
+}
+
+/// A failed `git show` that [`short_git_failure`] recognised: the echo area
+/// shows `short` (its `Display`), and `full` is git's own text for `*log*`.
+#[derive(Debug)]
+struct GitFailure {
+    short: String,
+    full: String,
+}
+
+impl std::fmt::Display for GitFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.short)
+    }
+}
+
+impl std::error::Error for GitFailure {}
+
+/// The error for a failed `git show` with stderr `stderr`. A recognised
+/// failure is a [`GitFailure`]; any other keeps git's wording.
+fn git_failure(stderr: &[u8], path: Option<&str>, revision: &str) -> io::Error {
+    let full = format!(
+        "git show failed: {}",
+        crate::input_safety::external_message(stderr)
+    );
+    match short_git_failure(&full, path, revision) {
+        Some(short) => io::Error::other(GitFailure { short, full }),
+        None => io::Error::other(full),
+    }
+}
+
+/// Show a failed link in the echo area. When git failed in a way the echo
+/// shortens, git's full text goes to `*log*`; only failures the user sees
+/// are logged, never those of background previews.
+fn report_link_failure(nav: &mut Navigation, messages: &mut MessageLog, error: &io::Error) {
+    if let Some(failure) = error
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<GitFailure>())
+    {
+        messages.push_error(failure.full.clone());
+    }
+    nav.echo(format!("Link failed: {error}"));
+}
+
 fn historical_file_bytes(path: &Path, revision: &str) -> io::Result<Vec<u8>> {
     let root = link_search_root(path);
     let relative = path.strip_prefix(root).map_err(|_| {
@@ -7345,10 +7405,11 @@ fn historical_file_bytes(path: &Path, revision: &str) -> io::Result<Vec<u8>> {
         ));
     }
     if !output.success() {
-        return Err(io::Error::other(format!(
-            "git show failed: {}",
-            crate::input_safety::external_message(&output.stderr)
-        )));
+        return Err(git_failure(
+            &output.stderr,
+            Some(&relative.display().to_string()),
+            revision,
+        ));
     }
     Ok(output.stdout)
 }
@@ -7433,6 +7494,20 @@ fn delta_command(width: usize) -> Command {
         "--width",
         &width.max(20).to_string(),
     ]);
+    // Delta's default file and hunk header colour is dark blue, unreadable
+    // here; keep its underline and box decorations in the viewer's colour.
+    if let Some([r, g, b]) = faces::HUNK_HEADER.fg {
+        let style = format!("#{r:02x}{g:02x}{b:02x}");
+        for (option, value) in [
+            ("--file-style", style.clone()),
+            ("--hunk-header-file-style", style.clone()),
+            ("--hunk-header-line-number-style", style.clone()),
+            ("--file-decoration-style", format!("{style} ul")),
+            ("--hunk-header-decoration-style", format!("{style} box")),
+        ] {
+            command.arg(option).arg(value);
+        }
+    }
     for name in DELTA_LAYOUT_ENV {
         command.env_remove(name);
     }
@@ -7466,9 +7541,7 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
         ));
     }
     if !shown.success() {
-        return Err(io::Error::other(crate::input_safety::external_message(
-            &shown.stderr,
-        )));
+        return Err(git_failure(&shown.stderr, None, sha));
     }
     crate::input_safety::sanitize_bytes(&mut shown.stdout);
     let shown = Arc::new(shown.stdout);
@@ -7602,7 +7675,12 @@ fn refreshes_screen(input: &Event, minibuffer_open: bool) -> bool {
 
 /// Follow a link into a source file. Returns the job when the file opens
 /// off the UI thread; a failure is reported in the echo area.
-fn open_source_link(nav: &mut Navigation, file: FileLink, screen: ScreenSize) -> Option<OpenJob> {
+fn open_source_link(
+    nav: &mut Navigation,
+    messages: &mut MessageLog,
+    file: FileLink,
+    screen: ScreenSize,
+) -> Option<OpenJob> {
     match nav.follow_source_link(file, screen.width, screen.height) {
         Ok(SourceLink::Shown) => None,
         Ok(SourceLink::Open(job)) => {
@@ -7613,23 +7691,28 @@ fn open_source_link(nav: &mut Navigation, file: FileLink, screen: ScreenSize) ->
             Some(job)
         }
         Err(error) => {
-            nav.echo(format!("Link failed: {error}"));
+            report_link_failure(nav, messages, &error);
             None
         }
     }
 }
 
 /// Follow an `M-.` result, a `file:` link, from the source view on screen.
-fn follow_xref(nav: &mut Navigation, link: &str, screen: ScreenSize) -> Option<OpenJob> {
+fn follow_xref(
+    nav: &mut Navigation,
+    messages: &mut MessageLog,
+    link: &str,
+    screen: ScreenSize,
+) -> Option<OpenJob> {
     let origin = nav.location().path;
     match file_link_target(&origin, link) {
         Some(file) if mode_for(&file.path).document().is_some() => {
             if let Err(error) = nav.follow_document_link(&file, screen.width, screen.height) {
-                nav.echo(format!("Link failed: {error}"));
+                report_link_failure(nav, messages, &error);
             }
             None
         }
-        Some(file) => open_source_link(nav, file, screen),
+        Some(file) => open_source_link(nav, messages, file, screen),
         None => {
             nav.echo(format!("Cannot follow {link}"));
             None
@@ -8447,7 +8530,9 @@ fn run_core(
                     if let Some(candidate) = unique {
                         // A unique result is followed at once, like a link.
                         overlay = Overlay::None;
-                        if let Some(job) = follow_xref(&mut nav, &candidate.link(), screen) {
+                        if let Some(job) =
+                            follow_xref(&mut nav, &mut messages, &candidate.link(), screen)
+                        {
                             messages.push(job.opening_status());
                             echo_notice = None;
                             pending_source_open = Some(job);
@@ -9137,7 +9222,9 @@ fn run_core(
                     if let Some(view) = &mut nav.source_view {
                         view.set_external_picker_rows(None);
                     }
-                    if let Some(job) = follow_xref(&mut nav, &candidate.link(), screen) {
+                    if let Some(job) =
+                        follow_xref(&mut nav, &mut messages, &candidate.link(), screen)
+                    {
                         messages.push(job.opening_status());
                         echo_notice = None;
                         pending_source_open = Some(job);
@@ -9260,9 +9347,11 @@ fn run_core(
                         if let Err(error) =
                             nav.follow_document_link(&file, screen.width, screen.height)
                         {
-                            nav.echo(format!("Link failed: {error}"));
+                            report_link_failure(&mut nav, &mut messages, &error);
                         }
-                    } else if let Some(job) = open_source_link(&mut nav, file, screen) {
+                    } else if let Some(job) =
+                        open_source_link(&mut nav, &mut messages, file, screen)
+                    {
                         messages.push(job.opening_status());
                         echo_notice = None;
                         pending_source_open = Some(job);
@@ -9571,11 +9660,11 @@ fn run_core(
                                             screen.width,
                                             screen.height,
                                         ) {
-                                            nav.app.echo_message =
-                                                Some(format!("Link failed: {error}"));
+                                            report_link_failure(&mut nav, &mut messages, &error);
                                         }
                                     } else {
-                                        if let Some(job) = open_source_link(&mut nav, file, screen)
+                                        if let Some(job) =
+                                            open_source_link(&mut nav, &mut messages, file, screen)
                                         {
                                             messages.push(job.opening_status());
                                             echo_notice = None;
@@ -10062,6 +10151,54 @@ mod tests {
     }
 
     #[test]
+    fn git_failures_read_short_and_unknown_ones_keep_gits_words() {
+        let missing = b"fatal: path 'a/b.org' does not exist in 'c18f656'\n";
+        let error = super::git_failure(missing, Some("a/b.org"), "c18f656");
+        assert_eq!(error.to_string(), "a/b.org not in c18f656");
+        let unknown = b"fatal: invalid object name '0000000'.\n";
+        let error = super::git_failure(unknown, Some("a.org"), "0000000");
+        assert_eq!(error.to_string(), "unknown revision 0000000");
+        let error = super::git_failure(unknown, None, "0000000");
+        assert_eq!(error.to_string(), "unknown revision 0000000");
+        let none = b"fatal: not a git repository (or any parent up to mount point /)\nStopping.\n";
+        let error = super::git_failure(none, Some("a.org"), "HEAD");
+        assert_eq!(error.to_string(), "not a git repository");
+        let other = b"error: something odd\n";
+        let error = super::git_failure(other, Some("a.org"), "HEAD");
+        assert_eq!(error.to_string(), "git show failed: error: something odd");
+    }
+
+    #[test]
+    fn a_shown_git_failure_logs_gits_full_text_and_echoes_the_short_one() {
+        let stderr = b"fatal: path 'a/b.org' does not exist in 'c18f656'\n";
+        let error = super::git_failure(stderr, Some("a/b.org"), "c18f656");
+        let path = Path::new("/srv/notes/a.org");
+        let app = App::from_document(
+            &crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "* One\n", path),
+            path,
+            80,
+            24,
+        );
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned(), None);
+        let mut messages = super::message_log::MessageLog::default();
+        super::report_link_failure(&mut nav, &mut messages, &error);
+        assert_eq!(
+            nav.app.echo_message.as_deref(),
+            Some("Link failed: a/b.org not in c18f656")
+        );
+        let log = messages.org_source();
+        assert!(
+            log.contains("git show failed: fatal: path 'a/b.org' does not exist in 'c18f656'"),
+            "{log}"
+        );
+        // Any other failure adds nothing but the echo.
+        let mut messages = super::message_log::MessageLog::default();
+        let other = super::git_failure(b"error: odd\n", None, "HEAD");
+        super::report_link_failure(&mut nav, &mut messages, &other);
+        assert_eq!(messages.entries().count(), 0);
+    }
+
+    #[test]
     fn delta_ignores_user_features_from_the_environment() {
         let command = super::delta_command(80);
         let removed: Vec<_> = command
@@ -10073,6 +10210,29 @@ mod tests {
             assert!(removed.iter().any(|removed| removed == name), "{name}");
         }
         assert!(command.get_args().any(|arg| arg == "--no-gitconfig"));
+    }
+
+    #[test]
+    fn delta_hunk_headers_use_the_hunk_header_face() {
+        let args: Vec<_> = super::delta_command(80)
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        let [r, g, b] = super::faces::HUNK_HEADER.fg.unwrap();
+        let colour = format!("#{r:02x}{g:02x}{b:02x}");
+        for option in [
+            "--hunk-header-line-number-style",
+            "--hunk-header-file-style",
+            "--file-style",
+        ] {
+            let at = args.iter().position(|arg| arg == option).unwrap();
+            assert_eq!(args[at + 1], colour, "{option}");
+        }
+        let at = args
+            .iter()
+            .position(|arg| arg == "--hunk-header-decoration-style")
+            .unwrap();
+        assert_eq!(args[at + 1], format!("{colour} box"));
     }
 
     #[test]
