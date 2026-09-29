@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C137
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C133 run 2026-09-29: tui::async_open::tests::a_held_key_gets_results_while_it_is_held failed once in a full run and passed twice after
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef74-5556-7b09-89e9-d9ea1a0c7074
+:ADDED:    [2026-09-29 Tue 16:16]
+:END:
+#+title: C137 — Held key worker test timing
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef74-555c-7cb5-847b-3090ff318e2c
+:ADDED:    [2026-09-29 Tue 16:16]
+:END:
+
+=tui::async_open::tests::a_held_key_gets_results_while_it_is_held= in
+=src/tui/async_open.rs= failed once in a full workspace run (2026-09-29, the
+C133 branch) and passed on two reruns. It sleeps on the wall clock: 40
+requests 5 ms apart, each load sleeping 15 ms, then asserts at least three
+stale results arrived during the run. A busy machine (parallel builds)
+can starve the worker thread and fail it. Same kind of flake as C91.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef74-5562-7ec3-bf12-f81b2ed868ce
+:ADDED:    [2026-09-29 Tue 16:16]
+:END:
+
+- Allowed paths: the test and, if needed, a test hook in
+  =LatestWorker=, in =src/tui/async_open.rs=.
+- Gate: the test checks the same property (results arrive while requests
+  keep coming) without depending on scheduler timing, such as by
+  gating each load on a channel the test controls; it passes under load
+  (run it alongside a build).
+
+* TODO Test without wall-clock races
+:PROPERTIES:
+:ID:       org:01a0ef74-5567-78c9-a82c-074dcedf0c2a
+:ADDED:    [2026-09-29 Tue 16:16]
+:END:
+
+Drive the worker's loads from the test instead of sleeping.
