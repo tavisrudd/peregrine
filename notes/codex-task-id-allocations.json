@@ -332,8 +332,17 @@
       "last": 48,
       "purpose": "Org render and test gaps",
       "sequence": 37
+    },
+    {
+      "count": 1,
+      "first": 49,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 49,
+      "purpose": "Full review and architecture plan",
+      "sequence": 38
     }
   ],
-  "next_id": 49,
+  "next_id": 50,
   "schema": "codex-task-id-allocations-v1"
 }
