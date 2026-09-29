@@ -359,8 +359,17 @@
       "last": 51,
       "purpose": "Org list items do not reflow",
       "sequence": 40
+    },
+    {
+      "count": 1,
+      "first": 52,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 52,
+      "purpose": "Mark picker line column widths",
+      "sequence": 41
     }
   ],
-  "next_id": 52,
+  "next_id": 53,
   "schema": "codex-task-id-allocations-v1"
 }
