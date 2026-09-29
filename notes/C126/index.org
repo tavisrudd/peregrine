@@ -53,10 +53,15 @@ should come from the buffer's identity (path and revision) in one place.
   mode, through a mode switch and back; a regression test; a tmux check
   following a =file-rev:= link.
 
-* TODO Label from the buffer identity
+* DONE Label from the buffer identity
 :PROPERTIES:
 :ID:       org:01a0ef29-76c1-73f1-96cb-a402f6e96473
 :ADDED:    [2026-09-29 Tue 14:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:12] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Build the label once from the buffer's path and revision, used by the

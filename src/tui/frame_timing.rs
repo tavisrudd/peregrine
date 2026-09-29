@@ -249,16 +249,16 @@ impl FrameReport {
             ("present", self.phases.present),
             ("paced (not counted)", self.phases.paced),
         ];
-        let mut rows = vec![vec!["phase".to_owned(), "time".to_owned()]];
+        let mut rows = vec![vec!["phase".into(), "time".into()]];
         rows.extend(
             phases
                 .iter()
                 .filter(|(_, time)| !time.is_zero())
-                .map(|(name, time)| vec![(*name).to_owned(), duration_label(*time)]),
+                .map(|(name, time)| vec![(*name).into(), duration_label(*time).into()]),
         );
         node.body.push(OrgBlock::Table(rows));
         let mut context = self.context.to_org_node();
-        context.title = "Context".to_owned();
+        context.title = "Context".into();
         node.children.push(context);
     }
 }

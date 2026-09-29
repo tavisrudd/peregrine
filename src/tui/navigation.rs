@@ -517,6 +517,7 @@ impl Navigation {
         match buffer {
             Buffer::Document(document) => {
                 self.app = document.app;
+                self.app.set_revision(key.1.as_deref());
                 self.app.picker_rows = None;
                 self.switched_source = document.source;
                 self.stage_rx = document.stage_rx;
@@ -2350,6 +2351,38 @@ mod tests {
         assert_eq!(nav.current_path, files.rust);
         assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 40);
         assert!(nav.buffers.contains(&(files.a.clone(), None)));
+    }
+
+    #[test]
+    fn a_document_of_an_old_revision_is_labelled_with_it() {
+        let files = Files::new("revision-label");
+        let mut nav = navigation_at(&files.a);
+        let key = (files.b.clone(), Some("0123abcd".to_owned()));
+        let app = App::from_document(
+            &OutlineDocument::from_source(mode_for(&files.b), "* B\n", &files.b),
+            &files.b,
+            WIDTH,
+            HEIGHT,
+        );
+        nav.show(
+            key,
+            Buffer::Document(DocumentBuffer::new(
+                app,
+                OutlineDocument::from_source(mode_for(&files.b), "* B\n", &files.b).into_owned(),
+            )),
+        );
+        assert!(
+            super::super::ModelineData::modeline_path(&nav.app).ends_with("@0123abcd"),
+            "{}",
+            super::super::ModelineData::modeline_path(&nav.app)
+        );
+        let rebuilt = super::super::spawn_view_update(&nav.app).recv().unwrap();
+        assert!(
+            super::super::ModelineData::modeline_path(&rebuilt).ends_with("@0123abcd"),
+            "a re-render keeps the revision label"
+        );
+        let plain = super::super::buffer_label(mode_for(&files.b), &files.b, None);
+        assert!(!plain.contains('@'));
     }
 
     #[test]
