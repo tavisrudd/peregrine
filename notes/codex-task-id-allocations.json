@@ -242,8 +242,17 @@
       "last": 38,
       "purpose": "Which-key and file info layout",
       "sequence": 27
+    },
+    {
+      "count": 1,
+      "first": 39,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 39,
+      "purpose": "Paging and resize polish",
+      "sequence": 28
     }
   ],
-  "next_id": 39,
+  "next_id": 40,
   "schema": "codex-task-id-allocations-v1"
 }
