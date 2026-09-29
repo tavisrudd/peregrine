@@ -2472,13 +2472,28 @@ fn document_title(source: &str) -> Option<String> {
 /// markers go) as plain text on one line. A leading word keeps the renderer
 /// from reading a title such as `* x` or `- x` as a heading or list item.
 fn plain_title_text(title: &str) -> String {
-    let rendered = render(&format!("x {title}"), title.len() + 80, false);
-    let line = rendered
+    let width = title.len() + 80;
+    let rendered = render_view_with_layout(
+        &format!("x {title}"),
+        width,
+        false,
+        &HashSet::new(),
+        false,
+        ParagraphLayout {
+            fill_column: width,
+            markdown: false,
+        },
+    )
+    .text;
+    let text = rendered
         .lines()
-        .find(|line| !line.trim().is_empty())
-        .unwrap_or_default()
-        .trim();
-    line.strip_prefix("x ").unwrap_or(line).trim().to_owned()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    text.strip_prefix('x')
+        .map_or(text.as_str(), str::trim)
+        .to_owned()
 }
 
 fn display_path(path: &Path) -> String {

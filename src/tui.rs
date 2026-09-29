@@ -2784,22 +2784,32 @@ impl App {
         })
     }
 
+    /// Unmapped rows at the top of the full view when it starts the document,
+    /// such as the title row. They stand for line 1.
+    fn leading_rows(&self) -> usize {
+        if self.source_byte_base == 0 {
+            leading_unmapped_rows(&self.view.source_lines)
+        } else {
+            0
+        }
+    }
+
     fn mark_at(&self, row: usize, top: usize) -> Option<Mark> {
-        let source_line = self.view.source_lines.get(row).copied().flatten()?;
-        let visual_row = (0..row)
-            .rev()
-            .take_while(|index| self.view.source_lines[*index] == Some(source_line))
-            .count();
+        let (source_line, visual_row) =
+            mark_line_and_visual_row(&self.view.source_lines, row, self.leading_rows())?;
         self.mark_for_line(source_line, visual_row, row.saturating_sub(top))
     }
 
     fn current_mark(&self) -> Option<Mark> {
         if let Some(preview) = &self.viewport_preview {
             let source_line = preview.source_line()?;
-            let visual_row = (0..preview.cursor)
-                .rev()
-                .take_while(|index| preview.source_lines[*index] == Some(source_line))
-                .count();
+            let visual_row = mark_line_and_visual_row(
+                &preview.source_lines,
+                preview.cursor,
+                preview.leading_rows(),
+            )
+            .filter(|(line, _)| *line == source_line)
+            .map_or(0, |(_, visual_row)| visual_row);
             return self.mark_for_line(source_line, visual_row, preview.screen_offset());
         }
         self.mark_at(self.cursor, self.top)
@@ -2888,6 +2898,21 @@ impl App {
 
     fn row_for_mark(&self, mark: Mark) -> Option<usize> {
         let local_line = self.local_line_for_mark(mark)?;
+        let leading = self.leading_rows();
+        if local_line == 1 && leading > 0 {
+            if mark.visual_row < leading {
+                return Some(mark.visual_row);
+            }
+            let mut row = (leading..self.view.source_lines.len())
+                .find(|row| self.view.row_contains_line(*row, 1))?;
+            for _ in leading..mark.visual_row {
+                if !self.view.row_contains_line(row + 1, 1) {
+                    break;
+                }
+                row += 1;
+            }
+            return Some(row);
+        }
         let target_offset = self.source_line_offsets[local_line - 1];
         let heading_index = self
             .view
@@ -3700,12 +3725,8 @@ impl App {
         }
         format!(
             "{}/{}",
-            self.view
-                .source_lines
-                .get(self.cursor)
-                .copied()
-                .flatten()
-                .map_or(0, |line| line + self.source_line_base),
+            mark_line_and_visual_row(&self.view.source_lines, self.cursor, self.leading_rows())
+                .map_or(0, |(line, _)| line + self.source_line_base),
             if self.total_source_lines == 0 {
                 "?".to_owned()
             } else {
@@ -4548,6 +4569,29 @@ fn org_title_row(app: &App, starts_document: bool, max_width: usize) -> Option<S
 /// these stand for the top of the document.
 fn leading_unmapped_rows(lines: &[Option<usize>]) -> usize {
     lines.iter().take_while(|line| line.is_none()).count()
+}
+
+/// The source line and the visual row within it for a mark at `row`. The
+/// first `leading` unmapped rows (the title row) count as the first visual
+/// rows of line 1, so rows that render line 1 follow them in numbering and
+/// every row keeps a distinct mark.
+fn mark_line_and_visual_row(
+    lines: &[Option<usize>],
+    row: usize,
+    leading: usize,
+) -> Option<(usize, usize)> {
+    if row < leading {
+        return Some((1, row));
+    }
+    let line = lines.get(row).copied().flatten()?;
+    let mut visual_row = (0..row)
+        .rev()
+        .take_while(|index| lines[*index] == Some(line))
+        .count();
+    if line == 1 && row - visual_row == leading {
+        visual_row += leading;
+    }
+    Some((line, visual_row))
 }
 
 /// Inserts the title row above the rendered document. The row maps to no
@@ -11594,6 +11638,29 @@ mod tests {
             "* Not a heading"
         );
         assert_eq!(super::plain_title_text("- Not a list"), "- Not a list");
+        assert_eq!(super::plain_title_text("[[]]"), "");
+        assert_eq!(
+            super::distinct_org_title(&App::new(
+                "#+TITLE: [[]]\n* Root\n",
+                Path::new("x.org"),
+                80,
+                24
+            )),
+            None
+        );
+
+        let wide_title = format!("{}end", "Wide title words ".repeat(8));
+        assert!(wide_title.len() > 130);
+        let wide = App::new(
+            &format!("#+TITLE: {wide_title}\n* Root\n"),
+            Path::new("x.org"),
+            200,
+            18,
+        );
+        assert_eq!(
+            plain_rows(&wide)[0].trim_end(),
+            format!("Title: {}", wide_title.trim_end())
+        );
 
         let long = format!(
             "#+TITLE: {}\n* Root\nBody.\n",
@@ -11683,6 +11750,36 @@ mod tests {
         assert_eq!(app.cursor, 0);
         assert_eq!(app.top, 0);
         assert!(plain_rows(&app)[0].starts_with("Title: Top title"));
+    }
+
+    #[test]
+    fn title_row_keeps_marks_and_position() {
+        let body = "Body line.\n".repeat(60);
+        let source = format!("#+TITLE: Top title\n\n* About\n{body}");
+        let mut app = App::new(&source, Path::new("x.org"), 80, 20);
+        assert!(plain_rows(&app)[0].starts_with("Title: Top title"));
+        app.cursor = 0;
+        assert!(app.position_indicator().starts_with("1/"));
+        app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
+        assert!(app.cursor > 0);
+        app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+        assert_eq!(app.cursor, 0);
+
+        let mut late = App::new(LATE_TITLE_SOURCE, Path::new("x.org"), 80, 24);
+        let intro = plain_rows(&late)
+            .iter()
+            .position(|row| row.contains("Intro paragraph"))
+            .unwrap();
+        for row in [0, intro] {
+            let mark = late.mark_at(row, 0).unwrap();
+            assert_eq!(late.row_for_mark(mark), Some(row), "row {row}");
+            late.cursor = row;
+            assert!(late.position_indicator().starts_with("1/"));
+        }
+        late.cursor = intro;
+        late.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
+        late.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+        assert_eq!(late.cursor, intro);
     }
 
     #[test]
