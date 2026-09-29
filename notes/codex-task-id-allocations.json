@@ -422,8 +422,17 @@
       "last": 58,
       "purpose": "Heading search cuts TODO keywords",
       "sequence": 47
+    },
+    {
+      "count": 1,
+      "first": 59,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 59,
+      "purpose": "Typed style runs from the renderer",
+      "sequence": 48
     }
   ],
-  "next_id": 59,
+  "next_id": 60,
   "schema": "codex-task-id-allocations-v1"
 }
