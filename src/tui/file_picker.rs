@@ -1,6 +1,6 @@
 //! Project file completion with bounded preview work.
 
-use super::async_open::{WorkerJob, WorkerPermit};
+use super::async_open::{StreamJob, WorkerJob, WorkerPermit};
 use super::{
     clip_ansi, completion_rows, faces, file_type_glyph, highlight_ranges, paint_search_prompt,
     paint_search_row, related_map, search_prompt, visible_width, App, FileLink, HeadingMatcher,
@@ -14,7 +14,10 @@ use std::{
     collections::HashSet,
     io::{self, Write},
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    },
 };
 use unicode_width::UnicodeWidthChar;
 
@@ -33,7 +36,10 @@ const JUNK_DIRECTORIES: &[&str] = &[
     ".next",
 ];
 const JUNK_EXTENSIONS: &[&str] = &[
-    "pyc", "pyo", "elc", "class", "o", "a", "so", "dylib", "dll", "beam",
+    "pyc", "pyo", "elc", "class", "o", "a", "so", "dylib", "dll", "beam", "exe", "bin", "wasm",
+    "zip", "gz", "xz", "zst", "bz2", "7z", "tar", "jar", "pdf", "png", "jpg", "jpeg", "gif",
+    "webp", "avif", "ico", "mp3", "mp4", "mov", "wav", "flac", "woff", "woff2", "ttf", "otf",
+    "sqlite", "db",
 ];
 pub(super) const MESSAGES_PATH: &str = "*Messages*.org";
 
@@ -42,9 +48,11 @@ fn known_junk(path: &Path) -> bool {
         JUNK_DIRECTORIES
             .iter()
             .any(|directory| part.as_os_str() == *directory)
-    }) || path
-        .extension()
-        .is_some_and(|extension| JUNK_EXTENSIONS.iter().any(|junk| extension == *junk))
+    }) || path.extension().is_some_and(|extension| {
+        JUNK_EXTENSIONS
+            .iter()
+            .any(|junk| extension.eq_ignore_ascii_case(junk))
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -64,11 +72,16 @@ pub(super) struct FilePicker {
     root: PathBuf,
     original_path: PathBuf,
     candidates: Vec<PathBuf>,
+    search_labels: Vec<Arc<Vec<SearchLabel>>>,
     matches: Vec<usize>,
     pub(super) selected: usize,
     pub(super) query: String,
     pub(super) input_cursor: usize,
-    scan_job: Option<WorkerJob<Vec<PathBuf>>>,
+    scan_job: Option<StreamJob<ScanUpdate>>,
+    filter_job: Option<StreamJob<FilterUpdate>>,
+    index_job: Option<StreamJob<Arc<CharIndex>>>,
+    index: Option<Arc<CharIndex>>,
+    filter_end: usize,
     pub(super) origin: Option<PickerOrigin>,
     preview_path: Option<PathBuf>,
     preview_source: Option<OutlineDocument<'static>>,
@@ -83,6 +96,179 @@ struct LoadedPreview {
     app: App,
     source_view: Option<SourceView>,
     contents: Option<OutlineDocument<'static>>,
+}
+
+#[derive(Clone)]
+struct SearchLabel {
+    text: String,
+    folded: String,
+    ascii: bool,
+    ascii_chars: u128,
+}
+
+struct CharIndex {
+    labels: Vec<SearchLabel>,
+    chars: [Vec<u64>; 128],
+}
+
+impl CharIndex {
+    fn build(chunks: Vec<Arc<Vec<SearchLabel>>>, cancel: &AtomicBool) -> Option<Self> {
+        let count: usize = chunks.iter().map(|chunk| chunk.len()).sum();
+        let mut index = Self {
+            labels: Vec::with_capacity(count),
+            chars: std::array::from_fn(|_| vec![0_u64; count.div_ceil(64)]),
+        };
+        for label in chunks.iter().flat_map(|chunk| chunk.iter()) {
+            if cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            let row = index.labels.len();
+            let mut mask = label.ascii_chars;
+            while mask != 0 {
+                let ch = mask.trailing_zeros() as usize;
+                index.chars[ch][row / 64] |= 1_u64 << (row % 64);
+                mask &= mask - 1;
+            }
+            index.labels.push(label.clone());
+        }
+        Some(index)
+    }
+}
+
+enum ScanUpdate {
+    Batch(Vec<(PathBuf, SearchLabel)>),
+    Done,
+    Error(String),
+}
+
+enum FilterUpdate {
+    Batch(Vec<usize>),
+    Done,
+}
+
+fn search_label(root: &Path, path: &Path) -> SearchLabel {
+    let label = if path == Path::new(MESSAGES_PATH) {
+        "*Messages*".to_owned()
+    } else {
+        display_home_path(path.strip_prefix(root).unwrap_or(path))
+    };
+    SearchLabel {
+        ascii_chars: ascii_char_mask(label.as_bytes()),
+        text: label.clone(),
+        folded: label.to_ascii_lowercase(),
+        ascii: label.is_ascii(),
+    }
+}
+
+fn ascii_char_mask(bytes: &[u8]) -> u128 {
+    bytes.iter().fold(0_u128, |mask, byte| {
+        let lower = byte.to_ascii_lowercase();
+        if lower < 128 {
+            mask | (1_u128 << lower)
+        } else {
+            mask
+        }
+    })
+}
+
+fn filter_in_batches(
+    _permit: &WorkerPermit,
+    query: &str,
+    labels: &[Arc<Vec<SearchLabel>>],
+    index: Option<&CharIndex>,
+    offset: usize,
+    cancel: &AtomicBool,
+    send: mpsc::SyncSender<FilterUpdate>,
+) {
+    let matcher = HeadingMatcher::new(query);
+    let plain_terms: Option<Vec<_>> = query
+        .split_whitespace()
+        .map(|term| {
+            term.bytes()
+                .all(|byte| byte.is_ascii_alphanumeric())
+                .then(|| term.to_ascii_lowercase())
+        })
+        .collect();
+    let required_chars = plain_terms.as_ref().map(|terms| {
+        terms
+            .iter()
+            .fold(0_u128, |mask, term| mask | ascii_char_mask(term.as_bytes()))
+    });
+    let mut batch = Vec::new();
+    if let (Some(index), Some(terms), Some(required)) = (index, &plain_terms, required_chars) {
+        let matcher = HeadingMatcher::new(query);
+        for word_index in 0..index.labels.len().div_ceil(64) {
+            if cancel.load(Ordering::Relaxed) {
+                return;
+            }
+            let mut possible = !0_u64;
+            let mut mask = required;
+            while mask != 0 {
+                let ch = mask.trailing_zeros() as usize;
+                possible &= index.chars[ch][word_index];
+                mask &= mask - 1;
+            }
+            while possible != 0 {
+                let row = word_index * 64 + possible.trailing_zeros() as usize;
+                possible &= possible - 1;
+                if row < offset || row >= index.labels.len() {
+                    continue;
+                }
+                let label = &index.labels[row];
+                if if label.ascii {
+                    terms.iter().all(|term| label.folded.contains(term))
+                } else {
+                    matcher.matches(&label.text)
+                } {
+                    batch.push(row);
+                }
+                if batch.len() >= 512
+                    && send
+                        .send(FilterUpdate::Batch(std::mem::take(&mut batch)))
+                        .is_err()
+                {
+                    return;
+                }
+            }
+        }
+        if !batch.is_empty() && send.send(FilterUpdate::Batch(batch)).is_err() {
+            return;
+        }
+        let _ = send.send(FilterUpdate::Done);
+        return;
+    }
+    for (index, label) in labels
+        .iter()
+        .flat_map(|chunk| chunk.iter())
+        .enumerate()
+        .skip(offset)
+    {
+        if index % 256 == 0 && cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        let matched = match &plain_terms {
+            Some(terms) if label.ascii => {
+                label.ascii_chars & required_chars.unwrap_or(0) == required_chars.unwrap_or(0)
+                    && terms.iter().all(|term| label.folded.contains(term))
+            }
+            _ => matcher.matches(&label.text),
+        };
+        if matched {
+            batch.push(index);
+        }
+        if index % 2048 == 2047
+            && !batch.is_empty()
+            && send
+                .send(FilterUpdate::Batch(std::mem::take(&mut batch)))
+                .is_err()
+        {
+            return;
+        }
+    }
+    if !batch.is_empty() && send.send(FilterUpdate::Batch(batch)).is_err() {
+        return;
+    }
+    let _ = send.send(FilterUpdate::Done);
 }
 
 impl FilePicker {
@@ -105,20 +291,32 @@ impl FilePicker {
             }
         }
         let matches = (0..candidates.len()).collect();
+        let search_labels = vec![Arc::new(
+            candidates
+                .iter()
+                .map(|path| search_label(&root, path))
+                .collect(),
+        )];
         let scan_root = root.clone();
-        let scan_job = WorkerJob::spawn("Project scan", move |permit| {
-            scan_project(permit, &scan_root)
+        let scan_seed = candidates.clone();
+        let scan_job = StreamJob::spawn(move |permit, cancel, send| {
+            scan_project(permit, &scan_root, scan_seed, cancel, send);
         });
         Self {
             kind: PickerKind::ProjectFiles,
             root,
             original_path: current.to_owned(),
             candidates,
+            search_labels,
             matches,
             selected: 0,
             query: String::new(),
             input_cursor: 0,
             scan_job: Some(scan_job),
+            filter_job: None,
+            index_job: None,
+            index: None,
+            filter_end: 0,
             origin: None,
             preview_path: None,
             preview_source: None,
@@ -145,16 +343,27 @@ impl FilePicker {
             }
         }
         let matches = (0..candidates.len()).collect();
+        let search_labels = vec![Arc::new(
+            candidates
+                .iter()
+                .map(|path| search_label(&root, path))
+                .collect(),
+        )];
         Self {
             kind: PickerKind::MarkedBuffers,
             root,
             original_path: current.to_owned(),
             candidates,
+            search_labels,
             matches,
             selected: 0,
             query: String::new(),
             input_cursor: 0,
             scan_job: None,
+            filter_job: None,
+            index_job: None,
+            index: None,
+            filter_end: 0,
             origin: None,
             preview_path: None,
             preview_source: None,
@@ -168,12 +377,19 @@ impl FilePicker {
     pub(super) fn messages(current: &Path) -> Self {
         let mut picker = Self::marked_buffers(current, &[]);
         picker.candidates.push(PathBuf::from(MESSAGES_PATH));
+        picker.search_labels.push(Arc::new(vec![search_label(
+            &picker.root,
+            Path::new(MESSAGES_PATH),
+        )]));
         picker.matches.push(0);
         picker
     }
 
     pub(super) fn waiting(&self) -> bool {
-        self.scan_job.is_some() || self.pending_preview.is_some()
+        self.scan_job.is_some()
+            || self.filter_job.is_some()
+            || self.index_job.is_some()
+            || self.pending_preview.is_some()
     }
 
     pub(super) fn is_project_files(&self) -> bool {
@@ -184,33 +400,34 @@ impl FilePicker {
         let Some(job) = &self.scan_job else {
             return false;
         };
-        let Some(result) = job.poll() else {
-            return false;
-        };
-        self.scan_job = None;
-        match result {
-            Ok(paths) => {
-                let selected_path = self.selected_path().map(Path::to_owned);
-                let mut seen: HashSet<_> = self.candidates.iter().cloned().collect();
-                for path in paths {
-                    if seen.insert(path.clone()) {
-                        self.candidates.push(path);
-                    }
+        match job.try_recv() {
+            Ok(ScanUpdate::Batch(batch)) => {
+                let from = self.candidates.len();
+                let mut labels = Vec::with_capacity(batch.len());
+                for (path, label) in batch {
+                    self.candidates.push(path);
+                    labels.push(label);
                 }
-                self.refresh();
-                if let Some(path) = selected_path {
-                    if let Some(index) = self
-                        .matches
-                        .iter()
-                        .position(|candidate| self.candidates[*candidate] == path)
-                    {
-                        self.selected = index;
-                    }
+                self.search_labels.push(Arc::new(labels));
+                if self.query.trim().is_empty() && self.filter_job.is_none() {
+                    self.matches.extend(from..self.candidates.len());
+                } else if self.filter_job.is_none() {
+                    self.start_filter(from);
                 }
+                true
             }
-            Err(error) => self.status = Some(error),
+            Ok(ScanUpdate::Done) | Err(mpsc::TryRecvError::Disconnected) => {
+                self.scan_job = None;
+                self.start_index();
+                true
+            }
+            Ok(ScanUpdate::Error(error)) => {
+                self.status = Some(error);
+                self.scan_job = None;
+                true
+            }
+            Err(mpsc::TryRecvError::Empty) => false,
         }
-        true
     }
 
     pub(super) fn rows(&self, height: usize) -> usize {
@@ -218,12 +435,13 @@ impl FilePicker {
     }
 
     pub(super) fn panel_rows(&self, height: usize) -> usize {
-        // Keep the viewport fixed while the project listing arrives from rg.
-        let rows = if self.is_project_files() && self.scan_job.is_some() {
-            height / 2
-        } else {
-            self.rows(height)
-        };
+        // Keep the viewport fixed while a scan or filter arrives.
+        let rows =
+            if self.is_project_files() && (self.scan_job.is_some() || self.filter_job.is_some()) {
+                height / 2
+            } else {
+                self.rows(height)
+            };
         completion_rows(height, rows, height / 2)
     }
 
@@ -293,8 +511,31 @@ impl FilePicker {
         }
         let selected_path = self.selected_path().map(Path::to_owned);
         self.root = root;
-        self.candidates.retain(|path| path.starts_with(&self.root));
+        let mut pinned = Vec::new();
+        if let Some(path) = selected_path
+            .as_ref()
+            .filter(|path| path.starts_with(&self.root))
+        {
+            pinned.push(path.clone());
+        }
+        for path in &self.candidates {
+            if pinned.len() >= 64 {
+                break;
+            }
+            if path.starts_with(&self.root) && !pinned.contains(path) {
+                pinned.push(path.clone());
+            }
+        }
+        self.candidates = pinned;
+        self.search_labels = vec![Arc::new(
+            self.candidates
+                .iter()
+                .map(|path| search_label(&self.root, path))
+                .collect(),
+        )];
         self.query.clear();
+        self.index_job = None;
+        self.index = None;
         self.input_cursor = 0;
         self.refresh();
         if let Some(path) = selected_path {
@@ -307,8 +548,9 @@ impl FilePicker {
             }
         }
         let scan_root = self.root.clone();
-        self.scan_job = Some(WorkerJob::spawn("Project scan", move |permit| {
-            scan_project(permit, &scan_root)
+        let scan_seed = self.candidates.clone();
+        self.scan_job = Some(StreamJob::spawn(move |permit, cancel, send| {
+            scan_project(permit, &scan_root, scan_seed, cancel, send);
         }));
         true
     }
@@ -320,17 +562,82 @@ impl FilePicker {
     pub(super) fn refresh(&mut self) {
         self.status = None;
         self.pending_accept = false;
-        self.matches = if self.query.is_empty() {
-            (0..self.candidates.len()).collect()
-        } else {
-            let matcher = HeadingMatcher::new(&self.query);
-            self.candidates
-                .iter()
-                .enumerate()
-                .filter_map(|(index, path)| matcher.matches(&self.label(path)).then_some(index))
-                .collect()
-        };
+        self.filter_job = None;
+        self.matches.clear();
         self.selected = 0;
+        if self.query.trim().is_empty() && self.candidates.len() <= 64 {
+            self.matches.extend(0..self.candidates.len());
+            return;
+        }
+        self.start_filter(0);
+    }
+
+    fn start_filter(&mut self, from: usize) {
+        let query = self.query.clone();
+        let labels = self.search_labels.clone();
+        let index = self.index.clone();
+        self.filter_end = self.candidates.len();
+        self.filter_job = Some(StreamJob::spawn(move |permit, cancel, send| {
+            filter_in_batches(
+                permit,
+                &query,
+                &labels,
+                index.as_deref(),
+                from,
+                cancel,
+                send,
+            );
+        }));
+    }
+
+    fn start_index(&mut self) {
+        let labels = self.search_labels.clone();
+        self.index_job = Some(StreamJob::spawn(move |_permit, cancel, send| {
+            if let Some(index) = CharIndex::build(labels, cancel) {
+                let _ = send.send(Arc::new(index));
+            }
+        }));
+    }
+
+    pub(super) fn poll_index(&mut self) {
+        let Some(job) = &self.index_job else { return };
+        match job.try_recv() {
+            Ok(index) => {
+                self.index = Some(index);
+                self.index_job = None;
+            }
+            Err(mpsc::TryRecvError::Disconnected) => self.index_job = None,
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+    }
+
+    pub(super) fn poll_filter(&mut self) -> bool {
+        let Some(job) = &self.filter_job else {
+            return false;
+        };
+        let mut changed = false;
+        let mut done = false;
+        for _ in 0..8 {
+            match job.try_recv() {
+                Ok(FilterUpdate::Batch(batch)) => {
+                    self.matches.extend(batch);
+                    changed = true;
+                }
+                Ok(FilterUpdate::Done) | Err(mpsc::TryRecvError::Disconnected) => {
+                    done = true;
+                    break;
+                }
+                Err(mpsc::TryRecvError::Empty) => break,
+            }
+        }
+        if done {
+            self.filter_job = None;
+            if self.filter_end < self.candidates.len() {
+                self.start_filter(self.filter_end);
+            }
+            changed = true;
+        }
+        changed
     }
 
     pub(super) fn step(&mut self, direction: isize, wrap: bool) {
@@ -687,12 +994,53 @@ fn preview_end(contents: &str) -> usize {
     contents[..end].rfind('\n').map_or(end, |index| index + 1)
 }
 
-fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, String> {
-    let mut files = walk_files(root, root, false)?;
+fn scan_project(
+    _permit: &WorkerPermit,
+    root: &Path,
+    seed: Vec<PathBuf>,
+    cancel: &AtomicBool,
+    send: mpsc::SyncSender<ScanUpdate>,
+) {
+    let mut seen: HashSet<PathBuf> = seed.into_iter().collect();
+    let mut batch = Vec::new();
+    let mut first_batch = true;
+    let mut last_send = std::time::Instant::now();
+    let mut emit = |path: PathBuf| {
+        if cancel.load(Ordering::Relaxed) {
+            return false;
+        }
+        if !known_junk(&path) && seen.insert(path.clone()) {
+            batch.push((path.clone(), search_label(root, &path)));
+            let limit = if first_batch { 32 } else { 1024 };
+            if batch.len() >= limit || last_send.elapsed() >= std::time::Duration::from_millis(8) {
+                if send
+                    .send(ScanUpdate::Batch(std::mem::take(&mut batch)))
+                    .is_err()
+                {
+                    return false;
+                }
+                first_batch = false;
+                last_send = std::time::Instant::now();
+            }
+        }
+        true
+    };
+    if let Err(error) = walk_files(root, root, false, cancel, &mut emit) {
+        let _ = send.send(ScanUpdate::Error(error));
+        return;
+    }
     let include_file = root.join(".fzfxinclude");
     if include_file.is_file() {
-        let source = std::fs::read_to_string(&include_file)
-            .map_err(|error| format!("Could not read {}: {error}", include_file.display()))?;
+        let source = match std::fs::read_to_string(&include_file) {
+            Ok(source) => source,
+            Err(error) => {
+                let _ = send.send(ScanUpdate::Error(format!(
+                    "Could not read {}: {error}",
+                    include_file.display()
+                )));
+                return;
+            }
+        };
         let include_paths: Vec<PathBuf> = source
             .lines()
             .map(str::trim)
@@ -702,17 +1050,29 @@ fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, Str
             .collect();
         if !include_paths.is_empty() {
             for path in include_paths {
-                files.extend(walk_files(root, &root.join(path), true)?);
+                if cancel.load(Ordering::Relaxed) {
+                    return;
+                }
+                if let Err(error) = walk_files(root, &root.join(path), true, cancel, &mut emit) {
+                    let _ = send.send(ScanUpdate::Error(error));
+                    return;
+                }
             }
         }
     }
-    files.retain(|path| !known_junk(path));
-    files.sort();
-    files.dedup();
-    Ok(files)
+    if !batch.is_empty() && send.send(ScanUpdate::Batch(batch)).is_err() {
+        return;
+    }
+    let _ = send.send(ScanUpdate::Done);
 }
 
-fn walk_files(root: &Path, start: &Path, no_ignore: bool) -> Result<Vec<PathBuf>, String> {
+fn walk_files(
+    root: &Path,
+    start: &Path,
+    no_ignore: bool,
+    cancel: &AtomicBool,
+    on_file: &mut impl FnMut(PathBuf) -> bool,
+) -> Result<(), String> {
     let mut builder = WalkBuilder::new(start);
     builder.hidden(false).follow_links(no_ignore);
     if no_ignore {
@@ -722,16 +1082,22 @@ fn walk_files(root: &Path, start: &Path, no_ignore: bool) -> Result<Vec<PathBuf>
         let root = root.to_owned();
         move |entry| !known_junk(entry.path().strip_prefix(&root).unwrap_or(entry.path()))
     });
-    let mut files = Vec::new();
+    let mut files = 0;
     let mut first_error = None;
     for result in builder.build() {
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(());
+        }
         match result {
             Ok(entry) => {
                 let file_type = entry.file_type();
                 if file_type.is_some_and(|kind| kind.is_file())
                     || file_type.is_some_and(|kind| kind.is_symlink()) && entry.path().is_file()
                 {
-                    files.push(entry.into_path());
+                    files += 1;
+                    if !on_file(entry.into_path()) {
+                        return Ok(());
+                    }
                 }
             }
             Err(error) => {
@@ -739,12 +1105,12 @@ fn walk_files(root: &Path, start: &Path, no_ignore: bool) -> Result<Vec<PathBuf>
             }
         }
     }
-    if files.is_empty() {
+    if files == 0 {
         if let Some(error) = first_error {
             return Err(error);
         }
     }
-    Ok(files)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -756,6 +1122,26 @@ mod tests {
         path::{Path, PathBuf},
         time::SystemTime,
     };
+
+    fn finish_filter(picker: &mut FilePicker) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while picker.filter_job.is_some() {
+            picker.poll_filter();
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    fn finish_scan(picker: &mut FilePicker) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while picker.scan_job.is_some() {
+            picker.poll_scan();
+            picker.poll_filter();
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        finish_filter(picker);
+    }
 
     #[test]
     fn recent_project_files_are_first_and_match_orderless_terms() {
@@ -778,9 +1164,119 @@ mod tests {
         assert_eq!(picker.selected_path(), Some(current.as_path()));
         picker.query = "rs beta".to_owned();
         picker.refresh();
+        finish_filter(&mut picker);
         assert_eq!(picker.match_count(), 1);
         assert_eq!(picker.selected_path(), Some(recent.as_path()));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_new_query_discards_batches_from_the_previous_filter() {
+        let mut picker = FilePicker::marked_buffers(Path::new("note.org"), &[]);
+        picker.candidates = (0..8_000)
+            .map(|index| PathBuf::from(format!("/tmp/alpha-{index:05}.org")))
+            .collect();
+        picker.search_labels = vec![std::sync::Arc::new(
+            picker
+                .candidates
+                .iter()
+                .map(|path| super::search_label(&picker.root, path))
+                .collect(),
+        )];
+        picker.query = "alpha".to_owned();
+        picker.refresh();
+        picker.query = "unmatched".to_owned();
+        picker.refresh();
+        finish_filter(&mut picker);
+        assert_eq!(picker.match_count(), 0);
+        picker.query = "alpha".to_owned();
+        picker.refresh();
+        finish_filter(&mut picker);
+        assert_eq!(picker.match_count(), 8_000);
+    }
+
+    #[test]
+    fn large_filter_sends_ordered_result_batches() {
+        let labels: Vec<_> = (0..5_000)
+            .map(|index| {
+                super::search_label(
+                    Path::new("/tmp"),
+                    Path::new(&format!("/tmp/alpha-{index:05}.org")),
+                )
+            })
+            .collect();
+        let labels = vec![std::sync::Arc::new(labels)];
+        let job = super::StreamJob::spawn(move |permit, cancel, send| {
+            super::filter_in_batches(permit, "alpha", &labels, None, 0, cancel, send);
+        });
+        let mut batches = 0;
+        let mut indices = Vec::new();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            match job.try_recv() {
+                Ok(super::FilterUpdate::Batch(batch)) => {
+                    batches += 1;
+                    indices.extend(batch);
+                }
+                Ok(super::FilterUpdate::Done) => break,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    assert!(std::time::Instant::now() < deadline);
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => panic!("filter worker stopped"),
+            }
+        }
+        assert!(batches > 1);
+        assert_eq!(indices, (0..5_000).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn character_index_intersects_terms_without_changing_match_order() {
+        let labels = vec![std::sync::Arc::new(
+            [
+                "alpha.rs",
+                "alpha-beta.rs",
+                "beta-alpha.py",
+                "beta.rs",
+                "αlpha-beta.org",
+            ]
+            .iter()
+            .map(|name| super::search_label(Path::new("/tmp"), &Path::new("/tmp").join(name)))
+            .collect(),
+        )];
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let index = std::sync::Arc::new(super::CharIndex::build(labels.clone(), &cancel).unwrap());
+        let collect = |indexed: bool| {
+            let labels = labels.clone();
+            let index = index.clone();
+            let job = super::StreamJob::spawn(move |permit, cancel, send| {
+                super::filter_in_batches(
+                    permit,
+                    "alpha beta",
+                    &labels,
+                    indexed.then_some(index.as_ref()),
+                    0,
+                    cancel,
+                    send,
+                );
+            });
+            let mut rows = Vec::new();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            loop {
+                match job.try_recv() {
+                    Ok(super::FilterUpdate::Batch(batch)) => rows.extend(batch),
+                    Ok(super::FilterUpdate::Done) => break,
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        assert!(std::time::Instant::now() < deadline);
+                        std::thread::yield_now();
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => panic!("filter stopped"),
+                }
+            }
+            rows
+        };
+        assert_eq!(collect(true), collect(false));
+        assert_eq!(collect(true), vec![1, 2]);
     }
 
     #[test]
@@ -817,11 +1313,7 @@ mod tests {
         std::os::unix::fs::symlink(".claude/notes", root.join("notes")).unwrap();
         std::os::unix::fs::symlink("missing", root.join(".claude/notes/broken")).unwrap();
         let mut picker = FilePicker::from_directory(&root);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !picker.poll_scan() {
-            assert!(std::time::Instant::now() < deadline);
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
+        finish_scan(&mut picker);
         assert!(picker.status.is_none(), "{:?}", picker.status);
         assert!(picker
             .candidates
@@ -862,9 +1354,11 @@ mod tests {
         assert_eq!(picker.selected_path(), Some(path.as_path()));
         picker.query = "no-such-candidate".to_owned();
         picker.refresh();
+        finish_filter(&mut picker);
         assert_eq!(picker.match_count(), 0);
         picker.query = "messages".to_owned();
         picker.refresh();
+        finish_filter(&mut picker);
         assert_eq!(picker.match_count(), 0);
         fs::remove_file(path).unwrap();
     }
@@ -896,6 +1390,7 @@ mod tests {
         let mut picker = FilePicker::marked_buffers(&origin, std::slice::from_ref(&markdown));
         picker.query = "target.md".to_owned();
         picker.refresh();
+        finish_filter(&mut picker);
         let mut app = App::new("* Origin\n", &origin, 80, 24);
         let mut source_view = None;
         let mut stage_rx = None;
@@ -937,6 +1432,7 @@ mod tests {
         let mut picker = FilePicker::marked_buffers(&origin, &[rust]);
         picker.query = "sample.rs".to_owned();
         picker.refresh();
+        finish_filter(&mut picker);
         let mut app = App::new("* Origin\n", &origin, 80, 12);
         let mut source_view = None;
         let mut stage_rx = None;
@@ -974,6 +1470,7 @@ mod tests {
         fs::create_dir_all(root.join("src")).unwrap();
         fs::create_dir_all(root.join("notes")).unwrap();
         fs::write(root.join(".gitignore"), "ignored.py\nnotes/\n").unwrap();
+        fs::write(root.join(".ignore"), "ignored-by-ignore.rs\n").unwrap();
         fs::write(
             root.join(".fzfxinclude"),
             "# Include project notes\nnotes\n",
@@ -983,14 +1480,12 @@ mod tests {
         fs::write(root.join("notes/plan.org"), "* Plan\n").unwrap();
         fs::write(root.join("notes/cache.pyc"), b"\0bytecode").unwrap();
         fs::write(root.join("ignored.py"), "print('ignored')\n").unwrap();
+        fs::write(root.join("ignored-by-ignore.rs"), "fn ignored() {}\n").unwrap();
+        fs::write(root.join("picture.PNG"), b"\x89PNG").unwrap();
         fs::write(root.join("cache.pyc"), b"\0bytecode").unwrap();
         fs::write(root.join("__pycache__/module.pyc"), b"\0bytecode").unwrap();
         let mut picker = FilePicker::from_directory(&root);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !picker.poll_scan() {
-            assert!(std::time::Instant::now() < deadline);
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
+        finish_scan(&mut picker);
         assert!(picker
             .candidates
             .iter()
@@ -1003,6 +1498,14 @@ mod tests {
             .candidates
             .iter()
             .any(|path| path.ends_with("ignored.py")));
+        assert!(!picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("ignored-by-ignore.rs")));
+        assert!(!picker
+            .candidates
+            .iter()
+            .any(|path| path.ends_with("picture.PNG")));
         assert!(!picker
             .candidates
             .iter()
@@ -1065,11 +1568,13 @@ mod tests {
         let mut stage_rx = None;
         picker.query = "one.md".to_owned();
         picker.refresh();
+        finish_filter(&mut picker);
         picker
             .preview(&mut app, &mut source_view, &mut stage_rx, "")
             .unwrap();
         picker.query = "two.md".to_owned();
         picker.refresh();
+        finish_filter(&mut picker);
         picker
             .preview(&mut app, &mut source_view, &mut stage_rx, "")
             .unwrap();
@@ -1158,6 +1663,7 @@ mod tests {
         assert_eq!(picker.root, root);
         picker.query = "example".to_owned();
         picker.refresh();
+        finish_filter(&mut picker);
         assert!(picker.selected_child_directory());
         assert_eq!(picker.root, root.join("outer"));
         assert!(picker.query.is_empty());

@@ -8522,10 +8522,22 @@ fn run_core(
                 }
             }
             if let Some(picker) = &mut file_picker {
+                picker.poll_index();
                 if picker.poll_scan() {
                     picker.adjust_viewport(&mut app, &mut source_view);
                     redraw = true;
-                    continue;
+                }
+                if picker.poll_filter() {
+                    picker.adjust_viewport(&mut app, &mut source_view);
+                    if let Err(error) = picker.preview(
+                        &mut app,
+                        &mut source_view,
+                        &mut stage_rx,
+                        &messages.join("\n"),
+                    ) {
+                        picker.status = Some(format!("Preview failed: {error}"));
+                    }
+                    redraw = true;
                 }
                 if let Some(accept) = picker.poll_preview(&mut app, &mut source_view, &mut stage_rx)
                 {
@@ -8536,7 +8548,6 @@ fn run_core(
                         )));
                     }
                     redraw = true;
-                    continue;
                 }
             }
             if let Some(picker) = &mut mark_picker {
