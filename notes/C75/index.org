@@ -63,10 +63,16 @@ than one match; the preference order above then picks among them.
   both paths; a tmux check following such a link at 100 and 54 columns;
   the workflow checks pass.
 
-* TODO Open the first match with a warning
+* DONE Open the first match with a warning
 :PROPERTIES:
 :ID:       org:01a0ee41-50e6-7083-b316-e2d09bf54611
 :ADDED:    [2026-09-29 Tue 10:40]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 10:59] \\
+  resolve_input_path returns Resolved {path, duplicate}. Several matches: git ls-files (run_command, 3 s deadline) keeps the tracked copies when any; one tracked opens silently, otherwise the preferred (no hidden dir, fewest dirs, path order) opens with DuplicateId: echo summary plus full list in *log* (TUI), full line on stderr (CLI, exit 0). Tests: directory_lookup_verifies_exact_id_and_warns_on_duplicates, duplicate_ids_prefer_visible_then_shallow_then_path_order, duplicate_ids_prefer_the_one_git_tracked_copy_silently. tmux: link-test duplicate ID opens dup-a.org with the warning at 100 and 54 cols; main checkout id:org:01a0eb90... opens the main report copy silently.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Return the preferred match plus a warning from the lookup, and show it.
