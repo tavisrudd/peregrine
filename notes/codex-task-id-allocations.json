@@ -260,8 +260,17 @@
       "last": 40,
       "purpose": "Binary detection threshold",
       "sequence": 29
+    },
+    {
+      "count": 1,
+      "first": 41,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 41,
+      "purpose": "History and quit edge cases",
+      "sequence": 30
     }
   ],
-  "next_id": 41,
+  "next_id": 42,
   "schema": "codex-task-id-allocations-v1"
 }
