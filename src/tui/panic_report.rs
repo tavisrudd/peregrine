@@ -48,6 +48,20 @@ struct Inbox {
 }
 
 static INBOX: Mutex<Option<Inbox>> = Mutex::new(None);
+
+thread_local! {
+    /// The notice for the latest panic recorded on this thread, so a worker
+    /// that catches its own panic can report the same detail.
+    static THREAD_NOTICE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Takes the notice for the latest panic recorded on the calling thread.
+/// `WorkerJob` uses it so the job's error carries the panic's location and
+/// message instead of a generic "worker panicked", which would replace the
+/// detailed notice in the echo area.
+pub(super) fn take_thread_notice() -> Option<String> {
+    THREAD_NOTICE.with(|notice| notice.borrow_mut().take())
+}
 /// Set when `unread` is non-empty, so the event loop can skip the lock.
 static BACKGROUND_PENDING: AtomicBool = AtomicBool::new(false);
 
@@ -231,6 +245,8 @@ fn record_panic(info: &PanicHookInfo<'_>) {
         // somewhere inside the session, so the last one is what unwound it.
         inbox.owner_report = Some(report);
     } else {
+        let notice = background_notice(&report);
+        THREAD_NOTICE.with(|slot| *slot.borrow_mut() = Some(notice));
         inbox.background.push(report.clone());
         inbox.unread.push(report);
         BACKGROUND_PENDING.store(true, Ordering::Release);
@@ -424,5 +440,29 @@ mod tests {
             "internal error: thread 'main' panicked at src/tui.rs:10:5:\nboom\n\
              stack backtrace:\n   0: frame"
         );
+    }
+
+    #[test]
+    fn worker_job_errors_keep_the_detailed_panic_notice() {
+        let _guard = hook_guard();
+        let captured = capture_panics(|| {
+            let line = line!() + 2;
+            let job = super::super::async_open::WorkerJob::<()>::spawn("Panic test", |_| {
+                panic!("job exploded")
+            });
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let error = loop {
+                if let Some(result) = job.poll() {
+                    break result.unwrap_err();
+                }
+                assert!(std::time::Instant::now() < deadline);
+                thread::sleep(std::time::Duration::from_millis(1));
+            };
+            (line, error)
+        });
+        let (line, error) = captured.outcome.expect("body returns");
+        assert!(error.contains("'ov-panic-test' panicked at"), "{error}");
+        assert!(error.contains(&format!("{}:{line}:", file!())), "{error}");
+        assert!(error.contains("job exploded"), "{error}");
     }
 }

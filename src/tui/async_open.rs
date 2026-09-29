@@ -322,7 +322,18 @@ pub(super) fn run_command(
 /// Runs a worker body, turning a panic into an error.
 fn run_guarded<T>(label: &str, work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     catch_unwind(AssertUnwindSafe(work))
-        .map_err(|_| format!("{label} worker panicked"))
+        .map_err(|payload| {
+            // The session's panic hook recorded the panic with its location;
+            // keep that detail rather than a generic message.
+            super::panic_report::take_thread_notice().unwrap_or_else(|| {
+                let message = payload
+                    .downcast_ref::<String>()
+                    .map(String::as_str)
+                    .or_else(|| payload.downcast_ref::<&str>().copied())
+                    .unwrap_or("unknown panic");
+                format!("{label} worker panicked: {message}")
+            })
+        })
         .and_then(|result| result)
 }
 
