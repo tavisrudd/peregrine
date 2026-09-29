@@ -12,7 +12,7 @@ use crate::document::{project_root, OutlineDocument, ViewKind};
 use crate::paths::display_home_path;
 use crossterm::{
     cursor::MoveTo,
-    event::{Event, KeyCode, KeyEventKind, KeyModifiers},
+    event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
     queue,
     style::Print,
 };
@@ -224,7 +224,11 @@ impl FilePicker {
                     }
                     return Action::Keep;
                 }
-                if let Some(direction) = search_ui::selection_key_direction(key) {
+                if let Some(pages) = page_key_direction(key) {
+                    let rows = self.visible_candidate_rows(screen.height).max(1);
+                    self.step(pages * rows as isize, false);
+                    changed = true;
+                } else if let Some(direction) = search_ui::selection_key_direction(key) {
                     self.step(direction, search_ui::selection_key_wrap(key));
                     changed = true;
                 } else if source_view::edit_query(&mut self.query, &mut self.input_cursor, key)
@@ -942,6 +946,19 @@ fn color_directory_segments(label: &str) -> String {
     styled
 }
 
+/// PageDown and PageUp move the selection a page of candidates, clamped at
+/// the ends of the list.
+fn page_key_direction(key: KeyEvent) -> Option<isize> {
+    if !key.modifiers.is_empty() {
+        return None;
+    }
+    match key.code {
+        KeyCode::PageDown => Some(1),
+        KeyCode::PageUp => Some(-1),
+        _ => None,
+    }
+}
+
 fn load_preview(
     permit: &WorkerPermit,
     path: PathBuf,
@@ -1285,6 +1302,106 @@ mod tests {
         let mut picker = FilePicker::from_directory(&dir);
         let action = picker.handle(esc, None, &mut nav, &mut messages, screen, Some(&file));
         assert_eq!(action, Action::Quit);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn page_keys_move_the_selection_a_page_and_the_preview_follows() {
+        use crossterm::event::{
+            Event, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers,
+        };
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("ov-picker-page-{unique}"));
+        fs::create_dir_all(&dir).unwrap();
+        let origin = dir.join("origin.org");
+        fs::write(&origin, "* Origin\n").unwrap();
+        let files: Vec<_> = (0..40)
+            .map(|index| {
+                let path = dir.join(format!("note-{index:02}.org"));
+                fs::write(&path, format!("* Note {index}\n")).unwrap();
+                path
+            })
+            .collect();
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let key = |code, kind| {
+            Event::Key(KeyEvent {
+                code,
+                modifiers: KeyModifiers::NONE,
+                kind,
+                state: KeyEventState::NONE,
+            })
+        };
+        let mut messages = MessageLog::new(String::new());
+        let app = App::new("* Origin\n", &origin, 80, 24);
+        let mut nav = Navigation::new(app, None, false, origin.clone(), None);
+        let mut picker = FilePicker::marked_buffers(&origin, &files);
+        let page = picker.visible_candidate_rows(screen.height);
+        let last = picker.match_count() - 1;
+        assert!(page > 1 && page * 2 < last, "page {page}, last {last}");
+        let start = picker.selected;
+        let mut press = |picker: &mut FilePicker, nav: &mut Navigation, code, kind| {
+            let action = picker.handle(key(code, kind), None, nav, &mut messages, screen, None);
+            assert_eq!(action, Action::Keep);
+        };
+        press(
+            &mut picker,
+            &mut nav,
+            KeyCode::PageDown,
+            KeyEventKind::Press,
+        );
+        assert_eq!(picker.selected, start + page);
+        // A kitty-protocol release does not move it again; a repeat does.
+        press(
+            &mut picker,
+            &mut nav,
+            KeyCode::PageDown,
+            KeyEventKind::Release,
+        );
+        assert_eq!(picker.selected, start + page);
+        press(
+            &mut picker,
+            &mut nav,
+            KeyCode::PageDown,
+            KeyEventKind::Repeat,
+        );
+        assert_eq!(picker.selected, start + 2 * page);
+        press(&mut picker, &mut nav, KeyCode::PageUp, KeyEventKind::Press);
+        assert_eq!(picker.selected, start + page);
+        for _ in 0..10 {
+            press(
+                &mut picker,
+                &mut nav,
+                KeyCode::PageDown,
+                KeyEventKind::Press,
+            );
+        }
+        assert_eq!(picker.selected, last, "clamped at the end");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while picker.waiting() {
+            picker.poll_preview(
+                &mut nav.app,
+                &mut nav.source_view,
+                &mut nav.stage_rx,
+                &mut nav.buffers,
+            );
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let selected = picker.selected_path().unwrap().to_owned();
+        assert!(
+            picker.ready_for(&selected),
+            "the preview follows the page key"
+        );
+        for _ in 0..10 {
+            press(&mut picker, &mut nav, KeyCode::PageUp, KeyEventKind::Press);
+        }
+        assert_eq!(picker.selected, 0, "clamped at the start");
         fs::remove_dir_all(dir).unwrap();
     }
 
