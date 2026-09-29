@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C137
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C133 run 2026-09-29: tui::async_open::tests::a_held_key_gets_results_while_it_is_held failed once in a full run and passed twice after
 :CREATED_BY: Claude-Code
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0ef74-5556-7b09-89e9-d9ea1a0c7074
 :ADDED:    [2026-09-29 Tue 16:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 16:21]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C137 — Held key worker test timing
 #+date: 2026-09-29

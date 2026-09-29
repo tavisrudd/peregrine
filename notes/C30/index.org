@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C30
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   Remediation work 2026-09-28/29: bare URLs in source comments are not clickable
 :CREATED_BY: Claude Code
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ec17-6e59-798b-ba82-d164293f1ef7
 :ADDED:    [2026-09-29 Tue 00:35]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 16:21]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C30 — Bare URLs in source comments
 #+date: 2026-09-29
