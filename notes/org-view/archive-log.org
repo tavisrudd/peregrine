@@ -52,6 +52,9 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 13:42] [[file-rev:da0a278:notes/C113/index.org][C113]] — Fixed in da0a278
 - [2026-09-29 Tue 14:58] [[file-rev:290f693:notes/C98/index.org][C98]] — Merged in 290f693
 - [2026-09-29 Tue 15:09] [[file-rev:8bde561:notes/C127/index.org][C127]] — Makefile in f9cbc37
+- [2026-09-29 Tue 15:11] [[file-rev:14b1270:notes/C68/index.org][C68]] — Aligned in 269147c; test tightened in a9e779e
+- [2026-09-29 Tue 15:11] [[file-rev:14b1270:notes/C101/index.org][C101]] — FRAME_BUDGET in 0dea0a8
+- [2026-09-29 Tue 15:11] [[file-rev:14b1270:notes/C91/index.org][C91]] — Explicit draw instant in 1b232c1
 * meta
 :PROPERTIES:
 :LANE:     org-view

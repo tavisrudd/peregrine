@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C128
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C68 review 2026-09-29: at 54 columns help descriptions are cut at the edge with no ellipsis or wrap
+:CREATED_BY: Claude Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef39-2d57-7cc8-8b99-a76ce2c4aa1d
+:ADDED:    [2026-09-29 Tue 15:11]
+:END:
+#+title: C128 — Help list at phone width
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef39-2d60-7cb6-b0f3-ec67b413df96
+:ADDED:    [2026-09-29 Tue 15:11]
+:END:
+
+At 54 columns the =?= help list cuts each description at the right edge,
+with no ellipsis and no wrapping, so most of the longer entries lose their
+ending (for example =find a project file with live prev=). The key column
+takes about twenty columns, which leaves little room at phone width. Seen
+in the C68 review screenshot; pre-existing.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef39-2d65-7b87-9ebd-990c60919b44
+:ADDED:    [2026-09-29 Tue 15:11]
+:END:
+
+- Allowed paths: the help drawing and =HELP= in =src/tui.rs=, tests.
+- Gate: at phone width every help description is readable in full, by
+  wrapping under the description column or by stacking the keys above the
+  description; a test at 54 columns; a tmux screenshot at 54 and 100
+  columns.
+
+* TODO Readable help at phone width
+:PROPERTIES:
+:ID:       org:01a0ef39-2d6a-7537-8e45-a20f4693609f
+:ADDED:    [2026-09-29 Tue 15:11]
+:END:
+
+Wrap or stack help entries that do not fit the width.
