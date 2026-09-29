@@ -386,8 +386,17 @@
       "last": 54,
       "purpose": "Org list reflow gaps",
       "sequence": 43
+    },
+    {
+      "count": 1,
+      "first": 55,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 55,
+      "purpose": "Wrapped rows that look like list items",
+      "sequence": 44
     }
   ],
-  "next_id": 55,
+  "next_id": 56,
   "schema": "codex-task-id-allocations-v1"
 }
