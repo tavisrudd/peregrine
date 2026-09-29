@@ -31,6 +31,11 @@ let x = "❤️❤️❤️❤️❤️❤️❤️❤️❤️❤️"; // ok
 ,#+end_src
 #+end_example
 
+The same rule covers emoji joined by zero-width joiners (for example a
+family emoji), which the C46 canvas can still count narrower than the
+terminal draws them; since C46 turns autowrap off during a frame, such a
+row is cut short at the right edge rather than wiping the next row.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee2c-d127-7121-8d67-745b6aa0c774
