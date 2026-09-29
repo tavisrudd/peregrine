@@ -395,8 +395,17 @@
       "last": 55,
       "purpose": "Wrapped rows that look like list items",
       "sequence": 44
+    },
+    {
+      "count": 1,
+      "first": 56,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 56,
+      "purpose": "Binary exits on first tmux launch",
+      "sequence": 45
     }
   ],
-  "next_id": 56,
+  "next_id": 57,
   "schema": "codex-task-id-allocations-v1"
 }
