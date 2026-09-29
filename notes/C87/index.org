@@ -39,10 +39,15 @@ glyphs (=ᵢ=, =↳=).
 - Gate: the recipe produces screenshots whose colours match the pane; a
   font with the missing glyphs is named or configured.
 
-* TODO Faithful screenshots
+* DONE Faithful screenshots
 :PROPERTIES:
 :ID:       org:01a0ee54-029a-7a8a-9ada-0874193cb0a0
 :ADDED:    [2026-09-29 Tue 11:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:24] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Add the SGR 39 rewrite (and a fuller font) to the screenshot recipe.

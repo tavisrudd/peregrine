@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Screenshot a tmux pane faithfully: pane-shot SOCKET PANE OUT.png
+
+Captures the pane with `tmux -L SOCKET capture-pane -e` and renders it with
+`freeze`, after fixing what freeze gets wrong:
+
+- freeze ignores SGR 39 and 49 (default foreground and background), so text
+  after a styled span keeps the previous colour. They are rewritten to
+  freeze's own default colours (FG and BG below, its default theme).
+- the default font lacks glyphs such as U+1D62 and U+21B3, and freeze's own
+  PNG writer cannot use system fonts (--font.file is ignored, --font.family
+  renders blank). The script has freeze write an SVG naming DejaVu Sans Mono
+  (fc-list ':charset=1d62 21b3' lists it; PANE_SHOT_FONT overrides the family)
+  and converts it to PNG with ImageMagick's librsvg, which uses fontconfig.
+
+Set PANE_SHOT_RAW=1 to skip both fixes and get the plain pipeline.
+"""
+import os
+import re
+import subprocess
+import sys
+
+FG = "38;2;196;196;196"  # freeze default foreground #c4c4c4
+BG = "48;2;23;23;23"  # freeze default background #171717
+FONT = "DejaVu Sans Mono"
+SGR = re.compile(r"\x1b\[([0-9;:]*)m")
+
+
+ATTR_ON = {"1", "2", "3", "4", "7", "9"}
+ATTR_OFF = {"22": ("1", "2"), "23": ("3",), "24": ("4",), "27": ("7",), "29": ("9",)}
+active = []  # attributes currently on, in the order they were set
+
+
+def fix_params(match):
+    """Rewrite one SGR sequence. freeze also drops attributes (strike-through,
+    bold) when a colour is set after them, so after a rewritten default colour
+    the attributes still in force are repeated."""
+    params = match.group(1).split(";")
+    out = []
+    i = 0
+    while i < len(params):
+        p = params[i]
+        if p in ("38", "48") and i + 1 < len(params):
+            # extended colour: copy its arguments untouched (5;N or 2;R;G;B)
+            n = 3 if params[i + 1] == "5" else 5
+            out.extend(params[i : i + n])
+            i += n
+            continue
+        if p in ("", "0"):
+            active.clear()
+        elif p in ATTR_ON and p not in active:
+            active.append(p)
+        elif p in ATTR_OFF:
+            for a in ATTR_OFF[p]:
+                if a in active:
+                    active.remove(a)
+        if p == "39":
+            out.append(FG)
+            out.extend(active)
+        elif p == "49":
+            out.append(BG)  # attributes must not follow it: freeze then drops the colour
+        else:
+            out.append(p)
+        i += 1
+    return "\x1b[" + ";".join(out) + "m"
+
+
+def main():
+    if len(sys.argv) != 4:
+        sys.exit(__doc__)
+    socket, pane, out = sys.argv[1:]
+    text = subprocess.run(
+        ["tmux", "-L", socket, "-f", "/dev/null", "capture-pane", "-t", pane, "-p", "-e"],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    if os.environ.get("PANE_SHOT_RAW"):
+        subprocess.run(["freeze", "--language", "text", "-o", out], input=text, text=True, check=True)
+        return
+    text = SGR.sub(fix_params, text)
+    family = os.environ.get("PANE_SHOT_FONT", FONT)
+    svg = out[:-4] + ".svg" if out.endswith(".png") else out
+    subprocess.run(
+        ["freeze", "--language", "text", "--font.family", family, "-o", svg],
+        input=text, text=True, check=True, stdout=subprocess.DEVNULL,
+    )
+    if svg != out:
+        # freeze's own PNG writer cannot find system fonts; librsvg can
+        subprocess.run(
+            ["magick", "-density", "384", "-background", "none", svg, out], check=True
+        )
+        os.remove(svg)
+
+
+main()
