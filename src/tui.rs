@@ -42,6 +42,7 @@ mod faces;
 mod file_info;
 mod file_picker;
 mod keymap;
+mod panic_report;
 mod resize_events;
 mod search_ui;
 mod source_view;
@@ -8087,7 +8088,7 @@ fn run_interactive(
     initial_source_job: Option<WorkerJob<SourceView>>,
     launch_from_directory: bool,
 ) -> io::Result<()> {
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+    panic_report::run_capturing(|| {
         run_core(
             source,
             path,
@@ -8096,19 +8097,7 @@ fn run_interactive(
             initial_source_job,
             launch_from_directory,
         )
-    })) {
-        Ok(result) => result,
-        Err(panic) => {
-            let message = panic
-                .downcast_ref::<String>()
-                .map(String::as_str)
-                .or_else(|| panic.downcast_ref::<&str>().copied())
-                .unwrap_or("unknown panic");
-            Err(io::Error::other(format!(
-                "internal error: {message} (terminal restored; set RUST_BACKTRACE=1 for details)"
-            )))
-        }
-    }
+    })
 }
 
 fn run_core(
@@ -8362,6 +8351,11 @@ fn run_core(
                 }
                 redraw = true;
             }
+        }
+        for notice in panic_report::take_background_notices() {
+            messages.push(notice.clone());
+            echo_notice = Some((notice, Some(Instant::now() + Duration::from_secs(5))));
+            redraw = true;
         }
         if echo_notice
             .as_ref()

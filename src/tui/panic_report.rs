@@ -1,0 +1,339 @@
+//! Panic capture for the interactive session.
+//!
+//! The panic hook runs before unwinding, while the viewer still holds the
+//! alternate screen and raw mode, so anything the default hook prints is
+//! drawn over the live screen and then erased when `TerminalGuard` leaves the
+//! alternate screen. While the session runs, [`run_capturing`] replaces the
+//! hook with one that records each panic instead of printing it. The report
+//! for a panic on the session thread is returned as the session's error after
+//! the terminal is restored. Panics on other threads are queued for the echo
+//! area and `*log*` (see [`take_background_notices`]) and printed to stderr
+//! once the session ends.
+
+use std::{
+    backtrace::{Backtrace, BacktraceStatus},
+    io,
+    panic::{self, AssertUnwindSafe, PanicHookInfo},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex, PoisonError,
+    },
+    thread::{self, ThreadId},
+};
+
+/// One recorded panic.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct PanicReport {
+    pub(super) thread: Option<String>,
+    pub(super) message: String,
+    /// `file:line:column` of the panic, when the runtime reports it.
+    pub(super) location: Option<String>,
+    /// Rendered backtrace, present only when backtraces are enabled.
+    pub(super) backtrace: Option<String>,
+}
+
+/// Result of running a body under [`capture_panics`].
+pub(super) struct Captured<T> {
+    /// The body's value, or the report of the panic that unwound it.
+    pub(super) outcome: Result<T, PanicReport>,
+    /// Panics recorded on other threads while the body ran.
+    pub(super) background: Vec<PanicReport>,
+}
+
+struct Inbox {
+    owner: ThreadId,
+    owner_report: Option<PanicReport>,
+    background: Vec<PanicReport>,
+    unread: Vec<PanicReport>,
+}
+
+static INBOX: Mutex<Option<Inbox>> = Mutex::new(None);
+/// Set when `unread` is non-empty, so the event loop can skip the lock.
+static BACKGROUND_PENDING: AtomicBool = AtomicBool::new(false);
+
+/// Runs the interactive session body with panic capture.
+///
+/// A panic on this thread becomes an `io::Error` carrying the full report.
+/// Background panic reports are printed to stderr after `body` returns, when
+/// the terminal guard inside it has already restored the terminal.
+pub(super) fn run_capturing<T>(body: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+    let captured = capture_panics(body);
+    // Each background report carries the prefix `main` puts on the session
+    // error, so every report in the output starts the same way.
+    let background = captured
+        .background
+        .iter()
+        .map(|report| format!("org-view: {}", format_report(report)))
+        .collect::<Vec<_>>();
+    match captured.outcome {
+        Ok(result) => {
+            if !background.is_empty() {
+                eprintln!("{}", background.join("\n"));
+            }
+            result
+        }
+        Err(report) => {
+            let text = std::iter::once(format_report(&report))
+                .chain(background)
+                .collect::<Vec<_>>()
+                .join("\n");
+            Err(io::Error::other(text))
+        }
+    }
+}
+
+/// Runs `body` with a recording panic hook and restores the previous hook
+/// afterwards, whether or not `body` panicked.
+pub(super) fn capture_panics<T>(body: impl FnOnce() -> T) -> Captured<T> {
+    *lock_inbox() = Some(Inbox {
+        owner: thread::current().id(),
+        owner_report: None,
+        background: Vec::new(),
+        unread: Vec::new(),
+    });
+    BACKGROUND_PENDING.store(false, Ordering::Release);
+    let previous = panic::take_hook();
+    panic::set_hook(Box::new(record_panic));
+    let result = panic::catch_unwind(AssertUnwindSafe(body));
+    drop(panic::take_hook());
+    panic::set_hook(previous);
+    let inbox = lock_inbox().take();
+    BACKGROUND_PENDING.store(false, Ordering::Release);
+    let (owner_report, background) = inbox
+        .map(|inbox| (inbox.owner_report, inbox.background))
+        .unwrap_or_default();
+    let outcome = result.map_err(|payload| {
+        owner_report.unwrap_or_else(|| PanicReport {
+            thread: thread::current().name().map(str::to_owned),
+            message: payload_message(payload.as_ref()),
+            location: None,
+            backtrace: None,
+        })
+    });
+    Captured {
+        outcome,
+        background,
+    }
+}
+
+/// One-line summaries of background panics recorded since the last call,
+/// for the echo area and `*log*`. Cheap when nothing is pending.
+pub(super) fn take_background_notices() -> Vec<String> {
+    if !BACKGROUND_PENDING.swap(false, Ordering::AcqRel) {
+        return Vec::new();
+    }
+    let unread = lock_inbox()
+        .as_mut()
+        .map(|inbox| std::mem::take(&mut inbox.unread))
+        .unwrap_or_default();
+    unread.iter().map(background_notice).collect()
+}
+
+/// Formats a report for the terminal after the session ends.
+pub(super) fn format_report(report: &PanicReport) -> String {
+    let thread = report.thread.as_deref().unwrap_or("<unnamed>");
+    let mut text = format!("internal error: thread '{thread}' panicked");
+    if let Some(location) = &report.location {
+        text.push_str(" at ");
+        text.push_str(location);
+    }
+    text.push_str(":\n");
+    text.push_str(&report.message);
+    match &report.backtrace {
+        Some(backtrace) => {
+            text.push_str("\nstack backtrace:\n");
+            text.push_str(backtrace.trim_end());
+        }
+        None => text.push_str("\nnote: set RUST_BACKTRACE=1 to include a backtrace"),
+    }
+    text
+}
+
+fn background_notice(report: &PanicReport) -> String {
+    let thread = report.thread.as_deref().unwrap_or("<unnamed>");
+    let first_line = report.message.lines().next().unwrap_or_default();
+    match &report.location {
+        Some(location) => {
+            format!("Internal error: thread '{thread}' panicked at {location}: {first_line}")
+        }
+        None => format!("Internal error: thread '{thread}' panicked: {first_line}"),
+    }
+}
+
+fn record_panic(info: &PanicHookInfo<'_>) {
+    let current = thread::current();
+    if current.name().is_some_and(crate::is_expected_worker_panic) {
+        return;
+    }
+    let backtrace = Backtrace::capture();
+    let report = PanicReport {
+        thread: current.name().map(str::to_owned),
+        message: payload_message(info.payload()),
+        location: info.location().map(|location| {
+            format!(
+                "{}:{}:{}",
+                location.file(),
+                location.line(),
+                location.column()
+            )
+        }),
+        backtrace: (backtrace.status() == BacktraceStatus::Captured).then(|| backtrace.to_string()),
+    };
+    let mut inbox = lock_inbox();
+    let Some(inbox) = inbox.as_mut() else {
+        return;
+    };
+    if current.id() == inbox.owner {
+        inbox.owner_report.get_or_insert(report);
+    } else {
+        inbox.background.push(report.clone());
+        inbox.unread.push(report);
+        BACKGROUND_PENDING.store(true, Ordering::Release);
+    }
+}
+
+fn payload_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| {
+            payload
+                .downcast_ref::<&str>()
+                .map(|text| (*text).to_owned())
+        })
+        .unwrap_or_else(|| "unknown panic".to_owned())
+}
+
+fn lock_inbox() -> std::sync::MutexGuard<'static, Option<Inbox>> {
+    INBOX.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+
+    /// The panic hook is process-global; serialize every test that swaps it.
+    static HOOK_TESTS: Mutex<()> = Mutex::new(());
+
+    fn hook_guard() -> std::sync::MutexGuard<'static, ()> {
+        HOOK_TESTS.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    #[test]
+    fn session_panic_reports_file_and_line() {
+        let _guard = hook_guard();
+        let line = line!() + 2;
+        let result = run_capturing(|| -> io::Result<()> {
+            panic!("deliberate session panic");
+        });
+        let text = result.expect_err("panic becomes an error").to_string();
+        assert!(text.contains("deliberate session panic"), "{text}");
+        assert!(
+            text.contains(&format!("{}:{line}:", file!())),
+            "report should name {}:{line}: {text}",
+            file!()
+        );
+        assert!(
+            text.contains("RUST_BACKTRACE=1") != text.contains("stack backtrace:"),
+            "exactly one of hint or backtrace: {text}"
+        );
+    }
+
+    #[test]
+    fn previous_hook_is_restored_after_capture() {
+        let _guard = hook_guard();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&calls);
+        let original = panic::take_hook();
+        panic::set_hook(Box::new(move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+        }));
+
+        let captured = capture_panics(|| panic!("captured, not counted"));
+        assert!(captured.outcome.is_err());
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        let _ = panic::catch_unwind(|| panic!("after capture"));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        drop(panic::take_hook());
+        panic::set_hook(original);
+    }
+
+    #[test]
+    fn background_panics_are_queued_not_printed() {
+        let _guard = hook_guard();
+        let captured = capture_panics(|| {
+            let line = line!() + 3;
+            let worker = thread::Builder::new()
+                .name("ov-test-stage".to_owned())
+                .spawn(|| panic!("stage failed"))
+                .unwrap();
+            assert!(worker.join().is_err());
+            (line, take_background_notices(), take_background_notices())
+        });
+        let (line, notices, second) = captured.outcome.expect("body returns");
+        // Other tests run in parallel; only look at this test's thread.
+        let notices: Vec<_> = notices
+            .into_iter()
+            .filter(|notice| notice.contains("'ov-test-stage'"))
+            .collect();
+        assert_eq!(notices.len(), 1, "{notices:?}");
+        assert!(
+            notices[0].contains(&format!("{}:{line}:", file!())),
+            "{notices:?}"
+        );
+        assert!(!second
+            .iter()
+            .any(|notice| notice.contains("'ov-test-stage'")));
+        let background: Vec<_> = captured
+            .background
+            .iter()
+            .filter(|report| report.thread.as_deref() == Some("ov-test-stage"))
+            .collect();
+        assert_eq!(background.len(), 1);
+        assert_eq!(background[0].message, "stage failed");
+    }
+
+    #[test]
+    fn expected_highlight_worker_panics_are_ignored() {
+        let _guard = hook_guard();
+        let captured = capture_panics(|| {
+            let worker = thread::Builder::new()
+                .name("ov-highlight-test".to_owned())
+                .spawn(|| panic!("grammar bug"))
+                .unwrap();
+            assert!(worker.join().is_err());
+        });
+        assert!(captured.outcome.is_ok());
+        assert!(!captured
+            .background
+            .iter()
+            .any(|report| report.thread.as_deref() == Some("ov-highlight-test")));
+    }
+
+    #[test]
+    fn report_format_includes_backtrace_or_hint() {
+        let mut report = PanicReport {
+            thread: Some("main".to_owned()),
+            message: "boom".to_owned(),
+            location: Some("src/tui.rs:10:5".to_owned()),
+            backtrace: None,
+        };
+        assert_eq!(
+            format_report(&report),
+            "internal error: thread 'main' panicked at src/tui.rs:10:5:\nboom\n\
+             note: set RUST_BACKTRACE=1 to include a backtrace"
+        );
+        report.backtrace = Some("   0: frame\n".to_owned());
+        assert_eq!(
+            format_report(&report),
+            "internal error: thread 'main' panicked at src/tui.rs:10:5:\nboom\n\
+             stack backtrace:\n   0: frame"
+        );
+    }
+}
