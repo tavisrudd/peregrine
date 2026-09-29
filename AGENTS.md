@@ -37,9 +37,10 @@ performance, and the workflow rules every session follows.
   window behaviours (current-line highlight, pulse, preview, header,
   movement) are written once against those interfaces. Org, Markdown,
   source and generated buffers such as `*log*` implement them.
-- Custom, per-view implementations are a last resort: extend the shared
-  interface or add an option first, and say in the commit why neither
-  worked when you do write one.
+- Custom, per-view implementations are a last resort and need the user's
+  explicit OK first: extend the shared interface or add an option instead.
+  If neither works, stop, ask with the reason, and record the answer on the
+  card before writing one.
 - `src/main.rs`: module list and `main`, which calls `cli::run`.
 - `src/cli.rs`: arguments, `--print`/`--tree`/`--jump`/`--zoom` output, print or TUI choice.
 - `src/render.rs`: the Org/Markdown renderer (`render_view*`, inline markup, drawers,
