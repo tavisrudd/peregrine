@@ -1,0 +1,484 @@
+//! Source and example blocks inside Org and Markdown: syntax highlighting
+//! through bat's grammars, the block frame, and the background highlight
+//! cache the viewer fills off the UI thread.
+
+use super::{
+    org_link_close, visible_width, CodeBlockSpan, FRAME_BG, FRAME_COLOR, ORG_TARGET_COLOR,
+    WRAP_SIGIL_COLOR,
+};
+use std::borrow::Cow;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc, Arc, Once, OnceLock,
+};
+use std::thread;
+use syntect::{
+    easy::HighlightLines,
+    highlighting::{Color, ThemeSet},
+    parsing::SyntaxSet,
+};
+use unicode_width::UnicodeWidthChar;
+
+fn syntax_set() -> &'static SyntaxSet {
+    static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
+    SYNTAXES.get_or_init(SyntaxSet::load_defaults_nonewlines)
+}
+
+fn theme_set() -> &'static ThemeSet {
+    static THEMES: OnceLock<ThemeSet> = OnceLock::new();
+    THEMES.get_or_init(ThemeSet::load_defaults)
+}
+
+pub(crate) fn install_worker_panic_hook() {
+    static INSTALLED: Once = Once::new();
+    INSTALLED.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            if std::thread::current()
+                .name()
+                .is_some_and(is_expected_worker_panic)
+            {
+                return;
+            }
+            previous(info);
+        }));
+    });
+}
+
+/// Highlight workers catch their own panics (bat grammars can panic on valid
+/// input) and fall back to plain text, so their panics are not reported.
+pub(crate) fn is_expected_worker_panic(thread_name: &str) -> bool {
+    thread_name.starts_with("ov-highlight-")
+}
+
+pub(super) fn syntax_extension(language: &str) -> &str {
+    match language {
+        "sh" | "bash" | "shell" | "zsh" => "sh",
+        "python" | "py" => "py",
+        "emamux" | "emamux-py" => "py",
+        "emamux-sh" => "sh",
+        "emamux-sql" => "sql",
+        "rust" | "rs" => "rs",
+        "emacs-lisp" | "elisp" | "lisp" => "lisp",
+        "javascript" | "js" => "js",
+        "typescript" | "ts" => "ts",
+        "nix" => "nix",
+        "yaml" => "yaml",
+        "markdown" | "md" => "md",
+        "toml" => "toml",
+        other => other,
+    }
+}
+
+fn literal_target_ranges(source: &str) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    for (open, close) in [("(ref:", ")"), ("<<", ">>")] {
+        let mut cursor = 0;
+        while let Some(relative) = source[cursor..].find(open) {
+            let start = cursor + relative;
+            let content_start = start + open.len();
+            let Some(relative_end) = source[content_start..].find(close) else {
+                break;
+            };
+            let end = content_start + relative_end + close.len();
+            if end > content_start + close.len()
+                && !(open == "<<" && source[content_start..].starts_with('<'))
+            {
+                ranges.push((start, end));
+            }
+            cursor = end;
+        }
+    }
+    ranges.sort_unstable();
+    ranges
+}
+
+/// Undo Org's comma quoting of a block line: `,* x` shows as `* x` and
+/// `,,#+y` as `,#+y`, as Org does when it exports the block.
+fn comma_unescape(line: &str) -> Cow<'_, str> {
+    let indent = line.len() - line.trim_start().len();
+    let rest = &line[indent..];
+    let after = rest.trim_start_matches(',');
+    if rest.starts_with(',') && (after.starts_with('*') || after.starts_with("#+")) {
+        Cow::Owned(format!("{}{}", &line[..indent], &rest[1..]))
+    } else {
+        Cow::Borrowed(line)
+    }
+}
+
+pub(super) struct CodeBlock {
+    label: String,
+    end_marker: String,
+    width: usize,
+    highlighter: Option<HighlightLines<'static>>,
+    markdown: bool,
+    fence: Option<(char, usize)>,
+    fenced_highlighter: Option<HighlightLines<'static>>,
+}
+
+fn block_highlighter(language: &str) -> HighlightLines<'static> {
+    let syntaxes = syntax_set();
+    let syntax = syntaxes
+        .find_syntax_by_extension(syntax_extension(language))
+        .or_else(|| syntaxes.find_syntax_by_token(language))
+        .unwrap_or_else(|| syntaxes.find_syntax_plain_text());
+    HighlightLines::new(syntax, &theme_set().themes["base16-ocean.dark"])
+}
+
+fn block_link_labels(source: &str) -> (Cow<'_, str>, Vec<(usize, usize)>) {
+    if !source.contains("[[") {
+        return (Cow::Borrowed(source), Vec::new());
+    }
+    let mut display = String::with_capacity(source.len());
+    let mut links = Vec::new();
+    let mut cursor = 0;
+    while let Some(relative) = source[cursor..].find("[[") {
+        let start = cursor + relative;
+        let Some(relative_end) = org_link_close(&source[start + 2..]) else {
+            break;
+        };
+        let end = start + 2 + relative_end + 2;
+        display.push_str(&source[cursor..start]);
+        let raw = &source[start + 2..end - 2];
+        let (target, raw_label) = raw.split_once("][").unwrap_or((raw, raw));
+        let label = if raw_label.is_empty() {
+            target
+        } else {
+            raw_label
+        };
+        let label_start = display.len();
+        display.push_str(label);
+        links.push((label_start, display.len()));
+        cursor = end;
+    }
+    display.push_str(&source[cursor..]);
+    (Cow::Owned(display), links)
+}
+
+impl CodeBlock {
+    pub(crate) fn new(
+        kind: &str,
+        label: &str,
+        syntax_language: Option<&str>,
+        available_width: usize,
+        color: bool,
+    ) -> Self {
+        let highlighter = syntax_language.filter(|_| color).map(block_highlighter);
+        Self {
+            label: label.to_owned(),
+            end_marker: format!("#+end_{kind}"),
+            width: available_width.max(8),
+            highlighter,
+            markdown: syntax_language.is_some_and(|lang| matches!(lang, "md" | "markdown")),
+            fence: None,
+            fenced_highlighter: None,
+        }
+    }
+
+    pub(super) fn border(&self, top: bool, color: bool) -> String {
+        let middle = if top {
+            let label = format!(" {} ", self.label);
+            let label: String = label.chars().take(self.width.saturating_sub(4)).collect();
+            let label_width = visible_width(&label);
+            format!(
+                "─{}{}",
+                label,
+                "─".repeat(self.width.saturating_sub(3 + label_width))
+            )
+        } else {
+            "─".repeat(self.width.saturating_sub(2))
+        };
+        let (left, right) = if top { ('╭', '╮') } else { ('╰', '╯') };
+        let line = format!("{left}{middle}{right}");
+        if color {
+            format!("{FRAME_BG}{FRAME_COLOR}{line}\x1b[0m")
+        } else {
+            line
+        }
+    }
+
+    pub(super) fn content(&mut self, source: &str, color: bool) -> Vec<String> {
+        let source = comma_unescape(source);
+        let source = source.as_ref();
+        let trimmed = source.trim_start();
+        let marker = trimmed.chars().next().unwrap_or(' ');
+        let marker_len = trimmed.chars().take_while(|ch| *ch == marker).count();
+        let is_fence = self.markdown && matches!(marker, '`' | '~') && marker_len >= 3;
+        let closes_fence = is_fence
+            && self.fence.is_some_and(|(open, len)| {
+                open == marker && marker_len >= len && trimmed[marker_len..].trim().is_empty()
+            });
+        let opens_fence = is_fence && self.fence.is_none();
+        let (display, links) = block_link_labels(source);
+        let source = display.as_ref();
+        let targets = color.then(|| literal_target_ranges(source));
+        let segments = if self.fence.is_some() && !closes_fence {
+            self.fenced_highlighter
+                .as_mut()
+                .or(self.highlighter.as_mut())
+        } else {
+            self.highlighter.as_mut()
+        }
+        .and_then(|highlighter| highlighter.highlight_line(source, syntax_set()).ok());
+        if closes_fence {
+            self.fence = None;
+            self.fenced_highlighter = None;
+        } else if opens_fence {
+            self.fence = Some((marker, marker_len));
+            let language = trimmed[marker_len..]
+                .split_whitespace()
+                .next()
+                .unwrap_or("");
+            self.fenced_highlighter =
+                (!language.is_empty() && color).then(|| block_highlighter(language));
+        }
+        let mut rows = Vec::new();
+        let mut content = String::new();
+        let mut columns = 0;
+        let mut active = None;
+        let mut target_active = false;
+        let mut target_cursor = 0;
+        let mut link_active = false;
+        let mut link_continuation = false;
+        let mut link_cursor = 0;
+        let mut byte_offset = 0;
+        let capacity = self.width.saturating_sub(4).max(1);
+        let plain = [(syntect::highlighting::Style::default(), source)];
+        for (style, text) in segments.as_deref().unwrap_or(&plain) {
+            for ch in text.chars() {
+                while targets
+                    .as_ref()
+                    .and_then(|ranges| ranges.get(target_cursor))
+                    .is_some_and(|(_, end)| *end <= byte_offset)
+                {
+                    target_cursor += 1;
+                }
+                let is_target = targets
+                    .as_ref()
+                    .and_then(|ranges| ranges.get(target_cursor))
+                    .is_some_and(|(start, end)| *start <= byte_offset && byte_offset < *end);
+                while links
+                    .get(link_cursor)
+                    .is_some_and(|(_, end)| *end <= byte_offset)
+                {
+                    link_cursor += 1;
+                }
+                let is_link = links
+                    .get(link_cursor)
+                    .is_some_and(|(start, end)| *start <= byte_offset && byte_offset < *end);
+                let spaces = if ch == '\t' { 4 - columns % 4 } else { 0 };
+                for _ in 0..spaces.max(1) {
+                    let character = if spaces > 0 { ' ' } else { ch };
+                    let char_width = character.width().unwrap_or(0);
+                    if columns + char_width > capacity && columns > 0 {
+                        rows.push(self.content_row(&content, columns, color));
+                        content = if color {
+                            format!("{WRAP_SIGIL_COLOR}↳\x1b[39m ")
+                        } else {
+                            "↳ ".to_owned()
+                        };
+                        columns = 2;
+                        active = None;
+                        target_active = false;
+                        link_active = false;
+                        link_continuation = is_link;
+                    }
+                    if color {
+                        if is_link {
+                            if !link_active {
+                                content.push_str(if link_continuation {
+                                    "\x1b[4;1;38;2;81;175;239m"
+                                } else {
+                                    "\x1b[1;4;38;2;81;175;239m"
+                                });
+                                link_active = true;
+                                link_continuation = false;
+                                target_active = false;
+                            }
+                        } else if is_target {
+                            if !target_active {
+                                content.push_str(ORG_TARGET_COLOR);
+                                target_active = true;
+                            }
+                        } else if link_active
+                            || target_active
+                            || (segments.is_some() && active != Some(style.foreground))
+                        {
+                            if link_active {
+                                content.push_str("\x1b[0m");
+                                link_active = false;
+                                active = None;
+                            }
+                            if segments.is_some() {
+                                let Color { r, g, b, .. } = style.foreground;
+                                content.push_str(&format!("\x1b[38;2;{r};{g};{b}m"));
+                                active = Some(style.foreground);
+                            } else {
+                                content.push_str("\x1b[39m");
+                            }
+                            target_active = false;
+                        }
+                    }
+                    content.push(character);
+                    columns += char_width;
+                }
+                byte_offset += ch.len_utf8();
+            }
+        }
+        rows.push(self.content_row(&content, columns, color));
+        rows
+    }
+
+    fn content_row(&self, content: &str, columns: usize, color: bool) -> String {
+        let padding = " ".repeat(self.width.saturating_sub(columns + 3));
+        if color {
+            format!("{FRAME_BG}{FRAME_COLOR}│\x1b[0m{FRAME_BG} {content}\x1b[0m{FRAME_BG}{padding}{FRAME_COLOR}│\x1b[0m")
+        } else {
+            format!("│ {content}{padding}│")
+        }
+    }
+}
+
+pub(crate) struct CodeHighlightCache {
+    rows: Vec<String>,
+    indent: String,
+    kind: String,
+    label: String,
+    qualifier: String,
+    render_width: usize,
+    span: CodeBlockSpan,
+    result: Option<mpsc::Receiver<Result<Vec<String>, String>>>,
+    cancelled: Arc<AtomicBool>,
+    finished: bool,
+}
+
+impl CodeHighlightCache {
+    pub(crate) fn new(source: &str, span: CodeBlockSpan, render_width: usize) -> Self {
+        let raw = &source[span.start_byte..span.end_byte];
+        let header_len = raw.find('\n').map_or(raw.len(), |index| index + 1);
+        let kind = raw[..header_len]
+            .split_whitespace()
+            .next()
+            .and_then(|token| token.get(8..))
+            .unwrap_or("src")
+            .to_ascii_lowercase();
+        let qualifier = raw[..header_len]
+            .split_whitespace()
+            .nth(1)
+            .unwrap_or("text");
+        let label = if matches!(kind.as_str(), "src" | "export") {
+            qualifier.to_owned()
+        } else {
+            format!("{kind} {qualifier}")
+        };
+        let block = CodeBlock::new(
+            &kind,
+            &label,
+            None,
+            render_width.saturating_sub(span.indent),
+            true,
+        );
+        let indent = " ".repeat(span.indent);
+        let rows = vec![format!("{indent}{}", block.border(true, true))];
+        Self {
+            rows,
+            indent,
+            kind,
+            label,
+            qualifier: qualifier.to_owned(),
+            render_width: render_width.saturating_sub(span.indent),
+            span,
+            result: None,
+            cancelled: Arc::new(AtomicBool::new(false)),
+            finished: false,
+        }
+    }
+
+    pub(crate) fn line(&mut self, source: &str, row: usize) -> Option<&str> {
+        if self.result.is_none() && !self.finished && row >= self.rows.len() {
+            let (tx, rx) = mpsc::channel();
+            let raw = source[self.span.start_byte..self.span.end_byte].to_owned();
+            let qualifier = self.qualifier.clone();
+            let kind = self.kind.clone();
+            let label = self.label.clone();
+            let indent = self.indent.clone();
+            let width = self.render_width;
+            let cancelled = Arc::clone(&self.cancelled);
+            let started = thread::Builder::new()
+                .name("ov-highlight-block".to_owned())
+                .spawn(move || {
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let mut block =
+                            CodeBlock::new(&kind, &label, Some(&qualifier), width, true);
+                        let mut rows = vec![format!("{indent}{}", block.border(true, true))];
+                        let header_len = raw.find('\n').map_or(raw.len(), |index| index + 1);
+                        let mut next_byte = header_len;
+                        while next_byte < raw.len() && !cancelled.load(Ordering::Relaxed) {
+                            let rest = &raw[next_byte..];
+                            let raw_len = rest.find('\n').map_or(rest.len(), |index| index + 1);
+                            let line = rest[..raw_len].trim_end_matches(['\r', '\n']);
+                            if line.trim().eq_ignore_ascii_case(&block.end_marker) {
+                                rows.push(format!("{indent}{}", block.border(false, true)));
+                            } else {
+                                rows.extend(
+                                    block
+                                        .content(line, true)
+                                        .into_iter()
+                                        .map(|visual| format!("{indent}{visual}")),
+                                );
+                            }
+                            next_byte += raw_len;
+                        }
+                        rows
+                    }))
+                    .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned());
+                    if !cancelled.load(Ordering::Relaxed) {
+                        let _ = tx.send(result);
+                    }
+                });
+            if started.is_ok() {
+                self.result = Some(rx);
+            } else {
+                self.finished = true;
+            }
+        }
+        self.poll();
+        debug_assert!(self.rows.len() <= self.span.end_row - self.span.start_row);
+        self.rows.get(row).map(String::as_str)
+    }
+
+    pub(crate) fn poll(&mut self) -> bool {
+        let Some(receiver) = &self.result else {
+            return false;
+        };
+        match receiver.try_recv() {
+            Ok(Ok(rows)) => {
+                self.rows = rows;
+                self.result = None;
+                self.finished = true;
+                true
+            }
+            Ok(Err(_)) => {
+                self.result = None;
+                self.finished = true;
+                false
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.result = None;
+                self.finished = true;
+                false
+            }
+            Err(mpsc::TryRecvError::Empty) => false,
+        }
+    }
+
+    pub(crate) fn waiting(&self) -> bool {
+        self.result.is_some()
+    }
+}
+
+impl Drop for CodeHighlightCache {
+    fn drop(&mut self) {
+        self.cancelled.store(true, Ordering::Relaxed);
+    }
+}

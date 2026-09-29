@@ -1,0 +1,355 @@
+//! Org and Markdown tables: column layout per table group, cell wrapping
+//! and row painting.
+
+use super::{
+    block_at, excluded_overlaps, inline_text, joins_previous, untab, visible_width, InlineSpan,
+    OrgStructure, StableHashMap,
+};
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+/// Whether a table row is an Org rule such as `|---+---|` or `|---|---|`.
+/// The Markdown projection rewrites GitHub delimiter rows into this form.
+fn table_rule(line: &str) -> bool {
+    line.trim().starts_with("|-")
+}
+
+fn table_cells(line: &str) -> Option<std::str::Split<'_, char>> {
+    let trimmed = line.trim();
+    let inner = trimmed.strip_prefix('|')?.strip_suffix('|')?;
+    if table_rule(trimmed) {
+        return None;
+    }
+    Some(inner.split('|'))
+}
+
+fn fit_table_widths(widths: &mut [usize], available: usize) {
+    if widths.is_empty() {
+        return;
+    }
+    let budget = available.saturating_sub(3 * widths.len() + 1);
+    let mut low = 1;
+    let mut high = widths.iter().copied().max().unwrap_or(1).max(1);
+    while low < high {
+        let cap = low + (high - low).div_ceil(2);
+        if widths.iter().map(|width| (*width).min(cap)).sum::<usize>() <= budget {
+            low = cap;
+        } else {
+            high = cap - 1;
+        }
+    }
+    for width in widths {
+        *width = (*width).min(low).max(1);
+    }
+}
+
+#[repr(C)]
+pub(super) struct TableGroup {
+    pub(super) end_row: usize,
+    pub(super) width_start: usize,
+    pub(super) width_len: usize,
+}
+
+const _: () = assert!(std::mem::size_of::<TableGroup>() == 3 * std::mem::size_of::<usize>());
+
+#[derive(Default)]
+pub(super) struct TableArena {
+    pub(super) rows: Vec<usize>,
+    pub(super) groups: Vec<TableGroup>,
+    pub(super) widths: Vec<usize>,
+}
+
+pub(super) fn table_layouts(
+    source: &str,
+    structure: &OrgStructure,
+    labels: &StableHashMap<String, String>,
+    render_width: usize,
+    center_width: usize,
+) -> TableArena {
+    let mut layouts = TableArena::default();
+    let mut group = Vec::new();
+    let mut widths_scratch = Vec::<usize>::new();
+    let mut offset = 0;
+    let excluded = &structure.excluded;
+    let spans = &structure.inline;
+    let headings = &structure.headings;
+    let mut excluded_cursor = 0;
+    let mut block_cursor = 0;
+    let mut center_cursor = 0;
+    let mut in_center = false;
+    let mut flush_group = |group: &mut Vec<(usize, &str)>, centered: bool| {
+        if group.is_empty() {
+            return;
+        }
+        let widths = &mut widths_scratch;
+        widths.clear();
+        for (start, line) in group.iter() {
+            if let Some(cells) = table_cells(line) {
+                let mut cell_offset = *start + line.find('|').unwrap_or(0) + 1;
+                for (index, cell) in cells.enumerate() {
+                    if widths.len() <= index {
+                        widths.push(0);
+                    }
+                    widths[index] = widths[index].max(visible_width(&inline_text(
+                        &untab(cell.trim()),
+                        cell_offset + cell.len() - cell.trim_start().len(),
+                        spans,
+                        false,
+                        labels,
+                    )));
+                    cell_offset += cell.len() + 1;
+                }
+            }
+        }
+        let first = group[0].0;
+        let indent = if centered {
+            2
+        } else {
+            headings
+                .before(first)
+                .map_or(2, |heading| heading.level + 2)
+        };
+        let available = if centered { center_width } else { render_width };
+        fit_table_widths(widths, available.saturating_sub(indent));
+        if centered {
+            let budget = available
+                .saturating_sub(indent)
+                .saturating_sub(3 * widths.len() + 1);
+            let used = widths.iter().sum::<usize>();
+            if let Some(last) = widths.last_mut() {
+                *last += budget.saturating_sub(used);
+            }
+        }
+        let width_start = layouts.widths.len();
+        let width_len = widths.len();
+        layouts.widths.extend_from_slice(widths);
+        layouts.rows.extend(group.drain(..).map(|(start, _)| start));
+        layouts.groups.push(TableGroup {
+            end_row: layouts.rows.len(),
+            width_start,
+            width_len,
+        });
+    };
+    for raw in source.split_inclusive('\n') {
+        let line = raw.trim_end_matches(['\r', '\n']);
+        let end = offset + raw.len();
+        let hidden = excluded_overlaps(excluded, &mut excluded_cursor, offset, end);
+        let in_source = block_at(&structure.blocks, &mut block_cursor, offset).is_some();
+        if hidden || in_source || !line.trim_start().starts_with('|') {
+            flush_group(&mut group, in_center);
+        }
+        in_center = block_at(&structure.centers, &mut center_cursor, offset).is_some();
+        if !hidden
+            && !in_source
+            && (table_rule(line)
+                || (line.trim_start().starts_with('|') && line.trim_end().ends_with('|')))
+        {
+            group.push((offset, line));
+        }
+        offset = end;
+    }
+    flush_group(&mut group, in_center);
+    layouts
+}
+
+fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
+    const LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
+    const LINK_CONTINUATION_STYLE: &str = "\x1b[4;1;38;2;81;175;239m";
+    // Each glyph holds an index into `styles`, which grows only when the
+    // active SGR style changes, so no string is copied per character.
+    let mut styles: Vec<String> = vec![String::new()];
+    let mut glyphs: Vec<(&str, usize, usize)> = Vec::new();
+    let mut after_zwj = false;
+    let mut previous_end = usize::MAX;
+    let mut rest = content;
+    let mut style = String::new();
+    let mut style_index = 0;
+    while !rest.is_empty() {
+        if let Some(after) = rest.strip_prefix("\x1b[") {
+            if let Some(end) = after.find('m') {
+                let escape = &rest[..end + 3];
+                if escape == "\x1b[0m" {
+                    style.clear();
+                } else {
+                    style.push_str(escape);
+                }
+                rest = &rest[end + 3..];
+                if styles[style_index] != style {
+                    style_index = styles
+                        .iter()
+                        .position(|known| *known == style)
+                        .unwrap_or_else(|| {
+                            styles.push(style.clone());
+                            styles.len() - 1
+                        });
+                }
+                continue;
+            }
+        }
+        let ch = rest.chars().next().unwrap();
+        let at = content.len() - rest.len();
+        let end = at + ch.len_utf8();
+        // Keep an emoji sequence together as one glyph when its parts are
+        // adjacent in `content`; only joined sequences pay for string width.
+        if (joins_previous(ch) || after_zwj) && previous_end == at && !glyphs.is_empty() {
+            let (previous, _, width) = glyphs.last_mut().unwrap();
+            let start = previous.as_ptr() as usize - content.as_ptr() as usize;
+            *previous = &content[start..end];
+            *width = UnicodeWidthStr::width(*previous);
+        } else {
+            glyphs.push((&content[at..end], style_index, ch.width().unwrap_or(0)));
+        }
+        after_zwj = ch == '\u{200d}';
+        previous_end = end;
+        rest = &content[end..];
+    }
+    let is_space = |glyph: &str| glyph.starts_with(char::is_whitespace);
+    let mut rows = Vec::<Vec<(&str, usize, usize)>>::new();
+    let mut current = Vec::<(&str, usize, usize)>::new();
+    let mut columns = 0;
+    for glyph in glyphs {
+        let char_width = glyph.2;
+        if columns + char_width > width && !current.is_empty() {
+            if let Some(split) = current.iter().rposition(|(glyph, _, _)| is_space(glyph)) {
+                if split > 0 {
+                    let mut carry = current.split_off(split + 1);
+                    current.pop();
+                    rows.push(std::mem::take(&mut current));
+                    let leading = carry
+                        .iter()
+                        .take_while(|(glyph, _, _)| is_space(glyph))
+                        .count();
+                    carry.drain(..leading);
+                    current = carry;
+                    columns = current.iter().map(|(_, _, width)| width).sum();
+                } else {
+                    rows.push(std::mem::take(&mut current));
+                    columns = 0;
+                }
+            } else {
+                rows.push(std::mem::take(&mut current));
+                columns = 0;
+            }
+            if columns + char_width > width && !current.is_empty() {
+                rows.push(std::mem::take(&mut current));
+                columns = 0;
+            }
+        }
+        if current.is_empty() && is_space(glyph.0) {
+            continue;
+        }
+        columns += char_width;
+        current.push(glyph);
+    }
+    if !current.is_empty() || rows.is_empty() {
+        rows.push(current);
+    }
+    let mut previous_ended_link = false;
+    rows.into_iter()
+        .map(|row| {
+            let mut rendered = String::new();
+            let mut active = "";
+            let continues_link = previous_ended_link
+                && row
+                    .first()
+                    .is_some_and(|(_, style, _)| styles[*style].contains(LINK_STYLE));
+            previous_ended_link = row
+                .last()
+                .is_some_and(|(_, style, _)| styles[*style].contains(LINK_STYLE));
+            for (index, (ch, style, _)) in row.iter().enumerate() {
+                let style = styles[*style].as_str();
+                if style != active {
+                    if !active.is_empty() {
+                        rendered.push_str("\x1b[0m");
+                    }
+                    if index == 0 && continues_link {
+                        rendered.push_str(&style.replacen(LINK_STYLE, LINK_CONTINUATION_STYLE, 1));
+                    } else {
+                        rendered.push_str(style);
+                    }
+                    active = style;
+                }
+                rendered.push_str(ch);
+            }
+            if !active.is_empty() {
+                rendered.push_str("\x1b[0m");
+            }
+            rendered
+        })
+        .collect()
+}
+
+pub(super) fn render_table_row(
+    line: &str,
+    offset: usize,
+    widths: &[usize],
+    spans: &[InlineSpan],
+    color: bool,
+    labels: &StableHashMap<String, String>,
+) -> Vec<String> {
+    let border = if color {
+        "\x1b[38;2;98;104;110m│\x1b[0m"
+    } else {
+        "│"
+    };
+    let trimmed = line.trim();
+    if table_cells(line).is_none() {
+        let separator = if color { "\x1b[38;2;98;104;110m" } else { "" };
+        let reset = if color { "\x1b[0m" } else { "" };
+        return vec![format!(
+            "{separator}├{}┤{reset}",
+            widths
+                .iter()
+                .map(|width| "─".repeat(width + 2))
+                .collect::<Vec<_>>()
+                .join("┼")
+        )];
+    }
+    let mut cells = table_cells(line).expect("checked above");
+    let mut cell_offset = offset + line.find('|').unwrap_or(0) + 1;
+    let mut wrapped = Vec::new();
+    for width in widths {
+        let cell = cells.next().unwrap_or("");
+        let leading = cell.len() - cell.trim_start().len();
+        let content = inline_text(
+            &untab(cell.trim()),
+            cell_offset + leading,
+            spans,
+            color,
+            labels,
+        );
+        let right_align = cell.trim().bytes().any(|byte| byte.is_ascii_digit())
+            && cell
+                .trim()
+                .chars()
+                .all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | '-' | '+' | ',' | '%'));
+        wrapped.push((wrap_table_cell(&content, *width), right_align));
+        cell_offset += cell.len() + 1;
+    }
+    debug_assert!(trimmed.starts_with('|'));
+    let height = wrapped
+        .iter()
+        .map(|(lines, _)| lines.len())
+        .max()
+        .unwrap_or(1);
+    (0..height)
+        .map(|row| {
+            let mut out = String::from(border);
+            for (index, width) in widths.iter().enumerate() {
+                let (lines, right_align) = &wrapped[index];
+                let content = lines.get(row).map(String::as_str).unwrap_or("");
+                let padding = width.saturating_sub(visible_width(content));
+                out.push(' ');
+                if *right_align {
+                    out.push_str(&" ".repeat(padding));
+                }
+                out.push_str(content);
+                if !*right_align {
+                    out.push_str(&" ".repeat(padding));
+                }
+                out.push(' ');
+                out.push_str(border);
+            }
+            out
+        })
+        .collect()
+}
