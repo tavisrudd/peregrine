@@ -782,8 +782,17 @@
       "last": 98,
       "purpose": "Major mode in the object model",
       "sequence": 87
+    },
+    {
+      "count": 1,
+      "first": 99,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 99,
+      "purpose": "Long headings at narrow widths",
+      "sequence": 88
     }
   ],
-  "next_id": 99,
+  "next_id": 100,
   "schema": "codex-task-id-allocations-v1"
 }
