@@ -3628,8 +3628,15 @@ impl App {
         let origin = self.cursor;
         let origin_mark = self.current_mark();
         let current = self.heading_at_cursor().map(|heading| heading.offset);
-        let selected = current
+        let outline_index = current
             .and_then(|offset| self.outline.iter().position(|item| item.offset == offset))
+            .unwrap_or(0);
+        let matches = self.search_candidates(SearchMode::Headings, "");
+        // `matches` holds outline indices, filtered to a narrowed subtree;
+        // the selection is a position in it.
+        let selected = matches
+            .iter()
+            .position(|&index| index == outline_index)
             .unwrap_or(0);
         self.search = Some(Search {
             mode: SearchMode::Headings,
@@ -3638,11 +3645,11 @@ impl App {
             origin,
             origin_top: self.top,
             origin_mark,
-            origin_candidate: selected,
+            origin_candidate: outline_index,
             line_anchor: origin,
             origin_folded: Some(self.folded.clone()),
             direction: 1,
-            matches: self.search_candidates(SearchMode::Headings, ""),
+            matches,
             selected,
             wrap_start: 0,
         });
@@ -13811,8 +13818,24 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert!((start..end).contains(&app.cursor));
         assert_eq!(app.narrowed_to, Some(b));
-        // Heading search offers only the subtree.
+        // Heading search offers only the subtree, and starts on the heading
+        // point is under, counted within the subtree.
+        let child = app
+            .outline
+            .iter()
+            .position(|item| item.path.ends_with("B child"))
+            .unwrap();
+        app.select_heading(app.outline[child].offset);
         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
+        let search = app.search.as_ref().unwrap();
+        assert_eq!(search.matches.len(), 2);
+        assert_eq!(search.matches[search.selected], child);
+        let prompt = strip_ansi(&{
+            let mut frame = Vec::new();
+            app.draw(&mut frame).unwrap();
+            String::from_utf8_lossy(&frame).into_owned()
+        });
+        assert!(prompt.contains("2/2"), "{prompt:?}");
         let offered: Vec<_> = app
             .search
             .as_ref()

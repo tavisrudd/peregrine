@@ -673,6 +673,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   Fixed: under narrowing, isearch matches only rows inside the narrowed subtree (App::matches filters to content_range) and heading search offers only headings in that subtree (outline_item_in_narrowing), so neither preview nor RET can leave it. Both previews clamp top inside the narrowed range (center_search_match; a match near the end of the file still centers). center_cursor now uses one clamp_top helper that keeps top inside the narrowed range and short of the padded end. Test: search_stays_inside_the_narrowed_subtree. Checked in a private tmux server: a.org narrowed to Beta, /delta finds nothing, /paragraph 39 and RET lands on beta paragraph 39 inside Beta.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+- Follow-up: start_outline_search selects the current heading by its position in the filtered matches, not its index in the whole outline, so M-t in a narrowed subtree no longer shows a count such as 3/1 or preselects the wrong heading; search.origin_candidate stays the outline index. The test search_stays_inside_the_narrowed_subtree now also asserts the initial selection and the 2/2 counter.
 - Where: =matches()= near =src/tui.rs:3220=, =preview_search_candidate= and
   =preview_outline_candidate= near 3507, =select_heading= near 3015.
 - Failure: narrow to =* B= with =z=, search for text that only exists under
