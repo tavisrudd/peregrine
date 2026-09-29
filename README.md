@@ -209,7 +209,8 @@ one directory toward the selected file, and `C-o` starts a new search in the
 selected file's directory. Opening a file saves the previous location in the
 global mark ring, so `b` returns to it. `x b`, `C-x b`, and `<f7> m` switch
 among files in that ring.
-`M-x messages` opens the in-memory error log. `ESC` or `C-g` returns to the original view. `M-x` opens a
+`g l` or `M-x messages` shows `*log*`, the in-memory message log; `q`, `ESC` or
+`C-g` goes back to the buffer before it, and `g l` on `*log*` stays there. `M-x` opens a
 temporary command minibuffer with the same completion keys; its initial
 commands demonstrate project files, outline search, text search, the tree,
 marks, drawers, and recentering.

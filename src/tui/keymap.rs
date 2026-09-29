@@ -160,6 +160,8 @@ pub(super) enum Mode {
     Xref,
     Minibuffer,
     Help,
+    /// The `*log*` buffer.
+    Log,
     Custom(u32),
 }
 
@@ -218,6 +220,12 @@ impl Keymap {
         map.bind_kbd("g s", Command::Start).unwrap();
         map.bind_kbd("g e", Command::End).unwrap();
         map.bind_kbd("g m", Command::ShowFileMarks).unwrap();
+        map.bind_kbd("g l", Command::ShowLog).unwrap();
+        // `*log*` closes like a menu, besides `q`.
+        for key in ["ESC", "C-g"] {
+            map.bind_kbd_in(Scope::Minor(Mode::Log), key, Command::CloseFile)
+                .unwrap();
+        }
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
         map.bind_kbd("C-z", Command::Suspend).unwrap();
         map.bind_kbd("x f", Command::OpenProjectFile).unwrap();
@@ -536,7 +544,7 @@ impl Command {
             Self::Suspend => "suspend",
             Self::OpenProjectFile => "project file",
             Self::OpenMarkedBuffer => "marked buffers",
-            Self::ShowLog => "log",
+            Self::ShowLog => "messages",
             Self::FileInfo => "file info",
             Self::Execute => "execute command",
             Self::FindDefinition => "find definition",
@@ -1020,6 +1028,20 @@ mod tests {
                 map.feed(KeyEvent::new(last.code, last.modifiers)),
                 Resolution::Command(Command::OpenMarkedBuffer)
             );
+        }
+    }
+
+    #[test]
+    fn escape_and_c_g_close_the_log_only() {
+        for key in [
+            KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
+        ] {
+            let mut map = Keymap::document_defaults();
+            map.set_modes(Mode::Org, &[Mode::Log], &[]);
+            assert_eq!(map.feed(key), Resolution::Command(Command::CloseFile));
+            map.set_modes(Mode::Org, &[], &[]);
+            assert_ne!(map.feed(key), Resolution::Command(Command::CloseFile));
         }
     }
 

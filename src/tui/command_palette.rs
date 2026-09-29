@@ -38,10 +38,9 @@ const ENTRIES: &[Entry] = &[
         command: ViewCommand::OpenMarkedBuffer,
     },
     Entry {
-        name: "log",
-        // No key opens the log; only this palette entry does.
-        binding: "",
-        detail: "Show file opens, messages, and errors",
+        name: "messages",
+        binding: "g l",
+        detail: "Show the *log*: file opens, messages, and errors",
         command: ViewCommand::ShowLog,
     },
     Entry {

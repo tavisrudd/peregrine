@@ -96,6 +96,7 @@ const HELP: &[&str] = &[
     "b                   undo immediate fold / pop mark ring",
     "r                   search global mark ring",
     "g m                 search this source file's own marks",
+    "g l / M-x messages  show *log*; q, ESC or C-g closes it",
     "Click link          follow Org / view source; M-click opens externally",
     "M-RET               open current point in configured editor",
     "C-z                 suspend to the shell; fg resumes",
@@ -7010,6 +7011,22 @@ fn clears_buffer_echo(input: &Event) -> bool {
     }
 }
 
+/// Shows `*log*` (`g l`, `M-x messages`) through the buffer picker, which
+/// accepts it at once; already on `*log*`, it stays, as Emacs's
+/// `view-echo-area-messages` does.
+fn open_log(nav: &mut Navigation, deferred_event: &mut Option<Event>) -> Option<Overlay> {
+    if nav.current_path == Path::new(message_log::LOG_PATH) {
+        return None;
+    }
+    let picker = FilePicker::log(&nav.current_path);
+    picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
+    *deferred_event = Some(Event::Key(KeyEvent::new(
+        KeyCode::Enter,
+        KeyModifiers::NONE,
+    )));
+    Some(Overlay::FilePicker(Box::new(picker)))
+}
+
 /// Whether the window's switch to `path` is logged as an open: the first
 /// time the session shows a file, never for the first buffer (logged when
 /// it is read), a generated buffer such as `*log*`, a file shown before, or
@@ -8523,6 +8540,8 @@ fn run_core(
             })
         } else if nav.app.tree_only() {
             Some(KeyMode::Tree)
+        } else if nav.current_path == Path::new(message_log::LOG_PATH) {
+            Some(KeyMode::Log)
         } else {
             None
         };
@@ -8664,6 +8683,13 @@ fn run_core(
                                 nav.source_view.as_mut(),
                                 Some(format!("Suspend failed: {error}")),
                             );
+                        }
+                        redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::ShowLog) => {
+                        if let Some(opened) = open_log(&mut nav, &mut deferred_event) {
+                            overlay = opened;
                         }
                         redraw = true;
                         continue;
@@ -8984,13 +9010,9 @@ fn run_core(
                 PaletteAction::Keep => overlay = Overlay::CommandPalette(palette),
                 PaletteAction::Cancel => {}
                 PaletteAction::Run(ViewCommand::ShowLog) => {
-                    let picker = FilePicker::log(&nav.current_path);
-                    picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
-                    overlay = Overlay::FilePicker(Box::new(picker));
-                    deferred_event = Some(Event::Key(KeyEvent::new(
-                        KeyCode::Enter,
-                        KeyModifiers::NONE,
-                    )));
+                    if let Some(opened) = open_log(&mut nav, &mut deferred_event) {
+                        overlay = opened;
+                    }
                 }
                 PaletteAction::Run(command) => {
                     if let Some(opened) =

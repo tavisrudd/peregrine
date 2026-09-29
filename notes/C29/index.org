@@ -95,10 +95,16 @@ Stop Org markup from applying to log text, so paths such as
 =/tmp/claude-1000/-home…= keep every character and are not italic. Add a
 regression test with such a path.
 
-* TODO Closing the log and its command name
+* DONE Closing the log and its command name
 :PROPERTIES:
 :ID:       org:01a0ec40-ee58-704a-a1bf-cc07b3424207
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 11:36] \\
+  *log* has its own minor key mode (Log), where ESC and C-g close it like q. The command is named messages everywhere (palette, which-key, README, HELP; the palette detail names *log*, so typing log still finds it). New key g l shows *log* in every view; on *log* it stays, as Emacs view-echo-area-messages does. The palette key column shows g l. Tests: keymap::tests::escape_and_c_g_close_the_log_only, palette_bindings_name_keys_that_run_their_command (covers g l). tmux: g l opens, g l again stays, ESC and C-g return to README.md; palette row reads g l messages at 100 and 54 columns.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 A QA pass on 2026-09-29 found three gaps around opening and closing
