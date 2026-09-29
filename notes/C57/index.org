@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C57
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User report 2026-09-29: flash of unstyled text going from an Org file to a Rust file, maybe the link target pulse
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee0e-97ff-7e51-a2b7-34fd9ba8eab3
+:ADDED:    [2026-09-29 Tue 09:45]
+:END:
+#+title: C57 — Unstyled flash on Org to Rust link
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee0e-9806-74cb-b29a-0a6739792563
+:ADDED:    [2026-09-29 Tue 09:45]
+:END:
+
+The user sees a flash of unstyled text when following a link from an Org
+file into a Rust file, after today's upgrades; they suspect the link target
+pulse. Builds to compare: =/nix/store/ap1i2jh97kzwkq1qyix0rf696xnp3s3c-org-view-0.1.0=
+(before this session), =/nix/store/knrm5nn9hscdp9p9b843qqyd01rxby9b-org-view-0.1.0=
+(3a2f20c: C41 history fixes, C45), and the installed build at d2a1dc4 (adds
+=g m= and C51 list reflow).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee0e-980b-7757-ba2e-b85407c6f6a9
+:ADDED:    [2026-09-29 Tue 09:45]
+:END:
+
+- Allowed paths: the file switch, source view open, first paint and pulse
+  code in =src/tui.rs=, =src/tui/navigation.rs=, =src/tui/source_view.rs=
+  and its highlight worker, their tests. C46 is rewriting row drawing; keep
+  the fix out of row painting where possible.
+- Gate: the build that introduced the flash is named, or the flash is shown
+  to be older; the cause is found; the first frame of the Rust file is
+  styled (or shows the previous screen until it is); a regression test; a
+  tmux check at 100 and 54 columns that captures frames during the switch;
+  the workflow checks pass.
+
+* TODO No unstyled first frame
+:PROPERTIES:
+:ID:       org:01a0ee0e-9810-7165-a3fd-a5d114f70ae4
+:ADDED:    [2026-09-29 Tue 09:45]
+:END:
+
+Reproduce, find the build that introduced it, and fix the cause.
