@@ -38,6 +38,11 @@ performance, and the workflow rules every session follows.
   movement primitives such as point, paging, wheel and tree navigation)
   are written once against those interfaces. Org, Markdown, source and
   generated buffers such as `*log*` implement them.
+- The major mode is an explicit part of the object model: every buffer
+  has one. Only the mode-loading code knows about file types: it picks a
+  buffer's major mode from the file type rules (like Emacs's
+  `auto-mode-alist`; later also hooks). Everything after that delegates to
+  the mode; nothing else branches on extensions, file types or view kinds.
 - As in Emacs, generic commands use APIs that each major mode exposes,
   the way `beginning-of-defun`, `outline-next-heading` and imenu call a
   mode's `beginning-of-defun-function`, `outline-regexp` and

@@ -1,0 +1,86 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C98
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User direction 2026-09-29: explicit major modes; only mode loading knows file types
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee7c-1053-7092-8518-b55a7fa52aa6
+:ADDED:    [2026-09-29 Tue 11:45]
+:END:
+#+title: C98 — Major mode in the object model
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee7c-1059-792d-bd94-a4a5aab798b4
+:ADDED:    [2026-09-29 Tue 11:45]
+:END:
+
+User direction 2026-09-29: "major-mode should be an explicit part of object
+model. Do not tie things directly to file types/extensions. Load modes based
+on the file type rules (or later custom hooks like in emacs) and thereafter
+delegate by mode." and "only the major-mode loading code should know about
+specific file types".
+
+Today the file type leaks everywhere: =ViewKind= (in =src/document.rs=) and
+the keymap's =Mode= are chosen from the extension, and about 130 places in 13
+files branch on =ViewKind::=, extensions or type names. Target:
+
+- every buffer holds a major mode object (Org, Markdown, source with a
+  language, generated such as =*log*=), chosen once by one mode-loading step
+  from file type rules (the =auto-mode-alist= equivalent), with room for
+  hooks later;
+- the mode exposes the APIs generic code needs (outline and headings, items,
+  links, rendering, highlighting, keymap, preview landing), as Emacs modes
+  supply =outline-regexp=, =imenu-create-index-function= and so on;
+- nothing outside the loader branches on extensions, file types or view
+  kinds.
+
+See "One implementation per behaviour" and the major-mode rule in
+=AGENTS.md=. C95 to C97 build on this; C49's architecture plan records it.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee7c-105e-7868-befc-6e8d17c04c1c
+:ADDED:    [2026-09-29 Tue 11:45]
+:END:
+
+- Allowed paths: =src/document.rs=, =src/tui/keymap.rs=, every module that
+  branches on file type today, =AGENTS.md= and the window plan, tests.
+- Gate: an inventory of today's file-type branches under the first task; one
+  mode loader is the only code matching extensions or file types (a test or
+  lint enforces it); buffers carry their major mode; the branches are gone,
+  delegating to mode APIs; behaviour unchanged, with =--print= parity on the
+  repo's Org, Markdown and source files and a tmux smoke test; the scroll
+  harness and =bench_ab.py= show no regression.
+
+* TODO Inventory the file-type branches
+:PROPERTIES:
+:ID:       org:01a0ee7c-1062-7191-a143-eccf917a1739
+:ADDED:    [2026-09-29 Tue 11:45]
+:END:
+
+List every place that branches on file type, extension or view kind, and
+the mode API each needs.
+
+* TODO Mode loader and major mode objects
+:PROPERTIES:
+:ID:       org:01a0ee7c-120d-7726-9b12-368ccf2d3ae6
+:ADDED:    [2026-09-29 Tue 11:45]
+:END:
+
+One loader picks a buffer's major mode from file type rules; buffers carry
+it; keymap modes come from it.
+
+* TODO Delegate by mode
+:PROPERTIES:
+:ID:       org:01a0ee7c-121b-7499-bcbc-86cde044ebcb
+:ADDED:    [2026-09-29 Tue 11:45]
+:END:
+
+Replace each file-type branch with a call to the mode's API.
