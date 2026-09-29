@@ -7829,6 +7829,15 @@ fn run_core(
                 .min();
             if let Some(due) = pulse_due {
                 if !event::poll(due.saturating_duration_since(Instant::now()))? {
+                    // Each pulse frame loops back before the source view's
+                    // own poll below, so take the highlight worker's rows
+                    // here too; otherwise rows reached during a pulse stay
+                    // plain until it ends.
+                    if let Some(view) = &mut nav.source_view {
+                        if view.poll() {
+                            redraw = true;
+                        }
+                    }
                     continue;
                 }
             }
