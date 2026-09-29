@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C102
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C29/C90 discoveries 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee8f-8348-7533-8045-f9316383b5f6
+:ADDED:    [2026-09-29 Tue 12:06]
+:END:
+#+title: C102 — Startup over budget on large files
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee8f-834e-7beb-8ae6-bc0d42bf9357
+:ADDED:    [2026-09-29 Tue 12:06]
+:END:
+
+The C90 frame log reported a 55.4 ms startup against the 16 ms first-paint
+budget (=decision-startup= in the window plan) when opening a 2.3 MB
+synthetic Org file. Find where the time goes and meet the budget, or show
+what the first viewport needs that cannot fit.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee8f-8353-7d67-8646-faebcec2c6e3
+:ADDED:    [2026-09-29 Tue 12:06]
+:END:
+
+- Allowed paths: startup and first paint in =src/cli.rs=, =src/tui.rs=,
+  =src/tui/async_open.rs=, the renderer entry, =performance.org=.
+- Gate: a startup breakdown recorded under the task (system calls and
+  phases); first paint within budget on the 2.3 MB file and the repo's
+  largest files, or the remaining gap explained; =bench_ab.py= startup
+  comparison.
+
+* TODO First paint within budget
+:PROPERTIES:
+:ID:       org:01a0ee8f-8358-73fe-a234-3e22729323f8
+:ADDED:    [2026-09-29 Tue 12:06]
+:END:
+
+Measure the startup phases on a large file and cut them to the budget.

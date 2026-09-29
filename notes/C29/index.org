@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C29
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   Remediation work 2026-09-28/29: *log* buffer rendering bugs
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 11:18]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+- Card state STARTED → DONE [2026-09-29 Tue 12:06]
+  Note: Log is a typed ring buffer shown as one heading per entry (d80354e..3fffc62).
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:

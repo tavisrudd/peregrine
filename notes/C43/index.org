@@ -70,6 +70,10 @@ Also the Org ID lookup behind =id:= links (=resolve_input_path= in
 =git ls-files= call run when an ID has several matches, both run on the UI
 thread.
 
+First measurement from the C90 frame log (2026-09-29): typing =f= into
+isearch on a 2.3 MB synthetic Org file logged a 428.8 ms frame (input
+handling 211 ms, code hold 217 ms).
+
 * TODO Isearch passes over the document per keystroke
 :PROPERTIES:
 :ID:       org:01a0ed1c-8580-7e3f-9723-83c1ce44bc02

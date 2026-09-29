@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C100
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C29/C90 discoveries 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee8f-7fee-755a-83d7-ce9e95f0abac
+:ADDED:    [2026-09-29 Tue 12:06]
+:END:
+#+title: C100 — Notice text parsed as Org links
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee8f-7ff5-74d3-b7f5-c8c5565ae901
+:ADDED:    [2026-09-29 Tue 12:06]
+:END:
+
+Text in a =*log*= notice that looks like Org link syntax becomes a live
+link and loses its brackets, because notice text goes into the generated Org
+unescaped.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee8f-7ffa-766d-97d0-73be4a5d733b
+:ADDED:    [2026-09-29 Tue 12:06]
+:END:
+
+- Allowed paths: the =OrgNode= serializer in =src/org_node.rs=, its tests.
+- Gate: free text shows literally, including =[[...]]=; paths the entry
+  types as =OrgPath= stay links; a regression test.
+
+* TODO Escape free text in log nodes
+:PROPERTIES:
+:ID:       org:01a0ee8f-7fff-7ec9-9d1a-2cd3c2c2bcf6
+:ADDED:    [2026-09-29 Tue 12:06]
+:END:
+
+Escape link syntax in free text when serializing =OrgNode=.

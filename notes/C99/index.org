@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C99
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C29/C90 discoveries 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee8f-7e39-7c18-ba9a-656b8a436add
+:ADDED:    [2026-09-29 Tue 12:06]
+:END:
+#+title: C99 — Long headings at narrow widths
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee8f-7e40-7ecf-a7ee-43b4beca7c4c
+:ADDED:    [2026-09-29 Tue 12:06]
+:END:
+
+Org headings longer than the window are cut off at the right edge instead
+of wrapping, so at 54 columns a long =*log*= entry hides its file path, and
+long headings in any Org file lose their end.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee8f-7e45-749e-aa6b-e7b992ad6581
+:ADDED:    [2026-09-29 Tue 12:06]
+:END:
+
+- Allowed paths: heading layout in =src/render.rs=, the tree and header
+  where they show headings, tests.
+- Gate: long headings wrap with a hanging indent under the title (tags and
+  keywords placed sensibly), the source-line map stays right; a tmux check at
+  54 and 30 columns on =*log*= and the C1 report.
+
+* TODO Wrap long headings
+:PROPERTIES:
+:ID:       org:01a0ee8f-7e4b-7abf-af3e-92994fada65e
+:ADDED:    [2026-09-29 Tue 12:06]
+:END:
+
+Wrap headings that do not fit instead of cutting them off.

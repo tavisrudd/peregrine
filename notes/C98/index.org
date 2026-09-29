@@ -85,6 +85,12 @@ must follow the same parent chain.
 See "One implementation per behaviour" and the major-mode rule in
 =AGENTS.md=. C95 to C97 build on this; C49's architecture plan records it.
 
+C29 and C90 left small =*log*=-specific pieces that no shared
+generated-buffer interface covered yet: =message_log::refresh_log_buffer=,
+the Log key mode for =ESC= and =C-g=, and =is_generated= checks in
+=Navigation::buffer_key_mode= and =refresh_generated=. Fold them into
+=special-mode= and the mode registry here.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee7c-105e-7868-befc-6e8d17c04c1c
