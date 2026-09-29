@@ -32,7 +32,9 @@ model as work lands, not only in the plan. Shared behaviours (preview,
 current-line highlight, pulse, header, movement, echo and log) are traits
 over session, frame, window and buffer; the plan names those traits and the
 order to extract the remaining ones, with the major mode as an explicit
-object (C98) that only the mode loader chooses from file type rules; (see "One implementation per behaviour"
+object (C98) that only the mode loader chooses from file type rules,
+designed against the expression problem (default trait methods, optional
+capabilities, the closed type set only in the loader); (see "One implementation per behaviour"
 in =AGENTS.md=; C95 and C96 are the first).
 
 The architectural plan designs the domain model and internal API. Read the

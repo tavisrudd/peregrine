@@ -41,6 +41,15 @@ files branch on =ViewKind::=, extensions or type names. Target:
 - nothing outside the loader branches on extensions, file types or view
   kinds.
 
+Design lens, from the user: the expression problem. Matching on a closed
+file-type enum makes each new mode touch every operation; a plain trait
+makes each new operation touch every mode. Follow Emacs: generic operations
+have default behaviour and modes override only what they change. In Rust,
+trait methods with default implementations (a new operation compiles for
+every existing mode), optional capabilities returned by the mode (for
+example =outline() -> Option<&dyn Outline>=) so generic code asks instead of
+matching, and the closed set of file types kept inside the mode loader.
+
 See "One implementation per behaviour" and the major-mode rule in
 =AGENTS.md=. C95 to C97 build on this; C49's architecture plan records it.
 
