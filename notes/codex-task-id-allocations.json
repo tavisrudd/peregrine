@@ -350,8 +350,17 @@
       "last": 50,
       "purpose": "Zoomed sections lose custom TODO keywords",
       "sequence": 39
+    },
+    {
+      "count": 1,
+      "first": 51,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 51,
+      "purpose": "Org list items do not reflow",
+      "sequence": 40
     }
   ],
-  "next_id": 51,
+  "next_id": 52,
   "schema": "codex-task-id-allocations-v1"
 }
