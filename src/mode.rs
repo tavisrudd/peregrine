@@ -36,6 +36,7 @@ pub(crate) struct MajorMode {
     document: Option<&'static dyn Document>,
     symbols: Option<&'static dyn Symbols>,
     highlight: Option<&'static dyn Highlight>,
+    definitions: Option<&'static dyn Definitions>,
     special: Option<&'static dyn Special>,
 }
 
@@ -56,6 +57,7 @@ impl MajorMode {
         document: None,
         symbols: None,
         highlight: None,
+        definitions: None,
         special: None,
     };
 
@@ -107,6 +109,11 @@ impl MajorMode {
         self.lineage()
             .find_map(|mode| mode.highlight)
             .unwrap_or(&DefaultHighlight)
+    }
+
+    /// How `M-.` finds a definition in files of this mode.
+    pub(crate) fn definitions(&'static self) -> Option<&'static dyn Definitions> {
+        self.lineage().find_map(|mode| mode.definitions)
     }
 
     /// What makes the buffer special, for a buffer the session makes
@@ -283,6 +290,56 @@ impl Highlight for ModuleHighlight {
     }
 }
 
+/// Where a mode's text defines a name, for `M-.`.
+pub(crate) trait Definitions: Sync {
+    /// A regular expression matching a line that defines `name`, which the
+    /// caller has escaped.
+    fn pattern(&self, name: &str) -> String;
+}
+
+struct RustDefinitions;
+struct PythonDefinitions;
+struct ElispDefinitions;
+struct GoDefinitions;
+/// JavaScript and TypeScript.
+struct ScriptDefinitions;
+
+impl Definitions for RustDefinitions {
+    fn pattern(&self, name: &str) -> String {
+        format!(
+            r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:fn|struct|enum|trait|type|const|static|mod)\s+{name}\b"
+        )
+    }
+}
+
+impl Definitions for PythonDefinitions {
+    fn pattern(&self, name: &str) -> String {
+        format!(r"^\s*(?:async\s+)?(?:def|class)\s+{name}\b")
+    }
+}
+
+impl Definitions for ElispDefinitions {
+    fn pattern(&self, name: &str) -> String {
+        format!(
+            r"^\s*\((?:cl-)?(?:defun|defmacro|defsubst|defvar|defconst|defcustom|defgroup|defface|define-minor-mode|use-package)\s+{name}\b"
+        )
+    }
+}
+
+impl Definitions for GoDefinitions {
+    fn pattern(&self, name: &str) -> String {
+        format!(r"^\s*(?:func\s+(?:\([^)]*\)\s*)?|type\s+|var\s+|const\s+){name}\b")
+    }
+}
+
+impl Definitions for ScriptDefinitions {
+    fn pattern(&self, name: &str) -> String {
+        format!(
+            r"^\s*(?:(?:export|default|declare|async)\s+)*(?:function|class|interface|type|const|let|var)\s+{name}\b"
+        )
+    }
+}
+
 /// A buffer the session makes rather than a file the user visits.
 pub(crate) trait Special: Sync {
     /// The buffer's name when it is not its file's path.
@@ -384,6 +441,7 @@ pub(crate) static PROG_MODE: MajorMode = MajorMode {
 
 pub(crate) static RUST_MODE: MajorMode = MajorMode {
     name: "rust-mode",
+    definitions: Some(&RustDefinitions),
     highlight: Some(&RustHighlight),
     symbols: Some(&Grammar {
         language: || tree_sitter_rust::LANGUAGE.into(),
@@ -399,6 +457,7 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
 
 pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     name: "python-mode",
+    definitions: Some(&PythonDefinitions),
     symbols: Some(&Grammar {
         language: || tree_sitter_python::LANGUAGE.into(),
         outline: source_outline::declarations,
@@ -413,6 +472,7 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
 
 pub(crate) static JS_MODE: MajorMode = MajorMode {
     name: "js-mode",
+    definitions: Some(&ScriptDefinitions),
     symbols: Some(&Grammar {
         language: || tree_sitter_javascript::LANGUAGE.into(),
         outline: source_outline::declarations,
@@ -435,6 +495,7 @@ pub(crate) static JS_MODULE_MODE: MajorMode = MajorMode {
 
 pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     name: "typescript-mode",
+    definitions: Some(&ScriptDefinitions),
     symbols: Some(&Grammar {
         language: || tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         outline: source_outline::declarations,
@@ -459,6 +520,7 @@ pub(crate) static TSX_MODE: MajorMode = MajorMode {
 
 pub(crate) static GO_MODE: MajorMode = MajorMode {
     name: "go-mode",
+    definitions: Some(&GoDefinitions),
     symbols: Some(&Grammar {
         language: || tree_sitter_go::LANGUAGE.into(),
         outline: source_outline::declarations,
@@ -497,6 +559,7 @@ pub(crate) static TOML_MODE: MajorMode = MajorMode {
 
 pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
     name: "emacs-lisp-mode",
+    definitions: Some(&ElispDefinitions),
     highlight: Some(&ElispHighlight),
     symbols: Some(&Grammar {
         language: || tree_sitter_elisp::LANGUAGE.into(),
@@ -653,6 +716,18 @@ pub(crate) fn git_show_location(path: &Path) -> Option<(&Path, &str)> {
     Some((path.parent()?.parent()?.parent()?, sha))
 }
 
+/// Globs for the files the loader gives `mode`, by extension, such as
+/// `*.rs`, for searches that stay within one file type.
+pub(crate) fn file_globs(mode: &'static MajorMode) -> Vec<String> {
+    RULES
+        .iter()
+        .filter_map(|(pattern, rule_mode)| match pattern {
+            Pattern::Extension(extension) if *rule_mode == mode => Some(format!("*.{extension}")),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The major mode a buffer visiting `path` starts in.
 pub(crate) fn mode_for(path: &Path) -> &'static MajorMode {
     RULES
@@ -723,6 +798,11 @@ mod tests {
         assert!(!PYTHON_MODE.highlight().full_pass());
         assert_eq!(JS_MODULE_MODE.highlight().syntax(), Some("TypeScript"));
         assert_eq!(JS_MODE.highlight().syntax(), None);
+        assert!(TSX_MODE.definitions().is_some());
+        assert!(JSON_MODE.definitions().is_none());
+        assert_eq!(file_globs(&RUST_MODE), ["*.rs"]);
+        assert_eq!(file_globs(&TYPESCRIPT_MODE), ["*.ts", "*.mts", "*.cts"]);
+        assert_eq!(file_globs(&ORG_MODE), ["*.org", "*.org_archive"]);
         assert!(LOG_MODE.is_generated());
         assert!(!ORG_MODE.is_generated());
         assert!(GIT_SHOW_MODE.shows_commit());
