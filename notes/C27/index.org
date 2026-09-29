@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C27
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Remediation work 2026-09-28/29: two agents found injected SGR mouse clicks did not follow links
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ec17-542e-756f-9797-2b0ed40efdc9
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+#+title: C27 — Mouse link clicks in tmux
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ec17-5434-73cc-90bc-afcc33839a02
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+Two agents doing remediation work found that SGR mouse clicks
+injected with =tmux send-keys= did not follow links, even in clean files.
+
+It is not yet known whether mouse link following is broken on main or the
+injection method is wrong, for example because mouse mode is not enabled in
+the test session, or press and release are not sent as a pair.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ec17-5438-7fe1-9c23-2de27efd2e71
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+- Allowed paths: the mouse handling in =src/tui.rs= and its tests, the tmux
+  recipe in =AGENTS.md= section 3.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
+    the screen text read and a screenshot inspected.
+  - The workflow checks pass.
+- If the injection is at fault, the corrected recipe in =AGENTS.md= is shown
+  to follow a link.
+
+* TODO Diagnose mouse link clicks
+:PROPERTIES:
+:ID:       org:01a0ec18-5856-77a7-8945-42e5b08eb67e
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Find out whether mouse link following is broken on main or the injection
+method is wrong. Try a paired press and release (=\e[<0;X;YM= then
+=\e[<0;X;Ym=) on a known link, check that org-view enables mouse reporting
+in the pane, and compare with a real click in a terminal. Record the
+finding here.
+
+* TODO Fix mouse link clicks or the recipe
+:PROPERTIES:
+:ID:       org:01a0ec18-585d-79a6-baba-79ff44c5fe67
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Fix whichever is at fault. If org-view is broken, fix it and add a
+regression test. If the injection is at fault, correct the mouse recipe in
+=AGENTS.md= section 3 so later agents inject clicks that work.

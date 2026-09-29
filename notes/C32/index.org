@@ -1,0 +1,80 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C32
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Remediation work 2026-09-28/29: Markdown text that should stay literal is interpreted
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ec17-71aa-73a8-9030-9fd3359b5630
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+#+title: C32 — Markdown literal gaps
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ec17-71af-7897-a81b-ffe145363c93
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+Markdown text that should be literal is interpreted:
+
+- Inline code in backticks is not literal: =`$PATH$`= renders as math,
+  =`[[x][y]]`= as a link (visible in the link-forms table in =AGENTS.md=),
+  and =`<<t>>`= as 🏳.
+- =\*not em\*= renders as =\not em\=, keeping the backslashes and dropping
+  the stars.
+- A lone prose line =| x |= renders as an Org table.
+
+The backlog card [[file-rev:395ce56:notes/C17/index.org][C17 (Markdown inline code face)]]
+touches inline code too; this card is ranked before it so the face lands on
+literal inline code.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ec17-71b4-7a31-b245-00b3d9ca212b
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+- Allowed paths: the Markdown rendering in =src/main.rs= and its tests,
+  =README.md=.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
+    the screen text read and a screenshot inspected.
+  - A control/candidate comparison with =scripts/bench_ab.py= per
+    =performance.org= "Measurement and acceptance", cited in the commit.
+  - The workflow checks pass.
+
+* TODO Inline code is literal
+:PROPERTIES:
+:ID:       org:01a0ec18-5f25-7e4d-a63e-76b578fa0396
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Keep text inside backticks literal: no math, links or targets. Add
+regression tests for =`$PATH$`=, =`[[x][y]]`= and =`<<t>>`=.
+
+* TODO Escaped emphasis markers
+:PROPERTIES:
+:ID:       org:01a0ec18-5f2c-75fb-9faf-53663128f92f
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Render =\*not em\*= as =*not em*=: drop the escaping backslashes and keep
+the stars. Add a regression test.
+
+* TODO Lone pipe lines are prose
+:PROPERTIES:
+:ID:       org:01a0ec18-5f31-715c-80b3-c2e952c43a40
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+A lone prose line such as =| x |= must not become an Org table. Decide
+what makes a Markdown table (for example a delimiter row) and add a
+regression test.

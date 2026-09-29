@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C28
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Remediation work 2026-09-28/29: long echo messages hide their reason behind a long path
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ec17-6b03-706f-b871-2bc650e878aa
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+#+title: C28 — Echo area truncation
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ec17-6b08-7a41-939e-261f319ebc7c
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+Long echo messages such as "Link failed" are cut at the terminal
+width, so the reason is hidden behind a long path. Show the reason first, or
+shorten the path in the middle.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ec17-6b0e-7b48-87f3-677d1727fb5c
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+- Allowed paths: the echo area code in =src/tui.rs= and its tests.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
+    the screen text read and a screenshot inspected.
+  - A control/candidate comparison with =scripts/bench_ab.py= per
+    =performance.org= "Measurement and acceptance", cited in the commit.
+  - The workflow checks pass.
+
+* TODO Keep the echo reason visible
+:PROPERTIES:
+:ID:       org:01a0ec18-59ab-7243-b95d-4a078da9b73f
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Reorder or shorten long echo messages so the reason stays visible at
+narrow widths: put the reason before the path, or elide the middle of the
+path. Measure widths with =unicode-width=. Add a regression test with a long
+path at phone width.

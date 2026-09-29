@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C30
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Remediation work 2026-09-28/29: bare URLs in source comments are not clickable
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ec17-6e59-798b-ba82-d164293f1ef7
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+#+title: C30 — Bare URLs in source comments
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ec17-6e5e-732d-a4e0-0b271ed1e7fd
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+In a source file, =// see https://example.com/rs= is not clickable;
+only the =[[...]]= form works.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ec17-6e61-7778-b768-325d69128199
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+- Allowed paths: =src/tui/source_view.rs=, the link code in =src/tui.rs=,
+  their tests, =README.md= link forms.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
+    the screen text read and a screenshot inspected.
+  - A control/candidate comparison with =scripts/bench_ab.py= per
+    =performance.org= "Measurement and acceptance", cited in the commit.
+  - The workflow checks pass.
+
+* TODO Follow bare URLs in source comments
+:PROPERTIES:
+:ID:       org:01a0ec18-5c76-77c1-a6b4-791aa3d48f56
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Recognise bare =http://= and =https://= URLs in source comments as links
+that can be followed with the keyboard and mouse, like the =[[...]]= form.
+Keep detection off the per-frame path. Add a regression test and update the
+README link forms.

@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C33
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Remediation work 2026-09-28/29: warm App::draw allocates per frame
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ec17-7342-7d7d-ad76-a4c4db77f26f
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+#+title: C33 — Warm redraw allocations
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ec17-7348-7b6b-b58b-314c5ac06974
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+The warm =App::draw= path allocates about 180 times per frame. The
+biggest source is =clip_ansi=, once per visible row; others are
+=paint_background_line=, a closure in =App::draw=, the modeline helpers,
+=breadcrumb_layout= and =App::breadcrumb_segments=, and in the source view
+=request_visible= and =header_breadcrumb_segments=. The ceilings live in
+=src/tui/alloc_regression.rs=; the goal is zero, per =performance.org=
+invariant 5.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ec17-734d-7063-a67a-3a7528966a24
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+- Allowed paths: =src/tui.rs=, =src/tui/source_view.rs=,
+  =src/tui/alloc_regression.rs=, =performance.org= debt section.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
+    the screen text read and a screenshot inspected.
+  - A control/candidate comparison with =scripts/bench_ab.py= per
+    =performance.org= "Measurement and acceptance", cited in the commit.
+  - The workflow checks pass.
+- The warm-redraw ceilings in =src/tui/alloc_regression.rs= drop to zero, or
+  each remaining allocation is recorded as debt in =performance.org=.
+
+* TODO Row clipping without allocation
+:PROPERTIES:
+:ID:       org:01a0ec18-607e-7472-a92f-b188e78922e2
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Remove the per-row allocation in =clip_ansi= and =paint_background_line=,
+for example by writing into a presized frame buffer. Lower the ceiling.
+
+* TODO Draw closure and modeline
+:PROPERTIES:
+:ID:       org:01a0ec18-6086-7337-a29b-a994fe6c0357
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Remove the allocations in the =App::draw= closure and the modeline
+helpers. Lower the ceiling.
+
+* TODO Breadcrumb allocations
+:PROPERTIES:
+:ID:       org:01a0ec18-608c-7107-b41d-a308968ff7d0
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Remove the allocations in =breadcrumb_layout= and
+=App::breadcrumb_segments= by caching segments per heading. Lower the
+ceiling.
+
+* TODO Source view allocations
+:PROPERTIES:
+:ID:       org:01a0ec18-6091-7ad7-93d7-a2da6b2383f8
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Remove the allocations in =request_visible= and
+=header_breadcrumb_segments= in the source view. Lower the ceiling to
+zero.

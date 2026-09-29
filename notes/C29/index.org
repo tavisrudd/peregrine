@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C29
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Remediation work 2026-09-28/29: *log* buffer rendering bugs
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ec17-6cb2-7979-9d87-ca17784c70d4
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+#+title: C29 — Log buffer rendering
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ec17-6cb9-7eab-81e4-b96d70eabb70
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+Three bugs in the =*log*= buffer:
+
+- =*log*= runs its entries together into one reflowed paragraph instead of
+  one entry per line (open any file, then =M-x log=).
+- Opening =*log*= logs "Opened log.org", sometimes twice.
+- =*log*= is rendered as Org, so paths like =/tmp/claude-1000/-home…= become
+  italic markup and lose characters.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ec17-6cbd-7489-bc61-9efb2646fdb1
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+- Allowed paths: the log buffer code in =src/tui.rs= and its tests.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
+    the screen text read and a screenshot inspected.
+  - A control/candidate comparison with =scripts/bench_ab.py= per
+    =performance.org= "Measurement and acceptance", cited in the commit.
+  - The workflow checks pass.
+
+* TODO One log entry per line
+:PROPERTIES:
+:ID:       org:01a0ec18-5b1d-722f-a165-f350df0ddb00
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Render each =*log*= entry on its own line instead of reflowing the
+entries into one paragraph. Add a regression test with several entries.
+
+* TODO Opening the log logs itself
+:PROPERTIES:
+:ID:       org:01a0ec18-5b23-7326-a2ad-60feb5d96791
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Opening =*log*= must not log "Opened log.org", once or twice. Find why
+it can log twice. Add a regression test.
+
+* TODO Log text is literal
+:PROPERTIES:
+:ID:       org:01a0ec18-5b28-78f9-9bc5-63308f95e18f
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Stop Org markup from applying to log text, so paths such as
+=/tmp/claude-1000/-home…= keep every character and are not italic. Add a
+regression test with such a path.

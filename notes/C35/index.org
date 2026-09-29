@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C35
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Remediation work 2026-09-28/29: Markdown --print instruction counts vary between runs
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ec17-76d0-7eef-b207-02dfd474e13e
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+#+title: C35 — Markdown print determinism
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ec17-76d6-7287-99f5-307f8b885e21
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+Markdown =--print= instruction counts vary by about 0.1% between
+identical runs with ASLR off, while Org repeats exactly; likely hash
+seeding. Reproduce with repeated
+=setarch -R taskset -c 18 perf stat -e instructions:u org-view --print README.md=.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ec17-76da-7376-857a-7ddc95bbde55
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+- Allowed paths: the Markdown rendering in =src/main.rs= and any hash maps
+  it uses.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
+    the screen text read and a screenshot inspected.
+  - A control/candidate comparison with =scripts/bench_ab.py= per
+    =performance.org= "Measurement and acceptance", cited in the commit.
+  - The workflow checks pass.
+- Repeated runs of the reproduction command give identical instruction
+  counts.
+
+* TODO Deterministic Markdown print
+:PROPERTIES:
+:ID:       org:01a0ec18-6342-7fe0-996a-8a6c043d9ec7
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Reproduce the variation, find its source (for example a randomly
+seeded =HashMap=), and make the Markdown =--print= path deterministic. Add a
+test that renders the same input twice and compares output.

@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C31
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Remediation work 2026-09-28/29: --jump heading: ignores #+TODO keywords
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ec17-7001-747c-a95a-bd063d5c361d
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+#+title: C31 — Heading jumps with custom TODO keywords
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ec17-7007-7db9-aa68-274475bbcbab
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+=heading_source_section= in =src/tui.rs= recognizes only the built-in
+TODO keywords when matching =--jump heading:= targets, so headings using
+=#+TODO= keywords don't match.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ec17-700b-7d44-9e3c-efe53becde9a
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+- Allowed paths: =heading_source_section= and the =--jump= code in
+  =src/tui.rs= and =src/main.rs=, their tests.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
+    the screen text read and a screenshot inspected.
+  - The workflow checks pass.
+
+* TODO Match headings with custom TODO keywords
+:PROPERTIES:
+:ID:       org:01a0ec18-5dc9-7978-a8e4-bab1050923d7
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Make =heading_source_section= use the file's =#+TODO= keywords when it
+strips a keyword before matching a =--jump heading:= target. Add a
+regression test with a custom keyword.

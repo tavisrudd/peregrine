@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C34
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Remediation work 2026-09-28/29: --print of a large Org file is slow
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ec17-74fd-72bd-8645-0c629e2a869e
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+#+title: C34 — Large print cost
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ec17-7503-7b6e-b47e-9a54e19914bc
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+=--print= of a generated 2.4 MB Org file takes about 12 billion
+instructions and 1.65 s. Profile it and fix the biggest costs.
+
+=src/tui.rs= has also grown past the 512 KiB full-cache limit, so the
+large-Rust scroll recipe in =performance.org= now measures cold scrolling
+only; fix the recipe or the limit.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ec17-7507-7d84-8615-a3757a68938c
+:ADDED:    [2026-09-29 Tue 00:35]
+:END:
+
+- Allowed paths: the rendering in =src/main.rs=, the source cache limit,
+  =performance.org=, the bench scripts.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
+    the screen text read and a screenshot inspected.
+  - A control/candidate comparison with =scripts/bench_ab.py= per
+    =performance.org= "Measurement and acceptance", cited in the commit.
+  - The workflow checks pass.
+
+* TODO Profile and cut large print cost
+:PROPERTIES:
+:ID:       org:01a0ec18-61ee-7f13-baff-ae2e103e95f3
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+Generate the 2.4 MB Org file reproducibly (record the generator here),
+profile =--print= on it, and fix the biggest costs. Record before and after
+instruction counts.
+
+* TODO Large Rust scroll recipe
+:PROPERTIES:
+:ID:       org:01a0ec18-61f5-7a4d-b678-3456c3eb9bce
+:ADDED:    [2026-09-29 Tue 00:36]
+:END:
+
+=src/tui.rs= is past the 512 KiB full-cache limit, so the large-Rust
+scroll recipe in =performance.org= measures cold scrolling only. Either
+point the recipe at a fixed input below the limit or change the limit, and
+update =performance.org=.
