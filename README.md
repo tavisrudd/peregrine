@@ -109,7 +109,7 @@ In the interactive outline view, `?` lists all keys. Common keys are `j`/`k` and
 Space for movement, `t` for the full heading tree, `z` to narrow the contents
 to a subtree, `w` to widen, `M-t` for heading search, and `/`, `C-s`, or `C-r`
 for text search; in a narrowed subtree both searches cover only that subtree. `r` searches the global mark ring with rendered Org or Markdown
-lines; its query takes the same editing keys as the other minibuffers
+lines, listing each marked line once; its query takes the same editing keys as the other minibuffers
 (`C-a`, `C-e`, `C-k`, `C-u`, `C-w`, `M-d` and so on), and the lines of marks in
 other files fill in as they are read. Enter on a source mark whose preview is
 still loading opens it once the preview is ready. From the tree, `z` opens the selected subtree in contents.
@@ -126,8 +126,9 @@ arrow, PageUp/PageDown, Home/End or Enter is a different key from the plain
 one and does nothing in the document view unless it is bound, and `C-d` or
 `C-q` is not `d` or `q`. Key releases and bare modifier presses from terminals
 with the kitty keyboard protocol are ignored.
-`q` closes a linked file and quits at the original file; `x q` quits from any
-file. The files you left most recently stay loaded, as Emacs buffers do,
+`q` goes back to the file you left by a link, an `M-.` result, `x f`, `b` or
+the `r` mark picker, in the original file too, and quits when there is no
+file left to go back to; `x q` quits from any file. The files you left most recently stay loaded, as Emacs buffers do,
 without their syntax highlighting, which returns with the file:
 returning to it by `q`, `b`, a link, an `M-.` result, the `r` mark picker or
 `x f` shows it exactly as you left it, with the same folds, point, scroll

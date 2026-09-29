@@ -92,7 +92,7 @@ const HELP: &[&str] = &[
     "PageUp / PageDown   scroll half a page",
     "C-l                 center / top / bottom current line",
     "g s / g e           start / end (push mark)",
-    "q                   close current file; quit at original file",
+    "q                   go back a file; quit when none is left",
     "x q / M--           quit all files",
     "x f / C-x C-f       find a project file with live preview",
     "x b                 switch among marked files",
@@ -7329,7 +7329,6 @@ fn run_core(
     initial_source_job: Option<WorkerJob<SourceView>>,
     launch_from_directory: bool,
 ) -> io::Result<()> {
-    let started_in_source = initial_source_job.is_some();
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -7909,7 +7908,7 @@ fn run_core(
                             }
                         }
                         Err(error) => {
-                            nav.restore_return(saved, route);
+                            nav.return_failed(saved, route);
                             echo_notice = Some((
                                 format!("Could not reopen file: {error}"),
                                 Some(Instant::now() + Duration::from_secs(5)),
@@ -8487,12 +8486,7 @@ fn run_core(
                         if pending_visit.is_some() {
                             continue;
                         }
-                        let Some(visit) = nav.close_file(
-                            &root_path,
-                            started_in_source,
-                            screen.width,
-                            screen.height,
-                        ) else {
+                        let Some(visit) = nav.close_file(screen.width, screen.height) else {
                             return Ok(());
                         };
                         nav.settle(visit, Return::History, &mut pending_visit);
@@ -8792,9 +8786,7 @@ fn run_core(
                 }
             } else if close && pending_visit.is_none() {
                 // The view's own close key goes back like `q`.
-                let Some(visit) =
-                    nav.close_file(&root_path, started_in_source, screen.width, screen.height)
-                else {
+                let Some(visit) = nav.close_file(screen.width, screen.height) else {
                     return Ok(());
                 };
                 nav.settle(visit, Return::History, &mut pending_visit);

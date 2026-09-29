@@ -49,12 +49,16 @@ starting file quits regardless of history.
     replays each repro, with the screen text read and a screenshot inspected.
   - The workflow checks pass.
 
-* TODO Quit from a file reached by the mark picker
+* DONE Quit from a file reached by the mark picker
 :PROPERTIES:
 :ID:       org:01a0ed1c-8352-72af-b429-6af73f951756
 :ADDED:    [2026-09-29 Tue 05:21]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 08:47] \\
+  Returns by b and the mark picker now leave with Leave::TO_MARK, which records the file left in the q history (point still does not join the ring). Test: navigation::tests::q_returns_from_a_file_reached_by_the_mark_picker_or_b. Replayed in tmux at 100 and 54 columns: after r and Enter on the b.org mark, q returns to a.org.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 =q= quits the app from a file that is not the original. The =b= buffer
 switch and the =r= mark picker accept do not push history, so =q= finds
 nothing to go back to.
@@ -63,17 +67,32 @@ Repro: open =a.org=, follow a link to =b.org=, press =q= (back to =a.org=),
 press =r=, pick the =b.org= mark, press =q=. The app exits instead of
 returning to =a.org=.
 
-* TODO Quit at the starting file with history behind it
+* DONE Quit at the starting file with history behind it
 :PROPERTIES:
 :ID:       org:01a0ed1c-8359-7466-a761-5903b37fdb75
 :ADDED:    [2026-09-29 Tue 05:21]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 08:48] \\
+  Navigation::close_file no longer special-cases the starting file: q pops the history in any file and quits only when the history is empty. README and HELP describe the rule. Test: navigation::tests::q_at_the_starting_file_goes_back_while_there_is_history. Replayed in tmux at 100 and 54 columns: a.org, link to b.org, link back to a.org, then q shows b.org, q shows a.org, q quits.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 =q= at the starting file always quits, even when you returned there by a
 link and there is history behind you.
 
 Repro: open =a.org=, follow a link to =b.org=, follow a link from =b.org=
 back to =a.org=, press =q=. The app exits instead of going back to =b.org=.
+
+Follow-up: with the starting file no longer quitting at once, a history
+file that could not be reopened (deleted, say) was put back on the history,
+so =q= repeated the error and only =x q= left. A failed history return is
+now dropped (=Navigation::return_failed=): =q= reports the error in the echo
+area, and the next =q= goes further back and quits once the history is
+empty. A mark that fails still goes back to the ring, and a cancelled return
+is still restored. Test:
+=navigation::tests::q_drops_a_history_file_that_cannot_be_reopened=. tmux at
+100 and 54 columns: a.org, link to b.org, link back, delete b.org, then =q=
+shows "Could not reopen file", =q= stays in a.org, =q= quits.
 
 * TODO Source view mark picker unreachable
 :PROPERTIES:
@@ -87,12 +106,29 @@ source view always opens the global picker.
 Repro: open a source file, set marks in it, press =r=. The global mark
 picker opens, not the source view's own.
 
-* TODO Duplicate mark picker rows
+Findings: =r= in a source view first moves the view's own marks into the
+global ring and then opens the global picker, so that picker already lists
+this file's marks with their lines, as it does for an Org file. The
+source view's own picker (=SourceMarkPicker= in =src/tui/source_view.rs=)
+adds nothing but a filter to the current file, and no key reaches it.
+
+Left open for two reasons. First, a user decision: remove the dead picker
+(the document view has no file-local picker either), or keep it as an
+Emacs-style local mark picker, like =consult-mark= beside
+=consult-global-mark=, under its own key. Second, either way the change
+touches the source view's panel and row drawing, which the render refactor
+(C46) is rewriting; doing it after C46 merges avoids a conflict.
+
+* DONE Duplicate mark picker rows
 :PROPERTIES:
 :ID:       org:01a0ed1c-8362-7879-adf8-c7b2b3d21ac3
 :ADDED:    [2026-09-29 Tue 05:21]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 08:51] \\
+  Confirmed: a.org, link to b.org, link back to a.org Gamma, link to b.org again, r listed b.org:1 twice (the ring entry and the buffer landing mark). The ring only skips a repeat of its latest entry. MarkPicker::new now drops earlier marks on the same line of the same file (drop_repeated_marks), keeping the most recent; accepting a mark stores the deduplicated list as the ring. Test: navigation::tests::the_mark_picker_lists_a_line_recorded_twice_once. tmux at 100 and 54 columns: the same route lists 4 rows, b.org:1 once.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 The mark picker lists the same mark more than once, for example
 "a.org:136 gamma body" twice.
 
@@ -100,12 +136,16 @@ Repro to confirm first: set a mark at a body line in
 =a.org=, reach the same line again by a link and by the picker so the
 position is recorded twice, press =r=, and look for the row twice.
 
-* TODO Blank rows in short subtree previews
+* DONE Blank rows in short subtree previews
 :PROPERTIES:
 :ID:       org:01a0ed1c-8367-7f0b-9a41-1223990d1c39
 :ADDED:    [2026-09-29 Tue 05:21]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 09:04] \\
+  Confirmed: preview_mark rendered only the mark section (the nearest heading and its subtree), so a short section left blank rows below it. The preview text now runs on to the first heading at least twice the window height below the mark (preview_end), so the text after the section fills the pane; it stays a partial render and the whole file still renders in the background on accept. Added work is bounded per preview (at most about two window heights of extra source lines, one line scan up to that heading), none per frame. Test: navigation::tests::a_mark_preview_in_a_short_subtree_shows_the_text_after_it. tmux at 100 and 54 columns: the mark in the two-line Short subtree previews Short, then Delta and its lines; Enter accepts and End reaches the last line of the file.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 Mark previews show blank rows below a subtree section that is shorter than
 the preview pane.
 
