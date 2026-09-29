@@ -40,6 +40,8 @@ pub(crate) mod faces;
 mod file_info;
 mod file_picker;
 mod frame_timing;
+mod header_line;
+mod input_pace;
 pub(crate) mod keymap;
 mod mark_picker;
 mod message_log;
@@ -65,6 +67,8 @@ use file_info::Action as FileInfoAction;
 use file_picker::{Action as FilePickerAction, FilePicker};
 pub(crate) use frame_timing::LAUNCHED;
 use frame_timing::{FrameTimer, Trigger};
+use header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
+use input_pace::{InputPace, Motion};
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
 };
@@ -183,7 +187,6 @@ enum SearchMode {
 
 /// Rows above the body: the breadcrumb header, always one row.
 const HEADER_ROWS: usize = 1;
-const HEADER_BACKGROUND: &str = "\x1b[48;2;17;17;17m";
 const WHICH_KEY_DELAY: Duration = Duration::from_millis(500);
 const EOF_VIEWPORT_PADDING: usize = 5;
 
@@ -575,13 +578,6 @@ struct LinkHit {
     target: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct HeaderHit {
-    start: usize,
-    end: usize,
-    offset: usize,
-}
-
 struct ViewportPreview {
     lines: Vec<String>,
     source_lines: Vec<Option<usize>>,
@@ -844,7 +840,8 @@ struct App {
     links: Vec<LinkHit>,
     hovered_link: Option<(usize, usize, usize)>,
     echo_message: Option<String>,
-    header_hover: Option<usize>,
+    /// The window's header line over this buffer's outline.
+    header: HeaderLine,
     cursor: usize,
     current_line_highlight: CurrentLineHighlight,
     /// A clicked position for the editor: the point's mark line, then the
@@ -1365,7 +1362,7 @@ impl App {
             links: Vec::new(),
             hovered_link: None,
             echo_message: None,
-            header_hover: None,
+            header: HeaderLine::default(),
             cursor: 0,
             current_line_highlight: CurrentLineHighlight::default(),
             point_column: None,
@@ -1424,18 +1421,6 @@ impl App {
             .is_some_and(|rows| rows.contains(&Some(source_line)))
     }
 
-    fn show_breadcrumb(&self) -> bool {
-        let mut ancestor = self.selected_outline_index();
-        while let Some(index) = ancestor {
-            let item = &self.outline[index];
-            if !self.visible_heading(item.offset) {
-                return true;
-            }
-            ancestor = item.parent;
-        }
-        false
-    }
-
     fn selected_outline_index(&self) -> Option<usize> {
         let selected_offset = if self.tree_only() {
             self.tree_cache
@@ -1464,69 +1449,28 @@ impl App {
             .filter(|index| self.outline[*index].offset == offset)
     }
 
-    fn breadcrumb_segments(&self) -> Vec<(usize, usize, String)> {
-        let mut indices = Vec::new();
-        let mut next = self.selected_outline_index();
-        while let Some(index) = next {
-            indices.push(index);
-            next = self.outline[index].parent;
-        }
-        indices.reverse();
-        indices
-            .into_iter()
-            .map(|index| {
-                let item = &self.outline[index];
-                let title = self
-                    .view
-                    .headings
-                    .get(
-                        self.view
-                            .headings
-                            .partition_point(|heading| heading.offset <= item.offset)
-                            .saturating_sub(1),
-                    )
-                    .filter(|heading| heading.offset == item.offset)
-                    .map_or_else(
-                        || item.segments.last().map_or("", |(_, title)| title.as_str()),
-                        |heading| heading.title.as_str(),
-                    );
-                let label = item
-                    .keyword
-                    .as_ref()
-                    .map_or_else(|| title.to_owned(), |keyword| format!("{keyword} {title}"));
-                (item.offset, item.level, label)
-            })
-            .collect()
+    /// The header row at `columns` as it would be drawn now, and its
+    /// segments' columns.
+    #[cfg(test)]
+    fn breadcrumb(&mut self, columns: usize) -> (String, Vec<header_line::HeaderHit>) {
+        self.with_header(|header, app| header.row(app, columns, Instant::now()))
     }
 
-    fn breadcrumb(&self, columns: usize) -> (String, Vec<HeaderHit>) {
-        let hidden = self
-            .breadcrumb_segments()
-            .into_iter()
-            .filter(|(offset, _, _)| !self.visible_heading(*offset))
-            .collect::<Vec<_>>();
-        breadcrumb_layout(&hidden, columns, self.header_hover)
+    #[cfg(test)]
+    fn show_breadcrumb(&mut self) -> bool {
+        !self.breadcrumb(self.width).1.is_empty()
     }
 
     fn header_mouse(&mut self, mouse: MouseEvent) -> (bool, bool) {
-        let row = 0;
-        let hit = if mouse.row as usize == row {
-            (if self.show_breadcrumb() {
-                self.breadcrumb(self.width).1
-            } else {
-                Vec::new()
-            })
-            .into_iter()
-            .find(|hit| (hit.start..hit.end).contains(&(mouse.column as usize)))
-            .map(|hit| hit.offset)
+        let hit = if mouse.row == 0 {
+            self.header.hit(mouse.column as usize)
         } else {
             None
         };
         match mouse.kind {
             MouseEventKind::Moved => {
-                let left = self.header_hover.is_some() && hit.is_none();
-                let changed = self.header_hover != hit;
-                self.header_hover = hit;
+                let left = self.header.hover().is_some() && hit.is_none();
+                let changed = self.header.set_hover(hit);
                 if left {
                     // The breadcrumb path shown on hover leaves with the pointer.
                     self.echo_message = None;
@@ -1546,7 +1490,7 @@ impl App {
                 let Some(offset) = hit else {
                     return (false, false);
                 };
-                self.header_hover = Some(offset);
+                self.header.set_hover(Some(offset));
                 self.echo_message = None;
                 if self.tree_only() {
                     let height = self.viewport_height();
@@ -1597,7 +1541,7 @@ impl App {
         }
         self.set_tree_search(None);
         self.tree_last_click = None;
-        self.header_hover = None;
+        self.header.set_hover(None);
         // The heading on screen: a viewport preview's, whose rows are newer
         // than the main view's cursor.
         let heading = self
@@ -2654,7 +2598,7 @@ impl App {
         next.paragraph_layout = self.paragraph_layout;
         next.set_help(self.help());
         next.echo_message = self.echo_message.clone();
-        next.header_hover = self.header_hover;
+        next.header.set_hover(self.header.hover());
         next.recenter_step = self.recenter_step;
         if needs_reflow {
             next.outline = outline_items(&next.source, next.show_drawers);
@@ -4559,7 +4503,7 @@ impl App {
     }
 
     fn hovering_link(&self) -> bool {
-        self.hovered_link.is_some() || self.header_hover.is_some()
+        self.hovered_link.is_some() || self.header.hover().is_some()
     }
 
     fn link_hit_at(&self, mouse: MouseEvent) -> Option<&LinkHit> {
@@ -4610,6 +4554,56 @@ fn follow_link_from_path(path: &Path, target: &str) -> io::Result<()> {
     }
 }
 
+impl WithHeader for App {
+    fn header_line(&mut self) -> &mut HeaderLine {
+        &mut self.header
+    }
+}
+
+/// A document's outline for its header: the heading the cursor (or the
+/// tree's selection, or a stand-in's line) is in, and its ancestors.
+impl HeaderOutline for App {
+    fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
+        self.selected_outline_index()
+    }
+
+    fn outline_parent(&self, entry: usize) -> Option<usize> {
+        self.outline[entry].parent
+    }
+
+    fn entry_on_screen(&self, entry: usize) -> bool {
+        self.visible_heading(self.outline[entry].offset)
+    }
+
+    fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
+        let item = &self.outline[entry];
+        let title = self
+            .view
+            .headings
+            .get(
+                self.view
+                    .headings
+                    .partition_point(|heading| heading.offset <= item.offset)
+                    .saturating_sub(1),
+            )
+            .filter(|heading| heading.offset == item.offset)
+            .map_or_else(
+                || item.segments.last().map_or("", |(_, title)| title.as_str()),
+                |heading| heading.title.as_str(),
+            );
+        if let Some(keyword) = &item.keyword {
+            label.push_str(keyword);
+            label.push(' ');
+        }
+        label.push_str(title);
+        (item.offset, item.level)
+    }
+
+    fn header_may_hold(&self) -> bool {
+        !self.tree_only()
+    }
+}
+
 impl App {
     fn draw(&mut self, canvas: &mut Canvas) -> io::Result<()> {
         // Resize events own geometry changes. Painting must not parse and
@@ -4620,11 +4614,7 @@ impl App {
             canvas.text(0, 0, "Terminal too small", cols);
             return Ok(());
         }
-        if self.show_breadcrumb() {
-            canvas.text(0, 0, &self.breadcrumb(cols).0, cols);
-        } else {
-            canvas.fill_background(0, 0, cols, faces::HEADER.bg.unwrap());
-        }
+        self.with_header(|header, app| header.draw(app, canvas, cols, Instant::now()));
         let content_width = cols.saturating_sub(1);
         let body_start = HEADER_ROWS;
         let viewport = self.viewport_height();
@@ -5015,86 +5005,6 @@ fn push_middle_elided(output: &mut String, text: &str, width: usize, head_share:
         used += step;
     }
     output.push_str(&text[tail_start..]);
-}
-
-fn breadcrumb_layout(
-    segments: &[(usize, usize, String)],
-    max_width: usize,
-    hover: Option<usize>,
-) -> (String, Vec<HeaderHit>) {
-    const SEPARATOR: &str = "\x1b[38;2;105;108;113m › \x1b[0m";
-    let mut shown = segments.to_vec();
-    let width = |entries: &[(usize, usize, String)]| {
-        entries
-            .iter()
-            .map(|entry| label_width(&entry.2))
-            .sum::<usize>()
-            + entries.len().saturating_sub(1) * 3
-    };
-    if width(&shown) > max_width {
-        for entry in shown
-            .iter_mut()
-            .skip(1)
-            .take(segments.len().saturating_sub(2))
-        {
-            entry.2 = shorten_label(&entry.2, 8);
-        }
-    }
-    if width(&shown) > max_width {
-        for entry in shown
-            .iter_mut()
-            .skip(1)
-            .take(segments.len().saturating_sub(2))
-        {
-            entry.2 = shorten_label(&entry.2, 1);
-        }
-    }
-    if width(&shown) > max_width && shown.len() > 1 {
-        shown[0].2 = shorten_label(&shown[0].2, (max_width / 3).max(4));
-        let last = shown.len() - 1;
-        shown[last].2 = shorten_label(&shown[last].2, (max_width / 2).max(4));
-    }
-    while width(&shown) > max_width {
-        let candidate = (0..shown.len())
-            .filter(|index| label_width(&shown[*index].2) > 1)
-            .max_by_key(|index| label_width(&shown[*index].2));
-        if let Some(index) = candidate {
-            let current = label_width(&shown[index].2);
-            let excess = width(&shown) - max_width;
-            shown[index].2 = shorten_label(&shown[index].2, current.saturating_sub(excess).max(1));
-        } else if shown.len() > 1 {
-            shown.remove(1);
-        } else {
-            break;
-        }
-    }
-    let mut out = String::from(HEADER_BACKGROUND);
-    let mut hits = Vec::with_capacity(shown.len());
-    let mut column = 0;
-    for (index, (offset, level, label)) in shown.iter().enumerate() {
-        if index > 0 {
-            out.push_str(SEPARATOR);
-            out.push_str(HEADER_BACKGROUND);
-            column += 3;
-        }
-        let start = column;
-        out.push_str(heading_style(*level, false));
-        if hover == Some(*offset) {
-            out.push_str("\x1b[4m");
-        }
-        out.push_str(label);
-        out.push_str("\x1b[0m");
-        out.push_str(HEADER_BACKGROUND);
-        column += label_width(label);
-        hits.push(HeaderHit {
-            start,
-            end: column,
-            offset: *offset,
-        });
-    }
-    out.push_str(&" ".repeat(max_width.saturating_sub(column)));
-    out.push_str("\x1b[0m");
-    (out, hits)
 }
 
 /// The document title as plain text, or `None` when there is no title or the
@@ -6973,12 +6883,6 @@ fn frame_interval(width: usize) -> Duration {
     }
 }
 
-/// Whether an input at `now` starts a new burst: no input arrived during the
-/// last frame interval. Frame pacing coalesces only the inputs that follow.
-fn starts_input_burst(last_input: Option<Instant>, now: Instant, interval: Duration) -> bool {
-    last_input.is_none_or(|last| now.saturating_duration_since(last) >= interval)
-}
-
 fn frame_wait(deadline: Option<Instant>, now: Instant) -> Duration {
     deadline.map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
 }
@@ -7034,24 +6938,41 @@ impl ScrollBurst {
             _ => None,
         }
     }
+
+    /// The motion this burst's input is, for the window's input pace.
+    fn motion(self) -> Motion {
+        match self {
+            Self::Line(direction) => Motion::Line(direction),
+            Self::Page(direction) => Motion::Page(direction),
+            Self::Wheel(direction, _) => Motion::Wheel(direction),
+        }
+    }
 }
 
 const WHEEL_TAIL_IDLE: Duration = Duration::from_millis(75);
+/// Page presses at most this far apart (per press) ramp the page step.
+const PAGE_RAMP_GAP: Duration = Duration::from_millis(80);
+/// Resizes closer together than this are coalesced with those queued.
+const RESIZE_BURST_GAP: Duration = Duration::from_millis(60);
 
+/// The page step: half a page, growing to a whole page while page presses
+/// in one direction repeat fast (the window's input pace says how fast).
 #[derive(Default)]
 struct PageRamp {
-    last_at: Option<Instant>,
-    direction: isize,
     streak: usize,
 }
 
 impl PageRamp {
-    fn push(&mut self, direction: isize, count: usize, viewport: usize, now: Instant) -> isize {
-        let fast = self.direction == direction
-            && self.last_at.is_some_and(|last| {
-                now.saturating_duration_since(last) / count as u32 <= Duration::from_millis(80)
-            });
-        if !fast {
+    fn push(
+        &mut self,
+        pace: &mut InputPace,
+        direction: isize,
+        count: usize,
+        viewport: usize,
+        now: Instant,
+    ) -> isize {
+        let gap = pace.step(Motion::Page(direction), count, now);
+        if gap.is_none_or(|gap| gap > PAGE_RAMP_GAP) {
             self.streak = 0;
         }
         let mut amount = 0;
@@ -7064,21 +6985,15 @@ impl PageRamp {
             };
             amount += direction * step as isize;
         }
-        self.direction = direction;
-        self.last_at = Some(now);
         amount
-    }
-
-    fn reset(&mut self) {
-        self.last_at = None;
-        self.direction = 0;
-        self.streak = 0;
     }
 }
 
+/// The wheel step: one row, up to four while wheel ticks in one direction
+/// come fast (the window's input pace says how fast), then a tail that
+/// slows down once the ticks stop. Any other input ends the tail.
 #[derive(Default)]
 struct WheelRamp {
-    last_at: Option<Instant>,
     direction: isize,
     speed: usize,
     tail_speed: usize,
@@ -7086,11 +7001,14 @@ struct WheelRamp {
 }
 
 impl WheelRamp {
-    fn push(&mut self, direction: isize, count: usize, now: Instant) -> isize {
-        let gap = self
-            .last_at
-            .filter(|_| self.direction == direction)
-            .map(|last| now.saturating_duration_since(last) / count as u32);
+    fn push(
+        &mut self,
+        pace: &mut InputPace,
+        direction: isize,
+        count: usize,
+        now: Instant,
+    ) -> isize {
+        let gap = pace.step(Motion::Wheel(direction), count, now);
         let target = match gap {
             Some(gap) if gap <= Duration::from_millis(15) => 4,
             Some(gap) if gap <= Duration::from_millis(30) => 3,
@@ -7098,7 +7016,7 @@ impl WheelRamp {
             _ if count > 1 => 2,
             _ => 1,
         };
-        if self.direction != direction || gap.is_none_or(|gap| gap > WHEEL_TAIL_IDLE) {
+        if gap.is_none_or(|gap| gap > WHEEL_TAIL_IDLE) {
             self.speed = 1;
         }
         let mut amount = 0;
@@ -7113,30 +7031,23 @@ impl WheelRamp {
             amount += direction * self.speed as isize;
         }
         self.direction = direction;
-        self.last_at = Some(now);
         self.tail_speed = self.speed.saturating_sub(1);
         self.tail_at = (self.tail_speed > 0).then_some(now + WHEEL_TAIL_IDLE);
         amount
     }
 
-    fn tail_due(&self) -> Option<Instant> {
-        self.tail_at
+    /// When the tail's next step is due, while the wheel run lasts.
+    fn tail_due(&self, pace: &InputPace) -> Option<Instant> {
+        self.tail_at.filter(|_| pace.in_run(Motion::Wheel(0)))
     }
 
-    fn take_due(&mut self, now: Instant) -> Option<isize> {
-        self.tail_at.filter(|&due| now >= due)?;
+    fn take_due(&mut self, pace: &mut InputPace, now: Instant) -> Option<isize> {
+        self.tail_due(pace).filter(|&due| now >= due)?;
         let amount = self.direction * self.tail_speed as isize;
         self.tail_speed -= 1;
         self.tail_at = (self.tail_speed > 0).then_some(now + Duration::from_millis(25));
+        pace.scrolled(now);
         Some(amount)
-    }
-
-    fn reset(&mut self) {
-        self.last_at = None;
-        self.direction = 0;
-        self.speed = 0;
-        self.tail_speed = 0;
-        self.tail_at = None;
     }
 }
 
@@ -7151,8 +7062,8 @@ fn apply_wheel_delta(app: &mut App, source_view: &mut Option<SourceView>, amount
     }
 }
 
-fn poll_before_scroll_tail(wait: Duration, ramp: &WheelRamp) -> io::Result<bool> {
-    let wait = ramp.tail_due().map_or(wait, |due| {
+fn poll_before_scroll_tail(wait: Duration, ramp: &WheelRamp, pace: &InputPace) -> io::Result<bool> {
+    let wait = ramp.tail_due(pace).map_or(wait, |due| {
         wait.min(due.saturating_duration_since(Instant::now()))
     });
     event::poll(wait)
@@ -7973,8 +7884,6 @@ fn run_core(
     let mut frame_deadline: Option<Instant> = None;
     let mut wheel_ramp = WheelRamp::default();
     let mut page_ramp = PageRamp::default();
-    let mut last_resize_input: Option<Instant> = None;
-    let mut last_input: Option<Instant> = None;
     let mut deferred_event: Option<Event> = None;
     let start_path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let launcher_path = launch_from_directory.then(|| start_path.clone());
@@ -8070,6 +7979,10 @@ fn run_core(
         ) {
             redraw = true;
         }
+        // A held header ends at its hold or with the fast scrolling.
+        if nav.header_mut().expire(now) {
+            redraw = true;
+        }
         if let Some(pulse) = &mut echo_pulse {
             if pulse.finished(now) {
                 echo_pulse = None;
@@ -8078,7 +7991,7 @@ fn run_core(
                 redraw = true;
             }
         }
-        if let Some(amount) = wheel_ramp.take_due(Instant::now()) {
+        if let Some(amount) = wheel_ramp.take_due(&mut nav.pace, Instant::now()) {
             apply_wheel_delta(&mut nav.app, &mut nav.source_view, amount);
             redraw = true;
         }
@@ -8294,6 +8207,8 @@ fn run_core(
                 if let Overlay::FileInfo(info) = &mut overlay {
                     frame.copy_from(info.cached_canvas(screen_width, screen_height)?);
                 } else {
+                    let fast_until = nav.pace.fast_until(header_line::FAST_SCROLL_GAP);
+                    nav.header_mut().note_pace(fast_until);
                     if let Some(view) = nav.source_view.as_mut() {
                         view.draw(&mut frame)?;
                     } else {
@@ -8367,10 +8282,14 @@ fn run_core(
                 || nav.app.link_flash_deadline(),
                 SourceView::link_flash_deadline,
             );
-            let pulse_due = [pulse_due, echo_pulse.as_ref().map(LinkPulse::next_deadline)]
-                .into_iter()
-                .flatten()
-                .min();
+            let pulse_due = [
+                pulse_due,
+                echo_pulse.as_ref().map(LinkPulse::next_deadline),
+                nav.header().due(),
+            ]
+            .into_iter()
+            .flatten()
+            .min();
             if let Some(due) = pulse_due {
                 if !event::poll(due.saturating_duration_since(Instant::now()))? {
                     // Each pulse frame loops back before the source view's
@@ -8599,7 +8518,7 @@ fn run_core(
                 input_burst += 1;
             }
             if nav.stage_rx.is_some()
-                && !poll_before_scroll_tail(Duration::from_millis(40), &wheel_ramp)?
+                && !poll_before_scroll_tail(Duration::from_millis(40), &wheel_ramp, &nav.pace)?
             {
                 redraw = false;
                 continue;
@@ -8640,18 +8559,23 @@ fn run_core(
                     || !poll_before_scroll_tail(
                         remaining.min(Duration::from_millis(100)),
                         &wheel_ramp,
+                        &nav.pace,
                     )?
                 {
                     continue;
                 }
             }
             if let Some(notice) = &position_notice {
-                if !poll_before_scroll_tail(notice.until_next_phase(Instant::now()), &wheel_ramp)? {
+                if !poll_before_scroll_tail(
+                    notice.until_next_phase(Instant::now()),
+                    &wheel_ramp,
+                    &nav.pace,
+                )? {
                     continue;
                 }
             }
             if mtime_notice.is_some()
-                && !poll_before_scroll_tail(Duration::from_millis(100), &wheel_ramp)?
+                && !poll_before_scroll_tail(Duration::from_millis(100), &wheel_ramp, &nav.pace)?
             {
                 continue;
             }
@@ -8668,16 +8592,20 @@ fn run_core(
                 || nav.app.link_flash_deadline(),
                 SourceView::link_flash_deadline,
             );
-            let flash_due = [flash_due, echo_pulse.as_ref().map(LinkPulse::next_deadline)]
-                .into_iter()
-                .flatten()
-                .min();
+            let flash_due = [
+                flash_due,
+                echo_pulse.as_ref().map(LinkPulse::next_deadline),
+                nav.header().due(),
+            ]
+            .into_iter()
+            .flatten()
+            .min();
             if let Some(due) = flash_due {
                 if !event::poll(due.saturating_duration_since(Instant::now()))? {
                     continue;
                 }
             }
-            if let Some(due) = wheel_ramp.tail_due() {
+            if let Some(due) = wheel_ramp.tail_due(&nav.pace) {
                 if !event::poll(due.saturating_duration_since(Instant::now()))? {
                     continue;
                 }
@@ -8733,12 +8661,11 @@ fn run_core(
         let manual_refresh = refreshes_screen(&input, minibuffer_open);
         if matches!(input, Event::Key(_) | Event::Mouse(_) | Event::Resize(..)) {
             let now = Instant::now();
-            if starts_input_burst(last_input, now, frame_interval(screen.width)) {
+            if nav.pace.input(now, frame_interval(screen.width)) {
                 // The first input after a pause draws at once, even right
                 // after a background frame; only later inputs are paced.
                 frame_deadline = None;
             }
-            last_input = Some(now);
         }
         if let Event::Resize(width, height) = input {
             screen = ScreenSize {
@@ -8766,14 +8693,17 @@ fn run_core(
             }
             continue;
         }
-        let input_wheel_direction =
-            ScrollBurst::from_event(&input).and_then(ScrollBurst::wheel_direction);
-        if !matches!(ScrollBurst::from_event(&input), Some(ScrollBurst::Page(_))) {
-            page_ramp.reset();
-        }
-        if input_wheel_direction.is_none() {
-            wheel_ramp.reset();
-        }
+        // An input of another kind ends a page or wheel run (and the
+        // wheel's tail); arrow, page and wheel input are scroll motions.
+        let motion = ScrollBurst::from_event(&input).map_or(
+            if matches!(input, Event::Resize(..)) {
+                Motion::Resize
+            } else {
+                Motion::Other
+            },
+            ScrollBurst::motion,
+        );
+        nav.pace.motion(motion, Instant::now());
         let pending_redraw = redraw;
         if echo_notice
             .as_ref()
@@ -9146,6 +9076,10 @@ fn run_core(
                 );
                 if body {
                     let count = collect_scroll_burst(burst, &mut deferred_event)?;
+                    if count > 1 {
+                        // The inputs coalesced into this burst came fast.
+                        nav.pace.scrolled(Instant::now());
+                    }
                     if count > 1
                         || burst.wheel_direction().is_some()
                         || matches!(burst, ScrollBurst::Page(_))
@@ -9156,11 +9090,15 @@ fn run_core(
                             .map_or_else(|| nav.app.viewport_height(), SourceView::viewport);
                         let amount = match burst {
                             ScrollBurst::Wheel(direction, _) => {
-                                wheel_ramp.push(direction, count, Instant::now())
+                                wheel_ramp.push(&mut nav.pace, direction, count, Instant::now())
                             }
-                            ScrollBurst::Page(direction) => {
-                                page_ramp.push(direction, count, page, Instant::now())
-                            }
+                            ScrollBurst::Page(direction) => page_ramp.push(
+                                &mut nav.pace,
+                                direction,
+                                count,
+                                page,
+                                Instant::now(),
+                            ),
                             _ => burst.amount(count, page),
                         };
                         if let Some(view) = &mut nav.source_view {
@@ -9674,11 +9612,7 @@ fn run_core(
                 };
             }
             Event::Resize(width, height) => {
-                let now = Instant::now();
-                let fast = last_resize_input.is_some_and(|previous: Instant| {
-                    now.duration_since(previous) < Duration::from_millis(60)
-                });
-                last_resize_input = Some(now);
+                let fast = nav.pace.resize(Instant::now(), RESIZE_BURST_GAP);
                 let (width, height) = if fast {
                     let batch = coalesce_ready_resizes(width, height)?;
                     // The burst may have absorbed a wake's resize.
@@ -9923,49 +9857,107 @@ mod tests {
         assert_eq!(ScrollBurst::Line(1).amount(8, 17), 8);
         assert_eq!(ScrollBurst::Line(-1).amount(8, 17), -8);
         let now = Instant::now();
+        let mut pace = super::InputPace::default();
         let mut ramp = PageRamp::default();
+        let mut push = |direction, millis| {
+            ramp.push(
+                &mut pace,
+                direction,
+                1,
+                17,
+                now + Duration::from_millis(millis),
+            )
+        };
         for tick in 0..3 {
-            assert_eq!(
-                ramp.push(1, 1, 17, now + Duration::from_millis(tick * 40)),
-                9
-            );
+            assert_eq!(push(1, tick * 40), 9);
         }
-        assert_eq!(ramp.push(1, 1, 17, now + Duration::from_millis(120)), 13);
-        assert_eq!(ramp.push(1, 1, 17, now + Duration::from_millis(160)), 17);
-        assert_eq!(ramp.push(-1, 1, 17, now + Duration::from_millis(200)), -9);
-        assert_eq!(ramp.push(-1, 1, 17, now + Duration::from_millis(400)), -9);
+        assert_eq!(push(1, 120), 13);
+        assert_eq!(push(1, 160), 17);
+        assert_eq!(push(-1, 200), -9);
+        assert_eq!(push(-1, 400), -9);
+    }
+
+    #[test]
+    fn another_input_ends_a_page_run_as_before_the_pace_tracker() {
+        let now = Instant::now();
+        let at = |millis| now + Duration::from_millis(millis);
+        let mut pace = super::InputPace::default();
+        let mut ramp = PageRamp::default();
+        for tick in 0..4 {
+            pace.motion(super::Motion::Page(1), now);
+            ramp.push(&mut pace, 1, 1, 17, at(tick * 40));
+        }
+        // Pages coalesced into one burst ramp per page press.
+        assert_eq!(ramp.push(&mut pace, 1, 2, 17, at(200)), 34);
+        // A key between two fast presses starts the ramp over.
+        pace.motion(super::Motion::Other, now);
+        pace.motion(super::Motion::Page(1), now);
+        assert_eq!(ramp.push(&mut pace, 1, 1, 17, at(220)), 9);
+        // So does a wheel tick.
+        pace.motion(super::Motion::Wheel(1), now);
+        pace.motion(super::Motion::Page(1), now);
+        assert_eq!(ramp.push(&mut pace, 1, 1, 17, at(240)), 9);
     }
 
     #[test]
     fn trackpad_single_tick_moves_one_row_and_fast_ticks_ramp() {
         let now = Instant::now();
+        let at = |millis| now + Duration::from_millis(millis);
+        let mut pace = super::InputPace::default();
         let mut ramp = WheelRamp::default();
-        assert_eq!(ramp.push(1, 1, now), 1);
-        assert_eq!(ramp.push(1, 1, now + Duration::from_millis(40)), 2);
-        assert_eq!(ramp.push(1, 1, now + Duration::from_millis(80)), 2);
-        assert_eq!(ramp.take_due(now + Duration::from_millis(154)), None);
-        assert_eq!(ramp.take_due(now + Duration::from_millis(155)), Some(1));
-        assert_eq!(ramp.take_due(now + Duration::from_millis(180)), None);
+        assert_eq!(ramp.push(&mut pace, 1, 1, now), 1);
+        assert_eq!(ramp.push(&mut pace, 1, 1, at(40)), 2);
+        assert_eq!(ramp.push(&mut pace, 1, 1, at(80)), 2);
+        assert_eq!(ramp.take_due(&mut pace, at(154)), None);
+        assert_eq!(ramp.take_due(&mut pace, at(155)), Some(1));
+        assert_eq!(ramp.take_due(&mut pace, at(180)), None);
+        let mut pace = super::InputPace::default();
         let mut fast = WheelRamp::default();
-        assert_eq!(fast.push(1, 1, now), 1);
-        assert_eq!(fast.push(1, 1, now + Duration::from_millis(10)), 2);
-        assert_eq!(fast.push(1, 1, now + Duration::from_millis(20)), 3);
-        assert_eq!(fast.push(1, 1, now + Duration::from_millis(30)), 4);
-        assert_eq!(fast.take_due(now + Duration::from_millis(105)), Some(3));
-        assert_eq!(fast.take_due(now + Duration::from_millis(130)), Some(2));
-        assert_eq!(fast.take_due(now + Duration::from_millis(155)), Some(1));
-        assert_eq!(fast.take_due(now + Duration::from_millis(180)), None);
+        assert_eq!(fast.push(&mut pace, 1, 1, now), 1);
+        assert_eq!(fast.push(&mut pace, 1, 1, at(10)), 2);
+        assert_eq!(fast.push(&mut pace, 1, 1, at(20)), 3);
+        assert_eq!(fast.push(&mut pace, 1, 1, at(30)), 4);
+        assert_eq!(fast.take_due(&mut pace, at(105)), Some(3));
+        assert_eq!(fast.take_due(&mut pace, at(130)), Some(2));
+        assert_eq!(fast.take_due(&mut pace, at(155)), Some(1));
+        assert_eq!(fast.take_due(&mut pace, at(180)), None);
         assert_eq!(ScrollBurst::Wheel(-1, 2).amount(1, 20), -1);
         let total_for_gap = |gap_ms: u64| {
+            let mut pace = super::InputPace::default();
             let mut ramp = WheelRamp::default();
             let total = (0..12_u64)
-                .map(|tick| ramp.push(1, 1, now + Duration::from_millis(tick * gap_ms)))
+                .map(|tick| ramp.push(&mut pace, 1, 1, at(tick * gap_ms)))
                 .sum::<isize>();
-            total + ramp.take_due(now + Duration::from_secs(2)).unwrap_or(0)
+            total + ramp.take_due(&mut pace, at(2000)).unwrap_or(0)
         };
         assert!(total_for_gap(20) > total_for_gap(40));
         assert!(total_for_gap(40) > total_for_gap(90));
         assert_eq!(total_for_gap(90), 12);
+    }
+
+    #[test]
+    fn another_input_ends_the_wheel_run_and_its_tail() {
+        let now = Instant::now();
+        let at = |millis| now + Duration::from_millis(millis);
+        let mut pace = super::InputPace::default();
+        let mut ramp = WheelRamp::default();
+        for tick in 0..4 {
+            pace.motion(super::Motion::Wheel(1), now);
+            ramp.push(&mut pace, 1, 1, at(tick * 10));
+        }
+        assert_eq!(ramp.tail_due(&pace), Some(at(105)));
+        // A wheel tick outside the body keeps the run and its tail.
+        pace.motion(super::Motion::Wheel(1), now);
+        assert_eq!(ramp.tail_due(&pace), Some(at(105)));
+        // A key ends both: no tail, and the next tick starts at one row.
+        pace.motion(super::Motion::Other, now);
+        assert_eq!(ramp.tail_due(&pace), None);
+        assert_eq!(ramp.take_due(&mut pace, at(200)), None);
+        pace.motion(super::Motion::Wheel(1), now);
+        assert_eq!(ramp.push(&mut pace, 1, 1, at(60)), 1);
+        // A change of direction starts over too.
+        assert_eq!(ramp.push(&mut pace, 1, 1, at(70)), 2);
+        assert_eq!(ramp.push(&mut pace, -1, 1, at(80)), -1);
     }
 
     #[test]
@@ -13913,6 +13905,47 @@ mod tests {
     }
 
     #[test]
+    fn document_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
+        use super::header_line::{WithHeader, HEADER_HOLD};
+        for (path, heading) in [("hold.org", "* "), ("hold.md", "# ")] {
+            let mut source = format!("{heading}Alpha\n");
+            for index in 0..80 {
+                source.push_str(&format!(" Alpha body {index}\n"));
+            }
+            source.push_str(&format!("{heading}Beta\n Beta body\n"));
+            let mut app = App::new(&source, Path::new(path), 80, 20);
+            let now = Instant::now();
+            let at = |millis| now + Duration::from_millis(millis);
+            let refresh =
+                |app: &mut App, at: Instant| app.with_header(|header, app| header.refresh(app, at));
+            let labels = |app: &App| {
+                app.header
+                    .segments()
+                    .iter()
+                    .map(|segment| strip_ansi(&segment.2))
+                    .collect::<Vec<_>>()
+            };
+            app.move_by(50);
+            assert!(refresh(&mut app, now));
+            assert_eq!(labels(&app), ["Alpha"]);
+            // Slow motion: the heading's row scrolls into view and the header
+            // empties at once.
+            app.move_by(-50);
+            assert!(refresh(&mut app, at(10)));
+            assert!(labels(&app).is_empty());
+            app.move_by(50);
+            assert!(refresh(&mut app, at(20)));
+            // Fast scrolling: held for the hold, then current.
+            app.header.note_pace(Some(at(10_000)));
+            app.move_by(-50);
+            assert!(!refresh(&mut app, at(30)));
+            assert_eq!(labels(&app), ["Alpha"]);
+            assert!(refresh(&mut app, at(30) + HEADER_HOLD));
+            assert!(labels(&app).is_empty());
+        }
+    }
+
+    #[test]
     fn header_breadcrumb_fits_and_clicks_ancestors() {
         let source = "#+TITLE: Project review\n* Root decision\n** Very long intermediate phase\n*** Current detailed heading\nBody.\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
@@ -15168,16 +15201,12 @@ mod tests {
 
     #[test]
     fn first_input_after_a_pause_skips_frame_pacing() {
-        use super::starts_input_burst;
         let now = Instant::now();
         let interval = frame_interval(100);
-        assert!(starts_input_burst(None, now, interval));
-        assert!(starts_input_burst(Some(now), now + interval, interval));
-        assert!(!starts_input_burst(
-            Some(now),
-            now + interval - Duration::from_millis(1),
-            interval
-        ));
+        let mut pace = super::InputPace::default();
+        assert!(pace.input(now, interval));
+        assert!(pace.input(now + interval, interval));
+        assert!(!pace.input(now + interval * 2 - Duration::from_millis(1), interval));
     }
 
     #[test]

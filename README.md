@@ -262,7 +262,10 @@ file it says so in the echo area); and `b` returns to the last mark. Source mark
 is reopened. `t` shows the full symbol tree; arrows or `j`/`k` select a symbol,
 `/`, `C-s`, or `C-r` searches that tree, and Enter opens a symbol in the source
 view. The header shows the current symbol
-hierarchy, and the modeline shows the filename. The modified time flashes at
+hierarchy (in Org and Markdown, the current heading's ancestors) whose own
+lines are off screen; while you scroll fast, a header that would shrink keeps
+its names for up to 250 ms, so it does not flicker empty. The modeline shows
+the filename. The modified time flashes at
 the far right of the echo area when a file opens. The position appears briefly
 in the echo area when it changes, then fades;
 messages take its place. A message lasts until the next command: a key other

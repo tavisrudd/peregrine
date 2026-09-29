@@ -74,7 +74,7 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 | One bottom panel steals viewer height | =viewport_height=, =panel_geometry=, =PanelRows::after_viewport= and picker =adjust_viewport= subtract completion rows from the active viewer | Frame reserves minibuffer/completion rows once; root window tree uses the remainder. |
 | Mouse coordinates start at (0,0) | link hits, tree clicks, wheel ranges and modeline filename hits use absolute =mouse.row/column= | Route event by rectangle, convert to local coordinates, then hit-test visible source runs. |
 | One key target | event loop sends key to optional =source_view= or =app=; =DisplayMode= is global | Resolve against =FocusTarget=: the focused window's maps or its frame minibuffer's maps receive keys. |
-| One scroll burst target | =WheelRamp=, =PageRamp= and event coalescing live in =run_core= | Keep input pacing frame-global but bind a burst to its target window and reset on target change. |
+| One scroll burst target | =WheelRamp=, =PageRamp= and event coalescing live in =run_core=; they ask the one =InputPace= in =Navigation= | Keep input pacing frame-global but bind a burst to its target window and reset on target change. |
 | One width for all rendering | render/reflow and source-highlight requests use viewer width | Cache by buffer generation, projection and width; split/resize cancel stale jobs for only affected panes. |
 | One status/position notice | =last_position_key= keys path/tree/line; echo title/mtime and breadcrumbs follow =current_path= | Header/modeline data derive per leaf; echo notices are frame-local and identify source window. Position includes =FrameId= + =WindowId= + =SourcePos=. |
 | One navigation/restoration viewport | marks and fold returns save screen offset; =Navigation= buries each whole viewer it leaves, keyed by file and revision | Marks use source positions; window history saves buffer assignment and window-local viewport separately. Global mark ring stays global. |
@@ -285,6 +285,23 @@ Zoom is per window, including when two windows display the same buffer.
   list is generated from the keymap's named commands and bindings,
   as Emacs's =describe-bindings= does, so it cannot drift from them. Status:
   card C132, after C125.
+- <<decision-header-hold>> The header is one minor mode over the major
+  mode, and it holds a shrinking breadcrumb only while scrolling fast
+  (decided 2026-09-29). Every window runs the same header line
+  (=HeaderLine=, =src/tui/header_line.rs=), as Emacs's breadcrumb header
+  lines and =which-function-mode= ask the major mode's imenu index: the
+  buffer answers which entry of the outline its mode built (Org and
+  Markdown headings, tree-sitter symbols, =*log*= entries) encloses the
+  header's anchor, and the header owns the breadcrumb, the hold, the row's
+  layout and drawing. While the window scrolls fast (scroll motions within
+  100 ms of each other, from the window's one input pace tracker,
+  =InputPace=), a breadcrumb that only shrinks (point reaches top level, or
+  an entry's own row scrolls into view, even when point has left that
+  entry) keeps its segments for 250 ms, so the header does not flicker
+  empty while a fast scroll crosses text outside the outline. When not
+  scrolling fast, the header shows the current state at once. The header's
+  anchor is point today; the top-row rule while scrolling (card C85) is a
+  second anchor in the same module. Status: done in card C117.
 
 * Source position model
 

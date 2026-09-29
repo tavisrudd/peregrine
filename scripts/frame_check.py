@@ -13,7 +13,10 @@ a virtual screen (pyte), and every frame is checked:
   the line the echo area's position names;
 - in Org and Markdown the header is the same in every frame with the same
   offset and current row (the header follows point); in a source file the
-  header never names a symbol point has left (from the `--tree` outline);
+  header never names a symbol point has left (from the `--tree` outline).
+  Either may differ only while the header holds a shrinking breadcrumb: the
+  header the frame before showed, while the viewer scrolls fast (scroll keys
+  within the fast-scroll gap), for at most the hold;
 - a row has the same colours in every frame at the same offset (its syntax
   colour never lags its text, and a row is never drawn plain after it was
   drawn coloured);
@@ -61,6 +64,11 @@ CURRENT_LINE_BG = {"262626", "303030"}
 MODELINE_BG = "222222"
 POSITION = re.compile(r"(\d+)/(\d+)")
 SETTLE_S = 0.4
+# HEADER_HOLD and FAST_SCROLL_GAP in src/tui/header_line.rs, and how late the
+# checker may see a frame or a key against the viewer's clock.
+HOLD_S = 0.25
+FAST_GAP_S = 0.1
+CLOCK_SLACK_S = 0.05
 
 KEYS = {
     "held-down": b"\x1b[B",
@@ -138,6 +146,7 @@ def org_fixture(path: Path) -> None:
 @dataclass
 class Frame:
     index: int
+    at: float
     rows: list[str]
     fg: list[tuple[str, ...]]
     bg: list[tuple[str, ...]]
@@ -150,13 +159,23 @@ class Report:
     findings: list[str] = field(default_factory=list)
     unknown_rows: int = 0
     content_rows: int = 0
+    held: int = 0
 
     def add(self, frame: Frame, kind: str, detail: str) -> None:
         self.findings.append(f"{self.name} frame {frame.index}: {kind}: {detail}")
 
 
-def capture(binary: Path, document: Path, width: int, height: int, runs: list) -> bytes:
-    """Run the viewer through every scroll run and return the bytes it wrote."""
+@dataclass
+class Capture:
+    raw: bytes
+    # (length of the output after a read, when it was read)
+    reads: list[tuple[int, float]]
+    # when each key was written
+    keys: list[float]
+
+
+def capture(binary: Path, document: Path, width: int, height: int, runs: list) -> Capture:
+    """Run the viewer through every scroll run and return the bytes it wrote, with times."""
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
 
@@ -174,6 +193,8 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list) -
     )
     os.close(slave)
     output = bytearray()
+    reads: list[tuple[int, float]] = []
+    keys: list[float] = []
 
     def drain(until: float, quiet: float | None = None) -> None:
         last = time.monotonic()
@@ -191,11 +212,13 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list) -
                     return
                 output.extend(chunk)
                 last = time.monotonic()
+                reads.append((len(output), last))
 
     try:
         drain(time.monotonic() + 30, quiet=SETTLE_S)
         for key, repeats, interval in runs:
             for _ in range(repeats):
+                keys.append(time.monotonic())
                 os.write(master, KEYS[key])
                 drain(time.monotonic() + interval)
             drain(time.monotonic() + 10, quiet=SETTLE_S)
@@ -207,11 +230,12 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list) -
             process.kill()
             process.wait()
         os.close(master)
-    return bytes(output)
+    return Capture(bytes(output), reads, keys)
 
 
-def frames(raw: bytes, width: int, height: int, report: Report) -> list[Frame]:
+def frames(captured: Capture, width: int, height: int, report: Report) -> list[Frame]:
     """Replay the bytes and snapshot the screen at the end of each synchronized update."""
+    raw = captured.raw
     screen = pyte.Screen(width, height)
     stream = pyte.ByteStream(screen)
     result = []
@@ -227,8 +251,10 @@ def frames(raw: bytes, width: int, height: int, report: Report) -> list[Frame]:
         # Only mode and cursor controls may precede a frame, never text.
         visible = re.sub(rb"\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b[=>78]|[\r\n]", b"", outside)
         stream.feed(chunk)
+        read = next((at for length, at in captured.reads if length >= end), captured.reads[-1][1])
         frame = Frame(
             index=len(result),
+            at=read,
             rows=[],
             fg=[],
             bg=[],
@@ -304,6 +330,45 @@ def symbol_left(symbols: list[tuple[int, int, str]], header: str, point: int) ->
     return None
 
 
+def scrolling_fast(keys: list[float], at: float) -> bool:
+    """Whether the viewer may still count as scrolling fast at `at`: its
+    latest two keys came within the fast-scroll gap, the latest within the
+    gap before `at`."""
+    written = [key for key in keys if key <= at]
+    if len(written) < 2:
+        return False
+    before, last = written[-2:]
+    return last - before <= FAST_GAP_S + CLOCK_SLACK_S and at - last <= FAST_GAP_S + CLOCK_SLACK_S
+
+
+def held_headers(placed: list[tuple[Frame, bool]], keys: list[float]) -> list[tuple[Frame, str]]:
+    """The frames whose header is wrong for their state and not a hold.
+
+    `placed` is each placed frame, in order, with whether its header is
+    wrong. A wrong header passes as held when the frame before showed the
+    same header (it was carried over, not drawn wrong), the viewer scrolls
+    fast, and the hold started at most the hold ago.
+    """
+    wrong_frames = []
+    previous = None
+    held_since = None
+    for frame, wrong in placed:
+        header = frame.rows[0]
+        if not wrong:
+            held_since = None
+        elif held_since is None and header == previous:
+            held_since = frame.at
+        if wrong:
+            if held_since is None:
+                wrong_frames.append((frame, "not shown by the frame before"))
+            elif frame.at - held_since > HOLD_S + CLOCK_SLACK_S:
+                wrong_frames.append((frame, f"held {frame.at - held_since:.3f} s"))
+            elif not scrolling_fast(keys, frame.at):
+                wrong_frames.append((frame, "held while not scrolling fast"))
+        previous = header
+    return wrong_frames
+
+
 def layout(frame: Frame) -> tuple[int, int]:
     """First and one-past-last content row: below the header, above the modeline."""
     height = len(frame.rows)
@@ -364,15 +429,15 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
     rows exist) only the current line is checked: the document reference no
     longer places the rows."""
     report = Report(name)
-    raw = capture(binary, document, width, height, runs)
-    shown = frames(raw, width, height, report)
+    captured = capture(binary, document, width, height, runs)
+    shown = frames(captured, width, height, report)
     if dump is not None:
         dump.mkdir(parents=True, exist_ok=True)
-        (dump / f"{name}.raw").write_bytes(raw)
+        (dump / f"{name}.raw").write_bytes(captured.raw)
         with (dump / f"{name}.frames").open("w") as out:
             for frame in shown:
                 first, last = layout(frame)
-                out.write(f"=== frame {frame.index} current {current_rows(frame, first, last)}\n")
+                out.write(f"=== frame {frame.index} at {frame.at:.3f} current {current_rows(frame, first, last)}\n")
                 out.write("\n".join(f"{y:2} {row}" for y, row in enumerate(frame.rows)) + "\n")
     report.frames = len(shown)
     # The contents are narrower than the terminal in some views; keep the
@@ -384,11 +449,18 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
         known.append((hits, candidate, rows))
     reference = max(known, key=lambda entry: entry[:2])[2]
     symbols = source_symbols(binary, document) if source else []
+    # The headers seen at each state; those a hold may have carried over
+    # (the frame before's header, while scrolling fast) are counted apart.
     header_at: dict[tuple[int, int | None], Counter] = defaultdict(Counter)
+    carried_at: dict[tuple[int, int | None], Counter] = defaultdict(Counter)
+    previous_header = None
     colour_at: dict[tuple[int, str], dict[tuple[str, ...], list[int]]] = defaultdict(lambda: defaultdict(list))
     placed = []
+    left_symbol: dict[int, str] = {}
     highlighted = False
     for frame in shown:
+        carried = frame.rows[0] == previous_header and scrolling_fast(captured.keys, frame.at)
+        previous_header = frame.rows[0]
         first, last = layout(frame)
         k = None if layout_changes else offset(frame, first, last, reference, report)
         current = current_rows(frame, first, last)
@@ -400,7 +472,7 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
             continue
         state = (k, current[0] if len(current) == 1 else None)
         placed.append((frame, state))
-        header_at[state][frame.rows[0]] += 1
+        (carried_at if carried else header_at)[state][frame.rows[0]] += 1
         for y in range(first, last):
             text = frame.rows[y]
             if text.strip():
@@ -409,22 +481,30 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
         if source and echo:
             left = symbol_left(symbols, frame.rows[0], int(echo.group(1)))
             if left:
-                report.add(frame, "header names a symbol point has left", left)
+                left_symbol[frame.index] = left
         if source and echo and len(current) == 1:
             line = int(echo.group(1)) - 1
             expected = line - k
             if expected != current[0] and first <= expected < last:
                 report.add(frame, "current line disagrees with the echo position",
                            f"row {current[0]}, echo {echo.group(0)} puts it on row {expected}")
-    # The source header may hold a breadcrumb whose line scrolled into view
-    # for a moment; `symbol_left` checks it against point instead.
-    for frame, state in placed if not source else []:
-        headers = header_at[state]
-        if len(headers) > 1:
-            usual = headers.most_common(1)[0][0]
-            if frame.rows[0] != usual:
-                report.add(frame, "header does not match the top row",
-                           f"{frame.rows[0].strip()!r}, usually {usual.strip()!r} at this offset and point")
+    # In a source file the header is checked against point (`symbol_left`),
+    # in a document against the usual header at the same offset and point.
+    def wrong(frame: Frame, state) -> str | None:
+        if source:
+            return left_symbol.get(frame.index)
+        headers = header_at[state] or carried_at[state]
+        usual = headers.most_common(1)[0][0]
+        if len(headers + carried_at[state]) > 1 and frame.rows[0] != usual:
+            return f"{frame.rows[0].strip()!r}, usually {usual.strip()!r} at this offset and point"
+        return None
+
+    reasons = {frame.index: wrong(frame, state) for frame, state in placed}
+    kind = "header names a symbol point has left" if source else "header does not match the top row"
+    not_held = held_headers([(frame, bool(reasons[frame.index])) for frame, _ in placed], captured.keys)
+    report.held = sum(bool(reason) for reason in reasons.values()) - len(not_held)
+    for frame, why in not_held:
+        report.add(frame, kind, f"{reasons[frame.index]} ({why})")
     for (place, text), seen in colour_at.items():
         if len(seen) > 1:
             # Fewest coloured characters first: the likely stale drawing.
@@ -470,7 +550,7 @@ def main() -> int:
                                    source, runs[run], args.dump, run == "folds")
                     unknown = report.unknown_rows / max(1, report.content_rows)
                     print(f"{report.name}: {report.frames} frames, {len(report.findings)} findings, "
-                          f"{unknown:.0%} rows not in the reference")
+                          f"{report.held} held headers, {unknown:.0%} rows not in the reference")
                     for finding in report.findings[:40]:
                         print(f"  {finding}")
                     failed |= bool(report.findings)

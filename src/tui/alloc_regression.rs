@@ -132,13 +132,15 @@ fn in_budget_frame_timing_does_not_allocate() {
 
 #[test]
 fn warm_document_redraw_allocation_ceiling() {
-    // Measured 2026-09-29 after rows became canvas cells: (width, unchanged
-    // frames, paging frames), FRAMES each, identical over repeated runs once
-    // the warm-up waits for the source block highlight threads. What remains
-    // is the header, modeline and prompt labels built as strings each frame.
+    // Measured 2026-09-29 after the header line kept its breadcrumb and row
+    // between frames: (width, unchanged frames, paging frames), FRAMES each,
+    // identical over repeated runs once the warm-up waits for the source
+    // block highlight threads. What remains is the modeline and prompt
+    // labels built as strings each frame, and a header row laid out again
+    // when its breadcrumb changes.
     // The path is absolute, so its header label and the counts are the same
     // from every working directory.
-    for (width, unchanged_ceiling, paging_ceiling) in [(100, 260, 368), (54, 240, 339)] {
+    for (width, unchanged_ceiling, paging_ceiling) in [(100, 220, 303), (54, 200, 266)] {
         let mut app = App::new(
             &document(),
             Path::new("/ov-alloc-fixture/alloc.org"),
@@ -241,8 +243,8 @@ fn warm_source_scroll_allocation_ceiling() {
     };
     sweep(&mut view);
     let ((), count) = count_allocations(|| sweep(&mut view));
-    // Measured 2026-09-29, after rows became canvas cells, over FRAMES arrow
-    // frames at 100x30 on the fixed fixture, the same for any checkout or
-    // temporary directory.
-    assert!(count <= 360, "warm source scroll allocations rose: {count}");
+    // Measured 2026-09-29, after the header line kept its breadcrumb and row
+    // between frames, over FRAMES arrow frames at 100x30 on the fixed
+    // fixture, the same for any checkout or temporary directory.
+    assert!(count <= 220, "warm source scroll allocations rose: {count}");
 }

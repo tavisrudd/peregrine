@@ -81,20 +81,52 @@ landed because it added a duplicate.
   checker (=scripts/frame_check.py=) accepts a held header only within the
   hold; the scroll harness in =bench_ab.py= shows no regression.
 
-* TODO Header minor mode over the major mode
+* DONE Header minor mode over the major mode
 :PROPERTIES:
 :ID:       org:01a0eed1-f00a-7d9c-9840-d03239075ade
 :ADDED:    [2026-09-29 Tue 13:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:39] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Define the outline question the major mode answers (the symbols enclosing a
 line, with their lines and depths), move the header breadcrumb, hold and
 drawing into one minor mode used by every window, and delete both copies.
 
-* TODO One input pace tracker
+Decision (coordinator, 2026-09-29): the outline question is a buffer
+trait, as AGENTS.md says a buffer exposes its rows, outline, links, point
+and folds. The outline question is =HeaderOutline=, a small trait the buffer answers
+from the outline its major mode built (the entry enclosing the anchor, its
+parent, whether an entry's row is on screen, its label), not a slot in
+=src/mode.rs=: mode capabilities are stateless and take text, while the
+answer needs the buffer's cached outline, point and viewport. Documents
+(Org, Markdown, =*log*=) and source views each implement it; the
+breadcrumb, hold, layout, drawing and hit test are written once in
+=src/tui/header_line.rs=.
+
+Receipt: =~/.cache/org-view/ab/20260929T153610-c117/receipt.json=, control
+=856f216= against the candidate tree, rustc 1.93.1, core 11, six rounds,
+load 5 to 9. =--print= per-copy instruction ratios 0.9986 to 1.0004, inside
+the control's own layout spread (nulls within 0.0003); output parity on
+every document. =source_scroll_harness= frame p50 and p95 equal or 1 µs
+lower on arrow, page and wheel at 100×30 and 54×30, parity ok: no
+regression. =scripts/frame_check.py= passes every run at 100 and 54
+columns, with held headers accepted only within the hold; a build with a
+2 s hold failed it.
+
+* DONE One input pace tracker
 :PROPERTIES:
 :ID:       org:01a0eed4-1105-784e-b9fa-1b435972e1b4
 :ADDED:    [2026-09-29 Tue 13:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:14] \\
+  The header asks it for fast scrolling from the header commit on.
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Replace the four pace checks and the header's need with one tracker, with
