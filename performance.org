@@ -33,7 +33,12 @@ this file states the TUI-specific rules and current migration state.
    frame whole, or blow the budget, rather than paint a frame that mixes rows
    from different states (user decision 2026-09-29, card C71). A newer
    viewport, theme, fold state, or selection invalidates work for the old
-   snapshot. Workers carry deadlines;
+   snapshot. =scripts/frame_check.py= checks this on the real terminal
+   output: it replays each synchronized update into a virtual screen and
+   reports any frame that mixes scroll offsets, lacks or doubles the current
+   line, shows a header that disagrees with point, or colours a row
+   differently from another frame at the same offset. Run it after any
+   change to drawing, scrolling or background results. Workers carry deadlines;
    no filesystem, Git, syntax parsing, highlighting, link resolution, or
    project scan may block the UI thread.
 3. Redraw only dirty regions. Keep the header, modeline, and final echo row
@@ -494,7 +499,7 @@ diagnostic figures, not a terminal frame-latency claim.
     =modeline=, =modeline_parts=, =modeline_file_label= and =file_type_glyph=;
     =breadcrumb_layout= and =App::breadcrumb_segments=; the active query copy
     in =App::draw=; and, in the source view, =SourceView::request_visible= and
-    =header_breadcrumb_segments= via =refresh_header=. Row painting itself
+    =breadcrumb_indices= and =breadcrumb_segments= via =refresh_header=. Row painting itself
     no longer allocates once the canvas is warm. Lower a ceiling in the same commit that removes
     allocations; never raise one to let a change pass.
 - Prior measurements and corpora are in =docs/viewport-performance-2026-09-26.md=

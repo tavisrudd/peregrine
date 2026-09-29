@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+"""Check that every frame org-view paints is one consistent state.
+
+Runs the viewer in a pseudo-terminal, scrolls with held arrow keys, page keys
+and the wheel, and keeps the raw terminal bytes. The bytes are split at the
+end of each synchronized update (DEC mode 2026), replayed into a virtual
+screen (pyte), and every frame is checked:
+
+- one scroll offset: the content rows are one contiguous slice of the
+  document as `--print --plain` renders it at the same width;
+- one current line once point has moved, and in a source file it sits on the line the
+  echo area's position names;
+- the header is the same in every frame with the same offset and current
+  row (the header follows point);
+- a row has the same colours in every frame at the same offset (its syntax
+  colour never lags its text, and a row is never drawn plain after it was
+  drawn coloured);
+- nothing is drawn outside a synchronized update.
+
+Needs pyte; run it through the repository's Nix Python, for example:
+
+    nix shell --impure --expr \
+      'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
+      --command python3 scripts/frame_check.py --binary target/release/org-view
+
+Exits non-zero when any frame is inconsistent and prints each finding.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+import fcntl
+import os
+from pathlib import Path
+import pty
+import re
+import select
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+
+import pyte
+from wcwidth import wcwidth
+
+ROOT = Path(__file__).resolve().parent.parent
+FRAME_BEGIN = b"\x1b[?2026h"
+FRAME_END = b"\x1b[?2026l"
+# SELECTED_LINE and SEARCH_SELECTED_LINE in src/tui/faces.rs.
+CURRENT_LINE_BG = {"262626", "303030"}
+MODELINE_BG = "222222"
+POSITION = re.compile(r"(\d+)/(\d+)")
+SETTLE_S = 0.4
+
+KEYS = {
+    "held-down": b"\x1b[B",
+    "held-up": b"\x1b[A",
+    "page-down": b"\x1b[6~",
+    "page-up": b"\x1b[5~",
+    "wheel-down": b"\x1b[<65;4;8M",
+    "wheel-up": b"\x1b[<64;4;8M",
+}
+# (key, repeats, interval in seconds): held keys faster than a frame, pages
+# at a typing pace, wheel ticks in a fast burst.
+RUNS = [
+    ("held-down", 150, 0.012),
+    ("held-up", 60, 0.012),
+    ("page-down", 12, 0.05),
+    ("page-up", 6, 0.05),
+    ("wheel-down", 80, 0.008),
+    ("wheel-up", 40, 0.008),
+    ("held-down", 40, 0.03),
+]
+
+
+def org_fixture(path: Path) -> None:
+    """An Org file with headings, tables and Babel blocks long enough to scroll through."""
+    with path.open("w") as out:
+        out.write("#+TITLE: Frame check\n")
+        for index in range(24):
+            out.write(
+                f"* TODO Item {index}\n"
+                "A short paragraph before the table and source block, with *emphasis*,\n"
+                "=inline code= and a [[https://example.com][link]].\n\n"
+                "| Field | Evidence | Decision |\n"
+                "|-------+----------+----------|\n"
+                f"| case-{index} | A cell wide enough to wrap at phone width, with =code=. | Keep. |\n\n"
+                "#+begin_src rust\n"
+                f"fn case_{index}(input: usize) -> usize {{\n"
+                "    let mut value = input;\n"
+            )
+            for line in range(30 if index % 4 == 0 else 6):
+                out.write(f"    value = value.saturating_add({line}); // block {index}, line {line}\n")
+            out.write("    value\n}\n#+end_src\n\n")
+
+
+@dataclass
+class Frame:
+    index: int
+    rows: list[str]
+    fg: list[tuple[str, ...]]
+    bg: list[tuple[str, ...]]
+
+
+@dataclass
+class Report:
+    name: str
+    frames: int = 0
+    findings: list[str] = field(default_factory=list)
+    unknown_rows: int = 0
+    content_rows: int = 0
+
+    def add(self, frame: Frame, kind: str, detail: str) -> None:
+        self.findings.append(f"{self.name} frame {frame.index}: {kind}: {detail}")
+
+
+def capture(binary: Path, document: Path, width: int, height: int) -> bytes:
+    """Run the viewer through every scroll run and return the bytes it wrote."""
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
+
+    def child() -> None:
+        os.setsid()
+        fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+
+    process = subprocess.Popen(
+        [str(binary), "--tui", str(document)],
+        stdin=slave,
+        stdout=slave,
+        stderr=slave,
+        env={**os.environ, "TERM": "xterm-256color"},
+        preexec_fn=child,
+    )
+    os.close(slave)
+    output = bytearray()
+
+    def drain(until: float, quiet: float | None = None) -> None:
+        last = time.monotonic()
+        while True:
+            now = time.monotonic()
+            if now >= until or (quiet is not None and now - last >= quiet and output.endswith(FRAME_END)):
+                return
+            wait = until - now if quiet is None else min(until - now, quiet)
+            if select.select([master], [], [], wait)[0]:
+                try:
+                    chunk = os.read(master, 1 << 20)
+                except OSError:
+                    return
+                if not chunk:
+                    return
+                output.extend(chunk)
+                last = time.monotonic()
+
+    try:
+        drain(time.monotonic() + 30, quiet=SETTLE_S)
+        for key, repeats, interval in RUNS:
+            for _ in range(repeats):
+                os.write(master, KEYS[key])
+                drain(time.monotonic() + interval)
+            drain(time.monotonic() + 10, quiet=SETTLE_S)
+    finally:
+        process.send_signal(signal.SIGTERM)
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        os.close(master)
+    return bytes(output)
+
+
+def frames(raw: bytes, width: int, height: int, report: Report) -> list[Frame]:
+    """Replay the bytes and snapshot the screen at the end of each synchronized update."""
+    screen = pyte.Screen(width, height)
+    stream = pyte.ByteStream(screen)
+    result = []
+    position = 0
+    while True:
+        end = raw.find(FRAME_END, position)
+        if end < 0:
+            break
+        end += len(FRAME_END)
+        chunk = raw[position:end]
+        begin = chunk.find(FRAME_BEGIN)
+        outside = chunk[:begin] if begin >= 0 else chunk
+        # Only mode and cursor controls may precede a frame, never text.
+        visible = re.sub(rb"\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b[=>78]|[\r\n]", b"", outside)
+        stream.feed(chunk)
+        frame = Frame(
+            index=len(result),
+            rows=[],
+            fg=[],
+            bg=[],
+        )
+        for y in range(height):
+            line = screen.buffer[y]
+            cells = [line[x] for x in range(width)]
+            frame.rows.append("".join(cell.data for cell in cells).rstrip())
+            frame.fg.append(tuple(cell.fg for cell in cells))
+            frame.bg.append(tuple(cell.bg for cell in cells))
+        if visible.strip():
+            report.add(frame, "drawn outside a synchronized update", repr(visible[:80]))
+        result.append(frame)
+        position = end
+    return result
+
+
+def reference_rows(binary: Path, document: Path, width: int, source: bool) -> dict[str, list[int]]:
+    """Each document row's text, mapped to its row numbers.
+
+    The source view shows every file line on one row, cut at the edge; Org
+    and Markdown rows are what `--print --plain` wraps at this width.
+    """
+    index: dict[str, list[int]] = defaultdict(list)
+    if source:
+        for number, line in enumerate(document.read_text().splitlines()):
+            row, used = [], 0
+            for char in line.expandtabs(8):
+                used += max(0, wcwidth(char))
+                if used > width:
+                    break
+                row.append(char)
+            index["".join(row).rstrip()].append(number)
+        return index
+    text = subprocess.run(
+        [str(binary), "--print", "--plain", "--width", str(width), str(document)],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    for number, line in enumerate(text.splitlines()):
+        index[line.rstrip()].append(number)
+    return index
+
+
+def source_symbols(binary: Path, document: Path) -> list[tuple[int, int, str]]:
+    """The source outline as (line, depth, label), from `--tree`."""
+    tree = subprocess.run([str(binary), "--tree", str(document)], check=True, capture_output=True, text=True).stdout
+    symbols = []
+    for row in tree.splitlines():
+        match = re.match(r"\s*(\d+) ( *)(.*)", row)
+        if match:
+            symbols.append((int(match.group(1)), len(match.group(2)) // 2, match.group(3).strip()))
+    return symbols
+
+
+def symbol_left(symbols: list[tuple[int, int, str]], header: str, point: int) -> str | None:
+    """Why the header's innermost symbol no longer encloses point, if it does not.
+
+    A symbol has ended once a symbol at its depth or shallower starts after
+    it, at or above point. A cut label that names no symbol is not checked.
+    """
+    label = header.split("›")[-1].strip()
+    if not label:
+        return None
+    above = [symbol for symbol in symbols if symbol[2] == label and symbol[0] <= point]
+    if not above:
+        return None
+    line, depth, _ = max(above)
+    for later, later_depth, later_label in symbols:
+        if line < later <= point and later_depth <= depth:
+            return f"{label!r} (line {line}) ended at {later_label!r} (line {later}); point is on line {point}"
+    return None
+
+
+def layout(frame: Frame) -> tuple[int, int]:
+    """First and one-past-last content row: below the header, above the modeline."""
+    height = len(frame.rows)
+    modeline = height - 2
+    for y in range(height - 1, 0, -1):
+        if Counter(frame.bg[y]).most_common(1)[0][0] == MODELINE_BG:
+            modeline = y
+            break
+    return 1, modeline
+
+
+def offset(frame: Frame, first: int, last: int, reference: dict[str, list[int]], report: Report) -> int | None:
+    """The one document offset every known content row agrees on.
+
+    Returns None when the rows agree on several offsets (blank or repeated
+    lines only). Reports a finding when known rows agree on none.
+    """
+    candidates: set[int] | None = None
+    votes = []
+    for y in range(first, last):
+        report.content_rows += 1
+        text = frame.rows[y]
+        if not text.strip():
+            continue
+        places = reference.get(text)
+        if not places:
+            report.unknown_rows += 1
+            continue
+        here = {place - y for place in places}
+        votes.append((y, here))
+        candidates = here if candidates is None else candidates & here
+    if candidates is None:
+        return None
+    if not candidates:
+        spread = Counter(k for _, here in votes if len(here) == 1 for k in here)
+        report.add(frame, "rows from several scroll offsets", f"single-place offsets {dict(spread)}")
+        return None
+    return next(iter(candidates)) if len(candidates) == 1 else None
+
+
+def current_rows(frame: Frame, first: int, last: int) -> list[int]:
+    rows = []
+    for y in range(first, last):
+        # A Babel block's background covers the current line but its margin.
+        if any(colour in CURRENT_LINE_BG for colour in frame.bg[y]):
+            rows.append(y)
+    return rows
+
+
+def colours(fg: tuple[str, ...], text: str) -> tuple[str, ...]:
+    """The foreground of each visible character: a row's syntax colour."""
+    return tuple(colour for colour, char in zip(fg, text) if not char.isspace())
+
+
+def check(name: str, binary: Path, document: Path, width: int, height: int, source: bool,
+          dump: Path | None = None) -> Report:
+    report = Report(name)
+    raw = capture(binary, document, width, height)
+    shown = frames(raw, width, height, report)
+    if dump is not None:
+        dump.mkdir(parents=True, exist_ok=True)
+        (dump / f"{name}.raw").write_bytes(raw)
+        with (dump / f"{name}.frames").open("w") as out:
+            for frame in shown:
+                first, last = layout(frame)
+                out.write(f"=== frame {frame.index} current {current_rows(frame, first, last)}\n")
+                out.write("\n".join(f"{y:2} {row}" for y, row in enumerate(frame.rows)) + "\n")
+    report.frames = len(shown)
+    # The contents are narrower than the terminal in some views; keep the
+    # reference width that places the most rows.
+    known = []
+    for candidate in (width, width - 1):
+        rows = reference_rows(binary, document, candidate, source)
+        hits = sum(row in rows for frame in shown for row in frame.rows if row.strip())
+        known.append((hits, candidate, rows))
+    reference = max(known, key=lambda entry: entry[:2])[2]
+    symbols = source_symbols(binary, document) if source else []
+    header_at: dict[tuple[int, int | None], Counter] = defaultdict(Counter)
+    colour_at: dict[tuple[int, str], dict[tuple[str, ...], list[int]]] = defaultdict(lambda: defaultdict(list))
+    placed = []
+    highlighted = False
+    for frame in shown:
+        first, last = layout(frame)
+        k = offset(frame, first, last, reference, report)
+        current = current_rows(frame, first, last)
+        # The current line is drawn from the first move of point on.
+        highlighted |= bool(current)
+        if len(current) > 1 or (highlighted and not current):
+            report.add(frame, "current lines", f"{len(current)} at rows {current}")
+        if k is None:
+            continue
+        state = (k, current[0] if len(current) == 1 else None)
+        placed.append((frame, state))
+        header_at[state][frame.rows[0]] += 1
+        for y in range(first, last):
+            text = frame.rows[y]
+            if text.strip():
+                colour_at[(k + y, text)][colours(frame.fg[y], text)].append(frame.index)
+        echo = POSITION.search(frame.rows[-1])
+        if source and echo:
+            left = symbol_left(symbols, frame.rows[0], int(echo.group(1)))
+            if left:
+                report.add(frame, "header names a symbol point has left", left)
+        if source and echo and len(current) == 1:
+            line = int(echo.group(1)) - 1
+            expected = line - k
+            if expected != current[0] and first <= expected < last:
+                report.add(frame, "current line disagrees with the echo position",
+                           f"row {current[0]}, echo {echo.group(0)} puts it on row {expected}")
+    # The source header may hold a breadcrumb whose line scrolled into view
+    # for a moment; `symbol_left` checks it against point instead.
+    for frame, state in placed if not source else []:
+        headers = header_at[state]
+        if len(headers) > 1:
+            usual = headers.most_common(1)[0][0]
+            if frame.rows[0] != usual:
+                report.add(frame, "header does not match the top row",
+                           f"{frame.rows[0].strip()!r}, usually {usual.strip()!r} at this offset and point")
+    for (place, text), seen in colour_at.items():
+        if len(seen) > 1:
+            # Fewest coloured characters first: the likely stale drawing.
+            ranked = sorted(seen.items(), key=lambda entry: sum(c != "default" for c in entry[0]))
+            report.findings.append(
+                f"{name} document row {place}: drawn with {len(seen)} different colourings, "
+                f"least coloured in frames {ranked[0][1][:6]}, most in {ranked[-1][1][:6]}: {text.strip()[:60]!r}"
+            )
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/debug/org-view")
+    parser.add_argument("--rust", type=Path, default=ROOT / "src/tui.rs")
+    parser.add_argument("--markdown", type=Path, default=ROOT / "README.md")
+    parser.add_argument("--org", type=Path, help="Org file to scroll (default: a generated one with Babel blocks)")
+    parser.add_argument("--widths", default="100,54")
+    parser.add_argument("--height", type=int, default=30)
+    parser.add_argument("--dump", type=Path, help="write each run's raw bytes and replayed frames here")
+    parser.add_argument("--write-org", type=Path, help="write the generated Org file here and exit")
+    parser.add_argument("--only", help="comma-separated subset of rust,org,markdown")
+    args = parser.parse_args()
+    binary = args.binary.resolve()
+    if args.write_org:
+        org_fixture(args.write_org)
+        return 0
+    with tempfile.TemporaryDirectory(prefix="frame-check-") as scratch:
+        org = args.org
+        if org is None:
+            org = Path(scratch) / "frame-check.org"
+            org_fixture(org)
+        documents = {"rust": (args.rust, True), "org": (org, False), "markdown": (args.markdown, False)}
+        if args.only:
+            documents = {name: documents[name] for name in args.only.split(",")}
+        failed = False
+        for width in (int(w) for w in args.widths.split(",")):
+            for kind, (document, source) in documents.items():
+                report = check(f"{kind}@{width}", binary, document.resolve(), width, args.height, source, args.dump)
+                unknown = report.unknown_rows / max(1, report.content_rows)
+                print(f"{report.name}: {report.frames} frames, {len(report.findings)} findings, "
+                      f"{unknown:.0%} rows not in the reference")
+                for finding in report.findings[:40]:
+                    print(f"  {finding}")
+                failed |= bool(report.findings)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

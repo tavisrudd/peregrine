@@ -78,3 +78,54 @@ was coloured. The one mixed state, Babel code drawn plain for one frame at
 first render and when scrolled into view, is fixed on main by C64. What
 remains here: rerun the checker on main after C46 merges, keep it as a test
 or script, and ask the user for a repro if nothing shows.
+
+** Frame checker
+:PROPERTIES:
+:ID:       org:01a0eecc-a08c-772b-af74-8c8814b42f66
+:ADDED:    [2026-09-29 Tue 13:13]
+:END:
+
+=scripts/frame_check.py= is the kept checker. It runs the viewer in a
+pseudo-terminal, sends held arrow keys, page keys and wheel bursts, splits
+the raw output at the end of each synchronized update and replays it with
+pyte. For every frame it checks one scroll offset (the content rows are one
+slice of the document: =--print --plain= rows for Org and Markdown, the
+file's lines cut at the edge for source), one current line once point has
+moved, the source position in the echo area against that line, the header
+against point, and the same colours for a row in every frame at the same
+offset. Anything drawn outside a synchronized update is also reported.
+
+It found no mixed offset, missing or doubled current line, or colour lag on
+main in Rust, Org with Babel blocks and Markdown at 100 and 54 columns. Run
+against a retained build from before C64 (=9d4a626=) it reports that
+build's first frame with plain Babel code, so the colour check catches the
+known regression.
+
+** Source header named a symbol point had left
+:PROPERTIES:
+:ID:       org:01a0eecc-a092-7c2b-8fa6-25fb5976c4bf
+:ADDED:    [2026-09-29 Tue 13:13]
+:END:
+
+The one inconsistency on main: the source view's header kept the previous
+breadcrumb for half a second whenever the new one was shorter, including
+when point had moved out of the symbol. Holding down the arrow past the end
+of =const HELP= in =src/tui.rs= showed =const HELP= in the header with
+point many lines below it. The hold now applies only while point stays in
+the same symbols, so a breadcrumb that shrinks because its symbol's line
+scrolled into view still holds, but the header never names a symbol point
+has left. The checker compares each source header with the =--tree=
+outline and point from the echo area.
+
+Right after =--jump=, the source header stays empty until the outline
+arrives (about a second on =src/tui.rs= in a debug build); that frame is
+consistent, since the outline is not yet known.
+
+Performance: release control =1f39cec= against the candidate, six
+interleaved rounds with an A/A null (receipt
+=~/.cache/org-view/perf/c71-header-hold/summary.txt=). =--print=
+instruction ratios stay inside the control's own layout spread with output
+parity; the source scroll harness medians are 8.5 to 14 microseconds per
+frame on both arms, the candidate within the harness's one-microsecond
+rounding, with the same frames over 8 ms.
+

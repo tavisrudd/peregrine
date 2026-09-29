@@ -909,6 +909,9 @@ pub(super) struct SourceView {
     recenter_step: u8,
     header_hover: Option<usize>,
     header_segments: Vec<(usize, usize, String)>,
+    /// The symbols enclosing point when `header_segments` was set, off
+    /// screen or not: a hold is only for these same symbols.
+    header_symbols: Vec<usize>,
     header_ready: bool,
     header_pending: Option<Instant>,
     comment_links: HashMap<usize, Vec<LinkHit>>,
@@ -1321,6 +1324,7 @@ impl SourceView {
             recenter_step: 0,
             header_hover: None,
             header_segments: Vec::new(),
+            header_symbols: Vec::new(),
             header_ready: false,
             header_pending: None,
             comment_links: HashMap::new(),
@@ -1654,9 +1658,16 @@ impl SourceView {
         indices
     }
 
+    #[cfg(test)]
     fn header_breadcrumb_segments(&self) -> Vec<(usize, usize, String)> {
-        self.breadcrumb_indices()
-            .into_iter()
+        self.breadcrumb_segments(&self.breadcrumb_indices())
+    }
+
+    /// The breadcrumb's symbols whose own line is off screen, as header segments.
+    fn breadcrumb_segments(&self, symbols: &[usize]) -> Vec<(usize, usize, String)> {
+        symbols
+            .iter()
+            .copied()
             .filter(|index| {
                 let line = self.outline[*index].line;
                 if self.tree_only() {
@@ -1674,14 +1685,21 @@ impl SourceView {
             .collect()
     }
 
+    /// Update the header from point and the viewport. A breadcrumb that
+    /// shrinks only because its symbols' own lines scrolled into view is held
+    /// for `HEADER_SCROLL_HOLD`; once point leaves a symbol the header shows
+    /// that at once, so it never names a symbol point is no longer in.
     fn refresh_header(&mut self, now: Instant) -> bool {
-        let next = self.header_breadcrumb_segments();
+        let symbols = self.breadcrumb_indices();
+        let next = self.breadcrumb_segments(&symbols);
         if self.header_ready && next == self.header_segments {
+            self.header_symbols = symbols;
             self.header_pending = None;
             return false;
         }
-        let disappearing =
-            next.len() < self.header_segments.len() && self.header_segments.starts_with(&next);
+        let disappearing = symbols == self.header_symbols
+            && next.len() < self.header_segments.len()
+            && self.header_segments.starts_with(&next);
         if disappearing && !self.tree_only() {
             let deadline = *self.header_pending.get_or_insert(now + HEADER_SCROLL_HOLD);
             if now < deadline {
@@ -1689,6 +1707,7 @@ impl SourceView {
             }
         }
         self.header_segments = next;
+        self.header_symbols = symbols;
         self.header_ready = true;
         self.header_pending = None;
         true
@@ -4084,7 +4103,7 @@ mod tests {
     }
 
     #[test]
-    fn source_header_holds_disappearance_but_changes_heading_immediately() {
+    fn source_header_holds_only_while_point_stays_in_the_symbol() {
         let path = std::env::temp_dir()
             .join(format!("ov-header-hold-{}", std::process::id()))
             .with_extension("rs");
@@ -4115,16 +4134,20 @@ mod tests {
         assert!(view.refresh_header(now));
         assert!(view.header_segments[0].2.contains("alpha"));
 
-        view.go_to(84); // beta's heading is visible, so the breadcrumb would vanish.
-        assert!(!view.refresh_header(now + Duration::from_millis(10)));
-        assert!(view.header_segments[0].2.contains("alpha"));
+        // Point leaves alpha for beta, whose heading is on screen: the header
+        // never names a symbol point is no longer in.
+        view.go_to(84);
+        assert!(view.refresh_header(now + Duration::from_millis(10)));
+        assert!(view.header_segments.is_empty());
 
         view.go_to(120); // beta's heading has moved off screen.
         assert!(view.refresh_header(now + Duration::from_millis(20)));
         assert!(view.header_segments[0].2.contains("beta"));
         assert!(view.header_pending.is_none());
 
-        view.go_to(84);
+        // Point stays in beta and its heading scrolls into view: held.
+        view.go_to(86);
+        assert!(view.header_breadcrumb_segments().is_empty());
         assert!(!view.refresh_header(now + Duration::from_millis(30)));
         assert!(!view.refresh_header(now + Duration::from_millis(529)));
         assert!(view.header_segments[0].2.contains("beta"));
