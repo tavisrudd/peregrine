@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C40
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   QA pass 2026-09-29: findings that predate the merged fixes
 :CREATED_BY: Claude Code
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ec3f-9dfb-7da8-bbc2-bb8b03245121
 :ADDED:    [2026-09-29 Tue 01:19]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 04:52]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 #+title: C40 — Binary detection threshold
 #+date: 2026-09-29
