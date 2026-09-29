@@ -989,8 +989,17 @@
       "last": 121,
       "purpose": "Directory history in pickers",
       "sequence": 110
+    },
+    {
+      "count": 1,
+      "first": 122,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 122,
+      "purpose": "Home and End in pickers",
+      "sequence": 111
     }
   ],
-  "next_id": 122,
+  "next_id": 123,
   "schema": "codex-task-id-allocations-v1"
 }
