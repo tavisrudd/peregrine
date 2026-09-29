@@ -50,8 +50,12 @@ using the `c` CLI (installed by Nix profile from `../agentic-workflow`).
 - Remediation cards link to findings in the C1 report by Org ID. When a fix
   lands, move the finding to `DONE` with `dss/org-agent-todo-by-id`, and tick
   the card's task heading the same way.
-- Put results and evidence in `notes/C<ID>/report--<slug>.org`, not in the
-  card. Commit card files with the work; stage explicit paths only.
+- Keep everything for a small task in its `index.org`: notes, results and
+  evidence go under the task heading they belong to. Create a separate
+  `notes/C<ID>/report--<slug>.org` only when the output is large enough to
+  bury the card, such as a multi-section review or a measurement write-up, and
+  link it from the card. Do not create extra Org files otherwise.
+- Commit card files with the work; stage explicit paths only.
 
 ### `go` with no other instruction
 
@@ -134,7 +138,8 @@ Which doc owns what:
   implementation and debt" section, which must match the code.
 - `docs/backlog.org`: ideas not yet carded. Mark items DONE when they land, or
   replace an item with a link to the card that took it.
-- `notes/C<ID>/`: card state and reports. Dated measurement or review logs are
+- `notes/C<ID>/index.org`: card state, task notes and small results; a
+  separate report file only for large outputs. Dated measurement or review logs are
   history: do not rewrite them; add a one-line "superseded by …" note when
   they go stale.
 
