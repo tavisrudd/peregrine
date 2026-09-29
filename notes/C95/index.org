@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C95
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User report 2026-09-29: x b preview flashes an unstyled Rust file; multiple preview implementations
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee73-2f61-755f-aa0f-67caac0adfcb
+:ADDED:    [2026-09-29 Tue 11:35]
+:END:
+#+title: C95 — One preview pipeline
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee73-2f68-74d6-a8b9-3e114c55a711
+:ADDED:    [2026-09-29 Tue 11:35]
+:END:
+
+Moving through the =x b= buffer list from an Org file to a Rust file flashes
+the Rust preview unstyled first: the same class of bug C57 fixed for buried
+source views and C65 for =x f= previews. The user suspects several preview
+implementations; the pickers with previews (=x f=, =x b=, =r=, =g m=, and
+any other) appear to build previews their own way, so fixes in one do not
+reach the others.
+
+Goal: one preview pipeline used by every picker. It takes a target (file,
+buffer, mark, revision), runs off the UI thread through the latest-wins
+worker from C65 (preview follows a key run, a stale job is cancelled after
+its grace), and publishes a preview only once its visible rows are styled,
+holding the previous preview until then (frame invariant 2 in
+=performance.org=; C64 and C57 did the same for documents and buried source
+views). A buried buffer's preview reuses its existing view and highlight
+state when present.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee73-2f6d-76f4-bd54-5669e49f4d0c
+:ADDED:    [2026-09-29 Tue 11:35]
+:END:
+
+- Allowed paths: the pickers' preview code in =src/tui/file_picker.rs=,
+  =src/tui/mark_picker.rs=, the buffer list, =src/tui/async_open.rs=,
+  =src/tui/overlay.rs=, the preview drawing in =src/tui.rs=,
+  =performance.org= (current implementation), =AGENTS.md= (architecture
+  map), tests.
+- Gate: an inventory of today's preview paths recorded under the first task;
+  every picker uses the one pipeline; no preview frame shows unstyled rows
+  (raw-byte capture replayed per frame) in =x f=, =x b=, =r= and =g m= across
+  Org, Markdown and Rust targets; previews follow a held key run; typing,
+  Esc and C-g and cursor stability per
+  =notes/file-picker-regression-2026-09-28.md=; =bench_ab.py= key latency
+  and scroll harness show no regression.
+
+* TODO Inventory the preview paths
+:PROPERTIES:
+:ID:       org:01a0ee73-2f72-7c1f-ae19-6705a2477551
+:ADDED:    [2026-09-29 Tue 11:35]
+:END:
+
+List every picker preview path, what it shares, and why =x b= flashes.
+
+* TODO One pipeline for every picker
+:PROPERTIES:
+:ID:       org:01a0ee73-309d-7949-b73c-a443b4694fe7
+:ADDED:    [2026-09-29 Tue 11:35]
+:END:
+
+Move every picker onto one preview pipeline that publishes only styled
+previews.
