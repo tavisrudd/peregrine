@@ -1919,12 +1919,18 @@ impl App {
         Ok(section.as_ptr() as usize - self.source.as_ptr() as usize)
     }
 
+    /// Render a bounded window around the viewport with the new fold and
+    /// drawer state, so the change shows before the background render of the
+    /// whole file lands. Returns `None` when the anchor lies above the window,
+    /// such as a folded heading beyond the bounded backward heading scan:
+    /// rendering from there could cover most of a huge section on the UI
+    /// thread, so the caller waits for the background render instead.
     fn prepare_viewport_preview(
         &self,
         show_drawers: bool,
         folded: &HashSet<usize>,
         anchor_source_line: Option<usize>,
-    ) -> ViewportPreview {
+    ) -> Option<ViewportPreview> {
         let offsets = &self.source_line_offsets;
         let leading = leading_unmapped_rows(&self.view.source_lines);
         let cursor_leading_row = if anchor_source_line.is_some() {
@@ -1998,10 +2004,10 @@ impl App {
         let first_line = block_heading_line
             .or(block_line)
             .or(heading_line)
-            .unwrap_or(top_line.saturating_sub(40).max(1))
-            // The backward heading scan is bounded, so a folded heading far
-            // above the top may lie before the window: start the window there.
-            .min(anchor_line);
+            .unwrap_or(top_line.saturating_sub(40).max(1));
+        if anchor_line < first_line {
+            return None;
+        }
         let last_line = anchor_line
             .max(top_line)
             .saturating_add(self.viewport_height() * 5 + 100)
@@ -2043,7 +2049,7 @@ impl App {
             || self.cursor.saturating_sub(self.top),
             ViewportPreview::screen_offset,
         );
-        ViewportPreview {
+        Some(ViewportPreview {
             lines: rendered.text.lines().map(str::to_owned).collect(),
             source_lines: rendered
                 .source_lines
@@ -2065,7 +2071,7 @@ impl App {
             cursor: selected,
             top: selected as isize - screen_offset as isize,
             wheel_scrolled: false,
-        }
+        })
     }
 
     fn viewport_change(&self, key: KeyEvent) -> Option<(bool, HashSet<usize>, Option<usize>)> {
@@ -2702,6 +2708,16 @@ impl App {
                     }
                 }
             }
+        }
+    }
+
+    /// Put the cursor on `line` in the current view before a background render
+    /// with no quick preview, so the render lands with that line selected
+    /// rather than whatever follows a newly folded cursor line.
+    fn select_line_for_stage(&mut self, line: usize) {
+        if let Some(row) = self.view.row_for_line(line) {
+            self.cursor = row;
+            self.ensure_visible();
         }
     }
 
@@ -6855,9 +6871,12 @@ fn restore_fold_point(app: &mut App, saved: FoldReturn) {
     let screen_offset = saved
         .screen_offset
         .min(app.viewport_height().saturating_sub(1));
-    if app.viewport_preview.is_some() {
-        let mut preview =
-            app.prepare_viewport_preview(app.show_drawers, &app.folded, Some(local_line));
+    let preview = app
+        .viewport_preview
+        .is_some()
+        .then(|| app.prepare_viewport_preview(app.show_drawers, &app.folded, Some(local_line)))
+        .flatten();
+    if let Some(mut preview) = preview {
         if preview.source_lines.get(preview.cursor) == Some(&Some(local_line)) {
             for _ in 0..saved.visual_row {
                 if preview.source_lines.get(preview.cursor + 1) != Some(&Some(local_line)) {
@@ -10892,7 +10911,12 @@ fn run_core(
                         app.preview_viewport_change(key)
                     {
                         app.viewport_preview =
-                            Some(app.prepare_viewport_preview(show_drawers, &folded, anchor));
+                            app.prepare_viewport_preview(show_drawers, &folded, anchor);
+                        if app.viewport_preview.is_none() {
+                            if let Some(line) = anchor {
+                                app.select_line_for_stage(line);
+                            }
+                        }
                         app.show_drawers = show_drawers;
                         app.folded = folded;
                         stage_rx = Some(spawn_view_update(&app));
@@ -10904,8 +10928,13 @@ fn run_core(
                 } else if stage_rx.is_none() {
                     if let Some((show_drawers, folded, anchor)) = app.viewport_change(key) {
                         let preview = app.prepare_viewport_preview(show_drawers, &folded, anchor);
+                        if preview.is_none() {
+                            if let Some(line) = anchor {
+                                app.select_line_for_stage(line);
+                            }
+                        }
                         app.pending_view = Some((app.show_drawers, app.folded.clone()));
-                        app.viewport_preview = Some(preview);
+                        app.viewport_preview = preview;
                         app.show_drawers = show_drawers;
                         app.folded = folded.clone();
                         stage_rx = Some(spawn_view_update(&app));
@@ -11934,7 +11963,9 @@ mod tests {
         assert!(source.len() > 64 * 1024);
         let app = App::new(&source, Path::new("x.org"), 80, 22);
         assert!(plain_rows(&app)[0].starts_with("Title: Far title"));
-        let preview = app.prepare_viewport_preview(false, &Default::default(), Some(3));
+        let preview = app
+            .prepare_viewport_preview(false, &Default::default(), Some(3))
+            .unwrap();
         assert_eq!(preview.lines.len().min(20), 20);
         for row in 0..20 {
             assert_eq!(
@@ -11954,7 +11985,9 @@ mod tests {
         narrowed.reflow(narrowed.width, narrowed.height);
         let rows = plain_rows(&narrowed);
         assert!(rows[0].contains("Target"));
-        let preview = narrowed.prepare_viewport_preview(false, &Default::default(), Some(3));
+        let preview = narrowed
+            .prepare_viewport_preview(false, &Default::default(), Some(3))
+            .unwrap();
         assert_eq!(
             preview
                 .lines
@@ -11974,20 +12007,26 @@ mod tests {
         let path = Path::new("x.org");
         let mut app = App::new(&source, path, 80, 22);
         assert!(plain_rows(&app)[0].starts_with("Title: Top title"));
-        let preview = app.prepare_viewport_preview(false, &Default::default(), None);
+        let preview = app
+            .prepare_viewport_preview(false, &Default::default(), None)
+            .unwrap();
         assert_eq!(preview.source_start, 0);
         assert_eq!(preview.cursor, 0);
         assert!(super::strip_ansi(&preview.lines[0]).starts_with("Title: Top title"));
         assert_eq!(preview.top_source_line(), Some(1));
 
         app.cursor = 1;
-        let preview = app.prepare_viewport_preview(false, &Default::default(), None);
+        let preview = app
+            .prepare_viewport_preview(false, &Default::default(), None)
+            .unwrap();
         assert_eq!(preview.cursor, 1);
         assert!(super::strip_ansi(&preview.lines[1]).contains("About"));
 
         app.cursor = 0;
-        app.viewport_preview = Some(app.prepare_viewport_preview(true, &Default::default(), None));
-        let chained = app.prepare_viewport_preview(true, &Default::default(), None);
+        app.viewport_preview = app.prepare_viewport_preview(true, &Default::default(), None);
+        let chained = app
+            .prepare_viewport_preview(true, &Default::default(), None)
+            .unwrap();
         assert_eq!(chained.cursor, 0);
         assert!(super::strip_ansi(&chained.lines[0]).starts_with("Title: Top title"));
         app.show_drawers = true;
@@ -12121,8 +12160,7 @@ mod tests {
     #[test]
     fn preview_uses_j_up_and_k_down() {
         let mut app = app();
-        app.viewport_preview =
-            Some(app.prepare_viewport_preview(false, &Default::default(), Some(2)));
+        app.viewport_preview = app.prepare_viewport_preview(false, &Default::default(), Some(2));
         let start = app.viewport_preview.as_ref().unwrap().cursor;
         assert!(app.preview_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE)));
         assert_eq!(app.viewport_preview.as_ref().unwrap().cursor, start + 1);
@@ -12201,7 +12239,9 @@ mod tests {
             assert_eq!(app.highlighted_code_line(row), Some(*line));
         }
 
-        let mut preview = app.prepare_viewport_preview(false, &Default::default(), Some(2));
+        let mut preview = app
+            .prepare_viewport_preview(false, &Default::default(), Some(2))
+            .unwrap();
         assert_eq!(preview.code_blocks.len(), 2);
         assert!(preview.highlighted_code.iter().all(Option::is_none));
         preview.highlighted_code_line(&source, preview.code_blocks[0].start_row + 1);
@@ -12229,7 +12269,9 @@ mod tests {
             .unwrap();
         app.top = deep_row;
         app.cursor = deep_row;
-        let mut deep_preview = app.prepare_viewport_preview(false, &Default::default(), Some(190));
+        let mut deep_preview = app
+            .prepare_viewport_preview(false, &Default::default(), Some(190))
+            .unwrap();
         assert_eq!(deep_preview.source_start, 0);
         let local_row = deep_preview
             .source_lines
@@ -12632,7 +12674,9 @@ mod tests {
             .viewport_change(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE))
             .unwrap();
         assert!(show_drawers);
-        let preview = app.prepare_viewport_preview(show_drawers, &folded, anchor);
+        let preview = app
+            .prepare_viewport_preview(show_drawers, &folded, anchor)
+            .unwrap();
         assert!(preview
             .lines
             .iter()
@@ -12661,7 +12705,9 @@ mod tests {
         let (show_drawers, folded, anchor) = app
             .viewport_change(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
             .unwrap();
-        let preview = app.prepare_viewport_preview(show_drawers, &folded, anchor);
+        let preview = app
+            .prepare_viewport_preview(show_drawers, &folded, anchor)
+            .unwrap();
         assert_eq!(preview.source_line(), Some(target_line));
         assert!(preview.lines.iter().any(|line| line.contains("Target ⤷")));
         assert!(!preview
@@ -12674,7 +12720,9 @@ mod tests {
         let (show_drawers, unfolded, anchor) = app
             .preview_viewport_change(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE))
             .unwrap();
-        let unfolded_preview = app.prepare_viewport_preview(show_drawers, &unfolded, anchor);
+        let unfolded_preview = app
+            .prepare_viewport_preview(show_drawers, &unfolded, anchor)
+            .unwrap();
         assert!(unfolded_preview
             .lines
             .iter()
@@ -12685,7 +12733,7 @@ mod tests {
         let (_, refolded, anchor) = app
             .preview_viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE))
             .unwrap();
-        app.viewport_preview = Some(app.prepare_viewport_preview(show_drawers, &refolded, anchor));
+        app.viewport_preview = app.prepare_viewport_preview(show_drawers, &refolded, anchor);
         app.folded = refolded.clone();
         app.adopt_stage(App::new_with_view(
             &source,
@@ -12700,7 +12748,7 @@ mod tests {
         let (show_drawers, folded, anchor) = app
             .viewport_change(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE))
             .unwrap();
-        app.viewport_preview = Some(app.prepare_viewport_preview(show_drawers, &folded, anchor));
+        app.viewport_preview = app.prepare_viewport_preview(show_drawers, &folded, anchor);
         app.preview_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         let selected_line = app
             .viewport_preview
@@ -15490,36 +15538,59 @@ mod tests {
     }
 
     #[test]
-    fn folding_a_heading_far_above_the_viewport_previews_the_fold() {
+    fn folding_a_heading_far_above_the_viewport_waits_for_the_full_render() {
         let mut source = String::from("* Big\n");
         for line in 0..400 {
             source.push_str(&format!("Body line {line} {}\n", "x".repeat(200)));
         }
         source.push_str("* After\nTail\n");
         assert!(source.len() > 64 * 1024);
-        let mut app = App::new(&source, Path::new("big.org"), 80, 24);
-        app.cursor = app
-            .view
-            .source_lines
-            .iter()
-            .position(|line| *line == Some(300))
+        let path = Path::new("big.org");
+        let mut app = App::new(&source, path, 80, 24);
+        let row_of = |app: &App, line| {
+            app.view
+                .source_lines
+                .iter()
+                .position(|candidate| *candidate == Some(line))
+                .unwrap()
+        };
+        // A heading inside the backward scan still gets the quick preview.
+        app.cursor = row_of(&app, 100);
+        app.top = app.cursor - 5;
+        let (show_drawers, folded, anchor) = app
+            .viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE))
             .unwrap();
+        let preview = app
+            .prepare_viewport_preview(show_drawers, &folded, anchor)
+            .unwrap();
+        assert!(strip_ansi(&preview.lines[preview.cursor]).contains("Big"));
+
+        // Past the scan, no preview is rendered on the UI thread; the
+        // background render shows the fold with the heading selected.
+        app.cursor = row_of(&app, 300);
         app.top = app.cursor - 5;
         let (show_drawers, folded, anchor) = app
             .viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE))
             .unwrap();
         assert_eq!(anchor, Some(1));
-        let preview = app.prepare_viewport_preview(show_drawers, &folded, anchor);
-        assert_eq!(preview.source_line(), Some(1));
-        let selected = &preview.lines[preview.cursor];
-        assert!(strip_ansi(selected).contains("Big"), "{selected:?}");
-        assert!(!preview
-            .lines
-            .iter()
-            .any(|line| strip_ansi(line).contains("Body line 300")));
-        assert!(preview
-            .lines
-            .iter()
-            .any(|line| strip_ansi(line).contains("After")));
+        assert!(app
+            .prepare_viewport_preview(show_drawers, &folded, anchor)
+            .is_none());
+        app.select_line_for_stage(1);
+        app.pending_view = Some((app.show_drawers, app.folded.clone()));
+        app.show_drawers = show_drawers;
+        app.folded = folded.clone();
+        app.adopt_stage(App::new_with_view(
+            &source,
+            path,
+            80,
+            24,
+            show_drawers,
+            folded,
+        ));
+        let rows = plain_rows(&app);
+        assert!(rows[app.cursor].contains("Big"), "{:?}", rows[app.cursor]);
+        assert!(!rows.iter().any(|row| row.contains("Body line 300")));
+        assert!(rows.iter().any(|row| row.contains("After")));
     }
 }
