@@ -888,7 +888,10 @@ struct App {
     header_hover: Option<usize>,
     cursor: usize,
     current_line_highlight: CurrentLineHighlight,
-    point_column: Option<(usize, usize)>,
+    /// A clicked position for the editor: the point's mark line, then the
+    /// source line and column under the click, which differ from the mark
+    /// line on a row that joins several source lines.
+    point_column: Option<(usize, usize, usize)>,
     top: usize,
     marks: Vec<Mark>,
     link_landing: Option<Mark>,
@@ -1389,8 +1392,13 @@ impl App {
         };
         match mouse.kind {
             MouseEventKind::Moved => {
+                let left = self.header_hover.is_some() && hit.is_none();
                 let changed = self.header_hover != hit;
                 self.header_hover = hit;
+                if left {
+                    // The breadcrumb path shown on hover leaves with the pointer.
+                    self.echo_message = None;
+                }
                 if let Some(offset) = hit {
                     self.echo_message = self
                         .outline
@@ -1459,7 +1467,11 @@ impl App {
         self.tree_search = None;
         self.tree_last_click = None;
         self.header_hover = None;
-        let heading = self.heading_at_cursor().map(|heading| heading.offset);
+        // The heading on screen: a viewport preview's, whose rows are newer
+        // than the main view's cursor.
+        let heading = self
+            .selected_outline_index()
+            .map(|index| self.outline[index].offset);
         if self.tree_cache.is_none() {
             self.tree_cache = Some(self.build_tree());
         }
@@ -1618,11 +1630,20 @@ impl App {
         search.matches = (tree.range_start..tree.range_end)
             .filter(|index| matcher.ranges(&strip_ansi(&tree.lines[*index])).is_some())
             .collect();
-        search.selected = search
-            .matches
-            .iter()
-            .position(|index| *index >= tree.cursor)
-            .unwrap_or(0);
+        // The first match in the search direction from the selection.
+        search.selected = if search.direction < 0 {
+            search
+                .matches
+                .iter()
+                .rposition(|index| *index <= tree.cursor)
+                .unwrap_or(search.matches.len().saturating_sub(1))
+        } else {
+            search
+                .matches
+                .iter()
+                .position(|index| *index >= tree.cursor)
+                .unwrap_or(0)
+        };
         if let Some(&row) = search.matches.get(search.selected) {
             tree.cursor = row;
             tree.top = row.saturating_sub(height / 2);
@@ -1667,10 +1688,10 @@ impl App {
                 self.tree_search.as_mut().unwrap().direction = -1;
                 self.tree_search_step(-1, false);
             }
-            (_, KeyCode::Down) | (KeyModifiers::CONTROL, KeyCode::Char('n')) => {
+            (KeyModifiers::NONE, KeyCode::Down) | (KeyModifiers::CONTROL, KeyCode::Char('n')) => {
                 self.tree_search_step(1, false)
             }
-            (_, KeyCode::Up) | (KeyModifiers::CONTROL, KeyCode::Char('p')) => {
+            (KeyModifiers::NONE, KeyCode::Up) | (KeyModifiers::CONTROL, KeyCode::Char('p')) => {
                 self.tree_search_step(-1, false)
             }
             (_, KeyCode::Backspace) => {
@@ -2389,6 +2410,19 @@ impl App {
             .search
             .as_ref()
             .and_then(|search| source_line(search.origin_top));
+        // The candidate a search started from: a row for text search, an
+        // outline item for heading search.
+        let origin_candidate_line = self
+            .search
+            .as_ref()
+            .filter(|search| search.mode == SearchMode::Lines)
+            .and_then(|search| source_line(search.origin_candidate));
+        let origin_candidate_heading = self
+            .search
+            .as_ref()
+            .filter(|search| search.mode == SearchMode::Headings)
+            .and_then(|search| self.outline.get(search.origin_candidate))
+            .map(|item| item.offset + self.source_byte_base);
         let selected_heading = self.search.as_ref().and_then(|search| {
             (search.mode == SearchMode::Headings)
                 .then(|| search.matches.get(search.selected))
@@ -2503,6 +2537,17 @@ impl App {
             }
             search.origin_top = row_for_line(origin_top_line, search.origin_top);
             search.line_anchor = row_for_line(anchor_line, search.line_anchor);
+            search.origin_folded = search
+                .origin_folded
+                .map(|folded| folded.into_iter().filter_map(rebase_offset).collect());
+            search.origin_candidate = if search.mode == SearchMode::Lines {
+                row_for_line(origin_candidate_line, search.origin_candidate)
+            } else {
+                origin_candidate_heading
+                    .and_then(|offset| offset.checked_sub(new_byte_base))
+                    .and_then(|offset| next.outline.iter().position(|item| item.offset == offset))
+                    .unwrap_or(search.origin_candidate)
+            };
             search.matches = next.search_candidates(search.mode, &search.query);
             search.selected = if search.mode == SearchMode::Headings {
                 selected_heading
@@ -2963,11 +3008,13 @@ impl App {
         self.mark_at(self.cursor, self.top)
     }
 
-    fn editor_column(&self) -> usize {
-        let line = self.current_mark().map(|mark| mark.source_line);
+    /// The source line and column `M-RET` opens: the clicked character when
+    /// point is still on the clicked row, else `line` at column 1.
+    fn editor_position(&self, line: usize) -> (usize, usize) {
+        let mark_line = self.current_mark().map(|mark| mark.source_line);
         self.point_column
-            .filter(|(selected_line, _)| Some(*selected_line) == line)
-            .map_or(1, |(_, column)| column)
+            .filter(|(clicked_mark_line, _, _)| Some(*clicked_mark_line) == mark_line)
+            .map_or((line, 1), |(_, line, column)| (line, column))
     }
 
     fn set_editor_column_from_click(&mut self, row: usize, screen_column: usize) {
@@ -2975,18 +3022,6 @@ impl App {
         let Some(mark) = self.mark_at(row, self.top) else {
             return;
         };
-        let Some(local_line) = mark.source_line.checked_sub(self.source_line_base + 1) else {
-            return;
-        };
-        let Some(&start) = self.source_line_offsets.get(local_line) else {
-            return;
-        };
-        let end = self
-            .source_line_offsets
-            .get(local_line + 1)
-            .copied()
-            .unwrap_or(self.source.len());
-        let raw = self.source[start..end].trim_end_matches(['\r', '\n']);
         let Some(display) = self.plain_lines.get(row) else {
             return;
         };
@@ -2994,23 +3029,78 @@ impl App {
         if fragment.is_empty() {
             return;
         }
-        let Some(raw_offset) = raw.find(fragment) else {
-            return;
-        };
+        // The clicked character of the displayed row.
         let leading_bytes = display.len() - display.trim_start().len();
         let display_start = visible_width(&display[..leading_bytes]);
         let clicked = screen_column.saturating_sub(display_start);
         let mut width = 0;
-        let mut relative = 0;
-        for ch in fragment.chars() {
+        let mut clicked_byte = fragment.len();
+        for (index, ch) in fragment.char_indices() {
             if width >= clicked {
+                clicked_byte = index;
                 break;
             }
             width += ch.width().unwrap_or(0);
-            relative += 1;
         }
-        let column = raw[..raw_offset].chars().count() + relative + 1;
-        self.point_column = Some((mark.source_line, column));
+        // A reflowed row joins the lines from its first source line to the
+        // mark's line. Walk its words through those lines in order, so the
+        // clicked word names its own source line.
+        let last = mark.source_line.saturating_sub(self.source_line_base);
+        let first = self
+            .view
+            .source_first_lines
+            .get(row)
+            .copied()
+            .flatten()
+            .filter(|first| *first <= last)
+            .unwrap_or(last);
+        let raw_line = |local: usize| -> Option<&str> {
+            let start = *self.source_line_offsets.get(local.checked_sub(1)?)?;
+            let end = self
+                .source_line_offsets
+                .get(local)
+                .copied()
+                .unwrap_or(self.source.len());
+            Some(self.source.get(start..end)?.trim_end_matches(['\r', '\n']))
+        };
+        let mut line = first;
+        let mut searched_from = 0;
+        let mut found = None;
+        for (word_start, word) in fragment
+            .split_whitespace()
+            .map(|word| (word.as_ptr() as usize - fragment.as_ptr() as usize, word))
+        {
+            let position = loop {
+                let Some(raw) = raw_line(line) else {
+                    break None;
+                };
+                if let Some(offset) = raw.get(searched_from..).and_then(|rest| rest.find(word)) {
+                    break Some(searched_from + offset);
+                }
+                if line >= last {
+                    break None;
+                }
+                line += 1;
+                searched_from = 0;
+            };
+            let Some(position) = position else {
+                return;
+            };
+            searched_from = position + word.len();
+            if clicked_byte < word_start + word.len() {
+                found = Some((line, position + clicked_byte.saturating_sub(word_start)));
+                break;
+            }
+            found = Some((line, position + word.len()));
+        }
+        let Some((line, byte)) = found else {
+            return;
+        };
+        let Some(raw) = raw_line(line) else {
+            return;
+        };
+        let column = raw.get(..byte).map_or(1, |text| text.chars().count() + 1);
+        self.point_column = Some((mark.source_line, line + self.source_line_base, column));
     }
 
     fn local_line_for_mark(&self, mark: Mark) -> Option<usize> {
@@ -3244,13 +3334,12 @@ impl App {
                 self.widen_content();
             }
             self.cursor = row;
-            let (start, end) = self.content_range();
-            self.top = row
-                .saturating_sub(
+            self.top = self.clamp_top(
+                row.saturating_sub(
                     mark.screen_offset
                         .min(self.viewport_height().saturating_sub(1)),
-                )
-                .clamp(start, end.saturating_sub(self.viewport_height()).max(start));
+                ),
+            );
             return true;
         }
         self.marks.push(mark);
@@ -4290,6 +4379,12 @@ impl App {
             }
         } else if self.tree_only {
             let tree = self.tree_cache.as_ref().unwrap();
+            // One matcher per frame, not one per row.
+            let matcher = self
+                .tree_search
+                .as_ref()
+                .filter(|search| !external_menu && !search.query.is_empty())
+                .map(|search| HeadingMatcher::new(&search.query));
             for screen_row in 0..viewport {
                 let row = tree.top + screen_row;
                 if row >= tree.range_end {
@@ -4298,18 +4393,12 @@ impl App {
                 let Some(content) = tree.lines.get(row) else {
                     break;
                 };
-                let content =
-                    if let Some(search) = self.tree_search.as_ref().filter(|_| !external_menu) {
-                        if search.query.is_empty() {
-                            content.clone()
-                        } else {
-                            let matcher = HeadingMatcher::new(&search.query);
-                            let ranges = matcher.ranges(&strip_ansi(content)).unwrap_or_default();
-                            highlight_ranges(content, ranges, row == tree.cursor)
-                        }
-                    } else {
-                        content.clone()
-                    };
+                let content = if let Some(matcher) = &matcher {
+                    let ranges = matcher.ranges(&strip_ansi(content)).unwrap_or_default();
+                    highlight_ranges(content, ranges, row == tree.cursor)
+                } else {
+                    content.clone()
+                };
                 let line = clip_ansi(&content, cols.saturating_sub(1) as usize);
                 let line = if row == tree.cursor {
                     if self.tree_search.is_some() && !external_menu {
@@ -4332,6 +4421,14 @@ impl App {
                 if self.viewport_preview.is_none() && row >= self.content_range().1 {
                     break;
                 }
+                // The source line of this screen row, from the preview while
+                // one is shown: the main view's rows are stale then.
+                let row_source_line = match &self.viewport_preview {
+                    Some(preview) => usize::try_from(preview.top + screen_row as isize)
+                        .ok()
+                        .and_then(|index| preview.source_lines.get(index).copied().flatten()),
+                    None => self.view.source_lines.get(row).copied().flatten(),
+                };
                 let content = if let Some(preview) = self.viewport_preview.as_mut() {
                     let index = preview.top + screen_row as isize;
                     if index >= 0 {
@@ -4392,13 +4489,7 @@ impl App {
                     line
                 };
                 let line = if let Some(pulse) = pulse.as_ref().filter(|pulse| {
-                    self.view
-                        .source_lines
-                        .get(row)
-                        .copied()
-                        .flatten()
-                        .map(|line| line + self.source_line_base)
-                        == Some(pulse.line)
+                    row_source_line.map(|line| line + self.source_line_base) == Some(pulse.line)
                 }) {
                     paint_link_pulse(
                         &line,
@@ -4409,7 +4500,10 @@ impl App {
                 } else {
                     line
                 };
-                let line = if let Some((hover_row, start, end)) = self.hovered_link {
+                let hovered = self
+                    .hovered_link
+                    .filter(|_| self.viewport_preview.is_none());
+                let line = if let Some((hover_row, start, end)) = hovered {
                     if hover_row == row {
                         paint_link_hover(
                             &line,
@@ -4768,7 +4862,10 @@ fn modeline_file_label(path: &str, max_width: usize) -> String {
         }
     }
     let basename = dated.as_deref().unwrap_or(basename);
-    let basename = basename.strip_suffix(".org").unwrap_or(basename);
+    let basename = [".org", ".md", ".markdown"]
+        .into_iter()
+        .find_map(|suffix| basename.strip_suffix(suffix))
+        .unwrap_or(basename);
     let compact = format!("{prefix}{basename}");
     if label_width(&compact) <= max_width {
         return compact;
@@ -6955,10 +7052,7 @@ fn restore_fold_point(app: &mut App, saved: FoldReturn) {
             }
         }
         app.cursor = row;
-        let (start, end) = app.content_range();
-        app.top = row
-            .saturating_sub(screen_offset)
-            .clamp(start, end.saturating_sub(app.viewport_height()).max(start));
+        app.top = app.clamp_top(row.saturating_sub(screen_offset));
     }
 }
 
@@ -9946,15 +10040,15 @@ fn run_core(
                             &nav.current_path,
                             nav.current_revision.as_deref(),
                         );
-                        let column = nav
-                            .source_view
-                            .as_ref()
-                            .map_or_else(|| nav.app.editor_column(), SourceView::editor_column);
+                        let (line, column) = nav.source_view.as_ref().map_or_else(
+                            || nav.app.editor_position(location.mark.source_line),
+                            |view| (location.mark.source_line, view.editor_column()),
+                        );
                         let launch = if location.path.is_file() {
                             external::editor_launch(
                                 |name| std::env::var(name).ok(),
                                 &location.path,
-                                location.mark.source_line,
+                                line,
                                 column,
                             )
                         } else {
@@ -11495,7 +11589,32 @@ mod tests {
         let clicked = text.find("banana").unwrap() + 3;
         view.set_editor_column_from_click(row, clicked);
         assert_eq!(view.current_mark().unwrap().source_line, 2);
-        assert_eq!(view.editor_column(), 6);
+        assert_eq!(view.editor_position(2), (2, 6));
+    }
+
+    #[test]
+    fn editor_location_on_a_reflowed_row_names_the_clicked_source_line() {
+        let source = "* Notes\nalpha beta\ngamma delta\nepsilon zeta\n";
+        let mut view = App::new(source, Path::new("x.org"), 80, 24);
+        // The three body lines reflow into one row.
+        let row = view
+            .plain_lines
+            .iter()
+            .position(|line| line.contains("alpha beta gamma"))
+            .unwrap();
+        view.cursor = row;
+        let mark_line = view.current_mark().unwrap().source_line;
+        assert_eq!(mark_line, 4);
+        let text = view.plain_lines[row].clone();
+        let clicked = text.find("delta").unwrap() + 2;
+        view.set_editor_column_from_click(row, clicked);
+        assert_eq!(view.editor_position(mark_line), (3, 9));
+        let clicked = text.find("alpha").unwrap();
+        view.set_editor_column_from_click(row, clicked);
+        assert_eq!(view.editor_position(mark_line), (2, 1));
+        let clicked = text.find("zeta").unwrap() + 3;
+        view.set_editor_column_from_click(row, clicked);
+        assert_eq!(view.editor_position(mark_line), (4, 12));
     }
 
     #[test]
@@ -12379,6 +12498,149 @@ mod tests {
         app.tree_key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
         assert!(!app.tree_only);
         assert_eq!(app.view.source_lines[app.content_range().0], Some(4));
+    }
+
+    #[test]
+    fn reverse_tree_search_selects_backward_from_the_selection() {
+        let source = "* Root\n** Alpha\n** Beta target\n** Gamma target\n** Delta\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        app.enter_tree();
+        app.tree_key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 4);
+        app.tree_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        for c in "target".chars() {
+            app.tree_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        }
+        // From Delta, the nearest match above is Gamma, not the first match.
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 3);
+        // With nothing above, a reverse search wraps to the last match.
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        app.enter_tree();
+        app.tree_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        for c in "target".chars() {
+            app.tree_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        }
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 3);
+        // Shift with an arrow is not a selection key.
+        app.tree_key(KeyEvent::new(KeyCode::Up, KeyModifiers::SHIFT));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 3);
+    }
+
+    #[test]
+    fn tree_opens_on_the_viewport_preview_heading() {
+        let mut app = app();
+        let second = app
+            .outline
+            .iter()
+            .find(|item| item.path == "Second")
+            .unwrap()
+            .offset;
+        let line = app
+            .source_line_offsets
+            .partition_point(|start| *start <= second);
+        app.viewport_preview = app.prepare_viewport_preview(false, &Default::default(), Some(line));
+        assert!(app.viewport_preview.is_some());
+        // The main cursor still sits on the first heading.
+        app.cursor = 0;
+        app.enter_tree();
+        let tree = app.tree_cache.as_ref().unwrap();
+        assert_eq!(tree.offsets[tree.cursor], second);
+    }
+
+    #[test]
+    fn preview_rows_carry_the_link_pulse() {
+        let mut app = app();
+        app.viewport_preview = app.prepare_viewport_preview(false, &Default::default(), Some(4));
+        let preview = app.viewport_preview.as_ref().unwrap();
+        let screen_row = preview
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(4))
+            .unwrap() as isize
+            - preview.top;
+        // The main view's row at that screen position shows another line.
+        app.top = 0;
+        app.cursor = 0;
+        app.link_flash = Some(super::LinkPulse::new(4, String::new()));
+        app.hovered_link = Some((app.top + screen_row as usize, 0, 4));
+        let mut frame = Vec::new();
+        app.draw(&mut frame).unwrap();
+        let mut rows = Vec::new();
+        super::split_frame_rows(&frame, &mut rows, app.height);
+        let row =
+            String::from_utf8_lossy(&rows[app.header_rows() + screen_row as usize]).into_owned();
+        assert!(strip_ansi(&row).contains("A berry."));
+        // The pulse paints its background on the previewed line; the stale
+        // hover does not.
+        assert!(row.contains("\x1b[48;2;"), "{row:?}");
+        assert!(!row.contains(super::LINK_HOVER_BACKGROUND));
+    }
+
+    #[test]
+    fn stage_adoption_rebases_the_search_origin() {
+        use super::zoom_source_section;
+        let raw = "* A\na text\n* B\n** B1\nb1 text\n** B2\nb2 text\n* C\n";
+        let path = Path::new("s.org");
+        let document = crate::document::OutlineDocument::from_source(ViewKind::Org, raw, path);
+        let target = InitialTarget::Jump(JumpTarget::Heading("B".to_owned()));
+        let section = zoom_source_section(&document, &target).unwrap();
+        let start = section.as_ptr() as usize - document.as_ptr() as usize;
+        let mut partial = App::from_document(
+            &document.section(start..start + section.len()),
+            path,
+            80,
+            24,
+        );
+        partial.source_byte_base = start;
+        let b1 = partial
+            .outline
+            .iter()
+            .find(|item| item.path.ends_with("B1"))
+            .unwrap()
+            .offset;
+        partial.select_heading(b1);
+        partial.set_fold(Some(true));
+        partial.start_outline_search();
+        let search = partial.search.as_ref().unwrap();
+        assert_eq!(partial.outline[search.origin_candidate].offset, b1);
+        partial.adopt_stage(App::from_document(&document, path, 80, 24));
+        let search = partial.search.as_ref().unwrap();
+        assert_eq!(partial.outline[search.origin_candidate].offset, b1 + start);
+        assert_eq!(
+            search.origin_folded.as_ref().unwrap(),
+            &std::collections::HashSet::from([b1 + start])
+        );
+    }
+
+    #[test]
+    fn breadcrumb_hover_text_leaves_with_the_pointer() {
+        let source = "* Top\n** Middle\n*** Deep\n".to_owned() + &"body line\n\n".repeat(40);
+        let mut app = App::new(&source, Path::new("x.org"), 80, 12);
+        app.move_by(30);
+        let (_, hits) = app.breadcrumb(80);
+        let Some(hit) = hits.first() else {
+            panic!("no breadcrumb");
+        };
+        let moved = |row, column| MouseEvent {
+            kind: MouseEventKind::Moved,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        // header_mouse alone clears it, as the tree and preview modes need.
+        app.header_mouse(moved(0, hit.start as u16));
+        assert!(app.echo_message.is_some());
+        let (_, changed) = app.header_mouse(moved(3, 0));
+        assert!(changed);
+        assert_eq!(app.echo_message, None);
+    }
+
+    #[test]
+    fn modeline_label_drops_the_markdown_extension_like_org() {
+        let path = "docs/some/very/long/directory/name/README.md";
+        assert_eq!(super::modeline_file_label(path, 6), "README");
+        let path = "docs/some/very/long/directory/name/notes.org";
+        assert_eq!(super::modeline_file_label(path, 5), "notes");
     }
 
     #[test]

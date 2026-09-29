@@ -170,10 +170,14 @@ Finding: [[id:org:01a0eb90-b18f-70a7-b826-b378227eef8c][Search ignores narrowing
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b190-708b-9c13-bb28272b9768][Stale drawer cache]]
 
-* TODO [#C] Minor Org view issues
+* DONE [#C] Minor Org view issues
 :PROPERTIES:
 :ID:       org:01a0eba6-be0c-7564-84a5-6c502bab2e7d
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:49] \\
+  Fixed each sub-item except the isearch passes. Editor position on reflowed rows: a click walks the row words through the source lines the row joins (source_first_lines to the mark line), and M-RET opens the clicked line and column (App::editor_position); test editor_location_on_a_reflowed_row_names_the_clicked_source_line. Link pulse and hover during a viewport preview: draw takes each row source line from the preview rows and paints no stale main-view hover; test preview_rows_carry_the_link_pulse. One clamp: center_cursor, pop_mark, the d key and restore_fold_point all place top through App::clamp_top, which keeps it inside the narrowed range and short of the padded end (search previews use center_search_match, which may center a match near the end). adopt_stage rebases search.origin_folded and search.origin_candidate (row for text search, outline item for heading search); test stage_adoption_rebases_the_search_origin. enter_tree takes the heading from selected_outline_index, which follows a viewport preview; test tree_opens_on_the_viewport_preview_heading. Tree search picks its first match in its direction (C-r backward from the selection, wrapping), and its Up and Down keys match modifiers exactly; test reverse_tree_search_selects_backward_from_the_selection. Tree search draw builds its matcher once per frame instead of per visible row. The breadcrumb hover path leaves the echo area when the pointer leaves the breadcrumb, in the tree and preview modes too; test breadcrumb_hover_text_leaves_with_the_pointer. modeline_file_label strips .md and .markdown like .org; test modeline_label_drops_the_markdown_extension_like_org. Not fixed: isearch still makes a reveal pass over the whole-document cache and a match pass over the view per keystroke, plus a reflow when the revealed folds change. The review marked the cost likely, not measured; changing it needs a measured keystroke profile on a large folded document first, per performance.org, so it is left for a separate card. Checked in a private tmux server: reverse tree search in a.org from Delta selects the nearest match at or above it.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b191-7b20-a1bb-fd6ab62d83a2][Minor Org view issues]]
