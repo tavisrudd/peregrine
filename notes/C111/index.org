@@ -1,0 +1,173 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C111
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report 2026-09-29: 863M RSS after stress-testing x f on /home, then narrowing into an Org file; the listing looks retained
+:CREATED_BY: Claude Code
+:SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:ID:       org:01a0eebe-8852-71b1-bbdd-147a97a7e295
+:ADDED:    [2026-09-29 Tue 12:57]
+:END:
+#+title: C111 — File listing retained after x f
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eebe-8859-70c3-abb5-cbc05fddd347
+:ADDED:    [2026-09-29 Tue 12:57]
+:END:
+
+The user stress-tested the =x f= file picker rooted at the home directory,
+where it lists nearly two million files, then picked an Org file and
+narrowed into it with =z=. The process then held 863 MB resident (2.9 GB
+virtual) with no picker open, and it looked as if the file listing was
+still alive.
+
+Investigation (under the task below) shows that nothing in org-view owns
+the listing after the picker closes: glibc keeps the freed heap pages
+resident. The fix therefore has two parts: hand freed memory back to the
+system when the picker closes, and shrink the listing so there is far less
+to hand back.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eebe-885e-7652-855b-9e56fadff91c
+:ADDED:    [2026-09-29 Tue 12:57]
+:END:
+
+Allowed paths: [[file-rev:f9eb153:src/tui/file_picker.rs][file_picker.rs]] (listing
+storage, scan merge), [[file-rev:f9eb153:src/tui/async_open.rs][async_open.rs]] (scan
+output collection, only if the listing is built from the raw output),
+[[file-rev:f9eb153:src/tui.rs][tui.rs]] (the picker close arms), a new small module for
+the release call if it needs one, [[file-rev:f9eb153:src/alloc_count.rs][alloc_count.rs]]
+for a test gauge, and the docs that describe the picker and its memory
+([[file-rev:f9eb153:performance.org][performance.org]], [[file-rev:f9eb153:AGENTS.md][AGENTS.md]] if a
+module is added).
+
+Gate: after =x f= on a large listing is closed (by =C-g= or by picking a
+file), resident memory returns near its level before the picker opened,
+measured with the repro below on a release build; and a regression test
+shows that the picker's owners drop the listing on close and that the
+release step runs.
+
+* TODO Release the listing when the picker closes
+:PROPERTIES:
+:ID:       org:01a0eec8-8ce4-7d95-8773-68a6d1cfb9cb
+:ADDED:    [2026-09-29 Tue 13:08]
+:END:
+
+** Owners of the listing while the picker is open
+:PROPERTIES:
+:ID:       org:01a0eec8-8cec-77b3-b614-23b968813296
+:ADDED:    [2026-09-29 Tue 13:08]
+:END:
+
+Every owner is in the picker or its scan job, and every one is dropped
+when the picker closes:
+
+- [[file-rev:f9eb153:src/tui/file_picker.rs][FilePicker]] fields =candidates=
+  (=Vec<PathBuf>=, one heap path per file, absolute: root joined with the
+  relative name), =labels= (=Vec<String>=, one more heap string per file)
+  and =matches= (=Vec<usize>=). The picker lives only in =Overlay::FilePicker=;
+  the close arms in [[file-rev:f9eb153:src/tui.rs][the event loop]] (=FilePickerAction::Closed=
+  and =Accepted=, after =overlay.take_file_picker()=) drop the box.
+- [[file-rev:f9eb153:src/tui/file_picker.rs][FilePicker::poll_scan]] builds a =seen=
+  =HashSet<PathBuf>= by cloning every candidate and every scanned path, so
+  merging the scan briefly doubles the listing on the main thread. It is
+  freed when the call returns, but it raises the peak and scatters the heap.
+- The scan job ([[file-rev:f9eb153:src/tui/file_picker.rs][scan_project]], =rg_files=,
+  =listed_paths=) holds the whole =rg --null= output as one =Vec<u8>=
+  ([[file-rev:f9eb153:src/tui/async_open.rs][run_command]] grows it chunk by chunk from
+  64 KiB copies sent by =spawn_pipe_reader=), then one =PathBuf= per entry
+  allocated on the worker thread, so those land in a second glibc arena.
+  All of it is gone once the result is merged.
+- The preview's buffers ([[file-rev:f9eb153:src/tui/preview.rs][Preview]]: =kept= loads,
+  =pending=, =superseded=, the latest-wins worker) hold previewed files,
+  not the listing; =restore= and =accept= clear =kept= and put buried
+  buffers back in the buffer list, and dropping the picker ends the worker.
+
+No channel, cache, =Arc= or long-lived buffer keeps any of it.
+
+** Evidence: the memory is free, not owned
+:PROPERTIES:
+:ID:       org:01a0eec8-8cf1-789c-b13e-d8d74cf7d102
+:ADDED:    [2026-09-29 Tue 13:08]
+:END:
+
+Repro: a synthetic tree of 400,000 empty files under
+=~/.cache/org-view/c111-tree= (a git repository, so it is the picker
+root), a =notes.org= at its top, the binary in a private tmux server under
+=choom=, RSS read from =/proc/PID/status=. An =LD_PRELOAD= shim started a
+thread that, on request, logged =mallinfo2()= and called =malloc_trim(0)=
+(ptrace is blocked on this host, so gdb could not attach). The script and
+shim were in the session scratch directory; the tree was deleted afterwards.
+
+Steps: open =notes.org=, =x f=, wait for the scan, type and clear several
+queries, =C-g=; open again and =C-g=; open again, pick =notes.org=, =z=.
+
+| Point                           | Debug RSS | Release RSS |
+|---------------------------------+-----------+-------------|
+| Before the picker               | 15 MB     | 5 MB        |
+| Picker open, scan merged        | 188 MB    | 124 MB      |
+| After =C-g=                     | 190 MB    | 53 MB       |
+| After =malloc_trim(0)=          | 18 MB     | 6 MB        |
+| Reopened                        | 230 MB    | 154 MB      |
+| After the second =C-g=          | 134 MB    | 52 MB       |
+| After =malloc_trim(0)=          | 27 MB     | 7 MB        |
+| After picking a file and =z=    | 147 MB    | 60 MB       |
+| After =malloc_trim(0)=          | 28 MB     | 14 MB       |
+
+At every closed point =mallinfo2= reported about 0.5 MB in use and the
+rest of the arena (50 to 200 MB) free; =malloc_trim(0)= took about 4 ms in
+the release build and brought RSS back near its starting level. So the
+retention is glibc keeping freed pages: the listing is millions of small
+chunks, some live allocation made later sits above them so the heap top
+cannot shrink, and glibc only returns interior free pages on
+=malloc_trim=. The debug build keeps almost everything; the release build
+keeps less but still several times its baseline.
+
+The open footprint is roughly 300 bytes per file in the release build
+(430 in debug). At the user's two million files that is 600 to 870 MB
+while the picker is open, which matches the 863 MB they saw after closing
+it: the whole open footprint stayed resident.
+
+** Fix outline
+:PROPERTIES:
+:ID:       org:01a0eec8-8cf7-7835-9759-a7a50c6b2876
+:ADDED:    [2026-09-29 Tue 13:08]
+:END:
+
+1. Release on close. When the picker closes (both close arms in the event
+   loop, or =Drop for FilePicker= so no path misses it), call glibc's
+   =malloc_trim(0)= through the =libc= crate, which is already a
+   dependency. Run it off the frame path (after the close frame is
+   presented, or on a short-lived named worker), since it takes a few
+   milliseconds per 50 MB of free heap and locks each arena while it
+   walks it. Guard it with =cfg(target_env = "gnu")=.
+2. Shrink the listing so most of it is a few large allocations, which
+   glibc serves with =mmap= and unmaps on free:
+   - keep the scan's raw =rg --null= bytes (relative names) as the
+     candidate store, with a =Vec<u32>= of entry offsets, instead of one
+     absolute =PathBuf= per file; build a =PathBuf= only for the
+     selection, a preview or an accepted file;
+   - drop =labels= for scanned entries: the relative name is the label
+     (only the seeded current and recent files need =display_home_path=);
+   - replace the =seen= clone in =poll_scan= with a check of the few seeded
+     paths against the sorted scan (binary search), so merging allocates
+     nothing per file;
+   - =matches= can be =Vec<u32>=.
+   That cuts the per-file cost to the name bytes plus a few words and
+   removes the millions of small chunks that fragment the heap.
+3. Regression test: hold the listing store in an =Arc= inside the picker,
+   keep a =Weak= to it in the test, drive open, scan merge, =C-g= (and
+   separately Enter) through the picker's handler on a =FixtureDir= tree,
+   and assert the =Weak= no longer upgrades after close and that the
+   release hook ran (a test counter behind the hook). A per-file
+   allocation test with =count_allocations= on =poll_scan= guards step 2.
+4. Measure with the repro above on a release build (control and candidate
+   per [[file-rev:f9eb153:performance.org][performance.org]]), including typing speed on
+   the large listing, and record the numbers under this task.
