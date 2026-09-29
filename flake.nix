@@ -5,7 +5,10 @@
 
   outputs = { self, nixpkgs }:
     let
-      systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
+      # Keep only systems the locked nixpkgs still exposes; nixpkgs 26.11
+      # dropped x86_64-darwin, and evaluating it throws.
+      systems = builtins.filter (system: builtins.elem system nixpkgs.lib.systems.flakeExposed)
+        [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in {
       packages = forAllSystems (pkgs:

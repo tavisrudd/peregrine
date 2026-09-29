@@ -81,12 +81,16 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1a6-7e82-92c6-722d481d4782][Broken PTY benchmarks]]
 
-* TODO [#B] Flake darwin failure
+* DONE [#B] Flake darwin failure
 :PROPERTIES:
 :ID:       org:01a0eba6-c669-72d7-8f45-4628809b3f4d
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:01] \\
+  flake.nix filters its system list by nixpkgs.lib.systems.flakeExposed, so the locked nixpkgs (which dropped x86_64-darwin) no longer throws. Regression check: nix flake check --no-build --all-systems now passes (x86_64-linux, aarch64-linux, aarch64-darwin); README Develop lists it.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1a6-7f3b-b744-afa3c95c46d6][Flake darwin failure]]
 
 * TODO [#B] Wide glyphs in composer

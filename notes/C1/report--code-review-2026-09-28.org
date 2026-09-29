@@ -1144,11 +1144,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Tooling and build]].
 - Card: [[file-rev:c132d5e:notes/C12/index.org][C12 Tooling and build]].
 
-*** TODO [#B] Flake darwin failure
+*** DONE [#B] Flake darwin failure
 :PROPERTIES:
 :ID: org:01a0eb90-b1a6-7f3b-b744-afa3c95c46d6
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:01] \\
+  flake.nix filters its system list by nixpkgs.lib.systems.flakeExposed, so the locked nixpkgs (which dropped x86_64-darwin) no longer throws. Regression check: nix flake check --no-build --all-systems now passes (x86_64-linux, aarch64-linux, aarch64-darwin); README Develop lists it.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =flake.nix:8=.
 - Problem: the locked nixpkgs dropped x86_64-darwin, so evaluating that system
   throws. Linux outputs build.

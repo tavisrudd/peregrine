@@ -129,6 +129,7 @@ directory. `C-l` then moves upward from that root.
 cargo fmt --check
 cargo test
 cargo clippy --all-targets -- -D warnings
+nix flake check --no-build --all-systems  # evaluates every exposed system
 nix build .#org-view --no-link
 ```
 
