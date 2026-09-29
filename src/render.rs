@@ -2113,22 +2113,17 @@ pub(crate) fn render(source: &str, width: usize, color: bool) -> String {
 }
 
 pub(crate) fn document_title(source: &str) -> Option<String> {
-    let mut in_block = false;
-    for line in source.lines() {
-        let trimmed = line.trim();
-        if starts_ascii_ci(trimmed, "#+begin_") {
-            in_block = true;
-        } else if starts_ascii_ci(trimmed, "#+end_") {
-            in_block = false;
-        } else if !in_block {
-            if let Some((keyword, value)) = trimmed.split_once(':') {
-                if keyword.eq_ignore_ascii_case("#+title") && !value.trim().is_empty() {
-                    return Some(value.trim().to_owned());
-                }
+    crate::org_scan::structure(source)
+        .filter(|line| line.kind == crate::org_scan::LineKind::Text)
+        .find_map(|line| {
+            let trimmed = line.text.trim_start();
+            if !trimmed.starts_with('#') {
+                return None;
             }
-        }
-    }
-    None
+            let (keyword, value) = trimmed.trim_end().split_once(':')?;
+            (keyword.eq_ignore_ascii_case("#+title") && !value.trim().is_empty())
+                .then(|| value.trim().to_owned())
+        })
 }
 
 /// Renders an Org title's inline markup (links show their label, emphasis
@@ -2193,6 +2188,12 @@ mod tests {
     use std::collections::HashSet;
     use std::fs;
     use std::path::Path;
+
+    #[test]
+    fn document_title_skips_keywords_inside_a_block_until_its_own_end() {
+        let source = "#+begin_src sh\n#+end_example\n#+title: Fake\n#+end_src\n#+title: Real\n";
+        assert_eq!(super::document_title(source).as_deref(), Some("Real"));
+    }
 
     #[test]
     fn a_hidden_line_maps_to_the_next_visible_row() {

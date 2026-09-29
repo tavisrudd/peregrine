@@ -69,7 +69,9 @@ pub(crate) struct OrgLines<'a> {
     source: &'a str,
     offset: usize,
     number: usize,
-    keywords: Vec<String>,
+    /// TODO keywords, when headings are split; `None` leaves the whole
+    /// heading text as the title.
+    keywords: Option<Vec<String>>,
     block: Option<&'a str>,
     drawer: bool,
 }
@@ -77,10 +79,20 @@ pub(crate) struct OrgLines<'a> {
 pub(crate) fn lines(source: &str) -> OrgLines<'_> {
     let (todo, done) = todo_keywords(source);
     OrgLines {
+        keywords: Some(todo.into_iter().chain(done).collect()),
+        ..structure(source)
+    }
+}
+
+/// Like `lines`, without splitting headings: a heading's title is its whole
+/// text after the stars and `keyword` is `None`. It skips the pass over the
+/// file's `#+TODO:` lines for callers that only need blocks and drawers.
+pub(crate) fn structure(source: &str) -> OrgLines<'_> {
+    OrgLines {
         source,
         offset: 0,
         number: 0,
-        keywords: todo.into_iter().chain(done).collect(),
+        keywords: None,
         block: None,
         drawer: false,
     }
@@ -119,7 +131,7 @@ impl<'a> OrgLines<'a> {
             if heading_level(line).is_some() {
                 return false;
             }
-            if is_block_end(line, kind) {
+            if line.trim_start().starts_with('#') && is_block_end(line, kind) {
                 return true;
             }
         }
@@ -128,9 +140,16 @@ impl<'a> OrgLines<'a> {
 
     fn heading(&self, line: &'a str, level: usize) -> Heading<'a> {
         let mut rest = line[level..].trim();
+        let Some(keywords) = &self.keywords else {
+            return Heading {
+                level,
+                keyword: None,
+                title: rest,
+            };
+        };
         let mut keyword = None;
         if let Some((first, tail)) = rest.split_once([' ', '\t']).or(Some((rest, ""))) {
-            if self.keywords.iter().any(|word| word == first) {
+            if keywords.iter().any(|word| word == first) {
                 keyword = Some(first);
                 rest = tail.trim_start();
             }
@@ -176,19 +195,22 @@ impl<'a> Iterator for OrgLines<'a> {
         self.offset += raw.len();
         self.number += 1;
         let text = raw.trim_end_matches(['\r', '\n']);
+        // Only lines that start with `*`, `#` or `:` (after blanks) can
+        // change state, so most lines stop at this byte check.
+        let lead = text.trim_start().as_bytes().first().copied();
         let kind = if let Some(level) = heading_level(text) {
             self.block = None;
             self.drawer = false;
             LineKind::Heading(self.heading(text, level))
         } else if let Some(kind) = self.block {
-            if is_block_end(text, kind) {
+            if lead == Some(b'#') && is_block_end(text, kind) {
                 self.block = None;
                 LineKind::BlockEnd { kind }
             } else {
                 LineKind::BlockLine { kind }
             }
         } else if self.drawer {
-            if trimmed_is(text, ":end:") {
+            if lead == Some(b':') && trimmed_is(text, ":end:") {
                 self.drawer = false;
                 LineKind::DrawerEnd
             } else {
@@ -204,14 +226,14 @@ impl<'a> Iterator for OrgLines<'a> {
                         }
                     })
             }
-        } else if let Some(kind) = block_begin(text) {
+        } else if let Some(kind) = (lead == Some(b'#')).then(|| block_begin(text)).flatten() {
             if self.block_closes(self.offset, kind) {
                 self.block = Some(kind);
                 LineKind::BlockBegin { kind }
             } else {
                 LineKind::Text
             }
-        } else if trimmed_is(text, ":properties:") {
+        } else if lead == Some(b':') && trimmed_is(text, ":properties:") {
             self.drawer = true;
             LineKind::DrawerBegin
         } else {

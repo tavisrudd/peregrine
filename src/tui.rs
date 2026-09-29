@@ -984,33 +984,23 @@ fn list_item_indent(line: &str) -> Option<usize> {
 
 /// Whether a raw source line is an Org headline. A headline always starts a
 /// new section, so it also ends any block or drawer left open above it.
-fn org_headline_line(line: &str) -> bool {
-    let stars = line.bytes().take_while(|byte| *byte == b'*').count();
-    stars > 0 && matches!(line.as_bytes().get(stars), Some(b' ' | b'\t'))
-}
-
-/// Byte ranges of `#+begin_` .. `#+end_` blocks. Like orgize, a block whose
-/// end line does not come before the next headline is not a block.
+/// Byte ranges of `#+begin_` .. `#+end_` blocks, end line included. Like
+/// orgize, a block whose end line does not come before the next headline is
+/// not a block (see `org_scan`).
 fn source_block_ranges(source: &str) -> Vec<(usize, usize)> {
     let mut ranges = Vec::new();
-    let mut open: Option<(usize, String)> = None;
-    let mut offset = 0;
-    for raw in source.split_inclusive('\n') {
-        let trimmed = raw.trim().trim_end_matches('\r');
-        let end = offset + raw.len();
-        if org_headline_line(raw) {
-            open = None;
-        }
-        if let Some((start, marker)) = &open {
-            if trimmed.eq_ignore_ascii_case(marker) {
-                ranges.push((*start, end));
-                open = None;
+    let mut start = 0;
+    for line in crate::org_scan::structure(source) {
+        match line.kind {
+            crate::org_scan::LineKind::BlockBegin { .. } => start = line.offset,
+            crate::org_scan::LineKind::BlockEnd { .. } => {
+                let end = source[line.offset..]
+                    .find('\n')
+                    .map_or(source.len(), |newline| line.offset + newline + 1);
+                ranges.push((start, end));
             }
-        } else if crate::render::starts_ascii_ci(trimmed, "#+begin_") {
-            let kind = trimmed[8..].split_whitespace().next().unwrap_or("example");
-            open = Some((offset, format!("#+end_{kind}")));
+            _ => {}
         }
-        offset = end;
     }
     ranges
 }
