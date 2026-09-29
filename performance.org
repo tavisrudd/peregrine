@@ -26,8 +26,14 @@ this file states the TUI-specific rules and current migration state.
    over stale rendering. Resize and fast scrolling update the first event
    immediately, then coalesce bursts and return to immediate mode after a
    cooldown.
-2. A frame reads a stable snapshot. A newer viewport, theme, fold state, or
-   selection invalidates work for the old snapshot. Workers carry deadlines;
+2. A frame reads a stable snapshot and draws it whole: every row, the
+   current line, the cursor, the header and the modeline come from one state,
+   above all in the active window. Consistency outranks the frame budget:
+   when the rows for the new state are not ready, keep showing the previous
+   frame whole, or blow the budget, rather than paint a frame that mixes rows
+   from different states (user decision 2026-09-29, card C71). A newer
+   viewport, theme, fold state, or selection invalidates work for the old
+   snapshot. Workers carry deadlines;
    no filesystem, Git, syntax parsing, highlighting, link resolution, or
    project scan may block the UI thread.
 3. Redraw only dirty regions. Keep the header, modeline, and final echo row

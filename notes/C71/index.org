@@ -34,6 +34,10 @@ point must always be drawn from one state (its rows, current line, cursor
 and its modeline together). When more windows exist, an inactive window may
 show an older state, but never a mixed one.
 
+User decision 2026-09-29: it is better to blow the frame budget than to
+mix rows from different states. Recorded as a frame invariant in
+=performance.org=.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee3b-fb47-78b0-8385-c5aafb54eda5
