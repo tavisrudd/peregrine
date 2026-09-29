@@ -1,6 +1,7 @@
 //! A deliberately small, lazy xref backend: project-scoped definition rules
 //! over ripgrep, with a candidate panel shared by source buffers.
 
+use super::async_open::{Ended, WorkerJob, WorkerPermit};
 use super::{
     clip_ansi, first_visible_match, fixed_panel_rows, half_page, paint_search_prompt,
     paint_search_row, previous_char_boundary, search_prompt, selection_counter, typed_char,
@@ -18,18 +19,15 @@ use regex::Regex;
 use serde_json::Value;
 use std::{
     collections::HashSet,
-    io::{self, BufRead, BufReader, Write},
+    io::{self, Write},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc::{self, Receiver},
-        Arc,
-    },
-    thread,
+    process::Command,
+    time::Duration,
 };
 
 const RESULT_LIMIT: usize = 80;
+/// A definition search stops at this deadline and shows what it found.
+const SEARCH_DEADLINE: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Candidate {
@@ -60,8 +58,8 @@ pub(super) struct XrefPicker {
     results: Vec<Candidate>,
     selected: usize,
     error: Option<String>,
-    receiver: Option<Receiver<Result<Vec<Candidate>, String>>>,
-    cancelled: Arc<AtomicBool>,
+    /// The running search; dropping it kills its `rg`.
+    job: Option<WorkerJob<Vec<Candidate>>>,
 }
 
 fn identifier_char(ch: char) -> bool {
@@ -159,11 +157,11 @@ fn candidate_from_json(line: &str, root: &Path) -> Option<Candidate> {
 }
 
 fn search(
+    permit: &WorkerPermit,
     root: &Path,
     origin: &Path,
     origin_line: usize,
     identifier: &str,
-    cancelled: &AtomicBool,
 ) -> Result<Vec<Candidate>, String> {
     let extension = origin
         .extension()
@@ -171,7 +169,8 @@ fn search(
         .unwrap_or("");
     let pattern = definition_pattern(extension, identifier)
         .ok_or_else(|| format!("No definition rule for .{extension} files"))?;
-    let mut child = Command::new("rg")
+    let mut command = Command::new("rg");
+    command
         .args([
             "--json",
             "--case-sensitive",
@@ -187,42 +186,42 @@ fn search(
         .arg(format!("--glob=*.{extension}"))
         .arg("--")
         .arg(pattern)
-        .arg(root)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|error| format!("Could not start rg: {error}"))?;
-    let Some(stdout) = child.stdout.take() else {
-        return Err("rg did not provide output".to_owned());
-    };
+        .arg(root);
     let mut candidates = Vec::new();
     let mut seen = HashSet::new();
-    for line in BufReader::new(stdout).lines() {
-        if cancelled.load(Ordering::Relaxed) {
-            break;
-        }
-        let line = line.map_err(|error| format!("Could not read rg output: {error}"))?;
-        if let Some(candidate) = candidate_from_json(&line, root) {
-            if seen.insert((candidate.path.clone(), candidate.line)) {
-                candidates.push(candidate);
+    let mut pending = Vec::new();
+    // Parse whole lines as they stream in; stop `rg` once the list is full.
+    let output = permit
+        .run_streaming(&mut command, SEARCH_DEADLINE, |chunk| {
+            pending.extend_from_slice(chunk);
+            let mut start = 0;
+            while let Some(end) = pending[start..].iter().position(|byte| *byte == b'\n') {
+                let line = String::from_utf8_lossy(&pending[start..start + end]);
+                if let Some(candidate) = candidate_from_json(&line, root) {
+                    if seen.insert((candidate.path.clone(), candidate.line)) {
+                        candidates.push(candidate);
+                    }
+                }
+                start += end + 1;
+                if candidates.len() >= RESULT_LIMIT {
+                    return false;
+                }
             }
+            pending.drain(..start);
+            true
+        })
+        .map_err(|error| format!("Could not start rg: {error}"))?;
+    match output.ended {
+        Ended::Cancelled => return Err("Definition search cancelled".to_owned()),
+        Ended::TimedOut if candidates.is_empty() => {
+            return Err("Definition search timed out".to_owned())
         }
-        if candidates.len() >= RESULT_LIMIT {
-            break;
+        Ended::Exited(status)
+            if !status.success() && status.code() != Some(1) && candidates.is_empty() =>
+        {
+            return Err(format!("rg exited with {status}"));
         }
-    }
-    if cancelled.load(Ordering::Relaxed) || candidates.len() >= RESULT_LIMIT {
-        let _ = child.kill();
-    }
-    let status = child
-        .wait()
-        .map_err(|error| format!("rg failed: {error}"))?;
-    if !status.success()
-        && status.code() != Some(1)
-        && candidates.is_empty()
-        && !cancelled.load(Ordering::Relaxed)
-    {
-        return Err(format!("rg exited with {status}"));
+        _ => {}
     }
     candidates.sort_by_key(|candidate| {
         (
@@ -253,17 +252,14 @@ impl XrefPicker {
             results: Vec::new(),
             selected: 0,
             error: None,
-            receiver: None,
-            cancelled: Arc::new(AtomicBool::new(false)),
+            job: None,
         };
         picker.submit();
         picker
     }
 
     fn submit(&mut self) {
-        self.cancelled.store(true, Ordering::Relaxed);
-        self.cancelled = Arc::new(AtomicBool::new(false));
-        self.receiver = None;
+        self.job = None;
         self.results.clear();
         self.selected = 0;
         self.dirty = false;
@@ -280,22 +276,19 @@ impl XrefPicker {
             return;
         }
         self.error = None;
-        let (tx, rx) = mpsc::channel();
         let root = self.root.clone();
         let origin = self.origin.clone();
         let origin_line = self.origin_line;
         let query = self.query.clone();
-        let cancelled = Arc::clone(&self.cancelled);
-        thread::spawn(move || {
-            let result = search(&root, &origin, origin_line, &query, &cancelled);
-            let _ = tx.send(result);
-        });
-        self.receiver = Some(rx);
+        self.job = Some(WorkerJob::spawn_with_deadline(
+            "Definition search",
+            SEARCH_DEADLINE,
+            move |permit| search(permit, &root, &origin, origin_line, &query),
+        ));
     }
 
     fn invalidate_query(&mut self) {
-        self.cancelled.store(true, Ordering::Relaxed);
-        self.receiver = None;
+        self.job = None;
         self.results.clear();
         self.selected = 0;
         self.error = None;
@@ -303,15 +296,10 @@ impl XrefPicker {
     }
 
     pub(super) fn poll(&mut self) -> bool {
-        let Some(receiver) = &self.receiver else {
+        let Some(result) = self.job.as_ref().and_then(WorkerJob::poll) else {
             return false;
         };
-        let result = match receiver.try_recv() {
-            Ok(result) => result,
-            Err(mpsc::TryRecvError::Empty) => return false,
-            Err(mpsc::TryRecvError::Disconnected) => Err("Definition search stopped".to_owned()),
-        };
-        self.receiver = None;
+        self.job = None;
         match result {
             Ok(candidates) => {
                 self.error = candidates
@@ -329,7 +317,7 @@ impl XrefPicker {
     }
 
     pub(super) fn waiting(&self) -> bool {
-        self.receiver.is_some()
+        self.job.is_some()
     }
 
     pub(super) fn unique_result(&self) -> Option<Candidate> {
@@ -475,12 +463,6 @@ impl XrefPicker {
     }
 }
 
-impl Drop for XrefPicker {
-    fn drop(&mut self) {
-        self.cancelled.store(true, Ordering::Relaxed);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -527,7 +509,7 @@ mod tests {
         std::fs::write(&origin, "fn caller() { make_item(); }\n").unwrap();
         std::fs::write(&definition, "pub(crate) fn make_item() {}\n").unwrap();
         std::fs::write(root.join("other.rs"), "struct Make_item;\n").unwrap();
-        let found = search(&root, &origin, 1, "make_item", &AtomicBool::new(false)).unwrap();
+        let found = search(&WorkerPermit::for_test(), &root, &origin, 1, "make_item").unwrap();
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].path, definition);
         assert_eq!(found[0].line, 1);

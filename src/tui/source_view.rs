@@ -2241,15 +2241,15 @@ impl SourceView {
             })
     }
 
-    pub(super) fn wait_for_first_viewport(
-        &mut self,
-        _permit: &WorkerPermit,
-        timeout: Duration,
-    ) -> Result<(), String> {
-        let deadline = Instant::now() + timeout;
+    /// Waits on a worker until the first viewport is highlighted, stopping at
+    /// the job's deadline or when the job is cancelled.
+    pub(super) fn wait_for_first_viewport(&mut self, permit: &WorkerPermit) -> Result<(), String> {
         while !self.first_viewport_ready() {
             self.poll();
-            if Instant::now() >= deadline {
+            if permit.cancelled() {
+                return Err("cancelled".to_owned());
+            }
+            if Instant::now() >= permit.deadline() {
                 return Err("initial syntax rendering timed out".to_owned());
             }
             thread::sleep(Duration::from_millis(1));

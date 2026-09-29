@@ -2,26 +2,328 @@
 
 use super::{display_home_path, FileLink, SourceMark, SourceView};
 use std::{
+    io::{self, Read, Write},
+    os::unix::process::CommandExt,
     panic::{catch_unwind, AssertUnwindSafe},
-    sync::mpsc::{self, Receiver, TryRecvError},
+    process::{Child, Command, ExitStatus, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, RecvTimeoutError, TryRecvError},
+        Arc,
+    },
     thread,
     time::{Duration, Instant},
 };
 
-const OPEN_DEADLINE: Duration = Duration::from_secs(15);
+/// How long a job may run before its permit reports the deadline.
+pub(super) const OPEN_DEADLINE: Duration = Duration::from_secs(15);
+/// How long after a job's deadline the UI keeps waiting, so a worker that
+/// stops at its deadline can still hand back what it has.
+const DEADLINE_GRACE: Duration = Duration::from_secs(1);
+/// How often a running child process is checked for exit, cancellation and
+/// its deadline.
+const CHILD_POLL: Duration = Duration::from_millis(5);
+/// How long to wait for a child's pipes to close after it exits or is
+/// killed. A grandchild that inherited a pipe cannot hold the worker longer.
+const PIPE_GRACE: Duration = Duration::from_millis(200);
 
 pub(super) struct OpenJob {
     inner: WorkerJob<SourceView>,
     target: String,
 }
 
-/// Only worker closures receive this capability. Blocking loaders can require
-/// it, so the event loop cannot call them by accident.
-pub(super) struct WorkerPermit(());
+/// State a job handle shares with its worker: the cancellation token and
+/// the job's deadline.
+struct JobControl {
+    cancelled: AtomicBool,
+    deadline: Instant,
+}
 
+impl JobControl {
+    fn new(limit: Duration) -> Arc<Self> {
+        Arc::new(Self {
+            cancelled: AtomicBool::new(false),
+            deadline: Instant::now() + limit,
+        })
+    }
+
+    fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Only worker closures receive this capability. Blocking loaders can require
+/// it, so the event loop cannot call them by accident. It also carries the
+/// job's cancellation token and deadline, which child processes started
+/// through it obey.
+pub(super) struct WorkerPermit {
+    control: Arc<JobControl>,
+}
+
+impl WorkerPermit {
+    #[cfg(test)]
+    pub(super) fn for_test() -> Self {
+        Self {
+            control: JobControl::new(OPEN_DEADLINE),
+        }
+    }
+
+    /// Whether the job's handle was dropped or cancelled.
+    pub(super) fn cancelled(&self) -> bool {
+        self.control.cancelled.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn deadline(&self) -> Instant {
+        self.control.deadline
+    }
+
+    /// Runs `command` to completion, or until `limit`, the job's deadline or
+    /// its cancellation, whichever comes first. The child is killed and
+    /// reaped in every case.
+    pub(super) fn run(&self, command: &mut Command, limit: Duration) -> io::Result<ProcessOutput> {
+        self.run_streaming(command, limit, |_| true)
+    }
+
+    /// Like [`WorkerPermit::run`], passing each chunk of standard output to
+    /// `on_output` as it arrives. The child is stopped when it returns false.
+    pub(super) fn run_streaming(
+        &self,
+        command: &mut Command,
+        limit: Duration,
+        on_output: impl FnMut(&[u8]) -> bool,
+    ) -> io::Result<ProcessOutput> {
+        let deadline = (Instant::now() + limit).min(self.control.deadline);
+        run_command(
+            command,
+            None,
+            deadline,
+            Some(&self.control.cancelled),
+            on_output,
+        )
+    }
+}
+
+/// How a child process run by [`run_command`] ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Ended {
+    Exited(ExitStatus),
+    /// Killed at its deadline; the output is what it wrote until then.
+    TimedOut,
+    /// Killed because its job was cancelled.
+    Cancelled,
+    /// Killed because the output callback asked it to stop.
+    Stopped,
+}
+
+pub(super) struct ProcessOutput {
+    pub(super) ended: Ended,
+    pub(super) stdout: Vec<u8>,
+    pub(super) stderr: Vec<u8>,
+}
+
+impl ProcessOutput {
+    pub(super) fn code(&self) -> Option<i32> {
+        match self.ended {
+            Ended::Exited(status) => status.code(),
+            _ => None,
+        }
+    }
+
+    pub(super) fn success(&self) -> bool {
+        matches!(self.ended, Ended::Exited(status) if status.success())
+    }
+}
+
+/// A child process in its own process group. Dropping it kills the group and
+/// reaps the child, so no path out of a worker leaves the process running.
+struct OwnedChild(Option<Child>);
+
+impl OwnedChild {
+    fn kill(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            if let Ok(pid) = i32::try_from(child.id()) {
+                // SAFETY: `kill` has no memory-safety preconditions. The child
+                // is not reaped yet, so its process group ID cannot have been
+                // reused.
+                unsafe {
+                    libc::kill(-pid, libc::SIGKILL);
+                }
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+impl Drop for OwnedChild {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
+/// Thread names are `ov-` and the label in kebab case, so a panic report or
+/// `top -H` names the job.
+pub(super) fn thread_name(label: &str) -> String {
+    let mut name = String::with_capacity(label.len() + 3);
+    name.push_str("ov-");
+    for ch in label.chars() {
+        if ch.is_ascii_alphanumeric() {
+            name.push(ch.to_ascii_lowercase());
+        } else if !name.ends_with('-') {
+            name.push('-');
+        }
+    }
+    name
+}
+
+fn spawn_pipe_reader(
+    name: &str,
+    mut pipe: impl Read + Send + 'static,
+) -> io::Result<Receiver<Vec<u8>>> {
+    let (send, receive) = mpsc::channel();
+    thread::Builder::new()
+        .name(name.to_owned())
+        .spawn(move || {
+            let mut buffer = vec![0; 64 * 1024];
+            loop {
+                match pipe.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(read) => {
+                        if send.send(buffer[..read].to_vec()).is_err() {
+                            break;
+                        }
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                    Err(_) => break,
+                }
+            }
+        })?;
+    Ok(receive)
+}
+
+/// Collects what a pipe reader still has, waiting at most until `until`.
+fn drain_pipe(receive: &Receiver<Vec<u8>>, into: &mut Vec<u8>, until: Instant) {
+    while let Ok(chunk) = receive.recv_timeout(until.saturating_duration_since(Instant::now())) {
+        into.extend_from_slice(&chunk);
+    }
+}
+
+/// Runs `command` with piped output in its own process group and enforces
+/// `deadline` and `cancel` in-process, so no external `timeout` is needed.
+/// `input`, when given, is written to the child's standard input from a
+/// separate thread, so a child that fills its output pipe cannot deadlock.
+/// Output written before a deadline or cancellation is kept.
+pub(super) fn run_command(
+    command: &mut Command,
+    input: Option<Arc<Vec<u8>>>,
+    deadline: Instant,
+    cancel: Option<&AtomicBool>,
+    mut on_output: impl FnMut(&[u8]) -> bool,
+) -> io::Result<ProcessOutput> {
+    command
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0);
+    let mut child = OwnedChild(Some(command.spawn()?));
+    let spawned = child.0.as_mut().expect("child was just spawned");
+    let stdout = spawned
+        .stdout
+        .take()
+        .map(|pipe| spawn_pipe_reader("ov-pipe-stdout", pipe));
+    let stderr = spawned
+        .stderr
+        .take()
+        .map(|pipe| spawn_pipe_reader("ov-pipe-stderr", pipe));
+    if let (Some(input), Some(mut pipe)) = (input, spawned.stdin.take()) {
+        thread::Builder::new()
+            .name("ov-pipe-stdin".to_owned())
+            .spawn(move || {
+                // A child that exits early closes the pipe; that is its answer.
+                let _ = pipe.write_all(&input);
+            })?;
+    }
+    let stdout = stdout.transpose()?;
+    let stderr = stderr.transpose()?;
+    let mut output = Vec::new();
+    let mut stdout_open = stdout.is_some();
+    let mut exited: Option<(ExitStatus, Instant)> = None;
+    let ended = loop {
+        if exited.is_none() {
+            if let Some(status) = child
+                .0
+                .as_mut()
+                .and_then(|child| child.try_wait().ok().flatten())
+            {
+                exited = Some((status, Instant::now()));
+            }
+        }
+        if let Some((status, at)) = exited {
+            if !stdout_open || at.elapsed() >= PIPE_GRACE {
+                break Ended::Exited(status);
+            }
+        }
+        if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
+            break Ended::Cancelled;
+        }
+        if Instant::now() >= deadline {
+            break Ended::TimedOut;
+        }
+        match stdout.as_ref().filter(|_| stdout_open) {
+            Some(receive) => match receive.recv_timeout(CHILD_POLL) {
+                Ok(chunk) => {
+                    output.extend_from_slice(&chunk);
+                    if !on_output(&chunk) {
+                        break Ended::Stopped;
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => stdout_open = false,
+            },
+            None => thread::sleep(CHILD_POLL),
+        }
+    };
+    if let Ended::Exited(_) = ended {
+        // Reaped already by `try_wait`; nothing left to kill.
+        child.0 = None;
+    } else {
+        child.kill();
+    }
+    let grace = Instant::now() + PIPE_GRACE;
+    if !matches!(ended, Ended::Stopped | Ended::Cancelled) {
+        if let Some(receive) = &stdout {
+            drain_pipe(receive, &mut output, grace);
+        }
+    }
+    let mut errors = Vec::new();
+    if let Some(receive) = &stderr {
+        drain_pipe(receive, &mut errors, grace);
+    }
+    Ok(ProcessOutput {
+        ended,
+        stdout: output,
+        stderr: errors,
+    })
+}
+
+/// Runs a worker body, turning a panic into an error.
+fn run_guarded<T>(label: &str, work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    catch_unwind(AssertUnwindSafe(work))
+        .map_err(|_| format!("{label} worker panicked"))
+        .and_then(|result| result)
+}
+
+/// A background job with its own named thread. Dropping or cancelling the
+/// handle sets the job's cancellation token, which stops any child process
+/// the worker runs through its [`WorkerPermit`] and lets long workers return
+/// early. The UI stops waiting shortly after the job's deadline.
 pub(super) struct WorkerJob<T> {
     result: Receiver<Result<T, String>>,
-    started: Instant,
+    control: Arc<JobControl>,
     label: &'static str,
 }
 
@@ -30,30 +332,56 @@ impl<T: Send + 'static> WorkerJob<T> {
         label: &'static str,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
-        let (send, result) = mpsc::channel();
-        thread::spawn(move || {
-            let permit = WorkerPermit(());
-            let opened = catch_unwind(AssertUnwindSafe(|| work(&permit)))
-                .map_err(|_| format!("{label} worker panicked"))
-                .and_then(|result| result);
-            let _ = send.send(opened);
-        });
+        Self::spawn_with_deadline(label, OPEN_DEADLINE, work)
+    }
+
+    pub(super) fn spawn_with_deadline(
+        label: &'static str,
+        limit: Duration,
+        work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        let control = JobControl::new(limit);
+        let permit = WorkerPermit {
+            control: Arc::clone(&control),
+        };
+        let (send, mut result) = mpsc::channel();
+        let spawned = thread::Builder::new()
+            .name(thread_name(label))
+            .spawn(move || {
+                let _ = send.send(run_guarded(label, || work(&permit)));
+            });
+        if let Err(error) = spawned {
+            let (send, failed) = mpsc::channel();
+            let _ = send.send(Err(format!("Could not start {label} worker: {error}")));
+            result = failed;
+        }
         Self {
             result,
-            started: Instant::now(),
+            control,
             label,
         }
     }
+}
 
+impl<T> WorkerJob<T> {
     pub(super) fn poll(&self) -> Option<Result<T, String>> {
         match self.result.try_recv() {
             Ok(result) => Some(result),
             Err(TryRecvError::Disconnected) => Some(Err(format!("{} worker stopped", self.label))),
-            Err(TryRecvError::Empty) if self.started.elapsed() >= OPEN_DEADLINE => {
+            Err(TryRecvError::Empty)
+                if Instant::now() >= self.control.deadline + DEADLINE_GRACE =>
+            {
+                self.control.cancel();
                 Some(Err(format!("{} timed out", self.label)))
             }
             Err(TryRecvError::Empty) => None,
         }
+    }
+}
+
+impl<T> Drop for WorkerJob<T> {
+    fn drop(&mut self) {
+        self.control.cancel();
     }
 }
 
@@ -64,7 +392,7 @@ impl OpenJob {
             inner: WorkerJob::spawn("Source preview", move |permit| {
                 let mut view =
                     SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
-                view.wait_for_first_viewport(permit, Duration::from_secs(14))?;
+                view.wait_for_first_viewport(permit)?;
                 Ok(view)
             }),
             target,
@@ -103,7 +431,7 @@ pub(super) fn prepared_source(
         let mut view = SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
         view.set_external_picker_rows(picker_rows);
         view.restore_external_mark(mark);
-        view.wait_for_first_viewport(permit, Duration::from_secs(14))?;
+        view.wait_for_first_viewport(permit)?;
         Ok(view)
     })
 }
@@ -115,7 +443,7 @@ pub(super) fn prepare_initial_source(
 ) -> WorkerJob<SourceView> {
     WorkerJob::spawn("Source open", move |permit| {
         let mut view = SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
-        view.wait_for_first_viewport(permit, Duration::from_secs(14))?;
+        view.wait_for_first_viewport(permit)?;
         Ok(view)
     })
 }
@@ -131,7 +459,7 @@ pub(super) fn prepare_existing_source(
         view.resize(width, height);
         view.set_external_picker_rows(picker_rows);
         view.restore_external_mark(mark);
-        view.wait_for_first_viewport(permit, Duration::from_secs(14))?;
+        view.wait_for_first_viewport(permit)?;
         Ok(view)
     })
 }
@@ -226,15 +554,23 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    fn expired_control() -> Arc<JobControl> {
+        Arc::new(JobControl {
+            cancelled: AtomicBool::new(false),
+            deadline: Instant::now() - DEADLINE_GRACE,
+        })
+    }
+
     #[test]
     fn stuck_open_has_a_ui_visible_deadline() {
         let (_send, result) = mpsc::channel();
         let job: WorkerJob<SourceView> = WorkerJob {
             result,
-            started: Instant::now() - OPEN_DEADLINE,
+            control: expired_control(),
             label: "Source preview",
         };
         assert!(matches!(job.poll(), Some(Err(error)) if error.contains("timed out")));
+        assert!(job.control.cancelled.load(Ordering::Relaxed));
     }
 
     #[test]
@@ -243,7 +579,7 @@ mod tests {
         let job = OpenJob {
             inner: WorkerJob {
                 result,
-                started: Instant::now() - OPEN_DEADLINE,
+                control: expired_control(),
                 label: "Source preview",
             },
             target: "src/example.rs".to_owned(),
@@ -252,5 +588,125 @@ mod tests {
         assert!(
             matches!(job.poll(), Some(Err(error)) if error.contains("src/example.rs") && error.contains("timed out"))
         );
+    }
+
+    fn wait_for<T>(job: &WorkerJob<T>) -> Result<T, String> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(result) = job.poll() {
+                return result;
+            }
+            assert!(Instant::now() < deadline, "worker did not finish");
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn worker_threads_are_named() {
+        let first = WorkerJob::spawn("File preview", |_| {
+            Ok(thread::current().name().map(str::to_owned))
+        });
+        let second = WorkerJob::spawn("Project scan", |_| {
+            Ok(thread::current().name().map(str::to_owned))
+        });
+        assert_eq!(
+            wait_for(&first).unwrap().as_deref(),
+            Some("ov-file-preview")
+        );
+        assert_eq!(
+            wait_for(&second).unwrap().as_deref(),
+            Some("ov-project-scan")
+        );
+        assert_eq!(thread_name("Source open (x)"), "ov-source-open-x-");
+    }
+
+    fn process_exists(pid: u32) -> bool {
+        std::path::Path::new(&format!("/proc/{pid}")).exists()
+    }
+
+    #[test]
+    fn dropping_a_job_kills_and_reaps_its_child() {
+        let (pid_send, pid_receive) = mpsc::channel();
+        let job = WorkerJob::spawn("Child test", move |permit| {
+            let mut command = Command::new("sh");
+            command.args(["-c", "echo $$; exec sleep 30"]);
+            let output = permit
+                .run_streaming(&mut command, Duration::from_secs(30), |chunk| {
+                    let _ = pid_send.send(String::from_utf8_lossy(chunk).trim().to_owned());
+                    true
+                })
+                .map_err(|error| error.to_string())?;
+            Ok(output.ended)
+        });
+        let pid: u32 = pid_receive
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(process_exists(pid));
+        drop(job);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while process_exists(pid) {
+            assert!(Instant::now() < deadline, "child {pid} outlived its job");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn deadlines_are_enforced_in_process_and_keep_partial_output() {
+        let started = Instant::now();
+        let mut command = Command::new("sh");
+        command.args(["-c", "echo partial; exec sleep 30"]);
+        let output = run_command(
+            &mut command,
+            None,
+            Instant::now() + Duration::from_millis(200),
+            None,
+            |_| true,
+        )
+        .unwrap();
+        assert_eq!(output.ended, Ended::TimedOut);
+        assert_eq!(output.stdout, b"partial\n");
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn stopping_a_stream_kills_the_child_and_input_is_fed_concurrently() {
+        let input = Arc::new(b"line\n".repeat(100_000));
+        let mut command = Command::new("cat");
+        let output = run_command(
+            &mut command,
+            Some(Arc::clone(&input)),
+            Instant::now() + Duration::from_secs(10),
+            None,
+            |_| true,
+        )
+        .unwrap();
+        assert!(output.success());
+        assert_eq!(output.stdout.len(), input.len());
+        let mut command = Command::new("yes");
+        let output = run_command(
+            &mut command,
+            None,
+            Instant::now() + Duration::from_secs(10),
+            None,
+            |_| false,
+        )
+        .unwrap();
+        assert_eq!(output.ended, Ended::Stopped);
+    }
+
+    #[test]
+    fn a_missing_program_is_a_spawn_error() {
+        let error = run_command(
+            &mut Command::new("/nonexistent/ov-tool"),
+            None,
+            Instant::now() + Duration::from_secs(1),
+            None,
+            |_| true,
+        )
+        .err()
+        .unwrap();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }
 }

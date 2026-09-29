@@ -1,6 +1,6 @@
 //! Project file completion with bounded preview work.
 
-use super::async_open::{WorkerJob, WorkerPermit};
+use super::async_open::{Ended, WorkerJob, WorkerPermit};
 use super::navigation::{BufferList, PreviewedBuffer};
 use super::{
     clip_ansi, faces, file_type_glyph, fixed_panel_rows, highlight_ranges, paint_search_prompt,
@@ -20,6 +20,8 @@ use std::{
 use unicode_width::UnicodeWidthChar;
 
 const PREVIEW_BYTES: usize = 64 * 1024;
+/// The whole project scan, both `rg` runs together, stops at this deadline.
+const SCAN_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
 const JUNK_DIRECTORIES: &[&str] = &[
     ".git",
     "__pycache__",
@@ -114,9 +116,10 @@ impl FilePicker {
         }
         let matches = (0..candidates.len()).collect();
         let scan_root = root.clone();
-        let scan_job = WorkerJob::spawn("Project scan", move |permit| {
-            scan_project(permit, &scan_root)
-        });
+        let scan_job =
+            WorkerJob::spawn_with_deadline("Project scan", SCAN_DEADLINE, move |permit| {
+                scan_project(permit, &scan_root)
+            });
         Self {
             kind: PickerKind::ProjectFiles,
             root,
@@ -310,9 +313,11 @@ impl FilePicker {
             }
         }
         let scan_root = self.root.clone();
-        self.scan_job = Some(WorkerJob::spawn("Project scan", move |permit| {
-            scan_project(permit, &scan_root)
-        }));
+        self.scan_job = Some(WorkerJob::spawn_with_deadline(
+            "Project scan",
+            SCAN_DEADLINE,
+            move |permit| scan_project(permit, &scan_root),
+        ));
         true
     }
 
@@ -711,7 +716,7 @@ fn load_preview(
             height,
         )
         .map_err(|error| error.to_string())?;
-        view.wait_for_first_viewport(permit, std::time::Duration::from_secs(14))?;
+        view.wait_for_first_viewport(permit)?;
         (App::new("", &path, width, height), Some(view), None)
     };
     Ok(LoadedPreview {
@@ -754,8 +759,8 @@ fn preview_end(contents: &str) -> usize {
     contents[..end].rfind('\n').map_or(end, |index| index + 1)
 }
 
-fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, String> {
-    let mut files = rg_files(root, &[], false)?;
+fn scan_project(permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut files = rg_files(permit, root, &[], false)?;
     let include_file = root.join(".fzfxinclude");
     if include_file.is_file() {
         let source = std::fs::read_to_string(&include_file).map_err(|error| {
@@ -772,7 +777,7 @@ fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, Str
             .filter(|path| root.join(path).exists())
             .collect();
         if !include_paths.is_empty() {
-            files.extend(rg_files(root, &include_paths, true)?);
+            files.extend(rg_files(permit, root, &include_paths, true)?);
         }
     }
     files.retain(|path| !known_junk(path.strip_prefix(root).unwrap_or(path)));
@@ -781,18 +786,15 @@ fn scan_project(_permit: &WorkerPermit, root: &Path) -> Result<Vec<PathBuf>, Str
     Ok(files)
 }
 
-fn rg_files(root: &Path, paths: &[PathBuf], no_ignore: bool) -> Result<Vec<PathBuf>, String> {
-    let mut command = Command::new("timeout");
+fn rg_files(
+    permit: &WorkerPermit,
+    root: &Path,
+    paths: &[PathBuf],
+    no_ignore: bool,
+) -> Result<Vec<PathBuf>, String> {
+    let mut command = Command::new("rg");
     command
-        .args([
-            "--kill-after=1s",
-            "10s",
-            "rg",
-            "--no-config",
-            "--files",
-            "--null",
-            "--hidden",
-        ])
+        .args(["--no-config", "--files", "--null", "--hidden"])
         .current_dir(root);
     if no_ignore {
         command.args(["--no-ignore", "-L"]);
@@ -806,16 +808,18 @@ fn rg_files(root: &Path, paths: &[PathBuf], no_ignore: bool) -> Result<Vec<PathB
     if !paths.is_empty() {
         command.arg("--").args(paths);
     }
-    let output = command
-        .output()
+    let output = permit
+        .run(&mut command, SCAN_DEADLINE)
         .map_err(|error| format!("Could not list project files: {error}"))?;
-    if output.status.code() == Some(124) {
-        return Err("Project scan timed out".to_owned());
+    match output.ended {
+        Ended::TimedOut => return Err("Project scan timed out".to_owned()),
+        Ended::Cancelled | Ended::Stopped => return Err("Project scan cancelled".to_owned()),
+        Ended::Exited(_) => {}
     }
     // A followed include symlink can contain inaccessible or disappearing paths.
     // ripgrep still writes the files it found; keep those usable results.
-    let partial_listing = output.status.code() == Some(2) && !output.stdout.is_empty();
-    if !output.status.success() && output.status.code() != Some(1) && !partial_listing {
+    let partial_listing = output.code() == Some(2) && !output.stdout.is_empty();
+    if !output.success() && output.code() != Some(1) && !partial_listing {
         return Err(crate::input_safety::external_message(&output.stderr));
     }
     let files: Vec<PathBuf> = output

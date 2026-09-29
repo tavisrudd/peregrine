@@ -17,13 +17,14 @@ alias.
 
 ### Runtime tools
 
-`ov` runs these programs from `PATH`. The Nix package puts `timeout`
-(coreutils), `rg`, `git`, `delta` and, on Linux, `xdg-open` on the viewer's
-runtime path; the others come from the user's environment.
+`ov` runs these programs from `PATH`. The Nix package puts `rg`, `git`,
+`delta` and, on Linux, `xdg-open` on the viewer's runtime path; the others
+come from the user's environment. `ov` enforces the deadlines on `rg`, `git`
+and `delta` runs itself, and stops a run whose result is no longer wanted,
+such as the `x f` scan after `C-l` or `ESC`.
 
 | Program                   | Used for                                                          | When it is missing                           |
 |---------------------------|-------------------------------------------------------------------|----------------------------------------------|
-| `timeout`                 | Deadlines on `rg`, `git` and `delta` runs                         | Those features report an error               |
 | `rg`                      | Directory ID lookup, the `x f` project file list, `M-.`           | Those features report an error               |
 | `git`                     | `file-rev:` links, commit views, file info history                | Those features report an error               |
 | `delta`                   | Coloring commit views                                             | Commit views show plain `git show` output    |

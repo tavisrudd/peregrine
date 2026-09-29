@@ -33,7 +33,8 @@ performance, and the workflow rules every session follows.
   and buried buffers. Every file switch goes through `Navigation::switch_buffer`.
 - `src/tui/source_view.rs`, `src/source_outline.rs`: source view, tree-sitter outlines.
   `src/tui/source_view/highlight.rs`: the per-view highlight worker (checkpointed syntax state).
-- `src/tui/async_open.rs`: `WorkerJob` / `WorkerPermit` background primitives.
+- `src/tui/async_open.rs`: `WorkerJob` / `WorkerPermit` background primitives, and
+  `run_command`, which runs a child process under a deadline and a cancellation token.
 - `src/tui/external.rs`: terminal enter/leave, the editor handoff and `C-z` suspend
   that share it, editor command parsing, and the URL opener.
 - `src/alloc_count.rs` (test only): per-thread counting allocator, `count_allocations`.
@@ -54,8 +55,11 @@ or background work. It is the standing requirement: frame budget, threading,
 cache ownership, and how to measure. Repo mechanics it does not cover:
 
 - Background work goes through `WorkerJob::spawn`; blocking helpers take
-  `&WorkerPermit`. Dropping a job discards its result but not its thread, so
-  wrap external tools in `timeout --kill-after=...`.
+  `&WorkerPermit`. Dropping a job cancels it: child processes started with
+  `WorkerPermit::run` are killed and reaped, and long loops should poll
+  `WorkerPermit::cancelled`. Pure Rust work that never polls still runs to
+  its end. Run external tools through `WorkerPermit::run` or `run_command`,
+  which enforce deadlines in-process; never through GNU `timeout`.
 - Review every larger change for performance regressions before it lands:
   anything touching rendering, drawing, the presenter, input, caches, reflow
   or background jobs gets a control/candidate release comparison per

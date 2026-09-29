@@ -646,8 +646,10 @@ blank the active pane. Never wait for a worker while composing or holding a
 render lock. Cooperative cancellation stops stale work; a timeout alone is
 not containment if the worker keeps running.
 
-Current gaps to resolve before integration: =WorkerJob= reports a 15-second
-timeout but has no cancellation token, so timed-out workers may continue;
+Current gaps to resolve before integration: =WorkerJob= carries a
+cancellation token that dropping the job sets, and child processes run
+through its permit are killed and reaped at cancellation or deadline, but
+pure Rust work that does not poll the token still runs to its end;
 during the interactive session a scoped panic hook records panics instead
 of printing them, so worker panics reach the echo area and =*log*= and every
 report prints after the terminal is restored, but a notice from a worker

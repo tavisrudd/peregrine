@@ -1235,11 +1235,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Cancellable jobs]].
 - Card: [[file-rev:c132d5e:notes/C6/index.org][C6 Cancellable jobs]].
 
-*** TODO [#B] Uncancelled children
+*** DONE [#B] Uncancelled children
 :PROPERTIES:
 :ID: org:01a0eb90-b1a2-7e95-af7e-7cd2591e70d4
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:37] \\
+  Fixed: WorkerJob now owns a cancellation token and a deadline and runs on a named ov- thread; dropping the job cancels it. run_command (async_open.rs) starts each child in its own process group, drains its pipes on named threads, and kills and reaps it at cancellation, at its deadline or on drop, so GNU timeout is no longer used (removed from the Nix runtime path and README). The picker scan, x i git log, git show, delta and the xref search all run through it; xref is now a WorkerJob with a deadline, and the scan has one deadline for both rg runs. Tests: dropping_a_job_kills_and_reaps_its_child, deadlines_are_enforced_in_process_and_keep_partial_output, stopping_a_stream_kills_the_child_and_input_is_fed_concurrently, a_missing_program_is_a_spawn_error, worker_threads_are_named. tmux: C-l to / then ESC; the full-filesystem rg child was gone within about 100 ms. Fermi: no per-frame or per-row work added; workers poll children every 5 ms off the UI thread.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =src/tui/file_picker.rs:703=; =WorkerJob= in =src/tui/async_open.rs=;
   =src/tui/xref.rs:177=.
 - Problems: dropping a =WorkerJob= does not stop its thread or child. After

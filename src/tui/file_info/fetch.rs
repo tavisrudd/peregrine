@@ -11,10 +11,11 @@ use std::{
     os::unix::fs::PermissionsExt,
     path::Path,
     process::Command,
+    time::Duration,
 };
 
 pub(super) fn load(
-    _permit: &WorkerPermit,
+    permit: &WorkerPermit,
     path: &Path,
     selected_id: Option<String>,
 ) -> Result<FileFacts, String> {
@@ -30,7 +31,7 @@ pub(super) fn load(
         permissions: format!("{:04o}", meta.permissions().mode() & 0o7777),
         modified: modified.format("%Y-%m-%d %H:%M:%S %Z").to_string(),
         id,
-        git: git_log(path),
+        git: git_log(permit, path),
     })
 }
 
@@ -62,15 +63,16 @@ fn file_org_id(path: &Path) -> Option<String> {
     None
 }
 
-fn git_log(path: &Path) -> Vec<GitEntry> {
+fn git_log(permit: &WorkerPermit, path: &Path) -> Vec<GitEntry> {
     let Some(parent) = path.parent() else {
         return Vec::new();
     };
     let Some(name) = path.file_name() else {
         return Vec::new();
     };
-    let Ok(output) = Command::new("timeout")
-        .args(["--kill-after=1s", "4s", "git", "-C"])
+    let mut command = Command::new("git");
+    command
+        .arg("-C")
         .arg(parent)
         .args([
             "log",
@@ -79,12 +81,11 @@ fn git_log(path: &Path) -> Vec<GitEntry> {
             "--format=%h%x1f%ad%x1f%s",
             "--",
         ])
-        .arg(name)
-        .output()
-    else {
+        .arg(name);
+    let Ok(output) = permit.run(&mut command, Duration::from_secs(4)) else {
         return Vec::new();
     };
-    if !output.status.success() {
+    if !output.success() {
         return Vec::new();
     }
     String::from_utf8_lossy(&output.stdout)

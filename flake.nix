@@ -17,7 +17,7 @@
           lib = pkgs.lib;
           # Tools org-view runs at runtime. xdg-open exists only on Linux;
           # the code still calls it on macOS, where it fails.
-          runtimeTools = [ pkgs.coreutils pkgs.ripgrep pkgs.git pkgs.delta ]
+          runtimeTools = [ pkgs.ripgrep pkgs.git pkgs.delta ]
             ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.xdg-utils;
           orgView = pkgs.rustPlatform.buildRustPackage {
             pname = cargoToml.package.name;

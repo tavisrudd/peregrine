@@ -53,8 +53,8 @@ mod wake;
 mod window_model_spike;
 mod xref;
 use async_open::{
-    prepare_existing_source, prepare_initial_source, prepared_source, OpenJob, WorkerJob,
-    WorkerPermit,
+    prepare_existing_source, prepare_initial_source, prepared_source, run_command, Ended, OpenJob,
+    WorkerJob, WorkerPermit,
 };
 use command_palette::CommandPalette;
 use file_info::{FileInfo, InfoRenderCache};
@@ -7799,12 +7799,22 @@ fn historical_file_bytes(path: &Path, revision: &str) -> io::Result<Vec<u8>> {
         )
     })?;
     let object = format!("{revision}:{}", relative.display());
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(["show", &object])
-        .output()?;
-    if !output.status.success() {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(root).args(["show", &object]);
+    let output = run_command(
+        &mut command,
+        None,
+        Instant::now() + GIT_DEADLINE,
+        None,
+        |_| true,
+    )?;
+    if output.ended == Ended::TimedOut {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "git show exceeded its deadline",
+        ));
+    }
+    if !output.success() {
         return Err(io::Error::other(format!(
             "git show failed: {}",
             crate::input_safety::external_message(&output.stderr)
@@ -7819,14 +7829,19 @@ fn historical_file_exists(path: &Path, revision: &str) -> bool {
         return false;
     };
     let object = format!("{revision}:{}", relative.display());
-    Command::new("git")
+    let mut command = Command::new("git");
+    command
         .arg("-C")
         .arg(root)
-        .args(["cat-file", "-e", &object])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
+        .args(["cat-file", "-e", &object]);
+    run_command(
+        &mut command,
+        None,
+        Instant::now() + GIT_DEADLINE,
+        None,
+        |_| true,
+    )
+    .is_ok_and(|output| output.success())
 }
 
 fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
@@ -7862,12 +7877,12 @@ fn read_text_string(path: &Path) -> io::Result<String> {
 /// even with `--no-gitconfig`.
 const DELTA_LAYOUT_ENV: [&str; 3] = ["DELTA_FEATURES", "DELTA_NAVIGATE", "DELTA_PAGER"];
 
+/// Deadline for each `git` or `delta` run behind a view.
+const GIT_DEADLINE: Duration = Duration::from_secs(10);
+
 fn delta_command(width: usize) -> Command {
-    let mut command = Command::new("timeout");
+    let mut command = Command::new("delta");
     command.args([
-        "--kill-after=1s",
-        "10s",
-        "delta",
         // Ignore the user's [delta] gitconfig: hyperlinks, side-by-side
         // and line numbers would break the row layout.
         "--no-gitconfig",
@@ -7884,24 +7899,28 @@ fn delta_command(width: usize) -> Command {
 fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<String>)> {
     let (root, sha) = git_show_location(path)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid commit target"))?;
-    let mut shown = Command::new("timeout")
-        .args(["--kill-after=1s", "10s", "git", "-C"])
-        .arg(root)
-        .args([
-            "show",
-            "--no-ext-diff",
-            "--format=fuller",
-            "--color=never",
-            sha,
-        ])
-        .output()?;
-    if shown.status.code() == Some(124) {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(root).args([
+        "show",
+        "--no-ext-diff",
+        "--format=fuller",
+        "--color=never",
+        sha,
+    ]);
+    let mut shown = run_command(
+        &mut command,
+        None,
+        Instant::now() + GIT_DEADLINE,
+        None,
+        |_| true,
+    )?;
+    if shown.ended == Ended::TimedOut {
         return Err(io::Error::new(
             io::ErrorKind::TimedOut,
             "git show exceeded its 10s deadline",
         ));
     }
-    if !shown.status.success() {
+    if !shown.success() {
         return Err(io::Error::other(crate::input_safety::external_message(
             &shown.stderr,
         )));
@@ -7924,45 +7943,33 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
     Ok((plain.into_bytes(), colored))
 }
 
-/// Pipe `input` through `delta` (run by `timeout`, as [`delta_command`]
-/// builds it) and return its rows, or `None` when delta is not installed.
+/// Pipe `input` through `delta` (as [`delta_command`] builds it) under a
+/// deadline and return its rows, or `None` when delta is not installed.
 fn colorize_with_delta(mut delta: Command, input: Arc<Vec<u8>>) -> io::Result<Option<Vec<String>>> {
-    let mut delta = delta
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    // Drain delta's output while feeding its input. A large commit can fill
-    // delta's stdout pipe before we finish writing stdin, deadlocking the UI.
-    let stdin = delta
-        .stdin
-        .take()
-        .ok_or_else(|| io::Error::other("delta did not provide stdin"))?;
-    let writer = std::thread::spawn(move || {
-        let mut stdin = stdin;
-        stdin.write_all(&input)
-    });
-    let rendered = delta.wait_with_output()?;
-    let write_result = writer
-        .join()
-        .map_err(|_| io::Error::other("delta input worker panicked"))?;
-    match rendered.status.code() {
-        // `timeout` exits 127 when it cannot find the command.
-        Some(127) => return Ok(None),
-        Some(124) => {
-            return Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                "delta exceeded its 10s deadline",
-            ))
-        }
-        _ => {}
+    // `run_command` feeds the input from its own thread while draining the
+    // output, so a large commit cannot fill delta's pipe and deadlock.
+    let rendered = match run_command(
+        &mut delta,
+        Some(input),
+        Instant::now() + GIT_DEADLINE,
+        None,
+        |_| true,
+    ) {
+        Ok(rendered) => rendered,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    if rendered.ended == Ended::TimedOut {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "delta exceeded its 10s deadline",
+        ));
     }
-    if !rendered.status.success() {
+    if !rendered.success() {
         return Err(io::Error::other(crate::input_safety::external_message(
             &rendered.stderr,
         )));
     }
-    write_result?;
     Ok(Some(
         String::from_utf8_lossy(&rendered.stdout)
             .lines()
@@ -11618,15 +11625,13 @@ mod tests {
     #[test]
     fn missing_delta_falls_back_to_plain_rows() {
         use std::{process::Command, sync::Arc};
-        let mut missing = Command::new("timeout");
-        missing.args(["--kill-after=1s", "10s", "/nonexistent/ov-delta"]);
+        let missing = Command::new("/nonexistent/ov-delta");
         let input = Arc::new(b"commit abc\n+added line\n".repeat(20_000));
         assert_eq!(
             super::colorize_with_delta(missing, Arc::clone(&input)).unwrap(),
             None
         );
-        let mut cat = Command::new("timeout");
-        cat.args(["--kill-after=1s", "10s", "cat"]);
+        let cat = Command::new("cat");
         let rows = super::colorize_with_delta(cat, input).unwrap().unwrap();
         assert_eq!(rows.len(), 40_000);
         assert_eq!(rows[1], "+added line");
