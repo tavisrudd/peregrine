@@ -656,8 +656,17 @@
       "last": 84,
       "purpose": "retain-bin for older revisions",
       "sequence": 73
+    },
+    {
+      "count": 1,
+      "first": 85,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 85,
+      "purpose": "Org header follows the top row",
+      "sequence": 74
     }
   ],
-  "next_id": 85,
+  "next_id": 86,
   "schema": "codex-task-id-allocations-v1"
 }
