@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C26
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User request 2026-09-28: M-<right> folds all children, M-<left> unfolds all; top-level heading with no children applies to all
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 05:03]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+- Card state STARTED → DONE [2026-09-29 Tue 05:15]
+  Note: Alt-arrow child fold commands in 6e53d0c (fold-children, unfold-children) for Org, Markdown and source views; reviewed by the coordinator; checks pass.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
