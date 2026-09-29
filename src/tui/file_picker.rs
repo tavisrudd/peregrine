@@ -320,13 +320,16 @@ impl FilePicker {
     pub(super) fn refresh(&mut self) {
         self.status = None;
         self.pending_accept = false;
-        let matcher = HeadingMatcher::new(&self.query);
-        self.matches = self
-            .candidates
-            .iter()
-            .enumerate()
-            .filter_map(|(index, path)| matcher.matches(&self.label(path)).then_some(index))
-            .collect();
+        self.matches = if self.query.is_empty() {
+            (0..self.candidates.len()).collect()
+        } else {
+            let matcher = HeadingMatcher::new(&self.query);
+            self.candidates
+                .iter()
+                .enumerate()
+                .filter_map(|(index, path)| matcher.matches(&self.label(path)).then_some(index))
+                .collect()
+        };
         self.selected = 0;
     }
 
@@ -753,7 +756,6 @@ mod tests {
         path::{Path, PathBuf},
         time::SystemTime,
     };
-
 
     #[test]
     fn recent_project_files_are_first_and_match_orderless_terms() {
