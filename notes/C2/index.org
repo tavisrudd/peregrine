@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C2
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Restore a green build
 :CREATED_BY: Claude Code
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0eba6-ba46-78c6-b5cd-14a92c2375c0
 :ADDED:    [2026-09-28 Mon 22:32]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-28 Mon 22:47]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 #+title: C2 — Green build
 #+date: 2026-09-28
@@ -68,12 +73,16 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
      "Fixed in COMMIT.")'
 #+end_src
 
-* TODO [#A] Clippy gate fails
+* DONE [#A] Clippy gate fails
 :PROPERTIES:
 :ID:       org:01a0eba6-ba56-7874-a63a-50d46674d5bd
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 22:48] \\
+  Removed the empty if left over from the echo_title reset; fmt, workspace tests and clippy pass. Clippy with -D warnings is the regression check.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b17f-7923-8307-8ca8c0d83ce8][Clippy gate fails]]
 
 * DONE [#A] Long-title header panic

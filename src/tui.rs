@@ -8923,7 +8923,6 @@ fn run_core(
             let (saved, _) = pending_history_source.take().unwrap();
             file_history.push(saved);
         }
-        if matches!(input, Event::Key(_) | Event::Mouse(_)) {}
         if file_info.is_some() {
             match input {
                 Event::Key(key)

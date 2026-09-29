@@ -102,11 +102,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#A] Clippy gate fails
+*** DONE [#A] Clippy gate fails
 :PROPERTIES:
 :ID: org:01a0eb90-b17f-7923-8307-8ca8c0d83ce8
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 22:48] \\
+  Removed the empty if left over from the echo_title reset; fmt, workspace tests and clippy pass. Clippy with -D warnings is the regression check.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Status at =0b3000e=: builds and tests pass; the empty =if= (now near
   =src/tui.rs:8893=) still fails clippy. The rest of this finding describes
   the uncommitted state during the review.
