@@ -49,10 +49,16 @@ event, through the same code path.
   (=window-size latest=), switching between them, modeline visible each
   time.
 
-* TODO Resize when focus shows a new size
+* DONE Resize when focus shows a new size
 :PROPERTIES:
 :ID:       org:01a0ee93-d30d-7f1f-8782-92e245f8f1ea
 :ADDED:    [2026-09-29 Tue 12:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 12:33] \\
+  Cause: crossterm 0.29 drops a SIGWINCH ready in the same poll as input; own SIGWINCH flag plus focus/C-l size checks feed the resize path.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Query the terminal size on focus gained and treat a change as a resize.

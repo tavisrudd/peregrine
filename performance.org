@@ -363,6 +363,12 @@ diagnostic figures, not a terminal frame-latency claim.
   no input clears the frame deadline and draws at once, even right after a
   background frame such as the position-notice fade; later inputs of the burst
   wait for the deadline.
+- The terminal's size, not the loop's cached =screen=, is the truth.
+  crossterm 0.29 can drop a SIGWINCH that is ready in the same poll as
+  terminal input, so =WinchFlag= (=src/tui/resize_events.rs=) records every
+  SIGWINCH, and the loop queries the size (one =TIOCGWINSZ=) only after such
+  a signal, on focus gained and on =C-l=. A changed size becomes a resize
+  event through the one resize path. Ordinary input costs one atomic swap.
 - An Org or Markdown document highlights each code block on a worker
   thread (=CodeHighlightCache=), started when a row of the block is drawn,
   prefetched or about to be shown. A document frame whose code blocks on

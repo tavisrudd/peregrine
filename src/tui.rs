@@ -72,7 +72,7 @@ use message_log::MessageLog;
 use navigation::{Navigation, PendingVisit, Return, SourceLink};
 use overlay::{command_overlay, Overlay};
 use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, TerminalGuard};
-use resize_events::coalesce_ready_resizes;
+use resize_events::{coalesce_ready_resizes, missed_resize, resize_on_size_change, WinchFlag};
 use search_ui::{
     contains_rotated_match, draw_line_result, draw_prompt, draw_result, first_visible_match,
     fixed_panel_rows, initial_selection as initial_search_selection, line_indicator,
@@ -7543,6 +7543,8 @@ fn run_core(
             "interactive Org explorer needs a terminal",
         ));
     }
+    // Before the first size query, so a resize from here on is never lost.
+    let winch = WinchFlag::register();
     let (width, height) = terminal::size()?;
     // The one terminal size for this session. Every resize event updates it
     // before dispatch; views, pickers, jobs and the presenter all read it.
@@ -8393,7 +8395,15 @@ fn run_core(
                     continue;
                 }
             }
-            event::read()?
+            match missed_resize(
+                &winch,
+                screen,
+                || event::poll(Duration::ZERO),
+                terminal::size,
+            )? {
+                Some(resize) => resize,
+                None => event::read()?,
+            }
         };
         if wake::is_wake(&input, screen.width, screen.height) {
             // The loop top already drained what the wake was for.
@@ -8410,6 +8420,30 @@ fn run_core(
         if override_quits(&mut keymap, &input) {
             return Ok(());
         }
+        // C-l repaints the whole screen only in a document or source view;
+        // in a minibuffer or picker it keeps its own meaning (the file
+        // picker's parent directory, recentering a search).
+        let minibuffer_open = !overlay.is_none()
+            || nav.source_view.as_ref().map_or(
+                nav.app.search().is_some() || nav.app.tree_search().is_some() || nav.app.help(),
+                |view| view.input_mode().is_some_and(|mode| mode != KeyMode::Tree),
+            );
+        let refreshes =
+            matches!(input, Event::FocusGained) || refreshes_screen(&input, minibuffer_open);
+        // A size that no longer matches the terminal becomes a resize event
+        // here, before anything reads `screen`; the input is replayed next
+        // (the read above always leaves `deferred_event` empty), and a
+        // replayed C-l refreshes the tmux clients then.
+        let checks_size = winch.take() || refreshes;
+        let (resized, replay) = resize_on_size_change(input, checks_size, screen, terminal::size);
+        input = resized;
+        if replay.is_some() {
+            deferred_event = replay;
+        } else if refreshes {
+            refresh_tmux_clients();
+        }
+        let focus_gained = matches!(input, Event::FocusGained);
+        let manual_refresh = refreshes_screen(&input, minibuffer_open);
         if matches!(input, Event::Key(_) | Event::Mouse(_) | Event::Resize(..)) {
             let now = Instant::now();
             if starts_input_burst(last_input, now, frame_interval(screen.width)) {
@@ -8424,19 +8458,6 @@ fn run_core(
                 width: width as usize,
                 height: height as usize,
             };
-        }
-        let focus_gained = matches!(input, Event::FocusGained);
-        // C-l repaints the whole screen only in a document or source view;
-        // in a minibuffer or picker it keeps its own meaning (the file
-        // picker's parent directory, recentering a search).
-        let minibuffer_open = !overlay.is_none()
-            || nav.source_view.as_ref().map_or(
-                nav.app.search().is_some() || nav.app.tree_search().is_some() || nav.app.help(),
-                |view| view.input_mode().is_some_and(|mode| mode != KeyMode::Tree),
-            );
-        let manual_refresh = refreshes_screen(&input, minibuffer_open);
-        if focus_gained || manual_refresh {
-            refresh_tmux_clients();
         }
         if matches!(input, Event::Resize(..)) || focus_gained || manual_refresh {
             presenter.invalidate();
