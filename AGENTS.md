@@ -26,9 +26,11 @@ performance, and the workflow rules every session follows.
 
 ## Architecture
 
-- `src/main.rs`: CLI, `--print`/`--tree`/`--jump`, `rg` ID lookup.
+- `src/main.rs`: module list and `main`, which calls `cli::run`.
+- `src/cli.rs`: arguments, `--print`/`--tree`/`--jump`/`--zoom` output, print or TUI choice.
 - `src/render.rs`: the Org/Markdown renderer (`render_view*`, code-block highlighting,
-  tables, drawers); no terminal or input code. `src/paths.rs`: display paths.
+  tables, drawers); no terminal or input code.
+- `src/paths.rs`: display paths and input resolution, including the `rg` Org ID lookup.
 - `src/tui.rs`: `App`, event loop, drawing, most modes; `HELP` is the `?` list.
 - `src/tui/keymap.rs`: named commands and key sequences. Bind new keys here.
 - `src/tui/navigation.rs`: what the window shows, `q` history, the global mark ring

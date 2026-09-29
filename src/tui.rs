@@ -1,13 +1,13 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use crate::document::{git_show_location, OutlineDocument, ViewKind};
+use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
 use crate::render::{
     document_title, heading_style, plain_title_text, render_view, render_view_with_layout,
     render_view_with_source_highlighting, todo_style, visible_source, visible_width,
     CodeHighlightCache, HeadingRow, RenderOutput,
 };
-use crate::resolve_input_path;
 use bat::{
     line_range::{LineRange, LineRanges},
     Input, PrettyPrinter,

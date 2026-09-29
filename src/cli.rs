@@ -1,0 +1,392 @@
+//! Command-line entry point: parses arguments, picks print, tree or
+//! interactive mode, and hands the file to the renderer or the viewer.
+
+use crate::document::{self, ViewKind};
+use crate::input_safety;
+use crate::paths::{display_home_path, resolve_input_path};
+use crate::render::{install_worker_panic_hook, render, FillColumns, FILL_COLUMNS};
+use crate::source_outline;
+use crate::tui;
+use clap::Parser;
+use std::io::{self, IsTerminal, Write};
+use std::{
+    env,
+    path::{Path, PathBuf},
+    process,
+    time::Instant,
+};
+
+fn is_view_alias(program: &str) -> bool {
+    matches!(
+        Path::new(program)
+            .file_name()
+            .and_then(|name| name.to_str()),
+        Some("org-view" | "ov")
+    )
+}
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "org-view",
+    version,
+    about = "Read-only Org and Markdown preview and outline explorer"
+)]
+struct Cli {
+    /// Org, Markdown, or source file to open
+    #[arg(value_name = "FILE")]
+    file: Option<PathBuf>,
+    /// Render to stdout instead of opening the interactive explorer
+    #[arg(long, conflicts_with = "tui")]
+    print: bool,
+    /// Render uncolored text to stdout
+    #[arg(long, conflicts_with = "tui")]
+    plain: bool,
+    /// Open the interactive explorer, including through c-org-preview
+    #[arg(long, conflicts_with_all = ["print", "plain", "bench"])]
+    tui: bool,
+    /// Start at a raw line, Org ID, <<anchor>>, or matching heading (use line:, id:, heading: to disambiguate)
+    #[arg(long, value_name = "TARGET", conflicts_with_all = ["search", "bench"])]
+    jump: Option<String>,
+    /// Open with incremental search active and this query entered
+    #[arg(long, value_name = "QUERY", conflicts_with_all = ["jump", "print", "plain", "bench"])]
+    search: Option<String>,
+    /// Print the heading or source-symbol tree and exit
+    #[arg(long, conflicts_with_all = ["tui", "search", "bench"])]
+    tree: bool,
+    /// Narrow to the jump target's heading; interactive or printable
+    #[arg(long, requires = "jump", conflicts_with = "bench")]
+    zoom: bool,
+    /// Static preview width in terminal columns
+    #[arg(long, value_name = "COLUMNS")]
+    width: Option<usize>,
+    /// Preferred paragraph width for Org and Markdown (capped at the viewport)
+    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column)]
+    fill_column: Option<usize>,
+    /// Org paragraph width, overriding --fill-column
+    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column)]
+    org_fill_column: Option<usize>,
+    /// Markdown paragraph width, overriding --fill-column
+    #[arg(long, value_name = "COLUMNS", value_parser = parse_fill_column)]
+    markdown_fill_column: Option<usize>,
+    /// Time N plain renders (default: 1000)
+    #[arg(long, value_name = "N", num_args = 0..=1, default_missing_value = "1000", conflicts_with = "tui")]
+    bench: Option<usize>,
+}
+
+/// Whether the static preview is coloured. `--plain` never is; `--print` is
+/// when stdout is a terminal or `CLICOLOR_FORCE` is set to anything but `0`
+/// (how benchmarks measure the coloured path on a pipe). Without either flag
+/// (the `c-org-preview` form that fzf runs with stdout on a pipe) the preview
+/// stays coloured.
+fn preview_color(print: bool, plain: bool, terminal: bool, forced: bool) -> bool {
+    !plain && (!print || terminal || forced)
+}
+
+fn color_forced() -> bool {
+    env::var_os("CLICOLOR_FORCE").is_some_and(|value| !value.is_empty() && value != "0")
+}
+
+fn parse_fill_column(value: &str) -> Result<usize, String> {
+    let column = value.parse::<usize>().map_err(|error| error.to_string())?;
+    (column >= 20)
+        .then_some(column)
+        .ok_or_else(|| "fill column must be at least 20".to_owned())
+}
+
+pub(crate) fn run() {
+    install_worker_panic_hook();
+    let program = env::args().next().unwrap_or_default();
+    let args = Cli::parse();
+    let default_fill = args.fill_column.unwrap_or(80);
+    let _ = FILL_COLUMNS.set(FillColumns {
+        org: args.org_fill_column.unwrap_or(default_fill),
+        markdown: args.markdown_fill_column.unwrap_or(default_fill),
+    });
+    let Some(input_file) = args.file.as_ref() else {
+        if args.print
+            || args.plain
+            || args.tree
+            || args.jump.is_some()
+            || args.search.is_some()
+            || args.zoom
+            || args.bench.is_some()
+        {
+            eprintln!("org-view: this option needs a FILE");
+            process::exit(2);
+        }
+        let directory = env::current_dir().unwrap_or_else(|error| {
+            eprintln!("org-view: could not read current directory: {error}");
+            process::exit(1);
+        });
+        if let Err(error) = tui::run_file_picker(&directory) {
+            eprintln!("org-view: {error}");
+            process::exit(1);
+        }
+        return;
+    };
+    let width = args
+        .width
+        .or_else(|| {
+            env::var("FZF_PREVIEW_COLUMNS")
+                .ok()
+                .and_then(|value| value.parse::<usize>().ok())
+                .map(|columns| columns.saturating_sub(4))
+        })
+        .unwrap_or(76)
+        .max(12);
+    let initial_target = args
+        .jump
+        .as_deref()
+        .map(tui::parse_jump)
+        .transpose()
+        .unwrap_or_else(|error| {
+            eprintln!("org-view: {error}");
+            process::exit(2);
+        })
+        .map(tui::InitialTarget::Jump)
+        .or_else(|| args.search.clone().map(tui::InitialTarget::Search));
+    if args.jump.is_some() && (args.print || args.plain) && !args.zoom && !args.tree {
+        eprintln!("org-view: --jump with --print/--plain needs --zoom or --tree");
+        process::exit(2);
+    }
+    let print_view = args.tree || args.zoom && (args.print || args.plain);
+    let interactive = !print_view
+        && (args.tui
+            || initial_target.is_some()
+            || (is_view_alias(&program) && !args.print && !args.plain && args.bench.is_none()));
+    let file = resolve_input_path(input_file, initial_target.as_ref()).unwrap_or_else(|error| {
+        eprintln!("org-view: {error}");
+        process::exit(2);
+    });
+    if ViewKind::of(&file) == ViewKind::Source {
+        let mut bytes = input_safety::read_text_bytes(&file).unwrap_or_else(|error| {
+            eprintln!("{}: {error}", display_home_path(&file));
+            process::exit(1);
+        });
+        input_safety::sanitize_bytes(&mut bytes);
+        if args.tree {
+            let symbols = source_outline::parse(&file, &bytes);
+            let mut output = io::stdout().lock();
+            for symbol in symbols {
+                if let Err(error) = writeln!(
+                    output,
+                    "{:>5} {}{}",
+                    symbol.line,
+                    "  ".repeat(symbol.depth.min(20)),
+                    symbol.label
+                ) {
+                    if error.kind() != io::ErrorKind::BrokenPipe {
+                        eprintln!("org-view: {error}");
+                        process::exit(1);
+                    }
+                    break;
+                }
+            }
+        } else if args.zoom && (args.print || args.plain) {
+            let symbols = source_outline::parse(&file, &bytes);
+            let selection = match initial_target.as_ref() {
+                Some(tui::InitialTarget::Jump(tui::JumpTarget::Heading(query))) => {
+                    source_outline::resolve_symbol(&symbols, &format!("heading:{query}"))
+                        .unwrap_or_else(|error| {
+                            eprintln!("org-view: {error}");
+                            process::exit(2)
+                        })
+                }
+                Some(tui::InitialTarget::Jump(tui::JumpTarget::Line(line))) => {
+                    symbols.iter().rposition(|symbol| symbol.line <= *line)
+                }
+                _ => None,
+            }
+            .unwrap_or_else(|| {
+                eprintln!("org-view: no source symbol matches --jump");
+                process::exit(2)
+            });
+            let current = &symbols[selection];
+            let end = symbols
+                .iter()
+                .skip(selection + 1)
+                .find(|symbol| symbol.depth <= current.depth)
+                .map_or(
+                    bytes.iter().filter(|byte| **byte == b'\n').count() + 1,
+                    |symbol| symbol.line,
+                );
+            let mut output = io::stdout();
+            for (index, line) in bytes.split_inclusive(|byte| *byte == b'\n').enumerate() {
+                if index + 1 >= current.line && index + 1 < end {
+                    if let Err(error) = output.write_all(line) {
+                        if error.kind() != io::ErrorKind::BrokenPipe {
+                            eprintln!("org-view: {error}");
+                            process::exit(1);
+                        }
+                        break;
+                    }
+                }
+            }
+        } else if interactive {
+            if let Err(error) = tui::run_source(&file, initial_target) {
+                eprintln!("org-view: {error}");
+                process::exit(1);
+            }
+        } else if args.plain || args.print {
+            if let Err(error) = io::stdout().write_all(&bytes) {
+                if error.kind() != io::ErrorKind::BrokenPipe {
+                    eprintln!("org-view: {error}");
+                    process::exit(1);
+                }
+            }
+        } else {
+            let mut printer = bat::PrettyPrinter::new();
+            printer
+                .input(bat::Input::from_bytes(&bytes).name(&file))
+                .line_numbers(false)
+                .header(false);
+            if let Err(error) = printer.print() {
+                eprintln!("org-view: {error}");
+                process::exit(1);
+            }
+        }
+        return;
+    }
+    let raw_source = input_safety::read_text_bytes(&file)
+        .and_then(|bytes| String::from_utf8(bytes).map_err(io::Error::other))
+        .unwrap_or_else(|error| {
+            eprintln!("{}: {error}", display_home_path(&file));
+            process::exit(1);
+        });
+    let source = document::OutlineDocument::from_source(ViewKind::of(&file), &raw_source, &file);
+    if print_view {
+        let color = args.print
+            && preview_color(true, args.plain, io::stdout().is_terminal(), color_forced());
+        let result = if args.tree {
+            tui::print_tree(&source, width, initial_target, args.zoom, color)
+        } else {
+            tui::print_zoomed_contents(&source, &file, width, initial_target, color)
+        };
+        match result {
+            Ok(tree) => {
+                if let Err(error) = io::stdout().write_all(tree.as_bytes()) {
+                    if error.kind() != io::ErrorKind::BrokenPipe {
+                        eprintln!("failed to write tree: {error}");
+                        process::exit(1);
+                    }
+                }
+            }
+            Err(error) => {
+                eprintln!("org-view: {error}");
+                process::exit(2);
+            }
+        }
+    } else if interactive {
+        if let Err(error) = tui::run(&source, &file, initial_target, args.zoom) {
+            eprintln!("org-view: {error}");
+            process::exit(1);
+        }
+    } else if let Some(bench) = args.bench {
+        let start = Instant::now();
+        for _ in 0..bench {
+            let _ = render(&source, width, false);
+        }
+        eprintln!(
+            "{} renders in {:.3} ms",
+            bench,
+            start.elapsed().as_secs_f64() * 1000.0
+        );
+    } else if let Err(error) = io::stdout().write_all(
+        ViewKind::of(&file)
+            .render_preview(
+                &source,
+                &file,
+                width,
+                preview_color(
+                    args.print,
+                    args.plain,
+                    io::stdout().is_terminal(),
+                    color_forced(),
+                ),
+            )
+            .as_bytes(),
+    ) {
+        if error.kind() != io::ErrorKind::BrokenPipe {
+            eprintln!("failed to write preview: {error}");
+            process::exit(1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_view_alias, preview_color, Cli};
+    use clap::Parser;
+
+    #[test]
+    fn print_is_coloured_only_on_a_terminal() {
+        assert!(preview_color(true, false, true, false));
+        assert!(!preview_color(true, false, false, false));
+        assert!(preview_color(true, false, false, true));
+        assert!(!preview_color(true, true, true, true));
+        assert!(!preview_color(false, true, true, false));
+        assert!(preview_color(false, false, false, false));
+    }
+
+    #[test]
+    fn standalone_aliases_default_to_the_interactive_viewer() {
+        assert!(is_view_alias("/nix/profile/bin/org-view"));
+        assert!(is_view_alias("ov"));
+        assert!(!is_view_alias("c-org-preview"));
+        assert!(Cli::try_parse_from(["ov"]).unwrap().file.is_none());
+        let args = Cli::try_parse_from(["ov", "example.org", "--bench"]).unwrap();
+        assert_eq!(args.bench, Some(1000));
+        assert!(Cli::try_parse_from(["ov", "example.org", "--tui", "--plain"]).is_err());
+        assert_eq!(
+            Cli::try_parse_from(["ov", "example.org", "--jump", "line:42"])
+                .unwrap()
+                .jump
+                .as_deref(),
+            Some("line:42")
+        );
+        assert_eq!(
+            Cli::try_parse_from(["ov", "example.org", "--search", "needle"])
+                .unwrap()
+                .search
+                .as_deref(),
+            Some("needle")
+        );
+        assert!(
+            Cli::try_parse_from(["ov", "example.org", "--jump", "42", "--search", "needle"])
+                .is_err()
+        );
+        assert!(
+            Cli::try_parse_from(["ov", "example.org", "--tree"])
+                .unwrap()
+                .tree
+        );
+        assert!(
+            Cli::try_parse_from([
+                "ov",
+                "example.org",
+                "--jump",
+                "id:org:abc",
+                "--zoom",
+                "--print"
+            ])
+            .unwrap()
+            .zoom
+        );
+        assert!(Cli::try_parse_from(["ov", "example.org", "--zoom"]).is_err());
+        assert!(Cli::try_parse_from(["ov", "example.org", "--tree", "--tui"]).is_err());
+        let fill = Cli::try_parse_from([
+            "ov",
+            "example.md",
+            "--fill-column",
+            "90",
+            "--markdown-fill-column",
+            "72",
+        ])
+        .unwrap();
+        assert_eq!(
+            (fill.fill_column, fill.markdown_fill_column),
+            (Some(90), Some(72))
+        );
+        assert!(Cli::try_parse_from(["ov", "example.org", "--org-fill-column", "19"]).is_err());
+    }
+}
