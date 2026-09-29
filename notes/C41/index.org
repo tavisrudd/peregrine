@@ -95,6 +95,19 @@ source view always opens the global picker.
 Repro: open a source file, set marks in it, press =r=. The global mark
 picker opens, not the source view's own.
 
+Findings: =r= in a source view first moves the view's own marks into the
+global ring and then opens the global picker, so that picker already lists
+this file's marks with their lines, as it does for an Org file. The
+source view's own picker (=SourceMarkPicker= in =src/tui/source_view.rs=)
+adds nothing but a filter to the current file, and no key reaches it.
+
+Left open for two reasons. First, a user decision: remove the dead picker
+(the document view has no file-local picker either), or keep it as an
+Emacs-style local mark picker, like =consult-mark= beside
+=consult-global-mark=, under its own key. Second, either way the change
+touches the source view's panel and row drawing, which the render refactor
+(C46) is rewriting; doing it after C46 merges avoids a conflict.
+
 * DONE Duplicate mark picker rows
 :PROPERTIES:
 :ID:       org:01a0ed1c-8362-7879-adf8-c7b2b3d21ac3
