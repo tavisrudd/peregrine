@@ -6,7 +6,7 @@
 
 use super::frame_timing::FrameReport;
 use super::{App, ViewMode};
-use crate::org_node::{file_link, write_document, FileSpot, OrgBlock, OrgNode};
+use crate::org_node::{file_link, strip_marks, write_document, FileSpot, OrgBlock, OrgNode};
 use crate::paths::display_home_path;
 use chrono::{DateTime, Local};
 use std::collections::{HashSet, VecDeque};
@@ -141,6 +141,7 @@ impl MessageLog {
         if text == self.last_notice {
             return;
         }
+        let text = strip_marks(&text);
         self.last_notice.clone_from(&text);
         self.push_entry(level, EntryKind::Notice { text });
     }

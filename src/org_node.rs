@@ -69,19 +69,21 @@ pub(crate) enum FileSpot<'a> {
 /// cannot carry (brackets, a relative or non-UTF-8 path) gives the plain
 /// label instead.
 pub(crate) fn file_link(path: &Path, spot: Option<FileSpot<'_>>, label: Option<&str>) -> String {
-    let shown = label.map_or_else(
+    let shown = strip_marks(&label.map_or_else(
         || display_home_path(path),
         |label| sanitize_label(label).into_owned(),
-    );
+    ));
     let Some(target) = path.to_str().filter(|target| {
-        path.is_absolute() && !target.contains(['[', ']']) && !target.chars().any(char::is_control)
+        path.is_absolute()
+            && !target.contains(['[', ']', LINK_OPEN, LINK_CLOSE])
+            && !target.chars().any(char::is_control)
     }) else {
         return shown;
     };
     if shown.contains(['[', ']']) {
         return shown;
     }
-    let mut link = format!("[[file:{target}");
+    let mut link = format!("{LINK_OPEN}file:{target}");
     match spot {
         Some(FileSpot::Line(line)) => {
             let _ = write!(link, "::line:{line}");
@@ -93,8 +95,38 @@ pub(crate) fn file_link(path: &Path, spot: Option<FileSpot<'_>>, label: Option<&
         }
         None => {}
     }
-    let _ = write!(link, "][{shown}]]");
+    let _ = write!(link, "][{shown}{LINK_CLOSE}");
     link
+}
+
+/// Private-use marks that [`file_link`] puts where a link's `[[` and `]]`
+/// go. Every other `[[` in node text is free text, and [`org_text`] breaks
+/// it so it shows literally; the marks become the link brackets there. Text
+/// that comes from outside must not carry the marks (the message log
+/// replaces them on entry).
+pub(crate) const LINK_OPEN: char = '\u{E000}';
+pub(crate) const LINK_CLOSE: char = '\u{E001}';
+
+/// `text` with the link marks replaced, for text from outside.
+pub(crate) fn strip_marks(text: &str) -> String {
+    text.replace([LINK_OPEN, LINK_CLOSE], "?")
+}
+
+/// One line of node text as Org source: sanitized, with link syntax in free
+/// text broken by a zero-width space (the renderer does not read `[\u{200B}[`
+/// as a link and shows the two brackets), and the [`file_link`] marks turned
+/// into real link brackets.
+fn org_text(text: &str) -> String {
+    let clean = sanitize_label(text);
+    let mut out = String::with_capacity(clean.len());
+    let mut rest: &str = &clean;
+    while let Some(at) = rest.find("[[") {
+        out.push_str(&rest[..at + 1]);
+        out.push('\u{200B}');
+        rest = &rest[at + 1..];
+    }
+    out.push_str(rest);
+    out.replace(LINK_OPEN, "[[").replace(LINK_CLOSE, "]]")
 }
 
 /// The Org text for `nodes` as top-level headings after `header` (keyword
@@ -124,7 +156,7 @@ fn write_node(out: &mut String, node: &OrgNode, level: usize) {
     // A title is one line; later lines of a multi-line title are dropped
     // here, so a caller that has them puts them in the body.
     let title = node.title.lines().next().unwrap_or("");
-    out.push_str(&sanitize_label(title));
+    out.push_str(&org_text(title));
     out.push('\n');
     if !node.properties.is_empty() {
         out.push_str(":PROPERTIES:\n");
@@ -164,7 +196,7 @@ fn write_block(out: &mut String, block: &OrgBlock) {
                     write_example(out, &literal);
                     literal.clear();
                 }
-                out.push_str(&sanitize_label(line));
+                out.push_str(&org_text(line));
                 out.push('\n');
             }
             if !literal.is_empty() {
@@ -175,7 +207,7 @@ fn write_block(out: &mut String, block: &OrgBlock) {
         OrgBlock::List(items) => {
             for item in items {
                 out.push_str("- ");
-                out.push_str(&one_line(item));
+                out.push_str(&org_text(&item.replace(['\n', '\r'], " ")));
                 out.push('\n');
             }
         }
@@ -184,7 +216,7 @@ fn write_block(out: &mut String, block: &OrgBlock) {
                 out.push('|');
                 for cell in row {
                     out.push(' ');
-                    out.push_str(&one_line(cell).replace('|', "¦"));
+                    out.push_str(&org_text(&cell.replace(['\n', '\r'], " ")).replace('|', "¦"));
                     out.push_str(" |");
                 }
                 out.push('\n');
@@ -362,6 +394,7 @@ fn one_line(text: &str) -> String {
 mod tests {
     use super::{file_link, write_document, FileSpot, OrgBlock, OrgNode, OrgPath, ToOrgNode};
     use serde::Serialize;
+    use std::collections::HashSet;
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
@@ -437,20 +470,18 @@ mod tests {
 
     #[test]
     fn file_links_carry_the_spot_and_fall_back_to_plain_labels() {
+        let link = |p: &Path, s, l| super::org_text(&file_link(p, s, l));
         let path = Path::new("/srv/a b.org");
         assert_eq!(
-            file_link(path, None, None),
+            link(path, None, None),
             "[[file:/srv/a b.org][/srv/a b.org]]"
         );
         assert_eq!(
-            file_link(path, Some(FileSpot::Id("x-1")), Some("a")),
+            link(path, Some(FileSpot::Id("x-1")), Some("a")),
             "[[file:/srv/a b.org::id:x-1][a]]"
         );
-        assert_eq!(
-            file_link(Path::new("/srv/[x].org"), None, None),
-            "/srv/[x].org"
-        );
-        assert_eq!(file_link(Path::new("rel.org"), None, None), "rel.org");
+        assert_eq!(link(Path::new("/srv/[x].org"), None, None), "/srv/[x].org");
+        assert_eq!(link(Path::new("rel.org"), None, None), "rel.org");
     }
 
     #[test]
@@ -485,5 +516,43 @@ mod tests {
              | phase | ms |\n|-\n| a¦b | 1.0 |\n\
              ** child\n"
         );
+    }
+
+    #[test]
+    fn free_text_shows_link_syntax_literally_and_typed_paths_stay_links() {
+        let mut node = OrgNode::new(
+            Some("INFO"),
+            format!(
+                "T not a link [[https://x][y]] {}",
+                file_link(Path::new("/srv/a.org"), None, None)
+            ),
+        );
+        node.body.push(OrgBlock::Paragraph(
+            vec!["para [[https://x][y]]".to_owned()],
+        ));
+        node.body
+            .push(OrgBlock::List(vec!["item [[#id]] and [[a][b]]".to_owned()]));
+        node.body.push(OrgBlock::Table(vec![
+            vec!["h".to_owned()],
+            vec!["[[c][d]]".to_owned()],
+        ]));
+        let source = write_document("#+TODO: INFO | DONE\n", [node], 0);
+        assert!(
+            source.contains("[[file:/srv/a.org][/srv/a.org]]"),
+            "{source}"
+        );
+        let view = crate::render::render_view(&source, 80, false, &HashSet::new(), false);
+        let text = view.text;
+        for shown in [
+            "not a link [[https://x][y]] /srv/a.org",
+            "para [[https://x][y]]",
+            "item [[#id]] and [[a][b]]",
+            "[[c][d]]",
+        ] {
+            assert!(
+                text.replace('\u{200B}', "").contains(shown),
+                "{shown}: {text}"
+            );
+        }
     }
 }

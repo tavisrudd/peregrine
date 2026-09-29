@@ -35,10 +35,15 @@ unescaped.
 - Gate: free text shows literally, including =[[...]]=; paths the entry
   types as =OrgPath= stay links; a regression test.
 
-* TODO Escape free text in log nodes
+* DONE Escape free text in log nodes
 :PROPERTIES:
 :ID:       org:01a0ee8f-7fff-7ec9-9d1a-2cd3c2c2bcf6
 :ADDED:    [2026-09-29 Tue 12:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:10] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Escape link syntax in free text when serializing =OrgNode=.
