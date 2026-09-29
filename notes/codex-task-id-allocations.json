@@ -323,8 +323,17 @@
       "last": 47,
       "purpose": "Modal confirmation for opening links",
       "sequence": 36
+    },
+    {
+      "count": 1,
+      "first": 48,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 48,
+      "purpose": "Org render and test gaps",
+      "sequence": 37
     }
   ],
-  "next_id": 48,
+  "next_id": 49,
   "schema": "codex-task-id-allocations-v1"
 }
