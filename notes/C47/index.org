@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C47
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User report 2026-09-29: the 'INFO Open link in browser? y/N' prompt flashes unreadably; wants a non-blocking modal that answers No after 5 seconds
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ed9e-0f16-7678-b311-623b33636167
+:ADDED:    [2026-09-29 Tue 07:42]
+:END:
+#+title: C47 — Modal confirmation for opening links
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ed9e-0f1d-709a-90bb-2376fc0cf3f5
+:ADDED:    [2026-09-29 Tue 07:45]
+:END:
+
+The user reports that the "Open link in browser? y/N" prompt flashes so fast
+it is unreadable, shown as =INFO Open link in browser? y/N=. On main at
+1aef92f the prompt stayed in the echo area after a click, the button release
+and pointer motion, in both an Org file and a Rust comment link (private tmux
+check), so first confirm which build shows the flash: the installed =ov=
+(=~/.nix-profile/bin/ov=) predates the C4 fix that keeps the prompt across
+mouse release and motion. The =INFO= prefix suggests the message log format
+reaching the echo row; find where.
+
+Whatever the cause, the user wants a better design: a confirmation modal
+shown in a special window with its own mode, not an echo-area prompt.
+
+- The modal is a small window drawn over the current view, with its own
+  major mode and keymap: =y= opens, =n=, =q=, =Esc= and =C-g= decline, and
+  mouse clicks on its buttons work.
+- It declines automatically after 5 seconds, with a visible countdown.
+- It never blocks the UI thread: the countdown is a deadline in the event
+  loop (the C5 wake signal or the frame deadline), and opening the URL stays
+  on the background opener path from C7.
+- It fits the window model (session → frames → windows → buffers): a
+  transient window and buffer with their own mode, the first real use of a
+  special-purpose window. Record the design in the window plan.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ed9e-0f22-7682-a5b9-d75c19b43b96
+:ADDED:    [2026-09-29 Tue 07:45]
+:END:
+
+- Allowed paths: the prompt handling and drawing in =src/tui.rs= (or the
+  modules C10 extracts), =src/tui/keymap.rs=, the window plan, =README.md=,
+  =HELP=.
+- Starts after C10 (structural drift), in the fresh session.
+- Gate: the tasks are =DONE=; regression tests for every answer path and the
+  timeout; a tmux check on a private socket with the click helper from
+  AGENTS.md, screenshots at 100, 54 and 30 columns; the modal cannot be
+  missed or dismissed by pointer motion; no frame is delayed by the
+  countdown; the workflow checks pass.
+
+* TODO Confirm the flash
+:PROPERTIES:
+:ID:       org:01a0ed9e-0f28-7d0e-8595-eb17316fd551
+:ADDED:    [2026-09-29 Tue 07:45]
+:END:
+
+Reproduce with the installed build and with main; find where the =INFO=
+prefix reaches the echo row, and fix that path if it still exists.
+
+* TODO Confirmation modal window
+:PROPERTIES:
+:ID:       org:01a0ed9e-5159-7802-b3a1-cd2a1e12c202
+:ADDED:    [2026-09-29 Tue 07:42]
+:END:
+
+Implement the modal window and its mode with the 5-second automatic No,
+used for the browser prompt and any other y/N confirmation.
