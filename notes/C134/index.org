@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C134
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-09-29: g m (this buffer's marks) does nothing outside source views; it only echoes a hint
 :CREATED_BY: Claude-Code
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0ef5d-2a4e-7be0-91fd-90742511a890
 :ADDED:    [2026-09-29 Tue 15:50]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 16:54]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C134 — Buffer marks in every buffer
 #+date: 2026-09-29
