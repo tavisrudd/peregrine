@@ -1,0 +1,77 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C48
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   Discoveries during C10 (2026-09-29)
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0edc7-9b63-754a-a956-9bae0a0c6e46
+:ADDED:    [2026-09-29 Tue 08:27]
+:END:
+#+title: C48 — Org render and test gaps
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0edc7-9b6b-72dd-9256-8a2c9188b6d4
+:ADDED:    [2026-09-29 Tue 08:30]
+:END:
+
+Bugs found while doing the structural drift card (C10). All predate it: the
+retained control binary behaves the same.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0edc7-9b70-7662-9643-2c49f95f64bf
+:ADDED:    [2026-09-29 Tue 08:30]
+:END:
+
+- Allowed paths: the Org renderer (=src/render.rs= and its submodules),
+  =src/org_scan.rs=, the affected tests.
+- Gate: every task is =DONE= with a regression test; rendering changes get a
+  tmux check on a private socket with screenshots at 100 and 54 columns and
+  a =bench_ab.py= comparison; the workflow checks pass.
+
+* TODO Verbatim spans colour whole lines
+:PROPERTIES:
+:ID:       org:01a0edc7-9b75-7fac-9a3d-301a8e68ad2e
+:ADDED:    [2026-09-29 Tue 08:30]
+:END:
+
+A line such as ==org-view= at commit =b6543ba= plus…= renders entirely in
+the verbatim colour, not just its two spans. Repro: open
+=notes/C1/report--code-review-2026-09-28.org=; the second body line under
+"About" shows it.
+
+* TODO Indent before the first heading
+:PROPERTIES:
+:ID:       org:01a0edc8-0bfc-70bb-a56b-a8daf0d55221
+:ADDED:    [2026-09-29 Tue 08:28]
+:END:
+
+Text before the first heading gets a one-space indent. Repro: =--plain= on a
+file whose body text comes before any heading.
+
+* TODO Flaky buried-view test
+:PROPERTIES:
+:ID:       org:01a0edc8-0c02-780f-a1d7-47065093fb19
+:ADDED:    [2026-09-29 Tue 08:28]
+:END:
+
+=buried_source_views_stop_their_highlight_workers_and_the_list_is_capped=
+once failed (17 against the expected 16) and passed on rerun; four later
+runs passed. Find the timing dependency and make the test deterministic.
+
+* TODO Transient frame after resize
+:PROPERTIES:
+:ID:       org:01a0edc8-0c07-737e-89de-0cb1d513390b
+:ADDED:    [2026-09-29 Tue 08:28]
+:END:
+
+In the debug build, a resize from 30×10 back to 100×30 once captured a
+mid-reflow screen. Decide whether it is a real transient frame or a race in
+the scripted capture; fix the frame if it is real.

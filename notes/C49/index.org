@@ -1,0 +1,125 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C49
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User request 2026-09-28: after the remediation plan, another complete review and an architectural plan (domain model and API from Emacs and data-oriented design, extension language, startup budget)
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0edc7-9d0c-77ad-b3ee-5c4fc2bdd2b0
+:ADDED:    [2026-09-29 Tue 08:27]
+:END:
+#+title: C49 — Full review and architecture plan
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0edc7-9d13-7b22-8741-877befc63649
+:ADDED:    [2026-09-29 Tue 08:30]
+:END:
+
+The user asked for this once the remediation plan is done: a fresh, complete
+code review of the whole repository (like the C1 review), and an
+architectural plan. Run it after the ANSI retirement (C46), the test suite
+(C11) and docs currency (C13), so it reviews the codebase as it then stands.
+Write the review and the plan as =notes/C49/report--….org= files.
+
+The architectural plan designs the domain model and internal API. Read the
+"User decisions" section of
+[[file-rev:977cb9d:docs/window-and-position-plan-2026-09-28.org][the window plan]]
+first; it records most of what follows. The plan must:
+
+- Draw on Emacs: session, frames, windows and buffers; point, mark and
+  markers that survive changes; text properties, overlays and faces; major
+  and minor modes; keymaps with prefix maps; named commands defined like an
+  interactive =defun= (docstring plus a declarative interactive spec that
+  drives minibuffer prompts), which is how extensions add to =M-x=; hooks;
+  the minibuffer; redisplay of only changed regions. Folds belong to the
+  buffer (an indirect buffer gives a second fold state); zoom belongs to the
+  window; a buried buffer returns exactly as left.
+- Draw on data-oriented design with a performance focus
+  ([[file-rev:977cb9d:performance.org][performance.org]], and
+  =~/src/ergodis-dev/PERFORMANCE.md= and =performance-playbook.md=): dense
+  arrays and arenas, indices and offsets instead of pointers, one owner per
+  cache with a generation, phase separation (input, state, layout, render,
+  present), zero allocation on the warm redraw path.
+- Prefer immutable data in the Clojure style, without a JVM: persistent
+  values with structural sharing, state as a succession of values swapped by
+  the single UI-thread owner, extensions given read-only snapshots and
+  returning effects. Keep persistent structures off the per-frame path.
+- Say where Emacs and data-oriented design pull apart, which way to go and
+  why; name the concrete types, their owners, and the migration steps from
+  today's code.
+- Configuration: Emacs-style declared, typed variables with global defaults
+  and buffer-local and window-local overrides, in one registry. Every update
+  is managed: a typed, validated effect with watchers, an audit trail,
+  undo and reset; file- and directory-local values are proposals that need
+  approval when not known safe.
+- Introspection everywhere: the =describe-= family (thing at point,
+  function, variable with value per scope and history, key, mode, face,
+  hook, keymap, buffer, window, frame, extension, effect, char);
+  =customize-= buffers generated from the registries, with session versus
+  saved values; which-key for every prefix, from the keymap registry; =M-.=
+  on anything displayed (every registry entry records its source location,
+  and rendered spans are tagged with the entity they came from); =M-:=
+  evaluating an expression in the sandbox.
+- Extensions: in-process sandboxed WebAssembly components with typed WIT
+  interfaces are the user's clear preference; never out of process, never
+  raw JavaScript, never a JVM. Compare typed guest languages: TypeScript
+  compiled to WebAssembly in a way that protects against mutation (read-only
+  types from WIT, host data by value or read-only handles, effects returned
+  as values; evaluate ComponentizeJS/jco, AssemblyScript and TS-subset
+  compilers), Rust, and a fast typed Lisp compiled to WebAssembly, possibly
+  through LLVM (survey Jank, Carp, Janet and an in-house option; weigh the
+  LLVM toolchain against emitting WebAssembly directly). Lua is a fallback.
+  Nothing an extension does may block or crash the UI loop: extension code
+  runs off the UI thread under fuel or epoch limits and memory limits, traps
+  are contained, results apply only when their generation matches. No
+  ambient authority: capabilities (file system, network, processes,
+  environment, clock) are declared in the manifest and granted explicitly
+  in configuration; the host mediates every side effect; extensions are
+  pinned by content hash. Study the WebAssembly module contract in
+  =~/src/ergodis= (=wasm/README.md=, =docs/module-execution-checkpoints.md=,
+  =docs/module-search-progress.md=, =docs/rule-contract.md=, the
+  =crates/modules=, =rules-module= and =datalog-module= crates) for bounded
+  advances, fixed-layout readouts and run identity. Weigh how =M-:= gets a
+  fast interactive evaluation path against ahead-of-time compilation.
+- Startup: ready for work within 7 ms of launch and first frame within
+  16 ms (the user will tighten this later). Measure today's startup, broken
+  down by stage, with system calls counted. Configuration and extensions are
+  compiled and packed into one image mapped at startup with no file-system
+  searching; extensions load lazily like a =straight.el= and =use-package=
+  configuration (read =~/.emacs.d/init.el= for the style); a
+  =config-reload= command rebuilds the image off the UI thread, checks it
+  fully (types, keymap conflicts, manifests, modules instantiating within
+  budget), swaps it in only when every check passes, and otherwise shows
+  errors with =M-.= to each; =config-check= is the dry run.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0edc7-9d18-7b7c-9ee2-979a5c295996
+:ADDED:    [2026-09-29 Tue 08:30]
+:END:
+
+- Read-only review of the codebase; outputs are report files under
+  =notes/C49/=, cards for new findings (=c new=), and user decisions
+  confirmed in the window plan.
+- Gate: the review report covers every module with findings linked by Org ID
+  and a remediation plan; the architecture report covers every point in the
+  Context with concrete types, ownership and migration steps, and a startup
+  measurement; findings are carded and ranked.
+
+* TODO Complete code review
+:PROPERTIES:
+:ID:       org:01a0edc7-9d1d-737d-ab6c-e677d3dfb112
+:ADDED:    [2026-09-29 Tue 08:30]
+:END:
+
+* TODO Architecture plan
+:PROPERTIES:
+:ID:       org:01a0edc8-0d11-7b8d-8b97-1faa7cedfa29
+:ADDED:    [2026-09-29 Tue 08:28]
+:END:
