@@ -41,6 +41,13 @@ shallowest path, then path order. The echo area shows a warning naming the
 chosen file and how many others hold the ID (with the full list in the
 message log).
 
+User decision 2026-09-29: files tracked by Git are canonical. When the ID
+appears in several files but only one of them is tracked in the repository
+that holds the search root (the others ignored, untracked, or in another
+worktree), open the tracked one with no warning. Warn only when more than
+one tracked file holds the ID, or when none is tracked and there is more
+than one match; the preference order above then picks among them.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee41-50e0-7420-859f-f7224f821ad9
@@ -49,7 +56,8 @@ message log).
 
 - Allowed paths: =src/paths.rs=, the callers in =src/cli.rs= and the ID link
   handling in =src/tui.rs=, their tests, =README.md= (ID lookup rules).
-- Gate: a duplicate ID opens the preferred match and warns in the echo area
+- Gate: a duplicate ID opens the tracked copy silently when exactly one
+  copy is tracked; otherwise it opens the preferred match and warns in the echo area
   (the TUI) or on stderr (=--print=, =--jump=), exiting 0; not-found still
   fails; tests for the ordering (hidden directory, depth, path order) and
   both paths; a tmux check following such a link at 100 and 54 columns;
