@@ -148,10 +148,9 @@ through the `c` CLI (installed by Nix profile from `../agentic-workflow`).
   log who made the change. Never edit a TODO keyword by hand.
 - State changes are logged in the heading's `:LOGBOOK:` drawer; load
   `agent-init.el` before `dss-org-agent.el`, as below, or the entry lands as a
-  bare list item. Keep the note to one or two short sentences: what changed
-  and the test name. Do not restate the commit message; details and
-  measurements live there, or as prose under the heading when a later reader
-  needs them.
+  bare list item. A note is optional: a terse one-liner only when the state
+  alone does not say enough (a won't-fix reason, a blocker). No narrative and
+  no restated commit message; details live in the commit.
 - Remediation cards link to findings in the C1 report by Org ID. When a fix
   lands, move both the finding and the card's task heading to `DONE`.
 - Quick queries: `c next`, `c C<ID>`, `c route C<ID>`, `c list`, `c check`.
