@@ -476,8 +476,17 @@
       "last": 64,
       "purpose": "Unstyled flash in Babel blocks on first render",
       "sequence": 53
+    },
+    {
+      "count": 1,
+      "first": 65,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 65,
+      "purpose": "Find-file preview lags a key run",
+      "sequence": 54
     }
   ],
-  "next_id": 65,
+  "next_id": 66,
   "schema": "codex-task-id-allocations-v1"
 }
