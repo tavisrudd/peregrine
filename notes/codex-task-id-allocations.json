@@ -800,8 +800,17 @@
       "last": 100,
       "purpose": "Notice text parsed as Org links",
       "sequence": 89
+    },
+    {
+      "count": 1,
+      "first": 101,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 101,
+      "purpose": "Scroll harness budget constant",
+      "sequence": 90
     }
   ],
-  "next_id": 101,
+  "next_id": 102,
   "schema": "codex-task-id-allocations-v1"
 }
