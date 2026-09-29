@@ -65,10 +65,16 @@ consistent with the view.
   regression; a tmux check at 100 and 54 columns with screenshots; the
   workflow checks pass.
 
-* TODO Markup follows the Emacs settings
+* DONE Markup follows the Emacs settings
 :PROPERTIES:
 :ID:       org:01a0ee31-87b6-77fd-9697-bca5c7189cfa
 :ADDED:    [2026-09-29 Tue 10:23]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 11:00] \\
+  bench_ab 20260929T105706-c69-markup: Markdown parity ok; synthetic Org +0.2%/+1.1% instr (100/54, extra wrapped rows from markers).
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Implement each row of the table as the Org default.

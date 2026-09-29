@@ -115,7 +115,10 @@ fn warm_document_redraw_allocation_ceiling() {
     // the counts are the same from every working directory: a relative path
     // is shown project-relative only when the test runs inside the checkout,
     // and that label drew one allocation fewer per frame at width 100.
-    for (width, unchanged_ceiling, paging_ceiling) in [(100, 3_720, 3_589), (54, 3_500, 3_681)] {
+    // Visible Org emphasis markers (C69) lengthen the fixture's paragraph
+    // rows by their SGR escapes, so the ANSI row path's strings grow once
+    // more on those rows: about two allocations per frame, no new work.
+    for (width, unchanged_ceiling, paging_ceiling) in [(100, 3_760, 3_629), (54, 3_540, 3_743)] {
         let mut app = App::new(
             &document(),
             Path::new("/ov-alloc-fixture/alloc.org"),
