@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C4
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Fix crashes and broken core interactions
 :CREATED_BY: Claude Code
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0eba6-bc90-72f8-9db3-a7f97c5a40db
 :ADDED:    [2026-09-28 Mon 22:32]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-28 Mon 23:10]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 #+title: C4 — Crashes and core input
 #+date: 2026-09-28
