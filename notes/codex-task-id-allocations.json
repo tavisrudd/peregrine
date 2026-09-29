@@ -881,8 +881,17 @@
       "last": 109,
       "purpose": "Deferred event overwrite in resize coalescing",
       "sequence": 98
+    },
+    {
+      "count": 1,
+      "first": 110,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 110,
+      "purpose": "Report crossterm dropped SIGWINCH",
+      "sequence": 99
     }
   ],
-  "next_id": 110,
+  "next_id": 111,
   "schema": "codex-task-id-allocations-v1"
 }
