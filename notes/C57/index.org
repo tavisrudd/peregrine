@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C57
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29: flash of unstyled text going from an Org file to a Rust file, maybe the link target pulse
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee0e-97ff-7e51-a2b7-34fd9ba8eab3
 :ADDED:    [2026-09-29 Tue 09:45]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 09:45]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C57 — Unstyled flash on Org to Rust link
 #+date: 2026-09-29
