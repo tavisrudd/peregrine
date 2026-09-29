@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C118
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-09-29: outside a project (no .git, e.g. ~ or /usr) x f hides dot folders; M-h in the picker toggles listing and matching them
+:CREATED_BY: Claude Code
+:SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:ID:       org:01a0eed6-038a-7d6a-9b0b-5e1cb61896c9
+:ADDED:    [2026-09-29 Tue 13:23]
+:END:
+#+title: C118 — Hidden folders in x f outside projects
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eed6-0391-78ce-bcf3-a0b8c1fce11e
+:ADDED:    [2026-09-29 Tue 13:23]
+:END:
+
+The user asks that =x f= hide dot folders (such as =~/.cache= or
+=~/.local=) when its root is not inside a project (no =.git= or other
+project marker above it, as for =~= or =/usr=), and that =M-h= in the
+picker toggle listing and matching hidden folders. Today =rg_files= in
+=src/tui/file_picker.rs= always passes =--hidden=, and outside a Git
+repository also =--no-ignore -L=, so a scan of =~= lists every file under
+every dot folder: the user's listing of about two million files (C111) is
+mostly those.
+
+Hiding them outside projects also shrinks the listing that C111 stores, so
+land this before or with C111's listing work. Inside a project the current
+behaviour stays: dot files there are part of the project and ignore files
+decide.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eed6-0396-7243-a0f8-5f97db9266c6
+:ADDED:    [2026-09-29 Tue 13:23]
+:END:
+
+- Allowed paths: =src/tui/file_picker.rs= (scan arguments, project root
+  test, picker state), =src/tui/keymap.rs= (=M-h= in the picker scope),
+  =HELP= in =src/tui.rs=, =README.md=, tests.
+- Gate: outside a project the scan omits hidden folders and the prompt or
+  count shows that hidden files are off; =M-h= rescans with them and back,
+  keeping the query and selection; inside a project nothing changes; a
+  test for each; a tmux check on =~= at 100 and 54 columns; typing stays
+  responsive during the rescan.
+
+* TODO Hide dot folders outside projects
+:PROPERTIES:
+:ID:       org:01a0eed6-039b-7785-9233-9725e0e56848
+:ADDED:    [2026-09-29 Tue 13:23]
+:END:
+
+Decide what counts as a project (the Git root check the picker already
+uses), drop =--hidden= outside one, add the =M-h= toggle as a named command
+in the picker scope, and show its state in the prompt.
