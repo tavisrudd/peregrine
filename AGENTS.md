@@ -168,8 +168,8 @@ Style:
   (`::*Heading`), and `[[id:org:...]]` links between findings, plan steps and
   tasks. A path or heading named in prose should be a link, not verbatim text.
 - Use a diagram when a structure, flow, dependency order or layout is easier
-  to see than to read. Draw Mermaid in `#+begin_src mermaid` blocks; use a
-  plain-text `#+begin_example` diagram where exact character layout matters,
-  such as terminal screens.
+  to see than to read. Prefer a simple plain-text diagram in a
+  `#+begin_example` block whenever it is enough. Use a `#+begin_src mermaid`
+  block only for graphs too tangled to draw by hand.
 - Put commands a reader will run in `#+begin_src sh` Babel blocks, with a
   comment per line when it is not obvious.
