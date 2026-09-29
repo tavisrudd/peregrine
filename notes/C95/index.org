@@ -84,6 +84,48 @@ highlight: off in =x f= (it previews a file in general), on in =r=, =g m= and
 
 List every picker preview path, what it shares, and why =x b= flashes.
 
+Preview paths before this card (at =bfe5e98=):
+
+- =x f= and =*log*=: =FilePicker::preview= on one =LatestWorker= built
+  the first 64 KiB of an Org or Markdown file, or opened a =SourceView=
+  that waited for its first viewport on the worker. Documents relied on
+  the draw-time Babel hold (C64). Stale loads were shown, and a superseded
+  load ran on for 200 ms. Nothing was cached.
+- =x b=: the same =FilePicker= code. A buried buffer was taken from the
+  buffer list and installed at once; a buried source view's worker was
+  restarted and the view shown in the same frame, with no rows highlighted.
+- =r=: =MarkPicker::preview= built Org and Markdown sections on the UI
+  thread (=file_mark_source= read the file or ran =git show= there), and
+  source marks on a new =WorkerJob= per step that waited for the first
+  viewport. Each step dropped the previous job, so a held key showed
+  nothing until it stopped. Views the picker moved off stayed in
+  =source_views=.
+- =r= from a source view: a second copy of the opener in the event loop,
+  reading the newest mark's file on the UI thread.
+- =g m=: =SourceView= moved point in place (=restore_mark=) with no hold,
+  so rows past the highlighted chunks drew plain.
+- =M-.= (xref) has no window preview.
+
+They shared =SourceView::wait_for_first_viewport= and =App::from_document=
+and nothing else: two origin stashes (=PickerOrigin=, =MarkPicker::origin=),
+two accept paths (=accept_picked=, =accept_mark=), two workers and two
+openers for =r=. The current-line highlight was hidden in every preview.
+
+Why =x b= flashes: the buffer list previews a buffer the window left, and
+=BufferList::bury= drops a source view's highlight worker and rows.
+=FilePicker::preview= took the buried view, restarted its worker in
+=PreviewedBuffer::split= and installed it in the same frame, so the first
+frame drew every row plain. =x f= onto a buried source buffer had the same
+bug. Reproduced with raw-byte capture replayed per frame (=script=, =pyte=,
+frames split at the end of each synchronized update): four frames of nine
+plain Rust rows in =x b=, three in =x f= over buried buffers, at =bfe5e98=.
+
+User report (=x f=): after a fast run stops, the preview flickers through
+past selections. The =LatestWorker= delivered each load that finished after
+the selection moved on, and kept a superseded load running for 200 ms.
+Reproduced with the same capture: after the last key at 54 columns the
+control showed six previews in turn before the landed one.
+
 * TODO One pipeline for every picker
 :PROPERTIES:
 :ID:       org:01a0ee73-309d-7949-b73c-a443b4694fe7
@@ -92,3 +134,22 @@ List every picker preview path, what it shares, and why =x b= flashes.
 
 Move every picker onto one preview pipeline that publishes only styled
 previews.
+
+Evidence. Raw-byte capture (=script= in a private tmux server, replayed
+per frame with =pyte=, frames split at the end of each synchronized
+update), touring each picker over Org, Markdown and Rust targets with rests
+and held-key runs: no preview frame with a plain code row in =x f=, =x b=,
+=x f= over buried buffers, =r= or =g m=, at 100 and 54 columns (control
+=bfe5e98=: four plain frames in =x b=, three in =x f= over buried
+buffers). After a fast =x f= run stops, the preview changes once, to the
+landed file, at 100 and 54 columns; the control at 54 columns showed six
+previews in turn after the stop.
+
+Benchmark receipt =~/.cache/org-view/ab/20260929T121932-c95-preview/=
+(control =381e242=, candidate its working tree, six rounds, core 21):
+=--print= output identical, instruction ratios within the control's own
+layout band on every document (medians 0.9989 to 1.0032), and the
+=source_scroll_harness= p50 and p95 equal to the control and null within a
+microsecond at 100×30 and 54×30. =bench_ab.py= has no key-latency case;
+picker key handling does less on the UI thread than before (no file read
+or =git show= for =r=, no install of an unstyled view).
