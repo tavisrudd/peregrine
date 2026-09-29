@@ -384,4 +384,22 @@ mod tests {
             Some(app.outline[2].offset)
         );
     }
+
+    #[test]
+    fn log_paths_keep_every_character_and_markers_stay_visible() {
+        // Org emphasis may style text between markers, but every marker
+        // stays on screen and a path is never restyled or shortened.
+        let mut log = MessageLog::default();
+        let path = "/tmp/claude-1000/-home-tavis/x_y_z/-w-/a*b*.org";
+        let text = format!("Preview failed for {path}: +a+ *b* =c= ~d~ /e/");
+        log.push(text.clone());
+        let app = super::super::App::new(&log.org_source(), Path::new(super::LOG_PATH), 200, 30);
+        let row = app
+            .lines
+            .iter()
+            .find(|line| line.contains("Preview"))
+            .unwrap();
+        assert!(super::super::strip_ansi(row).ends_with(&text), "{row:?}");
+        assert!(row.contains(path), "{row:?}");
+    }
 }

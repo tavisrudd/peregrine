@@ -79,10 +79,16 @@ entries into one paragraph. Add a regression test with several entries.
 Opening =*log*= must not log "Opened log.org", once or twice. Find why
 it can log twice. Add a regression test.
 
-* TODO Log text is literal
+* DONE Log text is literal
 :PROPERTIES:
 :ID:       org:01a0ec18-5b28-78f9-9bc5-63308f95e18f
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 11:33] \\
+  Paths lost characters because the entries were one reflowed Org paragraph, so markup spanned entries. With one heading per entry (previous task) a path keeps every character; extra lines of a message, such as tool output or a panic report, are an example block and shown as they are. Org emphasis inside one summary line may still style text between markers, which the user accepted (markers stay visible). Test: message_log::tests::log_paths_keep_every_character_and_markers_stay_visible.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Stop Org markup from applying to log text, so paths such as
