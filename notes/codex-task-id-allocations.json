@@ -1007,8 +1007,17 @@
       "last": 123,
       "purpose": "Echo messages vanish on the log",
       "sequence": 112
+    },
+    {
+      "count": 1,
+      "first": 124,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 124,
+      "purpose": "Chosen major mode sticks to the buffer",
+      "sequence": 113
     }
   ],
-  "next_id": 124,
+  "next_id": 125,
   "schema": "codex-task-id-allocations-v1"
 }
