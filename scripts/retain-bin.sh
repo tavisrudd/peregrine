@@ -39,7 +39,7 @@ while (($#)); do
     --tests) tests=1 ;;
     --profile) profile="$2"; shift ;;
     --force) force=1 ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) rev="$1" ;;
   esac

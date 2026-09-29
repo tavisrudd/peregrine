@@ -111,7 +111,8 @@ this file states the TUI-specific rules and current migration state.
    wall time, and say which metric each stage is read from.
 8. Run with address randomization off (=setarch -R=). With it on, user-mode
    instruction counts of identical =--print= runs differ by about 0.1 per
-   cent; with it off, Org documents repeat to about 10 parts per million.
+   cent; with it off, the noise depends on the content (see the measured A/A
+   nulls under "Comparison harness").
 9. Remove process startup by two-point differencing: measure the same content
    at size N and at 2N and take the difference as the per-copy cost.
    Differences of a few hundred branch misses per copy are subtraction noise.
@@ -120,7 +121,10 @@ this file states the TUI-specific rules and current migration state.
 11. Record for each arm the revision, the dirty flag with the foreign files
     named, =rustc -V=, the profile and the retain recipe. Two arms built by
     different compilers compare compilers as much as code; retain a fresh
-    control when the toolchain moves.
+    control when the toolchain moves. Build both arms through
+    =retain-bin.sh=, so they come from one retained cache and one target
+    directory: building the same source in a different target directory
+    changed instruction ratios by up to 0.7 per cent.
 12. Record instructions, cycles, branches, allocations, wall latency
     distribution, frame misses and peak RSS as applicable. A profile share
     alone is not a cost estimate: size a candidate from counted events times
@@ -191,9 +195,16 @@ choom -n 1000 -- scripts/bench_ab.py $B/org-view-<control> $B/org-view-<candidat
 The summary lists, per document and width, output parity, the candidate over
 control instruction ratio of the per-copy cost with its range over rounds,
 the null ratio, the cycle ratio, and the control's instructions per copy. Read
-the candidate ratio against the spread of the null. The Markdown documents
-keep about 0.1 per cent of run-to-run instruction noise even with address
-randomization off; Org documents repeat exactly.
+the candidate ratio against the spread of the null, which depends on the
+content. In the A/A run of 2026-09-28 (six rounds, address randomization off,
+=~/.cache/org-view/ab/20260928T232527-aa2-7418d42/=), the per-copy
+instruction null ranged over:
+
+| Document                                        | Null range        |
+|-------------------------------------------------+-------------------|
+| =README.md=, =AGENTS.md= (Markdown)             | 0.9963 to 1.0036  |
+| =performance.org=, window and position plan     | 0.9995 to 1.0005  |
+| C1 review report, ADR 0001, synthetic Org file  | 1.00000 (exact)   |
 
 =bench.py=, =bench_tui.py=, =bench_scroll.py= and =bench_bursts.py= measure
 other stages (jump and zoom cases, first TUI frame, PTY scroll frames, resize
@@ -263,11 +274,16 @@ diagnostic figures, not a terminal frame-latency claim.
 - Some full-document reflows and syntax paths still allocate or format on
   visible updates. Treat those as migration work; do not claim that the global
   allocation-free invariant is already met.
-- Printing a Markdown document does a varying amount of user-mode work from
-  run to run (about 0.1 per cent of instructions, with address randomization
-  off), while Org documents repeat exactly. The source is not yet found; until
-  it is, Markdown comparisons need more rounds and must be read against the
-  A/A null.
+- Printing some documents does a varying amount of user-mode work from run
+  to run even with address randomization off: up to about 0.4 per cent of
+  per-copy instructions for the Markdown documents and 0.05 per cent for some
+  Org documents, while others repeat exactly. The source is not yet found;
+  until it is, compare such documents with more rounds and read them against
+  the A/A null.
+- Test executables from C15 onward link the test-only counting allocator,
+  which changes allocation cost in every test, so a =source_scroll_harness=
+  comparison against a control retained before C15 is not like-for-like.
+  Retain a control at or after C15 for scroll comparisons.
 - =~/.cache/org-view/bin/control-86ffdd8= and =zoom-baseline-86ffdd8= predate
   =MANIFEST.tsv= and have no manifest row; retain a fresh control instead of
   citing them.
