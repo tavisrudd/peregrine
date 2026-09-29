@@ -7329,6 +7329,47 @@ fn collect_scroll_burst(first: ScrollBurst, deferred: &mut Option<Event>) -> io:
     Ok(count)
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum UrlPromptAnswer {
+    /// `y`: open the link.
+    Open,
+    /// Any other key: cancel, and the key does nothing else.
+    Cancel,
+    /// A mouse press or wheel: cancel, then handle the event as usual.
+    CancelAndHandle,
+    /// Mouse release, drag and motion: keep asking and ignore the event.
+    Keep,
+    /// Resize, focus and similar events: keep asking and handle the event.
+    KeepAndHandle,
+}
+
+/// How an event answers the "Open link in browser? y/N" prompt. The click
+/// that raised the prompt is always followed by its release, and all-motion
+/// mouse tracking reports every pointer move, so neither may cancel it.
+fn url_prompt_answer(input: &Event) -> UrlPromptAnswer {
+    match input {
+        Event::Key(key) if key.modifiers.is_empty() && key.code == KeyCode::Char('y') => {
+            UrlPromptAnswer::Open
+        }
+        Event::Key(_) => UrlPromptAnswer::Cancel,
+        Event::Mouse(mouse) => match mouse.kind {
+            MouseEventKind::Up(_) | MouseEventKind::Drag(_) | MouseEventKind::Moved => {
+                UrlPromptAnswer::Keep
+            }
+            _ => UrlPromptAnswer::CancelAndHandle,
+        },
+        _ => UrlPromptAnswer::KeepAndHandle,
+    }
+}
+
+fn set_echo(app: &mut App, source_view: Option<&mut SourceView>, message: Option<String>) {
+    match (source_view, message) {
+        (Some(view), Some(message)) => view.set_echo_message(message),
+        (Some(view), None) => view.clear_echo_message(),
+        (None, message) => app.echo_message = message,
+    }
+}
+
 /// Key releases and bare modifier presses carry no command. Terminals that
 /// speak the kitty keyboard protocol (kitty, foot, WezTerm, Ghostty) send them
 /// around every key press, so the event loop drops them before any handler.
@@ -9235,6 +9276,41 @@ fn run_core(
             redraw = true;
             continue;
         }
+        if let Some(url) = pending_url.take() {
+            // The browser prompt takes its answer before any key binding runs.
+            match url_prompt_answer(&input) {
+                UrlPromptAnswer::Open => {
+                    let status = match Command::new("xdg-open")
+                        .arg(&url)
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .spawn()
+                    {
+                        Ok(_) => format!("Opened {url}"),
+                        Err(error) => format!("Browser open failed: {error}"),
+                    };
+                    set_echo(&mut app, source_view.as_mut(), Some(status));
+                    redraw = true;
+                    continue;
+                }
+                UrlPromptAnswer::Cancel => {
+                    set_echo(
+                        &mut app,
+                        source_view.as_mut(),
+                        Some("Browser link cancelled".to_owned()),
+                    );
+                    redraw = true;
+                    continue;
+                }
+                UrlPromptAnswer::CancelAndHandle => set_echo(&mut app, source_view.as_mut(), None),
+                UrlPromptAnswer::Keep => {
+                    pending_url = Some(url);
+                    continue;
+                }
+                UrlPromptAnswer::KeepAndHandle => pending_url = Some(url),
+            }
+        }
         if let Event::Mouse(mouse) = input {
             if mouse.kind == MouseEventKind::Down(MouseButton::Left)
                 && file_picker.is_none()
@@ -9764,38 +9840,6 @@ fn run_core(
                     continue;
                 }
             }
-            if let Some(url) = pending_url.take() {
-                let pointer = matches!(input, Event::Mouse(_));
-                match input {
-                    Event::Key(key)
-                        if key.kind != KeyEventKind::Release
-                            && key.modifiers.is_empty()
-                            && key.code == KeyCode::Char('y') =>
-                    {
-                        let status = match Command::new("xdg-open")
-                            .arg(&url)
-                            .stdin(Stdio::null())
-                            .stdout(Stdio::null())
-                            .stderr(Stdio::null())
-                            .spawn()
-                        {
-                            Ok(_) => format!("Opened {url}"),
-                            Err(error) => format!("Browser open failed: {error}"),
-                        };
-                        source_view.as_mut().unwrap().set_echo_message(status);
-                    }
-                    Event::Key(_) => source_view
-                        .as_mut()
-                        .unwrap()
-                        .set_echo_message("Browser link cancelled".to_owned()),
-                    Event::Mouse(_) => source_view.as_mut().unwrap().clear_echo_message(),
-                    _ => pending_url = Some(url),
-                }
-                if !pointer {
-                    redraw = true;
-                    continue;
-                }
-            }
             if let Event::Key(key) = input {
                 if key.kind != KeyEventKind::Release
                     && key.modifiers.is_empty()
@@ -9971,38 +10015,6 @@ fn run_core(
                 if unfold_on_mark_key(&app, fold_return, key) {
                     input = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
                 }
-            }
-        }
-        if let Some(url) = pending_url.take() {
-            let pointer = matches!(input, Event::Mouse(_));
-            match input {
-                Event::Key(key)
-                    if key.kind != KeyEventKind::Release
-                        && key.modifiers.is_empty()
-                        && key.code == KeyCode::Char('y') =>
-                {
-                    app.echo_message = Some(
-                        match Command::new("xdg-open")
-                            .arg(&url)
-                            .stdin(Stdio::null())
-                            .stdout(Stdio::null())
-                            .stderr(Stdio::null())
-                            .spawn()
-                        {
-                            Ok(_) => format!("Opened {url}"),
-                            Err(error) => format!("Browser open failed: {error}"),
-                        },
-                    );
-                }
-                Event::Key(_) => app.echo_message = None,
-                Event::Mouse(_) => app.echo_message = None,
-                _ => {
-                    pending_url = Some(url);
-                }
-            }
-            if !pointer {
-                redraw = pending_url.is_none();
-                continue;
             }
         }
         if let Some(mut palette) = command_palette.take() {
@@ -15401,5 +15413,49 @@ mod tests {
         assert_eq!(behind.height, 30);
         assert!(stage_rx.is_none());
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn url_prompt_survives_the_click_release_and_pointer_motion() {
+        use super::{url_prompt_answer, UrlPromptAnswer};
+        use crossterm::event::Event;
+        let mouse = |kind| {
+            Event::Mouse(MouseEvent {
+                kind,
+                column: 3,
+                row: 4,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        let key = |ch| Event::Key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        for kind in [
+            MouseEventKind::Up(MouseButton::Left),
+            MouseEventKind::Moved,
+            MouseEventKind::Drag(MouseButton::Left),
+        ] {
+            assert_eq!(url_prompt_answer(&mouse(kind)), UrlPromptAnswer::Keep);
+        }
+        assert_eq!(url_prompt_answer(&key('y')), UrlPromptAnswer::Open);
+        // `q` answers the prompt; it must not reach the quit binding.
+        assert_eq!(url_prompt_answer(&key('q')), UrlPromptAnswer::Cancel);
+        assert_eq!(
+            url_prompt_answer(&Event::Key(KeyEvent::new(
+                KeyCode::Char('y'),
+                KeyModifiers::CONTROL
+            ))),
+            UrlPromptAnswer::Cancel
+        );
+        assert_eq!(
+            url_prompt_answer(&mouse(MouseEventKind::Down(MouseButton::Left))),
+            UrlPromptAnswer::CancelAndHandle
+        );
+        assert_eq!(
+            url_prompt_answer(&mouse(MouseEventKind::ScrollDown)),
+            UrlPromptAnswer::CancelAndHandle
+        );
+        assert_eq!(
+            url_prompt_answer(&Event::Resize(80, 24)),
+            UrlPromptAnswer::KeepAndHandle
+        );
     }
 }

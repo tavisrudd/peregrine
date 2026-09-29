@@ -127,6 +127,9 @@ any backtrace, print after the terminal is restored. Org links in source comment
 links and can be clicked to follow.
 Esc or `q` returns to the Org file. In Org view, Alt-click or Alt-Enter opens a
 link externally.
+Clicking an `http` or `https` link asks `Open link in browser? y/N`; `y` opens
+it with `xdg-open`, and any other key or a new click cancels. Releasing the
+button or moving the pointer keeps the question open.
 Markdown headings and fenced blocks retain their raw source line numbers;
 Markdown links to local headings, other files, and source files use the same
 in-app navigation. In source files, `M-t` opens a hierarchical, searchable imenu
