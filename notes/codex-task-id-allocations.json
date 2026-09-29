@@ -26,8 +26,17 @@
       "last": 14,
       "purpose": "Render Mermaid blocks",
       "sequence": 3
+    },
+    {
+      "count": 1,
+      "first": 15,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 15,
+      "purpose": "Performance method tooling",
+      "sequence": 4
     }
   ],
-  "next_id": 15,
+  "next_id": 16,
   "schema": "codex-task-id-allocations-v1"
 }
