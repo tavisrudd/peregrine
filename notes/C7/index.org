@@ -70,10 +70,25 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
      "Fixed in COMMIT.")'
 #+end_src
 
-* TODO [#B] Editor handoff
+* DONE [#B] Editor handoff
 :PROPERTIES:
 :ID:       org:01a0eba6-c061-7028-90e2-dfe11fc72956
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:03] \\
+  Fixed in src/tui/external.rs: terminal editors run with inherited stdio while the TUI releases the terminal (enter_terminal/leave_terminal/with_terminal_released), then the screen repaints fully and a resize made meanwhile is applied; C-z (Suspend, also M-x suspend-frame) uses the same path and raises SIGTSTP. Blank OV_EDITOR, FZFX_EDITOR, EDITOR and FZFX_EDITOR_HANDLE_POS_ARGS_LIKE count as unset; editor commands split with shell_words. resolve_input_path makes the input absolute and link_directory maps an empty parent to the working directory. URL openers are reaped on a thread (spawn_reaped) and use open on macOS. A missing delta falls back to plain git show rows (colorize_with_delta). README documents every runtime tool. Tests: external::tests (shell_words_follow_quoting_rules, blank_editor_variables_count_as_unset, quoted_editor_arguments_survive, only_detached_editors_keep_the_screen, spawned_openers_are_reaped), keymap control_z_suspends_the_session, relative_input_paths_become_absolute, bare_relative_paths_resolve_links_from_the_working_directory, missing_delta_falls_back_to_plain_rows; tmux-checked with a stub editor at 100 and 54 columns, C-z and fg, a stub xdg-open and a PATH without delta.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b18d-7a2e-8cc3-04301bc791e9][Editor handoff]]
+
+Performance: =bench_ab.py= on core 15, six rounds, control =fa27118= against
+the candidate tree at =8648a1f= plus the delta fallback, both built by
+=retain-bin.sh= with rustc 1.93.1. =--print= output parity held on every
+document; per-copy instruction ratios were 0.993 to 1.002 with A/A nulls of
+0.998 to 1.002, a wash, as expected: nothing on the print or draw path
+changed. The =source_scroll_harness= frame medians and 95th percentiles
+matched the control at 100x30 and 54x30. The warm source-scroll allocation
+ceiling moved from 4,513 to 4,570 because that test scrolls =keymap.rs=,
+whose text this change edits; the control executable gives the same count on
+the new text.

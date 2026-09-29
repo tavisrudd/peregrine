@@ -7540,30 +7540,55 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
         )));
     }
     crate::input_safety::sanitize_bytes(&mut shown.stdout);
-    let mut delta = delta_command(width)
+    let shown = Arc::new(shown.stdout);
+    let colored = match colorize_with_delta(delta_command(width), Arc::clone(&shown))? {
+        Some(colored) => colored,
+        // Without delta the commit still shows, uncolored.
+        None => String::from_utf8_lossy(&shown)
+            .lines()
+            .map(str::to_owned)
+            .collect(),
+    };
+    let mut plain = String::new();
+    for row in &colored {
+        plain.push_str(&strip_ansi(row));
+        plain.push('\n');
+    }
+    Ok((plain.into_bytes(), colored))
+}
+
+/// Pipe `input` through `delta` (run by `timeout`, as [`delta_command`]
+/// builds it) and return its rows, or `None` when delta is not installed.
+fn colorize_with_delta(mut delta: Command, input: Arc<Vec<u8>>) -> io::Result<Option<Vec<String>>> {
+    let mut delta = delta
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
     // Drain delta's output while feeding its input. A large commit can fill
     // delta's stdout pipe before we finish writing stdin, deadlocking the UI.
-    let input = delta
+    let stdin = delta
         .stdin
         .take()
         .ok_or_else(|| io::Error::other("delta did not provide stdin"))?;
     let writer = std::thread::spawn(move || {
-        let mut input = input;
-        input.write_all(&shown.stdout)
+        let mut stdin = stdin;
+        stdin.write_all(&input)
     });
     let rendered = delta.wait_with_output()?;
     let write_result = writer
         .join()
         .map_err(|_| io::Error::other("delta input worker panicked"))?;
-    if rendered.status.code() == Some(124) {
-        return Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "delta exceeded its 10s deadline",
-        ));
+    match rendered.status.code() {
+        // `timeout` exits 127 when it cannot find the command.
+        Some(127) => return Ok(None),
+        Some(124) => {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "delta exceeded its 10s deadline",
+            ))
+        }
+        _ => {}
     }
     if !rendered.status.success() {
         return Err(io::Error::other(crate::input_safety::external_message(
@@ -7571,16 +7596,12 @@ fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<Strin
         )));
     }
     write_result?;
-    let colored: Vec<String> = String::from_utf8_lossy(&rendered.stdout)
-        .lines()
-        .map(str::to_owned)
-        .collect();
-    let mut plain = String::new();
-    for row in &colored {
-        plain.push_str(&strip_ansi(row));
-        plain.push('\n');
-    }
-    Ok((plain.into_bytes(), colored))
+    Ok(Some(
+        String::from_utf8_lossy(&rendered.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect(),
+    ))
 }
 
 fn file_mark_source(mark: &FileMark) -> io::Result<OutlineDocument<'static>> {
@@ -11458,6 +11479,23 @@ mod tests {
             super::link_directory(Path::new("src/x.org")).unwrap(),
             cwd.join("src")
         );
+    }
+
+    #[test]
+    fn missing_delta_falls_back_to_plain_rows() {
+        use std::{process::Command, sync::Arc};
+        let mut missing = Command::new("timeout");
+        missing.args(["--kill-after=1s", "10s", "/nonexistent/ov-delta"]);
+        let input = Arc::new(b"commit abc\n+added line\n".repeat(20_000));
+        assert_eq!(
+            super::colorize_with_delta(missing, Arc::clone(&input)).unwrap(),
+            None
+        );
+        let mut cat = Command::new("timeout");
+        cat.args(["--kill-after=1s", "10s", "cat"]);
+        let rows = super::colorize_with_delta(cat, input).unwrap().unwrap();
+        assert_eq!(rows.len(), 40_000);
+        assert_eq!(rows[1], "+added line");
     }
 
     #[test]

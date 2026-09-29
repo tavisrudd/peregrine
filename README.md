@@ -13,8 +13,24 @@ cargo build --release
 ```
 
 The Nix package installs `org-view`, `ov`, and a `c-org-preview` compatibility
-alias. Directory ID lookup uses `rg`; the Nix package includes it on the
-viewer's runtime path.
+alias.
+
+### Runtime tools
+
+`ov` runs these programs from `PATH`. The Nix package puts `timeout`
+(coreutils), `rg`, `git`, `delta` and, on Linux, `xdg-open` on the viewer's
+runtime path; the others come from the user's environment.
+
+| Program                   | Used for                                                          | When it is missing                           |
+|---------------------------|-------------------------------------------------------------------|----------------------------------------------|
+| `timeout`                 | Deadlines on `rg`, `git` and `delta` runs                         | Those features report an error               |
+| `rg`                      | Directory ID lookup, the `x f` project file list, `M-.`           | Those features report an error               |
+| `git`                     | `file-rev:` links, commit views, file info history                | Those features report an error               |
+| `delta`                   | Coloring commit views                                             | Commit views show plain `git show` output    |
+| `xdg-open` (`open` macOS) | Opening `http` and `https` links after the browser prompt         | The echo area reports the error              |
+| `emacsclient`             | Alt-click links, and the default `M-RET` editor                   | The echo area reports the error              |
+| `OV_EDITOR` and fallbacks | `M-RET`                                                           | The echo area reports the error              |
+| `tmux`                    | Refreshing tmux clients on focus and `C-l` inside tmux            | Nothing; the refresh is skipped              |
 
 ## Use
 
@@ -168,7 +184,8 @@ highlights the selected line.
 A commit hash in Markdown backticks links to a commit view: `git show` output
 colored by `delta`, which runs with `--no-gitconfig` and without
 `DELTA_FEATURES`, `DELTA_NAVIGATE` and `DELTA_PAGER`, so personal delta
-settings such as hyperlinks or side-by-side cannot break the layout.
+settings such as hyperlinks or side-by-side cannot break the layout. Without
+`delta` on `PATH`, the commit view shows plain `git show` output.
 
 For `file-rev:` links, `ov` tries the document's repository and enclosing Git
 repositories before reporting a missing revision. A `.ov-related-map` file next
