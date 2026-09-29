@@ -38,8 +38,9 @@ with IDs and exits. `--jump` accepts a raw source line, `line:`, `id:`, an
 `org:...` ID, `heading:`, or a `<<named target>>`. Heading matching uses
 Orderless terms, with `*`, `**`, `>**`, or `<***` after `heading:` to constrain
 depth. `--zoom --print` renders only the matching subtree. When given a
-directory and an ID target, the CLI uses `rg` to find the owning `.org` file
-and verifies the ID; duplicate IDs are reported as errors.
+directory and an ID target, the CLI uses `rg` to find the owning `.org` file,
+including hidden and ignored files and any case of the extension, and verifies
+the ID; a duplicate ID is an error that lists the files.
 
 Terminal control characters and invalid UTF-8 bytes in file contents, file
 names, outline labels and tool messages are shown as `?` and never reach the terminal as escape

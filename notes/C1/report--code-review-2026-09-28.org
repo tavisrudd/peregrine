@@ -831,11 +831,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Structural drift]].
 - Card: [[file-rev:c132d5e:notes/C10/index.org][C10 Structural drift]].
 
-*** TODO [#B] Directory ID lookup
+*** DONE [#B] Directory ID lookup
 :PROPERTIES:
 :ID: org:01a0eb90-b197-7723-bc0c-65cf4836ae1c
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:23] \\
+  rg now runs with --no-config --no-ignore --hidden --glob-case-insensitive (and skips .git), so IDs in ignored, hidden or .ORG files are found and duplicates there are caught. Exit code 2 with matches is accepted; candidates are decoded lossily and a read error names the file; the duplicate error lists every file. Test: directory_lookup_searches_hidden_ignored_and_uppercase_files (ignored, hidden, uppercase with Latin-1 bytes, an unreadable subdirectory, duplicates). CLI only, so no tmux or perf run.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =resolve_input_path= at =src/main.rs:2600=.
 - Problems: =rg= runs with the user's config and ignore rules, so IDs in
   gitignored or hidden files are not found and duplicates there go undetected;

@@ -142,12 +142,16 @@ Finding: [[id:org:01a0eb90-b195-7573-9f6d-ee7d72cfecbc][Table rule rows]]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b196-736b-9521-a5e5d6ec6ad3][Piped print colour]]
 
-* TODO [#B] Directory ID lookup
+* DONE [#B] Directory ID lookup
 :PROPERTIES:
 :ID:       org:01a0eba6-c193-7c57-942a-8fbfef34f200
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:23] \\
+  rg now runs with --no-config --no-ignore --hidden --glob-case-insensitive (and skips .git), so IDs in ignored, hidden or .ORG files are found and duplicates there are caught. Exit code 2 with matches is accepted; candidates are decoded lossily and a read error names the file; the duplicate error lists every file. Test: directory_lookup_searches_hidden_ignored_and_uppercase_files (ignored, hidden, uppercase with Latin-1 bytes, an unreadable subdirectory, duplicates). CLI only, so no tmux or perf run.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b197-7723-bc0c-65cf4836ae1c][Directory ID lookup]]
 
 * TODO [#B] Quadratic math scan
