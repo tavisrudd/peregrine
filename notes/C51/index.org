@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C51
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29: ragged list rows in the C1 report summary
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ede1-b971-7aea-88a9-3c6651d5aee8
 :ADDED:    [2026-09-29 Tue 08:56]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 09:05]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C51 — Org list items do not reflow
 #+date: 2026-09-29
