@@ -229,7 +229,34 @@ Zoom is per window, including when two windows display the same buffer.
   =markdown-mode=; =prog-mode= for languages; =special-mode= for generated
   buffers such as =*log*=). Each mode is an =M-x= command that switches the
   current buffer's mode; raw view is =fundamental-mode=. Card C98 builds
-  this and records the Rust mechanism here.
+  this.
+  <<decision-mode-mechanism>> The Rust mechanism (decided 2026-09-29, card
+  C98): each major mode is one static descriptor, =static MajorMode=, like
+  an Emacs mode symbol with its properties: a name, a parent
+  (=Option<&'static MajorMode>=), the keymap scope it adds, and optional
+  capability slots, each a =&'static dyn= reference to one small trait
+  (=Outline=, =Links=, =Folds=, =Highlight=, =PreviewLanding= and so on).
+  Each trait has default methods where a default makes sense, and a mode's
+  implementation is a stateless unit type that only answers questions
+  about text it is given; per-buffer state (caches, parsed outlines) stays
+  in the buffer. Asking for a capability walks the parent chain to the
+  first mode that fills the slot, so a derived mode inherits everything it
+  does not override (=define-derived-mode=), and the keymap looks up
+  scopes along the same chain. A buffer holds =&'static MajorMode=, so
+  =M-x org-mode= is a pointer swap and a re-render. The mode loader holds
+  the file type rules (extension and name patterns, later hooks) and is
+  the only code that names file types; languages are descriptors deriving
+  from =prog-mode= that carry their tree-sitter grammar as data. Dispatch
+  costs one pointer walk per call; generic code asks once per frame or
+  per operation, never per row.
+  Alternatives rejected: generic traits with static dispatch (a buffer's
+  mode changes at run time, so dynamic dispatch is needed anyway, and
+  monomorphising every view per mode costs compile time); one large mode
+  trait (every new behaviour touches every mode: the expression problem);
+  a mode enum matched in each operation (every new mode touches every
+  operation, and it is the repeated match the rule forbids); per-mode
+  tables of plain function pointers (the same as the chosen design without
+  trait default methods, so each slot needs its own defaults).
 - <<decision-log-buffer>> =*log*= is a generated buffer over structured
   data (decided 2026-09-29). The log is a bounded ring buffer of typed
   entries (time, level, kind with its data: paths as paths, durations as

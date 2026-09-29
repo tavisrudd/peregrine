@@ -1,0 +1,274 @@
+#+title: C98 — File-type branch inventory
+#+date: 2026-09-29
+#+startup: overview
+
+* Summary
+:PROPERTIES:
+:ID:       org:01a0eef3-b4c1-770d-aea7-6d3a3cd74ef0
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+
+Every production site that branches on file type, extension, view kind or
+buffer kind, as of =1d52580=. Line numbers drift; search for the named
+function. Tests are grouped at the end.
+
+Four independent classifiers exist today, and they disagree:
+1. =ViewKind::of(path)= in =src/document.rs= (extension and =is_dir=).
+2. Raw =path.extension()= matches with their own extension lists: the
+   modeline icon, the tree-sitter language, xref patterns, the highlight
+   policy and the Org ID lookup.
+3. Virtual-path checks for special buffers: =LOG_PATH= (=*log*.org=),
+   =*files*.org= and =.git/org-view-commit/<sha>=.
+4. =nav.source_view.is_some()=, which decides the key mode whatever the
+   path says.
+
+=*log*= is an Org buffer only because its path ends in =.org=
+(=message_log.rs=), and about ten other places special-case it.
+
+The extension lists are out of sync: the modeline icon lacks =go=, =cjs=,
+=mts= and =jsonc=; xref has no =json= or =toml=; tree-sitter has all of
+them. =org_archive= is handled only in =ViewKind::of=, =file_type_glyph=,
+=fetch.rs= and =paths.rs=.
+
+* Mode questions the sites need
+:PROPERTIES:
+:ID:       org:01a0eef3-b4c8-743c-86ab-a491e1b7f914
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+
+| Question                                                       | Sites |
+|----------------------------------------------------------------+-------|
+| the loader, =mode_for(path)= (extension, directory, virtual)    | 1     |
+| prepare text into an =OutlineDocument=                          | 13    |
+| opens as a document or as a source view (outline capability)    | 9     |
+| special buffers: name, generate, refresh, is special            | 18    |
+| keymap scope and per-mode key tables                            | 6     |
+| modeline and picker icon                                        | 3     |
+| render dialect, paragraph layout, fill column                   | 6     |
+| tree-sitter language, symbols, outline extractor                | 8     |
+| highlight policy and highlight language hint                    | 3     |
+| xref definition pattern                                         | 2     |
+| mark picker block ranges and fragment closer                    | 2     |
+| Markdown anchor search                                          | 1     |
+| Org-only features: title row, file ID, ID lookup, memory labels | 4     |
+| log level faces in the shared renderer                          | 1     |
+
+Not about the buffer's mode, and staying as they are: a Babel or fence
+block's language (=render.rs= source block qualifier, =render/code.rs=
+=syntax_extension= and =block_highlighter=, Markdown front matter in
+=document.rs=); the language bat, syntect or delta derive from a path
+(=cli.rs= bat print, =mark_picker.rs= bat line, =source_view/highlight.rs=,
+git-show through delta), where a mode may pass a hint; and the file
+picker's junk extension filter.
+
+* Sites by file
+:PROPERTIES:
+:ID:       org:01a0eef3-b4cd-72bd-8054-5a38481abac2
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+
+** src/document.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b4d3-78c3-9ca3-4138f6e181ac
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- =ViewKind::of=: the one classifier today; becomes the mode loader.
+- =is_outline=, =outline_backend=, =prepare=, =prepare_with_path=,
+  =render_preview=: document or source, projection, static render; become
+  the mode's prepare and render capabilities.
+- =git_show_location=: detects the git-show virtual path; a special mode.
+- Front matter language tags: block language, not a mode.
+
+** src/cli.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b4d8-7eb6-a5b6-9ba36c859942
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- =FillColumns { org, markdown }=: per-mode fill column.
+- =ViewKind::of(&file) == Source=: sends =--tree=, =--zoom --print=,
+  =--print= and the TUI down the source path; becomes the outline and
+  render capabilities.
+- =source_outline::parse= for =--tree= and =--zoom=: source symbols.
+- bat =PrettyPrinter= for source print: external tool language.
+- =OutlineDocument::from_source= and =render_preview=: prepare and render.
+
+** src/paths.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b4dd-7105-837a-047fad5e40bb
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- =rg --glob *.org --glob *.org_archive= for Org ID lookup: the extension
+  list of modes with Org IDs.
+
+** src/render.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b4e2-7855-bf1b-a74c00faaa08
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- =ParagraphLayout::for_path=: Markdown fill column and the Markdown
+  dialect flag (list markers, hard breaks, prose escapes).
+- =todo_style=: the =*log*= levels (=ERROR=, =WARN=, =PERF=, =INFO=)
+  hard-coded in the shared renderer; a log mode face table.
+- Source block qualifier: block language.
+
+** src/render/code.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b4e7-729b-9d80-889e91d5e49a
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- =syntax_extension=, =block_highlighter=, the nested Markdown fence flag,
+  async block highlight: all block language, not a mode.
+
+** src/source_outline.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b4ec-79e1-a88b-82b217db4c20
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- =language(path)=: extension to tree-sitter grammar.
+- =supports(path)=: whether the file has a source outline.
+- =parse_raw=: uses =language=.
+- The per-language outline extractor (=json=, =toml=, =el=, generic).
+
+** src/tui.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b4f2-7f5b-a3e5-608229d0376d
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- =App::new=: prepares by =ViewKind::of=.
+- =LOG_PATH= label =*log*=: special buffer name.
+- =org_title_row= only for Org: title row capability.
+- =modeline_parts= and =file_type_glyph=: modeline icon, with its own
+  extension list.
+- =file_link_bytes= and =git_show_content=: git-show buffer loading.
+- =follow_xref=, two link-follow branches: document or source view.
+- Launcher =*files*.org= with a forced =ViewKind::Org=, and its
+  =*files*= label: a special buffer.
+- Staged render forcing =ViewKind::Org=: implicit Org prepare.
+- =ShowLog= staying on the log: special buffer.
+- Key mode choice (=source_view.is_some()=, then =ViewKind=): the main
+  keymap scope site.
+- Minor modes from the source view's input mode or help.
+- =step_buffer= regenerating =*log*=.
+- =run_source=: jump targets and placeholder document.
+
+** src/tui/keymap.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b4f7-788a-8393-e9ff8f918df6
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- =enum Mode= (=Org=, =Markdown=, =Source=, =Directory=, =Log=, …) and
+  =Mode::name=: become keymap scopes named by the mode descriptors.
+- The Log minor scope (=ESC=, =C-g=), the shared Org/Markdown/Source keys
+  (=M-t=, =M-<right>=, =M-<left>=), the outline keys for Org and Markdown,
+  and the Source line keys: per-mode key tables along the parent chain.
+
+** src/tui/navigation.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b4fc-765a-a502-46edabad58b7
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- =is_generated=, =refresh_generated=, =buffer_key_mode=, =is_virtual=:
+  special buffers.
+- =step_buffer=: regenerates a buried generated buffer with a forced Org
+  prepare.
+- =visit_with=, =load_preview=: document or source view (the one place a
+  preview picks its view).
+- =follow_id_link=, =load_preview=, =load_document_link=: prepare.
+- Markdown anchor search before the Org search: the mode's search
+  resolver.
+- =accept_picked= skipping the landing mark on =*log*=.
+
+** src/tui/mark_picker.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b501-72c5-8062-ed39c7305675
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- Org source block ranges versus Markdown fence ranges.
+- Prepare by =ViewKind::of=, and prepare plus paragraph layout for a
+  fragment.
+- Source marks: coloured rows or bat line (external tool language), and
+  git-show rows through delta.
+- Fence closer versus =#+end_= closer.
+- Only an Org buffer on screen labels marks from memory.
+
+** src/tui/source_view.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b505-7a98-8467-8aa7c0bdde2c
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- =full_cache_eligible= (=el=, =rs=) and =typed_eligible= (=rs=): the
+  highlight policy.
+- =mjs= forcing bat's TypeScript syntax: a highlight language hint.
+- git-show loading and its =commit <sha>= label.
+- =source_outline::supports= deciding symbol search.
+
+** src/tui/source_view/highlight.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b50b-79ce-be14-7a09c63e41f9
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- bat syntax detection from the path: external tool; the mode may pass a
+  hint.
+
+** src/tui/file_picker.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b510-7386-b005-22e4650e9b3b
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- =JUNK_EXTENSIONS=: a file filter, not a mode.
+- =LOG_PATH= landing at the end with generated text, always listed, and
+  labelled =*log*=: special buffers.
+- =file_type_glyph= for the picker icon.
+
+** src/tui/xref.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b515-7ee0-a1aa-b961879c56de
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- =definition_pattern(extension)= and the "No definition rule" message:
+  the mode's definition pattern.
+
+** src/tui/file_info/fetch.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b51a-7493-a62d-d0c78d3eef98
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- =file_org_id= only for Org files.
+
+** src/tui/overlay.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b51f-7050-b7ce-28141710740d
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- On =*log*=, =x f= lists from the project root.
+
+** src/tui/message_log.rs
+:PROPERTIES:
+:ID:       org:01a0eef3-b525-7309-a111-f827e7bf1c80
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+- =LOG_PATH = "*log*.org"=: its suffix gives the log the Org mode.
+- =refresh_log_buffer=: special buffer refresh.
+
+** No sites
+:PROPERTIES:
+:ID:       org:01a0eef3-b52b-70ab-bff5-d9d27b7471b5
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+=src/tui/async_open.rs= (callers choose source before
+=SourceView::open=) and =crates/ov-render=.
+
+* Tests
+:PROPERTIES:
+:ID:       org:01a0eef3-b530-78c1-ad3d-cbd899f65639
+:ADDED:    [2026-09-29 Tue 13:55]
+:END:
+
+Fixtures that name a view kind, an extension or =LOG_PATH=, grouped:
+=document.rs= (=ViewKind::of= asserts, Markdown prepare), =render.rs=
+(Markdown prepare and layouts, =syntax_extension=), =tui.rs= (view kind
+fixtures, =file_type_glyph= asserts, =assert_quits= per key mode),
+=navigation.rs=, =keymap.rs= (=Scope::Major= uses), =source_view.rs=
+(files with a language extension), =message_log.rs=, =paths.rs=,
+=xref.rs=, =file_picker.rs=, =cli.rs=. Tests may keep naming file types
+for their fixtures; the guard test covers production code only.

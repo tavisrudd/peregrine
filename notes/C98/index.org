@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C98
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   User direction 2026-09-29: explicit major modes; only mode loading knows file types
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee7c-1053-7092-8518-b55a7fa52aa6
 :ADDED:    [2026-09-29 Tue 11:45]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 13:52]
+  Agent: Claude Code
+  Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 #+title: C98 — Major mode in the object model
 #+date: 2026-09-29
@@ -106,22 +111,42 @@ the Log key mode for =ESC= and =C-g=, and =is_generated= checks in
   repo's Org, Markdown and source files and a tmux smoke test; the scroll
   harness and =bench_ab.py= show no regression.
 
-* TODO Inventory the file-type branches
+* DONE Inventory the file-type branches
 :PROPERTIES:
 :ID:       org:01a0ee7c-1062-7191-a143-eccf917a1739
 :ADDED:    [2026-09-29 Tue 11:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 13:55] \\
+  Agent: Claude Code
+  Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 
 List every place that branches on file type, extension or view kind, and
 the mode API each needs.
 
-* TODO Choose the Rust mechanism
+Done in =notes/C98/report--file-type-inventory.org=: four classifiers that
+disagree (=ViewKind::of=, raw extension lists, virtual-path checks for
+special buffers, and whether a source view is open), the mode questions
+each site needs, and the sites that are a code block's or an external
+tool's language rather than the buffer's mode.
+
+* DONE Choose the Rust mechanism
 :PROPERTIES:
 :ID:       org:01a0ee7d-9977-72df-8627-b78a07e892c1
 :ADDED:    [2026-09-29 Tue 11:46]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 13:55] \\
+  Agent: Claude Code
+  Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:END:
 
 Compare the candidates and record the decision in the window plan.
+
+Recorded as =decision-mode-mechanism= in the window plan: static mode
+descriptors with a parent chain and capability slots of small traits with
+default methods.
 
 * TODO Mode loader and major mode objects
 :PROPERTIES:
