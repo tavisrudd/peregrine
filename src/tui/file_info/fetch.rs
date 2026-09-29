@@ -29,7 +29,8 @@ pub(super) fn load(
     Ok(FileFacts {
         path: display_home_path(path),
         permissions: format!("{:04o}", meta.permissions().mode() & 0o7777),
-        modified: modified.format("%Y-%m-%d %H:%M:%S %Z").to_string(),
+        // chrono has no zone names for local time, so the offset is shown.
+        modified: modified.format("%Y-%m-%d %H:%M:%S %:z").to_string(),
         id,
         git: git_log(permit, path),
     })
@@ -42,12 +43,14 @@ fn file_org_id(path: &Path) -> Option<String> {
     {
         return None;
     }
-    let mut source = String::new();
+    let mut bytes = Vec::new();
     File::open(path)
         .ok()?
         .take(64 * 1024)
-        .read_to_string(&mut source)
+        .read_to_end(&mut bytes)
         .ok()?;
+    // The cut at 64 KiB can split a character; only that tail is replaced.
+    let source = String::from_utf8_lossy(&bytes);
     for line in source.lines() {
         if line.starts_with("* ") {
             break;
@@ -99,4 +102,28 @@ fn git_log(permit: &WorkerPermit, path: &Path) -> Vec<GitEntry> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::file_org_id;
+
+    #[test]
+    fn the_file_id_survives_a_character_split_at_the_read_limit() {
+        let path = std::env::temp_dir().join(format!("ov-file-id-{}.org", std::process::id()));
+        let mut source = String::from(":PROPERTIES:\n:ID: file-level-id\n:END:\n");
+        // Two-byte characters placed so one straddles byte 65536.
+        source.push('#');
+        while source.len() < 64 * 1024 + 1 {
+            source.push('é');
+        }
+        if source.len() % 2 == 0 {
+            source.insert(0, ' ');
+        }
+        source.push_str("\n* Heading\n");
+        std::fs::write(&path, &source).unwrap();
+        assert!(!source.is_char_boundary(64 * 1024));
+        assert_eq!(file_org_id(&path).as_deref(), Some("file-level-id"));
+        std::fs::remove_file(path).unwrap();
+    }
 }

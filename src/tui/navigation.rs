@@ -1244,7 +1244,7 @@ mod tests {
                 &mut nav.app,
                 &mut nav.source_view,
                 &mut nav.stage_rx,
-                "",
+                &crate::tui::file_picker::MessageLog::default(),
                 &mut nav.buffers,
             )
             .unwrap();
@@ -1281,7 +1281,7 @@ mod tests {
                 &mut nav.app,
                 &mut nav.source_view,
                 &mut nav.stage_rx,
-                "",
+                &crate::tui::file_picker::MessageLog::default(),
                 &mut nav.buffers,
             )
             .unwrap();

@@ -351,7 +351,9 @@ impl Keymap {
                         choices.push((label, child.command));
                     }
                 }
-                break;
+                // No break: `feed` falls through to later scopes for keys the
+                // earlier ones do not bind under this prefix, so they are
+                // choices too. An earlier scope's binding shadows a later one.
             }
             if matches!(scope, Scope::Minor(mode) if mode.is_text_input()) {
                 break;
@@ -820,5 +822,51 @@ mod tests {
                 Resolution::Command(Command::OpenMarkedBuffer)
             );
         }
+    }
+
+    #[test]
+    fn palette_bindings_name_keys_that_run_their_command() {
+        for (binding, command) in crate::tui::command_palette::entry_bindings() {
+            if binding.is_empty() {
+                continue;
+            }
+            let keys = kbd(binding).unwrap();
+            let resolves = [Mode::Org, Mode::Markdown, Mode::Source]
+                .iter()
+                .any(|&major| {
+                    let mut map = Keymap::document_defaults();
+                    map.set_modes(major, &[], &[]);
+                    let mut last = Resolution::Unbound;
+                    for key in &keys {
+                        last = map.feed(KeyEvent::new(key.code, key.modifiers));
+                    }
+                    // Keys the views still handle directly stay unbound
+                    // here; a key bound to another command is the drift.
+                    match last {
+                        Resolution::Command(bound) => bound == command,
+                        _ => true,
+                    }
+                });
+            assert!(resolves, "palette shows {binding:?} for {command:?}");
+        }
+    }
+
+    #[test]
+    fn which_key_lists_every_key_that_feed_accepts_after_a_prefix() {
+        let mut map = Keymap::document_defaults();
+        map.bind_kbd_in(Scope::Minor(Mode::Tree), "x z", Command::Quit)
+            .unwrap();
+        map.set_modes(Mode::Org, &[Mode::Tree], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
+            Resolution::Prefix
+        );
+        let hint = map.which_key().unwrap();
+        assert!(hint.contains("z quit"), "{hint}");
+        assert!(hint.contains("f project file"), "{hint}");
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE)),
+            Resolution::Command(Command::OpenProjectFile)
+        );
     }
 }

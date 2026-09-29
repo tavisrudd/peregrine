@@ -172,7 +172,8 @@ temporary command minibuffer with the same completion keys; its initial
 commands demonstrate project files, outline search, text search, the tree,
 marks, drawers, and recentering.
 `x i` opens temporary file information with the path, permissions, modified
-time, available Org ID, and recent Git commits. `q`, `ESC`, or `C-g` closes it.
+time (with its UTC offset), available Org ID, and recent Git commits (outside
+a Git repository that section is left out). `q`, `ESC`, or `C-g` closes it.
 The file facts are fetched once; its layout adapts to terminal resizes.
 Clicking a source file link opens a syntax-highlighted source view inside `ov`;
 arrows, PageUp/PageDown, and the mouse wheel scroll it. `C-s`, `C-r`, or `/`
@@ -186,7 +187,9 @@ the far right of the echo area when a file opens. The position appears briefly
 in the echo area when it changes, then fades;
 messages take its place. File opens are recorded in `*log*` without appearing
 in the echo area; errors still appear there. An internal error in a background
-thread appears in the echo area and `*log*`; crash reports, with file, line and
+thread appears in the echo area and `*log*`, and a background job that
+panics reports the same detail. `*log*` keeps the most recent 1000 messages,
+each marked `INFO` or `ERROR`; crash reports, with file, line and
 any backtrace, print after the terminal is restored. Org links in source comments (after `//`,
 or on lines starting with `#`, `/*` or `*`) keep their literal `[[…]]` text,
 are styled as links in place, and can be clicked to follow.

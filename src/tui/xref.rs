@@ -4,8 +4,7 @@
 use super::async_open::{Ended, WorkerJob, WorkerPermit};
 use super::{
     clip_ansi, first_visible_match, fixed_panel_rows, half_page, paint_search_prompt,
-    paint_search_row, previous_char_boundary, search_prompt, selection_counter, typed_char,
-    PanelRows, SourceView, SEARCH_PROMPT_STYLE,
+    paint_search_row, search_prompt, selection_counter, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
 use crate::display_home_path;
 use crate::document::project_root;
@@ -130,14 +129,46 @@ fn definition_pattern(extension: &str, identifier: &str) -> Option<String> {
     Some(rule)
 }
 
+/// Standard base64, as rg's JSON output uses for non-UTF-8 data.
+fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    let mut bytes = Vec::with_capacity(text.len() / 4 * 3);
+    let mut buffer = 0u32;
+    let mut bits = 0;
+    for byte in text.bytes().filter(|byte| *byte != b'=') {
+        let value = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        buffer = (buffer << 6) | u32::from(value);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            bytes.push((buffer >> bits) as u8);
+            buffer &= (1 << bits) - 1;
+        }
+    }
+    Some(bytes)
+}
+
 fn candidate_from_json(line: &str, root: &Path) -> Option<Candidate> {
     let event: Value = serde_json::from_str(line).ok()?;
     if event.get("type")?.as_str()? != "match" {
         return None;
     }
     let data = event.get("data")?;
-    let filename = data.get("path")?.get("text")?.as_str()?;
-    let path = Path::new(filename);
+    // rg reports a name that is not UTF-8 as base64 `bytes`.
+    let reported = data.get("path")?;
+    let filename: std::ffi::OsString = match reported.get("text").and_then(Value::as_str) {
+        Some(text) => text.into(),
+        None => std::os::unix::ffi::OsStringExt::from_vec(base64_decode(
+            reported.get("bytes")?.as_str()?,
+        )?),
+    };
+    let path = Path::new(&filename);
     let path = if path.is_absolute() {
         path.to_owned()
     } else {
@@ -345,13 +376,18 @@ impl XrefPicker {
                     }
                     return Action::Keep;
                 }
+                if let Some(direction) = super::search_ui::selection_key_direction(key) {
+                    if let Some(next) = super::search_ui::stepped_index(
+                        self.selected,
+                        self.results.len(),
+                        direction,
+                        super::search_ui::selection_key_wrap(key),
+                    ) {
+                        self.selected = next;
+                    }
+                    return Action::Keep;
+                }
                 match key.code {
-                    KeyCode::Up if !self.results.is_empty() => {
-                        self.selected = self.selected.saturating_sub(1);
-                    }
-                    KeyCode::Down if !self.results.is_empty() => {
-                        self.selected = (self.selected + 1).min(self.results.len() - 1);
-                    }
                     KeyCode::PageUp if !self.results.is_empty() => {
                         self.selected = self.selected.saturating_sub(half_page(self.rows(height)));
                     }
@@ -359,32 +395,14 @@ impl XrefPicker {
                         self.selected = (self.selected + half_page(self.rows(height)))
                             .min(self.results.len() - 1);
                     }
-                    KeyCode::Left => {
-                        self.cursor = previous_char_boundary(&self.query, self.cursor);
-                    }
-                    KeyCode::Right => {
-                        self.cursor = self.query[self.cursor..]
-                            .char_indices()
-                            .nth(1)
-                            .map_or(self.query.len(), |(next, _)| self.cursor + next);
-                    }
-                    KeyCode::Backspace => {
-                        let previous = previous_char_boundary(&self.query, self.cursor);
-                        if previous < self.cursor {
-                            self.query.replace_range(previous..self.cursor, "");
-                            self.cursor = previous;
+                    // The shared minibuffer editing keys, as in every menu.
+                    _ => {
+                        if super::source_view::edit_query(&mut self.query, &mut self.cursor, key)
+                            == super::source_view::QueryEdit::Changed
+                        {
                             self.invalidate_query();
                         }
                     }
-                    KeyCode::Char(_)
-                        if key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT =>
-                    {
-                        let ch = typed_char(key).unwrap();
-                        self.query.insert(self.cursor, ch);
-                        self.cursor += ch.len_utf8();
-                        self.invalidate_query();
-                    }
-                    _ => {}
                 }
             }
             Event::Mouse(mouse) => {
@@ -514,5 +532,63 @@ mod tests {
         assert_eq!(found[0].path, definition);
         assert_eq!(found[0].line, 1);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    fn test_picker(query: &str) -> XrefPicker {
+        XrefPicker {
+            root: PathBuf::from("/repo"),
+            origin: PathBuf::from("/repo/a.rs"),
+            origin_line: 1,
+            query: query.to_owned(),
+            cursor: query.len(),
+            dirty: false,
+            results: Vec::new(),
+            selected: 0,
+            error: None,
+            job: None,
+        }
+    }
+
+    #[test]
+    fn the_prompt_takes_the_shared_minibuffer_editing_keys() {
+        let key = |code, modifiers| Event::Key(crossterm::event::KeyEvent::new(code, modifiers));
+        let mut picker = test_picker("make_item value");
+        picker.handle(key(KeyCode::Char('a'), KeyModifiers::CONTROL), 30);
+        assert_eq!(picker.cursor, 0);
+        picker.handle(key(KeyCode::Char('f'), KeyModifiers::ALT), 30);
+        assert_eq!(picker.cursor, "make_item".len());
+        picker.handle(key(KeyCode::Char('k'), KeyModifiers::CONTROL), 30);
+        assert_eq!(picker.query, "make_item");
+        assert!(picker.dirty);
+        picker.handle(key(KeyCode::Char('w'), KeyModifiers::CONTROL), 30);
+        assert_eq!(picker.query, "");
+        picker.handle(key(KeyCode::Char('x'), KeyModifiers::NONE), 30);
+        assert_eq!(picker.query, "x");
+        picker.results = vec![
+            Candidate {
+                path: PathBuf::from("/repo/a.rs"),
+                line: 1,
+                snippet: String::new(),
+            },
+            Candidate {
+                path: PathBuf::from("/repo/b.rs"),
+                line: 2,
+                snippet: String::new(),
+            },
+        ];
+        picker.handle(key(KeyCode::Char('n'), KeyModifiers::CONTROL), 30);
+        assert_eq!(picker.selected, 1);
+        picker.handle(key(KeyCode::Char('p'), KeyModifiers::CONTROL), 30);
+        assert_eq!(picker.selected, 0);
+    }
+
+    #[test]
+    fn a_non_utf8_file_name_is_kept_as_bytes() {
+        // "caf\xe9.rs" in base64.
+        let line = r#"{"type":"match","data":{"path":{"bytes":"Y2Fm6S5ycw=="},"lines":{"text":"fn x() {}\n"},"line_number":1}}"#;
+        let candidate = candidate_from_json(line, Path::new("/repo")).unwrap();
+        use std::os::unix::ffi::OsStrExt;
+        assert_eq!(candidate.path.as_os_str().as_bytes(), b"/repo/caf\xe9.rs");
+        assert_eq!(base64_decode("aGVsbG8=").unwrap(), b"hello");
     }
 }

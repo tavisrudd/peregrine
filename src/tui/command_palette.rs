@@ -36,7 +36,8 @@ const ENTRIES: &[Entry] = &[
     },
     Entry {
         name: "log",
-        binding: "M-x",
+        // No key opens the log; only this palette entry does.
+        binding: "",
         detail: "Show file opens, messages, and errors",
         command: ViewCommand::ShowLog,
     },
@@ -101,6 +102,13 @@ const ENTRIES: &[Entry] = &[
         command: ViewCommand::Recenter,
     },
 ];
+
+/// Each entry's key binding and command, so a test can check the palette
+/// against the keymap.
+#[cfg(test)]
+pub(super) fn entry_bindings() -> impl Iterator<Item = (&'static str, ViewCommand)> {
+    ENTRIES.iter().map(|entry| (entry.binding, entry.command))
+}
 
 pub(super) struct CommandPalette {
     pub(super) query: String,

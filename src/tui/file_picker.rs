@@ -10,6 +10,7 @@ use super::{
 use crate::display_home_path;
 use crate::document::{project_root, OutlineDocument, ViewKind};
 use crossterm::{cursor::MoveTo, queue, style::Print};
+use std::os::unix::ffi::OsStrExt;
 use std::{
     collections::HashSet,
     io::{self, Write},
@@ -426,7 +427,7 @@ impl FilePicker {
         app: &mut App,
         source_view: &mut Option<SourceView>,
         stage_rx: &mut Option<mpsc::Receiver<App>>,
-        messages: &str,
+        messages: &MessageLog,
         buffers: &mut BufferList,
     ) -> io::Result<()> {
         let Some(path) = self.selected_path().map(Path::to_owned) else {
@@ -468,7 +469,8 @@ impl FilePicker {
         }
         let width = app.width;
         let height = app.height;
-        let messages = (path == Path::new(LOG_PATH)).then(|| message_log_source(messages));
+        // The log is copied only when it is the file being previewed.
+        let messages = (path == Path::new(LOG_PATH)).then(|| messages.source());
         self.request_preview(PreviewRequest {
             path: path.clone(),
             messages,
@@ -798,25 +800,91 @@ fn load_preview(
     })
 }
 
-fn message_log_source(messages: &str) -> String {
-    messages
-        .lines()
-        .map(|line| {
-            let lower = line.to_ascii_lowercase();
-            let level = if lower.contains("failed")
-                || lower.contains("error")
-                || lower.starts_with("could not")
-                || lower.starts_with("cannot ")
-            {
-                "ERROR"
-            } else {
-                "INFO "
-            };
-            // Messages include panic notices and external tool errors.
-            format!("{level}  {}", crate::input_safety::sanitize_label(line))
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+/// Entries kept in the in-memory `*log*`; older ones are dropped.
+const LOG_LIMIT: usize = 1000;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum LogLevel {
+    Info,
+    Error,
+}
+
+/// The session's `*log*`: echo-area messages with a level, bounded to the
+/// most recent [`LOG_LIMIT`] entries.
+#[derive(Default)]
+pub(super) struct MessageLog {
+    entries: std::collections::VecDeque<(LogLevel, String)>,
+}
+
+impl MessageLog {
+    pub(super) fn new(first: String) -> Self {
+        let mut log = Self::default();
+        log.push(first);
+        log
+    }
+
+    /// Records an echo-area message, classed by its wording.
+    pub(super) fn push(&mut self, text: String) {
+        let level = guessed_level(&text);
+        self.push_at(level, text);
+    }
+
+    /// Records a message known to report a failure, such as a panic notice.
+    pub(super) fn push_error(&mut self, text: String) {
+        self.push_at(LogLevel::Error, text);
+    }
+
+    fn push_at(&mut self, level: LogLevel, text: String) {
+        if self.entries.len() == LOG_LIMIT {
+            self.entries.pop_front();
+        }
+        self.entries.push_back((level, text));
+    }
+
+    pub(super) fn last(&self) -> Option<&str> {
+        self.entries.back().map(|(_, text)| text.as_str())
+    }
+
+    /// The Org text of the `*log*` buffer.
+    fn source(&self) -> String {
+        let mut source = String::new();
+        for (level, text) in &self.entries {
+            for line in text.lines() {
+                if !source.is_empty() {
+                    source.push('\n');
+                }
+                source.push_str(match level {
+                    LogLevel::Error => "ERROR  ",
+                    LogLevel::Info => "INFO   ",
+                });
+                // Messages include panic notices and external tool errors.
+                source.push_str(&crate::input_safety::sanitize_label(line));
+            }
+        }
+        source
+    }
+}
+
+/// Echo messages that report a failure say so before their first colon
+/// ("Preview failed for x: …") or start with "Could not" or "Cannot". Only
+/// that lead is read, so a file name such as `error-handling.org` in an
+/// "Opened" message is not taken for an error.
+fn guessed_level(text: &str) -> LogLevel {
+    let lower = text.to_ascii_lowercase();
+    if lower.starts_with("could not") || lower.starts_with("cannot ") {
+        return LogLevel::Error;
+    }
+    let Some((lead, _)) = lower.split_once(':') else {
+        return LogLevel::Info;
+    };
+    if ["failed", "error", "panicked", "timed out"]
+        .iter()
+        .any(|word| lead.contains(word))
+    {
+        LogLevel::Error
+    } else {
+        LogLevel::Info
+    }
 }
 
 fn preview_end(contents: &str) -> usize {
@@ -869,13 +937,20 @@ fn include_listing(
             display_home_path(include_file)
         )
     })?;
-    let include_paths: Vec<PathBuf> = source
+    // Entries are normalized, so `../proj/notes`, `/abs/proj/notes` and
+    // `notes` for the same directory list its files once.
+    let mut include_paths: Vec<PathBuf> = source
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(PathBuf::from)
+        .map(|line| {
+            let path = normalize_lexically(&root.join(line));
+            path.strip_prefix(root).map_or(path.clone(), Path::to_owned)
+        })
         .filter(|path| root.join(path).exists())
         .collect();
+    include_paths.sort();
+    include_paths.dedup();
     if include_paths.is_empty() {
         return Ok((Vec::new(), false));
     }
@@ -920,7 +995,14 @@ fn rg_files(
     if !timed_out && !output.success() && output.code() != Some(1) && !partial_listing {
         return Err(crate::input_safety::external_message(&output.stderr));
     }
-    Ok((listed_paths(root, &output.stdout, timed_out), timed_out))
+    let mut files = listed_paths(root, &output.stdout, timed_out);
+    if !paths.is_empty() {
+        // Include entries may name paths through `..`.
+        for file in &mut files {
+            *file = normalize_lexically(file);
+        }
+    }
+    Ok((files, timed_out))
 }
 
 /// Paths from `rg --null` output. A run cut short may end inside an entry,
@@ -937,13 +1019,32 @@ fn listed_paths(root: &Path, stdout: &[u8], cut_short: bool) -> Vec<PathBuf> {
     complete
         .split(|byte| *byte == 0)
         .filter(|entry| !entry.is_empty())
-        .map(|entry| root.join(String::from_utf8_lossy(entry).as_ref()))
+        // Names are bytes on Unix; a lossy conversion would name a file
+        // that does not exist.
+        .map(|entry| root.join(std::ffi::OsStr::from_bytes(entry)))
         .collect()
+}
+
+/// Resolves `.` and `..` components without touching the filesystem.
+fn normalize_lexically(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                if !normalized.pop() {
+                    normalized.push("..");
+                }
+            }
+            other => normalized.push(other),
+        }
+    }
+    normalized
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{color_directory_segments, message_log_source, BufferList, FilePicker};
+    use super::{color_directory_segments, BufferList, FilePicker, MessageLog};
     use crate::tui::{split_frame_rows, strip_ansi, App, PanelRows};
     use std::{
         fs,
@@ -1116,14 +1217,30 @@ mod tests {
 
     #[test]
     fn log_uses_levels_and_stays_out_of_buffer_search() {
+        let mut log = MessageLog::new("Opened note.org".to_owned());
+        for text in [
+            "Could not open missing.org",
+            "Link failed: missing",
+            "Opened error-handling.org",
+            "Preview failed for failed.org: binary file",
+        ] {
+            log.push(text.to_owned());
+        }
+        log.push_error("Internal error: thread 'ov-x' panicked".to_owned());
         assert_eq!(
-            message_log_source("Opened note.org\nCould not open missing.org\nLink failed: missing"),
-            "INFO   Opened note.org\nERROR  Could not open missing.org\nERROR  Link failed: missing"
+            log.source(),
+            "INFO   Opened note.org\nERROR  Could not open missing.org\nERROR  Link failed: missing\n\
+             INFO   Opened error-handling.org\nERROR  Preview failed for failed.org: binary file\n\
+             ERROR  Internal error: thread 'ov-x' panicked"
         );
-        assert_eq!(
-            message_log_source("worker failed: \x1b]2;PWNED\x07\tat\rline"),
-            "ERROR  worker failed: ?]2;PWNED? at?line"
-        );
+        let mut log = MessageLog::default();
+        log.push("worker failed: \x1b]2;PWNED\x07\tat\rline".to_owned());
+        assert_eq!(log.source(), "ERROR  worker failed: ?]2;PWNED? at?line");
+        for index in 0..super::LOG_LIMIT + 5 {
+            log.push(format!("Opened {index}.org"));
+        }
+        assert_eq!(log.entries.len(), super::LOG_LIMIT);
+        assert_eq!(log.last(), Some("Opened 1004.org"));
         let picker = FilePicker::marked_buffers(Path::new("note.org"), &[]);
         assert_eq!(picker.match_count(), 0);
         let log = FilePicker::log(Path::new("note.org"));
@@ -1151,7 +1268,13 @@ mod tests {
         let mut stage_rx = None;
         let mut buffers = BufferList::default();
         picker
-            .preview(&mut app, &mut source_view, &mut stage_rx, "", &mut buffers)
+            .preview(
+                &mut app,
+                &mut source_view,
+                &mut stage_rx,
+                &MessageLog::default(),
+                &mut buffers,
+            )
             .unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
         while picker
@@ -1193,7 +1316,13 @@ mod tests {
         let mut stage_rx = None;
         let mut buffers = BufferList::default();
         picker
-            .preview(&mut app, &mut source_view, &mut stage_rx, "", &mut buffers)
+            .preview(
+                &mut app,
+                &mut source_view,
+                &mut stage_rx,
+                &MessageLog::default(),
+                &mut buffers,
+            )
             .unwrap();
         assert!(source_view.is_none());
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -1280,7 +1409,13 @@ mod tests {
         let mut stage_rx = None;
         let mut buffers = BufferList::default();
         picker
-            .preview(&mut app, &mut source_view, &mut stage_rx, "", &mut buffers)
+            .preview(
+                &mut app,
+                &mut source_view,
+                &mut stage_rx,
+                &MessageLog::default(),
+                &mut buffers,
+            )
             .unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while picker
@@ -1320,12 +1455,24 @@ mod tests {
         picker.query = "one.md".to_owned();
         picker.refresh();
         picker
-            .preview(&mut app, &mut source_view, &mut stage_rx, "", &mut buffers)
+            .preview(
+                &mut app,
+                &mut source_view,
+                &mut stage_rx,
+                &MessageLog::default(),
+                &mut buffers,
+            )
             .unwrap();
         picker.query = "two.md".to_owned();
         picker.refresh();
         picker
-            .preview(&mut app, &mut source_view, &mut stage_rx, "", &mut buffers)
+            .preview(
+                &mut app,
+                &mut source_view,
+                &mut stage_rx,
+                &MessageLog::default(),
+                &mut buffers,
+            )
             .unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
         while picker
@@ -1532,12 +1679,24 @@ mod tests {
         let mut buffers = BufferList::default();
         for _ in 0..files.len() {
             picker
-                .preview(&mut app, &mut source_view, &mut stage_rx, "", &mut buffers)
+                .preview(
+                    &mut app,
+                    &mut source_view,
+                    &mut stage_rx,
+                    &MessageLog::default(),
+                    &mut buffers,
+                )
                 .unwrap();
             picker.step(1, false);
         }
         picker
-            .preview(&mut app, &mut source_view, &mut stage_rx, "", &mut buffers)
+            .preview(
+                &mut app,
+                &mut source_view,
+                &mut stage_rx,
+                &MessageLog::default(),
+                &mut buffers,
+            )
             .unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while picker
@@ -1589,6 +1748,52 @@ mod tests {
         picker.refresh();
         assert!(!picker.pending_accept);
         assert!(picker.status.is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn non_utf8_names_and_include_aliases_list_real_files_once() {
+        use std::os::unix::ffi::OsStrExt;
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-names-{unique}"));
+        fs::create_dir_all(root.join("notes")).unwrap();
+        fs::write(root.join(".gitignore"), "notes/\n").unwrap();
+        let odd = root.join(std::ffi::OsStr::from_bytes(b"caf\xe9.org"));
+        // Some filesystems (this host's /tmp) refuse names that are not UTF-8.
+        let odd_created = fs::write(&odd, "* Odd\n").is_ok();
+        fs::write(root.join("notes/plan.org"), "* Plan\n").unwrap();
+        let name = root.file_name().unwrap().to_str().unwrap();
+        fs::write(
+            root.join(".fzfxinclude"),
+            format!(
+                "notes\n./notes\n../{name}/notes\n{}\n",
+                root.join("notes").display()
+            ),
+        )
+        .unwrap();
+        let mut picker = FilePicker::from_directory(&root);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !picker.poll_scan() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        if odd_created {
+            assert!(picker.candidates.contains(&odd), "{:?}", picker.candidates);
+        }
+        assert_eq!(
+            super::listed_paths(&root, b"caf\xe9.org\0", false),
+            std::slice::from_ref(&odd)
+        );
+        assert!(picker.candidates.iter().all(|path| path.exists()));
+        let plans = picker
+            .candidates
+            .iter()
+            .filter(|path| path.ends_with("notes/plan.org"))
+            .count();
+        assert_eq!(plans, 1, "{:?}", picker.candidates);
         fs::remove_dir_all(root).unwrap();
     }
 }

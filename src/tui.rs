@@ -57,7 +57,7 @@ use async_open::{
 };
 use command_palette::CommandPalette;
 use file_info::{FileInfo, InfoRenderCache};
-use file_picker::FilePicker;
+use file_picker::{FilePicker, MessageLog};
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
 };
@@ -9170,7 +9170,7 @@ fn run_core(
     };
     let mut keymap = Keymap::document_defaults();
     let mut pending_url: Option<String> = None;
-    let mut messages = vec![if launch_from_directory {
+    let mut messages = MessageLog::new(if launch_from_directory {
         format!(
             "Choose a file in {}",
             display_home_path(path.parent().unwrap_or(Path::new(".")))
@@ -9179,7 +9179,7 @@ fn run_core(
         format!("Opening {}…", display_home_path(&start_path))
     } else {
         format!("Opened {}", display_home_path(&start_path))
-    }];
+    });
     let mut last_echo_path: Option<PathBuf> = None;
     let mut echo_notice: Option<(String, Option<Instant>)> = None;
     let mut echo_pulse: Option<LinkPulse> = None;
@@ -9268,7 +9268,7 @@ fn run_core(
             .into_iter()
             .chain(external::take_notices())
         {
-            messages.push(notice.clone());
+            messages.push_error(notice.clone());
             echo_notice = Some((notice, Some(Instant::now() + Duration::from_secs(5))));
             redraw = true;
         }
@@ -9308,7 +9308,7 @@ fn run_core(
             .or_else(|| nav.source_view.as_ref().and_then(SourceView::echo_message))
             .or(nav.app.echo_message.as_deref())
         {
-            if messages.last().map(String::as_str) != Some(status) {
+            if messages.last() != Some(status) {
                 messages.push(status.to_owned());
             }
         }
@@ -9643,7 +9643,7 @@ fn run_core(
                         &mut nav.app,
                         &mut nav.source_view,
                         &mut nav.stage_rx,
-                        &messages.join("\n"),
+                        &messages,
                         &mut nav.buffers,
                     ) {
                         picker.status = Some(format!("Preview failed: {error}"));
@@ -10703,7 +10703,7 @@ fn run_core(
                         &mut nav.app,
                         &mut nav.source_view,
                         &mut nav.stage_rx,
-                        &messages.join("\n"),
+                        &messages,
                         &mut nav.buffers,
                     ) {
                         picker.status = Some(format!("Preview failed: {error}"));
@@ -10739,7 +10739,7 @@ fn run_core(
                                 &mut nav.app,
                                 &mut nav.source_view,
                                 &mut nav.stage_rx,
-                                &messages.join("\n"),
+                                &messages,
                                 &mut nav.buffers,
                             ) {
                                 picker.status = Some(format!("Preview failed: {error}"));
@@ -10833,7 +10833,7 @@ fn run_core(
                     &mut nav.app,
                     &mut nav.source_view,
                     &mut nav.stage_rx,
-                    &messages.join("\n"),
+                    &messages,
                     &mut nav.buffers,
                 ) {
                     picker.status = Some(format!("Preview failed: {error}"));

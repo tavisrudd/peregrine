@@ -1318,11 +1318,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Cancellable jobs]].
 - Card: [[file-rev:c132d5e:notes/C6/index.org][C6 Cancellable jobs]].
 
-*** TODO [#C] Minor picker issues
+*** DONE [#C] Minor picker issues
 :PROPERTIES:
 :ID: org:01a0eb90-b1a4-756d-b894-f7f6c3990591
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:58] \\
+  Fixed every sub-item. The xref prompt now takes the shared minibuffer editing keys through edit_query and C-n/C-p through the shared selection keys (the_prompt_takes_the_shared_minibuffer_editing_keys). x i reads the first 64 KiB as bytes and decodes lossily, so a split character no longer loses the file ID (the_file_id_survives_a_character_split_at_the_read_limit); the Recent Git commits header appears only with commits, field labels share one column, the modified time prints its UTC offset (%:z, as chrono has no local zone names), and the header band spans the last column (fields_align_and_no_commit_header_without_commits, cached_facts_reflow_and_reskin_without_refetching). Picker names are built from rg's bytes, and xref decodes rg's base64 bytes paths (a_non_utf8_file_name_is_kept_as_bytes; opening such an xref result still goes through a lossy file: link, left as is). .fzfxinclude entries and included results are normalized lexically and deduplicated (non_utf8_names_and_include_aliases_list_real_files_once). *log* is now a MessageLog: bounded to 1000 entries, levels from push_error for panic and tool notices and otherwise read only from the lead before the first colon, so Opened error-handling.org is INFO, and it is copied only when *log* itself is previewed instead of joined on every keystroke (log_uses_levels_and_stays_out_of_buffer_search). The palette log entry shows no binding, and palette_bindings_name_keys_that_run_their_command checks every palette binding against the keymap. which_key now merges the children of every scope feed falls through to (which_key_lists_every_key_that_feed_accepts_after_a_prefix). FaceSpec: ansi_strings_match_their_face_fields parses each ANSI string against its fields; MODELINE_BAR, SELECTED_LINE and SEARCH_SELECTED_LINE are declared background-only. tmux: x i outside a repository shows aligned fields and no commit header; M-x log shows no binding; the xref prompt honours C-a, C-e and C-w.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - The xref prompt ignores the shared minibuffer editing keys that the keymap
   test claims every menu inherits (=src/tui/xref.rs:346=).
 - =x i= loses the file-level Org ID for files over 64 KiB when byte 65536

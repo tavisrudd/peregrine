@@ -184,12 +184,13 @@ impl FileInfo {
         }
         let content_width = width.saturating_sub(1);
         let title = format!("{}File info\x1b[0m  {}", self.skin.title_fg(), self.path);
+        // The header band spans every column, the last one included.
         queue!(
             output,
             MoveTo(0, 0),
             Print(paint_background_line(
                 &clip_ansi(&title, content_width),
-                content_width,
+                width,
                 self.skin.header_bg()
             ))
         )?;
@@ -197,8 +198,11 @@ impl FileInfo {
         if let Some(facts) = &self.facts {
             let mut lines = Vec::new();
             lines.extend(wrapped_field("Path", &facts.path, content_width));
-            lines.push(format!("Permissions  {}", facts.permissions));
-            lines.push(format!("Modified     {}", facts.modified));
+            lines.push(format!(
+                "{:<LABEL_WIDTH$}{}",
+                "Permissions", facts.permissions
+            ));
+            lines.push(format!("{:<LABEL_WIDTH$}{}", "Modified", facts.modified));
             if let Some(id) = &facts.id {
                 lines.extend(wrapped_field("Org ID", id, content_width));
             }
@@ -216,7 +220,8 @@ impl FileInfo {
                     Print(clip_ansi(&line, content_width))
                 )?;
             }
-            if log_start > 0 && log_start < modeline_row {
+            // Outside a repository there are no commits and no header.
+            if log_count > 0 && log_start > 0 && log_start < modeline_row {
                 queue!(
                     output,
                     MoveTo(0, log_start as u16),
@@ -299,8 +304,11 @@ fn pack_frame_rows(
     Ok(())
 }
 
+/// Field values start after the longest label ("Permissions") and two spaces.
+const LABEL_WIDTH: usize = 13;
+
 fn wrapped_field(name: &str, value: &str, width: usize) -> Vec<String> {
-    let prefix = format!("{name:<12}");
+    let prefix = format!("{name:<LABEL_WIDTH$}");
     let mut result = Vec::new();
     let mut line = prefix.clone();
     let mut used = visible_width(&line);
@@ -373,7 +381,7 @@ mod tests {
         assert!(visible_width(&git_line(&entry, 80, InfoSkin::Neutral)) <= 80);
         assert!(!git_line(&entry, 24, InfoSkin::Neutral).contains(&entry.date));
         assert!(git_line(&entry, 80, InfoSkin::Neutral).contains(&entry.date));
-        assert_eq!(wrapped_field("Path", "a-very-long-name", 18).len(), 3);
+        assert_eq!(wrapped_field("Path", "a-very-long-name", 18).len(), 4);
     }
 
     #[test]
@@ -385,7 +393,8 @@ mod tests {
         assert_eq!(narrow, again);
         assert_eq!(cached, info.render_cache.as_ref().unwrap().bytes.as_ptr());
         let rows = info.cached_rows(32, 16).unwrap();
-        assert!((0..16).all(|row| visible_width(&String::from_utf8_lossy(rows.row(row))) <= 31));
+        assert_eq!(visible_width(&String::from_utf8_lossy(rows.row(0))), 32);
+        assert!((1..16).all(|row| visible_width(&String::from_utf8_lossy(rows.row(row))) <= 31));
         assert!(rows.row(14).starts_with(b"\x1b[48"));
 
         let wide = info.cached_rows(80, 16).unwrap().bytes.clone();
@@ -454,5 +463,28 @@ mod tests {
             "warm info frame: {:.1} ns",
             start.elapsed().as_nanos() as f64 / 100_000.0
         );
+    }
+
+    #[test]
+    fn fields_align_and_no_commit_header_without_commits() {
+        let mut info = fixture();
+        let text = strip_ansi(&String::from_utf8_lossy(
+            &info.cached_rows(80, 16).unwrap().bytes,
+        ));
+        let column = |label: &str| {
+            let start = text.find(label).unwrap();
+            let rest = &text[start + label.len()..];
+            label.len() + rest.len() - rest.trim_start().len()
+        };
+        assert_eq!(column("Path"), column("Permissions"));
+        assert_eq!(column("Modified"), column("Permissions"));
+        assert_eq!(column("Org ID"), column("Permissions"));
+        assert!(text.contains("Recent Git commits"));
+        info.facts.as_mut().unwrap().git.clear();
+        info.render_dirty = true;
+        let text = strip_ansi(&String::from_utf8_lossy(
+            &info.cached_rows(80, 16).unwrap().bytes,
+        ));
+        assert!(!text.contains("Recent Git commits"), "{text}");
     }
 }
