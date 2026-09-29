@@ -605,6 +605,8 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   thread.
 - Plan: [[id:org:01a0eb90-b1b7-7cfa-95af-dd4b8879b754][Editor and external tools]].
 - Card: [[file-rev:c132d5e:notes/C7/index.org][C7 Editor and external tools]].
+- Follow-ups from review:
+  - C-z stops the whole process group with kill(0, SIGTSTP), as vim and Emacs do, so a wrapper that does not exec (sh -c 'ov x.org; echo done', cargo run) stops too. Checked in tmux: under such a wrapper C-z returned to the shell prompt, fg restored the full screen, and the wrapper ran on after quitting. No unit test: signalling the test runner's process group would stop the test harness.
 
 ** Interactive Org view
 :PROPERTIES:

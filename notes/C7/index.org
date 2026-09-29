@@ -92,3 +92,6 @@ matched the control at 100x30 and 54x30. The warm source-scroll allocation
 ceiling moved from 4,513 to 4,570 because that test scrolls =keymap.rs=,
 whose text this change edits; the control executable gives the same count on
 the new text.
+
+Follow-ups from review:
+- C-z stops the whole process group with kill(0, SIGTSTP), as vim and Emacs do, so a wrapper that does not exec (sh -c 'ov x.org; echo done', cargo run) stops too. Checked in tmux: under such a wrapper C-z returned to the shell prompt, fg restored the full screen, and the wrapper ran on after quitting. No unit test: signalling the test runner's process group would stop the test harness.

@@ -77,13 +77,17 @@ pub(super) fn with_terminal_released<T>(
 }
 
 /// Stop this process as a shell's `C-z` would, returning once it continues.
-/// In an orphaned process group, where no shell could resume it, the kernel
-/// ignores the stop and this returns at once.
+/// The signal goes to the whole process group, as vim and Emacs send it, so
+/// a wrapper that did not exec (`sh -c 'ov x.org; echo done'`, `cargo run`)
+/// stops too and the shell gets its prompt back. In an orphaned process
+/// group, where no shell could resume it, the kernel ignores the stop and
+/// this returns at once.
 #[cfg(unix)]
 pub(super) fn stop_self() -> io::Result<()> {
-    // SAFETY: `raise` has no memory-safety preconditions; SIGTSTP keeps its
-    // default action (stop), which returns here on SIGCONT.
-    if unsafe { libc::raise(libc::SIGTSTP) } == 0 {
+    // SAFETY: `kill` has no memory-safety preconditions; pid 0 names this
+    // process group, and SIGTSTP keeps its default action (stop), which
+    // returns here on SIGCONT.
+    if unsafe { libc::kill(0, libc::SIGTSTP) } == 0 {
         Ok(())
     } else {
         Err(io::Error::last_os_error())
