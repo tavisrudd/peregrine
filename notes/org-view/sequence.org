@@ -12,7 +12,6 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
-- [[file-rev:b5c7c4f:notes/C132/index.org][C132]] — Help as a buffer (user decision, after C125 and C117).
 - [[file-rev:e0d54f9:notes/C134/index.org][C134]] — Buffer marks in every buffer (user report, after C117).
 - [[file-rev:dbce79b:notes/C96/index.org][C96]] — One current-line highlight (after C95; settles C60).
 - [[file-rev:7ebbcb9:notes/C97/index.org][C97]] — One set of movement primitives (after C93).
