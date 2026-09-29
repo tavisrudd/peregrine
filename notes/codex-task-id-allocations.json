@@ -1169,8 +1169,17 @@
       "last": 141,
       "purpose": "Keys outside the keymap",
       "sequence": 130
+    },
+    {
+      "count": 1,
+      "first": 142,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 142,
+      "purpose": "M-x from command docs",
+      "sequence": 131
     }
   ],
-  "next_id": 142,
+  "next_id": 143,
   "schema": "codex-task-id-allocations-v1"
 }
