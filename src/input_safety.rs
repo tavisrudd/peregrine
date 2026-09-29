@@ -166,7 +166,7 @@ pub(crate) fn external_message(bytes: &[u8]) -> String {
 /// its final byte, or before the first byte that cannot belong to it; OSC,
 /// DCS, APC, PM and SOS strings end after BEL or ST; any other escape is two
 /// bytes long.
-fn escape_end(row: &[u8], start: usize) -> usize {
+pub(crate) fn escape_end(row: &[u8], start: usize) -> usize {
     let Some(&kind) = row.get(start + 1) else {
         return start + 1;
     };
