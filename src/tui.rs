@@ -7622,6 +7622,23 @@ impl MarkPicker {
         fixed_panel_rows(height, height / 2)
     }
 
+    fn panel_rows(&self, app: &App, source_view: Option<&SourceView>) -> PanelRows {
+        let source_view = source_view.or_else(|| {
+            self.preview_index
+                .is_none()
+                .then_some(self.origin_source_view.as_ref())
+                .flatten()
+        });
+        let (body_start, viewport, height) = source_view.map_or_else(
+            || (app.header_rows(), app.viewport_height(), app.height),
+            |view| {
+                let (_, height, body_start, viewport) = view.panel_geometry();
+                (body_start, viewport, height)
+            },
+        );
+        PanelRows::after_viewport(body_start, viewport, height)
+    }
+
     fn refresh(&mut self) {
         let matcher = HeadingMatcher::new(&self.query);
         self.matches = (0..self.candidates.len())
@@ -7746,19 +7763,12 @@ impl MarkPicker {
                 .then_some(self.origin_source_view.as_ref())
                 .flatten()
         });
-        let (width, height, body_start, viewport) = source_view.map_or_else(
-            || {
-                (
-                    app.width,
-                    app.height,
-                    app.header_rows(),
-                    app.viewport_height(),
-                )
-            },
-            SourceView::panel_geometry,
-        );
+        let (width, height) = source_view.map_or((app.width, app.height), |view| {
+            let (width, height, _, _) = view.panel_geometry();
+            (width, height)
+        });
         let rows = self.rows(height);
-        let panel = PanelRows::after_viewport(body_start, viewport, height);
+        let panel = self.panel_rows(app, source_view);
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}  Marks:\x1b[0m {}",
             selection_counter(self.selected, self.matches.len(), self.candidates.len()),
@@ -10124,17 +10134,10 @@ fn run_core(
                     }
                 }
                 Event::Mouse(mouse) => {
-                    let prompt_row = source_view.as_ref().map_or_else(
-                        || app.header_rows() + app.viewport_height() + 1,
-                        |view| {
-                            let (_, _, body, viewport) = view.panel_geometry();
-                            body + viewport + 1
-                        },
-                    );
                     refresh_preview = picker.mouse(
                         mouse.kind,
                         mouse.row as usize,
-                        prompt_row,
+                        picker.panel_rows(&app, source_view.as_ref()).results,
                         picker.rows(app.height),
                     );
                     if !refresh_preview && wheel_direction(mouse.kind).is_some() {
@@ -14064,6 +14067,47 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![first, third, second]
         );
+    }
+
+    #[test]
+    fn global_marks_mouse_ignores_prompt_and_selects_visible_row() {
+        let source = "* First\nBody\n* Second\nBody\n";
+        let path = Path::new("marks.org");
+        let mut origin = App::new(source, path, 80, 24);
+        let first = origin.current_mark().unwrap();
+        origin.next_heading();
+        let second = origin.current_mark().unwrap();
+        origin.marks = vec![first, second];
+        let mut picker = super::MarkPicker::new(
+            origin,
+            None,
+            None,
+            &super::GlobalMarkRing::default(),
+            path,
+            None,
+            source,
+        );
+        let mut preview = App::new(source, path, 80, 24);
+        let rows = picker.rows(24);
+        preview.picker_rows = Some(rows);
+        let panel = picker.panel_rows(&preview, None);
+        assert_eq!(panel.results, panel.prompt + 1);
+        assert!(!super::SearchSelection::mouse(
+            &mut picker,
+            MouseEventKind::Down(MouseButton::Left),
+            panel.prompt,
+            panel.results,
+            rows,
+        ));
+        assert_eq!(picker.selected, 0);
+        assert!(super::SearchSelection::mouse(
+            &mut picker,
+            MouseEventKind::Down(MouseButton::Left),
+            panel.results + 1,
+            panel.results,
+            rows,
+        ));
+        assert_eq!(picker.selected, 1);
     }
 
     #[test]
