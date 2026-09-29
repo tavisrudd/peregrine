@@ -488,17 +488,17 @@ pub(super) fn preview_mark(
     )
     .unwrap_or(source);
     let start = section.as_ptr() as usize - source.as_ptr() as usize;
-    let mut app = App::from_document(
-        &source.section(start..start + section.len()),
-        &saved.path,
-        width,
-        height,
+    let newlines = |text: &str| text.bytes().filter(|byte| *byte == b'\n').count();
+    let line_base = newlines(&source[..start]);
+    let end = preview_end(
+        source,
+        start + section.len(),
+        line_base + newlines(section) + 1,
+        saved.mark.source_line + 2 * height,
     );
+    let mut app = App::from_document(&source.section(start..end), &saved.path, width, height);
     app.source_byte_base = start;
-    app.source_line_base = source.as_bytes()[..start]
-        .iter()
-        .filter(|byte| **byte == b'\n')
-        .count();
+    app.source_line_base = line_base;
     app.total_source_lines = source.lines().count();
     app.title = document_title(source);
     app.picker_rows = Some(rows);
@@ -512,6 +512,23 @@ pub(super) fn preview_mark(
     }
     app.center_cursor();
     app
+}
+
+/// Where a mark preview's text ends: the end of the mark's section, which
+/// starts line `line`, or, when that is before line `fill_line`, the first
+/// heading at or after that line, so a short section is followed by the
+/// text after it rather than blank rows. Scans only the lines up to that
+/// heading.
+fn preview_end(source: &str, section_end: usize, mut line: usize, fill_line: usize) -> usize {
+    let mut offset = section_end;
+    for text in source[section_end..].split_inclusive('\n') {
+        if line >= fill_line && crate::org_scan::heading_level(text).is_some() {
+            return offset;
+        }
+        offset += text.len();
+        line += 1;
+    }
+    source.len()
 }
 
 pub(super) fn spawn_full_mark_view(

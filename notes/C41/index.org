@@ -112,12 +112,16 @@ Repro to confirm first: set a mark at a body line in
 =a.org=, reach the same line again by a link and by the picker so the
 position is recorded twice, press =r=, and look for the row twice.
 
-* TODO Blank rows in short subtree previews
+* DONE Blank rows in short subtree previews
 :PROPERTIES:
 :ID:       org:01a0ed1c-8367-7f0b-9a41-1223990d1c39
 :ADDED:    [2026-09-29 Tue 05:21]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 09:04] \\
+  Confirmed: preview_mark rendered only the mark section (the nearest heading and its subtree), so a short section left blank rows below it. The preview text now runs on to the first heading at least twice the window height below the mark (preview_end), so the text after the section fills the pane; it stays a partial render and the whole file still renders in the background on accept. Added work is bounded per preview (at most about two window heights of extra source lines, one line scan up to that heading), none per frame. Test: navigation::tests::a_mark_preview_in_a_short_subtree_shows_the_text_after_it. tmux at 100 and 54 columns: the mark in the two-line Short subtree previews Short, then Delta and its lines; Enter accepts and End reaches the last line of the file.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 Mark previews show blank rows below a subtree section that is shorter than
 the preview pane.
 

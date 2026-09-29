@@ -1342,6 +1342,40 @@ mod tests {
     }
 
     #[test]
+    fn a_mark_preview_in_a_short_subtree_shows_the_text_after_it() {
+        let files = Files::new("picker-short");
+        let document = open_document(&files.a);
+        let source = document.source.unwrap();
+        // "child body" on line 7 is the only body line of Alpha child.
+        let mut app = App::from_document(&source, &files.a, WIDTH, HEIGHT);
+        app.cursor = app
+            .lines
+            .iter()
+            .position(|line| crate::tui::strip_ansi(line).contains("child body"))
+            .unwrap();
+        let saved = FileMark {
+            path: files.a.clone(),
+            revision: None,
+            mark: app.current_mark().unwrap(),
+        };
+        assert_eq!(saved.mark.source_line, 7);
+        let preview = preview_mark(&saved, &source, WIDTH, HEIGHT, 6);
+        let rows: Vec<String> = preview
+            .lines
+            .iter()
+            .map(|line| crate::tui::strip_ansi(line))
+            .collect();
+        assert!(rows[preview.cursor].contains("child body"), "{rows:?}");
+        // The rows below the subtree hold Beta, not blanks, down to the
+        // bottom of the window.
+        let below = &rows[preview.cursor + 1..];
+        assert!(below.iter().any(|row| row.contains("Beta")), "{rows:?}");
+        assert!(below.len() >= HEIGHT, "{rows:?}");
+        // The preview still holds only part of the file.
+        assert!(preview.source.len() < source.len());
+    }
+
+    #[test]
     fn file_picker_previews_and_accepts_the_buried_buffer_as_left() {
         let files = Files::new("picker-file");
         let mut nav = navigation_at(&files.a);
