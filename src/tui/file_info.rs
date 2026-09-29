@@ -9,7 +9,19 @@ use view::{InfoSkin, RenderWorkspace};
 
 use super::async_open::WorkerJob;
 use crate::paths::display_home_path;
+use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use std::path::PathBuf;
+
+/// What the event loop does after the panel handled an input.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Action {
+    /// The panel stays open.
+    Keep,
+    /// `s` switched the colour skin to this one; the panel stays open.
+    Skin(&'static str),
+    /// Esc, `q` or `C-g` closed the panel.
+    Close,
+}
 
 pub(super) struct FileInfo {
     job: Option<WorkerJob<FileFacts>>,
@@ -63,9 +75,63 @@ impl FileInfo {
         self.job.is_some()
     }
 
+    /// Handles one input while the panel is open; every input stays with
+    /// the panel.
+    pub(super) fn handle(&mut self, input: &Event) -> Action {
+        match input {
+            Event::Key(key)
+                if key.kind != KeyEventKind::Release
+                    && key.modifiers.is_empty()
+                    && key.code == KeyCode::Char('s') =>
+            {
+                Action::Skin(self.cycle_skin())
+            }
+            Event::Key(key)
+                if key.kind != KeyEventKind::Release
+                    && (key.code == KeyCode::Esc
+                        || key.code == KeyCode::Char('q') && key.modifiers.is_empty()
+                        || key.code == KeyCode::Char('g')
+                            && key.modifiers.contains(KeyModifiers::CONTROL)) =>
+            {
+                Action::Close
+            }
+            _ => Action::Keep,
+        }
+    }
+
     pub(super) fn cycle_skin(&mut self) -> &'static str {
         self.skin = self.skin.next();
         self.render_dirty = true;
         self.skin.name()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Action, FileInfo};
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+
+    fn key(code: KeyCode, modifiers: KeyModifiers) -> Event {
+        Event::Key(KeyEvent::new(code, modifiers))
+    }
+
+    #[test]
+    fn handle_cycles_the_skin_and_closes_on_escape_q_and_c_g() {
+        let mut info = FileInfo::open(std::env::temp_dir(), None);
+        assert!(matches!(
+            info.handle(&key(KeyCode::Char('s'), KeyModifiers::NONE)),
+            Action::Skin(_)
+        ));
+        assert_eq!(
+            info.handle(&key(KeyCode::Char('x'), KeyModifiers::NONE)),
+            Action::Keep
+        );
+        for close in [
+            key(KeyCode::Esc, KeyModifiers::NONE),
+            key(KeyCode::Char('q'), KeyModifiers::NONE),
+            key(KeyCode::Char('g'), KeyModifiers::CONTROL),
+        ] {
+            assert_eq!(info.handle(&close), Action::Close);
+        }
     }
 }

@@ -56,7 +56,7 @@ use async_open::{
     WorkerJob,
 };
 use command_palette::{Action as PaletteAction, CommandPalette};
-use file_info::FileInfo;
+use file_info::{Action as FileInfoAction, FileInfo};
 use file_picker::{Action as FilePickerAction, FilePicker, MessageLog};
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
@@ -8789,31 +8789,16 @@ fn run_core(
             let PendingVisit { saved, route, .. } = pending_visit.take().unwrap();
             nav.restore_return(saved, route);
         }
-        if matches!(overlay, Overlay::FileInfo(_)) {
-            match input {
-                Event::Key(key)
-                    if key.kind != KeyEventKind::Release
-                        && key.modifiers.is_empty()
-                        && key.code == KeyCode::Char('s') =>
-                {
-                    if let Overlay::FileInfo(info) = &mut overlay {
-                        let skin = info.cycle_skin();
-                        echo_notice = Some((
-                            format!("File info skin: {skin}"),
-                            Some(Instant::now() + Duration::from_secs(2)),
-                        ));
-                    }
+        if let Overlay::FileInfo(info) = &mut overlay {
+            match info.handle(&input) {
+                FileInfoAction::Keep => {}
+                FileInfoAction::Skin(skin) => {
+                    echo_notice = Some((
+                        format!("File info skin: {skin}"),
+                        Some(Instant::now() + Duration::from_secs(2)),
+                    ));
                 }
-                Event::Key(key)
-                    if key.kind != KeyEventKind::Release
-                        && (key.code == KeyCode::Esc
-                            || key.code == KeyCode::Char('q') && key.modifiers.is_empty()
-                            || key.code == KeyCode::Char('g')
-                                && key.modifiers.contains(KeyModifiers::CONTROL)) =>
-                {
-                    overlay = Overlay::None
-                }
-                _ => {}
+                FileInfoAction::Close => overlay = Overlay::None,
             }
             redraw = true;
             continue;
