@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C41
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   Bugs found during C6 and remediation work 2026-09-29
 :CREATED_BY: Claude Code
@@ -16,6 +16,9 @@
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 - Card state STARTED → WAITING [2026-09-29 Tue 09:08]
   Note: Four tasks fixed and merged (496a2f9, a08707a, dbf1d79, 299b7a7, 1079de0). Open: the source view's own mark picker is unreachable because r opens the global picker. Decide: remove the file-local picker, or keep it under its own key as Emacs does. Do it after C46 either way.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+- Card state WAITING → STARTED [2026-09-29 Tue 09:15]
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
@@ -122,6 +125,11 @@ Emacs-style local mark picker, like =consult-mark= beside
 =consult-global-mark=, under its own key. Second, either way the change
 touches the source view's panel and row drawing, which the render refactor
 (C46) is rewriting; doing it after C46 merges avoids a conflict.
+
+
+User decision 2026-09-29: keep the source view's own mark picker as a
+file-local picker on =g m=, so it can be compared with the global picker on
+=r=. It does not wait for C46: only the binding and dispatch change.
 
 * DONE Duplicate mark picker rows
 :PROPERTIES:
