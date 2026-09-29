@@ -158,12 +158,16 @@ Finding: [[id:org:01a0eb90-b18e-7a95-9911-afa6a0a929c0][Search click off by one]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b18f-70a7-b826-b378227eef8c][Search ignores narrowing]]
 
-* TODO [#B] Stale drawer cache
+* DONE [#B] Stale drawer cache
 :PROPERTIES:
 :ID:       org:01a0eba6-be08-76b3-880a-d166aa1e495a
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:45] \\
+  Fixed: one App::set_show_drawers helper shows or hides drawers, recomputes the outline, drops the whole-document render that search reveals matches from, and renders again; jump_to_heading, reveal_link_target, pop_mark and the d key use it. The staged paths in run_core (a d or fold change rendered in the background, and the fallback when that render fails) use stage_show_drawers, which drops the same cache before the background render. The d key also places top through the shared clamp_top. Test: drawer_reveals_drop_the_search_cache_rendered_without_drawers, which fails without the cache drop: it fills the cache with a search under a folded heading, then follows a link and pops a mark into a drawer line, folds the heading again and finds the drawer word. Checked in a private tmux server: a.org with Alpha folded, /body, C-g, d, /alpha-id finds the :ID: line and RET reveals the drawer.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b190-708b-9c13-bb28272b9768][Stale drawer cache]]
 
 * TODO [#C] Minor Org view issues

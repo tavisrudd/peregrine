@@ -1976,10 +1976,7 @@ impl App {
             .iter()
             .any(|heading| heading.offset == offset)
         {
-            self.show_drawers = true;
-            self.outline = outline_items(&self.source, true);
-            self.full_plain_lines.clear();
-            self.reflow(self.width, self.height);
+            self.set_show_drawers(true);
         }
         let row = self
             .view
@@ -2003,11 +2000,27 @@ impl App {
         }
         self.reveal_mark_ancestors(*line);
         if self.view.row_for_line(*line).is_none() && !self.show_drawers {
-            self.show_drawers = true;
-            self.outline = outline_items(&self.source, true);
-            self.reflow(self.width, self.height);
+            self.set_show_drawers(true);
             self.reveal_mark_ancestors(*line);
         }
+    }
+
+    /// Show or hide drawers and render again. Everything rendered with the
+    /// other setting goes: the outline and the whole-document cache that
+    /// search reveals matches from.
+    fn set_show_drawers(&mut self, show: bool) {
+        self.stage_show_drawers(show);
+        self.outline = outline_items(&self.source, show);
+        self.reflow(self.width, self.height);
+    }
+
+    /// Set drawer visibility for a render that happens in the background,
+    /// dropping the whole-document cache rendered with the other setting.
+    fn stage_show_drawers(&mut self, show: bool) {
+        if self.show_drawers != show {
+            self.full_plain_lines.clear();
+        }
+        self.show_drawers = show;
     }
 
     fn org_id_heading_offset(&self, wanted: &str) -> io::Result<usize> {
@@ -3217,9 +3230,7 @@ impl App {
         self.viewport_preview = None;
         self.reveal_mark_ancestors(local_line);
         if self.row_for_mark(mark).is_none() && !self.show_drawers {
-            self.show_drawers = true;
-            self.outline = outline_items(&self.source, true);
-            self.reflow(self.width, self.height);
+            self.set_show_drawers(true);
             self.reveal_mark_ancestors(local_line);
         }
         if let Some(row) = self.row_for_mark(mark) {
@@ -3977,10 +3988,7 @@ impl App {
             KeyCode::Char('d') => {
                 let source_line = self.view.source_lines.get(self.cursor).copied().flatten();
                 let screen_offset = self.cursor.saturating_sub(self.top);
-                self.show_drawers = !self.show_drawers;
-                self.outline = outline_items(&self.source, self.show_drawers);
-                self.full_plain_lines.clear();
-                self.reflow(self.width, self.height);
+                self.set_show_drawers(!self.show_drawers);
                 if let Some(source_line) = source_line {
                     if let Some(row) = self
                         .view
@@ -3991,10 +3999,7 @@ impl App {
                         self.cursor = row;
                     }
                 }
-                self.top = self
-                    .cursor
-                    .saturating_sub(screen_offset)
-                    .min(self.lines.len().saturating_sub(self.viewport_height()));
+                self.top = self.clamp_top(self.cursor.saturating_sub(screen_offset));
             }
             KeyCode::Down => self.move_by(1),
             KeyCode::Up => self.move_by(-1),
@@ -9505,7 +9510,7 @@ fn run_core(
                     Err(mpsc::TryRecvError::Disconnected) => {
                         nav.stage_rx = None;
                         if let Some((show_drawers, folded)) = nav.app.pending_view.take() {
-                            nav.app.show_drawers = show_drawers;
+                            nav.app.stage_show_drawers(show_drawers);
                             nav.app.folded = folded;
                             nav.app.viewport_preview = None;
                         }
@@ -10881,7 +10886,7 @@ fn run_core(
                                 nav.app.select_line_for_stage(line);
                             }
                         }
-                        nav.app.show_drawers = show_drawers;
+                        nav.app.stage_show_drawers(show_drawers);
                         nav.app.folded = folded;
                         nav.stage_rx = Some(spawn_view_update(&nav.app));
                         input_burst = 0;
@@ -10901,7 +10906,7 @@ fn run_core(
                         }
                         nav.app.pending_view = Some((nav.app.show_drawers, nav.app.folded.clone()));
                         nav.app.viewport_preview = preview;
-                        nav.app.show_drawers = show_drawers;
+                        nav.app.stage_show_drawers(show_drawers);
                         nav.app.folded = folded.clone();
                         nav.stage_rx = Some(spawn_view_update(&nav.app));
                         input_burst = 0;
@@ -13464,6 +13469,44 @@ mod tests {
         assert_eq!(strip_ansi(&painted), "  visible text   ");
         assert!(painted.starts_with("  \x1b[48;2;44;93;164mvisible text"));
         assert!(!painted.contains("visible text   \x1b[0m"));
+    }
+
+    #[test]
+    fn drawer_reveals_drop_the_search_cache_rendered_without_drawers() {
+        let source = "* A\n:PROPERTIES:\n:NOTE: drawerword\n:END:\nbody text\n* B\nother\n";
+        let mut app = App::new(source, Path::new("d.org"), 80, 24);
+        let search = |app: &mut App, query: &str| {
+            app.start_search(1);
+            for ch in query.chars() {
+                app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+            }
+            let found = app.search.as_ref().unwrap().matches.len();
+            app.cancel_search();
+            found
+        };
+        // Fold A, then fill the whole-document cache with a search.
+        app.set_fold(Some(true));
+        assert_eq!(search(&mut app, "body"), 1);
+        assert!(!app.full_plain_lines.is_empty());
+        // A link into the drawer shows drawers.
+        let target = InitialTarget::Jump(JumpTarget::Line(3));
+        app.reveal_link_target(&target);
+        assert!(app.show_drawers);
+        let a = app.outline[0].offset;
+        app.select_heading(a);
+        app.set_fold(Some(true));
+        assert_eq!(search(&mut app, "drawerword"), 1);
+        // A mark in the drawer does the same through pop_mark.
+        let mut app = App::new(source, Path::new("d.org"), 80, 24);
+        app.set_fold(Some(true));
+        assert_eq!(search(&mut app, "body"), 1);
+        let mark = app.mark_for_line(3, 0, 0).unwrap();
+        app.marks.push(mark);
+        assert!(app.pop_mark());
+        let a = app.outline[0].offset;
+        app.select_heading(a);
+        app.set_fold(Some(true));
+        assert_eq!(search(&mut app, "drawerword"), 1);
     }
 
     #[test]

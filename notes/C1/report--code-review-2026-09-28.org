@@ -683,11 +683,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Navigation state]].
 - Card: [[file-rev:c132d5e:notes/C5/index.org][C5 Navigation state]].
 
-*** TODO [#B] Stale drawer cache
+*** DONE [#B] Stale drawer cache
 :PROPERTIES:
 :ID: org:01a0eb90-b190-708b-9c13-bb28272b9768
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:45] \\
+  Fixed: one App::set_show_drawers helper shows or hides drawers, recomputes the outline, drops the whole-document render that search reveals matches from, and renders again; jump_to_heading, reveal_link_target, pop_mark and the d key use it. The staged paths in run_core (a d or fold change rendered in the background, and the fallback when that render fails) use stage_show_drawers, which drops the same cache before the background render. The d key also places top through the shared clamp_top. Test: drawer_reveals_drop_the_search_cache_rendered_without_drawers, which fails without the cache drop: it fills the cache with a search under a folded heading, then follows a link and pops a mark into a drawer line, folds the heading again and finds the drawer word. Checked in a private tmux server: a.org with Alpha folded, /body, C-g, d, /alpha-id finds the :ID: line and RET reveals the drawer.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =reveal_link_target= near =src/tui.rs:1843= and =pop_mark= near 2985
   set =show_drawers= without clearing =full_view= and =full_plain_lines=; three
   other sites clear it.

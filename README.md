@@ -102,7 +102,7 @@ partway into the file.
 In the interactive outline view, `?` lists all keys. Common keys are `j`/`k` and
 Space for movement, `t` for the full heading tree, `z` to narrow the contents
 to a subtree, `w` to widen, `M-t` for heading search, and `/`, `C-s`, or `C-r`
-for text search. `r` searches the global mark ring with rendered Org or Markdown
+for text search; in a narrowed subtree both searches cover only that subtree. `r` searches the global mark ring with rendered Org or Markdown
 lines; its query takes the same editing keys as the other minibuffers
 (`C-a`, `C-e`, `C-k`, `C-u`, `C-w`, `M-d` and so on), and the lines of marks in
 other files fill in as they are read. Enter on a source mark whose preview is
