@@ -890,8 +890,17 @@
       "last": 110,
       "purpose": "Report crossterm dropped SIGWINCH",
       "sequence": 99
+    },
+    {
+      "count": 1,
+      "first": 111,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 111,
+      "purpose": "File listing retained after x f",
+      "sequence": 100
     }
   ],
-  "next_id": 111,
+  "next_id": 112,
   "schema": "codex-task-id-allocations-v1"
 }
