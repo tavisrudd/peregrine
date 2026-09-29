@@ -169,8 +169,8 @@ Zoom is per window, including when two windows display the same buffer.
   =describe-= family, =customize-= buffers generated from the registries,
   which-key for every prefix, and =M-.= jumping to the definition of anything
   shown on screen.
-- <<decision-startup>> Startup is ready for input within 4 ms and paints its
-  first frame within 8 ms, with configuration and extensions installed.
+- <<decision-startup>> Startup is ready for work within 7 ms of launch and
+  paints its first frame within 16 ms of launch, with configuration and extensions installed.
   Configuration and extensions are compiled and packed into one image that
   startup maps without searching the file system; extensions load lazily, in
   the manner of a =straight.el= and =use-package= configuration. A
