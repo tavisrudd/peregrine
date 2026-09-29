@@ -7555,6 +7555,20 @@ fn delta_command(width: usize) -> Command {
         "--width",
         &width.max(20).to_string(),
     ]);
+    // Delta's default file and hunk header colour is dark blue, unreadable
+    // here; keep its underline and box decorations in the viewer's colour.
+    if let Some([r, g, b]) = faces::HUNK_HEADER.fg {
+        let style = format!("#{r:02x}{g:02x}{b:02x}");
+        for (option, value) in [
+            ("--file-style", style.clone()),
+            ("--hunk-header-file-style", style.clone()),
+            ("--hunk-header-line-number-style", style.clone()),
+            ("--file-decoration-style", format!("{style} ul")),
+            ("--hunk-header-decoration-style", format!("{style} box")),
+        ] {
+            command.arg(option).arg(value);
+        }
+    }
     for name in DELTA_LAYOUT_ENV {
         command.env_remove(name);
     }
@@ -10139,6 +10153,29 @@ mod tests {
             assert!(removed.iter().any(|removed| removed == name), "{name}");
         }
         assert!(command.get_args().any(|arg| arg == "--no-gitconfig"));
+    }
+
+    #[test]
+    fn delta_hunk_headers_use_the_hunk_header_face() {
+        let args: Vec<_> = super::delta_command(80)
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        let [r, g, b] = super::faces::HUNK_HEADER.fg.unwrap();
+        let colour = format!("#{r:02x}{g:02x}{b:02x}");
+        for option in [
+            "--hunk-header-line-number-style",
+            "--hunk-header-file-style",
+            "--file-style",
+        ] {
+            let at = args.iter().position(|arg| arg == option).unwrap();
+            assert_eq!(args[at + 1], colour, "{option}");
+        }
+        let at = args
+            .iter()
+            .position(|arg| arg == "--hunk-header-decoration-style")
+            .unwrap();
+        assert_eq!(args[at + 1], format!("{colour} box"));
     }
 
     #[test]

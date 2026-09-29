@@ -116,6 +116,10 @@ face!(SEARCH_LINE, fg(125, 128, 136));
 face!(SEARCH_WRAPPED_LINE, fg(219, 181, 89));
 face!(SEARCH_MARKER, fg(84, 166, 219));
 face!(
+    /// Delta's hunk header in a commit view: file name, line number and box.
+    HUNK_HEADER, fg(84, 166, 219)
+);
+face!(
     /// A minibuffer prompt's label.
     SEARCH_PROMPT, fg(194, 155, 185)
 );
