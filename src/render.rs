@@ -801,6 +801,47 @@ pub(crate) fn org_link_close(text: &str) -> Option<usize> {
     Some(close)
 }
 
+/// Byte length of the bare `http://` or `https://` URL that starts `text`,
+/// if one does. The URL ends at whitespace or one of `<>"\``; trailing
+/// sentence punctuation, a closing `*/` and closing brackets without an
+/// opening one inside the URL are not part of it (`(see https://x.org/a).`).
+pub(crate) fn bare_url_len(text: &str) -> Option<usize> {
+    let scheme = if text.starts_with("https://") {
+        8
+    } else if text.starts_with("http://") {
+        7
+    } else {
+        return None;
+    };
+    let mut end = text[scheme..]
+        .find(|ch: char| ch.is_whitespace() || matches!(ch, '<' | '>' | '"' | '`'))
+        .map_or(text.len(), |at| scheme + at);
+    loop {
+        let url = &text[..end];
+        let trimmed = if let Some(rest) = url.strip_suffix("*/") {
+            rest
+        } else if url.ends_with(['.', ',', ';', ':', '!', '?', '\'', '*']) {
+            &url[..url.len() - 1]
+        } else if let Some((close, open)) = [(')', '('), (']', '['), ('}', '{')]
+            .into_iter()
+            .find(|(close, _)| url.ends_with(*close))
+        {
+            if url.matches(close).count() > url.matches(open).count() {
+                &url[..url.len() - 1]
+            } else {
+                url
+            }
+        } else {
+            url
+        };
+        if trimmed.len() == end {
+            break;
+        }
+        end = trimmed.len();
+    }
+    (end > scheme).then_some(end)
+}
+
 fn custom_id_labels(source: &str, headings: &HeadingArena) -> StableHashMap<String, String> {
     let mut labels = StableHashMap::default();
     let mut offset = 0;
@@ -2768,6 +2809,26 @@ pub(crate) fn render_document(
 
 #[cfg(test)]
 mod tests {
+    use super::bare_url_len;
+
+    #[test]
+    fn bare_url_len_stops_before_trailing_punctuation() {
+        fn url(text: &str) -> Option<&str> {
+            bare_url_len(text).map(|len| &text[..len])
+        }
+        assert_eq!(url("https://x.org/a). Next"), Some("https://x.org/a"));
+        assert_eq!(url("http://x.org/a_(b)),"), Some("http://x.org/a_(b)"));
+        assert_eq!(
+            url("https://x.org/?q=1&r=2;"),
+            Some("https://x.org/?q=1&r=2")
+        );
+        assert_eq!(url("https://x.org/a*/"), Some("https://x.org/a"));
+        assert_eq!(url("https://x.org/a\">"), Some("https://x.org/a"));
+        assert_eq!(url("https://"), None);
+        assert_eq!(url("https://."), None);
+        assert_eq!(url("ftp://x.org"), None);
+    }
+
     use super::{
         render, render_document, render_view, render_view_with_layout, visible_width,
         ParagraphLayout,

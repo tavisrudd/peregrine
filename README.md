@@ -292,9 +292,11 @@ movement, `t`, `M-t` and folding work on entries as on any Org file. While
 `*log*` is shown it follows new entries: with point on the last entry, point
 moves to each new one, as in Emacs's `*Messages*`. A file opened from a `*log*`
 link returns to `*log*` with `q`. Crash reports, with file, line and
-any backtrace, print after the terminal is restored. Org links in source comments (after `//`,
-or on lines starting with `#`, `/*` or `*`) keep their literal `[[…]]` text,
-are styled as links in place, and can be clicked to follow.
+any backtrace, print after the terminal is restored. Org links and bare `http://` or
+`https://` URLs in source comments (after `//`, or on lines starting with
+`#`, `/*` or `*`) keep their literal text, are styled as links in place, and
+can be clicked to follow; a bare URL ends before trailing punctuation such as
+`).` and an unmatched closing bracket.
 Esc or `q` returns to the Org file. In Org view, Alt-click or Alt-Enter opens a
 link externally.
 Clicking an `http` or `https` link asks `Open link in browser? y/N`; `y` opens

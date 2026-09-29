@@ -1184,32 +1184,33 @@ mod tests {
 
     #[test]
     fn a_held_key_gets_results_while_it_is_held() {
-        // Requests every few milliseconds, each load slower than the gap:
+        // A new request arrives before every load finishes. The test decides
+        // when each load finishes, so no scheduler timing is involved:
         // results must arrive while requests keep coming, not only after.
-        let mut worker = LatestWorker::spawn("Held test", |_, value: u32| {
-            thread::sleep(Duration::from_millis(15));
+        let (finish, gate) = mpsc::channel::<()>();
+        let mut worker = LatestWorker::spawn("Held test", move |_, value: u32| {
+            gate.recv().map_err(|error| error.to_string())?;
             Ok(value)
         });
         let mut shown = Vec::new();
-        for value in 0..40 {
-            worker.request(value);
-            thread::sleep(Duration::from_millis(5));
-            while let Some(result) = worker.poll() {
-                match result {
-                    Latest::Stale(value) => shown.push(value),
-                    Latest::Current(result) => panic!("latest delivered early: {result:?}"),
-                }
-            }
-        }
-        assert!(shown.len() >= 3, "only {shown:?} shown during the run");
-        let result = loop {
+        let mut running = worker.request(0);
+        wait_started(&worker, running);
+        for value in 1..=5 {
+            let next = worker.request(value);
+            // The load of `value - 1` finishes only now, with a newer
+            // request already waiting.
+            finish.send(()).unwrap();
             match next_latest(&mut worker) {
-                Latest::Stale(value) => shown.push(value),
-                Latest::Current(result) => break result,
+                Latest::Stale(stale) => shown.push(stale),
+                Latest::Current(result) => panic!("latest delivered early: {result:?}"),
             }
-        };
-        assert_eq!(result, Ok(39));
-        assert!(shown.windows(2).all(|pair| pair[0] < pair[1]), "{shown:?}");
+            wait_started(&worker, next);
+            running = next;
+        }
+        assert_eq!(shown, [0, 1, 2, 3, 4], "results shown during the run");
+        assert!(worker.pending(), "load {running} still runs");
+        finish.send(()).unwrap();
+        assert_eq!(next_latest(&mut worker), Latest::Current(Ok(5)));
     }
 
     #[test]
