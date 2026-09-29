@@ -593,8 +593,17 @@
       "last": 77,
       "purpose": "Bare relative paths in Markdown prose",
       "sequence": 66
+    },
+    {
+      "count": 1,
+      "first": 78,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 78,
+      "purpose": "M-- quits from anywhere",
+      "sequence": 67
     }
   ],
-  "next_id": 78,
+  "next_id": 79,
   "schema": "codex-task-id-allocations-v1"
 }
