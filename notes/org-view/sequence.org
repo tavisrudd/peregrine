@@ -12,8 +12,8 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
-- [[file-rev:b850ba3:notes/C113/index.org][C113]] — Current line lost after drawer or fold changes (user report).
 - [[file-rev:38c8bd8:notes/C98/index.org][C98]] — Major mode in the object model (before C96, C97).
+- [[file-rev:c8a9f5e:notes/C117/index.org][C117]] — Header minor mode and one input pace (user decision, after C98).
 - [[file-rev:dbce79b:notes/C96/index.org][C96]] — One current-line highlight (after C95; settles C60).
 - [[file-rev:7ebbcb9:notes/C97/index.org][C97]] — One set of movement primitives (after C93).
 - [[file-rev:414d5f0:notes/C94/index.org][C94]] — Plain source rows after a jump (frame invariant 2).

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C113
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-09-29: pressing d d (show, then hide drawers) can leave the current-line highlight invisible until point moves
 :CREATED_BY: Claude Code
 :SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :ID:       org:01a0eec2-249b-7fbe-81c5-85cfbc15ec90
 :ADDED:    [2026-09-29 Tue 13:01]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 13:15]
+  Agent: Claude Code
+  Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 #+title: C113 — Current line lost after drawer or fold changes
 #+date: 2026-09-29
