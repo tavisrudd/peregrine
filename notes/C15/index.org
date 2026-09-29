@@ -1,0 +1,103 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C15
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     GATED
+:ORIGIN:   User request 2026-09-28: adopt missing Ergodis perf method (retained controls, A/A nulls, event set, parity, allocation counts)
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ebbc-c9b2-7718-b3d3-19617577ee63
+:ADDED:    [2026-09-28 Mon 22:56]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-28 Mon 22:57]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:END:
+#+title: C15 — Performance method tooling
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ebbc-c9ba-7041-98ba-969c4bd78d14
+:ADDED:    [2026-09-28 Mon 22:56]
+:END:
+
+[[file-rev:cdd7703:performance.org][performance.org]] names the Ergodis contributor
+=PERFORMANCE.md= and =performance-playbook.md= (in =~/src/ergodis-dev=) as the
+model for its measurement discipline, but it does not yet carry several of
+their method rules, and the repository has no tooling for them. Remediation
+cards now require a control/candidate comparison for larger changes, so each
+agent currently improvises its own. This card adds the missing rules and the
+shared tools.
+
+Missing today: retained control executables with a manifest; interleaved
+rounds with alternating order and an A/A null; a fixed event set that fits
+the PMU without multiplexing; the note that =perf= counts user mode only on
+this host; two-point differencing to remove startup; output parity between
+arms; allocation-count regressions for the warm redraw path; and box hygiene
+for shared machines (=choom=, a cargo job cap, one pinned core).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ebbc-c9bf-7e71-8b9e-0e232c1e2b69
+:ADDED:    [2026-09-28 Mon 22:56]
+:END:
+
+- Allowed paths: =scripts/=, the existing =bench*.py= files, =performance.org=,
+  =AGENTS.md= (performance rules pointer), test-only code for allocation
+  counting, and =.gitignore=.
+- Gate: every task below is =DONE=, each tool has been run once end to end
+  with its output quoted under its task, and the workflow checks pass.
+
+#+begin_src sh
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
+
+* TODO Retained control binaries
+:PROPERTIES:
+:ID:       org:01a0ebbc-c9c4-72eb-855f-947312827027
+:ADDED:    [2026-09-28 Mon 22:56]
+:END:
+
+A script that builds a release binary at a given revision in a detached
+worktree, copies it to a cache outside the repository, hashes it, and appends
+revision, dirty flag, rustc version and profile to a manifest. Controls are
+retained executables, never rebuilds.
+
+* TODO Interleaved comparison harness
+:PROPERTIES:
+:ADDED:    [2026-09-28 Mon 22:56]
+:ID:       org:01a0ebbd-1533-77ee-820c-b0c8b3641027
+:END:
+
+A harness that runs a control and a candidate binary on a fixed corpus with
+alternating order, an A/A null, one pinned core, the six-event =perf stat=
+set, two-point differencing for startup, output parity hashes and the load
+average, and writes a receipt. It covers =--print= workloads and drives the
+=source_scroll_harness= for draw-path changes.
+
+* TODO Allocation-count regressions
+:PROPERTIES:
+:ADDED:    [2026-09-28 Mon 22:56]
+:ID:       org:01a0ebbd-1537-74fb-acf0-f861fd313b11
+:END:
+
+A test-only counting allocator with per-thread counts, and a regression test
+that enters the warm redraw path repeatedly after setup and observes zero
+allocations. Where the path allocates today, record the count as debt in
+=performance.org= rather than hiding it.
+
+* TODO Method rules in performance.org
+:PROPERTIES:
+:ADDED:    [2026-09-28 Mon 22:56]
+:ID:       org:01a0ebbd-153c-7f22-935b-4de9075a3e48
+:END:
+
+Add the missing rules to =performance.org= under measurement and acceptance,
+describe the new tools, and update its current-state section.
