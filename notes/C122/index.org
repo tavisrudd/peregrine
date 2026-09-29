@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C122
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-09-29: Home and End in picker menus jump to the first and last result
+:CREATED_BY: Claude Code
+:SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:ID:       org:01a0ef1a-4bb7-7f65-9ae5-1409d9f50b7e
+:ADDED:    [2026-09-29 Tue 14:37]
+:END:
+#+title: C122 — Home and End in pickers
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef1a-4bbf-7ac3-90f2-2600dac92b94
+:ADDED:    [2026-09-29 Tue 14:37]
+:END:
+
+The user asks for =Home= and =End= in picker menus (=x f=, =x b=, =r=,
+=g m=, =M-x=, =M-t=, the tree search and the other result lists) to select
+the first and the last result. Today no keymap binding exists for them in
+the minibuffer scope; the Org search minibuffer handles them itself
+(=src/tui.rs=, the =KeyCode::Home= and =KeyCode::End= arms near the input
+cursor code) by moving the input cursor to the start or end of the query.
+
+Decision taken with the request: in a picker, =Home= and =End= move the
+selection; =C-a= and =C-e= keep moving the input cursor. Build it once, as a
+named command bound in the minibuffer scope and implemented on the shared
+=SearchSelection= trait in =src/tui/search_ui.rs= (next to =step= and
+=select_index=), so every picker gets it; remove the per-view =Home= and
+=End= input-cursor arms if they overlap. Consider binding =M-<= and =M->=
+to the same commands, as Emacs does.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef1a-4bc4-7f2a-be9f-721c22750c09
+:ADDED:    [2026-09-29 Tue 14:37]
+:END:
+
+- Allowed paths: =src/tui/search_ui.rs=, =src/tui/keymap.rs=, the pickers'
+  input handlers, =HELP= in =src/tui.rs=, =README.md=, tests.
+- Gate: =Home= and =End= select the first and last result in every picker,
+  scrolling the list and updating the preview once; =C-a= and =C-e= still
+  move the input cursor; a test on the shared trait and one per picker
+  family; README and =HELP= updated; a tmux check in =x f= on a large
+  listing and in =M-x=.
+
+* TODO First and last result
+:PROPERTIES:
+:ID:       org:01a0ef1a-4bca-70da-9138-a77a3eba9fa5
+:ADDED:    [2026-09-29 Tue 14:37]
+:END:
+
+Add the two commands on =SearchSelection=, bind them in the minibuffer
+scope, and check every picker routes them through the trait.
