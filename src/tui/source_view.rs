@@ -13,11 +13,11 @@ use super::search_ui::{
 };
 use super::{buffer, preview::PreviewOptions};
 use super::{
-    change_next_word_case, char_to_byte, complete_search_word, file_link_bytes,
-    first_visible_match, git_show_content, half_page, initial_search_selection,
-    line_search_result_rows, next_word_end, previous_char_boundary, previous_word_start,
-    query_ranges, search_line_in_bytes, search_prompt, strip_ansi, CurrentLineHighlight, FileLink,
-    FileMark, HeadingMatcher, LineContext, LinkHit, WordCase, SEARCH_PROMPT_STYLE,
+    change_next_word_case, char_to_byte, complete_search_word, first_visible_match, half_page,
+    initial_search_selection, line_search_result_rows, load_buffer_text, next_word_end,
+    previous_char_boundary, previous_word_start, query_ranges, search_line_in_bytes, search_prompt,
+    strip_ansi, CurrentLineHighlight, FileLink, FileMark, HeadingMatcher, LineContext, LinkHit,
+    WordCase, SEARCH_PROMPT_STYLE,
 };
 use crate::mode::{mode_for, MajorMode};
 use crate::source_outline::{self, Symbol};
@@ -1213,12 +1213,8 @@ impl SourceView {
         width: usize,
         height: usize,
     ) -> io::Result<Self> {
-        let (mut bytes, delta_rows) = if major_mode.shows_commit() {
-            let (plain, colored) = git_show_content(&link.path, width)?;
-            (plain, Some(Arc::new(colored)))
-        } else {
-            (file_link_bytes(link)?, None)
-        };
+        let loaded = load_buffer_text(link, major_mode, width)?;
+        let (mut bytes, delta_rows) = (loaded.plain, loaded.styled.map(Arc::new));
         crate::input_safety::sanitize_bytes(&mut bytes);
         let mut line_starts = Vec::new();
         let mut link_lines = HashSet::new();

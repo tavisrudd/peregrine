@@ -5,11 +5,11 @@
 //! `*log*` buffer is opened or the log changes while it is shown.
 
 use super::frame_timing::FrameReport;
-use super::{App, ViewMode};
+use crate::mode::{Generator, SessionData, Special};
 use crate::org_node::{file_link, write_document, FileSpot, OrgBlock, OrgNode, OrgText};
 use crate::paths::display_home_path;
 use chrono::{DateTime, Local};
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
 /// The path the `*log*` buffer is shown under. The `.org` extension gives
@@ -73,7 +73,7 @@ pub(super) struct LogEntry {
 
 /// The session's `*log*`, bounded to the most recent [`LOG_LIMIT`] entries.
 #[derive(Default)]
-pub(super) struct MessageLog {
+pub(crate) struct MessageLog {
     entries: VecDeque<LogEntry>,
     /// Counts every change, so a shown `*log*` knows when to refresh.
     generation: u64,
@@ -165,13 +165,18 @@ impl MessageLog {
     }
 
     /// Changes whenever an entry is added or evicted.
-    pub(super) fn generation(&self) -> u64 {
+    pub(crate) fn generation(&self) -> u64 {
         self.generation
     }
 
     #[cfg(test)]
     pub(super) fn entries(&self) -> impl Iterator<Item = &LogEntry> {
         self.entries.iter()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn entry_count(&self) -> usize {
+        self.entries.len()
     }
 
     /// The Org text of the `*log*` buffer: the level keywords, then one
@@ -238,43 +243,28 @@ impl From<&LogEntry> for OrgNode {
     }
 }
 
-/// Rebuilds a shown `*log*` buffer from `log`. Point at the last entry
-/// follows the new tail, as in Emacs's `*Messages*`; elsewhere it keeps its
-/// row. Folds are kept while the old text is still a prefix (no entry was
-/// evicted). A search, the tree, help or narrowing is left alone, and the
-/// refresh waits for it to end: returns whether the buffer was rebuilt.
-pub(super) fn refresh_log_buffer(app: &mut App, log: &MessageLog) -> bool {
-    if !matches!(app.mode, ViewMode::Contents) || app.narrowed_to.is_some() {
-        return false;
+/// The `*log*` buffer's special capability: its text is generated from the
+/// session's messages.
+pub(crate) struct LogBuffer;
+
+impl Special for LogBuffer {
+    fn buffer_name(&self, _path: &Path) -> Option<String> {
+        Some("*log*".to_owned())
     }
-    let source = log.org_source();
-    let folded = if source.starts_with(&*app.source) {
-        std::mem::take(&mut app.folded)
-    } else {
-        HashSet::new()
-    };
-    let at_tail = app.cursor + 1 >= app.content_range().1;
-    let (cursor, top) = (app.cursor, app.top);
-    let mut next = App::new_with_view(
-        &source,
-        app.major_mode,
-        Path::new(LOG_PATH),
-        app.width,
-        app.height,
-        app.show_drawers,
-        folded,
-    );
-    if at_tail {
-        next.show_tail();
-    } else {
-        let last = next.content_range().1.saturating_sub(1);
-        next.cursor = cursor.min(last);
-        next.top = next.clamp_top(top);
+
+    fn generator(&self) -> Option<&dyn Generator> {
+        Some(self)
     }
-    next.picker_rows = app.picker_rows;
-    app.carry_current_line(&mut next);
-    *app = next;
-    true
+}
+
+impl Generator for LogBuffer {
+    fn version(&self, session: &SessionData) -> u64 {
+        session.log.generation()
+    }
+
+    fn generate(&self, session: &SessionData) -> String {
+        session.log.org_source()
+    }
 }
 
 /// Echo messages that report a failure say so before their first colon or
@@ -491,7 +481,10 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         app.show_tail();
         log.push("Opened b.org".to_owned());
-        assert!(super::refresh_log_buffer(&mut app, &log));
+        assert!(super::super::navigation::refresh_generated_view(
+            &mut app,
+            || log.org_source()
+        ));
         let last = app.lines[app.cursor].clone();
         assert!(
             super::super::strip_ansi(&last).ends_with("Opened b.org"),
@@ -502,7 +495,10 @@ mod tests {
         app.jump_to_heading(app.outline[1].offset).unwrap();
         let cursor = app.cursor;
         log.push("Opened c.org".to_owned());
-        assert!(super::refresh_log_buffer(&mut app, &log));
+        assert!(super::super::navigation::refresh_generated_view(
+            &mut app,
+            || log.org_source()
+        ));
         assert_eq!(app.cursor, cursor);
         assert_eq!(app.outline.len(), 4);
         // The current line, once shown, stays drawn across refreshes.
@@ -517,12 +513,18 @@ mod tests {
         app.jump_to_heading(app.outline[0].offset).unwrap();
         assert!(highlighted(&mut app));
         log.push("Opened c2.org".to_owned());
-        assert!(super::refresh_log_buffer(&mut app, &log));
+        assert!(super::super::navigation::refresh_generated_view(
+            &mut app,
+            || log.org_source()
+        ));
         assert!(highlighted(&mut app));
         // A search in the log defers the refresh.
         app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
         log.push("Opened d.org".to_owned());
-        assert!(!super::refresh_log_buffer(&mut app, &log));
+        assert!(!super::super::navigation::refresh_generated_view(
+            &mut app,
+            || log.org_source()
+        ));
     }
 
     #[test]

@@ -55,11 +55,47 @@ special buffer it is, so none of these name a particular buffer.
   behaves as before (refresh, stepping, the =x f= preview); the C98 guard
   test still passes; a test with a second, test-only generated buffer.
 
-* TODO Generate through the mode
+* DONE Generate through the mode
 :PROPERTIES:
 :ID:       org:01a0ef20-e4cc-79d0-a0db-3ba510c2deb4
 :ADDED:    [2026-09-29 Tue 14:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 16:27] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 
 Add the generator to the special capability, route the three callers
 through it, and add the test-only generated buffer.
+
+Design: the =Special= capability in =src/mode.rs= answers three
+questions. =generator= returns a =Generator= (a =version= of the data the
+text follows and =generate=) for a generated buffer; =load= returns a
+buffer's text when a tool produces it (a commit through =git show= and
+delta); =transient= says the buffer is dropped when left (the directory
+launcher). The =*log*= generator lives with the log, as
+=message_log::LogBuffer=.
+
+A static mode descriptor owns no session data, so a generator is handed
+=SessionData=, a small struct of borrowed session data built in one place
+(=session_data= in =src/tui.rs=). It was chosen over a registry of
+generators keyed by mode, which would split a mode's behaviour between
+its descriptor and a second table, and over a type-keyed =Any= lookup,
+which fails silently when data is missing. Generic code
+(=Navigation::refresh_generated=, =Navigation::step_buffer=,
+=FilePicker::show_selection=) asks the mode for its generator; the
+generic refresh (=navigation::refresh_generated_view=) keeps folds and
+the tail for any generated buffer. Generation runs only when a generated
+buffer is stepped to, previewed, or shown with a changed =version=; the
+per-pass check compares a number.
+
+For a =*help*= buffer, its generator reads the keymap: add a =keymap=
+field to =SessionData= and fill it in =session_data=. The capability and
+its callers stay as they are.
+
+Every buffer's text is read by one loader, =load_buffer_text= in
+=src/tui.rs=: a revision, then the mode's =load=, then the file. The
+source view, the mark ring's mark sources and =file_link_bytes= all use
+it. The test-only =*tally*= buffer (=TALLY_MODE=) exercises refresh,
+stepping and the picker preview.

@@ -44,7 +44,7 @@ mod header_line;
 mod input_pace;
 pub(crate) mod keymap;
 mod mark_picker;
-mod message_log;
+pub(crate) mod message_log;
 mod navigation;
 mod overlay;
 mod panic_report;
@@ -7238,6 +7238,12 @@ fn frame_report(
     }
 }
 
+/// The session's data that generated buffers read (see
+/// [`crate::mode::Generator`]), the one place it is gathered.
+fn session_data(messages: &MessageLog) -> crate::mode::SessionData<'_> {
+    crate::mode::SessionData { log: messages }
+}
+
 /// Shows `*log*` (`g l`, `M-x messages`) through the buffer picker, which
 /// accepts it at once; already on `*log*`, it stays, as Emacs's
 /// `view-echo-area-messages` does.
@@ -7383,7 +7389,24 @@ pub(super) fn directory_link_error(path: &Path) -> io::Error {
     )
 }
 
+/// The text of the buffer `link` names, as its mode loads it.
 fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
+    // The width only lays out a tool's text, such as a commit's stat.
+    load_buffer_text(link, mode_for(&link.path), 120).map(|text| text.plain)
+}
+
+/// The text of the buffer `link` names in `mode`, `width` columns wide:
+/// the file at the link's revision, a special buffer's text as its mode
+/// loads it (such as a commit through `git show`), or the file's bytes.
+fn load_buffer_text(
+    link: &FileLink,
+    mode: &'static MajorMode,
+    width: usize,
+) -> io::Result<crate::mode::LoadedText> {
+    let plain = |plain| crate::mode::LoadedText {
+        plain,
+        styled: None,
+    };
     if let Some(revision) = &link.revision {
         let bytes = historical_file_bytes(&link.path, revision)?;
         if crate::input_safety::looks_binary(&bytes) {
@@ -7392,12 +7415,12 @@ fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
                 format!("{} is a binary file", display_home_path(&link.path)),
             ))
         } else {
-            Ok(bytes)
+            Ok(plain(bytes))
         }
-    } else if mode_for(&link.path).shows_commit() {
-        git_show_content(&link.path, 120).map(|(plain, _)| plain)
+    } else if let Some(loaded) = mode.load_special(&link.path, width) {
+        loaded
     } else if link.path.is_file() {
-        crate::input_safety::read_text_bytes(&link.path)
+        crate::input_safety::read_text_bytes(&link.path).map(plain)
     } else if link.path.is_dir() {
         Err(directory_link_error(&link.path))
     } else {
@@ -7439,7 +7462,7 @@ fn delta_command(width: usize) -> Command {
     command
 }
 
-fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<String>)> {
+pub(crate) fn git_show_content(path: &Path, width: usize) -> io::Result<(Vec<u8>, Vec<String>)> {
     let (root, sha) = crate::mode::git_show_location(path)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid commit target"))?;
     let mut command = Command::new("git");
@@ -7886,17 +7909,10 @@ fn run_core(
     let mut page_ramp = PageRamp::default();
     let mut deferred_event: Option<Event> = None;
     let start_path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    let launcher_path = launch_from_directory.then(|| start_path.clone());
     let mut root_path = start_path.clone();
     // What the window shows, its history and mark ring, and the buffers it
     // has left. Every file switch goes through `Navigation::switch_buffer`.
-    let mut nav = Navigation::new(
-        app,
-        stage_rx,
-        zoom,
-        start_path.clone(),
-        launcher_path.clone(),
-    );
+    let mut nav = Navigation::new(app, stage_rx, zoom, start_path.clone());
     let mut pending_initial_source = initial_source_job;
     // Input typed while the first source file opens, replayed once it is shown.
     let mut startup_queue: VecDeque<Event> = VecDeque::new();
@@ -8081,7 +8097,7 @@ fn run_core(
         {
             messages.note_echo(status);
         }
-        if nav.refresh_generated(&messages) {
+        if nav.refresh_generated(&session_data(&messages)) {
             frame_timer.log_refreshed();
             redraw = true;
         }
@@ -8398,7 +8414,7 @@ fn run_core(
                     }
                     // The scan may have changed the selection (in launcher
                     // mode it makes the first one); preview it.
-                    picker.show_selection(&mut nav, &messages, screen.height);
+                    picker.show_selection(&mut nav, &session_data(&messages), screen.height);
                     redraw = true;
                     continue;
                 }
@@ -9011,8 +9027,7 @@ fn run_core(
                         if let Some(visit) = nav.step_buffer(
                             command == ViewCommand::PreviousBuffer,
                             cancelled_step.as_ref(),
-                            // The one generated buffer `[` and `]` reach.
-                            |_| Some(messages.org_source()),
+                            &session_data(&messages),
                             screen.width,
                             screen.height,
                         ) {
@@ -9318,9 +9333,8 @@ fn run_core(
                 input,
                 picker_command,
                 &mut nav,
-                &mut messages,
+                &session_data(&messages),
                 screen,
-                launcher_path.as_deref(),
             ) {
                 FilePickerAction::Keep => overlay = Overlay::FilePicker(picker),
                 FilePickerAction::Closed => {}
@@ -14453,7 +14467,7 @@ mod tests {
         ring: &super::GlobalMarkRing,
         path: &Path,
     ) -> super::navigation::Navigation {
-        let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned(), None);
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned());
         nav.global_marks.earlier_files = ring.earlier_files.clone();
         nav
     }
@@ -14489,7 +14503,7 @@ mod tests {
         let mut app = App::new(source, &path, 80, 24);
         let mark = app.mark_for_line(4, 0, 2).unwrap();
         app.marks.push(mark);
-        let mut nav = super::navigation::Navigation::new(app, None, false, path.clone(), None);
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.clone());
         let mut picker = super::mark_picker::MarkPicker::new(&nav, source);
         assert_eq!(picker.labels[0].line, "Second unique line");
         assert_eq!(picker.labels[0].context, "Child");
@@ -14529,7 +14543,7 @@ mod tests {
         let source = crate::mode::MARKDOWN_MODE.prepare(raw, None).into_owned();
         let mut app = App::new(&source, &path, 80, 24);
         app.marks.push(app.mark_for_line(2, 0, 1).unwrap());
-        let nav = super::navigation::Navigation::new(app, None, false, path.clone(), None);
+        let nav = super::navigation::Navigation::new(app, None, false, path.clone());
         let mut picker = super::mark_picker::MarkPicker::new(&nav, &source);
         // The raw Markdown line is read off the UI thread.
         assert_eq!(picker.labels[0].line, "…");
@@ -14565,7 +14579,6 @@ mod tests {
             None,
             false,
             std::path::PathBuf::from("origin.org"),
-            None,
         );
         nav.global_marks = ring;
         let mut picker = super::mark_picker::MarkPicker::new(&nav, "");
@@ -15095,7 +15108,7 @@ mod tests {
             24,
         );
         app.source_byte_base = start;
-        let mut nav = Navigation::new(app, None, true, path.to_owned(), None);
+        let mut nav = Navigation::new(app, None, true, path.to_owned());
         let key = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
 
         // `/t` searches the zoomed section; `t` is text, not the tree.
@@ -15308,7 +15321,7 @@ mod tests {
             80,
             24,
         );
-        let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned(), None);
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned());
         let mut messages = super::message_log::MessageLog::default();
         let duplicate = crate::paths::DuplicateId {
             summary: "Duplicate ID in 2 files; opened a.org".to_owned(),

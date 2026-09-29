@@ -4,7 +4,7 @@
 use super::{
     async_open::{spawn_named, WorkerJob, WorkerPermit},
     canvas::Canvas,
-    file_link_bytes, git_show_content, half_page, modeline_file_label,
+    file_link_bytes, half_page, load_buffer_text, modeline_file_label,
     navigation::{Navigation, Visit},
     preview::{Landing, Preview, PreviewOptions, Target},
     promote_mark, search_prompt,
@@ -261,26 +261,21 @@ fn load_mark_sources(
         .into_iter()
         .map(|(key, marks)| {
             let (path, revision) = &key;
-            let (text, colored_rows) = if mode_for(path).shows_commit() {
-                git_show_content(path, width).ok().map_or_else(
-                    || (String::new(), None),
-                    |(bytes, rows)| (String::from_utf8(bytes).unwrap_or_default(), Some(rows)),
-                )
-            } else {
-                let link = FileLink {
-                    path: path.clone(),
-                    revision: revision.clone(),
-                    line: None,
-                    search: None,
-                };
-                (
-                    file_link_bytes(&link)
-                        .ok()
-                        .and_then(|bytes| String::from_utf8(bytes).ok())
-                        .unwrap_or_default(),
-                    None,
-                )
+            let link = FileLink {
+                path: path.clone(),
+                revision: revision.clone(),
+                line: None,
+                search: None,
             };
+            let (text, colored_rows) = load_buffer_text(&link, mode_for(path), width).ok().map_or(
+                (String::new(), None),
+                |loaded| {
+                    (
+                        String::from_utf8(loaded.plain).unwrap_or_default(),
+                        loaded.styled,
+                    )
+                },
+            );
             let mut source = MarkSource::new(mode_for(path), text, colored_rows);
             if source.mode.document().is_none() && source.colored_rows.is_none() {
                 for (_, saved) in &marks {

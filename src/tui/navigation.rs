@@ -18,14 +18,15 @@ use super::{
     buffer::{PickerPanel, PreviewView},
     file_link_bytes, file_location,
     mark_picker::{file_mark_source, preview_mark, spawn_full_mark_view},
-    message_log, org_file_search_target,
+    org_file_search_target,
     preview::{Landing, Request},
     App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget, JumpTarget, Mark,
-    SourceView,
+    SourceView, ViewMode,
 };
 use crate::document::OutlineDocument;
-use crate::mode::{mode_for, MajorMode};
+use crate::mode::{mode_for, MajorMode, SessionData};
 use std::{
+    collections::{HashMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
     sync::mpsc,
@@ -311,11 +312,9 @@ pub(super) struct Navigation {
     window_buffers: Vec<FileMark>,
     /// Where the buffer on screen sits in `window_buffers`.
     window_step: usize,
-    /// The directory launcher's buffer, which has no file to return to.
-    launcher: Option<PathBuf>,
-    /// The log version the one `*log*` buffer (shown or buried) was last
-    /// rebuilt from.
-    log_built: Option<u64>,
+    /// The data version each generated buffer (shown or buried) was last
+    /// generated at, by path (see [`Generator::version`]).
+    generated_at: HashMap<PathBuf, u64>,
     /// How fast input reaches the window, for everything that paces or
     /// ramps with it.
     pub(super) pace: super::input_pace::InputPace,
@@ -328,6 +327,47 @@ const MAX_WINDOW_BUFFERS: usize = 100;
 /// They are dropped when left and generated again when shown.
 fn is_generated(path: &Path) -> bool {
     mode_for(path).is_generated()
+}
+
+/// Rebuilds a shown generated buffer from the text `generate` makes. Point
+/// at the last line follows the new tail, as in Emacs's `*Messages*`;
+/// elsewhere it keeps its row. Folds are kept while the old text is still a
+/// prefix of the new (nothing was dropped from its start). A search, the
+/// tree, help or narrowing is left alone, and the refresh waits for it to
+/// end, without generating: returns whether the buffer was rebuilt.
+pub(super) fn refresh_generated_view(app: &mut App, generate: impl FnOnce() -> String) -> bool {
+    if !matches!(app.mode, ViewMode::Contents) || app.narrowed_to.is_some() {
+        return false;
+    }
+    let text = generate();
+    let source = app.major_mode.prepare(&text, Some(&app.path));
+    let folded = if source.starts_with(&*app.source) {
+        std::mem::take(&mut app.folded)
+    } else {
+        HashSet::new()
+    };
+    let at_tail = app.cursor + 1 >= app.content_range().1;
+    let (cursor, top) = (app.cursor, app.top);
+    let mut next = App::new_with_view(
+        &source,
+        app.major_mode,
+        &app.path,
+        app.width,
+        app.height,
+        app.show_drawers,
+        folded,
+    );
+    if at_tail {
+        next.show_tail();
+    } else {
+        let last = next.content_range().1.saturating_sub(1);
+        next.cursor = cursor.min(last);
+        next.top = next.clamp_top(top);
+    }
+    next.picker_rows = app.picker_rows;
+    app.carry_current_line(&mut next);
+    *app = next;
+    true
 }
 
 fn mark_key(mark: &FileMark) -> BufferKey {
@@ -344,7 +384,6 @@ impl Navigation {
         stage_rx: Option<mpsc::Receiver<App>>,
         partial_zoom: bool,
         current_path: PathBuf,
-        launcher: Option<PathBuf>,
     ) -> Self {
         let mut nav = Self {
             app,
@@ -360,11 +399,10 @@ impl Navigation {
             buffers: BufferList::default(),
             window_buffers: Vec::new(),
             window_step: 0,
-            launcher,
-            log_built: None,
+            generated_at: HashMap::new(),
             pace: Default::default(),
         };
-        if !nav.is_launcher() {
+        if !nav.shows_transient() {
             let shown = nav.location();
             nav.window_buffers.push(shown);
         }
@@ -385,17 +423,20 @@ impl Navigation {
         }
     }
 
-    /// A generated buffer on screen follows its data: `*log*` is rebuilt
-    /// from `log` when the log changed since it was last rebuilt. Returns
-    /// whether the screen changed.
-    pub(super) fn refresh_generated(&mut self, log: &message_log::MessageLog) -> bool {
-        if !self.major_mode().is_generated()
-            || self.log_built == Some(log.generation())
-            || !message_log::refresh_log_buffer(&mut self.app, log)
+    /// A generated buffer on screen follows its data: its mode's generator
+    /// makes its text again when the session data it reads changed since
+    /// the text was made. Returns whether the screen changed.
+    pub(super) fn refresh_generated(&mut self, session: &SessionData) -> bool {
+        let Some(generator) = self.major_mode().generator() else {
+            return false;
+        };
+        let version = generator.version(session);
+        if self.generated_at.get(&self.current_path) == Some(&version)
+            || !refresh_generated_view(&mut self.app, || generator.generate(session))
         {
             return false;
         }
-        self.log_built = Some(log.generation());
+        self.generated_at.insert(self.current_path.clone(), version);
         true
     }
 
@@ -460,17 +501,21 @@ impl Navigation {
         self.switched_source.as_ref().unwrap_or(startup)
     }
 
-    /// The `*log*` and launcher buffers are generated, not files.
+    /// Generated and transient buffers, such as `*log*` and the directory
+    /// launcher, have no file.
     pub(super) fn is_virtual(&self) -> bool {
-        self.shows_generated() || self.is_launcher()
+        self.shows_generated() || self.shows_transient()
     }
 
-    /// The directory launcher's buffer, which `[` and `]` skip: it cannot
-    /// be generated again. It is dropped when left and never returned to;
-    /// `*log*`, though generated, is buried and kept in the history like a
-    /// file, so `q` from a file opened by its link goes back to it.
-    fn is_launcher(&self) -> bool {
-        self.launcher.as_deref() == Some(self.current_path.as_path())
+    /// Whether the buffer on screen is a transient one, such as the
+    /// directory launcher, which `[` and `]` skip: it cannot be made again.
+    /// It is dropped when left and never returned to; a generated buffer
+    /// such as `*log*` is buried and kept in the history like a file, so
+    /// `q` from a file opened by its link goes back to it.
+    pub(super) fn shows_transient(&self) -> bool {
+        // The buffer's mode, not the window's: a picker preview may be on
+        // screen in its place.
+        mode_for(&self.current_path).is_transient()
     }
 
     /// Move the marks of the buffer on screen to the global ring, and with
@@ -501,7 +546,7 @@ impl Navigation {
     }
 
     /// Take the buffer on screen out of the window, leaving an empty
-    /// placeholder document. The launcher is dropped.
+    /// placeholder document. A transient buffer is dropped.
     ///
     /// The buried buffer carries its narrowing, `--zoom` section and source
     /// zoom, although the user decision puts zoom with the window. With one
@@ -510,7 +555,7 @@ impl Navigation {
     /// sequence in the window and position plan).
     fn take_shown(&mut self) -> Option<(BufferKey, Buffer)> {
         let key = self.key();
-        let generated = self.is_launcher();
+        let transient = self.shows_transient();
         let placeholder = App::new("", &self.current_path, self.app.width, self.app.height);
         let mut app = std::mem::replace(&mut self.app, placeholder);
         let source = self.switched_source.take();
@@ -534,7 +579,7 @@ impl Navigation {
                 fold_return,
             }))
         };
-        (!generated).then_some((key, buffer))
+        (!transient).then_some((key, buffer))
     }
 
     /// Put `buffer` on screen as the file `key`.
@@ -624,7 +669,7 @@ impl Navigation {
     /// The one way the window changes buffer: record the location left as
     /// `leave` says, bury that buffer as it is, and show `next` as `key`.
     pub(super) fn switch_buffer(&mut self, key: BufferKey, next: Buffer, leave: Leave) {
-        let left = (!self.is_launcher()).then(|| self.location());
+        let left = (!self.shows_transient()).then(|| self.location());
         if leave.history {
             if let Some(location) = &left {
                 self.file_history.push(location.clone());
@@ -672,7 +717,7 @@ impl Navigation {
         if let Some(left) = left {
             self.window_buffers.insert(0, left);
         }
-        if !self.is_launcher() {
+        if !self.shows_transient() {
             self.window_buffers.insert(0, location);
         }
         self.window_buffers.truncate(MAX_WINDOW_BUFFERS);
@@ -687,13 +732,13 @@ impl Navigation {
     /// prepared when the key arrived continues from that buffer (`from`).
     /// Every kind of buffer takes part: files come back from the buried
     /// list or are read again, and a generated buffer such as `*log*` gets
-    /// its Org text from `generate`. `None` when there is no other buffer,
-    /// which the echo area says.
+    /// its text from its mode's generator, which reads `session`. `None`
+    /// when there is no other buffer, which the echo area says.
     pub(super) fn step_buffer(
         &mut self,
         back: bool,
         from: Option<&BufferKey>,
-        generate: impl FnOnce(&Path) -> Option<String>,
+        session: &SessionData,
         width: usize,
         height: usize,
     ) -> Option<Visit> {
@@ -722,12 +767,15 @@ impl Navigation {
         }
         // A buried generated buffer comes back like a file, and
         // `refresh_generated` rebuilds it only if its data changed.
-        if is_generated(&saved.path) && !self.buffers.contains(&mark_key(&saved)) {
-            let Some(text) = generate(&saved.path) else {
-                return Some(Visit::Failed(saved, "Could not generate buffer".to_owned()));
-            };
-            let contents = OutlineDocument::from_source(mode_for(&saved.path), &text, &saved.path)
-                .into_owned();
+        let mode = mode_for(&saved.path);
+        let generator = mode
+            .generator()
+            .filter(|_| !self.buffers.contains(&mark_key(&saved)));
+        if let Some(generator) = generator {
+            let version = generator.version(session);
+            let text = generator.generate(session);
+            let contents = OutlineDocument::from_source(mode, &text, &saved.path).into_owned();
+            self.generated_at.insert(saved.path.clone(), version);
             let mut app = App::from_document(&contents, &saved.path, width, height);
             if !land_on_mark(&mut app, saved.mark) {
                 app.cursor = app.content_range().1.saturating_sub(1);
@@ -1371,7 +1419,7 @@ mod tests {
         file_link_target,
         file_picker::FilePicker,
         mark_picker::{open_mark_picker, preview_mark, Action as MarkPickerAction},
-        message_log::MessageLog,
+        message_log::{self, MessageLog},
     };
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use std::time::{Duration, Instant};
@@ -1452,7 +1500,7 @@ mod tests {
 
     fn navigation_at(path: &Path) -> Navigation {
         let document = open_document(path);
-        let mut nav = Navigation::new(document.app, None, false, path.to_owned(), None);
+        let mut nav = Navigation::new(document.app, None, false, path.to_owned());
         nav.switched_source = document.source;
         nav
     }
@@ -1941,7 +1989,7 @@ mod tests {
         picker.refresh();
         assert_eq!(picker.selected_path(), Some(files.a.as_path()));
         let messages = MessageLog::default();
-        picker.show_selection(&mut nav, &messages, HEIGHT);
+        picker.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
         // The preview is the buried buffer itself, shown once its rows on
         // screen are styled.
         assert!(!nav.buffers.contains(&(files.a.clone(), None)));
@@ -1968,7 +2016,7 @@ mod tests {
         assert_eq!(nav.app.path, files.b);
         assert!(nav.buffers.contains(&(files.a.clone(), None)));
 
-        picker.show_selection(&mut nav, &messages, HEIGHT);
+        picker.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
         picker.preview.settle(&mut nav);
         let (key, buffer) = picker.preview.accept(&mut nav).unwrap();
         nav.accept_picked(key, buffer);
@@ -2242,7 +2290,7 @@ mod tests {
         assert!(nav.buffers.contains(&rust));
         let mut picker =
             FilePicker::marked_buffers(&files.b, std::slice::from_ref(&files.rust), nav.key());
-        picker.show_selection(&mut nav, &MessageLog::default(), HEIGHT);
+        picker.show_selection(&mut nav, &no_session(), HEIGHT);
         // Taken from the list, but b.org stays whole until the rows are
         // coloured.
         assert!(!nav.buffers.contains(&rust));
@@ -2296,13 +2344,13 @@ mod tests {
         assert_eq!(modeline(&nav), panel.modeline, "the source origin");
         picker.query = "b.org".to_owned();
         picker.refresh();
-        picker.show_selection(&mut nav, &messages, HEIGHT);
+        picker.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
         picker.preview.settle(&mut nav);
         assert_eq!(nav.app.path, files.b);
         assert_eq!(modeline(&nav), panel.modeline, "a document preview");
         picker.query.clear();
         picker.refresh();
-        picker.show_selection(&mut nav, &messages, HEIGHT);
+        picker.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
         assert!(nav.source_view.is_some());
         assert_eq!(modeline(&nav), panel.modeline, "back on the source origin");
         // The mouse hit test reads the same rows as the drawing.
@@ -2349,7 +2397,7 @@ mod tests {
         let mut find = FilePicker::new(&files.a, std::slice::from_ref(&files.b), nav.key());
         find.query = "b.org".to_owned();
         find.refresh();
-        find.show_selection(&mut nav, &messages, HEIGHT);
+        find.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
         find.preview.settle(&mut nav);
         assert_eq!(nav.app.path, files.b);
         assert!(!selected_line(&mut nav), "x f previews a file in general");
@@ -2358,7 +2406,7 @@ mod tests {
 
         let mut buffers =
             FilePicker::marked_buffers(&files.a, std::slice::from_ref(&files.b), nav.key());
-        buffers.show_selection(&mut nav, &messages, HEIGHT);
+        buffers.show_selection(&mut nav, &SessionData { log: &messages }, HEIGHT);
         buffers.preview.settle(&mut nav);
         assert_eq!(nav.app.path, files.b);
         assert!(selected_line(&mut nav), "x b previews a location");
@@ -2620,6 +2668,14 @@ mod tests {
         assert!(nav.reuse(&(files.a.clone(), None)).is_none());
     }
 
+    /// Session data with an empty log, for tests that reach no generated
+    /// buffer.
+    fn no_session() -> SessionData<'static> {
+        SessionData {
+            log: Box::leak(Box::default()),
+        }
+    }
+
     fn window_order(nav: &Navigation) -> Vec<PathBuf> {
         nav.window_buffers
             .iter()
@@ -2629,7 +2685,7 @@ mod tests {
 
     fn step(nav: &mut Navigation, back: bool) {
         let visit = nav
-            .step_buffer(back, None, |_| unreachable!("no log"), WIDTH, HEIGHT)
+            .step_buffer(back, None, &no_session(), WIDTH, HEIGHT)
             .expect("another buffer");
         finish_pending_visit(nav, visit);
     }
@@ -2735,7 +2791,7 @@ mod tests {
             Buffer::Document(Box::new(DocumentBuffer::new(app, contents))),
             Leave::FORWARD,
         );
-        assert!(nav.refresh_generated(&log));
+        assert!(nav.refresh_generated(&SessionData { log: &log }));
         nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
             .unwrap();
         assert_eq!(
@@ -2744,18 +2800,66 @@ mod tests {
         );
         // Unchanged, the buried log comes back as it was left.
         let visit = nav
-            .step_buffer(true, None, |_| panic!("the log is buried"), WIDTH, HEIGHT)
+            .step_buffer(true, None, &SessionData { log: &log }, WIDTH, HEIGHT)
             .unwrap();
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, log_path);
-        assert!(!nav.refresh_generated(&log));
+        assert!(!nav.refresh_generated(&SessionData { log: &log }));
         // A new entry rebuilds it once.
         log.push("second".to_owned());
-        assert!(nav.refresh_generated(&log));
+        assert!(nav.refresh_generated(&SessionData { log: &log }));
         assert!(nav.app.source.contains("second"));
-        assert!(!nav.refresh_generated(&log));
+        assert!(!nav.refresh_generated(&SessionData { log: &log }));
         step(&mut nav, true);
         assert_eq!(nav.current_path, files.a);
+    }
+
+    /// A second generated buffer takes the same generic paths as `*log*`:
+    /// `refresh_generated` follows the data its mode's generator reads, and
+    /// `[` `]` generate it again once it is no longer buried.
+    #[test]
+    fn a_second_generated_buffer_is_refreshed_and_stepped_to_through_its_mode() {
+        let files = Files::new("step-tally");
+        let mut nav = navigation_at(&files.a);
+        let tally = PathBuf::from(crate::mode::TALLY_PATH);
+        let mut log = MessageLog::default();
+        log.push("first".to_owned());
+        let app = App::new("", &tally, WIDTH, HEIGHT);
+        nav.switch_buffer(
+            (tally.clone(), None),
+            Buffer::Document(Box::new(DocumentBuffer {
+                app,
+                source: None,
+                stage_rx: None,
+                partial_zoom: false,
+                fold_return: None,
+            })),
+            Leave::FORWARD,
+        );
+        assert!(nav.shows_generated());
+        assert!(nav.refresh_generated(&SessionData { log: &log }));
+        assert!(nav.app.source.contains("1 messages"), "{}", nav.app.source);
+        assert!(!nav.refresh_generated(&SessionData { log: &log }));
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        assert_eq!(
+            window_order(&nav),
+            vec![files.b.clone(), tally.clone(), files.a.clone()]
+        );
+        // No longer buried, it is generated again from the current data.
+        assert!(nav.buffers.take(&(tally.clone(), None)).is_some());
+        log.push("second".to_owned());
+        let visit = nav
+            .step_buffer(true, None, &SessionData { log: &log }, WIDTH, HEIGHT)
+            .unwrap();
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, tally);
+        assert!(nav.app.source.contains("2 messages"), "{}", nav.app.source);
+        // Generated at the data's version, it waits for the next change.
+        assert!(!nav.refresh_generated(&SessionData { log: &log }));
+        log.push("third".to_owned());
+        assert!(nav.refresh_generated(&SessionData { log: &log }));
+        assert!(nav.app.source.contains("3 messages"), "{}", nav.app.source);
     }
 
     #[test]
@@ -2763,7 +2867,7 @@ mod tests {
         let files = Files::new("step-cancel");
         let mut nav = navigation_at(&files.a);
         assert!(nav
-            .step_buffer(true, None, |_| None, WIDTH, HEIGHT)
+            .step_buffer(true, None, &no_session(), WIDTH, HEIGHT)
             .is_none());
         assert_eq!(nav.app.echo_message.as_deref(), Some("No other buffer"));
         nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
@@ -2778,7 +2882,7 @@ mod tests {
             .step_buffer(
                 true,
                 Some(&(files.b.clone(), None)),
-                |_| None,
+                &no_session(),
                 WIDTH,
                 HEIGHT,
             )
@@ -2796,7 +2900,7 @@ mod tests {
         step(&mut nav, true);
         fs::remove_file(&files.b).unwrap();
         let visit = nav
-            .step_buffer(false, None, |_| None, WIDTH, HEIGHT)
+            .step_buffer(false, None, &no_session(), WIDTH, HEIGHT)
             .unwrap();
         let Visit::Failed(saved, message) = visit else {
             panic!("b.org is gone");
@@ -2805,7 +2909,7 @@ mod tests {
         nav.return_failed(saved, Return::Step);
         assert_eq!(window_order(&nav), vec![files.a.clone()]);
         assert!(nav
-            .step_buffer(true, None, |_| None, WIDTH, HEIGHT)
+            .step_buffer(true, None, &no_session(), WIDTH, HEIGHT)
             .is_none());
     }
 }
