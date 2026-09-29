@@ -2070,6 +2070,59 @@ mod tests {
     }
 
     #[test]
+    fn the_picker_panel_stays_put_over_a_source_view_left_at_another_size() {
+        use crate::tui::search_ui::PanelRows;
+        // The window shows a source file whose placeholder document still
+        // has the size the frame had before a resize; the panel is placed
+        // from the frame alone, so moving between the origin and a
+        // document preview keeps it where it is.
+        let files = Files::new("panel-rows");
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(open_source(&files.rust)),
+            Leave::FORWARD,
+        );
+        nav.app = App::new("", &files.rust, WIDTH, 40);
+        let messages = MessageLog::default();
+        let mut picker = FilePicker::new(&files.rust, std::slice::from_ref(&files.b), nav.key());
+        picker.adjust_viewport(&mut nav, HEIGHT);
+        let rows = picker.panel_rows(HEIGHT);
+        let panel = PanelRows::for_frame(HEIGHT, rows);
+        let modeline = |nav: &Navigation| match &nav.source_view {
+            Some(view) => {
+                let (_, _, start, viewport) = view.panel_geometry();
+                start + viewport
+            }
+            None => crate::tui::HEADER_ROWS + nav.app.viewport_height(),
+        };
+        assert_eq!(modeline(&nav), panel.modeline, "the source origin");
+        picker.query = "b.org".to_owned();
+        picker.refresh();
+        picker.show_selection(&mut nav, &messages, HEIGHT);
+        picker.preview.settle(&mut nav);
+        assert_eq!(nav.app.path, files.b);
+        assert_eq!(modeline(&nav), panel.modeline, "a document preview");
+        picker.query.clear();
+        picker.refresh();
+        picker.show_selection(&mut nav, &messages, HEIGHT);
+        assert!(nav.source_view.is_some());
+        assert_eq!(modeline(&nav), panel.modeline, "back on the source origin");
+        // The mouse hit test reads the same rows as the drawing.
+        let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
+        picker
+            .draw(
+                &mut frame,
+                crate::tui::ScreenSize {
+                    width: WIDTH,
+                    height: HEIGHT,
+                },
+            )
+            .unwrap();
+        assert!(frame.row_text(panel.prompt).contains("Find file"));
+    }
+
+    #[test]
     fn each_picker_sets_its_preview_knobs() {
         use crate::tui::preview::PreviewOptions;
         let files = Files::new("preview-knobs");

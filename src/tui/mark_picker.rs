@@ -12,10 +12,9 @@ use super::{
         self, draw_prompt, draw_result, first_visible_match, fixed_panel_rows, selection_counter,
         stepped_index, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
-    source_block_ranges, source_line_offsets, source_view,
-    source_view::SourceView,
-    strip_ansi, wheel_direction, zoom_source_section, App, FileLink, FileMark, HeadingMatcher,
-    InitialTarget, JumpTarget, ScreenSize,
+    source_block_ranges, source_line_offsets, source_view, strip_ansi, wheel_direction,
+    zoom_source_section, App, FileLink, FileMark, HeadingMatcher, InitialTarget, JumpTarget,
+    ScreenSize,
 };
 use crate::{
     document::{git_show_location, OutlineDocument, ViewKind},
@@ -597,7 +596,7 @@ impl MarkPicker {
                 refresh_preview = self.mouse(
                     mouse.kind,
                     mouse.row as usize,
-                    self.panel_rows(&nav.app, nav.source_view.as_ref()).results,
+                    self.panel_rows(screen.height).results,
                     self.rows(screen.height),
                 );
                 if !refresh_preview && wheel_direction(mouse.kind).is_some() {
@@ -739,15 +738,9 @@ impl MarkPicker {
         fixed_panel_rows(height, height / 2)
     }
 
-    pub(super) fn panel_rows(&self, app: &App, source_view: Option<&SourceView>) -> PanelRows {
-        let (body_start, viewport, height) = source_view.map_or_else(
-            || (super::HEADER_ROWS, app.viewport_height(), app.height),
-            |view| {
-                let (_, height, body_start, viewport) = view.panel_geometry();
-                (body_start, viewport, height)
-            },
-        );
-        PanelRows::after_viewport(body_start, viewport, height)
+    /// Where the picker sits in a frame `height` rows tall.
+    pub(super) fn panel_rows(&self, height: usize) -> PanelRows {
+        PanelRows::for_frame(height, self.rows(height))
     }
 
     pub(super) fn refresh(&mut self) {
@@ -765,18 +758,10 @@ impl MarkPicker {
         }
     }
 
-    pub(super) fn draw(
-        &mut self,
-        canvas: &mut Canvas,
-        app: &App,
-        source_view: Option<&SourceView>,
-    ) -> io::Result<()> {
-        let (width, height) = source_view.map_or((app.width, app.height), |view| {
-            let (width, height, _, _) = view.panel_geometry();
-            (width, height)
-        });
+    pub(super) fn draw(&mut self, canvas: &mut Canvas, screen: ScreenSize) -> io::Result<()> {
+        let ScreenSize { width, height } = screen;
         let rows = self.rows(height);
-        let panel = self.panel_rows(app, source_view);
+        let panel = self.panel_rows(height);
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}  Marks:\x1b[0m {}",
             selection_counter(self.selected, self.matches.len(), self.candidates.len()),

@@ -8053,7 +8053,7 @@ fn run_core(
                     } else {
                         nav.app.draw(&mut frame)?;
                     }
-                    overlay.draw(&mut frame, &nav.app, nav.source_view.as_ref(), screen)?;
+                    overlay.draw(&mut frame, screen)?;
                 }
                 let position_visible = position_notice
                     .as_ref()
@@ -8706,7 +8706,7 @@ fn run_core(
                     }
                     KeyResolution::Command(ViewCommand::Execute) => {
                         let palette = CommandPalette::new();
-                        palette.adjust_viewport(&mut nav.app, &mut nav.source_view);
+                        palette.adjust_viewport(&mut nav.app, &mut nav.source_view, screen.height);
                         overlay = Overlay::CommandPalette(palette);
                         redraw = true;
                         continue;
@@ -13850,10 +13850,8 @@ mod tests {
             &test_nav(origin, &super::GlobalMarkRing::default(), path),
             source,
         );
-        let mut preview = App::new(source, path, 80, 24);
         let rows = picker.rows(24);
-        preview.picker_rows = Some(rows);
-        let panel = picker.panel_rows(&preview, None);
+        let panel = picker.panel_rows(24);
         assert_eq!(panel.results, panel.prompt + 1);
         assert!(!super::SearchSelection::mouse(
             &mut picker,
@@ -13925,8 +13923,15 @@ mod tests {
         // The picker's own window was never shrunk for the panel, so its
         // result rows fall below a 24-row frame.
         let mut drawn = Canvas::new(80, 60);
-        let display = App::new(source, Path::new("same.org"), 80, 24);
-        picker.draw(&mut drawn, &display, None).unwrap();
+        picker
+            .draw(
+                &mut drawn,
+                super::ScreenSize {
+                    width: 80,
+                    height: 24,
+                },
+            )
+            .unwrap();
         let screen = super::strip_ansi(&drawn.ansi());
         assert!(screen.contains("Second unique line"));
         assert!(screen.contains("· Child"));

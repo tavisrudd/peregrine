@@ -4,7 +4,7 @@ use super::{
     canvas::Canvas,
     fixed_panel_rows, search_prompt,
     search_ui::{draw_prompt, draw_result},
-    selection_counter, App, HeadingMatcher, PanelRows, SourceView, ViewCommand,
+    selection_counter, App, HeadingMatcher, PanelRows, ScreenSize, SourceView, ViewCommand,
     SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view};
@@ -188,8 +188,15 @@ impl CommandPalette {
         }
     }
 
-    pub(super) fn adjust_viewport(&self, app: &mut App, source_view: &mut Option<SourceView>) {
-        let rows = self.rows(app.height);
+    /// Leave room below the window for the palette in a frame `height`
+    /// rows tall.
+    pub(super) fn adjust_viewport(
+        &self,
+        app: &mut App,
+        source_view: &mut Option<SourceView>,
+        height: usize,
+    ) {
+        let rows = self.rows(height);
         if let Some(view) = source_view {
             view.set_external_picker_rows(Some(rows));
         } else {
@@ -241,14 +248,7 @@ impl CommandPalette {
                 }
             }
             Event::Mouse(mouse) => {
-                let (body_start, viewport) = source_view.as_ref().map_or_else(
-                    || (super::HEADER_ROWS, app.viewport_height()),
-                    |view| {
-                        let (_, _, start, viewport) = view.panel_geometry();
-                        (start, viewport)
-                    },
-                );
-                let panel = PanelRows::after_viewport(body_start, viewport, screen_height);
+                let panel = PanelRows::for_frame(screen_height, self.rows(screen_height));
                 if let Some(selected) = search_ui::mouse_selection(
                     mouse.kind,
                     mouse.row as usize,
@@ -272,30 +272,15 @@ impl CommandPalette {
             _ => {}
         }
         if changed {
-            self.adjust_viewport(app, source_view);
+            self.adjust_viewport(app, source_view, screen_height);
         }
         Action::Keep
     }
 
-    pub(super) fn draw(
-        &self,
-        canvas: &mut Canvas,
-        app: &App,
-        source_view: Option<&SourceView>,
-    ) -> io::Result<()> {
-        let (width, height, body_start, viewport) = source_view.map_or_else(
-            || {
-                (
-                    app.width,
-                    app.height,
-                    super::HEADER_ROWS,
-                    app.viewport_height(),
-                )
-            },
-            SourceView::panel_geometry,
-        );
+    pub(super) fn draw(&self, canvas: &mut Canvas, screen: ScreenSize) -> io::Result<()> {
+        let ScreenSize { width, height } = screen;
         let rows = self.rows(height);
-        let panel = PanelRows::after_viewport(body_start, viewport, height);
+        let panel = PanelRows::for_frame(height, rows);
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}  M-x:\x1b[0m {}",
             selection_counter(self.selected, self.matches.len(), ENTRIES.len()),
@@ -370,7 +355,7 @@ mod tests {
         let mut app = App::new("* Root\n", Path::new("x.org"), 80, 24);
         let mut view = None;
         let mut palette = CommandPalette::new();
-        palette.adjust_viewport(&mut app, &mut view);
+        palette.adjust_viewport(&mut app, &mut view, 24);
         for ch in "log".chars() {
             assert_eq!(
                 palette.handle(key(KeyCode::Char(ch)), &mut app, &mut view, 24),
@@ -384,7 +369,7 @@ mod tests {
         );
         assert_eq!(app.picker_rows, None);
         let mut palette = CommandPalette::new();
-        palette.adjust_viewport(&mut app, &mut view);
+        palette.adjust_viewport(&mut app, &mut view, 24);
         assert!(app.picker_rows.is_some());
         assert_eq!(
             palette.handle(key(KeyCode::Esc), &mut app, &mut view, 24),

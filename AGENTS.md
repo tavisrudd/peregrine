@@ -79,6 +79,8 @@ performance, and the workflow rules every session follows.
   `r`), with per-picker knobs in `PreviewOptions`; `src/tui/buffer.rs`: the small traits
   a view implements for it (styled rows, picker panel, fit, landing on a mark,
   highlighting). The loader that picks a view for a file is `navigation::load_preview`.
+  Every picker's panel (prompt and results) is placed by the frame, with
+  `search_ui::PanelRows::for_frame`, never from the view it previews.
 - `src/tui/message_log.rs`: `MessageLog`, the `*log*` ring buffer of typed entries, and
   its Org rendering (one heading per entry).
 - `src/tui/overlay.rs`: `Overlay`, the frame's one menu or panel, and the commands that

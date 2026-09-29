@@ -59,10 +59,29 @@ with the selection.
 - Gate: the repro no longer moves the menu; a regression test; a tmux check
   at 100 and 54 columns in each picker.
 
-* TODO Stable menu position
+* DONE Stable menu position
 :PROPERTIES:
 :ID:       org:01a0ee95-4530-74e8-90e9-109ac0ff23cd
 :ADDED:    [2026-09-29 Tue 12:12]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 12:27] \\
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:END:
 
 Reproduce, find why the menu moves, and fix it in the shared picker code.
+
+Reproduced at =381e242= over a Rust file after the frame shrank from 40 to
+30 rows: the =x f= prompt moved between rows 9 and 30 as the selection
+went from the first candidate (the source file itself) to the second (an
+Org preview) and back. The source view resized, but the placeholder
+document the window keeps behind it did not, and the picker took its panel
+height from that document (=nav.app.height=, still 40) while previews used
+the frame, and placed the panel from whichever view was on screen
+(=SourceView::panel_geometry= or =App::viewport_height=). =M-x= had the same
+stale height. Now the frame places every picker's panel
+(=PanelRows::for_frame=) from its own height; =x f=, =x b=, =r= and =M-x=
+draw and hit-test the mouse there, and set the window's picker rows from
+the frame height. =g m= lays out its panel inside the source view and did
+not move; =M-.= already used the frame height.

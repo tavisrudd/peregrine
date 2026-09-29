@@ -2,7 +2,7 @@
 
 use super::{
     canvas::{Canvas, Patch},
-    faces,
+    faces, HEADER_ROWS,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 
@@ -16,6 +16,17 @@ pub(super) struct PanelRows {
 }
 
 impl PanelRows {
+    /// The minibuffer panel of a frame `height` rows tall whose picker
+    /// lists `rows` results: the window's modeline, the prompt and the first
+    /// result row. It belongs to the frame, like the echo area, so it stays
+    /// put whatever the window above it shows: the header row, a window of
+    /// at least one row, the modeline, the prompt, the results, then the
+    /// echo row.
+    pub(super) fn for_frame(height: usize, rows: usize) -> Self {
+        let window = height.saturating_sub(HEADER_ROWS + 3 + rows).max(1);
+        Self::after_viewport(HEADER_ROWS, window, height)
+    }
+
     pub(super) fn after_viewport(body_start: usize, viewport: usize, _height: usize) -> Self {
         let modeline = body_start + viewport;
         Self {

@@ -13,9 +13,8 @@ use super::{
     message_log,
     navigation::Navigation,
     preview::Preview,
-    source_view::SourceView,
     xref::XrefPicker,
-    App, ScreenSize,
+    ScreenSize,
 };
 use std::{
     io,
@@ -73,19 +72,14 @@ impl Overlay {
         }
     }
 
-    /// Draws a menu over the window already in `frame`. The file information
-    /// panel is presented on its own and draws nothing here.
-    pub(super) fn draw(
-        &mut self,
-        frame: &mut Canvas,
-        app: &App,
-        source_view: Option<&SourceView>,
-        screen: ScreenSize,
-    ) -> io::Result<()> {
+    /// Draws a menu over the window already in `frame`, in the frame's own
+    /// panel rows (`PanelRows::for_frame`), whatever the window shows. The
+    /// file information panel is presented on its own and draws nothing here.
+    pub(super) fn draw(&mut self, frame: &mut Canvas, screen: ScreenSize) -> io::Result<()> {
         match self {
-            Self::FilePicker(picker) => picker.draw(frame, app, source_view),
-            Self::MarkPicker(picker) => picker.draw(frame, app, source_view),
-            Self::CommandPalette(palette) => palette.draw(frame, app, source_view),
+            Self::FilePicker(picker) => picker.draw(frame, screen),
+            Self::MarkPicker(picker) => picker.draw(frame, screen),
+            Self::CommandPalette(palette) => palette.draw(frame, screen),
             Self::Xref(picker) => picker.draw(frame, screen.width, screen.height),
             Self::None | Self::FileInfo(_) => Ok(()),
         }

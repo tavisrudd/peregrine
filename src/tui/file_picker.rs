@@ -174,14 +174,7 @@ impl FilePicker {
                 }
             }
             Event::Mouse(mouse) => {
-                let (body_start, viewport) = nav.source_view.as_ref().map_or_else(
-                    || (super::HEADER_ROWS, nav.app.viewport_height()),
-                    |view| {
-                        let (_, _, start, viewport) = view.panel_geometry();
-                        (start, viewport)
-                    },
-                );
-                let panel = PanelRows::after_viewport(body_start, viewport, screen.height);
+                let panel = PanelRows::for_frame(screen.height, self.panel_rows(screen.height));
                 if let Some(selected) = search_ui::mouse_selection(
                     mouse.kind,
                     mouse.row as usize,
@@ -525,25 +518,10 @@ impl FilePicker {
         self.preview.set_picker_rows(nav, self.panel_rows(height));
     }
 
-    pub(super) fn draw(
-        &self,
-        canvas: &mut Canvas,
-        app: &App,
-        source_view: Option<&SourceView>,
-    ) -> io::Result<()> {
-        let (width, height, body_start, viewport) = source_view.map_or_else(
-            || {
-                (
-                    app.width,
-                    app.height,
-                    super::HEADER_ROWS,
-                    app.viewport_height(),
-                )
-            },
-            SourceView::panel_geometry,
-        );
+    pub(super) fn draw(&self, canvas: &mut Canvas, screen: ScreenSize) -> io::Result<()> {
+        let ScreenSize { width, height } = screen;
         let rows = self.visible_candidate_rows(height);
-        let panel = PanelRows::after_viewport(body_start, viewport, height);
+        let panel = PanelRows::for_frame(height, self.panel_rows(height));
         let scope = self.scope_label(width);
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}  {scope}:\x1b[0m {}",
@@ -1310,7 +1288,15 @@ mod tests {
         let app = &nav.app;
         let panel = PanelRows::after_viewport(crate::tui::HEADER_ROWS, app.viewport_height(), 20);
         let mut frame = Canvas::new(80, 20);
-        picker.draw(&mut frame, app, None).unwrap();
+        picker
+            .draw(
+                &mut frame,
+                ScreenSize {
+                    width: 80,
+                    height: 20,
+                },
+            )
+            .unwrap();
         let prompt = strip_ansi(&frame.row_ansi(panel.prompt));
         let candidates = strip_ansi(&frame.row_ansi(panel.results));
         assert!(prompt.contains("search"));
@@ -1332,7 +1318,15 @@ mod tests {
         let app = &nav.app;
         let panel = PanelRows::after_viewport(crate::tui::HEADER_ROWS, app.viewport_height(), 20);
         let mut frame = Canvas::new(80, 20);
-        picker.draw(&mut frame, app, None).unwrap();
+        picker
+            .draw(
+                &mut frame,
+                ScreenSize {
+                    width: 80,
+                    height: 20,
+                },
+            )
+            .unwrap();
         let result = frame.row_ansi(panel.results);
         let icon = frame.row(panel.results)[2];
         assert_eq!(
