@@ -45,6 +45,12 @@ cache ownership, and how to measure. Repo mechanics it does not cover:
 - Background work goes through `WorkerJob::spawn`; blocking helpers take
   `&WorkerPermit`. Dropping a job discards its result but not its thread, so
   wrap external tools in `timeout --kill-after=...`.
+- Review every larger change for performance regressions before it lands:
+  anything touching rendering, drawing, the presenter, input, caches, reflow
+  or background jobs gets a control/candidate release comparison per
+  `performance.org` (interleaved runs, instruction counts, the
+  `source_scroll_harness` for draw-path changes), reported in the commit's
+  finding note.
 - Picker/preview changes: test typing, Esc/C-g, and cursor stability on a large
   synthetic listing before measuring speed (`notes/file-picker-regression-2026-09-28.md`).
 
