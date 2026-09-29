@@ -77,3 +77,16 @@ prefix reaches the echo row, and fix that path if it still exists.
 
 Implement the modal window and its mode with the 5-second automatic No,
 used for the browser prompt and any other y/N confirmation.
+
+* TODO Log the link being opened
+:PROPERTIES:
+:ID:       org:01a0ed9e-7ade-7401-828e-6ba6b685cbf0
+:ADDED:    [2026-09-29 Tue 07:43]
+:END:
+
+Every link-open path writes the target to =*log*=: the URL or file shown in
+the modal, the answer (opened, declined or timed out) and the opener's
+result, for example =INFO Opening https://example.com/x in browser= followed
+by =INFO Opened …= or =ERROR Opener exited with status 2=. Internal links,
+file links and editor opens log their target the same way.
+
