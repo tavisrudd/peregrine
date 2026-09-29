@@ -9452,11 +9452,13 @@ mod tests {
 
     #[test]
     fn bare_relative_paths_resolve_links_from_the_working_directory() {
+        // `..` exists below every working directory; a named subdirectory
+        // would tie the test to running from the checkout.
         let cwd = std::env::current_dir().unwrap().canonicalize().unwrap();
         assert_eq!(super::link_directory(Path::new("x.org")).unwrap(), cwd);
         assert_eq!(
-            super::link_directory(Path::new("src/x.org")).unwrap(),
-            cwd.join("src")
+            super::link_directory(Path::new("../x.org")).unwrap(),
+            cwd.parent().unwrap_or(&cwd)
         );
     }
 
@@ -11712,7 +11714,12 @@ mod tests {
 
     #[test]
     fn file_link_custom_id_pulses_remote_headline() {
-        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/link-test/links.org");
+        use crate::test_fixtures::{fixture, FixtureDir};
+        let dir = FixtureDir::new(&[
+            fixture!("examples/link-test/links.org"),
+            fixture!("examples/link-test/other.org"),
+        ]);
+        let fixture = dir.path().join("examples/link-test/links.org");
         let link = super::file_link_target(&fixture, "file:other.org::#remote-custom").unwrap();
         let (app, _, _) = super::open_org_file_link(&link, 80, 24).unwrap();
         assert_eq!(app.link_flash.as_ref().unwrap().needle, "Remote target");

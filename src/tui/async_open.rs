@@ -989,7 +989,20 @@ mod tests {
             }
         }
         let mut files = Vec::new();
-        let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        // `cargo test` sets the variable at run time too, and then the
+        // sources must be there. A test executable run on its own, such as a
+        // retained control, has only the build-time path; when that checkout
+        // is gone there is no source to check.
+        let workspace = match std::env::var_os("CARGO_MANIFEST_DIR") {
+            Some(directory) => std::path::PathBuf::from(directory),
+            None => {
+                let built = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+                if !built.join("src").is_dir() {
+                    return;
+                }
+                built
+            }
+        };
         sources(&workspace.join("src"), &mut files);
         for entry in std::fs::read_dir(workspace.join("crates")).unwrap() {
             sources(&entry.unwrap().path().join("src"), &mut files);

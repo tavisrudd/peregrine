@@ -4402,8 +4402,12 @@ mod tests {
 
     #[test]
     fn source_links_resolve_nested_rust_symbols_to_declarations() {
-        let fixture =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/link-test/links.org");
+        use crate::test_fixtures::{fixture, FixtureDir};
+        let dir = FixtureDir::new(&[
+            fixture!("examples/link-test/links.org"),
+            fixture!("examples/link-test/source.rs"),
+        ]);
+        let fixture = dir.path().join("examples/link-test/links.org");
         let source = std::fs::read_to_string(fixture.with_file_name("source.rs")).unwrap();
         for (target, declaration) in [
             ("file:source.rs::*source_marker", "pub fn source_marker"),

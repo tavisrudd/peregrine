@@ -13,7 +13,14 @@ Method (performance.org, "Measurement and acceptance"):
 - every document is measured at size N and at 2N (the same content twice),
   and per-copy figures are the 2N minus N difference, which removes process
   startup;
-- ``--print`` output is hashed on every run; the arms must agree;
+- rounds rotate through corpus paths of different lengths (``--layouts``),
+  because the input path changes the heap layout and with it the
+  instruction count of the same binary on the same content (by up to 1.6
+  per cent on the synthetic Org file at 54 columns); the control and the
+  null share a path within a round, so the null stays exact, while the
+  candidate ratio's range over rounds shows the layout spread;
+- ``--print`` output is hashed on every run; the arms must agree on every
+  corpus path;
 - ``--print`` runs with ``CLICOLOR_FORCE=1``, so the coloured renderer is
   measured even though stdout is a pipe (``--uncolored`` measures plain
   output); binaries before e06b8e7 colour a piped ``--print`` anyway and
@@ -29,8 +36,10 @@ reports frame-time percentiles.
 
 The run fails (exit 1) when output hashes or scroll parity differ between
 arms, when an arm has no scroll results for a case, or when a scroll run
-fails, unless ``--allow-diff`` is given. Receipts, raw rows and the corpus
-copies go to ``~/.cache/org-view/ab/<stamp>-<label>/``.
+fails, unless ``--allow-diff`` is given. Receipts, raw rows and the generated
+synthetic document go to ``~/.cache/org-view/ab/<stamp>-<label>/``; the corpus
+copies that runs read go to ``~/.cache/org-view/ab-corpus/<digest>/``, shared
+by every receipt of the same corpus (see ``prepare_corpus``).
 """
 
 from __future__ import annotations
@@ -45,6 +54,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -95,26 +105,62 @@ def manifest_row(binary: Path) -> dict[str, str]:
     return row
 
 
-def prepare_corpus(docs: list[Path], blocks: int, root: Path) -> list[dict]:
-    """Write each document at N (one copy) and 2N (two copies)."""
-    corpus = []
-    synthetic = root / "synthetic-source" / f"source-heavy-{blocks}.org"
+def layout_dir(layout: int) -> str:
+    """Directory name for one corpus path layout: five characters longer per
+    layout, so successive layouts differ in length modulo 8 and 16."""
+    return "l" + "p" * (5 * layout)
+
+
+def prepare_corpus(docs: list[Path], blocks: int, out: Path, layouts: int) -> tuple[Path, list[dict]]:
+    """Write each document at N (one copy) and 2N (two copies) under every
+    layout directory of ``CACHE/ab-corpus/<digest>``, named by the content.
+
+    The input path, down to the length of each directory in it, moves the
+    heap layout and with it the instruction count of one binary on one
+    content. A corpus directory named by its content rather than by the
+    receipt's stamp and label gives every receipt of the same corpus the same
+    paths, so receipts compare with each other. The layouts are hard links,
+    not symbolic links, because the viewer canonicalizes the path it shows.
+    """
+    synthetic = out / "synthetic-source" / f"source-heavy-{blocks}.org"
     if blocks:
         source_heavy_fixture(synthetic, blocks)
         docs = [*docs, synthetic]
-    for index, doc in enumerate(docs):
-        content = doc.read_bytes()
+    contents = [doc.read_bytes() for doc in docs]
+    digest = hashlib.sha256(f"layouts={layouts}\n".encode())
+    for doc, content in zip(docs, contents):
+        digest.update(f"{doc.name}\n{len(content)}\n".encode())
+        digest.update(content)
+    root = CACHE / "ab-corpus" / digest.hexdigest()[:16]
+    staging = None
+    if not root.exists():
+        root.parent.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=f".{root.name}-", dir=root.parent))
+    corpus = []
+    for index, (doc, content) in enumerate(zip(docs, contents)):
         entry = {"index": index, "name": doc.name, "source": str(doc), "bytes": len(content),
                  "sha256": hashlib.sha256(content).hexdigest(), "paths": {}}
         for copies in (1, 2):
             # One directory per document index keeps the file name (and so
             # the format detection) while two documents may share a name.
-            target = root / f"x{copies}" / str(index) / doc.name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(content * copies)
-            entry["paths"][copies] = str(target)
+            for layout in range(layouts):
+                relative = Path(layout_dir(layout)) / f"x{copies}" / str(index) / doc.name
+                if staging:
+                    target = staging / relative
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if layout == 0:
+                        target.write_bytes(content * copies)
+                        first = target
+                    else:
+                        os.link(first, target)
+                entry["paths"][(copies, layout)] = str(root / relative)
         corpus.append(entry)
-    return corpus
+    if staging:
+        try:
+            staging.rename(root)  # atomic: the corpus directory exists only when complete
+        except OSError:
+            shutil.rmtree(staging)  # a concurrent run wrote the same corpus first
+    return root, corpus
 
 
 def perf_run(binary: Path, args: list[str], cpu: int, timeout: float, aslr: bool,
@@ -162,11 +208,12 @@ def ratios(numerator: list[float], denominator: list[float]) -> dict | None:
 def run_print(args, arms, corpus, out) -> tuple[dict, list[float], float]:
     metrics = ["instructions", "cycles", "branches", "branch-misses", "page-faults", "wall_ms"]
     samples = {}  # (doc index, width, arm, copies) -> list of rows, index = round
+    layouts = {}  # round -> corpus path layout
     loads = []
     enabled_min = 100.0
 
-    def command(entry, width, copies):
-        return ["--print", "--width", str(width), entry["paths"][copies]]
+    def command(entry, width, copies, layout=0):
+        return ["--print", "--width", str(width), entry["paths"][(copies, layout)]]
 
     env = dict(os.environ)
     env.pop("CLICOLOR_FORCE", None)
@@ -181,32 +228,40 @@ def run_print(args, arms, corpus, out) -> tuple[dict, list[float], float]:
     with (out / "raw-print.jsonl").open("w") as raw:
         for round_index in range(args.rounds):
             order = ORDERS[round_index % len(ORDERS)]
+            layout = layouts[round_index] = round_index % args.layouts
             loads.append(os.getloadavg()[0])
             for entry in corpus:
                 for width in args.widths:
                     for arm in order:
                         for copies in (1, 2):
-                            row = perf_run(arms[arm], command(entry, width, copies),
+                            row = perf_run(arms[arm], command(entry, width, copies, layout),
                                            args.cpu, args.timeout, args.aslr, env)
                             enabled_min = min(enabled_min, *row["enabled"].values())
                             samples.setdefault((entry["index"], width, arm, copies), []).append(row)
                             raw.write(json.dumps({"round": round_index, "doc": entry["index"],
                                                   "source": entry["source"], "width": width,
-                                                  "arm": arm, "copies": copies, **row}) + "\n")
+                                                  "layout": layout, "arm": arm, "copies": copies,
+                                                  **row}) + "\n")
             print(f"round {round_index + 1}/{args.rounds} order={','.join(order)} "
-                  f"load1={loads[-1]:.2f}", file=sys.stderr)
+                  f"layout={layout} load1={loads[-1]:.2f}", file=sys.stderr)
     results = {}
     for entry in corpus:
         for width in args.widths:
             key = f"{entry['index']}:{entry['name']}@{width}"
-            hashes = {arm: {copies: {row["sha256"] for row in samples[(entry["index"], width, arm, copies)]}
-                            for copies in (1, 2)} for arm in arms}
-            parity = all(len({next(iter(hashes[arm][copies])) for arm in arms}) == 1
-                         and all(len(hashes[arm][copies]) == 1 for arm in arms)
-                         for copies in (1, 2))
-            result = {"source": entry["source"], "width": width, "parity": parity, "hashes": {arm: {str(copies): sorted(values)
-                                                        for copies, values in by_copies.items()}
-                                                  for arm, by_copies in hashes.items()},
+            # The output shows the corpus path, so hashes are compared per
+            # layout: every arm must print one output for each copies and layout.
+            hashes = {arm: {(copies, layout): {row["sha256"] for round_index, row in
+                                               enumerate(samples[(entry["index"], width, arm, copies)])
+                                               if layouts[round_index] == layout}
+                            for copies in (1, 2) for layout in sorted(set(layouts.values()))}
+                      for arm in arms}
+            parity = all(len({next(iter(hashes[arm][key])) for arm in arms}) == 1
+                         and all(len(hashes[arm][key]) == 1 for arm in arms)
+                         for key in hashes["control"])
+            result = {"source": entry["source"], "width": width, "parity": parity,
+                      "hashes": {arm: {f"{copies}@{layout}": sorted(values)
+                                       for (copies, layout), values in by_key.items()}
+                                 for arm, by_key in hashes.items()},
                       "per_copy": {}, "ratio": {}, "null": {}, "end_to_end_ratio": {}}
             for metric in metrics:
                 delta = {arm: [two[metric] - one[metric] for one, two in
@@ -297,6 +352,8 @@ def main() -> int:
     parser.add_argument("--widths", type=lambda text: [int(x) for x in text.split(",")], default=[100, 54])
     parser.add_argument("--rounds", type=int, default=6,
                         help="measured rounds; six covers every arm order once")
+    parser.add_argument("--layouts", type=int, default=6,
+                        help="corpus path lengths the rounds rotate through (1: one path for every round)")
     parser.add_argument("--cpu", type=int, default=18, help="core for taskset -c")
     parser.add_argument("--timeout", type=float, default=120)
     parser.add_argument("--aslr", action="store_true", help="keep address randomization (default: setarch -R)")
@@ -325,7 +382,9 @@ def main() -> int:
     out = args.out or CACHE / "ab" / f"{stamp}-{args.label}"
     out.mkdir(parents=True, exist_ok=True)
     docs = [REPO / doc for doc in DEFAULT_DOCS] if args.docs is None else [doc.resolve() for doc in args.docs]
-    corpus = prepare_corpus(docs, args.synthetic_blocks, out / "corpus")
+    if args.layouts < 1:
+        parser.error("--layouts must be at least 1")
+    corpus_dir, corpus = prepare_corpus(docs, args.synthetic_blocks, out, args.layouts)
     arms = {"control": args.control.resolve(), "candidate": args.candidate.resolve(),
             "control-null": args.control.resolve()}
 
@@ -348,6 +407,8 @@ def main() -> int:
         "aslr": args.aslr,
         "enabled_min_percent": enabled_min,
         "rounds": args.rounds,
+        "layouts": args.layouts,
+        "corpus_dir": str(corpus_dir),
         "widths": args.widths,
         "corpus": [{key: value for key, value in entry.items() if key != "paths"} for entry in corpus],
         "print": print_results,
@@ -362,18 +423,21 @@ def main() -> int:
         f"candidate: {receipt['arms']['candidate']['rev']} {receipt['arms']['candidate'].get('dirty', '')} "
         f"sha256={receipt['arms']['candidate']['sha256_measured'][:16]}",
         f"rustc: {receipt['arms']['control'].get('rustc', '?')} / {receipt['arms']['candidate'].get('rustc', '?')}",
-        f"cpu={args.cpu} rounds={args.rounds} perf_event_paranoid={receipt['host']['perf_event_paranoid']} "
+        f"cpu={args.cpu} rounds={args.rounds} layouts={args.layouts} perf_event_paranoid={receipt['host']['perf_event_paranoid']} "
         f"aslr={'on' if args.aslr else 'off'} enabled_min={enabled_min:.1f}% load1 per round={' '.join(f'{x:.2f}' for x in loads)}",
-        "per-copy (2N - N) ratios, median [min, max] over rounds:",
+        "per-copy (2N - N) ratios, median [min, max] over rounds. Rounds rotate the corpus path",
+        "length, which moves the heap layout: the null shares each round's path and cannot show",
+        "that spread; the control's own per-copy count over rounds (last column) does:",
         f"{'document@width':<52} {'parity':<6} {'instr cand/ctl':<30} {'instr null':<30} {'cycles cand/ctl':<30} "
-        f"{'Minstr/copy':>11}",
+        f"{'Minstr/copy':>11}  {'ctl over rounds':<18}",
     ]
     for key, result in print_results.items():
         lines.append(
             f"{key:<52} {'ok' if result['parity'] else 'DIFF':<6} "
             f"{fmt_ratio(result['ratio']['instructions']):<30} {fmt_ratio(result['null']['instructions']):<30} "
             f"{fmt_ratio(result['ratio']['cycles']):<30} "
-            + (f"{control['median'] / 1e6:>11.2f}"
+            + (f"{control['median'] / 1e6:>11.2f}  "
+               f"[{control['min'] / control['median']:.5f}, {control['max'] / control['median']:.5f}]"
                if (control := result['per_copy']['instructions']['control']) else f"{'-':>11}"))
     if scroll_results:
         lines.append("source_scroll_harness frame_us medians over rounds, control / candidate / null:")
