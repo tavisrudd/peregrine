@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# Retain an org-view executable as a performance control.
+#
+# Usage: scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--force]
+#
+#   REV        revision to build (default HEAD). Built in a detached worktree,
+#              so the executable is reproducible from REV.
+#   --tree     build the current working tree in place instead, including
+#              uncommitted changes. The manifest row is marked dirty and names
+#              the foreign files; the name carries a hash of the diff.
+#   --tests    also retain the test executable of the org-view package, so
+#              the ignored source_scroll_harness can be run from the control.
+#   --profile  cargo profile (default release).
+#   --force    replace an executable already retained under the same name.
+#
+# Executables go to ~/.cache/org-view/bin/org-view-<rev>[-dirty-<hash>] (and
+# org-view-tests-<...>). Each retained file appends a row to
+# ~/.cache/org-view/bin/MANIFEST.tsv. Builds share ~/.cache/org-view/target.
+# Cargo runs under `choom -n 1000` with CARGO_BUILD_JOBS defaulting to 6,
+# because several agents share this machine.
+set -euo pipefail
+
+cache="${OV_PERF_CACHE:-$HOME/.cache/org-view}"
+bin_dir="$cache/bin"
+manifest="$bin_dir/MANIFEST.tsv"
+export CARGO_TARGET_DIR="$cache/target"
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-6}"
+
+rev=HEAD
+tree=0
+tests=0
+profile=release
+force=0
+while (($#)); do
+  case "$1" in
+    --tree) tree=1 ;;
+    --tests) tests=1 ;;
+    --profile) profile="$2"; shift ;;
+    --force) force=1 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -*) echo "unknown option: $1" >&2; exit 2 ;;
+    *) rev="$1" ;;
+  esac
+  shift
+done
+
+repo="$(git rev-parse --show-toplevel)"
+sha="$(git -C "$repo" rev-parse --short=12 "$rev^{commit}")"
+recipe="scripts/retain-bin.sh"
+((tree)) && recipe+=" --tree"
+((tests)) && recipe+=" --tests"
+[[ "$profile" != release ]] && recipe+=" --profile $profile"
+((tree)) || recipe+=" $sha"
+
+if ((tree)); then
+  if [[ "$rev" != HEAD ]]; then
+    echo "--tree builds the working tree; do not also name a revision" >&2
+    exit 2
+  fi
+  foreign="$(git -C "$repo" status --porcelain=v1 --untracked-files=all | awk '{print $NF}' | paste -sd, -)"
+  if [[ -n "$foreign" ]]; then
+    diff_hash="$( { git -C "$repo" diff HEAD --binary
+                    git -C "$repo" ls-files --others --exclude-standard -z |
+                      xargs -0r sha256sum --; } | sha256sum | cut -c1-8)"
+    suffix="$sha-dirty-$diff_hash"
+    dirty="dirty:$foreign"
+  else
+    suffix="$sha"
+    dirty="clean"
+  fi
+  build_dir="$repo"
+else
+  suffix="$sha"
+  dirty="clean"
+  build_dir="$cache/worktrees/retain-$sha"
+fi
+
+name="org-view-$suffix"
+tests_name="org-view-tests-$suffix"
+if [[ -e "$bin_dir/$name" && $force == 0 ]] && { ((tests == 0)) || [[ -e "$bin_dir/$tests_name" ]]; }; then
+  echo "already retained: $bin_dir/$name"
+  ((tests)) && echo "already retained: $bin_dir/$tests_name"
+  exit 0
+fi
+
+mkdir -p "$bin_dir" "$cache/worktrees"
+cleanup() {
+  if ((tree == 0)) && [[ -d "$build_dir" ]]; then
+    git -C "$repo" worktree remove --force "$build_dir"
+  fi
+}
+if ((tree == 0)); then
+  [[ -d "$build_dir" ]] && git -C "$repo" worktree remove --force "$build_dir"
+  git -C "$repo" worktree add --quiet --detach "$build_dir" "$sha"
+  trap cleanup EXIT
+fi
+
+nice_cmd=()
+command -v choom >/dev/null && nice_cmd=(choom -n 1000 --)
+
+cd "$build_dir"
+rustc_version="$(rustc -V)"
+"${nice_cmd[@]}" cargo build --locked --profile "$profile" --bin org-view
+profile_dir="$profile"
+[[ "$profile" == dev ]] && profile_dir=debug
+built="$CARGO_TARGET_DIR/$profile_dir/org-view"
+
+tests_built=""
+if ((tests)); then
+  tests_built="$("${nice_cmd[@]}" cargo test --locked --profile "$profile" --bin org-view \
+    --no-run --message-format=json |
+    python3 -c 'import json, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if message.get("reason") == "compiler-artifact" and message.get("executable") \
+            and message["target"]["name"] == "org-view" and message["profile"]["test"]:
+        print(message["executable"])')"
+  [[ -x "$tests_built" ]] || { echo "test executable not found" >&2; exit 1; }
+fi
+
+retain() {
+  local source="$1" target="$bin_dir/$2"
+  cp -f "$source" "$target.tmp"
+  mv -f "$target.tmp" "$target"
+  local digest
+  digest="$(sha256sum "$target" | cut -d' ' -f1)"
+  {
+    flock 9
+    [[ -s "$manifest" ]] ||
+      printf 'retained\tname\trev\tdirty\trustc\tprofile\tsha256\trecipe\n' >&9
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -Iseconds)" "$2" "$sha" "$dirty" \
+      "$rustc_version" "$profile" "$digest" "$recipe" >&9
+  } 9>>"$manifest"
+  echo "retained: $target"
+  echo "  rev=$sha $dirty profile=$profile sha256=$digest"
+  echo "  $rustc_version"
+}
+
+retain "$built" "$name"
+[[ -n "$tests_built" ]] && retain "$tests_built" "$tests_name"
+exit 0

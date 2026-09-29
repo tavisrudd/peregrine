@@ -59,16 +59,57 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
-* TODO Retained control binaries
+* DONE Retained control binaries
 :PROPERTIES:
 :ID:       org:01a0ebbc-c9c4-72eb-855f-947312827027
 :ADDED:    [2026-09-28 Mon 22:56]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:02] \\
+  Added scripts/retain-bin.sh; retained HEAD 41726091ac88 and its test executable end to end, output quoted under the heading.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 A script that builds a release binary at a given revision in a detached
 worktree, copies it to a cache outside the repository, hashes it, and appends
 revision, dirty flag, rustc version and profile to a manifest. Controls are
 retained executables, never rebuilds.
+
+=scripts/retain-bin.sh= builds =org-view= at a revision (default =HEAD=) in a
+detached worktree under =~/.cache/org-view/worktrees/=, with the shared target
+directory =~/.cache/org-view/target=, then copies it to
+=~/.cache/org-view/bin/org-view-<rev>= and appends a row to
+=~/.cache/org-view/bin/MANIFEST.tsv= (time, name, revision, dirty flag with the
+foreign files, =rustc -V=, profile, sha256, recipe). =--tree= retains the
+working tree as it stands, marked dirty with its foreign files and a diff hash
+in the name; =--tests= also retains the test executable, so the ignored
+=source_scroll_harness= runs from the control. A name already retained is not
+rebuilt unless =--force= is given. Cargo runs under =choom -n 1000= with
+=CARGO_BUILD_JOBS= defaulting to 6.
+
+End-to-end run at =HEAD= (build lines elided):
+
+#+begin_example
+$ scripts/retain-bin.sh --tests
+   Compiling org-view v0.1.0 (/home/tavis/.cache/org-view/worktrees/retain-41726091ac88)
+    Finished `release` profile [optimized] target(s) in 36.93s
+    Finished `release` profile [optimized] target(s) in 11.09s
+retained: /home/tavis/.cache/org-view/bin/org-view-41726091ac88
+  rev=41726091ac88 clean profile=release sha256=9ac42e3d38dbb658c06aa53f112d97b80c4dc5645b1f4cf59add0afe101225fa
+  rustc 1.93.1 (01f6ddf75 2026-02-11)
+retained: /home/tavis/.cache/org-view/bin/org-view-tests-41726091ac88
+  rev=41726091ac88 clean profile=release sha256=1f9b9d7dacd031a4a06c29da5b5a6085186cd5372ceb3edd554198c27ab0f085
+  rustc 1.93.1 (01f6ddf75 2026-02-11)
+$ scripts/retain-bin.sh --tests
+already retained: /home/tavis/.cache/org-view/bin/org-view-41726091ac88
+already retained: /home/tavis/.cache/org-view/bin/org-view-tests-41726091ac88
+$ cut -f2-6 ~/.cache/org-view/bin/MANIFEST.tsv
+name                         rev           dirty  rustc                                profile
+org-view-41726091ac88        41726091ac88  clean  rustc 1.93.1 (01f6ddf75 2026-02-11)  release
+org-view-tests-41726091ac88  41726091ac88  clean  rustc 1.93.1 (01f6ddf75 2026-02-11)  release
+#+end_example
+
+The detached worktree is removed after the copy (=git worktree list= no longer
+shows it).
 
 * TODO Interleaved comparison harness
 :PROPERTIES:
