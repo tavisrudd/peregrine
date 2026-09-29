@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C89
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C70 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee61-76cb-7af9-8d42-83945b1f494f
+:ADDED:    [2026-09-29 Tue 11:15]
+:END:
+#+title: C89 — Echo pulse covers the timestamp
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee61-76d3-7f35-ac60-f31923a751c2
+:ADDED:    [2026-09-29 Tue 11:15]
+:END:
+
+The echo area's landing pulse covers the whole row, including the file time
+at the right, because it pulses an empty needle over the trimmed row. It
+should cover only the message. After the pulse on "No outline for this
+file" ends, the message shows without the timestamp; check whether that is
+the intended notice layout.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee61-76d8-7649-bf23-bcf796bd8ec7
+:ADDED:    [2026-09-29 Tue 11:15]
+:END:
+
+- Allowed paths: the echo pulse and notice layout in =src/tui.rs=, its tests.
+- Gate: the pulse covers the message only; the timestamp rule for notices is
+  stated and tested; a tmux check.
+
+* TODO Pulse only the message
+:PROPERTIES:
+:ID:       org:01a0ee61-76dd-79da-bf99-129fdf31b966
+:ADDED:    [2026-09-29 Tue 11:15]
+:END:
+
+Limit the echo pulse to the message columns.

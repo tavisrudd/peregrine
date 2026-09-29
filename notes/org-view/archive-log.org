@@ -38,6 +38,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 11:00] [[file-rev:47da98a:notes/C75/index.org][C75]] — Tracked copy opens silently; else preferred copy with a warning (306088e).
 - [2026-09-29 Tue 11:01] [[file-rev:435ed06:notes/C69/index.org][C69]] — Org markup follows the Emacs settings (c18f6e8).
 - [2026-09-29 Tue 11:06] [[file-rev:65d0c24:notes/C46/index.org][C46]] — Every row drawn as canvas cells; ANSI row path retired (811c7cd..65d0c24).
+- [2026-09-29 Tue 11:15] [[file-rev:1460797:notes/C70/index.org][C70]] — Echo and minibuffer on the default background; no modeline overline (1460797).
 * meta
 :PROPERTIES:
 :LANE:     org-view
