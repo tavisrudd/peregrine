@@ -2,9 +2,9 @@
 
 use super::async_open::{WorkerJob, WorkerPermit};
 use super::{
-    clip_ansi, completion_rows, faces, file_type_glyph, highlight_ranges, paint_search_prompt,
-    paint_search_row, related_map, search_prompt, visible_width, App, FileLink, HeadingMatcher,
-    PanelRows, SourceView, SEARCH_PROMPT_STYLE,
+    clip_ansi, faces, file_type_glyph, fixed_panel_rows, highlight_ranges, paint_search_prompt,
+    paint_search_row, related_map, search_prompt, selection_counter, visible_width, App, FileLink,
+    HeadingMatcher, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
 use crate::display_home_path;
 use crate::document::{project_root, OutlineDocument, ViewKind};
@@ -214,7 +214,7 @@ impl FilePicker {
     }
 
     pub(super) fn panel_rows(&self, height: usize) -> usize {
-        completion_rows(height, height / 2, height / 2)
+        fixed_panel_rows(height, height / 2)
     }
 
     pub(super) fn visible_candidate_rows(&self, height: usize) -> usize {
@@ -495,13 +495,16 @@ impl FilePicker {
             (PickerKind::MarkedBuffers, _) => "Buffers".to_owned(),
         };
         let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}/{}  {scope}:\x1b[0m {}",
-            if self.matches.is_empty() {
-                0
-            } else {
-                self.selected + 1
-            },
-            self.matches.len(),
+            "{SEARCH_PROMPT_STYLE}{}  {scope}:\x1b[0m {}",
+            selection_counter(
+                self.selected,
+                self.matches.len(),
+                if self.is_project_files() {
+                    self.candidates.len().max(99_999)
+                } else {
+                    self.candidates.len()
+                }
+            ),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count()),
         );
         queue!(
@@ -752,7 +755,6 @@ mod tests {
         path::{Path, PathBuf},
         time::SystemTime,
     };
-
 
     #[test]
     fn recent_project_files_are_first_and_match_orderless_terms() {

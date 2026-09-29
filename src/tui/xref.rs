@@ -2,9 +2,9 @@
 //! over ripgrep, with a candidate panel shared by source buffers.
 
 use super::{
-    clip_ansi, completion_rows, first_visible_match, half_page, paint_search_prompt,
-    paint_search_row, previous_char_boundary, search_prompt, typed_char, PanelRows, SourceView,
-    SEARCH_PROMPT_STYLE,
+    clip_ansi, first_visible_match, fixed_panel_rows, half_page, paint_search_prompt,
+    paint_search_row, previous_char_boundary, search_prompt, selection_counter, typed_char,
+    PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
 use crate::display_home_path;
 use crate::document::project_root;
@@ -340,7 +340,7 @@ impl XrefPicker {
     }
 
     pub(super) fn rows(&self, height: usize) -> usize {
-        completion_rows(height, self.results.len().max(1), 10)
+        fixed_panel_rows(height, 10)
     }
 
     pub(super) fn handle(&mut self, event: Event, height: usize) -> Action {
@@ -442,13 +442,8 @@ impl XrefPicker {
         let rows = self.rows(height);
         let panel = PanelRows::after_viewport(1, height.saturating_sub(3 + rows), height);
         let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}/{}  Definition: \x1b[0m{}",
-            if self.results.is_empty() {
-                0
-            } else {
-                self.selected + 1
-            },
-            self.results.len(),
+            "{SEARCH_PROMPT_STYLE}{}  Definition: \x1b[0m{}",
+            selection_counter(self.selected, self.results.len(), 99_999),
             search_prompt(&self.query, self.query[..self.cursor].chars().count())
         );
         queue!(

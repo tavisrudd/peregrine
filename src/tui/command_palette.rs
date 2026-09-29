@@ -1,8 +1,9 @@
 //! Orderless command completion in the minibuffer panel.
 
 use super::{
-    clip_ansi, completion_rows, highlight_ranges, paint_search_prompt, paint_search_row,
-    search_prompt, App, HeadingMatcher, PanelRows, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
+    clip_ansi, fixed_panel_rows, highlight_ranges, paint_search_prompt, paint_search_row,
+    search_prompt, selection_counter, App, HeadingMatcher, PanelRows, SourceView, ViewCommand,
+    SEARCH_PROMPT_STYLE,
 };
 use crossterm::{cursor::MoveTo, queue, style::Print};
 use std::io::{self, Write};
@@ -101,7 +102,7 @@ impl CommandPalette {
     }
 
     pub(super) fn rows(&self, height: usize) -> usize {
-        completion_rows(height, self.matches.len(), 12)
+        fixed_panel_rows(height, 12)
     }
 
     pub(super) fn match_count(&self) -> usize {
@@ -172,13 +173,8 @@ impl CommandPalette {
         let rows = self.rows(height);
         let panel = PanelRows::after_viewport(body_start, viewport, height);
         let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}/{}  M-x:\x1b[0m {}",
-            if self.matches.is_empty() {
-                0
-            } else {
-                self.selected + 1
-            },
-            self.matches.len(),
+            "{SEARCH_PROMPT_STYLE}{}  M-x:\x1b[0m {}",
+            selection_counter(self.selected, self.matches.len(), ENTRIES.len()),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
         queue!(

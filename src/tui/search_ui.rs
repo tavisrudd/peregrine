@@ -26,18 +26,19 @@ impl PanelRows {
     }
 }
 
-pub(super) fn line_result_rows(height: usize, query: &str) -> usize {
-    if query.is_empty() {
-        0
-    } else {
-        height.saturating_sub(8).min(8)
-    }
+pub(super) fn line_result_rows(height: usize) -> usize {
+    height.saturating_sub(8).min(8)
 }
 
-pub(super) fn completion_rows(height: usize, matches: usize, maximum: usize) -> usize {
-    let limit = maximum.min(height / 2).min(height.saturating_sub(5));
-    let minimum = (height / 4).clamp(3, 8).min(limit);
-    matches.min(limit).max(minimum)
+pub(super) fn fixed_panel_rows(height: usize, maximum: usize) -> usize {
+    maximum.min(height / 2).min(height.saturating_sub(5))
+}
+
+pub(super) fn selection_counter(selected: usize, count: usize, capacity: usize) -> String {
+    let current = if count == 0 { 0 } else { selected + 1 };
+    let counter = format!("{current}/{count}");
+    let width = format!("{capacity}/{capacity}").len();
+    format!("{counter:<width$}")
 }
 
 pub(super) fn initial_selection(matches: &[usize], origin: usize, reverse: bool) -> usize {
@@ -317,11 +318,14 @@ mod tests {
 
     #[test]
     fn layout_and_selection_wrap_consistently() {
-        assert_eq!(line_result_rows(24, ""), 0);
-        assert_eq!(line_result_rows(24, "needle"), 8);
-        assert_eq!(line_result_rows(12, "needle"), 4);
-        assert_eq!(completion_rows(30, 1, 10), 7);
-        assert_eq!(completion_rows(16, 1, 10), 4);
+        assert_eq!(line_result_rows(24), 8);
+        assert_eq!(line_result_rows(12), 4);
+        assert_eq!(fixed_panel_rows(30, 10), 10);
+        assert_eq!(fixed_panel_rows(16, 10), 8);
+        assert_eq!(
+            selection_counter(0, 11, 11).len(),
+            selection_counter(0, 0, 11).len()
+        );
         assert_eq!(initial_selection(&[3, 9, 15], 10, false), 2);
         assert_eq!(initial_selection(&[3, 9, 15], 2, true), 2);
         assert_eq!(first_visible_match(18, 12, 8), 8);

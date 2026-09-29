@@ -59,12 +59,13 @@ use keymap::{
 };
 use resize_events::coalesce_ready_resizes;
 use search_ui::{
-    completion_rows, contains_rotated_match, first_visible_match,
+    contains_rotated_match, first_visible_match, fixed_panel_rows,
     initial_selection as initial_search_selection, line_indicator,
     line_result_rows as line_search_result_rows, prompt as paint_search_prompt,
     rebase_line_matches, result as paint_search_row, rotate_line_matches,
-    selected_content as paint_search_selected, stepped_index, switch_line_match_direction,
-    wheel_direction, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+    selected_content as paint_search_selected, selection_counter, stepped_index,
+    switch_line_match_direction, wheel_direction, PanelRows, SearchSelection,
+    PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
 use source_view::{SourceMark, SourceView};
 use xref::{Action as XrefAction, XrefPicker};
@@ -2376,9 +2377,9 @@ impl App {
     fn search_rows(&self) -> usize {
         match &self.search {
             Some(search) if search.mode == SearchMode::Headings => {
-                completion_rows(self.height, search.matches.len(), self.height / 2)
+                fixed_panel_rows(self.height, self.height / 2)
             }
-            Some(search) => line_search_result_rows(self.height, &search.query),
+            Some(_) => line_search_result_rows(self.height),
             None => 0,
         }
     }
@@ -4193,13 +4194,8 @@ impl App {
         if let Some(search) = self.search.as_ref().filter(|_| !external_menu) {
             let name = if search.mode == SearchMode::Headings {
                 format!(
-                    "{}/{}  Go to heading",
-                    if search.matches.is_empty() {
-                        0
-                    } else {
-                        search.selected + 1
-                    },
-                    search.matches.len()
+                    "{}  Go to heading",
+                    selection_counter(search.selected, search.matches.len(), self.outline.len())
                 )
             } else {
                 format!("Isearch {}", if search.direction >= 0 { "→" } else { "←" })
@@ -7619,7 +7615,7 @@ impl MarkPicker {
     }
 
     fn rows(&self, height: usize) -> usize {
-        completion_rows(height, self.matches.len(), height / 2)
+        fixed_panel_rows(height, height / 2)
     }
 
     fn refresh(&mut self) {
@@ -7760,13 +7756,8 @@ impl MarkPicker {
         let rows = self.rows(height);
         let panel = PanelRows::after_viewport(body_start, viewport, height);
         let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}/{}  Marks:\x1b[0m {}",
-            if self.matches.is_empty() {
-                0
-            } else {
-                self.selected + 1
-            },
-            self.matches.len(),
+            "{SEARCH_PROMPT_STYLE}{}  Marks:\x1b[0m {}",
+            selection_counter(self.selected, self.matches.len(), self.candidates.len()),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
         queue!(
@@ -11026,9 +11017,8 @@ mod tests {
 
     #[test]
     fn line_search_layout_and_initial_match_are_shared() {
-        assert_eq!(line_search_result_rows(24, ""), 0);
-        assert_eq!(line_search_result_rows(24, "needle"), 8);
-        assert_eq!(line_search_result_rows(12, "needle"), 4);
+        assert_eq!(line_search_result_rows(24), 8);
+        assert_eq!(line_search_result_rows(12), 4);
         assert_eq!(initial_search_selection(&[3, 9, 15], 10, false), 2);
         assert_eq!(initial_search_selection(&[3, 9, 15], 2, true), 2);
     }
@@ -12329,8 +12319,8 @@ mod tests {
             .collect::<String>();
         let mut app = App::new(&source, Path::new("x.org"), 100, 40);
         app.start_outline_search();
-        assert_eq!(app.search_rows(), 18);
-        assert_eq!(app.viewport_height(), 18);
+        assert_eq!(app.search_rows(), 20);
+        assert_eq!(app.viewport_height(), 16);
     }
 
     #[test]
@@ -12756,21 +12746,23 @@ mod tests {
     }
 
     #[test]
-    fn isearch_candidates_appear_only_after_typing() {
+    fn isearch_keeps_its_panel_height_while_query_changes() {
         let mut app = app();
         let original_cursor = app.cursor;
         let normal_viewport = app.viewport_height();
         app.start_search(1);
         assert!(app.search.as_ref().unwrap().matches.is_empty());
-        assert_eq!(app.search_rows(), 0);
-        assert_eq!(app.viewport_height(), normal_viewport - 1);
+        let search_rows = app.search_rows();
+        assert_eq!(search_rows, line_search_result_rows(app.height));
+        assert_eq!(app.viewport_height(), normal_viewport - search_rows - 1);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert!(!app.search.as_ref().unwrap().matches.is_empty());
-        assert!(app.search_rows() > 0);
+        assert_eq!(app.search_rows(), search_rows);
         assert_ne!(app.cursor, original_cursor);
         app.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
         assert!(app.search.as_ref().unwrap().matches.is_empty());
-        assert_eq!(app.search_rows(), 0);
+        assert_eq!(app.search_rows(), search_rows);
+        assert_eq!(app.viewport_height(), normal_viewport - search_rows - 1);
         assert_eq!(app.cursor, original_cursor);
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         app.start_outline_search();

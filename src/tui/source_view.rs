@@ -4,8 +4,8 @@ mod typed_syntax;
 use super::keymap::typed_char;
 use super::search_ui::{
     contains_rotated_match, line_indicator, rebase_line_matches, rotate_line_matches,
-    selection_key_direction, selection_key_wrap, switch_line_match_direction, wheel_direction,
-    PanelRows, SearchSelection,
+    selection_counter, selection_key_direction, selection_key_wrap, switch_line_match_direction,
+    wheel_direction, PanelRows, SearchSelection,
 };
 use super::{
     breadcrumb_layout, change_next_word_case, char_to_byte, clip_ansi, complete_search_word,
@@ -1444,8 +1444,8 @@ impl SourceView {
         }
         if self.picker.is_some() || self.mark_picker.is_some() {
             self.height.saturating_sub(3) / 2
-        } else if let Some(search) = &self.search {
-            line_search_result_rows(self.height, &search.query)
+        } else if self.search.is_some() {
+            line_search_result_rows(self.height)
         } else {
             0
         }
@@ -2705,13 +2705,8 @@ impl SourceView {
             {
                 let panel = PanelRows::after_viewport(1, rows, self.height);
                 let prompt = format!(
-                    "{SEARCH_PROMPT_STYLE}{}/{} Tree search {}: \x1b[0m{}",
-                    if search.matches.is_empty() {
-                        0
-                    } else {
-                        search.selected + 1
-                    },
-                    search.matches.len(),
+                    "{SEARCH_PROMPT_STYLE}{} Tree search {}: \x1b[0m{}",
+                    selection_counter(search.selected, search.matches.len(), self.outline.len()),
                     if search.reverse { "←" } else { "→" },
                     search_prompt(
                         &search.query,
@@ -2888,9 +2883,8 @@ impl SourceView {
         {
             let first_row = panel.results;
             let prompt = format!(
-                "{SEARCH_PROMPT_STYLE}{}/{}  Imenu: \x1b[0m{}",
-                picker.selected.saturating_add(1).min(picker.matches.len()),
-                picker.matches.len(),
+                "{SEARCH_PROMPT_STYLE}{}  Imenu: \x1b[0m{}",
+                selection_counter(picker.selected, picker.matches.len(), self.outline.len()),
                 search_prompt(
                     &picker.query,
                     picker.query[..picker.input_cursor].chars().count()
@@ -2937,9 +2931,8 @@ impl SourceView {
             let first_row = panel.results;
             let count = picker.matches.len();
             let prompt = format!(
-                "{SEARCH_PROMPT_STYLE}{}/{}  Marks: \x1b[0m{}",
-                if count == 0 { 0 } else { picker.selected + 1 },
-                count,
+                "{SEARCH_PROMPT_STYLE}{}  Marks: \x1b[0m{}",
+                selection_counter(picker.selected, count, self.marks.len()),
                 search_prompt(
                     &picker.query,
                     picker.query[..picker.input_cursor].chars().count()
@@ -2984,6 +2977,13 @@ impl SourceView {
                 );
                 queue!(output, MoveTo(0, (first_row + row) as u16), Print(colored))?;
             }
+            for row in count.saturating_sub(first).min(rows)..rows {
+                queue!(
+                    output,
+                    MoveTo(0, (first_row + row) as u16),
+                    Print(paint_search_row("", self.width.saturating_sub(1), false))
+                )?;
+            }
         }
         if let Some(search) = self
             .search
@@ -2993,9 +2993,8 @@ impl SourceView {
             let first_row = panel.results;
             let count = search.matches.len();
             let prompt = format!(
-                "{SEARCH_PROMPT_STYLE}{}/{}  Isearch {}: \x1b[0m{}",
-                if count == 0 { 0 } else { search.selected + 1 },
-                count,
+                "{SEARCH_PROMPT_STYLE}{}  Isearch {}: \x1b[0m{}",
+                selection_counter(search.selected, count, self.total),
                 if search.reverse { "←" } else { "→" },
                 search_prompt(
                     &search.query,
@@ -3038,6 +3037,13 @@ impl SourceView {
                 );
                 let colored = paint_search_row(&colored, self.width.saturating_sub(1), selected);
                 queue!(output, MoveTo(0, (first_row + row) as u16), Print(colored))?;
+            }
+            for row in count.saturating_sub(first).min(rows)..rows {
+                queue!(
+                    output,
+                    MoveTo(0, (first_row + row) as u16),
+                    Print(paint_search_row("", self.width.saturating_sub(1), false))
+                )?;
             }
         }
         self.draw_footer(output)
@@ -4142,11 +4148,7 @@ mod tests {
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         let key = |code, modifiers| Event::Key(crossterm::event::KeyEvent::new(code, modifiers));
         view.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));
-        assert_eq!(
-            view.picker_rows(),
-            0,
-            "empty isearch keeps its prompt at the bottom"
-        );
+        assert_eq!(view.picker_rows(), 4);
         assert!(view.search.as_ref().unwrap().matches.is_empty());
         for ch in "item_20".chars() {
             view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
@@ -4161,7 +4163,7 @@ mod tests {
         for _ in "item_20".chars() {
             view.handle(key(KeyCode::Backspace, KeyModifiers::NONE));
         }
-        assert_eq!(view.picker_rows(), 0);
+        assert_eq!(view.picker_rows(), 4);
         assert_eq!(
             view.point, 10,
             "clearing isearch restores its starting point"
@@ -4271,7 +4273,7 @@ mod tests {
         view.start_search(false);
         assert_eq!(view.point, point);
         assert!(view.point <= view.top + view.viewport());
-        assert_eq!(view.picker_rows(), 0);
+        assert_eq!(view.picker_rows(), 4);
         std::fs::remove_file(path).unwrap();
     }
 
