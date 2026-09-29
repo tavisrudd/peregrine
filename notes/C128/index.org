@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C128
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C68 review 2026-09-29: at 54 columns help descriptions are cut at the edge with no ellipsis or wrap
 :CREATED_BY: Claude Code
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0ef39-2d57-7cc8-8b99-a76ce2c4aa1d
 :ADDED:    [2026-09-29 Tue 15:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 15:11]
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C128 — Help list at phone width
 #+date: 2026-09-29
