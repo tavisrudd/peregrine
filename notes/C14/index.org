@@ -25,7 +25,7 @@ Render =#+begin_src mermaid= blocks in Org, and =```mermaid= fences in
 Markdown, as Unicode box-drawing text inside =ov=, both interactively and with
 =--print=. Text output works over SSH, in tmux and at phone width, where image
 protocols do not. A plain-text diagram is still preferred in docs when it is
-enough (see [[file:../../AGENTS.md][AGENTS.md]]); Mermaid is for graphs too
+enough (see [[file-rev:c132d5e:AGENTS.md][AGENTS.md]]); Mermaid is for graphs too
 tangled to draw by hand.
 
 Candidate crates, both MIT and pure Rust:
@@ -36,11 +36,11 @@ Candidate crates, both MIT and pure Rust:
 | =mmdflux=      | Unicode, ASCII, SVG      | Default feature pulls a CLI; disable it  |
 
 Where it plugs in: code blocks are laid out by
-[[file:../../src/main.rs::*CodeBlock][CodeBlock]] and coloured through
-[[file:../../src/main.rs::*CodeHighlightCache][CodeHighlightCache]], keyed by
-[[file:../../src/main.rs::*syntax_extension][syntax_extension]]. Markdown fences
+[[file-rev:c132d5e:src/main.rs][CodeBlock]] and coloured through
+[[file-rev:c132d5e:src/main.rs][CodeHighlightCache]], keyed by
+[[file-rev:c132d5e:src/main.rs][syntax_extension]]. Markdown fences
 reach the Org renderer through
-[[file:../../src/document.rs::*markdown_outline_source_with_path][markdown_outline_source_with_path]].
+[[file-rev:c132d5e:src/document.rs][markdown_outline_source_with_path]].
 
 #+begin_example
  mermaid block ─► worker: parse + layout at width W ─► cached rows (block, W)
@@ -48,8 +48,8 @@ reach the Org renderer through
        └─ first frame: raw source └──────► keep raw source + echo notice
 #+end_example
 
-Lane: [[file:../org-view/index.org][org-view]]. Performance rules:
-[[file:../../performance.org][performance.org]].
+Lane: [[file-rev:c132d5e:notes/org-view/index.org][org-view]]. Performance rules:
+[[file-rev:c132d5e:performance.org][performance.org]].
 
 * Scope and gate
 :PROPERTIES:

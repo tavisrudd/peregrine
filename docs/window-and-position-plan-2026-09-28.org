@@ -104,22 +104,25 @@ displayed buffer must determine which project commands act on.
 Zoom is per window, including when two windows display the same buffer.
 
 ** User decisions, 2026-09-28
+:PROPERTIES:
+:ID:       org:01a0ebaf-e0a2-794a-a40d-544bba2f314f
+:END:
 
-- Folds are owned by the window, like zoom. Two windows on one buffer fold
+- <<decision-folds>> Folds are owned by the window, like zoom. Two windows on one buffer fold
   independently.
-- A followed link opens in the current window. Contents buffers have only one
+- <<decision-links>> A followed link opens in the current window. Contents buffers have only one
   window today; revisit the target rule when a second contents window exists.
-- A real cursor is wanted. Today there is only a line indicator. The cursor
+- <<decision-cursor>> A real cursor is wanted. Today there is only a line indicator. The cursor
   needs =SourcePos= and hit maps that cover hidden, inserted and wide text
   first (see the red-team gates), so it follows the position model rather
   than preceding it.
-- Window operations (split, delete, resize, other-window) are not supported
+- <<decision-window-ops>> Window operations (split, delete, resize, other-window) are not supported
   yet. Resize keys and mouse divider gestures are decided when window
   operations land.
-- Multiple frames come later, but keep =FrameId= and frame-local state
+- <<decision-frames>> Multiple frames come later, but keep =FrameId= and frame-local state
   explicit in the plan and the model now, so adding frames does not reshape
   window or buffer identity.
-- Layout is responsive. Tree and contents sit side by side on wide terminals
+- <<decision-layout>> Layout is responsive. Tree and contents sit side by side on wide terminals
   and stack top and bottom at phone width. Fall back to the selected window
   alone only when neither arrangement fits. The split orientation for this
   pair is therefore a layout policy computed from frame size, not a fixed axis

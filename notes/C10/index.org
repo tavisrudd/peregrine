@@ -21,13 +21,13 @@
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
+This card carries one step of the remediation plan in [[file-rev:c132d5e:notes/C1/report--code-review-2026-09-28.org][the C1 code review]]:
 [[id:org:01a0eb90-b1b9-7231-b3c5-fe816d6746ce][Structural drift]]. Each task below is one review finding; its full
 problem statement, failure scenario and suggested fix are in the linked
 finding.
 
-Lane: [[file:../org-view/index.org][org-view]], ranked in [[file:../org-view/sequence.org][the sequence]]. Previous: [[file:../C9/index.org][C9 Source view fixes]]. Next: [[file:../C11/index.org][C11 Test suite]].
-Workflow and checks: [[file:../../AGENTS.md][AGENTS.md]]; performance rules: [[file:../../performance.org][performance.org]].
+Lane: [[file-rev:c132d5e:notes/org-view/index.org][org-view]], ranked in [[file-rev:c132d5e:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:c132d5e:notes/C9/index.org][C9 Source view fixes]]. Next: [[file-rev:c132d5e:notes/C11/index.org][C11 Test suite]].
+Workflow and checks: [[file-rev:c132d5e:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:c132d5e:performance.org][performance.org]].
 
 Pause feature work in =run_core= until the mechanical extraction is done;
 fixes are the exception.

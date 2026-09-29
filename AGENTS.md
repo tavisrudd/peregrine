@@ -164,9 +164,20 @@ Style:
 - Org headlines are short noun phrases: a few words, no sentences, no
   filler. Do not repeat what the file or directory already says: no C IDs in
   headlines. A card's `#+title` is `C<ID> — Short title`.
-- Link generously. Use `[[file:...]]` links for files and headings
-  (`::*Heading`), and `[[id:org:...]]` links between findings, plan steps and
-  tasks. A path or heading named in prose should be a link, not verbatim text.
+- Link generously: a file, heading or spot named in prose should be a link,
+  not verbatim text. Use only these link forms (handled by
+  `~/.emacs.d/lisp/dss-org-git-link.el` and by `ov`):
+  - Files: `[[file-rev:SHA:repo/relative/path][label]]`, never `file:`. `SHA`
+    is the short hash of a commit that already contains the target; new files
+    get linked after the commit that adds them. The link opens the working
+    tree copy and falls back to that revision if the file moves or goes away.
+  - Org headings: `[[id:org:...][label]]`, never `::*Heading` words. Give the
+    target heading an ID first (`org-id-get-create`) if it lacks one.
+  - A spot inside a section: put a `<<anchor-name>>` target there and link it
+    with `[[file-rev:SHA:path::anchor-name][label]]`, or `[[anchor-name]]`
+    within the same file.
+  - Source files: link the file only; name the symbol in the label, because a
+    heading-style search does not work in source buffers.
 - Use a diagram when a structure, flow, dependency order or layout is easier
   to see than to read. Prefer a simple plain-text diagram in a
   `#+begin_example` block whenever it is enough. Use a `#+begin_src mermaid`

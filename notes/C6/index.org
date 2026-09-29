@@ -21,13 +21,13 @@
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
+This card carries one step of the remediation plan in [[file-rev:c132d5e:notes/C1/report--code-review-2026-09-28.org][the C1 code review]]:
 [[id:org:01a0eb90-b1b6-7168-8cb6-e03544645409][Cancellable jobs]]. Each task below is one review finding; its full
 problem statement, failure scenario and suggested fix are in the linked
 finding.
 
-Lane: [[file:../org-view/index.org][org-view]], ranked in [[file:../org-view/sequence.org][the sequence]]. Previous: [[file:../C5/index.org][C5 Navigation state]]. Next: [[file:../C7/index.org][C7 Editor and external tools]].
-Workflow and checks: [[file:../../AGENTS.md][AGENTS.md]]; performance rules: [[file:../../performance.org][performance.org]].
+Lane: [[file-rev:c132d5e:notes/org-view/index.org][org-view]], ranked in [[file-rev:c132d5e:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:c132d5e:notes/C5/index.org][C5 Navigation state]]. Next: [[file-rev:c132d5e:notes/C7/index.org][C7 Editor and external tools]].
+Workflow and checks: [[file-rev:c132d5e:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:c132d5e:performance.org][performance.org]].
 
 Build the shared job infrastructure first, then fix the picker on top of it.
 This is the order the rolled-back picker experiment skipped.

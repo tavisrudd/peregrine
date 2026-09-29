@@ -5,7 +5,7 @@
 * Status
 
 Proposed for user review. This records my design decision and tradeoffs; it
-is not an approved interface. The [[file:../crates/ov-render/README.md][ov-render]] crate models the first pure cell,
+is not an approved interface. The [[file-rev:c132d5e:crates/ov-render/README.md][ov-render]] crate models the first pure cell,
 overlay, theme-palette, and retained-surface slice, but the current TUI
 still paints ANSI rows.
 The requirements to preserve are the user's: fast read-only navigation,
@@ -49,8 +49,8 @@ Today =App= and =SourceView= both hold document, viewport, search, and paint
 state. =ScreenPresenter= builds rows in =Vec<Vec<u8>>= before diffing. Several
 paths still render or prepare content in the interaction loop. The
 test-only window model is not a live multi-window renderer. The performance
-rules in [[file:../performance.org][performance.org]] and the audit in
-[[file:window-and-position-plan-2026-09-28.org][the window/position plan]] set the migration constraints.
+rules in [[file-rev:c132d5e:performance.org][performance.org]] and the audit in
+[[file-rev:c132d5e:docs/window-and-position-plan-2026-09-28.org][the window/position plan]] set the migration constraints.
 
 The rendered document is not the source document. Folding, Org drawers,
 Markdown display, wrapped tables, virtual text, zoom, and narrow windows
@@ -291,7 +291,7 @@ support or an already allocation-free paint path.
 
 * Acceptance and measurement
 
-Use the corpus and methods in [[file:../performance.org][performance.org]]. Record exact control and
+Use the corpus and methods in [[file-rev:c132d5e:performance.org][performance.org]]. Record exact control and
 candidate revisions, toolchain, terminal size, corpus hash, input trace,
 and counts of dirty cells/rows, overlay boundaries, prepared bytes,
 allocations, terminal bytes, and stale jobs. Required cases include:

@@ -30,7 +30,7 @@
 
 A full review of org-view at =b6543ba=: code, bug search, tests, docs and
 plans. Findings were reproduced where possible and each carries a confidence.
-The report is [[file:report--code-review-2026-09-28.org][the code review and
+The report is [[file-rev:c132d5e:notes/C1/report--code-review-2026-09-28.org][the code review and
 remediation plan]]. Every finding and plan step there has an Org ID; findings
 link to their plan step and each step links back.
 

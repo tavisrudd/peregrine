@@ -9,7 +9,7 @@
 :END:
 
 Append one short dated line per completed C task, with a link to its report.
-- [2026-09-28 Mon 22:33] [[file:../C1/index.org][C1]] — Review report notes/C1/report--code-review-2026-09-28.org; remediation queued as C2-C13
+- [2026-09-28 Mon 22:33] [[file-rev:c132d5e:notes/C1/index.org][C1]] — Review report notes/C1/report--code-review-2026-09-28.org; remediation queued as C2-C13
 * meta
 :PROPERTIES:
 :LANE:     org-view

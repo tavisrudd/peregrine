@@ -17,9 +17,9 @@ card. The lane directories contain tracked symlinks to those card directories:
 - A completed card has no status symlink and a =DONE= state.
 
 Move one symlink to change state, through =c set=. Do not keep a second status
-list in this file. [[file:sequence.org][The forward sequence]] orders only
+list in this file. [[file-rev:c132d5e:notes/org-view/sequence.org][The forward sequence]] orders only
 explicitly prioritized next cards; other =next/= cards are unranked. Scope,
-gates and next actions live in the cards. [[file:archive-log.org][The lane
+gates and next actions live in the cards. [[file-rev:c132d5e:notes/org-view/archive-log.org][The lane
 archive log]] records closeouts.
 
 * Routing context
@@ -34,18 +34,20 @@ archive log]] records closeouts.
                C1 review report ◄── finding links (Org IDs) ──┘
 #+end_example
 
-- Product direction and workflow rules: [[file:../../AGENTS.md][AGENTS.md]].
-- Performance rules: [[file:../../performance.org][performance.org]]; read
+- Product direction and workflow rules: [[file-rev:c132d5e:AGENTS.md][AGENTS.md]].
+- Performance rules: [[file-rev:c132d5e:performance.org][performance.org]]; read
   before input, drawing, cache or background-work changes.
 - Window, position and layout design:
-  [[file:../../docs/window-and-position-plan-2026-09-28.org][the window plan]],
-  with [[file:../../docs/window-and-position-plan-2026-09-28.org::*User decisions, 2026-09-28][the user decisions]].
-- Render system: [[file:../../docs/adr-0001-render-system.org][ADR 0001]].
-- The 2026-09-28 code review: [[file:../C1/index.org][C1]] and
-  [[file:../C1/report--code-review-2026-09-28.org][its report]]. Remediation
+  [[file-rev:c132d5e:docs/window-and-position-plan-2026-09-28.org][the window plan]],
+  with [[id:org:01a0ebaf-e0a2-794a-a40d-544bba2f314f][the user decisions]], such as
+  [[file-rev:c132d5e:docs/window-and-position-plan-2026-09-28.org::decision-layout][responsive layout]] and
+  [[file-rev:c132d5e:docs/window-and-position-plan-2026-09-28.org::decision-cursor][the cursor]].
+- Render system: [[file-rev:c132d5e:docs/adr-0001-render-system.org][ADR 0001]].
+- The 2026-09-28 code review: [[file-rev:c132d5e:notes/C1/index.org][C1]] and
+  [[file-rev:c132d5e:notes/C1/report--code-review-2026-09-28.org][its report]]. Remediation
   cards link to its findings by Org ID; when a card fixes a finding, move that
   finding to =DONE= with =dss/org-agent-todo-by-id=.
-- Older feature ideas: [[file:../../docs/backlog.org][the backlog]], until they
+- Older feature ideas: [[file-rev:c132d5e:docs/backlog.org][the backlog]], until they
   become cards.
 
 Common queries, run from the repository root:

@@ -21,13 +21,13 @@
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-This card carries one step of the remediation plan in [[file:../C1/report--code-review-2026-09-28.org][the C1 code review]]:
+This card carries one step of the remediation plan in [[file-rev:c132d5e:notes/C1/report--code-review-2026-09-28.org][the C1 code review]]:
 [[id:org:01a0eb90-b1ba-7b73-9c64-3b42d5b3ce4e][Tooling and build]]. Each task below is one review finding; its full
 problem statement, failure scenario and suggested fix are in the linked
 finding.
 
-Lane: [[file:../org-view/index.org][org-view]], ranked in [[file:../org-view/sequence.org][the sequence]]. Previous: [[file:../C11/index.org][C11 Test suite]]. Next: [[file:../C13/index.org][C13 Docs currency]].
-Workflow and checks: [[file:../../AGENTS.md][AGENTS.md]]; performance rules: [[file:../../performance.org][performance.org]].
+Lane: [[file-rev:c132d5e:notes/org-view/index.org][org-view]], ranked in [[file-rev:c132d5e:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:c132d5e:notes/C11/index.org][C11 Test suite]]. Next: [[file-rev:c132d5e:notes/C13/index.org][C13 Docs currency]].
+Workflow and checks: [[file-rev:c132d5e:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:c132d5e:performance.org][performance.org]].
 
 - Fix the benchmark frame marker and the =perf= parser; add warm-up rounds.
 - Fix the flake system list; add =default-members=; add release and
