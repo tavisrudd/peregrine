@@ -265,7 +265,10 @@ in the echo area when it changes, then fades;
 messages take its place. A message lasts until the next command: a key other
 than `C-l` (movement, `b`, `q` and the rest), a wheel scroll or a click clears
 it, and a buffer left for another file keeps none, so no message outlives the
-action it reported; `*log*` keeps them all. A prompt such as the browser
+action it reported, and accepting a picker result clears one too; `*log*`
+keeps them all. A message wider than the row (one column short of the
+screen, as the modeline is) loses the middle of its longest path, or the
+middle of the message, so the reason stays visible. A prompt such as the browser
 question stays until it is answered. File opens are recorded in `*log*` without appearing
 in the echo area; errors still appear there. An internal error in a background
 thread appears in the echo area and `*log*`, and a background job that

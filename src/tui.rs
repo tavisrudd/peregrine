@@ -4923,6 +4923,100 @@ fn shorten_label(text: &str, max_width: usize) -> String {
     out
 }
 
+/// The narrowest a path-like word is elided to; a shorter result would hide
+/// more than it shows.
+const MIN_ELIDED_WORD: usize = 8;
+
+/// Append `text` to `output`, fitted to `max_width` columns: the one
+/// shortening of every echo message. The middle of the longest path-like
+/// word (one containing `/`) becomes `…`, so the reason and the end of the
+/// path stay visible. When that word cannot give up enough, the middle of
+/// the whole message goes instead, keeping its start and its end; a
+/// message with no path-like word ends with `…`. Allocates only when
+/// `output` must grow.
+fn push_elided(output: &mut String, text: &str, max_width: usize) {
+    let total = visible_width(text);
+    if total <= max_width {
+        output.push_str(text);
+        return;
+    }
+    let mut longest: Option<(usize, usize, usize)> = None;
+    let mut start = 0;
+    for (index, ch) in text
+        .char_indices()
+        .chain(std::iter::once((text.len(), ' ')))
+    {
+        if !ch.is_whitespace() {
+            continue;
+        }
+        let word = &text[start..index];
+        let width = label_width(word);
+        if word.contains('/') && longest.is_none_or(|(_, _, best)| width > best) {
+            longest = Some((start, index, width));
+        }
+        start = index + ch.len_utf8();
+    }
+    let excess = total - max_width;
+    match longest {
+        Some((from, to, width)) if width >= excess + MIN_ELIDED_WORD => {
+            output.push_str(&text[..from]);
+            push_middle_elided(output, &text[from..to], width - excess, 4);
+            output.push_str(&text[to..]);
+        }
+        Some(_) => push_middle_elided(output, text, max_width, 3),
+        None => {
+            // Cut the end, leaving a column for the ellipsis.
+            let mut kept = 0;
+            let mut end = 0;
+            for (index, ch) in text.char_indices() {
+                let step = ch.width().unwrap_or(0);
+                if kept + step + 1 > max_width {
+                    break;
+                }
+                kept += step;
+                end = index + ch.len_utf8();
+            }
+            output.push_str(&text[..end]);
+            if max_width > 0 {
+                output.push('…');
+            }
+        }
+    }
+}
+
+/// Append `text` fitted to `width` columns with its middle replaced by `…`:
+/// the first `1/head_share` of the columns from the start and the rest
+/// from the end.
+fn push_middle_elided(output: &mut String, text: &str, width: usize, head_share: usize) {
+    if width == 0 {
+        return;
+    }
+    let kept = width - 1;
+    let head_width = kept / head_share;
+    let tail_width = kept - head_width;
+    let mut used = 0;
+    for ch in text.chars() {
+        let step = ch.width().unwrap_or(0);
+        if used + step > head_width {
+            break;
+        }
+        output.push(ch);
+        used += step;
+    }
+    output.push('…');
+    let mut tail_start = text.len();
+    used = 0;
+    for (index, ch) in text.char_indices().rev() {
+        let step = ch.width().unwrap_or(0);
+        if used + step > tail_width {
+            break;
+        }
+        tail_start = index;
+        used += step;
+    }
+    output.push_str(&text[tail_start..]);
+}
+
 fn breadcrumb_layout(
     segments: &[(usize, usize, String)],
     max_width: usize,
@@ -5391,14 +5485,15 @@ fn echo_with_right_into(
     output.clear();
     let left = left.unwrap_or("");
     let right = right.unwrap_or("");
+    // One column short of the screen, like the modeline above the row.
+    let width = columns.saturating_sub(1);
     if right.is_empty() {
-        output.push_str(left);
+        push_elided(output, left, width);
         return !left.is_empty();
     }
-    let width = columns.saturating_sub(1);
     let gap = width.saturating_sub(visible_width(left) + visible_width(right));
     if gap == 0 {
-        output.push_str(left);
+        push_elided(output, left, width);
         return !left.is_empty();
     }
     output.push_str(left);
@@ -9100,6 +9195,7 @@ fn run_core(
                     continue;
                 }
                 XrefAction::Open(candidate) => {
+                    nav.clear_echo();
                     if let Some(view) = &mut nav.source_view {
                         view.set_external_picker_rows(None);
                     }
@@ -9305,6 +9401,7 @@ fn run_core(
                 MarkPickerAction::Keep(picker) => overlay = Overlay::MarkPicker(picker),
                 MarkPickerAction::Closed => {}
                 MarkPickerAction::Accepted(visit) => {
+                    nav.clear_echo();
                     nav.settle(visit, Return::MarkRing, &mut pending_visit);
                 }
             }
@@ -10171,6 +10268,62 @@ mod tests {
         assert_eq!(super::visible_width(&line), 39);
         assert!(line.starts_with("Opened note.org"));
         assert!(line.ends_with("09-27 14:20"));
+    }
+
+    #[test]
+    fn a_long_echo_message_keeps_its_reason_and_the_path_tail_at_phone_width() {
+        let message = "Link failed: /home/user/notes/C28/a-very-long-directory-name/report--echo.org: not found";
+        let line = super::echo_with_right(Some(message), None, 54).unwrap();
+        assert!(super::visible_width(&line) <= 53, "{line}");
+        assert!(line.starts_with("Link failed: /home/"), "{line}");
+        assert!(line.contains('…'), "{line}");
+        assert!(line.ends_with("report--echo.org: not found"), "{line}");
+        // The path cannot give up enough: the middle of the message goes,
+        // keeping the start and the reason at the end.
+        let message = "Link failed: path '/home/user/notes/a-very-long-directory-name/report--echo.org' does not exist in 'abc1234'";
+        let line = super::echo_with_right(Some(message), None, 54).unwrap();
+        assert_eq!(super::visible_width(&line), 53, "{line}");
+        assert!(line.starts_with("Link failed: path"), "{line}");
+        assert!(line.contains('…'), "{line}");
+        assert!(line.ends_with("does not exist in 'abc1234'"), "{line}");
+        // A message that fits is left alone, even at the last column.
+        let fits = "x".repeat(53);
+        assert_eq!(super::echo_with_right(Some(&fits), None, 54).unwrap(), fits);
+        let one_over = "x".repeat(54);
+        let cut = super::echo_with_right(Some(&one_over), None, 54).unwrap();
+        assert_eq!(super::visible_width(&cut), 53);
+        assert!(cut.ends_with('…'));
+    }
+
+    #[test]
+    fn the_elision_measures_columns_and_picks_the_longest_path_word() {
+        let mut out = String::new();
+        super::push_elided(
+            &mut out,
+            "see a/b and /home/名前/ディレクトリ/ファイル/final.org now",
+            34,
+        );
+        assert!(super::visible_width(&out) <= 34, "{out}");
+        assert!(out.starts_with("see a/b and /h"), "{out}");
+        assert!(out.ends_with("final.org now"), "{out}");
+        assert!(out.contains('…'));
+        // No path word: the end is cut with an ellipsis.
+        out.clear();
+        super::push_elided(&mut out, "a very long message without paths", 12);
+        assert_eq!(out, "a very long…");
+    }
+
+    #[test]
+    fn a_long_duplicate_id_summary_keeps_the_count_and_the_file_name() {
+        let message =
+            "Duplicate ID in 3 files; opened some/deeply/nested/directory/tree/target-note.org";
+        let line = super::echo_with_right(Some(message), None, 54).unwrap();
+        assert!(super::visible_width(&line) <= 53, "{line}");
+        assert!(
+            line.starts_with("Duplicate ID in 3 files; opened some/"),
+            "{line}"
+        );
+        assert!(line.ends_with("target-note.org"), "{line}");
     }
 
     #[test]

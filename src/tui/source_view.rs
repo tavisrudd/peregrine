@@ -2817,6 +2817,9 @@ impl SourceView {
                     }
                     if key.code == KeyCode::Enter {
                         let picker = self.mark_picker.take().unwrap();
+                        // Accepting a mark ends any message from before
+                        // the picker opened, such as "No marks in this file".
+                        self.echo_message = None;
                         if let Some(&index) = picker.matches.get(picker.selected) {
                             let mark = self.marks.remove(index);
                             self.marks.push(mark);
@@ -4277,6 +4280,34 @@ mod tests {
         );
         assert!(!view.accepts_global_mark_keys());
         assert_eq!(view.mark_picker.as_ref().unwrap().matches, vec![0]);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn accepting_a_file_mark_clears_a_stale_echo_message() {
+        let path = std::env::temp_dir().join(format!("ov-stale-echo-{}.rs", std::process::id()));
+        let contents = (1..=60)
+            .map(|line| format!("// line {line}\n"))
+            .collect::<String>();
+        std::fs::write(&path, contents).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(5),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 16).unwrap();
+        view.set_echo_message("No marks in this file".to_owned());
+        view.push_mark(SourceMark {
+            line: 5,
+            screen_offset: 0,
+        });
+        assert!(view.open_file_mark_picker());
+        view.handle(Event::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
+        assert_eq!(view.echo_message(), None);
         std::fs::remove_file(path).unwrap();
     }
 
