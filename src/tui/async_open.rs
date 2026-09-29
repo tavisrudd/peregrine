@@ -973,6 +973,9 @@ mod tests {
     }
     /// Every background thread is named `ov-…`: production code starts
     /// threads only through a named builder, `spawn_named` or `WorkerJob`.
+    /// Checks the source of every crate in the workspace: no bare
+    /// `thread::spawn`, no `spawn` imported bare, no scoped threads, and a
+    /// `.name(` between every `Builder::new()` and its `.spawn(`.
     #[test]
     fn production_threads_are_all_named() {
         fn sources(directory: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
@@ -986,10 +989,11 @@ mod tests {
             }
         }
         let mut files = Vec::new();
-        sources(
-            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-            &mut files,
-        );
+        let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        sources(&workspace.join("src"), &mut files);
+        for entry in std::fs::read_dir(workspace.join("crates")).unwrap() {
+            sources(&entry.unwrap().path().join("src"), &mut files);
+        }
         // Modules compiled only for tests.
         let test_only = [
             "alloc_count.rs",
@@ -1005,11 +1009,34 @@ mod tests {
             let production = text
                 .find("#[cfg(test)]\nmod tests")
                 .map_or(text.as_str(), |end| &text[..end]);
-            assert!(
-                !production.contains("thread::spawn("),
-                "{} starts an unnamed thread",
-                file.display()
-            );
+            let file = file.display();
+            for forbidden in ["thread::spawn(", "thread::scope(", ".scope(|"] {
+                assert!(
+                    !production.contains(forbidden),
+                    "{file} starts a thread with {forbidden}"
+                );
+            }
+            for line in production.lines().map(str::trim) {
+                if line.starts_with("use ") && line.contains("thread") {
+                    assert!(!line.contains("spawn"), "{file} imports spawn: {line}");
+                }
+            }
+            // A call `spawn(` that is neither a method, a path (`Job::spawn(`),
+            // a definition nor one of the named helpers.
+            for (start, _) in production.match_indices("spawn(") {
+                let before = production[..start].chars().next_back();
+                let bare = !matches!(before, Some('.' | ':' | '_'))
+                    && !production[..start].ends_with("fn ");
+                assert!(!bare, "{file} calls a bare spawn( at byte {start}");
+            }
+            for (start, _) in production.match_indices("Builder::new()") {
+                let rest = &production[start..];
+                let spawn = rest.find(".spawn(").expect("builder without spawn");
+                assert!(
+                    rest[..spawn].contains(".name("),
+                    "{file} builds an unnamed thread at byte {start}"
+                );
+            }
             for marker in [".name(\"", "spawn_named(\""] {
                 for (start, _) in production.match_indices(marker) {
                     let rest = &production[start + marker.len()..];
