@@ -1241,34 +1241,41 @@ fn expand_tabs(row: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-/// Terminal columns of `text`, skipping SGR escapes. Runs of text are
-/// measured as strings so emoji joined by ZWJ or given a variation selector
-/// count as the one glyph a terminal draws.
+/// Terminal columns of `text`, skipping SGR escapes. ASCII counts a byte
+/// per column; other runs are measured as strings so emoji joined by ZWJ or
+/// given a variation selector count as the one glyph a terminal draws.
 fn visible_width(text: &str) -> usize {
+    let bytes = text.as_bytes();
     let mut count = 0;
-    let mut rest = text;
-    while !rest.is_empty() {
-        let run_end = rest.find(['\x1b', '\t', '\r']).unwrap_or(rest.len());
-        count += UnicodeWidthStr::width(&rest[..run_end]);
-        rest = &rest[run_end..];
-        let mut chars = rest.chars();
-        match chars.next() {
-            Some('\x1b') => {
-                if chars.next() == Some('[') {
-                    for code in chars.by_ref() {
-                        if code == 'm' {
-                            break;
-                        }
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            0x1b => {
+                index += 1;
+                if bytes.get(index) == Some(&b'[') {
+                    while index < bytes.len() && bytes[index] != b'm' {
+                        index += 1;
                     }
+                    index += 1;
                 }
-                rest = chars.as_str();
             }
-            Some('\t') => {
+            b'\t' => {
                 count += 8 - count % 8;
-                rest = chars.as_str();
+                index += 1;
             }
-            Some(_) => rest = chars.as_str(),
-            None => {}
+            0x20..=0x7e => {
+                count += 1;
+                index += 1;
+            }
+            byte if byte < 0x80 => index += 1,
+            _ => {
+                let end = bytes[index..]
+                    .iter()
+                    .position(|byte| byte.is_ascii())
+                    .map_or(bytes.len(), |relative| index + relative);
+                count += UnicodeWidthStr::width(&text[index..end]);
+                index = end;
+            }
         }
     }
     count
