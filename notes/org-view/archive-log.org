@@ -41,6 +41,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 11:15] [[file-rev:1460797:notes/C70/index.org][C70]] — Echo and minibuffer on the default background; no modeline overline (1460797).
 - [2026-09-29 Tue 11:20] [[file-rev:9546854:notes/C81/index.org][C81]] — Commands clear the echo area; source line past the end fails (28f7d32).
 - [2026-09-29 Tue 11:32] [[file-rev:fe6419d:notes/C16/index.org][C16]] — Source view keys move point within the viewport (cd4ce16).
+- [2026-09-29 Tue 11:42] [[file-rev:b849dba:notes/C93/index.org][C93]] — [ and ] step through the window's buffers (5037e1a).
 * meta
 :PROPERTIES:
 :LANE:     org-view
