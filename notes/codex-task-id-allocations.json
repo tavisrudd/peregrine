@@ -458,8 +458,17 @@
       "last": 62,
       "purpose": "Pulse frames delay background results",
       "sequence": 51
+    },
+    {
+      "count": 1,
+      "first": 63,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 63,
+      "purpose": "Cancelled reload loses fold state",
+      "sequence": 52
     }
   ],
-  "next_id": 63,
+  "next_id": 64,
   "schema": "codex-task-id-allocations-v1"
 }
