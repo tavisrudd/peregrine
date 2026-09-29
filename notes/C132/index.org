@@ -35,6 +35,13 @@ back with =q=, like =*log*=). Its text is generated Org through the
 folds, windows, ...) and the keys as lines or a table, wrapped by the
 renderer at phone width.
 
+=?= is bound only in =OUTLINE_KEYS= in =src/mode.rs=, the document modes'
+map, because the overlay is drawn by the document view alone: source,
+commit and generated buffers have no help (user, 2026-09-29: "a smell of
+code duplication. This should be part of the global-mode-map"). As a
+buffer, help opens from anywhere: bind =?= in the global map
+(=Scope::Global= in =src/tui/keymap.rs=), remove it from =OUTLINE_KEYS=.
+
 The mode derives from Org mode (user, 2026-09-29: "a real =*help*= buffer
 could use org-mode for nicer structure layout and details"), so help
 uses Org's structure: a heading per area, key tables under each, longer
@@ -59,7 +66,9 @@ away. The README must still list the same keys.
   capability), =src/tui/keymap.rs= (command docs), =src/tui.rs= (remove
   the overlay and =HELP=), =src/tui/navigation.rs=, a new module for the
   help generator, =README.md=, =AGENTS.md=, tests.
-- Gate: =?= shows =*help*= as a buffer in the window; movement, paging,
+- Gate: =?= is in the global map and shows =*help*= as a buffer in the
+  window from every buffer (Org, Markdown, source, commit, =*log*=), with a
+  keymap test; movement, paging,
   search and =t= work in it; the header shows help's own sections; =q=
   returns to the previous buffer; readable at 54 and 30 columns; no
   help-specific drawing code remains; tmux screenshots.

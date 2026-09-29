@@ -281,7 +281,8 @@ Zoom is per window, including when two windows display the same buffer.
   heading per area, key tables under each, longer details in folded
   subheadings, and links to related commands. Movement, paging, search,
   folds, the tree and the header then come from the shared window code.
-  The key list is generated from the keymap's named commands and bindings,
+  =?= is bound in the global map, so help opens from every buffer. The key
+  list is generated from the keymap's named commands and bindings,
   as Emacs's =describe-bindings= does, so it cannot drift from them. Status:
   card C132, after C125.
 
