@@ -400,3 +400,13 @@ Design notes:
   need a second index, or record hidden entries with a flag.
 - Fall back to a full scan when the index is missing, older than a limit,
   or written by another format version.
+- Split the index per project. The refresh costs the walk of the tree, not
+  the size of the delta: on the same machine =fd --changed-within 12hr= took
+  0.057 s wall (0.9 s CPU) over =~/src= and 0.011 s wall (0.03 s CPU) over
+  =~/src/org-view=, which held nearly all of the changes. Keep one piece per
+  Git root plus one for the space between projects, refresh the pieces
+  under the picker's root with the current project first, and refresh the
+  space between projects less often.
+- =fd= honours =.gitignore= by default; the refresh must use the same
+  ignore, hidden and junk-directory rules as the scan (=rg_files=), or the
+  index and a fresh scan disagree.
