@@ -856,6 +856,7 @@ pub(crate) fn mode_for(path: &Path) -> &'static MajorMode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn loader_picks_modes_from_file_type_rules() {
@@ -973,5 +974,92 @@ mod tests {
         }
         assert!(commands().any(|mode| mode == &ORG_MODE));
         assert!(!commands().any(|mode| mode == &LOG_MODE));
+    }
+
+    /// Only the loader knows file types: no production file but this one
+    /// reads a path's extension, names a file-type extension, names a
+    /// particular mode or compares mode names, and `ViewKind` stays gone.
+    /// A mode's behaviour is asked of its capabilities instead. Allowed:
+    /// the file picker's junk-file filter (a file filter, not a mode), and
+    /// the language names of code blocks and front matter, which are a
+    /// block's language rather than the buffer's mode.
+    #[test]
+    fn only_the_loader_names_file_types_or_modes() {
+        fn sources(directory: &Path, found: &mut Vec<PathBuf>) {
+            for entry in std::fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    sources(&path, found);
+                } else if mode_for(&path) == &RUST_MODE {
+                    found.push(path);
+                }
+            }
+        }
+        // As `production_threads_are_all_named`: a retained test executable
+        // run without its checkout has no source to check.
+        let workspace = match std::env::var_os("CARGO_MANIFEST_DIR") {
+            Some(directory) => PathBuf::from(directory),
+            None => {
+                let built = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+                if !built.join("src").is_dir() {
+                    return;
+                }
+                built
+            }
+        };
+        let src = workspace.join("src");
+        let mut files = Vec::new();
+        sources(&src, &mut files);
+        assert!(files.len() > 10, "found {files:?}");
+        let extensions: Vec<_> = RULES
+            .iter()
+            .filter_map(|(pattern, _)| match pattern {
+                Pattern::Extension(extension) => Some(regex::escape(extension)),
+                _ => None,
+            })
+            .collect();
+        let literal = regex::Regex::new(&format!(r#""\*?\.?({})""#, extensions.join("|"))).unwrap();
+        let named_mode = regex::Regex::new(r"\b[A-Z][A-Z_]*_MODE\b").unwrap();
+        // Test-only modules, and the loader itself.
+        let skipped = [
+            "mode.rs",
+            "alloc_count.rs",
+            "alloc_regression.rs",
+            "test_fixtures.rs",
+            "window_model_spike.rs",
+            "scroll_harness.rs",
+        ];
+        let reads_extension = ["tui/file_picker.rs"];
+        let names_block_languages = ["render/code.rs", "document.rs"];
+        for file in files {
+            let relative = file
+                .strip_prefix(&src)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
+            if skipped.iter().any(|name| relative.ends_with(name)) {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).unwrap();
+            let production = text
+                .find("#[cfg(test)]\nmod tests")
+                .map_or(text.as_str(), |end| &text[..end]);
+            for (index, line) in production.lines().enumerate() {
+                let line = line.trim();
+                if line.starts_with("//") {
+                    continue;
+                }
+                let at = format!("{relative}:{}: {line}", index + 1);
+                assert!(!line.contains("ViewKind"), "{at}");
+                assert!(!named_mode.is_match(line), "names a mode: {at}");
+                assert!(!line.contains(".name =="), "compares mode names: {at}");
+                if !reads_extension.contains(&relative.as_str()) {
+                    assert!(!line.contains(".extension("), "reads an extension: {at}");
+                }
+                if !names_block_languages.contains(&relative.as_str()) {
+                    assert!(!literal.is_match(line), "names a file type: {at}");
+                }
+            }
+        }
     }
 }

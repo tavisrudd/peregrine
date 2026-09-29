@@ -396,7 +396,11 @@ pub(super) fn mark_picker_row_label(
     let suffix = format!("{revision}:{}", saved.mark.source_line);
     let line_budget = visible_width(&label.line).min(width * 2 / 3);
     let path_budget = width.saturating_sub(line_budget + 2 + visible_width(&suffix));
-    let path = modeline_file_label(&display_path(&saved.path), path_budget);
+    let path = modeline_file_label(
+        &display_path(&saved.path),
+        path_budget,
+        mode_for(&saved.path).document().is_some(),
+    );
     (
         format!("{path}{suffix}"),
         label.line.clone(),

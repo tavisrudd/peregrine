@@ -5024,7 +5024,10 @@ fn prepend_org_title_row(rendered: &mut RenderOutput, row: &str) {
     }
 }
 
-fn modeline_file_label(path: &str, max_width: usize) -> String {
+/// The modeline's path label, compacted to `max_width`. A document mode's
+/// file (`drop_extension`) may lose its extension first, since the icon and
+/// the mode name already say what it is.
+fn modeline_file_label(path: &str, max_width: usize, drop_extension: bool) -> String {
     if label_width(path) <= max_width {
         return path.to_owned();
     }
@@ -5051,10 +5054,10 @@ fn modeline_file_label(path: &str, max_width: usize) -> String {
         }
     }
     let basename = dated.as_deref().unwrap_or(basename);
-    let basename = [".org", ".md", ".markdown"]
-        .into_iter()
-        .find_map(|suffix| basename.strip_suffix(suffix))
-        .unwrap_or(basename);
+    let basename = basename
+        .rsplit_once('.')
+        .filter(|(stem, _)| drop_extension && !stem.is_empty())
+        .map_or(basename, |(stem, _)| stem);
     let compact = format!("{prefix}{basename}");
     if label_width(&compact) <= max_width {
         return compact;
@@ -5242,6 +5245,7 @@ fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize)
     let label = modeline_file_label(
         path,
         width.saturating_sub(if show_glyph { glyph_width } else { 0 }),
+        buffer.modeline_mode().document().is_some(),
     );
     let styled_label = if let Some((directory, basename)) = label.rsplit_once('/') {
         format!(
@@ -11044,9 +11048,12 @@ mod tests {
     #[test]
     fn modeline_label_drops_the_markdown_extension_like_org() {
         let path = "docs/some/very/long/directory/name/README.md";
-        assert_eq!(super::modeline_file_label(path, 6), "README");
+        assert_eq!(super::modeline_file_label(path, 6, true), "README");
         let path = "docs/some/very/long/directory/name/notes.org";
-        assert_eq!(super::modeline_file_label(path, 5), "notes");
+        assert_eq!(super::modeline_file_label(path, 5, true), "notes");
+        // A source file keeps it: its mode shows no document.
+        let path = "src/some/very/long/directory/name/main.rs";
+        assert_eq!(super::modeline_file_label(path, 6, false), "main.…");
     }
 
     #[test]
@@ -13403,23 +13410,23 @@ mod tests {
         assert!(!plain.contains('◆'));
         assert!(!plain.contains(" Org "));
         assert_eq!(
-            super::modeline_file_label("notes/cards/C1222/index.org", 18),
+            super::modeline_file_label("notes/cards/C1222/index.org", 18, true),
             "C1222/index.org"
         );
         assert_eq!(
-            super::modeline_file_label("notes/cards/C1222/index.org", 12),
+            super::modeline_file_label("notes/cards/C1222/index.org", 12, true),
             "C1222/index"
         );
         assert_eq!(
-            super::modeline_file_label("notes/C1234/background/index.org", 20),
+            super::modeline_file_label("notes/C1234/background/index.org", 20, true),
             "C1234/index.org"
         );
         assert_eq!(
-            super::modeline_file_label("notes/cards/C1222/c1222-plan.org", 20),
+            super::modeline_file_label("notes/cards/C1222/c1222-plan.org", 20, true),
             "c1222-plan.org"
         );
         assert_eq!(
-            super::modeline_file_label("notes/team/readme.org", 12),
+            super::modeline_file_label("notes/team/readme.org", 12, true),
             "readme.org"
         );
     }
@@ -13429,8 +13436,11 @@ mod tests {
         let year = Local::now().year();
         let path = format!("notes/{year}-09-25-architecture.org");
         let compact = "..09-25-architecture.org";
-        assert_eq!(super::modeline_file_label(&path, path.len()), path);
-        assert_eq!(super::modeline_file_label(&path, compact.len()), compact);
+        assert_eq!(super::modeline_file_label(&path, path.len(), true), path);
+        assert_eq!(
+            super::modeline_file_label(&path, compact.len(), true),
+            compact
+        );
         let older = format!("{}-09-25-architecture.org", year - 1);
         assert!(super::compact_current_year_prefix(&older).is_none());
     }
