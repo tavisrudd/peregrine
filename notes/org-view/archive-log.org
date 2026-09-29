@@ -16,6 +16,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 00:11] [[file-rev:83eb16f:notes/C3/index.org][C3]] — File names and backstop 1e0034b, JSON labels 6350b2f, CR and bidi 77f95a7, delta 21584fc; review follow-ups feafd26, bc8f53c, 6c50a4e, 8250317, 83eb16f. Reviewed and merged; checks pass.
 - [2026-09-29 Tue 00:35] [[file-rev:1bb21ad:notes/C8/index.org][C8]] — Math 2fcd36b and e546331, blocks 7169fce, Markdown projection 3373456, 93c93d9, 1419d02, e46308c and 87045bd, dollar math 3f64c3e, table rules d975d4a, print colour e06b8e7 and 1460d0b, ID lookup 393bcc3, math scan c82e34f, reflow e161d14, minor fixes 123a76f, 6f8e9c7, b397420 and dc7bd0c; bench colour on main. Reviewed and merged; checks pass.
 - [2026-09-29 Tue 00:50] [[file-rev:203ecc4:notes/C4/index.org][C4]] — Commits on main: 14382e1 09da797 d806d1c 60fcafe 517aa0e 593728e ef76a62 e0e5ae1 ad338dc 9a79959 958a6d0 203ecc4 . Reviewed; review fixes for LaTeX depth, fold preview, picker resize, modifier docs and startup key queue included. Checks pass.
+- [2026-09-29 Tue 01:01] [[file-rev:a32338f:notes/C9/index.org][C9]] — Commits on main: 188180c fba88be 7a0dd50 377ae5c f8a5c6a be6cfd3 60f18b5 48e9fb0 60836d2 8bdc9dd ba342c8 99bdc20 . Reviewed; review fixes for the worker error loop, bounded drain, symbol ambiguity, harness cold frame, TS default exports, checkpoint bound and generation note included. Checks pass.
 * meta
 :PROPERTIES:
 :LANE:     org-view

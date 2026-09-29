@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C9
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Fix source view correctness and performance
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-28 Mon 23:10]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+- Card state STARTED → DONE [2026-09-29 Tue 01:01]
+  Note: Commits on main: 188180c fba88be 7a0dd50 377ae5c f8a5c6a be6cfd3 60f18b5 48e9fb0 60836d2 8bdc9dd ba342c8 99bdc20 . Reviewed; review fixes for the worker error loop, bounded drain, symbol ambiguity, harness cold frame, TS default exports, checkpoint bound and generation note included. Checks pass.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
