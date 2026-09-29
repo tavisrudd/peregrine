@@ -35,9 +35,6 @@ This card carries one step of the remediation plan in [[file-rev:c132d5e:notes/C
 problem statement, failure scenario and suggested fix are in the linked
 finding.
 
-Lane: [[file-rev:c132d5e:notes/org-view/index.org][org-view]], ranked in [[file-rev:c132d5e:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:c132d5e:notes/C5/index.org][C5 Navigation state]]. Next: [[file-rev:c132d5e:notes/C7/index.org][C7 Editor and external tools]].
-Workflow and checks: [[file-rev:c132d5e:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:c132d5e:performance.org][performance.org]].
-
 Build the shared job infrastructure first, then fix the picker on top of it.
 This is the order the rolled-back picker experiment skipped.
 - Give =WorkerJob= a cancellation token and generation, name its threads, and

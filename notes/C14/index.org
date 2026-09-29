@@ -48,9 +48,6 @@ reach the Org renderer through
        └─ first frame: raw source └──────► keep raw source + echo notice
 #+end_example
 
-Lane: [[file-rev:c132d5e:notes/org-view/index.org][org-view]]. Performance rules:
-[[file-rev:c132d5e:performance.org][performance.org]].
-
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ebae-9673-789c-ac4a-70017d315003

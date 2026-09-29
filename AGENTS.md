@@ -137,6 +137,9 @@ through the `c` CLI (installed by Nix profile from `../agentic-workflow`).
 - One card per task: `notes/C<ID>/index.org`. It has a top `* COMMENT meta`
   drawer (`CARD_ID`, `LANE`, `TODO_STATE`, `MODE`), a `#+title`, `* Context`,
   `* Scope and gate`, then top-level TODO task headings.
+- Cards stay on their task and get to the point. No lane, sequence,
+  previous/next card, workflow or general-rules boilerplate: the lane files
+  and this guide hold those.
 - Keep everything for a task in its `index.org`: notes, results and evidence go
   under the task heading they belong to. Create a separate
   `notes/C<ID>/report--<slug>.org` only when the output would bury the card,

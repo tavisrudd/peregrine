@@ -26,9 +26,6 @@ This card carries one step of the remediation plan in [[file-rev:c132d5e:notes/C
 problem statement, failure scenario and suggested fix are in the linked
 finding.
 
-Lane: [[file-rev:c132d5e:notes/org-view/index.org][org-view]], ranked in [[file-rev:c132d5e:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:c132d5e:notes/C12/index.org][C12 Tooling and build]]. Next: none.
-Workflow and checks: [[file-rev:c132d5e:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:c132d5e:performance.org][performance.org]].
-
 - Correct the README errors and restructure the Use section into tables.
 - Generate the =?= help from the keymap, make it scrollable, and add help to
   the source view.
