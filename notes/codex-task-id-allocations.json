@@ -566,8 +566,17 @@
       "last": 74,
       "purpose": "Dot paths are not Markdown links",
       "sequence": 63
+    },
+    {
+      "count": 1,
+      "first": 75,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 75,
+      "purpose": "Duplicate Org IDs open the first match",
+      "sequence": 64
     }
   ],
-  "next_id": 75,
+  "next_id": 76,
   "schema": "codex-task-id-allocations-v1"
 }
