@@ -124,7 +124,7 @@ const HELP: &[&str] = &[
     "d                   show / hide drawers and COMMENT entries",
     "Search: ESC/C-g cancels and restores the old cursor",
     "?                   toggle help",
-    "q, M-/            close; ESC, C-g cancel views",
+    "q, M-/              close; ESC, C-g cancel views",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9563,6 +9563,34 @@ mod tests {
         time::{Duration, Instant},
     };
     use unicode_width::UnicodeWidthChar;
+
+    #[test]
+    fn help_descriptions_share_one_column() {
+        use unicode_width::UnicodeWidthStr;
+        let mut columns = Vec::new();
+        for entry in super::HELP {
+            // Free-text entries start with a label such as "Search:" and have
+            // no key column; every other entry is keys, spaces, description.
+            if entry
+                .split(' ')
+                .next()
+                .is_some_and(|word| word.ends_with(':'))
+            {
+                continue;
+            }
+            let gap = entry
+                .find("  ")
+                .unwrap_or_else(|| panic!("help entry without a key column: {entry:?}"));
+            let rest = &entry[gap..];
+            let start = gap + (rest.len() - rest.trim_start().len());
+            columns.push((entry[..start].width(), *entry));
+        }
+        assert!(columns.len() > 10, "keyed HELP entries were not recognised");
+        let (first, _) = columns[0];
+        for (column, entry) in &columns {
+            assert_eq!(*column, first, "misaligned help entry: {entry:?}");
+        }
+    }
 
     #[test]
     fn position_flash_requires_movement_within_buffer_away_from_link_pulse() {
