@@ -494,8 +494,17 @@
       "last": 66,
       "purpose": "Link labels in source comments",
       "sequence": 55
+    },
+    {
+      "count": 1,
+      "first": 67,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 67,
+      "purpose": "Emoji width in Org source blocks",
+      "sequence": 56
     }
   ],
-  "next_id": 67,
+  "next_id": 68,
   "schema": "codex-task-id-allocations-v1"
 }
