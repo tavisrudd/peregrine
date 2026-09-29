@@ -154,12 +154,16 @@ Finding: [[id:org:01a0eb90-b196-736b-9521-a5e5d6ec6ad3][Piped print colour]]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b197-7723-bc0c-65cf4836ae1c][Directory ID lookup]]
 
-* TODO [#B] Quadratic math scan
+* DONE [#B] Quadratic math scan
 :PROPERTIES:
 :ID:       org:01a0eba6-c198-72ba-83bc-405dfb80cda9
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:24] \\
+  math_ranges is gone. The link scan (visible_link_occurrences) now takes math from the orgize parse it already runs: single-line LaTeX fragments from the inline spans and multi-line ones from OrgStructure.display_math, the same ranges the renderer draws as math. No extra pass over the text remains. Test: link_scan_skips_math_in_linear_time (a link inside multi-line display math is not a target; 40,000 lines of \(x\) with no \[ finish in 0.3 s in a debug build, where the old scan rescanned to the end at every step). The link scan is not on the --print path, so perf stat on --print does not apply; the hover path now does one parse instead of a parse plus a quadratic scan.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b198-7288-b6ea-172674f77e17][Quadratic math scan]]
 
 * TODO [#B] Reflow stray space

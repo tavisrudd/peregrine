@@ -4941,8 +4941,11 @@ fn visible_link_occurrences<'a>(
     let super::OrgStructure {
         excluded,
         inline: spans,
+        display_math,
         ..
     } = visible_source(source, folded, show_drawers);
+    // Code, verbatim and math (single- and multi-line LaTeX fragments from
+    // orgize) hide link syntax, as in the renderer.
     let mut literals: Vec<_> = spans
         .into_iter()
         .filter(|(_, _, kind)| {
@@ -4953,27 +4956,7 @@ fn visible_link_occurrences<'a>(
         })
         .map(|(start, end, _)| (start, end))
         .collect();
-    let literal_blocks: Vec<_> = source_block_ranges(source)
-        .into_iter()
-        .filter(|(start, _)| {
-            let marker = source[*start..].lines().next().unwrap_or("").trim();
-            !["#+begin_center", "#+begin_quote", "#+begin_verse"]
-                .iter()
-                .any(|kind| marker.eq_ignore_ascii_case(kind))
-        })
-        .collect();
-    let mut math_blocked = literals.clone();
-    math_blocked.extend(literal_blocks);
-    math_blocked.sort_unstable_by_key(|(start, _)| *start);
-    let mut merged = Vec::<(usize, usize)>::new();
-    for (start, end) in math_blocked {
-        if let Some(last) = merged.last_mut().filter(|(_, last_end)| start <= *last_end) {
-            last.1 = last.1.max(end);
-        } else {
-            merged.push((start, end));
-        }
-    }
-    literals.extend(super::math_ranges(source, &merged));
+    literals.extend(display_math);
     literals.sort_unstable_by_key(|(start, _)| *start);
     let mut excluded_cursor = 0;
     let mut literal_cursor = 0;
@@ -13902,6 +13885,25 @@ mod tests {
         assert_eq!(app.links[0].target, "#proof");
         assert_eq!(app.links[1].target, "#empty");
         assert_eq!(app.links[2].target, "#other");
+    }
+
+    #[test]
+    fn link_scan_skips_math_in_linear_time() {
+        let source = "* Math\n\\[\n[[#inside]]\n\\]\nAfter [[#outside][out]].\n";
+        assert_eq!(
+            super::visible_link_targets(source, &HashSet::new(), false),
+            ["#outside"]
+        );
+        // One math kind absent used to make each step rescan to the end.
+        let mut large = String::from("* Math\n");
+        for _ in 0..40_000 {
+            large.push_str("Inline \\(x\\) and more text.\n");
+        }
+        large.push_str("[[#end][end]]\n");
+        let started = std::time::Instant::now();
+        let targets = super::visible_link_targets(&large, &HashSet::new(), false);
+        assert_eq!(targets, ["#end"]);
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
     }
 
     #[test]

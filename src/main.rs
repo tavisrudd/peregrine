@@ -590,51 +590,6 @@ const ORG_TARGET_COLOR: &str = "\x1b[38;2;198;164;108m";
 const ORG_ANCHOR_STYLE: &str = "\x1b[1;38;2;198;164;108m";
 const ORG_ANCHOR_GLYPH: &str = "🏳";
 
-fn math_ranges(source: &str, blocked: &[(usize, usize)]) -> Vec<(usize, usize)> {
-    let mut ranges = Vec::new();
-    let mut cursor = 0;
-    let mut block_cursor = 0;
-    while cursor < source.len() {
-        let next = [
-            source[cursor..].find("\\(").map(|at| (cursor + at, "\\)")),
-            source[cursor..].find("\\[").map(|at| (cursor + at, "\\]")),
-        ]
-        .into_iter()
-        .flatten()
-        .min_by_key(|(at, _)| *at);
-        let Some((start, close)) = next else { break };
-        while blocked
-            .get(block_cursor)
-            .is_some_and(|(_, end)| *end <= start)
-        {
-            block_cursor += 1;
-        }
-        if let Some((blocked_start, blocked_end)) = blocked.get(block_cursor) {
-            if *blocked_start <= start {
-                cursor = *blocked_end;
-                continue;
-            }
-        }
-        let body = start + 2;
-        let Some(end) = source[body..]
-            .find(close)
-            .map(|relative| body + relative + close.len())
-        else {
-            cursor = body;
-            continue;
-        };
-        if let Some((blocked_start, blocked_end)) = blocked.get(block_cursor) {
-            if *blocked_start < end {
-                cursor = *blocked_end;
-                continue;
-            }
-        }
-        ranges.push((start, end));
-        cursor = end;
-    }
-    ranges
-}
-
 fn append_anchor(out: &mut String, color: bool, parent_style: &str) {
     if color {
         out.push_str(ORG_ANCHOR_STYLE);
