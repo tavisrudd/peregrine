@@ -42,6 +42,14 @@ holding the previous preview until then (frame invariant 2 in
 views). A buried buffer's preview reuses its existing view and highlight
 state when present.
 
+User report 2026-09-29: after a fast run through =x f= choices stops, the
+preview keeps flickering through several past previews before showing the
+landed choice. C65's worker still publishes a load that finishes after the
+selection moved on, and gives a superseded load 200 ms of grace. User
+direction: cap preview updates at 60 frames a second and make render
+batches cancellable so the latest choice wins. After a run stops, no preview
+older than the landed selection is ever published.
+
 User direction 2026-09-29: a single preview implementation, with explicit
 behaviour knobs only where pickers differ. The first knob is the current-line
 highlight: off in =x f= (it previews a file in general), on in =r=, =g m= and
@@ -59,6 +67,8 @@ highlight: off in =x f= (it previews a file in general), on in =r=, =g m= and
   =performance.org= (current implementation), =AGENTS.md= (architecture
   map), tests.
 - Gate: an inventory of today's preview paths recorded under the first task;
+  no stale preview after a run stops and at most one preview publish per
+  16.7 ms frame, both tested and shown by raw-byte capture;
   every picker uses the one pipeline; no preview frame shows unstyled rows
   (raw-byte capture replayed per frame) in =x f=, =x b=, =r= and =g m= across
   Org, Markdown and Rust targets; previews follow a held key run; typing,
