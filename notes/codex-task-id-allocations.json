@@ -737,8 +737,17 @@
       "last": 93,
       "purpose": "Previous and next buffer",
       "sequence": 82
+    },
+    {
+      "count": 1,
+      "first": 94,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 94,
+      "purpose": "Plain source rows after a jump",
+      "sequence": 83
     }
   ],
-  "next_id": 94,
+  "next_id": 95,
   "schema": "codex-task-id-allocations-v1"
 }
