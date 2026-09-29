@@ -284,7 +284,7 @@ Zoom is per window, including when two windows display the same buffer.
   =?= is bound in the global map, so help opens from every buffer. The key
   list is generated from the keymap's named commands and bindings,
   as Emacs's =describe-bindings= does, so it cannot drift from them. Status:
-  card C132, after C125.
+  done in card C132.
 - <<decision-header-hold>> The header is one minor mode over the major
   mode, and it holds a shrinking breadcrumb only while scrolling fast
   (decided 2026-09-29). Every window runs the same header line

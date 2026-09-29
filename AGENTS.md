@@ -78,7 +78,7 @@ performance, and the workflow rules every session follows.
 - `src/org_scan.rs`: the one Org line scanner (headings, property drawers, blocks) for
   every text lookup that runs without a full parse; follows the renderer's rules.
 - `src/paths.rs`: display paths and input resolution, including the `rg` Org ID lookup.
-- `src/tui.rs`: `App`, event loop, drawing, most modes; `HELP` is the `?` list.
+- `src/tui.rs`: `App`, event loop, drawing, most modes.
 - `src/tui/keymap.rs`: named commands and key sequences, and the global and minor-mode
   maps. Bind new keys here; a major mode's own keys are in its descriptor in
   `src/mode.rs`, and the keymap searches the maps of the mode and its parents.
@@ -89,6 +89,9 @@ performance, and the workflow rules every session follows.
   highlighting). The loader that picks a view for a file is `navigation::load_preview`.
   Every picker's panel (prompt and results) is placed by the frame, with
   `search_ui::PanelRows::for_frame`, never from the view it previews.
+- `src/tui/help.rs`: `*help*` (`?`), a generated Org buffer listing every key binding
+  from the keymap with each command's doc string (`Command::doc` in `keymap.rs`), the
+  keys of the buffer it was opened from first, then a heading per area.
 - `src/tui/message_log.rs`: `MessageLog`, the `*log*` ring buffer of typed entries, and
   its Org rendering (one heading per entry).
 - `src/tui/overlay.rs`: `Overlay`, the frame's one menu or panel, and the commands that
@@ -410,8 +413,9 @@ affects is true.
 Which doc owns what:
 
 - `README.md`: user-facing behaviour — keys, flags, environment variables,
-  config files, link forms, runtime tools. `HELP` in `src/tui.rs` must list the
-  same keys.
+  config files, link forms, runtime tools. It must describe the keys that
+  `*help*` generates from the keymap; a new command gets a doc string in
+  `Command::doc` and an area in `src/tui/help.rs`.
 - `AGENTS.md`: product direction, architecture map, workflow rules. Update the
   architecture list when a module moves or a new one appears.
 - `docs/window-and-position-plan-2026-09-28.org`, `docs/adr-0001-render-system.org`,

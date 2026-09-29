@@ -274,7 +274,11 @@ impl Preview {
                 return;
             }
         }
-        if target.landing == Landing::Start {
+        // A generated buffer's fresh text replaces its buried copy, which
+        // was made from older data or for another buffer.
+        if target.text.is_some() {
+            nav.buffers.take(&target.key);
+        } else if target.landing == Landing::Start {
             if let Some(mut buffer) = nav.buffers.take(&target.key) {
                 self.cancel_worker();
                 buffer.view_mut().restart_highlighting();

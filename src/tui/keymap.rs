@@ -53,7 +53,15 @@ pub(super) struct KeyChord {
 }
 
 impl From<KeyEvent> for KeyChord {
+    /// A printed character is the key itself, whatever Shift the terminal
+    /// reports with it, as in Emacs: `?` binds `?` from every terminal.
     fn from(key: KeyEvent) -> Self {
+        if let Some(ch) = typed_char(key) {
+            return Self {
+                code: KeyCode::Char(ch),
+                modifiers: KeyModifiers::NONE,
+            };
+        }
         let mut modifiers = key.modifiers;
         if modifiers.contains(KeyModifiers::META) {
             modifiers.remove(KeyModifiers::META);
@@ -127,7 +135,8 @@ pub(crate) enum Command {
     UnfoldEntry,
     NarrowToSubtree,
     Widen,
-    ToggleHelp,
+    /// Show `*help*`, the keys of the buffer on screen and every buffer.
+    Help,
     PopMark,
     PreviousBuffer,
     NextBuffer,
@@ -161,7 +170,6 @@ pub(super) enum Mode {
     CommandPalette,
     Xref,
     Minibuffer,
-    Help,
     Custom(u32),
 }
 
@@ -179,7 +187,6 @@ impl Mode {
             Self::CommandPalette => "M-x",
             Self::Xref => "xref",
             Self::Minibuffer => "minibuffer",
-            Self::Help => "help",
             Self::Custom(_) => "custom",
         }
     }
@@ -212,7 +219,7 @@ pub(super) enum Context {
 }
 
 #[derive(Default)]
-pub(super) struct Keymap {
+pub(crate) struct Keymap {
     bindings: HashMap<Scope, KeyNode>,
     active: Vec<Scope>,
     pending: Vec<KeyChord>,
@@ -232,7 +239,7 @@ impl KeyNode {
 }
 
 impl Keymap {
-    pub(super) fn document_defaults() -> Self {
+    pub(crate) fn document_defaults() -> Self {
         let mut map = Self::default();
         map.bind_kbd("q", Command::CloseFile).unwrap();
         map.bind_kbd("x q", Command::Quit).unwrap();
@@ -251,6 +258,7 @@ impl Keymap {
         map.bind_kbd("<f7> m", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("x i", Command::FileInfo).unwrap();
         map.bind_kbd("M-x", Command::Execute).unwrap();
+        map.bind_kbd("?", Command::Help).unwrap();
         map.bind_kbd_in(Scope::Global, "M-.", Command::FindDefinition)
             .unwrap();
         for mode in [
@@ -339,27 +347,51 @@ impl Keymap {
         map
     }
 
-    /// Every key sequence bound to `command` in `scope`, as `kbd` labels,
-    /// sorted. Only tests query it until `describe-key` and `where-is`
-    /// commands exist.
-    #[cfg(test)]
-    pub(super) fn where_is(&self, scope: Scope, command: Command) -> Vec<String> {
-        fn walk(node: &KeyNode, prefix: &mut Vec<String>, command: Command, out: &mut Vec<String>) {
-            if node.command == Some(command) {
-                out.push(prefix.join(" "));
+    /// Every key sequence `scope` binds, as `kbd` labels, with its
+    /// command, sorted by [`key_order`], as Emacs's `describe-bindings`
+    /// lists a map. A prefix appears only through the sequences under it.
+    pub(super) fn bindings(&self, scope: Scope) -> Vec<(String, Command)> {
+        fn walk(node: &KeyNode, prefix: &mut Vec<String>, out: &mut Vec<(String, Command)>) {
+            if let Some(command) = node.command {
+                out.push((prefix.join(" "), command));
             }
             for (key, child) in &node.children {
                 prefix.push(key.label());
-                walk(child, prefix, command, out);
+                walk(child, prefix, out);
                 prefix.pop();
             }
         }
         let mut out = Vec::new();
         if let Some(root) = self.bindings.get(&scope) {
-            walk(root, &mut Vec::new(), command, &mut out);
+            walk(root, &mut Vec::new(), &mut out);
         }
-        out.sort();
+        out.sort_by(|(left, _), (right, _)| key_order(left, right));
         out
+    }
+
+    /// The minor modes that have a map, in a stable order.
+    pub(super) fn minor_modes(&self) -> Vec<Mode> {
+        let mut modes: Vec<_> = self
+            .bindings
+            .keys()
+            .filter_map(|scope| match scope {
+                Scope::Minor(mode) => Some(*mode),
+                _ => None,
+            })
+            .collect();
+        modes.sort_by_key(|mode| mode.name());
+        modes
+    }
+
+    /// Every key sequence bound to `command` in `scope`, as `kbd` labels,
+    /// in [`key_order`].
+    #[cfg(test)]
+    pub(super) fn where_is(&self, scope: Scope, command: Command) -> Vec<String> {
+        self.bindings(scope)
+            .into_iter()
+            .filter(|(_, bound)| *bound == command)
+            .map(|(keys, _)| keys)
+            .collect()
     }
 
     pub(super) fn bind(&mut self, keys: &[KeyChord], command: Command) {
@@ -520,12 +552,13 @@ impl Keymap {
 
 impl Mode {
     fn is_text_input(self) -> bool {
-        matches!(self, Self::Minibuffer | Self::Help)
+        matches!(self, Self::Minibuffer)
     }
 }
 
 impl Command {
-    fn label(self) -> &'static str {
+    /// The command's short name, as which-key and `*help*` show it.
+    pub(super) fn label(self) -> &'static str {
         match self {
             Self::CloseFile => "close file",
             Self::Quit => "quit",
@@ -586,7 +619,7 @@ impl Command {
             Self::UnfoldEntry => "expand entry",
             Self::NarrowToSubtree => "narrow to subtree",
             Self::Widen => "widen",
-            Self::ToggleHelp => "help",
+            Self::Help => "help",
             Self::PopMark => "undo fold or pop mark",
             Self::PreviousBuffer => "previous buffer",
             Self::NextBuffer => "next buffer",
@@ -596,6 +629,83 @@ impl Command {
             Self::HalfPageDown => "half page down",
             Self::HalfPageUp => "half page up",
             Self::SetMajorMode(mode) => mode.name,
+        }
+    }
+
+    /// What the command does, one or two sentences, as Emacs's
+    /// `describe-function` shows a command's doc string; `*help*` lists it
+    /// with the keys bound to the command.
+    pub(super) fn doc(self) -> &'static str {
+        match self {
+            Self::CloseFile => "Go back to the buffer you came from (a link, a picker, *log* or *help*); quit when none is left.",
+            Self::Quit => "Quit org-view from any buffer.",
+            Self::Start => "Move point to the start of the buffer, leaving a mark.",
+            Self::End => "Move point to the end of the buffer, leaving a mark.",
+            Self::EditInEditor => "Open the location at point in your editor (OV_EDITOR, FZFX_EDITOR, EDITOR, else emacsclient).",
+            Self::Suspend => "Suspend to the shell; fg resumes with a full redraw.",
+            Self::OpenProjectFile => "Find a project file, with a live preview of the selection.",
+            Self::OpenMarkedBuffer => "Switch among the files in the global mark ring.",
+            Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
+            Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
+            Self::Execute => "Search for a command by name and run it (M-x).",
+            Self::FindDefinition => "Find the definition of the symbol at point with a project search.",
+            Self::SearchHeadings => "Search headings or symbols; in the search, clear it and return to where it started.",
+            Self::IsearchForward => "Search the text incrementally, matching lines listed below; in a search, the next match.",
+            Self::IsearchReverse => "Search the text backward; in a search, the previous match.",
+            Self::ToggleTree => "Show the whole heading or symbol tree, or go back to the contents.",
+            Self::CancelTree => "Leave the tree for the contents.",
+            Self::ShowMarks => "Search the global mark ring, previewing each mark.",
+            Self::ShowFileMarks => "Search the marks set in this source view.",
+            Self::ToggleDrawers => "Show or hide drawers and COMMENT entries.",
+            Self::FoldChildren => "Fold every heading below this one, so only its direct children show; on a childless top heading, every heading.",
+            Self::UnfoldChildren => "Unfold every heading below this one, at every depth; on a childless top heading, every heading.",
+            Self::Recenter => "Put the current line at the center, then the top, then the bottom, and repaint the screen.",
+            Self::MenuNext => "Select the next result.",
+            Self::MenuPrevious => "Select the previous result.",
+            Self::MenuNextWrap => "Select the next result, wrapping to the first.",
+            Self::MenuPreviousWrap => "Select the previous result, wrapping to the last.",
+            Self::MenuAccept => "Accept the selected result.",
+            Self::MenuCancel => "Close the menu and go back to where it started.",
+            Self::InputStart => "Move to the start of the input.",
+            Self::InputEnd => "Move to the end of the input.",
+            Self::InputBackwardChar => "Move back a character.",
+            Self::InputForwardChar => "Move forward a character.",
+            Self::InputBackwardWord => "Move back a word.",
+            Self::InputForwardWord => "Move forward a word.",
+            Self::InputDeleteWord => "Delete the next word.",
+            Self::InputCapitalizeWord => "Capitalize the next word.",
+            Self::InputLowercaseWord => "Lowercase the next word.",
+            Self::InputUppercaseWord => "Uppercase the next word.",
+            Self::InputKillLine => "Delete to the end of the input.",
+            Self::InputKillAll => "Clear the input.",
+            Self::InputKillBackwardWord => "Delete the previous word.",
+            Self::InputDeleteBackward => "Delete the character before the cursor.",
+            Self::InputDeleteForward => "Delete the character after the cursor.",
+            Self::FindFileParentDirectory => "Search from the parent directory.",
+            Self::FindFileChildDirectory => "Search one directory down, toward the selected file.",
+            Self::FindFileAnchorDirectory => "Search again from the selected file's directory.",
+            Self::NextHeading => "Move to the next heading.",
+            Self::PreviousHeading => "Move to the previous heading.",
+            Self::NextItem => "Move to the next list item, or else the next heading.",
+            Self::PreviousItem => "Move to the previous list item, or else the previous heading.",
+            Self::NextSibling => "Move to the next heading at the same level.",
+            Self::PreviousSibling => "Move to the previous heading at the same level.",
+            Self::UpHeading => "Move to the current heading, then to its parent.",
+            Self::ToggleFold => "Fold or expand the entry at point.",
+            Self::FoldEntry => "Fold the entry at point.",
+            Self::UnfoldEntry => "Expand the entry at point.",
+            Self::NarrowToSubtree => "Narrow the contents to the subtree at point.",
+            Self::Widen => "Show the whole buffer again after narrowing.",
+            Self::Help => "Show *help*: every key, with the keys of the buffer it was opened from.",
+            Self::PopMark => "Undo the last fold jump, or go back to the last mark.",
+            Self::PreviousBuffer => "Step back through the buffers this window showed.",
+            Self::NextBuffer => "Step forward through the buffers this window showed.",
+            Self::LineDown => "Move point down a line; the window scrolls at its edge.",
+            Self::LineUp => "Move point up a line; the window scrolls at its edge.",
+            Self::PageDown => "Move point down a page.",
+            Self::HalfPageDown => "Move point down half a page.",
+            Self::HalfPageUp => "Move point up half a page.",
+            Self::SetMajorMode(mode) => mode.doc.unwrap_or("Show the buffer in this major mode."),
         }
     }
 
@@ -628,7 +738,6 @@ impl Command {
                 | Self::UnfoldEntry
                 | Self::NarrowToSubtree
                 | Self::Widen
-                | Self::ToggleHelp
                 | Self::PopMark
                 | Self::LineDown
                 | Self::LineUp
@@ -662,20 +771,44 @@ impl KeyChord {
         if self.modifiers.contains(KeyModifiers::HYPER) {
             out.push_str("H-");
         }
-        match self.code {
-            KeyCode::Char(ch) => out.push(ch),
-            KeyCode::Enter => out.push_str("RET"),
-            KeyCode::Esc => out.push_str("ESC"),
-            KeyCode::Tab => out.push_str("TAB"),
-            KeyCode::BackTab => out.push_str("backtab"),
-            KeyCode::Up => out.push_str("up"),
-            KeyCode::Down => out.push_str("down"),
-            KeyCode::Left => out.push_str("left"),
-            KeyCode::Right => out.push_str("right"),
-            other => out.push_str(&format!("{other:?}")),
-        }
+        let name = match self.code {
+            KeyCode::Char(' ') => "SPC",
+            KeyCode::Char(ch) => {
+                out.push(ch);
+                return out;
+            }
+            KeyCode::Enter => "RET",
+            KeyCode::Esc => "ESC",
+            KeyCode::Tab => "TAB",
+            KeyCode::Backspace => "DEL",
+            KeyCode::BackTab => "<backtab>",
+            KeyCode::Up => "<up>",
+            KeyCode::Down => "<down>",
+            KeyCode::Left => "<left>",
+            KeyCode::Right => "<right>",
+            KeyCode::Home => "<home>",
+            KeyCode::End => "<end>",
+            KeyCode::PageUp => "<prior>",
+            KeyCode::PageDown => "<next>",
+            KeyCode::F(number) => {
+                out.push_str(&format!("<f{number}>"));
+                return out;
+            }
+            other => {
+                out.push_str(&format!("<{other:?}>").to_ascii_lowercase());
+                return out;
+            }
+        };
+        out.push_str(name);
         out
     }
+}
+
+/// The order key sequences are listed in: shorter sequences first, then
+/// shorter keys (`k` before `<down>`), then by label.
+pub(super) fn key_order(left: &str, right: &str) -> std::cmp::Ordering {
+    let rank = |keys: &str| (keys.split(' ').count(), keys.len());
+    rank(left).cmp(&rank(right)).then_with(|| left.cmp(right))
 }
 
 #[cfg(test)]
@@ -933,8 +1066,6 @@ mod tests {
         map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Isearch], &[]);
         let meta_minus = KeyEvent::new(KeyCode::Char('-'), KeyModifiers::ALT);
         assert_eq!(map.feed(meta_minus), Resolution::Command(Command::Quit));
-        map.set_modes(&ORG_MODE, &[Mode::Help], &[]);
-        assert_eq!(map.feed(meta_minus), Resolution::Command(Command::Quit));
         map.set_modes(&ORG_MODE, &[], &[]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
@@ -1174,7 +1305,7 @@ mod tests {
         ]
         .into_iter()
         .chain(
-            "kjlnhpuztwdb?r/"
+            "kjlnhpuztwdbr/"
                 .chars()
                 .map(|ch| press(KeyCode::Char(ch), none)),
         );
@@ -1193,7 +1324,7 @@ mod tests {
         );
         assert_eq!(
             map.where_is(Scope::Major(FUNDAMENTAL_MODE.name), Command::LineDown),
-            ["down", "k"]
+            ["k", "<down>"]
         );
         // The tree's minor map is not text input, so the major map still
         // names its keys.
@@ -1202,6 +1333,64 @@ mod tests {
             map.feed(press(KeyCode::Char('z'), none)),
             Resolution::Command(Command::NarrowToSubtree)
         );
+    }
+
+    /// `?` is a global key: it opens `*help*` from every buffer, whatever
+    /// its mode, and whatever Shift the terminal reports with it.
+    #[test]
+    fn question_mark_opens_help_from_every_buffer() {
+        let mut map = Keymap::document_defaults();
+        assert_eq!(map.where_is(Scope::Global, Command::Help), ["?"]);
+        for mode in crate::mode::MODES {
+            assert!(map
+                .where_is(Scope::Major(mode.name), Command::Help)
+                .is_empty());
+            map.set_modes(mode, &[], &[]);
+            for modifiers in [KeyModifiers::NONE, KeyModifiers::SHIFT] {
+                assert_eq!(
+                    map.feed(KeyEvent::new(KeyCode::Char('?'), modifiers)),
+                    Resolution::Command(Command::Help),
+                    "{mode:?}"
+                );
+            }
+            // Shift and `/` from a terminal that reports the base key.
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::SHIFT)),
+                Resolution::Command(Command::Help),
+                "{mode:?}"
+            );
+        }
+        assert!(!Command::Help.passes_key_through());
+        // A search's text takes `?` as a character.
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Isearch], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE)),
+            Resolution::Unbound
+        );
+    }
+
+    /// Every label a map lists is Emacs key notation that reads back as
+    /// the same key.
+    #[test]
+    fn binding_labels_read_back_as_the_same_keys() {
+        let map = Keymap::document_defaults();
+        let mut scopes = vec![Scope::Override, Scope::Global];
+        scopes.extend(
+            crate::mode::MODES
+                .iter()
+                .map(|mode| Scope::Major(mode.name)),
+        );
+        scopes.extend(map.minor_modes().into_iter().map(Scope::Minor));
+        for scope in scopes {
+            for (keys, command) in map.bindings(scope) {
+                let chords = kbd(&keys).unwrap_or_else(|error| panic!("{keys}: {error}"));
+                let label: Vec<_> = chords.into_iter().map(KeyChord::label).collect();
+                assert_eq!(label.join(" "), keys, "{command:?}");
+            }
+        }
+        assert_eq!(kbd("SPC").unwrap()[0].label(), "SPC");
+        assert_eq!(kbd("<prior>").unwrap()[0].label(), "<prior>");
+        assert_eq!(kbd("<f7>").unwrap()[0].label(), "<f7>");
     }
 
     #[test]

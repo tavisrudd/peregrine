@@ -74,10 +74,15 @@ away. The README must still list the same keys.
   help-specific drawing code remains; tmux screenshots.
 - Replaces C129 (scrollable help overlay).
 
-* TODO Help buffer and mode
+* DONE Help buffer and mode
 :PROPERTIES:
 :ID:       org:01a0ef57-91a1-7442-a1d8-eb38232168a1
 :ADDED:    [2026-09-29 Tue 15:44]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 16:50] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Add the help mode and generator, switch =?= to it, delete the overlay.

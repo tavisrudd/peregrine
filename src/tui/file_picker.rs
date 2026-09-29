@@ -1,7 +1,6 @@
 //! Project file completion with bounded preview work.
 
 use super::async_open::{Ended, WorkerJob, WorkerPermit};
-use super::message_log::LOG_PATH;
 use super::navigation::{BufferKey, Navigation};
 use super::preview::{Landing, Preview, PreviewOptions, Target};
 use super::{
@@ -214,19 +213,23 @@ impl FilePicker {
             return;
         };
         // A generated buffer, such as `*log*`, has no file: its mode's
-        // generator makes the text the preview copies, and it opens at its
-        // end, where the newest data is.
-        let text = mode_for(&path)
-            .generator()
-            .map(|generator| Arc::new(generator.generate(session)));
+        // generator makes the text the preview copies, at the data version
+        // the shown buffer then keeps, and it opens at its end when its
+        // newest data is there.
+        let generator = mode_for(&path).generator();
+        let text = generator.map(|generator| {
+            nav.note_generated(&path, generator.version(session));
+            Arc::new(generator.generate(session))
+        });
+        let landing = if generator.is_some_and(|generator| generator.opens_at_end()) {
+            Landing::End
+        } else {
+            Landing::Start
+        };
         self.preview.select(
             Target {
                 key: (path, None),
-                landing: if text.is_some() {
-                    Landing::End
-                } else {
-                    Landing::Start
-                },
+                landing,
                 text,
             },
             nav,
@@ -317,9 +320,11 @@ impl FilePicker {
         }
     }
 
-    pub(super) fn log(current: &Path, origin: BufferKey) -> Self {
+    /// A picker with the one generated buffer at `path`, such as `*log*`,
+    /// which the caller accepts at once.
+    pub(super) fn generated(current: &Path, path: &Path, origin: BufferKey) -> Self {
         let mut picker = Self::marked_buffers(current, &[], origin);
-        picker.push_candidate(PathBuf::from(LOG_PATH));
+        picker.push_candidate(path.to_owned());
         picker.matches.push(0);
         picker
     }
@@ -811,6 +816,7 @@ fn normalize_lexically(path: &Path) -> PathBuf {
 mod tests {
     use super::{color_directory_segments, Action, FilePicker, SessionData};
     use crate::tui::message_log::MessageLog;
+    use crate::tui::message_log::LOG_PATH;
     use crate::tui::{
         canvas::Canvas,
         navigation::{Buffer, Navigation},
@@ -849,7 +855,7 @@ mod tests {
             crossterm::event::KeyModifiers::NONE,
         ));
         let messages = MessageLog::default();
-        let session = SessionData { log: &messages };
+        let session = SessionData::with_log(&messages);
         let app = App::new("* Origin\n", &file, 80, 24);
         let mut nav = Navigation::new(app, None, false, file.clone());
         let mut picker = FilePicker::from_directory(&dir, test_origin());
@@ -910,7 +916,7 @@ mod tests {
                 key(code, kind),
                 None,
                 nav,
-                &SessionData { log: &messages },
+                &SessionData::with_log(&messages),
                 screen,
             );
             assert_eq!(action, Action::Keep);
@@ -1077,7 +1083,8 @@ mod tests {
 
     #[test]
     fn tall_file_picker_uses_up_to_half_the_screen() {
-        let mut picker = FilePicker::log(Path::new("note.org"), test_origin());
+        let mut picker =
+            FilePicker::generated(Path::new("note.org"), Path::new(LOG_PATH), test_origin());
         picker.matches = vec![0; 100];
         assert_eq!(picker.panel_rows(80), 40);
         assert_eq!(picker.panel_rows(24), 12);
@@ -1131,7 +1138,7 @@ mod tests {
     fn log_stays_out_of_buffer_search() {
         let picker = FilePicker::marked_buffers(Path::new("note.org"), &[], test_origin());
         assert_eq!(picker.match_count(), 0);
-        let log = FilePicker::log(Path::new("note.org"), test_origin());
+        let log = FilePicker::generated(Path::new("note.org"), Path::new(LOG_PATH), test_origin());
         assert_eq!(log.match_count(), 1);
         assert_eq!(log.labels, ["*log*"]);
     }
@@ -1150,7 +1157,7 @@ mod tests {
         picker.matches.push(0);
         assert_eq!(picker.labels, ["*tally*"]);
         let mut nav = window(&origin, 24);
-        picker.show_selection(&mut nav, &SessionData { log: &messages }, 24);
+        picker.show_selection(&mut nav, &SessionData::with_log(&messages), 24);
         picker.preview.settle(&mut nav);
         assert!(picker.preview.ready_for(&(tally.clone(), None)));
         assert_eq!(nav.app.path, tally);
@@ -1161,6 +1168,39 @@ mod tests {
         };
         assert_eq!(path, tally);
         assert!(document.app.source.contains("2 messages"));
+    }
+
+    /// A generated buffer shown again through a picker is made afresh, not
+    /// taken from its buried copy: `*help*` opened from another buffer lists
+    /// that buffer's keys. Its data version is recorded, so the refresh once
+    /// it is shown does not make it a second time.
+    #[test]
+    fn a_generated_buffer_is_made_afresh_over_its_buried_copy() {
+        let mut messages = MessageLog::default();
+        messages.push("first".to_owned());
+        let (origin, _) = test_origin();
+        let tally = PathBuf::from(crate::mode::TALLY_PATH);
+        let mut nav = window(&origin, 24);
+        let stale = crate::tui::App::new("* Stale\n", &tally, 80, 24);
+        nav.buffers.bury(
+            (tally.clone(), None),
+            Buffer::Document(Box::new(crate::tui::navigation::DocumentBuffer {
+                app: stale,
+                source: None,
+                stage_rx: None,
+                partial_zoom: false,
+                fold_return: None,
+            })),
+        );
+        let mut picker = FilePicker::generated(&origin, &tally, test_origin());
+        let session = SessionData::with_log(&messages);
+        picker.show_selection(&mut nav, &session, 24);
+        picker.preview.settle(&mut nav);
+        assert!(nav.app.source.contains("1 messages"), "{}", nav.app.source);
+        let (key, buffer) = picker.preview.accept(&mut nav).unwrap();
+        nav.accept_picked(key, buffer);
+        assert!(!nav.refresh_generated(&session));
+        assert!(nav.buffers.take(&(tally, None)).is_none());
     }
 
     #[test]
@@ -1180,13 +1220,7 @@ mod tests {
         picker.query = "target.md".to_owned();
         picker.refresh();
         let mut nav = window(&origin, 24);
-        picker.show_selection(
-            &mut nav,
-            &SessionData {
-                log: &MessageLog::default(),
-            },
-            24,
-        );
+        picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
         picker.preview.settle(&mut nav);
         assert_eq!(nav.app.outline.len(), 2);
         assert_eq!(nav.app.outline[1].path, "Parent / Child");
@@ -1217,13 +1251,7 @@ mod tests {
         picker.query = "sample.rs".to_owned();
         picker.refresh();
         let mut nav = window(&origin, 12);
-        picker.show_selection(
-            &mut nav,
-            &SessionData {
-                log: &MessageLog::default(),
-            },
-            12,
-        );
+        picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 12);
         assert!(nav.source_view.is_none());
         picker.preview.settle(&mut nav);
         let mut view = nav.source_view.take().unwrap();
@@ -1296,13 +1324,7 @@ mod tests {
         fs::write(&binary, b"header\n\0\x1b[2Jcorrupt").unwrap();
         let mut picker = FilePicker::marked_buffers(&origin, &[binary], test_origin());
         let mut nav = window(&origin, 24);
-        picker.show_selection(
-            &mut nav,
-            &SessionData {
-                log: &MessageLog::default(),
-            },
-            24,
-        );
+        picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
         picker.preview.settle(&mut nav);
         assert!(nav.source_view.is_none());
         assert_eq!(nav.app.path, origin);
@@ -1330,22 +1352,10 @@ mod tests {
         let mut nav = window(&origin, 24);
         picker.query = "one.md".to_owned();
         picker.refresh();
-        picker.show_selection(
-            &mut nav,
-            &SessionData {
-                log: &MessageLog::default(),
-            },
-            24,
-        );
+        picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
         picker.query = "two.md".to_owned();
         picker.refresh();
-        picker.show_selection(
-            &mut nav,
-            &SessionData {
-                log: &MessageLog::default(),
-            },
-            24,
-        );
+        picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
         // The first load may show on the way; the second one ends it.
         picker.preview.settle(&mut nav);
         assert!(picker.preview.ready_for(&(second, None)));
@@ -1562,13 +1572,7 @@ mod tests {
         // nothing until the run ended.
         let mut shown = Vec::new();
         for _ in 0..files.len() {
-            picker.show_selection(
-                &mut nav,
-                &SessionData {
-                    log: &MessageLog::default(),
-                },
-                24,
-            );
+            picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
             std::thread::sleep(std::time::Duration::from_millis(15));
             while picker.preview.poll(&mut nav).is_some() {}
             if let Some(line) = nav.app.outline.first() {
@@ -1615,26 +1619,14 @@ mod tests {
         let mut nav = window(&origin, 24);
         // A held key: a move every 5 ms, polled between moves.
         for _ in 0..files.len() - 1 {
-            picker.show_selection(
-                &mut nav,
-                &SessionData {
-                    log: &MessageLog::default(),
-                },
-                24,
-            );
+            picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
             std::thread::sleep(std::time::Duration::from_millis(5));
             while picker.preview.poll(&mut nav).is_some() {}
             picker.step(1, false);
         }
         // The run stops on the last file: whatever older load finishes now,
         // nothing but the landed file is ever published.
-        picker.show_selection(
-            &mut nav,
-            &SessionData {
-                log: &MessageLog::default(),
-            },
-            24,
-        );
+        picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
         let landed = "Note 11".to_owned();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let mut published = Vec::new();
@@ -1668,13 +1660,7 @@ mod tests {
         let mut published = Vec::new();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         for _ in 0..files.len() {
-            picker.show_selection(
-                &mut nav,
-                &SessionData {
-                    log: &MessageLog::default(),
-                },
-                24,
-            );
+            picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
             while picker.preview.waiting() {
                 if picker.preview.poll(&mut nav).is_some() {
                     published.push(std::time::Instant::now());
@@ -1715,22 +1701,10 @@ mod tests {
         let mut picker = FilePicker::marked_buffers(&origin, &files, test_origin());
         let mut nav = window(&origin, 24);
         for _ in 0..files.len() {
-            picker.show_selection(
-                &mut nav,
-                &SessionData {
-                    log: &MessageLog::default(),
-                },
-                24,
-            );
+            picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
             picker.step(1, false);
         }
-        picker.show_selection(
-            &mut nav,
-            &SessionData {
-                log: &MessageLog::default(),
-            },
-            24,
-        );
+        picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
         picker.preview.settle(&mut nav);
         let last = files.last().unwrap();
         assert!(picker.preview.ready_for(&(last.clone(), None)));
