@@ -261,7 +261,7 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
     let mut link: Option<(usize, usize, String, String)> = None;
     let mut links = Vec::new();
     let mut code_spans = Vec::new();
-    let mut escapes = Vec::new();
+    let mut escapes: Vec<(usize, usize, String)> = Vec::new();
     let mut code_block: Option<(usize, Option<String>)> = None;
     let mut item_depth = 0_usize;
     let mut quote_depth = 0_usize;
@@ -304,15 +304,34 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
                 link.as_mut().unwrap().3.push_str(&text);
             }
             Event::Text(_) if code_block.is_none() => {
-                // A backslash-escaped bracket or parenthesis is literal in
-                // Markdown; left in place, Org would read `\[` as math.
-                // The parser starts the text after the escaping backslash.
+                // The parser starts the text after an escaping backslash,
+                // which is one preceded by an even run of backslashes.
                 let bytes = source.as_bytes();
-                if range.start > 0
-                    && bytes[range.start - 1] == b'\\'
-                    && matches!(bytes.get(range.start), Some(b'[' | b']' | b'(' | b')'))
-                {
-                    escapes.push(range.start - 1);
+                let run = bytes[..range.start]
+                    .iter()
+                    .rev()
+                    .take_while(|byte| **byte == b'\\')
+                    .count();
+                if run % 2 == 1 {
+                    let at = range.start - 1;
+                    match bytes.get(range.start) {
+                        // An escaped bracket or parenthesis is literal in
+                        // Markdown; left in place, Org would read `\[` as math.
+                        Some(b'[' | b']' | b'(' | b')') => {
+                            escapes.push((at, at + 1, String::new()))
+                        }
+                        // An escaped backslash shows as one backslash; a
+                        // zero-width space keeps it from opening math.
+                        Some(b'\\') => {
+                            let guard = matches!(bytes.get(range.start + 1), Some(b'[' | b'('));
+                            escapes.push((
+                                at,
+                                at + 2,
+                                if guard { "\\\u{200b}" } else { "\\" }.to_owned(),
+                            ));
+                        }
+                        _ => {}
+                    }
                 }
             }
             Event::SoftBreak | Event::HardBreak if heading.is_some() => {
@@ -509,11 +528,11 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
     edits.sort_unstable_by_key(|edit| edit.0);
     for escape in escapes {
         let inside = edits
-            .partition_point(|edit| edit.0 <= escape)
+            .partition_point(|edit| edit.0 <= escape.0)
             .checked_sub(1)
-            .is_some_and(|index| escape < edits[index].1);
+            .is_some_and(|index| escape.0 < edits[index].1);
         if !inside {
-            edits.push((escape, escape + 1, String::new()));
+            edits.push(escape);
         }
     }
     edits.sort_unstable_by_key(|edit| std::cmp::Reverse(edit.0));
@@ -808,6 +827,17 @@ mod tests {
     fn quoted_markdown_tables_stay_quote_text() {
         let view = markdown_outline_source("> | a | b |\n> |---|---|\n> | 1 | 2 |\n");
         assert_eq!(view, "> | a | b |\n> |---|---|\n> | 1 | 2 |\n");
+    }
+
+    #[test]
+    fn markdown_backslash_escapes_keep_literal_backslashes() {
+        assert_eq!(markdown_outline_source("a \\[0] b\n"), "a [0] b\n");
+        assert_eq!(
+            markdown_outline_source("a \\\\[0] b\n"),
+            "a \\\u{200b}[0] b\n"
+        );
+        assert_eq!(markdown_outline_source("a \\\\\\[0] b\n"), "a \\[0] b\n");
+        assert_eq!(markdown_outline_source("path \\\\ end\n"), "path \\ end\n");
     }
 
     #[test]
