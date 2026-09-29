@@ -31,6 +31,12 @@ performance, and the workflow rules every session follows.
   echo messages) lives in one place; where uses differ, they set explicit
   options on it rather than copying it. When you find two copies, record
   them on a card to merge.
+- Build those shared behaviours as generic interfaces (traits) over the
+  object model (session → frames → windows → buffers), not as helpers for
+  one view: a buffer exposes its rows, outline, links, point and folds;
+  window behaviours (current-line highlight, pulse, preview, header,
+  movement) are written once against those interfaces. Org, Markdown,
+  source and generated buffers such as `*log*` implement them.
 - `src/main.rs`: module list and `main`, which calls `cli::run`.
 - `src/cli.rs`: arguments, `--print`/`--tree`/`--jump`/`--zoom` output, print or TUI choice.
 - `src/render.rs`: the Org/Markdown renderer (`render_view*`, inline markup, drawers,
