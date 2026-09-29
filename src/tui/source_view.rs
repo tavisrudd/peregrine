@@ -1688,9 +1688,11 @@ impl SourceView {
     fn restore_mark(&mut self, mark: SourceMark) {
         self.point = mark.line.clamp(1, self.total.max(1));
         self.reveal_line(self.point);
+        // A mark saved in a taller view keeps point on screen in a picker preview.
+        let screen_offset = mark.screen_offset.min(self.viewport().saturating_sub(1));
         self.top = self
             .visible_row()
-            .saturating_sub(mark.screen_offset)
+            .saturating_sub(screen_offset)
             .min(super::eof_max_top(0, self.visible.len, self.viewport()));
         self.request_visible();
     }

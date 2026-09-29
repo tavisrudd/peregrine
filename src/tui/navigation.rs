@@ -916,7 +916,9 @@ pub(super) fn load_document_link(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tui::{file_link_target, file_picker::FilePicker, preview_mark};
+    use crate::tui::{
+        file_link_target, file_picker::FilePicker, open_mark_picker, preview_mark, MarkPreview,
+    };
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use std::time::{Duration, Instant};
 
@@ -1382,6 +1384,63 @@ mod tests {
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.key(), (files.a.clone(), Some("0123abcd".to_owned())));
         assert_eq!(nav.location().revision.as_deref(), Some("0123abcd"));
+    }
+
+    #[test]
+    fn a_source_mark_in_the_document_mark_picker_previews_and_opens_as_source() {
+        let files = Files::new("picker-source");
+        let mut nav = navigation_at(&files.a);
+        nav.global_marks.push(FileMark::source(
+            &files.rust,
+            None,
+            crate::tui::SourceMark {
+                line: 40,
+                screen_offset: 4,
+            },
+        ));
+        let startup = OutlineDocument::from_source(ViewKind::Org, "", &files.a);
+        let mut picker = open_mark_picker(&mut nav, &startup, WIDTH, HEIGHT).unwrap();
+        // The Org renderer never sees the Rust file: the document stays on
+        // screen while the source preview is prepared.
+        assert_eq!(picker.preview_index, None);
+        assert!(picker.pending_source.is_some());
+        assert_eq!(picker.origin.path, files.a);
+        assert!(nav.app.source.is_empty());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let preview = loop {
+            if let Some(result) = picker.poll_source_preview(WIDTH, HEIGHT) {
+                break result.unwrap();
+            }
+            assert!(Instant::now() < deadline, "source preview did not finish");
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        let MarkPreview::Source(view) = preview else {
+            panic!("a source mark previews as source");
+        };
+        assert_eq!(view.mark().line, 40);
+        nav.source_view = Some(view);
+
+        let index = picker.matches[picker.selected];
+        let mut ordered = std::mem::take(&mut picker.candidates);
+        crate::tui::promote_mark(&mut ordered, index);
+        let selected = ordered.pop().unwrap();
+        let visit = nav.accept_mark(
+            MarkOrigin {
+                app: picker.origin,
+                source_view: picker.origin_source_view,
+                stage_rx: picker.origin_stage_rx,
+            },
+            selected,
+            ordered,
+            picker.preview_source.take(),
+            WIDTH,
+            HEIGHT,
+        );
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, files.rust);
+        assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 40);
+        assert!(nav.app.source.is_empty());
+        assert!(nav.buffers.contains(&(files.a.clone(), None)));
     }
 
     #[test]

@@ -468,11 +468,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b5-7c69-9b61-ac0eb92b3cca][Crashes and core input]].
 - Card: [[file-rev:c132d5e:notes/C4/index.org][C4 Crashes and core input]].
 
-*** TODO [#A] Source marks in =r=
+*** DONE [#A] Source marks in =r=
 :PROPERTIES:
 :ID: org:01a0eb90-b18a-7bea-a838-eebf6bfd992c
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:32] \\
+  Fixed: r in a document now opens the mark picker through open_mark_picker. When the newest mark is in a source file, the picker starts the prepared-source job for it (MarkPicker::preview) and keeps the document it opened from on screen until the source preview is ready (MarkPicker::shown, and the run_core draw falls back to picker.origin); the Org renderer never sees the Rust file. Enter on a source mark goes through Navigation::accept_mark (the file-switch fix), which shows the prepared source view, sets the path to the source file and buries the document, so the modeline and body agree and later M-RET, links and marks use the right path. A source preview also keeps point on screen when the mark was saved in a taller view (restore_mark clamps the screen offset to the viewport). Esc and an empty Enter clear the picker rows they set on the origin. Test: a_source_mark_in_the_document_mark_picker_previews_and_opens_as_source. Checked in a private tmux server at 100x30: a.org, click the code.rs link, q, r shows code.rs syntax-highlighted with fn second on screen above the Marks prompt; Enter shows code.rs with modeline code.rs. Performance: only the r handler and the mark picker change; no per-frame work is added (one extra Option check in the draw fallback).
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: the Org =r= handler near =src/tui.rs:10259= and mark-picker Enter
   near 10046.
 - Problem: when the newest mark is a source file, the initial preview renders

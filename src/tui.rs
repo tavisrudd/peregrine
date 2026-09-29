@@ -7978,13 +7978,24 @@ impl MarkPicker {
         fixed_panel_rows(height, height / 2)
     }
 
+    /// What is on screen: the origin until a mark is previewed, then the
+    /// preview in `app` or `source_view`.
+    fn shown<'a>(
+        &'a self,
+        app: &'a App,
+        source_view: Option<&'a SourceView>,
+    ) -> (&'a App, Option<&'a SourceView>) {
+        if source_view.is_some() || self.preview_index.is_some() {
+            return (app, source_view);
+        }
+        match &self.origin_source_view {
+            Some(view) => (app, Some(view)),
+            None => (&self.origin, None),
+        }
+    }
+
     fn panel_rows(&self, app: &App, source_view: Option<&SourceView>) -> PanelRows {
-        let source_view = source_view.or_else(|| {
-            self.preview_index
-                .is_none()
-                .then_some(self.origin_source_view.as_ref())
-                .flatten()
-        });
+        let (app, source_view) = self.shown(app, source_view);
         let (body_start, viewport, height) = source_view.map_or_else(
             || (app.header_rows(), app.viewport_height(), app.height),
             |view| {
@@ -8113,12 +8124,7 @@ impl MarkPicker {
         app: &App,
         source_view: Option<&SourceView>,
     ) -> io::Result<()> {
-        let source_view = source_view.or_else(|| {
-            self.preview_index
-                .is_none()
-                .then_some(self.origin_source_view.as_ref())
-                .flatten()
-        });
+        let (app, source_view) = self.shown(app, source_view);
         let (width, height) = source_view.map_or((app.width, app.height), |view| {
             let (width, height, _, _) = view.panel_geometry();
             (width, height)
@@ -8232,6 +8238,84 @@ fn marked_buffer_picker(
     let picker = FilePicker::marked_buffers(&current.path, &paths);
     picker.adjust_viewport(app, source_view);
     picker
+}
+
+/// Open the mark picker from a document on `r`, previewing the newest mark.
+/// A source-file mark is prepared off the UI thread like any source preview;
+/// the document stays on screen until it is ready.
+fn open_mark_picker(
+    nav: &mut Navigation,
+    startup: &OutlineDocument<'_>,
+    width: usize,
+    height: usize,
+) -> Result<MarkPicker, String> {
+    let saved = nav
+        .app
+        .marks
+        .last()
+        .copied()
+        .map(|mark| FileMark {
+            path: nav.current_path.clone(),
+            revision: nav.current_revision.clone(),
+            mark,
+        })
+        .or_else(|| nav.global_marks.earlier_files.last().cloned())
+        .ok_or_else(|| "Mark ring is empty".to_owned())?;
+    let current_source = nav.switched_source.as_ref().unwrap_or(startup);
+    let here = saved.path == nav.current_path && saved.revision == nav.current_revision;
+    if ViewKind::of(&saved.path) == ViewKind::Source {
+        let placeholder = App::new("", &nav.current_path, width, height);
+        let origin = std::mem::replace(&mut nav.app, placeholder);
+        let mut picker = MarkPicker::new(
+            origin,
+            None,
+            nav.stage_rx.take(),
+            &nav.global_marks,
+            &nav.current_path,
+            nav.current_revision.as_deref(),
+            current_source,
+        );
+        picker.origin.picker_rows = Some(picker.rows(height));
+        picker.origin.ensure_visible();
+        picker.preview_index = None;
+        if let Err(error) = picker.preview(
+            &nav.current_path,
+            nav.current_revision.as_deref(),
+            current_source,
+            width,
+            height,
+        ) {
+            nav.app = picker.origin;
+            nav.app.picker_rows = None;
+            nav.stage_rx = picker.origin_stage_rx;
+            return Err(format!("Mark preview failed: {error}"));
+        }
+        return Ok(picker);
+    }
+    let owned = if here {
+        None
+    } else {
+        Some(file_mark_source(&saved).map_err(|_| "Could not open latest mark".to_owned())?)
+    };
+    let preview = preview_mark(
+        &saved,
+        owned.as_ref().unwrap_or(current_source),
+        width,
+        height,
+        MarkPicker::rows_for_height(height),
+    );
+    let origin = std::mem::replace(&mut nav.app, preview);
+    let mut picker = MarkPicker::new(
+        origin,
+        None,
+        nav.stage_rx.take(),
+        &nav.global_marks,
+        &nav.current_path,
+        nav.current_revision.as_deref(),
+        current_source,
+    );
+    picker.preview_source = owned;
+    Ok(picker)
 }
 
 fn palette_event(command: ViewCommand) -> Option<Event> {
@@ -8752,16 +8836,21 @@ fn run_core(
                 } = screen;
                 frame.clear();
                 if mode != DisplayMode::FileInfo {
+                    let origin_shown = nav.source_view.is_none()
+                        && mark_picker
+                            .as_ref()
+                            .is_some_and(|picker| picker.preview_index.is_none());
                     if let Some(view) = nav.source_view.as_mut().or_else(|| {
-                        mark_picker.as_mut().and_then(|picker| {
-                            picker
-                                .preview_index
-                                .is_none()
-                                .then_some(picker.origin_source_view.as_mut())
-                                .flatten()
-                        })
+                        mark_picker
+                            .as_mut()
+                            .filter(|_| origin_shown)
+                            .and_then(|picker| picker.origin_source_view.as_mut())
                     }) {
                         view.draw(&mut frame)?;
+                    } else if let Some(picker) = mark_picker.as_mut().filter(|_| origin_shown) {
+                        // The document the picker opened from stays on screen
+                        // until the newest mark's source preview is ready.
+                        picker.origin.draw(&mut frame)?;
                     } else {
                         nav.app.draw(&mut frame)?;
                     }
@@ -10155,6 +10244,7 @@ fn run_core(
                         || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
                     {
                         nav.app = picker.origin;
+                        nav.app.picker_rows = None;
                         nav.source_view = picker.origin_source_view;
                         if let Some(view) = &mut nav.source_view {
                             view.set_external_picker_rows(None);
@@ -10192,7 +10282,11 @@ fn run_core(
                             continue;
                         }
                         nav.app = picker.origin;
+                        nav.app.picker_rows = None;
                         nav.source_view = picker.origin_source_view;
+                        if let Some(view) = &mut nav.source_view {
+                            view.set_external_picker_rows(None);
+                        }
                         nav.stage_rx = picker.origin_stage_rx;
                         redraw = true;
                         continue;
@@ -10296,6 +10390,11 @@ fn run_core(
                     nav.app.picker_rows = Some(rows);
                     nav.app.reflow(screen.width, screen.height);
                     nav.app.center_cursor();
+                    if picker.preview_index.is_none() && picker.origin_source_view.is_none() {
+                        picker.origin.picker_rows = Some(rows);
+                        picker.origin.reflow(screen.width, screen.height);
+                        picker.origin.ensure_visible();
+                    }
                     // The origin view is drawn while no mark is previewed, so
                     // it follows the screen too.
                     for view in [nav.source_view.as_mut(), picker.origin_source_view.as_mut()]
@@ -10366,55 +10465,9 @@ fn run_core(
                 && nav.app.tree_search.is_none()
                 && !nav.app.help
             {
-                let count = nav.global_marks.earlier_files.len() + nav.app.marks.len();
-                if count == 0 {
-                    nav.app.echo_message = Some("Mark ring is empty".to_owned());
-                } else {
-                    let saved = nav
-                        .app
-                        .marks
-                        .last()
-                        .copied()
-                        .map(|mark| FileMark {
-                            path: nav.current_path.clone(),
-                            revision: nav.current_revision.clone(),
-                            mark,
-                        })
-                        .or_else(|| nav.global_marks.earlier_files.last().cloned())
-                        .unwrap();
-                    let current_source = nav.switched_source.as_ref().unwrap_or(source);
-                    let owned = if saved.path == nav.current_path
-                        && saved.revision == nav.current_revision
-                    {
-                        None
-                    } else {
-                        file_mark_source(&saved).ok()
-                    };
-                    if (saved.path != nav.current_path || saved.revision != nav.current_revision)
-                        && owned.is_none()
-                    {
-                        nav.app.echo_message = Some("Could not open latest mark".to_owned());
-                    } else {
-                        let preview = preview_mark(
-                            &saved,
-                            owned.as_ref().unwrap_or(current_source),
-                            screen.width,
-                            screen.height,
-                            MarkPicker::rows_for_height(screen.height),
-                        );
-                        let origin = std::mem::replace(&mut nav.app, preview);
-                        let mut picker = MarkPicker::new(
-                            origin,
-                            None,
-                            nav.stage_rx.take(),
-                            &nav.global_marks,
-                            &nav.current_path,
-                            nav.current_revision.as_deref(),
-                            current_source,
-                        );
-                        picker.preview_source = owned;
-                        mark_picker = Some(picker);
-                    }
+                match open_mark_picker(&mut nav, source, screen.width, screen.height) {
+                    Ok(picker) => mark_picker = Some(picker),
+                    Err(message) => nav.app.echo_message = Some(message),
                 }
                 redraw = true;
                 continue;
