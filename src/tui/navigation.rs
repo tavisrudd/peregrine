@@ -25,6 +25,7 @@ use super::{
     SourceView,
 };
 use crate::document::{markdown_anchor_line, OutlineDocument, ViewKind};
+use crate::mode::mode_for;
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -634,8 +635,8 @@ impl Navigation {
             let Some(text) = generate(&saved.path) else {
                 return Some(Visit::Failed(saved, "Could not generate buffer".to_owned()));
             };
-            let contents =
-                OutlineDocument::from_source(ViewKind::Org, &text, &saved.path).into_owned();
+            let contents = OutlineDocument::from_source(mode_for(&saved.path), &text, &saved.path)
+                .into_owned();
             let mut app = App::from_document(&contents, &saved.path, width, height);
             if !land_on_mark(&mut app, saved.mark) {
                 app.cursor = app.content_range().1.saturating_sub(1);
@@ -891,7 +892,7 @@ impl Navigation {
         height: usize,
     ) -> io::Result<()> {
         let target = InitialTarget::Jump(JumpTarget::Id(id.to_owned()));
-        let document = OutlineDocument::from_source(ViewKind::of(&file), contents, &file);
+        let document = OutlineDocument::from_source(mode_for(&file), contents, &file);
         let key = (file.clone(), None);
         let pulse = format!("id:{id}");
         let land = |app: &mut App| -> io::Result<()> {
@@ -1160,7 +1161,7 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
     };
     // A newer selection cancels this request; stop between stages.
     permit.check()?;
-    let contents = OutlineDocument::from_source(ViewKind::of(path), raw, path).into_owned();
+    let contents = OutlineDocument::from_source(mode_for(path), raw, path).into_owned();
     permit.check()?;
     let mut app = match &target.landing {
         Landing::Mark(mark) => preview_mark(mark, &contents, width, height, picker.rows),
@@ -1234,8 +1235,7 @@ pub(super) fn load_document_link(
 ) -> io::Result<(OutlineDocument<'static>, Option<InitialTarget>)> {
     let raw = String::from_utf8(super::file_link_bytes(link)?)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    let source =
-        OutlineDocument::from_source(ViewKind::of(&link.path), &raw, &link.path).into_owned();
+    let source = OutlineDocument::from_source(mode_for(&link.path), &raw, &link.path).into_owned();
     let target = match &link.search {
         Some(search) if ViewKind::of(&link.path) == ViewKind::Markdown => {
             Some(markdown_anchor_line(&raw, search).map_or_else(
@@ -1329,7 +1329,8 @@ mod tests {
 
     fn open_document(path: &Path) -> DocumentBuffer {
         let raw = fs::read_to_string(path).unwrap();
-        let document = OutlineDocument::from_source(ViewKind::Org, &raw, path).into_owned();
+        let document =
+            OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, path).into_owned();
         let app = App::from_document(&document, path, WIDTH, HEIGHT);
         DocumentBuffer::new(app, document)
     }
@@ -1656,7 +1657,7 @@ mod tests {
         unique.dedup();
         assert!(unique.len() < recorded.len(), "{recorded:?}");
 
-        let startup = OutlineDocument::from_source(ViewKind::Org, "", &files.a);
+        let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
         let picker = open_mark_picker(&mut nav, &startup, HEIGHT).unwrap();
         let listed: Vec<_> = picker.candidates.iter().map(line_of).collect();
         let mut unique = listed.clone();
@@ -2223,7 +2224,7 @@ mod tests {
                 screen_offset: 4,
             },
         ));
-        let startup = OutlineDocument::from_source(ViewKind::Org, "", &files.a);
+        let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
         let picker = open_mark_picker(&mut nav, &startup, HEIGHT).unwrap();
         // The document stays on screen while the source preview loads.
         assert!(picker.preview.waiting());
@@ -2254,7 +2255,7 @@ mod tests {
                 screen_offset: 4,
             },
         ));
-        let startup = OutlineDocument::from_source(ViewKind::Org, "", &files.a);
+        let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
         let mut picker = open_mark_picker(&mut nav, &startup, HEIGHT).unwrap();
         // The Org renderer never sees the Rust file: the document stays on
         // screen while the source preview is prepared.
@@ -2498,7 +2499,8 @@ mod tests {
         let mut log = message_log::MessageLog::default();
         log.push("first".to_owned());
         let contents =
-            OutlineDocument::from_source(ViewKind::Org, &log.org_source(), &log_path).into_owned();
+            OutlineDocument::from_source(&crate::mode::ORG_MODE, &log.org_source(), &log_path)
+                .into_owned();
         let app = App::from_document(&contents, &log_path, WIDTH, HEIGHT);
         nav.switch_buffer(
             (log_path.clone(), None),

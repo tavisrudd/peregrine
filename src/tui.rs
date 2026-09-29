@@ -1,6 +1,7 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use crate::document::{git_show_location, OutlineDocument, ViewKind};
+use crate::mode::{mode_for, MajorMode};
 use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
 use crate::render::{
@@ -776,6 +777,8 @@ struct App {
     source_byte_base: usize,
     source_line_offsets: Vec<usize>,
     source_blocks: Vec<(usize, usize)>,
+    /// The buffer's major mode, which prepared `source`.
+    major_mode: &'static MajorMode,
     path: PathBuf,
     path_label: String,
     modified_label: Option<String>,
@@ -1261,16 +1264,26 @@ impl App {
         width: usize,
         height: usize,
     ) -> Self {
-        Self::new_with_view(source, path, width, height, false, HashSet::new())
+        Self::new_with_view(
+            source,
+            source.mode(),
+            path,
+            width,
+            height,
+            false,
+            HashSet::new(),
+        )
     }
 
     fn new(source: &str, path: &Path, width: usize, height: usize) -> Self {
-        let document = OutlineDocument::from_source(ViewKind::of(path), source, path);
+        let document = OutlineDocument::from_source(mode_for(path), source, path);
         Self::from_document(&document, path, width, height)
     }
 
+    /// A view of `source`, text `major_mode` has already prepared.
     fn new_with_view(
         source: &str,
+        major_mode: &'static MajorMode,
         path: &Path,
         width: usize,
         height: usize,
@@ -1288,6 +1301,7 @@ impl App {
             source_byte_base: 0,
             source_line_offsets: line_offsets,
             source_blocks,
+            major_mode,
             path: path.to_owned(),
             path_label: if path == Path::new(message_log::LOG_PATH) {
                 "*log*".to_owned()
@@ -1335,7 +1349,7 @@ impl App {
             total_source_lines: source.lines().count(),
             mode: ViewMode::Contents,
             show_drawers,
-            paragraph_layout: crate::render::ParagraphLayout::for_path(path),
+            paragraph_layout: crate::render::ParagraphLayout::for_mode(major_mode),
             width,
             height,
             recenter_step: 0,
@@ -6065,8 +6079,7 @@ pub(super) fn print_tree(
 }
 
 pub(super) fn print_zoomed_contents(
-    source: &str,
-    path: &Path,
+    source: &OutlineDocument<'_>,
     width: usize,
     target: Option<InitialTarget>,
     color: bool,
@@ -6076,7 +6089,7 @@ pub(super) fn print_zoomed_contents(
     let section = zoom_source_section(source, &target)?;
     // Same floor as the full `--print` preview.
     let render_width = width.max(12);
-    let layout = crate::render::ParagraphLayout::for_path(path);
+    let layout = crate::render::ParagraphLayout::for_mode(source.mode());
     let mut output =
         render_view_with_layout(section, render_width, color, &HashSet::new(), false, layout).text;
     if output.trim().is_empty() {
@@ -6648,6 +6661,7 @@ fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Resul
 
 fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let source = app.source.clone();
+    let major_mode = app.major_mode;
     let path = app.path.clone();
     let width = app.width;
     let height = app.height;
@@ -6659,7 +6673,15 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let title = app.title.clone();
     let (tx, rx) = mpsc::channel();
     spawn_named("ov-view-update", move || {
-        let mut prepared = App::new_with_view(&source, &path, width, height, show_drawers, folded);
+        let mut prepared = App::new_with_view(
+            &source,
+            major_mode,
+            &path,
+            width,
+            height,
+            show_drawers,
+            folded,
+        );
         prepared.source_byte_base = source_byte_base;
         prepared.source_line_base = source_line_base;
         prepared.total_source_lines = total_source_lines;
@@ -7563,7 +7585,7 @@ pub(super) fn run(
 
 pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
     let launcher = directory.join("*files*.org");
-    let empty = OutlineDocument::from_source(ViewKind::Org, "", &launcher);
+    let empty = OutlineDocument::from_source(mode_for(&launcher), "", &launcher);
     run_interactive(&empty, &launcher, None, false, None, true)
 }
 
@@ -7730,7 +7752,7 @@ fn run_core(
     let stage_rx = if !background_ends.is_empty() {
         app.loading = Some((if fast_section.is_some() { 0 } else { first }, source.len()));
         let (tx, rx) = mpsc::channel();
-        let owned_source = OutlineDocument::from_source(ViewKind::Org, source, path).into_owned();
+        let owned_source = source.clone().into_owned();
         let owned_path = path.to_owned();
         spawn_named("ov-stage-render", move || {
             for end in background_ends {
@@ -8678,7 +8700,6 @@ fn run_core(
                 ViewKind::Org => KeyMode::Org,
                 ViewKind::Markdown => KeyMode::Markdown,
                 ViewKind::Source => KeyMode::Source,
-                ViewKind::Directory => KeyMode::Directory,
             }
         };
         let overlay_mode = overlay.key_mode();
@@ -9549,7 +9570,7 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
         None => {}
     }
     let job = prepare_initial_source(link, width as usize, height as usize);
-    let empty = OutlineDocument::from_source(ViewKind::Org, "", path);
+    let empty = OutlineDocument::from_source(mode_for(path), "", path);
     run_interactive(&empty, path, None, false, Some(job), false)
 }
 
@@ -9560,8 +9581,7 @@ mod tests {
         first_visible_match, frame_interval, frame_wait, half_page, initial_search_selection,
         line_search_result_rows, link_target_needle, match_ranges, parse_jump, print_tree,
         print_zoomed_contents, stage_ends, strip_ansi, App, Canvas, HeadingMatcher, InitialTarget,
-        JumpTarget, LinkPulse, PageRamp, ScrollBurst, SearchMode, ViewKind, WheelRamp, WordCase,
-        HEADER_ROWS,
+        JumpTarget, LinkPulse, PageRamp, ScrollBurst, SearchMode, WheelRamp, WordCase, HEADER_ROWS,
     };
     use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
     use chrono::{Datelike, Local, TimeZone};
@@ -10362,6 +10382,7 @@ mod tests {
         app.show_drawers = true;
         app.adopt_stage(App::new_with_view(
             &source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             22,
@@ -10460,6 +10481,7 @@ mod tests {
         // Not shown yet: a new render keeps it off until point moves.
         app.adopt_stage(App::new_with_view(
             source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             18,
@@ -10474,6 +10496,7 @@ mod tests {
         app.show_drawers = false;
         app.adopt_stage(App::new_with_view(
             source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             18,
@@ -10489,6 +10512,7 @@ mod tests {
         app.show_drawers = true;
         app.adopt_stage(App::new_with_view(
             source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             18,
@@ -10498,7 +10522,15 @@ mod tests {
         assert!(highlighted(&mut app), "shown drawers");
         let folded: HashSet<usize> = [0].into();
         app.folded = folded.clone();
-        app.adopt_stage(App::new_with_view(source, path, 80, 18, true, folded));
+        app.adopt_stage(App::new_with_view(
+            source,
+            &crate::mode::ORG_MODE,
+            path,
+            80,
+            18,
+            true,
+            folded,
+        ));
         assert!(highlighted(&mut app), "folded");
     }
 
@@ -10835,7 +10867,8 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE));
         assert_eq!(app.content_range(), (0, app.lines.len()));
 
-        let document = crate::document::OutlineDocument::from_source(ViewKind::Org, source, path);
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
         let full = print_tree(&document, 80, None, false, false).unwrap();
         assert!(full.contains("[org:root]"));
         let child_tree = print_tree(
@@ -10852,8 +10885,7 @@ mod tests {
         assert!(!full.contains("body."));
         assert!(!full.contains('\x1b'));
         let child = print_zoomed_contents(
-            source,
-            path,
+            &document,
             80,
             Some(InitialTarget::Jump(JumpTarget::Id("org:child".into()))),
             false,
@@ -10985,7 +11017,8 @@ mod tests {
         use super::zoom_source_section;
         let raw = "* A\na text\n* B\n** B1\nb1 text\n** B2\nb2 text\n* C\n";
         let path = Path::new("s.org");
-        let document = crate::document::OutlineDocument::from_source(ViewKind::Org, raw, path);
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);
         let target = InitialTarget::Jump(JumpTarget::Heading("B".to_owned()));
         let section = zoom_source_section(&document, &target).unwrap();
         let start = section.as_ptr() as usize - document.as_ptr() as usize;
@@ -11186,8 +11219,12 @@ mod tests {
         assert!(!section.contains("Sibling body"));
         let id = InitialTarget::Jump(JumpTarget::Id("org:child".into()));
         assert_eq!(super::zoom_source_section(source, &id).unwrap(), section);
-        let printed =
-            print_zoomed_contents(source, Path::new("x.org"), 80, Some(anchor), false).unwrap();
+        let document = crate::document::OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            source,
+            Path::new("x.org"),
+        );
+        let printed = print_zoomed_contents(&document, 80, Some(anchor), false).unwrap();
         assert!(printed.contains("This 🏳"));
         assert!(!printed.contains("Fake"));
     }
@@ -11382,6 +11419,7 @@ mod tests {
         app.show_drawers = show_drawers;
         app.adopt_stage(App::new_with_view(
             &source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             22,
@@ -11435,6 +11473,7 @@ mod tests {
         app.folded = refolded.clone();
         app.adopt_stage(App::new_with_view(
             &source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             22,
@@ -11458,6 +11497,7 @@ mod tests {
         app.show_drawers = show_drawers;
         app.adopt_stage(App::new_with_view(
             &source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             22,
@@ -11824,7 +11864,15 @@ mod tests {
     #[test]
     fn mark_pop_reveals_comment_hidden_after_mark_was_saved() {
         let source = "* First\nBody.\n* COMMENT Hidden\nSecret.\n* Last\n";
-        let mut app = App::new_with_view(source, Path::new("x.org"), 80, 12, true, HashSet::new());
+        let mut app = App::new_with_view(
+            source,
+            &crate::mode::ORG_MODE,
+            Path::new("x.org"),
+            80,
+            12,
+            true,
+            HashSet::new(),
+        );
         app.cursor = app
             .view
             .source_lines
@@ -14053,7 +14101,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("ov-mark-{}.md", std::process::id()));
         let raw = "# Parent\n## Child\nBody under child\n";
         std::fs::write(&path, raw).unwrap();
-        let source = ViewKind::Markdown.prepare(raw).into_owned();
+        let source = crate::mode::MARKDOWN_MODE.prepare(raw, None).into_owned();
         let mut app = App::new(&source, &path, 80, 24);
         app.marks.push(app.mark_for_line(2, 0, 1).unwrap());
         let nav = super::navigation::Navigation::new(app, None, false, path.clone(), None);
@@ -14576,7 +14624,8 @@ mod tests {
         use super::{navigation::Navigation, widen_partial_zoom, zoom_source_section};
         let path = Path::new("t.org");
         let raw = "* Top\ntop text\n** Sub A\nsub text\n* Other\nother text\n";
-        let document = crate::document::OutlineDocument::from_source(ViewKind::Org, raw, path);
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);
         let target = InitialTarget::Jump(JumpTarget::Heading("Sub A".to_owned()));
         let section = zoom_source_section(&document, &target).unwrap();
         let start = section.as_ptr() as usize - document.as_ptr() as usize;
@@ -14750,6 +14799,7 @@ mod tests {
         app.folded = folded.clone();
         app.adopt_stage(App::new_with_view(
             &source,
+            &crate::mode::ORG_MODE,
             path,
             80,
             24,

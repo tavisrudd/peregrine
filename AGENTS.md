@@ -67,6 +67,11 @@ performance, and the workflow rules every session follows.
 - `src/render.rs`: the Org/Markdown renderer (`render_view*`, inline markup, drawers,
   paragraphs); no terminal or input code. `src/render/code.rs`: source blocks and
   `CodeHighlightCache`; `src/render/table.rs`: table layout and rows.
+- `src/mode.rs`: `MajorMode`, the static major mode descriptors (name, parent, capability
+  slots of small traits with default methods, looked up along the parent chain), and
+  `mode_for`, the mode loader: the file type rules, the only code that names file types.
+- `src/document.rs`: `OutlineDocument`, text a mode has prepared, and the Org and Markdown
+  document capabilities (the Markdown to Org projection).
 - `src/org_node.rs`: `OrgNode`, a small Org tree for generated buffers, and its one
   serializer to Org text (all escaping, file links).
 - `src/org_scan.rs`: the one Org line scanner (headings, property drawers, blocks) for

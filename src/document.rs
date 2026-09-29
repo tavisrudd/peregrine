@@ -1,10 +1,12 @@
-//! File-type adapters for the shared outline and terminal renderer.
+//! Outline documents for the shared outline and terminal renderer.
 //!
-//! Outline backends project source into a line-preserving view document. The
-//! TUI owns navigation and search; each backend can override static rendering
-//! without changing that interaction model. Source files use a separate
-//! tree-sitter outline and bat renderer, selected by `ViewKind` in the CLI.
+//! A major mode with the document capability projects its text into a
+//! line-preserving Org document: Org text is its own projection, Markdown is
+//! rewritten here. The TUI owns navigation and search. Modes without the
+//! capability show their raw text in the source view, with a tree-sitter
+//! outline and bat highlighting.
 
+use crate::mode::{Document, MajorMode};
 use crate::render::StableHashMap;
 use pulldown_cmark::{CodeBlockKind, Event, MetadataBlockKind, Options, Parser, Tag, TagEnd};
 use std::{
@@ -13,29 +15,39 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Text that has passed the file-type adapter and is safe for the shared
-/// outline renderer. A raw Markdown string cannot be passed to `App`.
+/// Text that has passed its major mode's projection and is safe for the
+/// shared outline renderer, with the mode that prepared it. A raw Markdown
+/// string cannot be passed to `App`.
 #[derive(Clone)]
 pub(crate) struct OutlineDocument<'a> {
     text: Cow<'a, str>,
+    mode: &'static MajorMode,
 }
 
 impl<'a> OutlineDocument<'a> {
-    pub(crate) fn from_source(kind: ViewKind, source: &'a str, path: &Path) -> Self {
+    pub(crate) fn from_source(mode: &'static MajorMode, source: &'a str, path: &Path) -> Self {
         Self {
-            text: crate::input_safety::sanitize_text(kind.prepare_with_path(source, path)),
+            text: crate::input_safety::sanitize_text(mode.prepare(source, Some(path))),
+            mode,
         }
+    }
+
+    /// The major mode that prepared the text.
+    pub(crate) fn mode(&self) -> &'static MajorMode {
+        self.mode
     }
 
     pub(crate) fn section(&self, range: Range<usize>) -> OutlineDocument<'_> {
         OutlineDocument {
             text: Cow::Borrowed(&self.text[range]),
+            mode: self.mode,
         }
     }
 
     pub(crate) fn into_owned(self) -> OutlineDocument<'static> {
         OutlineDocument {
             text: Cow::Owned(self.text.into_owned()),
+            mode: self.mode,
         }
     }
 }
@@ -48,100 +60,55 @@ impl Deref for OutlineDocument<'_> {
     }
 }
 
+/// The view kinds the remaining call sites still branch on, derived from
+/// the major mode the loader picks. Removed as each site asks its mode.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ViewKind {
     Org,
     Markdown,
     Source,
-    Directory,
 }
 
 impl ViewKind {
     pub(crate) fn of(path: &Path) -> Self {
-        if path.is_dir() {
-            return Self::Directory;
-        }
-        match path.extension().and_then(|extension| extension.to_str()) {
-            Some(extension)
-                if extension.eq_ignore_ascii_case("org")
-                    || extension.eq_ignore_ascii_case("org_archive") =>
-            {
-                Self::Org
-            }
-            Some(extension)
-                if extension.eq_ignore_ascii_case("md")
-                    || extension.eq_ignore_ascii_case("markdown") =>
-            {
-                Self::Markdown
-            }
-            _ => Self::Source,
+        let mode = crate::mode::mode_for(path);
+        if mode.derives_from(&crate::mode::ORG_MODE) {
+            Self::Org
+        } else if mode.derives_from(&crate::mode::MARKDOWN_MODE) {
+            Self::Markdown
+        } else {
+            Self::Source
         }
     }
 
     pub(crate) fn is_outline(self) -> bool {
         matches!(self, Self::Org | Self::Markdown)
     }
+}
 
-    pub(crate) fn prepare<'a>(self, source: &'a str) -> Cow<'a, str> {
-        self.outline_backend()
-            .map_or(Cow::Borrowed(source), |backend| backend.prepare(source))
+/// `org-mode`'s document: Org text is its own projection.
+pub(crate) struct OrgDocument;
+
+/// `markdown-mode`'s document: Markdown projected into Org.
+pub(crate) struct MarkdownDocument;
+
+impl Document for OrgDocument {}
+
+impl Document for MarkdownDocument {
+    fn prepare<'a>(&self, source: &'a str, path: Option<&Path>) -> Cow<'a, str> {
+        Cow::Owned(markdown_outline_source_with_path(source, path))
     }
 
-    pub(crate) fn prepare_with_path<'a>(self, source: &'a str, path: &Path) -> Cow<'a, str> {
-        match self {
-            Self::Markdown => Cow::Owned(markdown_outline_source_with_path(source, Some(path))),
-            _ => self.prepare(source),
-        }
+    fn markdown_dialect(&self) -> bool {
+        true
     }
 
-    pub(crate) fn render_preview(
-        self,
-        source: &str,
-        path: &Path,
-        width: usize,
-        color: bool,
-    ) -> String {
-        self.outline_backend()
-            .expect("outline file required")
-            .render(source, path, width, color)
-    }
-
-    fn outline_backend(self) -> Option<&'static dyn DocumentBackend> {
-        static ORG: OrgBackend = OrgBackend;
-        static MARKDOWN: MarkdownBackend = MarkdownBackend;
-        match self {
-            Self::Org => Some(&ORG),
-            Self::Markdown => Some(&MARKDOWN),
-            Self::Source | Self::Directory => None,
-        }
+    fn fill_column(&self, columns: crate::render::FillColumns) -> usize {
+        columns.markdown
     }
 }
 
-/// Project a format into the shared outline document and render it for static
-/// previews. A backend may replace either operation independently.
-trait DocumentBackend {
-    fn prepare<'a>(&self, source: &'a str) -> Cow<'a, str>;
-
-    fn render(&self, source: &str, path: &Path, width: usize, color: bool) -> String {
-        crate::render::render_document(source, path, width, color)
-    }
-}
-
-struct OrgBackend;
-struct MarkdownBackend;
-
-impl DocumentBackend for OrgBackend {
-    fn prepare<'a>(&self, source: &'a str) -> Cow<'a, str> {
-        Cow::Borrowed(source)
-    }
-}
-
-impl DocumentBackend for MarkdownBackend {
-    fn prepare<'a>(&self, source: &'a str) -> Cow<'a, str> {
-        Cow::Owned(markdown_outline_source(source))
-    }
-}
-
+#[cfg(test)]
 fn markdown_outline_source(source: &str) -> String {
     markdown_outline_source_with_path(source, None)
 }
@@ -770,7 +737,8 @@ pub(crate) fn markdown_anchor_line(source: &str, anchor: &str) -> Option<usize> 
 
 #[cfg(test)]
 mod tests {
-    use super::{markdown_outline_source, ViewKind};
+    use super::markdown_outline_source;
+    use crate::mode::MARKDOWN_MODE;
     use crate::render::StableHashMap;
     use std::path::Path;
 
@@ -787,8 +755,14 @@ mod tests {
         }
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md");
         let render = || {
-            let org = ViewKind::Markdown.prepare_with_path(&source, &path);
-            crate::render::render_document(&org, &path, 80, false)
+            let org = MARKDOWN_MODE.prepare(&source, Some(&path));
+            crate::render::render_document(
+                &org,
+                &path,
+                crate::render::ParagraphLayout::for_mode(&MARKDOWN_MODE),
+                80,
+                false,
+            )
         };
         let first = render();
         assert!(first.contains("Part 39"), "{first}");
@@ -894,16 +868,6 @@ mod tests {
     }
 
     #[test]
-    fn dispatch_distinguishes_document_source_and_directory() {
-        assert_eq!(ViewKind::of(Path::new("note.org")), ViewKind::Org);
-        assert_eq!(ViewKind::of(Path::new("note.md")), ViewKind::Markdown);
-        assert_eq!(ViewKind::of(Path::new("note.markdown")), ViewKind::Markdown);
-        assert_eq!(ViewKind::of(Path::new("main.rs")), ViewKind::Source);
-        assert!(ViewKind::Markdown.is_outline());
-        assert!(!ViewKind::Source.is_outline());
-    }
-
-    #[test]
     fn markdown_links_become_shared_navigation_targets() {
         let source = "# Local Target\n[jump](#local-target) [other](other.md#remote-heading) [code](main.rs)\n";
         let view = markdown_outline_source(source);
@@ -940,9 +904,7 @@ mod tests {
         let note = sub.join("note.md");
         let source = "Prose . and .. and ... and wait.... end.\n\
                       `.` `..` `...` `./` `../` `x.md` `../y.org`\n";
-        let view = ViewKind::Markdown
-            .prepare_with_path(source, &note)
-            .into_owned();
+        let view = MARKDOWN_MODE.prepare(source, Some(&note)).into_owned();
         assert!(view.starts_with("Prose . and .. and ... and wait.... end.\n"));
         assert_eq!(view.matches("[[").count(), 2, "{view}");
         assert!(view.contains("`.` `..` `...` `./` `../` [[file:"));
@@ -958,9 +920,7 @@ mod tests {
         let note = root.join("note.md");
         std::fs::write(root.join("source.rs"), "fn main() {}\n").unwrap();
         let source = "`source.rs` and `missing.rs` and `let x = 1`\n```rust\n`source.rs`\n```\n";
-        let view = ViewKind::Markdown
-            .prepare_with_path(source, &note)
-            .into_owned();
+        let view = MARKDOWN_MODE.prepare(source, Some(&note)).into_owned();
         assert_eq!(view.matches("[[file:").count(), 1);
         assert!(view.contains("[source.rs]]"));
         assert!(view.contains("`missing.rs`"));
@@ -1039,8 +999,8 @@ mod tests {
             sha = head();
         }
         let source = format!("`{sha}` and `{sha}` and `not-a-sha` and `20260928`\n");
-        let view = ViewKind::Markdown
-            .prepare_with_path(&source, &root.join("note.md"))
+        let view = MARKDOWN_MODE
+            .prepare(&source, Some(&root.join("note.md")))
             .into_owned();
         assert_eq!(view.matches("[[file:").count(), 2);
         assert!(view.contains(&format!("org-view-commit/{sha}")));

@@ -10,8 +10,8 @@ use code::CodeBlock;
 pub(crate) use code::{install_worker_panic_hook, is_expected_worker_panic, CodeHighlightCache};
 use table::{render_table_row, table_layouts};
 
-use crate::document::ViewKind;
 use crate::latex;
+use crate::mode::MajorMode;
 use crate::paths::display_path;
 use orgize::{
     ast::{Clock, Drawer, Entity, Headline, Keyword, PropertyDrawer},
@@ -344,15 +344,14 @@ pub(crate) struct ParagraphLayout {
 }
 
 impl ParagraphLayout {
-    pub(crate) fn for_path(path: &Path) -> Self {
+    /// The layout of a buffer in `mode`: its document's dialect and fill
+    /// column, or Org's for a mode without a document.
+    pub(crate) fn for_mode(mode: &'static MajorMode) -> Self {
         let columns = FILL_COLUMNS.get().copied().unwrap_or_default();
-        let kind = ViewKind::of(path);
+        let document = mode.document();
         Self {
-            fill_column: match kind {
-                ViewKind::Markdown => columns.markdown,
-                _ => columns.org,
-            },
-            markdown: kind == ViewKind::Markdown,
+            fill_column: document.map_or(columns.org, |document| document.fill_column(columns)),
+            markdown: document.is_some_and(|document| document.markdown_dialect()),
         }
     }
 
@@ -2614,18 +2613,16 @@ pub(crate) fn plain_title_text(title: &str) -> String {
         .to_owned()
 }
 
-pub(crate) fn render_document(source: &str, path: &Path, width: usize, color: bool) -> String {
+pub(crate) fn render_document(
+    source: &str,
+    path: &Path,
+    layout: ParagraphLayout,
+    width: usize,
+    color: bool,
+) -> String {
     let title = document_title(source);
     let filename = display_path(path);
-    let body = render_view_with_layout(
-        source,
-        width,
-        color,
-        &HashSet::new(),
-        false,
-        ParagraphLayout::for_path(path),
-    )
-    .text;
+    let body = render_view_with_layout(source, width, color, &HashSet::new(), false, layout).text;
     match (color, title) {
         (true, Some(title)) => format!(
             "\x1b[1;38;2;197;123;219m{title}\x1b[0m\n\x1b[2m{filename}\x1b[0m\n\n{}",
@@ -2643,7 +2640,7 @@ mod tests {
         render, render_document, render_view, render_view_with_layout, visible_width,
         ParagraphLayout,
     };
-    use crate::document::ViewKind;
+    use crate::mode::{MARKDOWN_MODE, ORG_MODE};
     use crate::paths::{display_home_path, display_path};
     use std::collections::HashSet;
     use std::fs;
@@ -2861,6 +2858,7 @@ mod tests {
         let preview = render_document(
             "* COMMENT org config\n* Links\n",
             Path::new("/tmp/dentatle.org"),
+            ParagraphLayout::for_mode(&ORG_MODE),
             80,
             false,
         );
@@ -2908,7 +2906,13 @@ mod tests {
     #[test]
     fn cli_header_uses_title_under_comment_meta_and_path() {
         let source = "* COMMENT meta\n#+title: Visible document title\n* Body\nDetails.\n";
-        let preview = render_document(source, Path::new("/tmp/example.org"), 76, false);
+        let preview = render_document(
+            source,
+            Path::new("/tmp/example.org"),
+            ParagraphLayout::for_mode(&ORG_MODE),
+            76,
+            false,
+        );
         assert!(preview.starts_with("Visible document title\n/tmp/example.org\n\n"));
         assert!(!preview.contains("COMMENT meta"));
     }
@@ -2927,10 +2931,11 @@ mod tests {
         assert_eq!(display_path(&evil), "evil?]2;PWNED???.org");
         let home_label = display_home_path(&evil);
         assert!(home_label.ends_with("evil?]2;PWNED???.org"));
-        let printed = render_document("* Heading\n", &evil, 80, true);
+        let org = ParagraphLayout::for_mode(&ORG_MODE);
+        let printed = render_document("* Heading\n", &evil, org, 80, true);
         assert!(!printed.contains(['\x07', '\r', '\u{009b}']));
         assert!(!printed.contains("\x1b]"));
-        let plain = render_document("* Heading\n", &evil, 80, false);
+        let plain = render_document("* Heading\n", &evil, org, 80, false);
         assert!(plain.contains("evil?]2;PWNED???.org"));
         fs::remove_dir_all(root).unwrap();
     }
@@ -3032,13 +3037,13 @@ mod tests {
 
     #[test]
     fn markdown_soft_breaks_reflow_but_hard_breaks_remain() {
-        use crate::document::{OutlineDocument, ViewKind};
+        use crate::document::OutlineDocument;
         let layout = ParagraphLayout {
             fill_column: 36,
             markdown: true,
         };
         let soft_source = OutlineDocument::from_source(
-            ViewKind::Markdown,
+            &MARKDOWN_MODE,
             "# Note\nFirst line with words\ncontinued on the next line.\n",
             Path::new("note.md"),
         );
@@ -3046,7 +3051,7 @@ mod tests {
             render_view_with_layout(&soft_source, 100, false, &HashSet::new(), false, layout);
         assert!(soft.text.contains("First line with words continued"));
         let hard_source = OutlineDocument::from_source(
-            ViewKind::Markdown,
+            &MARKDOWN_MODE,
             "# Note\nFirst line with words  \ncontinued on the next line.\n",
             Path::new("note.md"),
         );
@@ -3058,7 +3063,7 @@ mod tests {
 
     #[test]
     fn markdown_list_items_reflow_across_source_line_breaks() {
-        use crate::document::{OutlineDocument, ViewKind};
+        use crate::document::OutlineDocument;
         let layout = ParagraphLayout {
             fill_column: 48,
             markdown: true,
@@ -3066,8 +3071,7 @@ mod tests {
         let broken = "# Note\n- QEC: complete flattened memory DEM, 120 detectors, 1953 error\n  instructions, 502 native matching edges. Noise 0.001 at four circuit\nsites recorded by the module spike.\n- Recovery: actual counted repair contract.\n";
         let joined = "# Note\n- QEC: complete flattened memory DEM, 120 detectors, 1953 error instructions, 502 native matching edges. Noise 0.001 at four circuit sites recorded by the module spike.\n- Recovery: actual counted repair contract.\n";
         let render = |text| {
-            let document =
-                OutlineDocument::from_source(ViewKind::Markdown, text, Path::new("note.md"));
+            let document = OutlineDocument::from_source(&MARKDOWN_MODE, text, Path::new("note.md"));
             render_view_with_layout(&document, 100, false, &HashSet::new(), false, layout)
         };
         let broken = render(broken);
@@ -3295,7 +3299,8 @@ mod tests {
         let org = render("* T\n| a | 1 |\n|---|---|\n| - | -- |\n", 80, false);
         let rows: Vec<_> = org.lines().skip(1).map(str::trim).collect();
         assert_eq!(rows, ["│ a │  1 │", "├───┼────┤", "│ - │ -- │"], "{org}");
-        let markdown = ViewKind::Markdown.prepare("| Name | Value |\n| :--- | ---: |\n| a | 1 |\n");
+        let markdown =
+            MARKDOWN_MODE.prepare("| Name | Value |\n| :--- | ---: |\n| a | 1 |\n", None);
         let plain = render_view_with_layout(
             &markdown,
             80,
@@ -3558,8 +3563,10 @@ mod tests {
         );
         assert!(plain.contains("Open \\[ never closed."), "{plain}");
         assert!(plain.contains("Still has spaces here."), "{plain}");
-        let markdown =
-            ViewKind::Markdown.prepare("Index foo\\[0] here.\n\nNext paragraph keeps spaces.\n");
+        let markdown = MARKDOWN_MODE.prepare(
+            "Index foo\\[0] here.\n\nNext paragraph keeps spaces.\n",
+            None,
+        );
         let plain = render_view_with_layout(
             &markdown,
             80,
@@ -3577,8 +3584,10 @@ mod tests {
 
     #[test]
     fn markdown_fenced_org_and_prose_keywords_render_literally() {
-        let markdown =
-            ViewKind::Markdown.prepare("# Doc\n```org\n* fake\n#+end_src\n```\n#+TITLE stays\n");
+        let markdown = MARKDOWN_MODE.prepare(
+            "# Doc\n```org\n* fake\n#+end_src\n```\n#+TITLE stays\n",
+            None,
+        );
         let view = render_view_with_layout(
             &markdown,
             60,
@@ -3627,7 +3636,7 @@ mod tests {
     fn escaped_markdown_code_lines_get_no_bullets() {
         // Indented code inside a list item cannot become a block, so its
         // lines are escaped instead; they must stay literal.
-        let markdown = ViewKind::Markdown.prepare("- item\n\n      * x\n      - y\n");
+        let markdown = MARKDOWN_MODE.prepare("- item\n\n      * x\n      - y\n", None);
         let plain = render_view_with_layout(
             &markdown,
             80,
@@ -3694,7 +3703,7 @@ mod tests {
     }
 
     fn markdown_view(source: &str, width: usize) -> String {
-        let prepared = ViewKind::Markdown.prepare(source);
+        let prepared = MARKDOWN_MODE.prepare(source, None);
         render_view_with_layout(
             &prepared,
             width,

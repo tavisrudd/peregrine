@@ -18,6 +18,7 @@ use super::{
 };
 use crate::{
     document::{git_show_location, OutlineDocument, ViewKind},
+    mode::mode_for,
     paths::display_path,
     render::{document_title, render_view_with_layout, visible_width},
 };
@@ -179,7 +180,7 @@ pub(super) fn file_mark_source(mark: &FileMark) -> io::Result<OutlineDocument<'s
     };
     let source = String::from_utf8(file_link_bytes(&link)?)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    Ok(OutlineDocument::from_source(ViewKind::of(&mark.path), &source, &mark.path).into_owned())
+    Ok(OutlineDocument::from_source(mode_for(&mark.path), &source, &mark.path).into_owned())
 }
 
 fn mark_source_line<'a>(source: &'a str, offsets: &[usize], line: usize) -> Option<&'a str> {
@@ -288,14 +289,14 @@ pub(super) fn colored_mark_line(
             fragment.push('\n');
         }
     }
-    let prepared = ViewKind::of(path).prepare(&fragment);
+    let prepared = mode_for(path).prepare(&fragment, None);
     let rendered = render_view_with_layout(
         &prepared,
         width.max(20),
         true,
         &HashSet::new(),
         true,
-        crate::render::ParagraphLayout::for_path(path),
+        crate::render::ParagraphLayout::for_mode(mode_for(path)),
     );
     let local_line = line - first + 1;
     let row = rendered.row_for_line(local_line)?;

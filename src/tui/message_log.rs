@@ -247,6 +247,7 @@ pub(super) fn refresh_log_buffer(app: &mut App, log: &MessageLog) -> bool {
     let (cursor, top) = (app.cursor, app.top);
     let mut next = App::new_with_view(
         &source,
+        app.major_mode,
         Path::new(LOG_PATH),
         app.width,
         app.height,

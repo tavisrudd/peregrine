@@ -6,6 +6,7 @@ mod cli;
 mod document;
 mod input_safety;
 mod latex;
+mod mode;
 mod org_node;
 mod org_scan;
 mod paths;
