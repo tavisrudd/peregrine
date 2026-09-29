@@ -971,8 +971,17 @@
       "last": 119,
       "purpose": "Build guard counts the ZFS cache",
       "sequence": 108
+    },
+    {
+      "count": 1,
+      "first": 120,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 120,
+      "purpose": "Picker root down several levels",
+      "sequence": 109
     }
   ],
-  "next_id": 120,
+  "next_id": 121,
   "schema": "codex-task-id-allocations-v1"
 }
