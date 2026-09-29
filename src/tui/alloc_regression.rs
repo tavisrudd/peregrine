@@ -8,6 +8,7 @@
 
 use super::*;
 use crate::alloc_count::count_allocations;
+use std::thread;
 
 const FRAMES: usize = 20;
 

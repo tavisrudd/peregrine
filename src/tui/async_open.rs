@@ -176,6 +176,15 @@ pub(super) fn thread_name(label: &str) -> String {
     name
 }
 
+/// Starts a detached background thread named `name` (`ov-…`). Every thread
+/// the viewer starts has a name, so panic reports and `top -H` identify it.
+pub(super) fn spawn_named(name: &str, work: impl FnOnce() + Send + 'static) {
+    thread::Builder::new()
+        .name(name.to_owned())
+        .spawn(work)
+        .unwrap_or_else(|error| panic!("could not start thread {name}: {error}"));
+}
+
 fn spawn_pipe_reader(
     name: &str,
     mut pipe: impl Read + Send + 'static,
@@ -708,5 +717,56 @@ mod tests {
         .err()
         .unwrap();
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    }
+    /// Every background thread is named `ov-…`: production code starts
+    /// threads only through a named builder, `spawn_named` or `WorkerJob`.
+    #[test]
+    fn production_threads_are_all_named() {
+        fn sources(directory: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    sources(&path, found);
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    found.push(path);
+                }
+            }
+        }
+        let mut files = Vec::new();
+        sources(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut files,
+        );
+        // Modules compiled only for tests.
+        let test_only = [
+            "alloc_count.rs",
+            "alloc_regression.rs",
+            "window_model_spike.rs",
+        ];
+        let mut names = Vec::new();
+        for file in files {
+            if test_only.iter().any(|name| file.ends_with(name)) {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).unwrap();
+            let production = text
+                .find("#[cfg(test)]\nmod tests")
+                .map_or(text.as_str(), |end| &text[..end]);
+            assert!(
+                !production.contains("thread::spawn("),
+                "{} starts an unnamed thread",
+                file.display()
+            );
+            for marker in [".name(\"", "spawn_named(\""] {
+                for (start, _) in production.match_indices(marker) {
+                    let rest = &production[start + marker.len()..];
+                    names.push(rest[..rest.find('"').unwrap()].to_owned());
+                }
+            }
+        }
+        assert!(names.len() > 5, "{names:?}");
+        for name in &names {
+            assert!(name.starts_with("ov-"), "thread name {name:?}");
+        }
     }
 }

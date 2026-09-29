@@ -1,4 +1,4 @@
-use super::async_open::WorkerPermit;
+use super::async_open::{spawn_named, WorkerPermit};
 mod cell_row;
 mod highlight;
 mod typed_syntax;
@@ -1103,7 +1103,7 @@ impl SourceView {
         if let Some(symbols) = initial_outline {
             let _ = outline_tx.send(prepare_outline(symbols, total));
         } else {
-            thread::spawn(move || {
+            spawn_named("ov-source-outline", move || {
                 let symbols = source_outline::parse(&outline_path, &outline_bytes);
                 let _ = outline_tx.send(prepare_outline(symbols, total));
             });

@@ -29,7 +29,6 @@ use std::{
     path::{Component, Path, PathBuf},
     process::{Command, Stdio},
     sync::{mpsc, Arc},
-    thread,
     time::{Duration, Instant},
 };
 use unicode_width::UnicodeWidthChar;
@@ -53,8 +52,8 @@ mod wake;
 mod window_model_spike;
 mod xref;
 use async_open::{
-    prepare_existing_source, prepare_initial_source, prepared_source, run_command, Ended, OpenJob,
-    WorkerJob, WorkerPermit,
+    prepare_existing_source, prepare_initial_source, prepared_source, run_command, spawn_named,
+    Ended, OpenJob, WorkerJob, WorkerPermit,
 };
 use command_palette::CommandPalette;
 use file_info::{FileInfo, InfoRenderCache};
@@ -7000,7 +6999,7 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let total_source_lines = app.total_source_lines;
     let title = app.title.clone();
     let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
+    spawn_named("ov-view-update", move || {
         let mut prepared = App::new_with_view(&source, &path, width, height, show_drawers, folded);
         prepared.source_byte_base = source_byte_base;
         prepared.source_line_base = source_line_base;
@@ -7346,7 +7345,7 @@ fn refresh_tmux_clients() {
     let Some(pane) = std::env::var_os("TMUX_PANE") else {
         return;
     };
-    thread::spawn(move || {
+    spawn_named("ov-tmux-refresh", move || {
         let Ok(clients) = Command::new("tmux")
             .arg("list-clients")
             .arg("-t")
@@ -8325,7 +8324,7 @@ fn spawn_full_mark_view(
     height: usize,
 ) -> mpsc::Receiver<App> {
     let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
+    spawn_named("ov-mark-view", move || {
         let prepared = App::from_document(&source, &path, width, height);
         let _ = tx.send(prepared);
     });
@@ -9109,7 +9108,7 @@ fn run_core(
         let (tx, rx) = mpsc::channel();
         let owned_source = OutlineDocument::from_source(ViewKind::Org, source, path).into_owned();
         let owned_path = path.to_owned();
-        thread::spawn(move || {
+        spawn_named("ov-stage-render", move || {
             for end in background_ends {
                 let mut prepared = App::from_document(
                     &owned_source.section(0..end),
