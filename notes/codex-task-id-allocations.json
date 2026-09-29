@@ -1133,8 +1133,17 @@
       "last": 137,
       "purpose": "Held key worker test timing",
       "sequence": 126
+    },
+    {
+      "count": 1,
+      "first": 138,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 138,
+      "purpose": "Log PERF entry rendering",
+      "sequence": 127
     }
   ],
-  "next_id": 138,
+  "next_id": 139,
   "schema": "codex-task-id-allocations-v1"
 }
