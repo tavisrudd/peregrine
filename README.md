@@ -56,10 +56,15 @@ blocks and tables keep their own viewport-based layout. As in Org, a
 headline line always starts a heading, even inside a `#+begin_` block, and a
 block with no `#+end_` line before the next heading shows as plain text.
 Inside a block, the comma Org uses to quote a `*` or `#+` line is not shown.
-Markdown code fences, indented code, YAML or TOML front matter and tables are
-shown as boxes and tables; Org syntax inside Markdown code or prose stays
-literal text. Markdown heading links use GitHub's anchors, including `-1`,
-`-2` for repeated headings.
+Markdown is shown through an Org projection. Code fences, indented code and
+YAML or TOML front matter are shown as boxes, and their contents stay literal
+even when they look like Org. GitHub tables are shown as tables; a table in
+a block quote stays quote text. Prose lines that Org would read as a keyword,
+drawer or fixed-width line (`#+...`, `:NAME:`, `: text`) stay literal. Other
+Org markup in prose and in inline code is still interpreted: `[[...]]` links,
+`*bold*`-style emphasis, `$...$` math, and a lone `| x |` line, which shows
+as a one-row table. Markdown heading links use GitHub's anchors, including
+`-1`, `-2` for repeated headings.
 
 Headings show their TODO keyword, `[#A]` priority and `:tags:`. Keywords
 declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are recognized
