@@ -72,6 +72,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 16:15] [[file-rev:79670d6:notes/C136/index.org][C136]] — Preview clear in 19386a2
 - [2026-09-29 Tue 16:18] [[file-rev:fbef15e:notes/C133/index.org][C133]] — Hunk header face in 81ad28f
 - [2026-09-29 Tue 16:18] [[file-rev:fbef15e:notes/C135/index.org][C135]] — Short git failures ed84aa3, typed GitFailure 3812ff9
+- [2026-09-29 Tue 16:29] [[file-rev:d3ae5b2:notes/C125/index.org][C125]] — Special capability generator/load/transient in af23fc7
 * meta
 :PROPERTIES:
 :LANE:     org-view

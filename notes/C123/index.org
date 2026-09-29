@@ -23,7 +23,7 @@
 
 While =*log*= is on screen, a command that shows an echo message (for
 example =M-.= with no definition rule) also logs it; the new log entry
-rebuilds the =*log*= buffer (=message_log::refresh_log_buffer=), and the
+rebuilds the =*log*= buffer (=navigation::refresh_generated_view=), and the
 rebuilt view drops the echo message, so the user sees the message only as a
 new log entry. Pre-existing: the binary before C98 does the same.
 

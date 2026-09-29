@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C138
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C125 report 2026-09-29: *log* PERF entries show a stray dim * before the Context bullet, and the file: list link is cut at 54 columns
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef80-c3aa-7aec-909d-3a0b96f1d205
+:ADDED:    [2026-09-29 Tue 16:29]
+:END:
+#+title: C138 — Log PERF entry rendering
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef80-c3b0-7720-8b44-572834d166b9
+:ADDED:    [2026-09-29 Tue 16:29]
+:END:
+
+Two glitches in =*log*= PERF entries (a frame over budget), seen in the
+C125 tmux checks:
+
+- The entry's =Context= subheading renders a dim leading =*= before the
+  =◈= bullet, which other headings do not show.
+- At 54 columns the entry's =- file:= list item cuts its link at the right
+  edge, while the same path in an =Opened= heading wraps (C99 breaks long
+  words in headings only).
+
+Repro: open any file, trigger a PERF entry (a debug build does this on the
+first frames), =M-x messages=, resize to 54 columns.
+
+Also check, from the same report: after following
+=[[file-rev:c18f65698:historical.rs::line:2]]= in =examples/link-test=,
+no current-line highlight was visible; compare with a plain =file:= link.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef80-c3b4-7851-942e-800283c9948f
+:ADDED:    [2026-09-29 Tue 16:29]
+:END:
+
+- Allowed paths: =src/org_node.rs= (the serializer), =src/render.rs=
+  (list item wrapping, heading prefixes), the landing highlight code for
+  source links, tests.
+- Gate: no stray =*= on subheadings of generated buffers; a list item's
+  over-long word breaks at the edge like a heading's, through the same
+  wrapper option; the =file-rev:= landing shows the current line or the
+  difference is explained; tmux screenshots at 100 and 54 columns.
+
+* TODO PERF entry layout
+:PROPERTIES:
+:ID:       org:01a0ef80-c3b9-75c5-aa6b-7ea0d3dbd1e2
+:ADDED:    [2026-09-29 Tue 16:29]
+:END:
+
+Fix the stray star and the cut list link; check the file-rev landing.
