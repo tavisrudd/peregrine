@@ -8240,6 +8240,58 @@ fn marked_buffer_picker(
     picker
 }
 
+/// `u` on the root, `w` and `t` in a `--zoom` view that holds only the zoomed
+/// section: render the whole document and act on it. Returns whether the key
+/// was taken. A minibuffer, the tree or help keeps its keys.
+fn widen_partial_zoom(
+    nav: &mut Navigation,
+    startup: &OutlineDocument<'_>,
+    target: Option<&InitialTarget>,
+    key: KeyEvent,
+    width: usize,
+    height: usize,
+) -> io::Result<bool> {
+    let app = &nav.app;
+    if !nav.partial_zoom
+        || !key.modifiers.is_empty()
+        || app.search.is_some()
+        || app.tree_search.is_some()
+        || app.help
+        || app.tree_only
+    {
+        return Ok(false);
+    }
+    let up = key.code == KeyCode::Char('u')
+        && app
+            .view
+            .headings
+            .first()
+            .is_some_and(|root| root.row == app.cursor && root.level > 1);
+    if !up && !matches!(key.code, KeyCode::Char('w') | KeyCode::Char('t')) {
+        return Ok(false);
+    }
+    // `--zoom` opens only the startup document, so its target applies.
+    let mut full = App::from_document(nav.document(startup), &nav.current_path, width, height);
+    full.marks = nav.app.marks.clone();
+    if let Some(target) = target {
+        full.apply_initial_target(target)?;
+    }
+    if up {
+        let before = nav.app.current_mark();
+        full.zoom_content()?;
+        if let Some(root) = full.narrowed_to {
+            full.select_heading(root);
+        }
+        full.parent_heading();
+        full.push_mark_if_point_changed(before);
+    } else if key.code == KeyCode::Char('t') {
+        full.enter_tree();
+    }
+    nav.app = full;
+    nav.partial_zoom = false;
+    Ok(true)
+}
+
 /// Open the mark picker from a document on `r`, previewing the newest mark.
 /// A source-file mark is prepared off the UI thread like any source preview;
 /// the document stays on screen until it is ready.
@@ -10552,47 +10604,14 @@ fn run_core(
                     redraw = true;
                     continue;
                 }
-                if nav.partial_zoom
-                    && key.modifiers.is_empty()
-                    && key.code == KeyCode::Char('u')
-                    && nav
-                        .app
-                        .view
-                        .headings
-                        .first()
-                        .is_some_and(|root| root.row == nav.app.cursor && root.level > 1)
-                {
-                    let before = nav.app.current_mark();
-                    let mut full = App::from_document(source, path, screen.width, screen.height);
-                    full.marks = nav.app.marks.clone();
-                    if let Some(target) = &target {
-                        full.apply_initial_target(target)?;
-                    }
-                    full.zoom_content()?;
-                    if let Some(root) = full.narrowed_to {
-                        full.select_heading(root);
-                    }
-                    full.parent_heading();
-                    full.push_mark_if_point_changed(before);
-                    nav.app = full;
-                    nav.partial_zoom = false;
-                    redraw = true;
-                    continue;
-                }
-                if nav.partial_zoom
-                    && key.modifiers.is_empty()
-                    && matches!(key.code, KeyCode::Char('w') | KeyCode::Char('t'))
-                {
-                    let mut full = App::from_document(source, path, screen.width, screen.height);
-                    full.marks = nav.app.marks.clone();
-                    if let Some(target) = &target {
-                        full.apply_initial_target(target)?;
-                    }
-                    nav.app = full;
-                    nav.partial_zoom = false;
-                    if key.code == KeyCode::Char('t') {
-                        nav.app.enter_tree();
-                    }
+                if widen_partial_zoom(
+                    &mut nav,
+                    source,
+                    target.as_ref(),
+                    key,
+                    screen.width,
+                    screen.height,
+                )? {
                     redraw = true;
                     continue;
                 }
@@ -15131,6 +15150,39 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
         assert!(app.cursor < two);
         assert!(app.key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)));
+    }
+
+    #[test]
+    fn zoom_widening_keys_leave_an_open_search_alone() {
+        use super::{navigation::Navigation, widen_partial_zoom, zoom_source_section};
+        let path = Path::new("t.org");
+        let raw = "* Top\ntop text\n** Sub A\nsub text\n* Other\nother text\n";
+        let document = crate::document::OutlineDocument::from_source(ViewKind::Org, raw, path);
+        let target = InitialTarget::Jump(JumpTarget::Heading("Sub A".to_owned()));
+        let section = zoom_source_section(&document, &target).unwrap();
+        let start = section.as_ptr() as usize - document.as_ptr() as usize;
+        let mut app = App::from_document(
+            &document.section(start..start + section.len()),
+            path,
+            80,
+            24,
+        );
+        app.source_byte_base = start;
+        let mut nav = Navigation::new(app, None, true, path.to_owned(), None);
+        let key = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
+
+        // `/t` searches the zoomed section; `t` is text, not the tree.
+        nav.app.key(key('/'));
+        assert!(!widen_partial_zoom(&mut nav, &document, Some(&target), key('t'), 80, 24).unwrap());
+        nav.app.key(key('t'));
+        assert_eq!(nav.app.search.as_ref().unwrap().query, "t");
+        assert!(nav.partial_zoom);
+
+        nav.app.cancel_search();
+        assert!(widen_partial_zoom(&mut nav, &document, Some(&target), key('t'), 80, 24).unwrap());
+        assert!(!nav.partial_zoom);
+        assert!(nav.app.tree_only);
+        assert_eq!(nav.app.source.len(), raw.len());
     }
 
     #[test]

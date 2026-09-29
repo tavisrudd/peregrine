@@ -98,12 +98,16 @@ Finding: [[id:org:01a0eb90-b18a-7342-86b7-ec78cf88ae12][File-switch drift]]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b18a-7bea-a838-eebf6bfd992c][Source marks in =r=]]
 
-* TODO [#B] Zoom keys in search
+* DONE [#B] Zoom keys in search
 :PROPERTIES:
 :ID:       org:01a0eba6-bdf0-7ebe-83d5-a60ad33abc74
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 01:33] \\
+  Fixed: the --zoom widening keys (u on the zoomed root, w and t) moved into widen_partial_zoom, which run_core calls before the document keys. It takes a key only when no isearch, heading search, tree search or help is open and the tree is not shown, so /t in a zoomed view searches for t. It rebuilds from the document and path on screen (Navigation::document and current_path) instead of the run_core parameters; the --zoom target still applies because partial_zoom travels with the startup buffer and is buried with it. Test: zoom_widening_keys_leave_an_open_search_alone. Checked in a private tmux server: ov t.org --jump "heading: Sub A" --zoom, then / and t shows "Isearch →: t" with the sub text match; Esc and t open the whole tree.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b18b-7fa4-ac9f-2028f0afa326][Zoom keys in search]]
 
 * TODO [#B] Wake-up repaints
