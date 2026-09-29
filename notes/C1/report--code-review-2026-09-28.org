@@ -1853,11 +1853,15 @@ still fails.
   [[id:org:01a0eb90-b190-708b-9c13-bb28272b9768][stale drawer cache]],
   [[id:org:01a0eb90-b191-7b20-a1bb-fd6ab62d83a2][lower-severity Org view issues]].
 
-** TODO Cancellable jobs
+** DONE Cancellable jobs
 :PROPERTIES:
 :ID: org:01a0eb90-b1b6-7168-8cb6-e03544645409
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 05:19] \\
+  C6 closed; see the archive log.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Build the shared job infrastructure first, then fix the picker on top of it.
 This is the order the rolled-back picker experiment skipped.
 - Give =WorkerJob= a cancellation token and generation, name its threads, and

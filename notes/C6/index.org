@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C6
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Make background work cancellable
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 01:27]
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+- Card state STARTED → DONE [2026-09-29 Tue 05:19]
+  Note: Commits on main: 4bdeb01 5adba19 320456e a524fc6 2bc7e8a 864f689 9452810 26a12b5 4f5a4fd b2ec859 70a42fa d33b082 03c784a dda4449 c1c30b6 3bef9c3 67bfb7c 08a7da8 . Ported onto main after C5; reviewed; review fixes (group kill on exit, exit labelling, child registry on quit and panic, cancel wiring for git and delta, debounce, thread-name and palette tests, log levels) included. Open: a viewer killed by a signal still leaves child groups. Checks pass.
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
