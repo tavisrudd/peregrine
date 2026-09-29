@@ -1124,8 +1124,17 @@
       "last": 136,
       "purpose": "Buffer picker previews with no match",
       "sequence": 125
+    },
+    {
+      "count": 1,
+      "first": 137,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 137,
+      "purpose": "Held key worker test timing",
+      "sequence": 126
     }
   ],
-  "next_id": 137,
+  "next_id": 138,
   "schema": "codex-task-id-allocations-v1"
 }
