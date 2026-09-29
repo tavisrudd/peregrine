@@ -69,10 +69,15 @@ The diffstat is not in the text today: =git show= runs without =--stat=.
   hunk in a tmux check on a real commit of this repository; README says
   commit views have an outline.
 
-* TODO Commit outline
+* DONE Commit outline
 :PROPERTIES:
 :ID:       org:01a0ef46-ed12-7f5d-9f49-0d2883f05142
 :ADDED:    [2026-09-29 Tue 15:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 15:35] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Add the diffstat to the commit text and a =Symbols= implementation for

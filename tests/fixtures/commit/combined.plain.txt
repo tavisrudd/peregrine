@@ -1,0 +1,32 @@
+commit 9535e00d66d040afe0e3037a649f9b64cf6b8ad4
+Merge: 7331248 de13d8f
+Author:     T <t@e.x>
+AuthorDate: Tue Sep 29 15:27:35 2026 -0700
+Commit:     T <t@e.x>
+CommitDate: Tue Sep 29 15:27:35 2026 -0700
+
+    Merge m3 with conflict
+
+ a.rs     | 2 +-
+ conf.txt | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --cc a.rs
+index 76ccebe,76ccebe..a321297
+--- a/a.rs
++++ b/a.rs
+@@@ -1,5 -1,5 +1,5 @@@
+  fn main() {
+--    one(1);
+++    one(3);
+  }
+  
+  fn two() {
+diff --cc conf.txt
+index 7898192,6178079..81bf396
+--- a/conf.txt
++++ b/conf.txt
+@@@ -1,1 -1,1 +1,1 @@@
+- a
+ -b
+++ab

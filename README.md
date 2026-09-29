@@ -316,6 +316,10 @@ colored by `delta`, which runs with `--no-gitconfig` and without
 `DELTA_FEATURES`, `DELTA_NAVIGATE` and `DELTA_PAGER`, so personal delta
 settings such as hyperlinks or side-by-side cannot break the layout. Without
 `delta` on `PATH`, the commit view shows plain `git show` output.
+A commit view has an outline: Summary (subject, author and dates), Stats (the
+diffstat) and Files, with a heading per changed file (`old → new` for a rename)
+and per hunk, labelled as `delta` labels it (`1254: struct Cli {`). `t`, `M-t`
+and the header use it as they do a source file's symbols.
 
 For `file-rev:` links, `ov` tries the document's repository and enclosing Git
 repositories before reporting a missing revision. A `.ov-related-map` file next

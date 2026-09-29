@@ -104,6 +104,8 @@ performance, and the workflow rules every session follows.
   per-frame phase marks; a frame over budget becomes a `PERF` entry in `*log*`.
 - `src/tui/navigation.rs`: what the window shows, `q` history, the global mark ring
   and buried buffers. Every file switch goes through `Navigation::switch_buffer`.
+- `src/commit_outline.rs`: the commit mode's `Symbols`: Summary, Stats and Files > file > hunk
+  parsed from `git show --stat --patch` text, git's own or delta's rows.
 - `src/tui/source_view.rs`, `src/source_outline.rs`: source view, tree-sitter outlines.
   `src/tui/source_view/highlight.rs`: the per-view highlight worker (checkpointed syntax state).
 - `src/tui/async_open.rs`: `WorkerJob` / `WorkerPermit` background primitives, and
