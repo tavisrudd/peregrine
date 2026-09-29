@@ -944,8 +944,17 @@
       "last": 116,
       "purpose": "Fold all from outside any entry",
       "sequence": 105
+    },
+    {
+      "count": 1,
+      "first": 117,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 117,
+      "purpose": "Header hold only while fast scrolling",
+      "sequence": 106
     }
   ],
-  "next_id": 117,
+  "next_id": 118,
   "schema": "codex-task-id-allocations-v1"
 }
