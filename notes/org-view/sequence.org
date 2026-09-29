@@ -27,6 +27,8 @@ own status index and is outside this order.
 - [[file-rev:faa358e:notes/C43/index.org][C43]] — UI-thread loads on link follow.
 - [[file-rev:faa358e:notes/C44/index.org][C44]] — Outline memory.
 - [[file-rev:4ca9352:notes/C50/index.org][C50]] — Zoomed sections lose custom TODO keywords (after C46).
+- [[file-rev:7157dce:notes/C52/index.org][C52]] — Mark picker line column widths (after C46).
+- [[file-rev:7157dce:notes/C53/index.org][C53]] — Mark preview misses text above the heading.
 - [[file-rev:1f74488:notes/C48/index.org][C48]] — Org render and test gaps.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
 - [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.
