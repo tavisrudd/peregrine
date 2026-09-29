@@ -211,8 +211,11 @@ fn is_default_blank(cell: &StyledCell) -> bool {
 }
 
 fn push_move(bytes: &mut Vec<u8>, row: usize, column: usize) {
-    use std::io::Write as _;
-    let _ = write!(bytes, "\x1b[{};{}H", row + 1, column + 1);
+    bytes.extend_from_slice(b"\x1b[");
+    canvas::push_decimal(bytes, row as u32 + 1);
+    bytes.push(b';');
+    canvas::push_decimal(bytes, column as u32 + 1);
+    bytes.push(b'H');
 }
 
 /// Take the screen back after the terminal was released: repaint every row,

@@ -166,7 +166,7 @@ impl Palette {
     }
 }
 
-fn push_decimal(out: &mut Vec<u8>, value: u32) {
+pub(super) fn push_decimal(out: &mut Vec<u8>, value: u32) {
     if value >= 10 {
         push_decimal(out, value / 10);
     }
