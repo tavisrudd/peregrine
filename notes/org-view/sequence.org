@@ -53,6 +53,7 @@ own status index and is outside this order.
 - [[file-rev:c231d45:notes/C83/index.org][C83]] — Viewport preview splits long blocks.
 - [[file-rev:c231d45:notes/C84/index.org][C84]] — retain-bin for older revisions.
 - [[file-rev:d974f73:notes/C85/index.org][C85]] — Org header follows the top row (user decision).
+- [[file-rev:24b6a3e:notes/C86/index.org][C86]] — Duplicate ID warning with --jump.
 - [[file-rev:1f74488:notes/C48/index.org][C48]] — Org render and test gaps.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
 - [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.
