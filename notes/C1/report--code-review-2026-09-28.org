@@ -678,11 +678,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-*** TODO [#A] Runaway math mode
+*** DONE [#A] Runaway math mode
 :PROPERTIES:
 :ID: org:01a0eb90-b192-72e2-811b-b7d3d35f5b4e
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:04] \\
+  Display math now comes from orgize LaTeX fragment nodes, which are bounded by their paragraph and never start inside code or verbatim, instead of a raw text scan that never reset. A multi-line fragment is converted whole on the line where it starts; display math (\[ or $$) gets its own row. Markdown foo\[0] no longer opens math (the backslash itself is handled under the Markdown finding). Tests: stray_math_delimiters_do_not_swallow_later_paragraphs, display_math_over_several_lines_is_converted_whole. Checked in tmux at 100, 54 and 30 columns; the C1 report itself had stripped spaces from its summary onward and now renders normally. perf stat instructions, --plain --width 100, median of 3x5 interleaved runs, A/A 1.000: synthetic 3.5 MB Org 3494M to 3273M (0.937), 7 MB Org 0.934, 1.3 MB Markdown 0.981, C1 report 121M to 33M, README 0.980.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =org_text_with_display_math= at =src/main.rs:701=; the
   =in_display_math= state near 1954.
 - Problem: display-math state is scanned on raw text with no awareness of code

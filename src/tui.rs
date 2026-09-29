@@ -920,7 +920,12 @@ fn source_block_ranges(source: &str) -> Vec<(usize, usize)> {
 }
 
 fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
-    let (excluded, headings, _, drawers, _) = visible_source(source, &HashSet::new(), show_drawers);
+    let super::OrgStructure {
+        excluded,
+        headings,
+        drawers,
+        ..
+    } = visible_source(source, &HashSet::new(), show_drawers);
     let mut ids = HashMap::new();
     for drawer in drawers.into_iter().filter(|drawer| drawer.properties) {
         for line in source[drawer.start..drawer.end].lines() {
@@ -1776,8 +1781,7 @@ impl App {
                         row
                     };
                 } else {
-                    let (_, headings, _, _, _) =
-                        visible_source(&self.source, &HashSet::new(), true);
+                    let headings = visible_source(&self.source, &HashSet::new(), true).headings;
                     if let Some(heading) = headings.before(offset) {
                         self.jump_to_heading(heading.offset)?;
                     } else {
@@ -4925,7 +4929,11 @@ fn visible_link_occurrences<'a>(
     folded: &HashSet<usize>,
     show_drawers: bool,
 ) -> Vec<VisibleLink<'a>> {
-    let (excluded, _, spans, _, _) = visible_source(source, folded, show_drawers);
+    let super::OrgStructure {
+        excluded,
+        inline: spans,
+        ..
+    } = visible_source(source, folded, show_drawers);
     let mut literals: Vec<_> = spans
         .into_iter()
         .filter(|(_, _, kind)| {

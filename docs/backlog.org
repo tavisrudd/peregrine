@@ -104,7 +104,14 @@ its column's displayed width, including wide tables whose cells wrap.
 * TODO Add raw and pretty views with a per-buffer =M-r= toggle
 Carded as [[file-rev:395ce56:notes/C24/index.org][C24 Raw and pretty views]].
 
-* TODO Keep multiline LaTeX spans intact in Org pretty view
+* DONE Keep multiline LaTeX spans intact in Org pretty view
+:PROPERTIES:
+:ID:       org:6f3c666e-0f9c-40ac-bd36-753860bc5d24
+:END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:04] \\
+  Done with the C8 runaway math fix: multi-line fragments come from orgize and are converted whole on their first line, display math on its own row; wrapped rows map to the fragment's first source line.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 An embedded display equation split over several raw Org lines currently shows
 some TeX syntax unconverted and breaks the surrounding paragraph layout. Parse
 the complete math span before paragraph wrapping and retain a source-to-display

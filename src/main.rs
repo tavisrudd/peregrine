@@ -40,13 +40,24 @@ use unicode_width::UnicodeWidthChar;
 
 type Range = (usize, usize);
 type InlineSpan = (usize, usize, SyntaxKind);
-type SourceView = (
-    Vec<Range>,
-    HeadingArena,
-    Vec<InlineSpan>,
-    Vec<DrawerRange>,
-    Vec<Range>,
-);
+
+/// Structure of an Org document as parsed by orgize, in source byte offsets.
+/// The renderer, outline and link scanners read these instead of rescanning
+/// the raw text, so they agree on what is a heading, block or math.
+#[derive(Default)]
+struct OrgStructure {
+    /// Merged ranges that are not drawn: meta and folded subtrees, drawers,
+    /// clocks and keywords.
+    excluded: Vec<Range>,
+    headings: HeadingArena,
+    /// Single-line inline objects, sorted by start then by descending end.
+    inline: Vec<InlineSpan>,
+    drawers: Vec<DrawerRange>,
+    latex_environments: Vec<Range>,
+    /// LaTeX fragments that span lines, such as `\[ ... \]` over several
+    /// lines. Bounded by their paragraph, so a stray delimiter cannot run on.
+    display_math: Vec<Range>,
+}
 const ORG_LATEX_COLOR: &str = "\x1b[38;2;188;143;203m";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -249,7 +260,7 @@ fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
     }
 }
 
-fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> SourceView {
+fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> OrgStructure {
     let config = ParseConfig {
         todo_keywords: (
             vec!["TODO".into(), "STARTED".into(), "WAITING".into()],
@@ -263,6 +274,7 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
     let mut inline = Vec::new();
     let mut drawers = Vec::new();
     let mut latex_environments = Vec::new();
+    let mut display_math = Vec::new();
     for node in org.document().syntax().descendants() {
         if let Some(headline) = Headline::cast(node.clone()) {
             let start: usize = headline.syntax().text_range().start().into();
@@ -351,8 +363,11 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
                 | SyntaxKind::LATEX_FRAGMENT
         ) {
             let range = node.text_range();
-            if !node.to_string().contains('\n') {
-                inline.push((range.start().into(), range.end().into(), node.kind()));
+            let (start, end): (usize, usize) = (range.start().into(), range.end().into());
+            if !source[start..end].contains('\n') {
+                inline.push((start, end, node.kind()));
+            } else if node.kind() == SyntaxKind::LATEX_FRAGMENT {
+                display_math.push((start, end));
             }
         }
     }
@@ -374,7 +389,15 @@ fn visible_source(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> 
     inline.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
     drawers.sort_unstable_by_key(|drawer| drawer.start);
     latex_environments.sort_unstable_by_key(|range| range.0);
-    (excluded, headings, inline, drawers, latex_environments)
+    display_math.sort_unstable();
+    OrgStructure {
+        excluded,
+        headings,
+        inline,
+        drawers,
+        latex_environments,
+        display_math,
+    }
 }
 
 fn starts_ascii_ci(text: &str, prefix: &str) -> bool {
@@ -700,24 +723,63 @@ fn inline_text(
     )
 }
 
+/// Whether a LaTeX fragment is display math (`\\[...\\]` or `$$...$$`),
+/// which gets its own row, rather than inline math within the paragraph.
+fn is_display_fragment(fragment: &str) -> bool {
+    fragment.starts_with("\\[") || fragment.starts_with("$$")
+}
+
+/// Multi-line LaTeX fragments and the renderer's position among them.
+/// `cursor` only moves forward, so a document costs one pass over `ranges`.
+/// `resume` is the end of a fragment that started on an earlier line; the
+/// renderer skips source text before it.
+struct DisplayMath<'a> {
+    source: &'a str,
+    ranges: &'a [Range],
+    cursor: usize,
+    resume: usize,
+}
+
+/// Render one line of body text. A LaTeX fragment that spans lines comes from
+/// orgize, so it is bounded by its paragraph and never starts inside code or
+/// verbatim. It is converted whole on the line where it starts, and
+/// `math.resume` is set to its end so the caller skips the lines it covers.
+/// Returns the text and whether a display fragment starts here.
 fn org_text_with_display_math(
     line: &str,
     offset: usize,
     spans: &[InlineSpan],
     color: bool,
     labels: &HashMap<String, String>,
-    in_math: &mut Option<&'static str>,
-) -> String {
+    math: &mut DisplayMath<'_>,
+) -> (String, bool) {
+    let end = offset + line.len();
+    while math
+        .ranges
+        .get(math.cursor)
+        .is_some_and(|range| range.1 <= offset)
+    {
+        math.cursor += 1;
+    }
     let mut output = String::new();
-    let mut cursor = 0;
-    while cursor < line.len() {
-        if let Some(close) = *in_math {
-            let end = line[cursor..].find(close).map(|index| cursor + index);
-            let segment_end = end.unwrap_or(line.len());
+    let mut display = false;
+    let mut cursor = offset;
+    while let Some(&(math_start, math_end)) =
+        math.ranges.get(math.cursor).filter(|range| range.0 < end)
+    {
+        if math_start >= cursor {
+            output.push_str(&inline_text(
+                &line[cursor - offset..math_start - offset],
+                cursor,
+                spans,
+                color,
+                labels,
+            ));
+            let fragment = &math.source[math_start..math_end];
+            display |= is_display_fragment(fragment);
             if color {
                 output.push_str(ORG_LATEX_COLOR);
             }
-            let fragment = &line[cursor..segment_end];
             output.push_str(&latex::fragment(fragment));
             if color {
                 output.push_str("\x1b[0m");
@@ -725,46 +787,25 @@ fn org_text_with_display_math(
             for _ in fragment.match_indices("\\label{") {
                 append_anchor(&mut output, color, "");
             }
-            cursor = segment_end;
-            if end.is_some() {
-                cursor += close.len();
-                *in_math = None;
-            } else {
-                break;
-            }
-        } else if let Some((start, close)) = [
-            line[cursor..]
-                .find("\\(")
-                .map(|index| (cursor + index, "\\)")),
-            line[cursor..]
-                .find("\\[")
-                .map(|index| (cursor + index, "\\]")),
-        ]
-        .into_iter()
-        .flatten()
-        .min_by_key(|(start, _)| *start)
-        {
-            output.push_str(&inline_text(
-                &line[cursor..start],
-                offset + cursor,
-                spans,
-                color,
-                labels,
-            ));
-            cursor = start + 2;
-            *in_math = Some(close);
-        } else {
-            output.push_str(&inline_text(
-                &line[cursor..],
-                offset + cursor,
-                spans,
-                color,
-                labels,
-            ));
+        }
+        if math_end > end {
+            math.resume = math_end;
+            cursor = end;
             break;
         }
+        cursor = cursor.max(math_end);
+        math.cursor += 1;
     }
-    output
+    if cursor < end {
+        output.push_str(&inline_text(
+            &line[cursor - offset..],
+            cursor,
+            spans,
+            color,
+            labels,
+        ));
+    }
+    (output, display)
 }
 
 fn prettify_list_bullet(line: String, color: bool) -> String {
@@ -1926,8 +1967,14 @@ fn render_view_with_source_highlighting(
     highlight_source_blocks: bool,
     layout: ParagraphLayout,
 ) -> RenderOutput {
-    let (excluded, headings, inline, drawers, latex_environments) =
-        visible_source(source, folded, show_drawers);
+    let OrgStructure {
+        excluded,
+        headings,
+        inline,
+        drawers,
+        latex_environments,
+        display_math,
+    } = visible_source(source, folded, show_drawers);
     let labels = custom_id_labels(source, &headings);
     let fill_width = layout.width(width);
     let table_widths = table_layouts(
@@ -1959,7 +2006,13 @@ fn render_view_with_source_highlighting(
     let mut code: Option<CodeBlock> = None;
     let mut paragraph = Paragraph::default();
     let mut current_level = 0;
-    let mut in_display_math = None;
+    let mut math = DisplayMath {
+        source,
+        ranges: &display_math,
+        cursor: 0,
+        resume: 0,
+    };
+    let mut display_pending = false;
     let mut in_center = false;
     for (source_index, raw) in source.split_inclusive('\n').enumerate() {
         let source_line = source_index + 1;
@@ -1977,6 +2030,30 @@ fn render_view_with_source_highlighting(
             row += count;
             offset = line_end;
             continue;
+        }
+        // Text covered by a multi-line LaTeX fragment was drawn on the line
+        // where the fragment starts; draw only what follows its end.
+        let mut line = line;
+        let mut line_offset = offset;
+        if math.resume > offset {
+            let skip = (math.resume - offset).min(line.len());
+            let last = math.resume <= offset + line.len();
+            if display_pending && last {
+                row += paragraph.flush(
+                    &mut out,
+                    &mut source_first_lines,
+                    &mut source_lines,
+                    fill_width,
+                );
+                display_pending = false;
+            }
+            let tail = &line[skip..];
+            if tail.trim().is_empty() {
+                offset = line_end;
+                continue;
+            }
+            line = tail.trim_start();
+            line_offset = offset + skip + (tail.len() - line.len());
         }
         let trimmed = line.trim_start();
         if trimmed.trim().eq_ignore_ascii_case("#+begin_center")
@@ -2131,13 +2208,13 @@ fn render_view_with_source_highlighting(
                 fill_width,
             );
             let leading = line.len() - trimmed.len();
-            let text = org_text_with_display_math(
+            let (text, _) = org_text_with_display_math(
                 trimmed,
-                offset + leading,
+                line_offset + leading,
                 &inline,
                 color,
                 &labels,
-                &mut in_display_math,
+                &mut math,
             );
             if text.trim().is_empty() {
                 out.push('\n');
@@ -2274,20 +2351,26 @@ fn render_view_with_source_highlighting(
             continue;
         } else {
             let body_line = &line[..line.len() - break_marker];
-            (
-                prettify_list_bullet(
-                    org_text_with_display_math(
-                        body_line,
-                        offset,
-                        &inline,
-                        color,
-                        &labels,
-                        &mut in_display_math,
-                    ),
-                    color,
-                ),
-                false,
-            )
+            let (body, display) = org_text_with_display_math(
+                body_line,
+                line_offset,
+                &inline,
+                color,
+                &labels,
+                &mut math,
+            );
+            if display {
+                // Display math gets its own row: end the paragraph before it
+                // now, and the one containing it at the fragment's last line.
+                row += paragraph.flush(
+                    &mut out,
+                    &mut source_first_lines,
+                    &mut source_lines,
+                    fill_width,
+                );
+                display_pending = true;
+            }
+            (prettify_list_bullet(body, color), false)
         };
         if starts_ascii_ci(trimmed, "#+results:") {
             style = PROPERTY_VALUE_COLOR;
@@ -3492,7 +3575,7 @@ mod tests {
     }
 
     #[test]
-    fn multiline_display_math_is_projected_on_each_source_line() {
+    fn multiline_display_math_renders_whole_on_its_own_row() {
         let source = "* Math\nHere \\[\\mathcal{U}(A)=\\mathcal D_{\\mathrm{proj}}(C),\n \\qquad \\mathbb{P}^1\\subseteq C.\\] Done.\n";
         let view = render_view(source, 90, true, &HashSet::new(), false);
         assert!(!view.text.contains("\\["));
@@ -3596,6 +3679,52 @@ mod tests {
         assert!(shown.contains("\x1b[38;2;198;164;108m(ref:sample_day)"));
         let plain = render_view(source, 100, false, &HashSet::new(), false).text;
         assert!(!plain.contains("\x1b["));
+    }
+
+    #[test]
+    fn stray_math_delimiters_do_not_swallow_later_paragraphs() {
+        let source = "* Regex\nUse =foo\\(= in regex.\n\nThis paragraph keeps its spaces.\n* Next\nOpen \\[ never closed.\n\nStill has spaces here.\n";
+        let plain = render(source, 80, false);
+        assert!(plain.contains("Use foo\\( in regex."), "{plain}");
+        assert!(
+            plain.contains("This paragraph keeps its spaces."),
+            "{plain}"
+        );
+        assert!(plain.contains("Open \\[ never closed."), "{plain}");
+        assert!(plain.contains("Still has spaces here."), "{plain}");
+        let markdown =
+            ViewKind::Markdown.prepare("Index foo\\[0] here.\n\nNext paragraph keeps spaces.\n");
+        let plain = render_view_with_layout(
+            &markdown,
+            80,
+            false,
+            &HashSet::new(),
+            false,
+            ParagraphLayout {
+                fill_column: 80,
+                markdown: true,
+            },
+        )
+        .text;
+        assert!(plain.contains("Next paragraph keeps spaces."), "{plain}");
+    }
+
+    #[test]
+    fn display_math_over_several_lines_is_converted_whole() {
+        let source = "* Math\nThe energy is\n\\[\nE = mc^2 + \\frac{a}{\n b}\n\\]\nwhere m is mass and \\(x +\ny\\) inline.\n";
+        let view = render_view(source, 80, false, &HashSet::new(), false);
+        let rows: Vec<_> = view.text.lines().map(str::trim).collect();
+        assert_eq!(
+            rows,
+            [
+                "◉ Math",
+                "The energy is",
+                "E=mc²+a⁄b",
+                "where m is mass and x+y inline."
+            ]
+        );
+        assert_eq!(view.source_first_lines[2], Some(3));
+        assert_eq!(view.source_first_lines[3], Some(7));
     }
 
     #[test]
