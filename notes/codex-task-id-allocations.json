@@ -701,8 +701,17 @@
       "last": 89,
       "purpose": "Echo pulse covers the timestamp",
       "sequence": 78
+    },
+    {
+      "count": 1,
+      "first": 90,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 90,
+      "purpose": "Log frame budget outliers",
+      "sequence": 79
     }
   ],
-  "next_id": 90,
+  "next_id": 91,
   "schema": "codex-task-id-allocations-v1"
 }
