@@ -26,7 +26,7 @@ use crossterm::{
 use orgize::SyntaxKind;
 use regex::{Regex, RegexBuilder};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     io::{self, IsTerminal, Write},
     path::{Component, Path, PathBuf},
     process::{Command, Stdio},
@@ -7395,6 +7395,35 @@ fn set_echo(app: &mut App, source_view: Option<&mut SourceView>, message: Option
     }
 }
 
+/// Most input queued while the first source file opens; mouse motion is dropped.
+const MAX_STARTUP_QUEUE: usize = 256;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum StartupInput {
+    /// `q` quits at once rather than after the file has opened.
+    Quit,
+    /// Keys, clicks and wheel events wait for the file, then run in order.
+    Queue,
+    Resize(u16, u16),
+    /// Pointer motion and focus changes carry nothing to replay.
+    Ignore,
+}
+
+fn startup_input(input: &Event) -> StartupInput {
+    match input {
+        Event::Key(key) if key.modifiers.is_empty() && key.code == KeyCode::Char('q') => {
+            StartupInput::Quit
+        }
+        Event::Key(_) | Event::Paste(_) => StartupInput::Queue,
+        Event::Mouse(mouse) => match mouse.kind {
+            MouseEventKind::Moved | MouseEventKind::Drag(_) => StartupInput::Ignore,
+            _ => StartupInput::Queue,
+        },
+        Event::Resize(width, height) => StartupInput::Resize(*width, *height),
+        _ => StartupInput::Ignore,
+    }
+}
+
 /// Key releases and bare modifier presses carry no command. Terminals that
 /// speak the kitty keyboard protocol (kitty, foot, WezTerm, Ghostty) send them
 /// around every key press, so the event loop drops them before any handler.
@@ -8500,6 +8529,8 @@ fn run_core(
     let mut mark_picker: Option<MarkPicker> = None;
     let mut source_view: Option<SourceView> = None;
     let mut pending_initial_source = initial_source_job;
+    // Input typed while the first source file opens, replayed once it is shown.
+    let mut startup_queue: VecDeque<Event> = VecDeque::new();
     let mut file_picker = launch_from_directory.then(|| {
         let picker = FilePicker::from_directory(path.parent().unwrap_or(Path::new(".")));
         picker.adjust_viewport(&mut app, &mut source_view);
@@ -8545,6 +8576,9 @@ fn run_core(
     let mut which_key_due: Option<Instant> = None;
     let mut which_key_visible = false;
     loop {
+        if pending_initial_source.is_none() && deferred_event.is_none() {
+            deferred_event = startup_queue.pop_front();
+        }
         let now = Instant::now();
         if fit_active_view(screen, &mut app, source_view.as_mut(), &mut stage_rx) {
             input_burst = 0;
@@ -9240,19 +9274,18 @@ fn run_core(
             redraw = true;
         }
         if pending_initial_source.is_some() {
-            match input {
-                Event::Resize(width, height) => {
+            match startup_input(&input) {
+                StartupInput::Quit => return Ok(()),
+                StartupInput::Queue => {
+                    if startup_queue.len() < MAX_STARTUP_QUEUE {
+                        startup_queue.push_back(input);
+                    }
+                }
+                StartupInput::Resize(width, height) => {
                     app.record_resize(width as usize, height as usize);
                     redraw = true;
                 }
-                Event::Key(key)
-                    if key.kind != KeyEventKind::Release
-                        && key.modifiers.is_empty()
-                        && key.code == KeyCode::Char('q') =>
-                {
-                    return Ok(());
-                }
-                _ => {}
+                StartupInput::Ignore => {}
             }
             continue;
         }
@@ -15598,5 +15631,37 @@ mod tests {
         assert!(rows[app.cursor].contains("Big"), "{:?}", rows[app.cursor]);
         assert!(!rows.iter().any(|row| row.contains("Body line 300")));
         assert!(rows.iter().any(|row| row.contains("After")));
+    }
+
+    #[test]
+    fn input_typed_while_the_first_file_opens_is_queued() {
+        use super::{startup_input, StartupInput};
+        use crossterm::event::Event;
+        let key = |ch| Event::Key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        for ch in ['/', 'r', 'e', 'a', 'd', 'm'] {
+            assert_eq!(startup_input(&key(ch)), StartupInput::Queue);
+        }
+        assert_eq!(startup_input(&key('q')), StartupInput::Quit);
+        assert_eq!(
+            startup_input(&Event::Resize(54, 30)),
+            StartupInput::Resize(54, 30)
+        );
+        let mouse = |kind| {
+            Event::Mouse(MouseEvent {
+                kind,
+                column: 1,
+                row: 1,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        assert_eq!(
+            startup_input(&mouse(MouseEventKind::Down(MouseButton::Left))),
+            StartupInput::Queue
+        );
+        assert_eq!(
+            startup_input(&mouse(MouseEventKind::Moved)),
+            StartupInput::Ignore
+        );
+        assert_eq!(startup_input(&Event::FocusGained), StartupInput::Ignore);
     }
 }

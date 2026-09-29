@@ -83,6 +83,7 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Follow-up: README now states that document-view keys match modifiers exactly: Shift, Ctrl or Alt with an arrow, PageUp/PageDown, Home/End or Enter no longer act as the plain key, and C-d or C-q are not d or q. Exact matching is kept rather than restoring the loose match, because it is how Emacs treats S-<down>, C-<down> and M-RET (distinct keys that later bindings can take), and because the loose match is what let C-d toggle drawers; the review had no report of anyone relying on modified arrows.
+- Follow-up: keys typed while the first source file was still opening (file name shown, position not yet) were dropped, except q, so "/readme" lost its "/" and the "r" then opened the mark ring. The earlier event-loop changes did not cover this. run_core now queues keys, pastes, clicks and wheel events during that phase (startup_input, at most 256; pointer motion and focus are dropped) and replays them in order once the view is shown; q still quits at once. Test: input_typed_while_the_first_file_opens_is_queued. Checked in a private tmux server with release builds on a 4.8 MB Rust file, typing "/readme" as soon as the file name appears: the candidate shows "Isearch →: readme", the build before this fix shows no search.
 Finding: [[id:org:01a0eb90-b189-73ce-9cde-980226d01246][Release and modifier events]]
 
 ** Frame pacing of the first input
