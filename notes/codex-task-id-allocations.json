@@ -926,8 +926,17 @@
       "last": 114,
       "purpose": "C-left and C-right move by word",
       "sequence": 103
+    },
+    {
+      "count": 1,
+      "first": 115,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 115,
+      "purpose": "TeX mode with a tree-sitter outline",
+      "sequence": 104
     }
   ],
-  "next_id": 115,
+  "next_id": 116,
   "schema": "codex-task-id-allocations-v1"
 }
