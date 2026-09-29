@@ -170,8 +170,17 @@
       "last": 30,
       "purpose": "Bare URLs in source comments",
       "sequence": 19
+    },
+    {
+      "count": 1,
+      "first": 31,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 31,
+      "purpose": "Heading jumps with custom TODO keywords",
+      "sequence": 20
     }
   ],
-  "next_id": 31,
+  "next_id": 32,
   "schema": "codex-task-id-allocations-v1"
 }
