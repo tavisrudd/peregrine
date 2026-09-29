@@ -33,6 +33,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 10:35] [[file-rev:0d16c1c:notes/C65/index.org][C65]] — Preview follows key runs (ccf26d8); page keys page (f6bc21c).
 - [2026-09-29 Tue 10:42] [[file-rev:40ac264:notes/C74/index.org][C74]] — Dot-only Markdown targets stay plain text (6870c82).
 - [2026-09-29 Tue 10:47] [[file-rev:64fb0c9:notes/C79/index.org][C79]] — Test race fixed; Nix build unblocked.
+- [2026-09-29 Tue 10:50] [[file-rev:6a9b21b:notes/C78/index.org][C78]] — M-- quits from every state (0e18a21).
+- [2026-09-29 Tue 10:51] [[file-rev:6a9b21b:notes/C64/index.org][C64]] — Frames hold until on-screen code is coloured (84787a7).
 * meta
 :PROPERTIES:
 :LANE:     org-view
