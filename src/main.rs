@@ -2444,12 +2444,8 @@ fn render(source: &str, width: usize, color: bool) -> String {
 }
 
 fn document_title(source: &str) -> Option<String> {
-    document_title_with_line(source).map(|(title, _)| title)
-}
-
-fn document_title_with_line(source: &str) -> Option<(String, usize)> {
     let mut in_block = false;
-    for (index, line) in source.lines().enumerate() {
+    for line in source.lines() {
         let trimmed = line.trim();
         if starts_ascii_ci(trimmed, "#+begin_") {
             in_block = true;
@@ -2458,12 +2454,25 @@ fn document_title_with_line(source: &str) -> Option<(String, usize)> {
         } else if !in_block {
             if let Some((keyword, value)) = trimmed.split_once(':') {
                 if keyword.eq_ignore_ascii_case("#+title") && !value.trim().is_empty() {
-                    return Some((value.trim().to_owned(), index + 1));
+                    return Some(value.trim().to_owned());
                 }
             }
         }
     }
     None
+}
+
+/// Renders an Org title's inline markup (links show their label, emphasis
+/// markers go) as plain text on one line. A leading word keeps the renderer
+/// from reading a title such as `* x` or `- x` as a heading or list item.
+fn plain_title_text(title: &str) -> String {
+    let rendered = render(&format!("x {title}"), title.len() + 80, false);
+    let line = rendered
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or_default()
+        .trim();
+    line.strip_prefix("x ").unwrap_or(line).trim().to_owned()
 }
 
 fn display_path(path: &Path) -> String {

@@ -151,11 +151,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Green build]].
 - Card: [[file-rev:c132d5e:notes/C2/index.org][C2 Green build]].
 
-*** TODO [#B] Title row mapping and markup
+*** DONE [#B] Title row mapping and markup
 :PROPERTIES:
 :ID: org:01a0eb90-b180-702e-a496-9ba9de75190f
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:03] \\
+  Fixed in the C2 commit "give title row no source line; render and shorten title": the Title row maps to no source line, so source_lines stays monotonic and line lookups (d toggle, adopt_stage, --jump line:, reflow anchor, preview selection) skip it; unmapped leading rows stand for line 1 in the viewport preview and adopt_stage, so a preview from the top keeps the row and the cursor on it. One helper, org_title_row, decides whether the row exists from the whole-document title for both the preview and reflow; the title is rendered through the inline renderer (links show labels, markers go) and shortened with an ellipsis. Regression tests: title_row_after_body_text_keeps_source_lines_monotonic, title_row_shifts_headings_code_links_and_folds_together, title_row_renders_markup_and_shortens_at_narrow_width, title_row_preview_and_full_render_agree, title_row_preview_from_the_top_keeps_title_and_cursor, distinct_org_title_suppression_boundaries. Accepted behaviour: the synthetic Title: text stays searchable.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =prepend_org_title_row= near =src/tui.rs:4441=; callers near 1953 and
   2419; =document_title_with_line= in =src/main.rs=.
 - Problem: the synthetic title row takes the source line of the first

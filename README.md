@@ -44,6 +44,12 @@ available screen width. `--fill-column N` changes both modes;
 `--org-fill-column N` and `--markdown-fill-column N` override one mode. Source
 blocks and tables keep their own viewport-based layout.
 
+An interactive Org view shows the document's `#+TITLE` as a `Title:` row above
+the contents, with links shown by their labels and emphasis markers removed.
+A title wider than the screen ends in `…`. The row is left out when the first
+heading already contains the title, ignoring case, and when the view starts
+partway into the file.
+
 In the interactive outline view, `?` lists all keys. Common keys are `j`/`k` and
 Space for movement, `t` for the full heading tree, `z` to narrow the contents
 to a subtree, `w` to widen, `M-t` for heading search, and `/`, `C-s`, or `C-r`

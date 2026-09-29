@@ -1,9 +1,9 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use super::{
-    display_home_path, display_path, document_title, document_title_with_line, heading_style,
-    render_view, render_view_with_layout, render_view_with_source_highlighting, resolve_input_path,
-    todo_style, visible_source, visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
+    display_home_path, display_path, document_title, heading_style, plain_title_text, render_view,
+    render_view_with_layout, render_view_with_source_highlighting, resolve_input_path, todo_style,
+    visible_source, visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
 };
 use crate::document::{git_show_location, markdown_anchor_line, OutlineDocument, ViewKind};
 use bat::{
@@ -690,7 +690,24 @@ impl ViewportPreview {
             .line(section, row - block.start_row)
     }
 
+    /// Unmapped rows at the top of a preview that starts the document, such as
+    /// the title row. They stand for the top of the document (line 1).
+    fn leading_rows(&self) -> usize {
+        if self.source_start == 0 {
+            leading_unmapped_rows(&self.source_lines)
+        } else {
+            0
+        }
+    }
+
+    fn leading_cursor_row(&self) -> Option<usize> {
+        (self.cursor < self.leading_rows()).then_some(self.cursor)
+    }
+
     fn source_line(&self) -> Option<usize> {
+        if self.leading_cursor_row().is_some() {
+            return Some(1);
+        }
         self.source_lines
             .get(self.cursor)
             .copied()
@@ -719,6 +736,9 @@ impl ViewportPreview {
     }
 
     fn top_source_line(&self) -> Option<usize> {
+        if (self.top.max(0) as usize) < self.leading_rows() {
+            return Some(1);
+        }
         self.source_lines
             .iter()
             .skip(self.top.max(0) as usize)
@@ -1887,7 +1907,18 @@ impl App {
         anchor_source_line: Option<usize>,
     ) -> ViewportPreview {
         let offsets = &self.source_line_offsets;
+        let leading = leading_unmapped_rows(&self.view.source_lines);
+        let cursor_leading_row = if anchor_source_line.is_some() {
+            None
+        } else if let Some(preview) = &self.viewport_preview {
+            preview.leading_cursor_row()
+        } else {
+            (self.cursor < leading).then_some(self.cursor)
+        };
         let source_line_at = |row: usize| {
+            if row < leading {
+                return Some(1);
+            }
             self.view
                 .source_lines
                 .get(row)
@@ -1972,19 +2003,22 @@ impl App {
             false,
             self.paragraph_layout,
         );
-        if first_byte == 0 && ViewKind::of(&self.path) == ViewKind::Org {
-            if let (Some(title), Some((_, line))) = (
-                distinct_org_title(self),
-                document_title_with_line(&self.source[first_byte..last_byte]),
-            ) {
-                prepend_org_title_row(&mut rendered, &title, line);
-            }
+        if let Some(row) = org_title_row(
+            self,
+            self.source_byte_base == 0 && first_byte == 0,
+            self.width.saturating_sub(1).max(20),
+        ) {
+            prepend_org_title_row(&mut rendered, &row);
         }
         let local_line = anchor_line - first_line + 1;
-        let selected = rendered
-            .source_lines
-            .iter()
-            .position(|line| line.is_some_and(|line| line >= local_line))
+        let selected = cursor_leading_row
+            .filter(|row| first_byte == 0 && *row < leading_unmapped_rows(&rendered.source_lines))
+            .or_else(|| {
+                rendered
+                    .source_lines
+                    .iter()
+                    .position(|line| line.is_some_and(|line| line >= local_line))
+            })
             .unwrap_or(rendered.source_lines.len().saturating_sub(1));
         let screen_offset = self.viewport_preview.as_ref().map_or_else(
             || self.cursor.saturating_sub(self.top),
@@ -2227,6 +2261,18 @@ impl App {
             || self.cursor.saturating_sub(self.top),
             ViewportPreview::screen_offset,
         );
+        let (cursor_leading_row, top_leading_row) = match &self.viewport_preview {
+            Some(preview) => (
+                preview.leading_cursor_row(),
+                (preview.wheel_scrolled && (preview.top.max(0) as usize) < preview.leading_rows())
+                    .then_some(preview.top.max(0) as usize),
+            ),
+            None => (
+                (self.cursor < leading_unmapped_rows(&self.view.source_lines))
+                    .then_some(self.cursor),
+                None,
+            ),
+        };
         let wheel_top_line = self
             .viewport_preview
             .as_ref()
@@ -2299,6 +2345,18 @@ impl App {
                 next.cursor
                     .saturating_sub(cursor_mark.map_or(screen_offset, |mark| mark.screen_offset))
             });
+        let next_leading = if new_byte_base == old_byte_base {
+            leading_unmapped_rows(&next.view.source_lines)
+        } else {
+            0
+        };
+        if let Some(row) = cursor_leading_row.filter(|row| *row < next_leading) {
+            next.cursor = row;
+            next.top = row.saturating_sub(screen_offset);
+        }
+        if let Some(row) = top_leading_row.filter(|row| *row < next_leading) {
+            next.top = row;
+        }
         if let Some(mut search) = self.search.clone() {
             search.origin = row_for_line(origin_line, search.origin);
             if let Some(mark) = search.origin_mark {
@@ -2437,13 +2495,8 @@ impl App {
             false,
             self.paragraph_layout,
         );
-        if self.source_byte_base == 0 && ViewKind::of(&self.path) == ViewKind::Org {
-            if let (Some(title), Some((_, line))) = (
-                distinct_org_title(self),
-                document_title_with_line(&self.source),
-            ) {
-                prepend_org_title_row(&mut self.view, &title, line);
-            }
+        if let Some(row) = org_title_row(self, self.source_byte_base == 0, render_width) {
+            prepend_org_title_row(&mut self.view, &row);
         }
         self.highlighted_code.clear();
         self.highlighted_code
@@ -4461,21 +4514,48 @@ fn breadcrumb_layout(
     (out, hits)
 }
 
+/// The document title as plain text, or `None` when there is no title or the
+/// first heading already contains it (ignoring case).
 fn distinct_org_title(app: &App) -> Option<String> {
-    let title = app.title.as_ref()?;
+    let title = plain_title_text(app.title.as_ref()?);
+    if title.is_empty() {
+        return None;
+    }
     let Some(first) = app.outline.first().and_then(|item| item.segments.last()) else {
-        return Some(title.clone());
+        return Some(title);
     };
-    (!first.1.to_lowercase().contains(&title.to_lowercase())).then(|| title.clone())
+    (!first.1.to_lowercase().contains(&title.to_lowercase())).then_some(title)
 }
 
-fn prepend_org_title_row(rendered: &mut RenderOutput, title: &str, source_line: usize) {
-    rendered.text.insert_str(
-        0,
-        &format!("\x1b[38;2;137;140;145mTitle:\x1b[0m \x1b[1;38;2;210;180;140m{title}\x1b[0m\n"),
-    );
-    rendered.source_first_lines.insert(0, Some(source_line));
-    rendered.source_lines.insert(0, Some(source_line));
+/// The finished "Title:" row for an Org view, or `None` when the view does
+/// not start at the top of the whole document or the title is not distinct.
+/// The title comes from the whole document (`app.title`), so a preview slice
+/// and the full render agree on whether the row exists.
+fn org_title_row(app: &App, starts_document: bool, max_width: usize) -> Option<String> {
+    const LABEL: &str = "Title: ";
+    if !starts_document || ViewKind::of(&app.path) != ViewKind::Org {
+        return None;
+    }
+    let title = distinct_org_title(app)?;
+    let title = shorten_label(&title, max_width.saturating_sub(label_width(LABEL)));
+    Some(format!(
+        "\x1b[38;2;137;140;145mTitle:\x1b[0m \x1b[1;38;2;210;180;140m{title}\x1b[0m"
+    ))
+}
+
+/// Rows before the first row that maps to a source line. With a title row
+/// these stand for the top of the document.
+fn leading_unmapped_rows(lines: &[Option<usize>]) -> usize {
+    lines.iter().take_while(|line| line.is_none()).count()
+}
+
+/// Inserts the title row above the rendered document. The row maps to no
+/// source line, so "first row at or after line N" lookups skip it and
+/// `source_lines` stays monotonic wherever `#+TITLE` sits in the file.
+fn prepend_org_title_row(rendered: &mut RenderOutput, row: &str) {
+    rendered.text.insert_str(0, &format!("{row}\n"));
+    rendered.source_first_lines.insert(0, None);
+    rendered.source_lines.insert(0, None);
     for heading in &mut rendered.headings {
         heading.row += 1;
     }
@@ -11382,7 +11462,8 @@ mod tests {
         );
         assert!(distinct.lines[0].contains("\x1b[38;2;137;140;145mTitle:\x1b[0m"));
         assert!(distinct.lines[0].contains("Project review"));
-        assert_eq!(distinct.view.source_lines[0], Some(1));
+        assert_eq!(distinct.view.source_lines[0], None);
+        assert_eq!(distinct.view.source_first_lines[0], None);
         assert_eq!(distinct.view.headings[0].row, 1);
         distinct.top = 1;
         assert!(!distinct.lines[distinct.top].contains("Title:"));
@@ -11394,6 +11475,237 @@ mod tests {
         );
         assert_eq!(super::distinct_org_title(&repeated), None);
         assert!(!repeated.lines[0].contains("Title:"));
+    }
+
+    fn plain_rows(app: &App) -> Vec<String> {
+        app.lines
+            .iter()
+            .map(|line| super::strip_ansi(line))
+            .collect()
+    }
+
+    fn assert_monotonic(lines: &[Option<usize>]) {
+        let known: Vec<_> = lines.iter().copied().flatten().collect();
+        assert!(
+            known.windows(2).all(|pair| pair[0] <= pair[1]),
+            "source lines not monotonic: {known:?}"
+        );
+    }
+
+    const LATE_TITLE_SOURCE: &str = "Intro paragraph.\n\n#+TITLE: Late title\n\n* Alpha\n:PROPERTIES:\n:ID: alpha\n:END:\nAlpha body.\n#+begin_src sh\necho hi\n#+end_src\nSee [[https://example.com][Example]].\n* Beta\nBeta body.\n";
+
+    #[test]
+    fn title_row_after_body_text_keeps_source_lines_monotonic() {
+        let mut app = App::new(LATE_TITLE_SOURCE, Path::new("x.org"), 80, 24);
+        let rows = plain_rows(&app);
+        assert_eq!(rows[0].trim_end(), "Title: Late title");
+        assert_eq!(app.view.source_lines[0], None);
+        assert_eq!(app.view.source_first_lines[0], None);
+        assert_monotonic(&app.view.source_lines);
+        assert_monotonic(&app.view.source_first_lines);
+        assert_ne!(app.view.row_for_line(3), Some(0));
+
+        let intro = rows
+            .iter()
+            .position(|row| row.contains("Intro paragraph"))
+            .unwrap();
+        assert!(intro > 0);
+        app.cursor = intro;
+        app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+        assert!(app.show_drawers);
+        assert_eq!(app.cursor, intro);
+        assert_eq!(app.view.source_lines[app.cursor], Some(1));
+        app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+        assert_eq!(app.cursor, intro);
+
+        let beta_body = plain_rows(&app)
+            .iter()
+            .position(|row| row.contains("Beta body"))
+            .unwrap();
+        app.cursor = beta_body;
+        app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+        assert!(plain_rows(&app)[app.cursor].contains("Beta body"));
+    }
+
+    #[test]
+    fn title_row_shifts_headings_code_links_and_folds_together() {
+        let mut app = App::new(LATE_TITLE_SOURCE, Path::new("x.org"), 80, 24);
+        let check = |app: &App| {
+            let rows = plain_rows(app);
+            assert!(rows[0].starts_with("Title: "));
+            for heading in &app.view.headings {
+                assert!(
+                    rows[heading.row].contains(&heading.title),
+                    "{:?} not on row {}",
+                    heading.title,
+                    heading.row
+                );
+            }
+            assert_monotonic(&app.view.source_lines);
+        };
+        check(&app);
+        let rows = plain_rows(&app);
+        let block = &app.view.code_blocks[0];
+        assert!(block.start_row > 0);
+        assert!(rows[block.start_row..=block.end_row]
+            .iter()
+            .any(|row| row.contains("echo hi")));
+        let hit = app
+            .links
+            .iter()
+            .find(|hit| hit.target == "https://example.com")
+            .unwrap();
+        let label: String = rows[hit.row]
+            .chars()
+            .skip(hit.start)
+            .take(hit.end - hit.start)
+            .collect();
+        assert_eq!(label, "Example");
+        assert!(app.links.iter().all(|hit| hit.row > 0));
+
+        let alpha = app
+            .view
+            .headings
+            .iter()
+            .find(|heading| heading.title.contains("Alpha"))
+            .unwrap()
+            .offset;
+        app.folded.insert(alpha);
+        app.reflow(app.width, app.height);
+        check(&app);
+        assert!(!plain_rows(&app).iter().any(|row| row.contains("echo hi")));
+        assert!(plain_rows(&app).iter().any(|row| row.contains("Beta body")));
+    }
+
+    #[test]
+    fn title_row_renders_markup_and_shortens_at_narrow_width() {
+        let app = App::new(
+            "#+TITLE: Read [[https://example.com][the example]] with *bold* and =code=\n* Root\n",
+            Path::new("x.org"),
+            80,
+            24,
+        );
+        assert_eq!(
+            plain_rows(&app)[0].trim_end(),
+            "Title: Read the example with bold and code"
+        );
+        assert!(!app.lines[0].contains("\x1b[1;4;38;2;81;175;239m"));
+        assert!(app.links.iter().all(|hit| hit.row > 0));
+        assert_eq!(
+            super::plain_title_text("* Not a heading"),
+            "* Not a heading"
+        );
+        assert_eq!(super::plain_title_text("- Not a list"), "- Not a list");
+
+        let long = format!(
+            "#+TITLE: {}\n* Root\nBody.\n",
+            "Long title words ".repeat(8)
+        );
+        for width in [21, 30, 54] {
+            let app = App::new(&long, Path::new("x.org"), width, 18);
+            let row = plain_rows(&app)[0].trim_end().to_owned();
+            assert!(row.starts_with("Title: Long title"), "{row}");
+            assert!(row.ends_with('…'), "{row}");
+            assert!(super::label_width(&row) <= width.saturating_sub(1).max(20));
+        }
+    }
+
+    #[test]
+    fn title_row_preview_and_full_render_agree() {
+        let body = "Body text that fills the preview window.\n".repeat(2000);
+        let source = format!("* Alpha\n{body}#+TITLE: Far title\n");
+        assert!(source.len() > 64 * 1024);
+        let app = App::new(&source, Path::new("x.org"), 80, 22);
+        assert!(plain_rows(&app)[0].starts_with("Title: Far title"));
+        let preview = app.prepare_viewport_preview(false, &Default::default(), Some(3));
+        assert_eq!(preview.lines.len().min(20), 20);
+        for row in 0..20 {
+            assert_eq!(
+                super::strip_ansi(&preview.lines[row]),
+                plain_rows(&app)[row],
+                "row {row}"
+            );
+            assert_eq!(preview.source_lines[row], app.view.source_lines[row]);
+        }
+        assert_eq!(preview.source_lines[preview.cursor], Some(3));
+
+        let earlier = "* Earlier\nEarlier body.\n".repeat(50);
+        let section = "* Target\n#+TITLE: Doc title\nTarget body.\n";
+        let mut narrowed = App::new(section, Path::new("x.org"), 80, 22);
+        narrowed.source_byte_base = earlier.len();
+        narrowed.source_line_base = earlier.lines().count();
+        narrowed.reflow(narrowed.width, narrowed.height);
+        let rows = plain_rows(&narrowed);
+        assert!(rows[0].contains("Target"));
+        let preview = narrowed.prepare_viewport_preview(false, &Default::default(), Some(3));
+        assert_eq!(
+            preview
+                .lines
+                .iter()
+                .map(|line| super::strip_ansi(line))
+                .collect::<Vec<_>>(),
+            rows
+        );
+        assert_eq!(preview.source_lines, narrowed.view.source_lines);
+    }
+
+    #[test]
+    fn title_row_preview_from_the_top_keeps_title_and_cursor() {
+        let body = "Body text that fills the preview window.\n".repeat(2000);
+        let source = format!("#+TITLE: Top title\n#+date: 2026-09-28\n\n* About\n{body}");
+        assert!(source.len() > 64 * 1024);
+        let path = Path::new("x.org");
+        let mut app = App::new(&source, path, 80, 22);
+        assert!(plain_rows(&app)[0].starts_with("Title: Top title"));
+        let preview = app.prepare_viewport_preview(false, &Default::default(), None);
+        assert_eq!(preview.source_start, 0);
+        assert_eq!(preview.cursor, 0);
+        assert!(super::strip_ansi(&preview.lines[0]).starts_with("Title: Top title"));
+        assert_eq!(preview.top_source_line(), Some(1));
+
+        app.cursor = 1;
+        let preview = app.prepare_viewport_preview(false, &Default::default(), None);
+        assert_eq!(preview.cursor, 1);
+        assert!(super::strip_ansi(&preview.lines[1]).contains("About"));
+
+        app.cursor = 0;
+        app.viewport_preview = Some(app.prepare_viewport_preview(true, &Default::default(), None));
+        let chained = app.prepare_viewport_preview(true, &Default::default(), None);
+        assert_eq!(chained.cursor, 0);
+        assert!(super::strip_ansi(&chained.lines[0]).starts_with("Title: Top title"));
+        app.show_drawers = true;
+        app.adopt_stage(App::new_with_view(
+            &source,
+            path,
+            80,
+            22,
+            true,
+            Default::default(),
+        ));
+        assert_eq!(app.cursor, 0);
+        assert_eq!(app.top, 0);
+        assert!(plain_rows(&app)[0].starts_with("Title: Top title"));
+    }
+
+    #[test]
+    fn distinct_org_title_suppression_boundaries() {
+        let title = |source: &str| {
+            let app = App::new(source, Path::new("x.org"), 80, 24);
+            super::distinct_org_title(&app)
+        };
+        assert_eq!(title("#+TITLE: Alpha\n* Alpha\n"), None);
+        assert_eq!(title("#+TITLE: alpha plan\n* ALPHA PLAN\n"), None);
+        assert_eq!(title("#+TITLE: Plan\n* TODO The plan for today\n"), None);
+        assert_eq!(
+            title("#+TITLE: Plan for today\n* Plan\n").as_deref(),
+            Some("Plan for today")
+        );
+        assert_eq!(title("#+TITLE: Notes\nBody.\n").as_deref(), Some("Notes"));
+        assert_eq!(
+            title("#+TITLE: [[https://example.com][Alpha]]\n* Alpha\n"),
+            None
+        );
+        assert_eq!(title("Body.\n* Alpha\n"), None);
     }
 
     #[test]
