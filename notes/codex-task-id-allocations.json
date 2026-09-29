@@ -467,8 +467,17 @@
       "last": 63,
       "purpose": "Cancelled reload loses fold state",
       "sequence": 52
+    },
+    {
+      "count": 1,
+      "first": 64,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 64,
+      "purpose": "Unstyled flash in Babel blocks on first render",
+      "sequence": 53
     }
   ],
-  "next_id": 64,
+  "next_id": 65,
   "schema": "codex-task-id-allocations-v1"
 }
