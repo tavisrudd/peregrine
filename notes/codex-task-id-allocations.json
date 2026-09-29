@@ -485,8 +485,17 @@
       "last": 65,
       "purpose": "Find-file preview lags a key run",
       "sequence": 54
+    },
+    {
+      "count": 1,
+      "first": 66,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 66,
+      "purpose": "Link labels in source comments",
+      "sequence": 55
     }
   ],
-  "next_id": 66,
+  "next_id": 67,
   "schema": "codex-task-id-allocations-v1"
 }
