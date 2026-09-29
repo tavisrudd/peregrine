@@ -228,11 +228,63 @@ $T kill-server                             # always stop the private server
   with its colours to a PNG (via `freeze`) that the Read tool displays. Check
   alignment, colours, truncation, wrapped rows and stray escape residue, at
   desktop and at phone width.
-- Before clicking links or opening URLs in a test session, put a logging stub
-  named `xdg-open` first on `PATH`, so no real browser or editor launches.
-- Mouse and kitty-protocol keys can be injected with
-  `tmux send-keys -l` and raw escape sequences, such as SGR mouse
-  `\e[<0;10;5M` and key release `\e[113;1:3u`.
+- Before clicking links or opening URLs in a test session, put logging stubs
+  named `xdg-open` and `emacsclient` first on `PATH`, so no real browser or
+  editor launches: a web link asks "Open link in browser? y/N" and `y` runs
+  `xdg-open`; Alt-click and external file links run `emacsclient`.
+- Mouse and kitty-protocol keys are injected as raw bytes with
+  `$T send-keys -l`. `-l` writes the bytes to the pane as they are, whether or
+  not mouse reporting is on, so these three mistakes make a click do nothing:
+  - Writing the escape as `'\e[<0;9;4M'` in single quotes, or without `-l`:
+    tmux then types a backslash and the letters. Use bash `$'\e...'` quoting.
+  - Counting from zero: SGR rows and columns are 1-based, and row 1 is the top
+    row of the pane, as numbered by `capture-pane -p | cat -n`.
+  - Clicking before org-view has drawn: wait for the target text first.
+  Send the press (`M`) and the release (`m`). Button 0 is a left click, 8 an
+  Alt+left click, 35 pointer motion (hover), 64 and 65 the wheel. Key release
+  is `$'\e[113;1:3u'`. `click` below finds text on screen and clicks it. The
+  example's `links.org` holds `[[https://example.com/x][example site]]`, then
+  `[[*Far target][far target heading]]`, enough filler to push the heading
+  `* Far target` (body `Arrived.`) off the first screen, and that heading:
+
+```sh
+# click PANE TEXT [BUTTON]: press and release on the first on-screen TEXT
+click() {
+  local at
+  at=$($T capture-pane -t "$1" -p | python3 -c '
+import sys
+for row, line in enumerate(sys.stdin, 1):
+    col = line.find(sys.argv[1])
+    if col >= 0:
+        print(f"{col + 1};{row}")
+        break' "$2")
+  [ -n "$at" ] || { echo "click: '$2' not on screen" >&2; return 1; }
+  $T send-keys -t "$1" -l $'\e[<'"${3:-0};$at"M $'\e[<'"${3:-0};$at"m
+}
+# wait_for PANE TEXT: poll the screen, dump it on timeout
+wait_for() {
+  for _ in $(seq 100); do
+    $T capture-pane -t "$1" -p | grep -qF -- "$2" && return 0
+    sleep 0.05
+  done
+  $T capture-pane -t "$1" -p; return 1
+}
+mkdir -p "$SCRATCH/bin"                    # logging link stubs
+for tool in xdg-open emacsclient; do
+  printf '#!/bin/sh\necho "%s $*" >> "%s/open.log"\n' "$tool" "$SCRATCH" \
+    > "$SCRATCH/bin/$tool"
+done
+chmod +x "$SCRATCH/bin/"*
+PANE=$($T new-session -d -s check -x 100 -y 30 -P -F '#{pane_id}' \
+  "env PATH=$SCRATCH/bin:\$PATH target/debug/org-view $SCRATCH/links.org")
+wait_for "$PANE" 'example site'
+click "$PANE" 'example site' && wait_for "$PANE" 'browser'  # web link prompt
+$T send-keys -t "$PANE" y && wait_for "$PANE" 'Opened'     # open.log has the URL
+click "$PANE" 'far target heading' && wait_for "$PANE" 'Arrived'  # internal link
+```
+
+  `click` counts characters, so text after a wide character (CJK, some
+  emoji) on the same row lands one column early per wide character.
 - Keep scratch files, screenshots included, under the session's scratch
   directory, not the repo.
 

@@ -50,24 +50,32 @@ the test session, or press and release are not sent as a pair.
 - If the injection is at fault, the corrected recipe in =AGENTS.md= is shown
   to follow a link.
 
-* TODO Diagnose mouse link clicks
+* DONE Diagnose mouse link clicks
 :PROPERTIES:
 :ID:       org:01a0ec18-5856-77a7-8945-42e5b08eb67e
 :ADDED:    [2026-09-29 Tue 00:36]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 05:21] \\
+  Mouse link following works on main; the injection was at fault. In a private tmux 3.6a server, send-keys -l with bash $'\e[<0;COL;ROWM' press and m release followed a web link (browser prompt, y logged xdg-open), an internal Org heading link, a wrapped-row link, Markdown web and #anchor links, and Org links in a Rust comment, at 100 and 54 columns, with tmux mouse on or off; hover (button 35) and Alt-click (button 8, runs emacsclient) work too. A plain Python pty harness outside tmux gives the same result, and a click one column left of a link does nothing. send-keys -l writes the bytes to the pane unchanged even when the application has not enabled mouse reporting (checked with cat -v), so tmux filters nothing. Clicks fail when the escape is single-quoted as '\e[...' or sent without -l (tmux types the backslash and letters), when rows or columns are counted from zero (SGR is 1-based and row 1 is the top pane row), or when sent before the target is drawn. Source files treat only Org bracket links in comments as links, so a bare URL in a comment is not clickable by design.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Find out whether mouse link following is broken on main or the injection
 method is wrong. Try a paired press and release (=\e[<0;X;YM= then
 =\e[<0;X;Ym=) on a known link, check that org-view enables mouse reporting
 in the pane, and compare with a real click in a terminal. Record the
 finding here.
 
-* TODO Fix mouse link clicks or the recipe
+* DONE Fix mouse link clicks or the recipe
 :PROPERTIES:
 :ID:       org:01a0ec18-585d-79a6-baba-79ff44c5fe67
 :ADDED:    [2026-09-29 Tue 00:36]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 05:21] \\
+  No code fix: AGENTS.md section 3 now explains the three injection mistakes, the SGR button codes, and stubbing both xdg-open and emacsclient, and gives click and wait_for shell helpers that find text on screen and send a press and release. The recipe block, run verbatim on a private tmux socket, followed a web link (xdg-open logged https://example.com/x) and an internal link to a far heading at 100 columns, and the internal link again at 54 columns; screenshots were inspected at both widths. No regression test: org-view code did not change.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Fix whichever is at fault. If org-view is broken, fix it and add a
 regression test. If the injection is at fault, correct the mouse recipe in
 =AGENTS.md= section 3 so later agents inject clicks that work.
