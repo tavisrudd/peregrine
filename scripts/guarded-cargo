@@ -11,7 +11,10 @@
 # - The build runs under `choom -n 1000`, so the kernel's OOM killer picks it
 #   before the user's session.
 # - CARGO_BUILD_JOBS defaults to 8.
-# - It refuses to start when MemAvailable is below OV_MIN_AVAIL_GB (default 6).
+# - It refuses to start when available memory is below OV_MIN_AVAIL_GB
+#   (default 6). Available is MemAvailable plus the part of the ZFS ARC above
+#   its minimum: the kernel does not count the ARC as reclaimable, but ZFS
+#   shrinks it under memory pressure.
 #
 # Environment overrides: OV_BUILD_LOCK, OV_BUILD_JOBS, OV_MIN_AVAIL_GB,
 # OV_LOCK_WAIT_S (default 3600).
@@ -31,6 +34,12 @@ if ! flock -n 9; then
 fi
 
 avail_kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+arcstats=/proc/spl/kstat/zfs/arcstats
+if [ -r "$arcstats" ]; then
+  arc_kb=$(awk '$1 == "size" {size = $3} $1 == "c_min" {min = $3}
+    END {print (size > min) ? int((size - min) / 1024) : 0}' "$arcstats")
+  avail_kb=$((avail_kb + arc_kb))
+fi
 if [ "$avail_kb" -lt $((min_gb * 1024 * 1024)) ]; then
   echo "guarded-cargo: only $((avail_kb / 1024 / 1024)) GiB available (< ${min_gb}); refusing to build" >&2
   exit 75

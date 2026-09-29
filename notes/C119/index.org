@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C119
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User direction 2026-09-29: guarded-cargo should count free memory plus caches; MemAvailable misses the ZFS ARC
+:CREATED_BY: Claude Code
+:SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:ID:       org:01a0eee2-4fb0-70ed-a20a-682765865e4b
+:ADDED:    [2026-09-29 Tue 13:36]
+:END:
+#+title: C119 — Build guard counts the ZFS cache
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eee2-4fb7-7848-be1f-b6e6c3bcf8d7
+:ADDED:    [2026-09-29 Tue 13:36]
+:END:
+
+=scripts/guarded-cargo= refused builds with "only 5 GiB available" while
+the host had about 17 GiB usable: it read =MemAvailable= alone, and on this
+ZFS host the ARC (12 GiB at the time, minimum under 1 GiB) is not counted
+there although ZFS shrinks it under memory pressure. The user asked for the
+guard to count free memory plus caches.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eee2-4fbc-7837-8c34-015dc624ba43
+:ADDED:    [2026-09-29 Tue 13:36]
+:END:
+
+- Allowed paths: =scripts/guarded-cargo=.
+- Gate: the guard counts =MemAvailable= plus the ARC above its minimum when
+  =/proc/spl/kstat/zfs/arcstats= exists, and behaves as before without ZFS.
+
+* TODO Count the ARC
+:PROPERTIES:
+:ID:       org:01a0eee2-4fc1-7c0a-83af-c83b304b6557
+:ADDED:    [2026-09-29 Tue 13:36]
+:END:
+
+Checked with =OV_MIN_AVAIL_GB=100=, which now reports 17 GiB available
+where it reported 5 before.
