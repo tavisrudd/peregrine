@@ -539,8 +539,17 @@
       "last": 71,
       "purpose": "Consistent frames while scrolling",
       "sequence": 60
+    },
+    {
+      "count": 1,
+      "first": 72,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 72,
+      "purpose": "Emacs paging keys",
+      "sequence": 61
     }
   ],
-  "next_id": 72,
+  "next_id": 73,
   "schema": "codex-task-id-allocations-v1"
 }
