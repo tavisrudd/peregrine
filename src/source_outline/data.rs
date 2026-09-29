@@ -25,13 +25,36 @@ fn json_string(node: Node<'_>, source: &[u8]) -> String {
         .unwrap_or_else(|_| text(node, source).trim_matches('"').to_owned())
 }
 
+/// The label shown for an entry and the names a `symbol:` path segment
+/// matches for it.
+struct Entry {
+    label: String,
+    name: String,
+    aliases: Vec<String>,
+}
+
+impl Entry {
+    fn named(name: String) -> Self {
+        Self {
+            label: name.clone(),
+            name,
+            aliases: Vec::new(),
+        }
+    }
+}
+
 fn push(
     result: &mut Vec<Symbol>,
     node: Node<'_>,
     depth: usize,
-    label: String,
+    entry: Entry,
     parent: &str,
 ) -> usize {
+    let Entry {
+        label,
+        name,
+        aliases,
+    } = entry;
     let qualified = if parent.is_empty() {
         label.clone()
     } else {
@@ -43,6 +66,9 @@ fn push(
         depth,
         label,
         qualified,
+        name,
+        aliases,
+        scope: None,
     });
     result.len() - 1
 }
@@ -93,7 +119,7 @@ fn json_children(
                     continue;
                 }
                 let label = compact(&json_string(key, source));
-                let index = push(result, pair, depth, label, parent);
+                let index = push(result, pair, depth, Entry::named(label), parent);
                 let qualified = result[index].qualified.clone();
                 json_children(value, source, depth + 1, &qualified, result);
             }
@@ -104,11 +130,16 @@ fn json_children(
                 if !matches!(value.kind(), "object" | "array") {
                     continue;
                 }
-                let label = object_name(value, source).map_or_else(
-                    || format!("[{number}]"),
-                    |name| format!("[{number}] {name}"),
-                );
-                let index = push(result, value, depth, label, parent);
+                let position = format!("[{number}]");
+                let entry = match object_name(value, source) {
+                    Some(name) => Entry {
+                        label: format!("{position} {name}"),
+                        name,
+                        aliases: vec![position],
+                    },
+                    None => Entry::named(position),
+                };
+                let index = push(result, value, depth, entry, parent);
                 let qualified = result[index].qualified.clone();
                 json_children(value, source, depth + 1, &qualified, result);
             }
@@ -131,7 +162,7 @@ fn toml_pair(node: Node<'_>, source: &[u8], depth: usize, parent: &str, result: 
     };
     let label = compact(text(key, source).trim());
     if !label.is_empty() {
-        push(result, node, depth, label, parent);
+        push(result, node, depth, Entry::named(label), parent);
     }
 }
 
@@ -213,13 +244,18 @@ pub(super) fn toml(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
         } else {
             "table"
         };
-        let mut label = format!("{kind} {own_name}");
+        let mut entry = Entry {
+            label: format!("{kind} {own_name}"),
+            name: own_name,
+            aliases: Vec::new(),
+        };
         if node.kind() == "table_array_element" {
             if let Some(name) = table_name(node, source) {
-                label.push_str(&format!(" · {name}"));
+                entry.label.push_str(&format!(" · {name}"));
+                entry.aliases.push(name);
             }
         }
-        let index = push(&mut result, node, depth, label, &parent_name);
+        let index = push(&mut result, node, depth, entry, &parent_name);
         for (ancestor, parent_index) in &tables {
             if ancestor.len() < path.len() && path.starts_with(ancestor) {
                 result[*parent_index].end_line = result[*parent_index].end_line.max(end_line(node));

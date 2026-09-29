@@ -3676,6 +3676,7 @@ mod tests {
                 depth: 0,
                 label: "outer".into(),
                 qualified: "outer".into(),
+                ..Symbol::default()
             },
             Symbol {
                 line: 50,
@@ -3683,6 +3684,7 @@ mod tests {
                 depth: 1,
                 label: "inner".into(),
                 qualified: "outer / inner".into(),
+                ..Symbol::default()
             },
         ];
         let folded = HashSet::from([0, 1]);

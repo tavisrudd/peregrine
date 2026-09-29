@@ -7,13 +7,40 @@ use tree_sitter::{Language, Node, Parser};
 mod data;
 mod elisp;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Symbol {
     pub(crate) line: usize,
     pub(crate) end_line: usize,
     pub(crate) depth: usize,
     pub(crate) label: String,
     pub(crate) qualified: String,
+    /// Bare name that a `symbol:` path segment matches, without the kind
+    /// word, generics or receiver: `fmt`, `Foo`, `Display for Foo`.
+    pub(crate) name: String,
+    /// Other names the same segment answers to, such as the self type of a
+    /// trait impl or the entry name of a TOML array table.
+    pub(crate) aliases: Vec<String>,
+    /// A logical parent that is not an enclosing declaration, such as a Go
+    /// method's receiver type. Paths treat it as one extra segment.
+    pub(crate) scope: Option<String>,
+}
+
+/// The names one outline entry is addressed by.
+#[derive(Default)]
+struct Names {
+    label: String,
+    name: String,
+    aliases: Vec<String>,
+    scope: Option<String>,
+}
+
+/// `Foo<T>` → `Foo`, `crate::a::Foo` → `Foo`, `*Item` → `Item`,
+/// `List[T]` → `List`.
+fn bare_type(text: &str) -> String {
+    let text = text.trim().trim_start_matches(['*', '&']).trim();
+    let text = text.strip_prefix("mut ").unwrap_or(text).trim();
+    let base = text.split(['<', '[']).next().unwrap_or(text).trim();
+    base.rsplit("::").next().unwrap_or(base).to_owned()
 }
 
 fn language(path: &Path) -> Option<Language> {
@@ -65,7 +92,52 @@ fn declaration(kind: &str) -> bool {
     )
 }
 
-fn label(node: Node<'_>, source: &[u8]) -> Option<String> {
+fn compact_text(node: Node<'_>, source: &[u8]) -> Option<String> {
+    let text = node.utf8_text(source).ok()?;
+    Some(text.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+fn rust_impl(node: Node<'_>, source: &[u8]) -> Option<Names> {
+    let self_type = compact_text(node.child_by_field_name("type")?, source)?;
+    let generics = node
+        .child_by_field_name("type_parameters")
+        .and_then(|params| compact_text(params, source))
+        .unwrap_or_default();
+    let bare = bare_type(&self_type);
+    Some(
+        if let Some(trait_node) = node.child_by_field_name("trait") {
+            let trait_name = compact_text(trait_node, source)?;
+            let negative = source.get(trait_node.start_byte().saturating_sub(1)) == Some(&b'!');
+            let bang = if negative { "!" } else { "" };
+            Names {
+                label: format!("impl{generics} {bang}{trait_name} for {self_type}"),
+                name: format!("{bang}{} for {bare}", bare_type(&trait_name)),
+                aliases: vec![bare],
+                scope: None,
+            }
+        } else {
+            Names {
+                label: format!("impl{generics} {self_type}"),
+                name: bare,
+                aliases: Vec::new(),
+                scope: None,
+            }
+        },
+    )
+}
+
+fn go_receiver(node: Node<'_>, source: &[u8]) -> Option<String> {
+    let receiver = node.child_by_field_name("receiver")?;
+    let mut cursor = receiver.walk();
+    let parameter = receiver
+        .named_children(&mut cursor)
+        .find(|child| child.kind() == "parameter_declaration")?;
+    let receiver_type = parameter.child_by_field_name("type")?;
+    let name = bare_type(receiver_type.utf8_text(source).ok()?);
+    (!name.is_empty()).then_some(name)
+}
+
+fn names(node: Node<'_>, source: &[u8]) -> Option<Names> {
     if node.kind() == "variable_declarator" {
         let value = node.child_by_field_name("value")?;
         if !matches!(
@@ -75,22 +147,17 @@ fn label(node: Node<'_>, source: &[u8]) -> Option<String> {
             return None;
         }
     }
+    if node.kind() == "impl_item" {
+        return rust_impl(node, source);
+    }
     let name = node
         .child_by_field_name("name")
         .or_else(|| node.child_by_field_name("type"))
-        .or_else(|| node.child_by_field_name("declarator"));
-    let text = if let Some(name) = name {
-        name.utf8_text(source).ok()?
-    } else if node.kind() == "impl_item" {
-        let start = node.start_byte();
-        let end = node
-            .child_by_field_name("body")
-            .map_or(node.end_byte(), |body| body.start_byte());
-        std::str::from_utf8(source.get(start..end)?).ok()?
-    } else {
+        .or_else(|| node.child_by_field_name("declarator"))?;
+    let text = compact_text(name, source)?;
+    if text.is_empty() {
         return None;
-    };
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    }
     let kind = match node.kind() {
         "function_item"
         | "function_definition"
@@ -101,7 +168,6 @@ fn label(node: Node<'_>, source: &[u8]) -> Option<String> {
         "struct_item" => "struct",
         "enum_item" => "enum",
         "trait_item" => "trait",
-        "impl_item" => "impl",
         "mod_item" => "mod",
         "class_definition" | "class_declaration" => "class",
         "interface_declaration" => "interface",
@@ -112,13 +178,22 @@ fn label(node: Node<'_>, source: &[u8]) -> Option<String> {
         "static_item" => "static",
         other => other,
     };
-    if text.is_empty() {
-        None
-    } else if node.kind() == "impl_item" && text.starts_with("impl ") {
-        Some(text)
-    } else {
-        Some(format!("{kind} {text}"))
+    if node.kind() == "method_declaration" {
+        if let Some(receiver) = go_receiver(node, source) {
+            return Some(Names {
+                label: format!("{kind} ({receiver}) {text}"),
+                name: text,
+                aliases: Vec::new(),
+                scope: Some(receiver),
+            });
+        }
     }
+    Some(Names {
+        label: format!("{kind} {text}"),
+        name: text,
+        aliases: Vec::new(),
+        scope: None,
+    })
 }
 
 /// Parse the symbol outline. Labels are sanitized here once: JSON decoding
@@ -164,10 +239,16 @@ fn parse_raw(path: &Path, source: &[u8]) -> Vec<Symbol> {
     loop {
         let node = cursor.node();
         let label = declaration(node.kind())
-            .then(|| label(node, source))
+            .then(|| names(node, source))
             .flatten();
         let child_depth = if label.is_some() { depth + 1 } else { depth };
-        if let Some(label) = label {
+        if let Some(Names {
+            label,
+            name,
+            aliases,
+            scope,
+        }) = label
+        {
             ancestors.truncate(depth);
             let qualified = if ancestors.is_empty() {
                 label.clone()
@@ -180,6 +261,9 @@ fn parse_raw(path: &Path, source: &[u8]) -> Vec<Symbol> {
                 depth,
                 label: label.clone(),
                 qualified,
+                name,
+                aliases,
+                scope,
             });
             ancestors.push(label);
         }
@@ -209,6 +293,59 @@ pub(crate) fn is_structural_target(search: &str) -> bool {
         || search.starts_with('#')
 }
 
+fn segment_matches(symbol: &Symbol, wanted: &str) -> bool {
+    symbol.name.eq_ignore_ascii_case(wanted)
+        || symbol.label.eq_ignore_ascii_case(wanted)
+        || symbol
+            .aliases
+            .iter()
+            .any(|alias| alias.eq_ignore_ascii_case(wanted))
+}
+
+/// Indices of symbols whose path ends with `parts`. A path is the enclosing
+/// declarations, then the symbol's scope (a Go receiver), then the symbol.
+fn matching_symbols(symbols: &[Symbol], parts: &[&str]) -> Vec<usize> {
+    let mut stack: Vec<usize> = Vec::new();
+    let mut found = Vec::new();
+    for (index, symbol) in symbols.iter().enumerate() {
+        while stack
+            .last()
+            .is_some_and(|parent| symbols[*parent].depth >= symbol.depth)
+        {
+            stack.pop();
+        }
+        let Some((last, earlier)) = parts.split_last() else {
+            break;
+        };
+        if segment_matches(symbol, last) {
+            let mut ok = true;
+            let mut scope = symbol.scope.as_deref();
+            let mut ancestors = stack.iter().rev();
+            for part in earlier.iter().rev() {
+                if let Some(receiver) = scope.take() {
+                    if !receiver.eq_ignore_ascii_case(part) {
+                        ok = false;
+                        break;
+                    }
+                    continue;
+                }
+                if !ancestors
+                    .next()
+                    .is_some_and(|parent| segment_matches(&symbols[*parent], part))
+                {
+                    ok = false;
+                    break;
+                }
+            }
+            if ok {
+                found.push(index);
+            }
+        }
+        stack.push(index);
+    }
+    found
+}
+
 pub(crate) fn resolve_symbol(symbols: &[Symbol], search: &str) -> Result<Option<usize>, String> {
     let anchor = search.strip_prefix('#');
     let target = anchor.unwrap_or(search);
@@ -218,35 +355,30 @@ pub(crate) fn resolve_symbol(symbols: &[Symbol], search: &str) -> Result<Option<
         .or_else(|| target.strip_prefix('*'))
         .or(anchor);
     let Some(query) = query else { return Ok(None) };
-    let parts: Vec<_> = query
-        .trim_start_matches('*')
-        .split('/')
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .collect();
-    if parts.is_empty() {
+    let whole = query.trim_start_matches('*').trim();
+    if whole.is_empty() {
         return Err("source symbol target is empty".to_owned());
     }
-    let mut found = None;
-    for (index, symbol) in symbols.iter().enumerate() {
-        let actual: Vec<_> = symbol.qualified.split(" / ").collect();
-        if parts.len() > actual.len() {
-            continue;
-        }
-        let suffix = &actual[actual.len() - parts.len()..];
-        let matches = parts.iter().zip(suffix).all(|(wanted, actual)| {
-            let name = actual.split_once(' ').map_or(*actual, |(_, name)| name);
-            actual.eq_ignore_ascii_case(wanted) || name.eq_ignore_ascii_case(wanted)
-        });
-        if matches && found.replace(index).is_some() {
-            return Err(format!(
-                "source symbol {query:?} is ambiguous; include its parent path"
-            ));
+    // A name may itself contain `/` (Elisp `my/open`, JSON "src/lib"), so the
+    // whole query is tried as one name before it is read as a path.
+    let mut found = matching_symbols(symbols, &[whole]);
+    if found.is_empty() {
+        let parts: Vec<_> = whole
+            .split('/')
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .collect();
+        if parts.len() > 1 {
+            found = matching_symbols(symbols, &parts);
         }
     }
-    found
-        .map(Some)
-        .ok_or_else(|| format!("source symbol {query:?} not found"))
+    match found.as_slice() {
+        [] => Err(format!("source symbol {query:?} not found")),
+        [index] => Ok(Some(*index)),
+        _ => Err(format!(
+            "source symbol {query:?} is ambiguous; include its parent path"
+        )),
+    }
 }
 
 pub(crate) fn resolve_target(symbols: &[Symbol], search: &str) -> Result<Option<usize>, String> {
@@ -436,5 +568,91 @@ mod tests {
             "{symbols:?}"
         );
         assert_eq!(resolve_target(&symbols, "symbol:ov-open"), Ok(Some(3)));
+    }
+
+    #[test]
+    fn rust_trait_impls_keep_the_trait_and_strip_generics_for_lookup() {
+        let source = b"struct Foo<T>(T);\nimpl<T> Foo<T> {\n fn new() {}\n}\nimpl<T> Display for Foo<T> {\n fn fmt() {}\n}\nimpl<T> fmt::Debug for Foo<T> {\n fn fmt() {}\n}\n";
+        let symbols = parse(Path::new("x.rs"), source);
+        let labels: Vec<_> = symbols.iter().map(|symbol| symbol.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "struct Foo",
+                "impl<T> Foo<T>",
+                "fn new",
+                "impl<T> Display for Foo<T>",
+                "fn fmt",
+                "impl<T> fmt::Debug for Foo<T>",
+                "fn fmt"
+            ]
+        );
+        assert_eq!(resolve_target(&symbols, "symbol:Foo/new"), Ok(Some(3)));
+        assert_eq!(
+            resolve_target(&symbols, "symbol:Display for Foo/fmt"),
+            Ok(Some(6))
+        );
+        assert_eq!(
+            resolve_target(&symbols, "symbol:Debug for Foo/fmt"),
+            Ok(Some(9))
+        );
+        assert!(resolve_target(&symbols, "symbol:Foo/fmt")
+            .unwrap_err()
+            .contains("ambiguous"));
+    }
+
+    #[test]
+    fn go_methods_are_addressed_through_their_receiver() {
+        let source = b"package main\ntype A struct{}\ntype B struct{}\nfunc (a A) String() string { return \"a\" }\nfunc (b *B) String() string { return \"b\" }\n";
+        let symbols = parse(Path::new("x.go"), source);
+        assert!(
+            symbols
+                .iter()
+                .any(|symbol| symbol.label == "method (B) String"),
+            "{symbols:?}"
+        );
+        assert_eq!(resolve_target(&symbols, "symbol:A/String"), Ok(Some(4)));
+        assert_eq!(resolve_target(&symbols, "symbol:B/String"), Ok(Some(5)));
+        assert!(resolve_target(&symbols, "symbol:String")
+            .unwrap_err()
+            .contains("ambiguous"));
+    }
+
+    #[test]
+    fn names_containing_a_slash_resolve_as_one_segment() {
+        let elisp = parse(
+            Path::new("x.el"),
+            b"(defun my/open (file) file)\n(defun other () nil)\n",
+        );
+        assert_eq!(resolve_target(&elisp, "symbol:my/open"), Ok(Some(1)));
+        let json = parse(
+            Path::new("x.json"),
+            b"{\n \"src/lib\": {\"a\": {}},\n \"src\": {\"lib\": {}}\n}\n",
+        );
+        assert_eq!(resolve_target(&json, "symbol:src/lib"), Ok(Some(2)));
+    }
+
+    #[test]
+    fn data_keys_match_whole_names_and_array_table_entries() {
+        let json = parse(
+            Path::new("x.json"),
+            b"{\n \"user name\": {},\n \"other\": {}\n}\n",
+        );
+        assert!(resolve_target(&json, "symbol:name")
+            .unwrap_err()
+            .contains("not found"));
+        assert_eq!(resolve_target(&json, "symbol:user name"), Ok(Some(2)));
+        let toml = parse(
+            Path::new("x.toml"),
+            b"[package]\n[[package.items]]\nname = \"first\"\n[[package.items]]\nname = \"second\"\nvalue = 1\n",
+        );
+        assert_eq!(
+            resolve_target(&toml, "symbol:package/second/value"),
+            Ok(Some(6))
+        );
+        assert_eq!(resolve_target(&toml, "symbol:package/first"), Ok(Some(2)));
+        assert!(resolve_target(&toml, "symbol:package/items")
+            .unwrap_err()
+            .contains("ambiguous"));
     }
 }

@@ -996,11 +996,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]].
 - Card: [[file-rev:c132d5e:notes/C9/index.org][C9 Source view fixes]].
 
-*** TODO [#B] Symbol path gaps
+*** DONE [#B] Symbol path gaps
 :PROPERTIES:
 :ID: org:01a0eb90-b19c-77c5-a8de-cc14aba46b3f
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:30] \\
+  Symbols carry a bare name, aliases and an optional scope for matching. Rust trait impls are labelled impl<T> Trait for Type<T> and matched as Trait for Type (alias Type); inherent impls match the type without generics, so Foo/new resolves. Go methods are labelled method (A) String with receiver scope A, so A/String resolves. The whole query is tried as one name before splitting on /, so my/open and a JSON key src/lib resolve. Segments compare whole bare names, so the JSON key user name no longer matches name, and TOML array tables answer to their entry name. Ancestors come from the outline depth stack. Tests: rust_trait_impls_keep_the_trait_and_strip_generics_for_lookup, go_methods_are_addressed_through_their_receiver, names_containing_a_slash_resolve_as_one_segment, data_keys_match_whole_names_and_array_table_entries. Checked in tmux by following Org links into Rust, Go, Elisp and JSON files (each landed on the right line) and the imenu at 54 columns. Perf: release --tree on a 2.6 MB Rust file, 5 interleaved rounds of perf stat -r 5 on one core: instructions 3.8996e9 against 3.9044e9 for control (-0.1 percent, a wash); output differs only in trait impl labels.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =src/source_outline.rs:78=, 100 and 203; =src/source_outline/data.rs:216=.
 - Problems:
   - Rust trait impls drop the trait name, so =fmt= in =impl Display for Foo=
