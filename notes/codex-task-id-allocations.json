@@ -1061,8 +1061,17 @@
       "last": 129,
       "purpose": "Help list scrolls",
       "sequence": 118
+    },
+    {
+      "count": 1,
+      "first": 130,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 130,
+      "purpose": "Commit view outline",
+      "sequence": 119
     }
   ],
-  "next_id": 130,
+  "next_id": 131,
   "schema": "codex-task-id-allocations-v1"
 }
