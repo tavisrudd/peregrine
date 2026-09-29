@@ -6860,35 +6860,78 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     rx
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum DisplayMode {
-    Document,
-    FileInfo,
-    FilePicker,
-    MarkPicker,
-    CommandPalette,
-    XrefPicker,
+/// What covers the frame besides its window: at most one minibuffer menu or
+/// panel. It is frame-local state (one frame today). Being one value, two
+/// menus can never be open at once, and drawing and key dispatch match on it
+/// instead of trusting a precedence order.
+#[derive(Default)]
+enum Overlay {
+    #[default]
+    None,
+    /// The file information panel (`x i`), which replaces the whole frame.
+    FileInfo(FileInfo),
+    /// Find file (`x f`), marked buffers (`x b`) or the message log.
+    FilePicker(FilePicker),
+    /// The global mark ring (`r`).
+    MarkPicker(MarkPicker),
+    /// `M-x`.
+    CommandPalette(CommandPalette),
+    /// Definition candidates (`M-.`).
+    Xref(XrefPicker),
 }
 
-fn display_mode(
-    file_info: bool,
-    file_picker: bool,
-    mark_picker: bool,
-    command_palette: bool,
-    xref_picker: bool,
-) -> DisplayMode {
-    if file_info {
-        DisplayMode::FileInfo
-    } else if file_picker {
-        DisplayMode::FilePicker
-    } else if mark_picker {
-        DisplayMode::MarkPicker
-    } else if command_palette {
-        DisplayMode::CommandPalette
-    } else if xref_picker {
-        DisplayMode::XrefPicker
-    } else {
-        DisplayMode::Document
+impl Overlay {
+    fn is_none(&self) -> bool {
+        matches!(self, Self::None)
+    }
+
+    /// A minibuffer menu drawn below the window, as opposed to no overlay or
+    /// the full-frame file information panel.
+    fn is_menu(&self) -> bool {
+        matches!(
+            self,
+            Self::FilePicker(_) | Self::MarkPicker(_) | Self::CommandPalette(_) | Self::Xref(_)
+        )
+    }
+
+    fn take_file_picker(&mut self) -> Option<FilePicker> {
+        match std::mem::take(self) {
+            Self::FilePicker(picker) => Some(picker),
+            other => {
+                *self = other;
+                None
+            }
+        }
+    }
+
+    fn take_mark_picker(&mut self) -> Option<MarkPicker> {
+        match std::mem::take(self) {
+            Self::MarkPicker(picker) => Some(picker),
+            other => {
+                *self = other;
+                None
+            }
+        }
+    }
+
+    fn take_command_palette(&mut self) -> Option<CommandPalette> {
+        match std::mem::take(self) {
+            Self::CommandPalette(palette) => Some(palette),
+            other => {
+                *self = other;
+                None
+            }
+        }
+    }
+
+    fn take_xref(&mut self) -> Option<XrefPicker> {
+        match std::mem::take(self) {
+            Self::Xref(picker) => Some(picker),
+            other => {
+                *self = other;
+                None
+            }
+        }
     }
 }
 
@@ -7909,21 +7952,20 @@ fn run_core(
         start_path.clone(),
         launcher_path.clone(),
     );
-    let mut mark_picker: Option<MarkPicker> = None;
     let mut pending_initial_source = initial_source_job;
     // Input typed while the first source file opens, replayed once it is shown.
     let mut startup_queue: VecDeque<Event> = VecDeque::new();
-    let mut file_picker = launch_from_directory.then(|| {
+    // The one minibuffer menu or panel over the window, if any.
+    let mut overlay = if launch_from_directory {
         let picker = FilePicker::from_directory(path.parent().unwrap_or(Path::new(".")));
         picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
-        picker
-    });
-    let mut command_palette: Option<CommandPalette> = None;
-    let mut xref_picker: Option<XrefPicker> = None;
+        Overlay::FilePicker(picker)
+    } else {
+        Overlay::None
+    };
     let mut pending_source_open: Option<OpenJob> = None;
     // A return by `q` or `b` to a source file that is being read again.
     let mut pending_visit: Option<PendingVisit> = None;
-    let mut file_info: Option<FileInfo> = None;
     let mut recent_files = if launch_from_directory {
         Vec::new()
     } else {
@@ -7991,7 +8033,7 @@ fn run_core(
             apply_wheel_delta(&mut nav.app, &mut nav.source_view, amount);
             redraw = true;
         }
-        if let Some(info) = &mut file_info {
+        if let Overlay::FileInfo(info) = &mut overlay {
             if info.poll() {
                 if let Some(error) = info.error() {
                     echo_notice = Some((
@@ -8065,7 +8107,10 @@ fn run_core(
         if let Some(status) = echo_notice
             .as_ref()
             .map(|(message, _)| message.as_str())
-            .or_else(|| file_picker.as_ref().and_then(FilePicker::echo))
+            .or_else(|| match &overlay {
+                Overlay::FilePicker(picker) => picker.echo(),
+                _ => None,
+            })
             .or_else(|| nav.source_view.as_ref().and_then(SourceView::echo_message))
             .or(nav.app.echo_message.as_deref())
         {
@@ -8073,7 +8118,10 @@ fn run_core(
                 messages.push(status.to_owned());
             }
         }
-        if file_picker.is_none() && mark_picker.is_none() && command_palette.is_none() {
+        if !matches!(
+            overlay,
+            Overlay::FilePicker(_) | Overlay::MarkPicker(_) | Overlay::CommandPalette(_)
+        ) {
             let active = file_location(
                 &nav.app,
                 nav.source_view.as_ref(),
@@ -8088,20 +8136,7 @@ fn run_core(
         }
         let mut early_event = None;
         if redraw {
-            let mode = display_mode(
-                file_info.is_some(),
-                file_picker.is_some(),
-                mark_picker.is_some(),
-                command_palette.is_some(),
-                xref_picker.is_some(),
-            );
-            let menu_active = matches!(
-                mode,
-                DisplayMode::FilePicker
-                    | DisplayMode::MarkPicker
-                    | DisplayMode::CommandPalette
-                    | DisplayMode::XrefPicker
-            );
+            let menu_active = overlay.is_menu();
             let panel_active = menu_active
                 || nav.source_view.as_ref().map_or(
                     nav.app.search.is_some() || nav.app.tree_search.is_some(),
@@ -8169,47 +8204,41 @@ fn run_core(
                     height: screen_height,
                 } = screen;
                 frame.clear();
-                if mode != DisplayMode::FileInfo {
-                    let origin_shown = nav.source_view.is_none()
-                        && mark_picker
-                            .as_ref()
-                            .is_some_and(|picker| picker.preview_index.is_none());
-                    if let Some(view) = nav.source_view.as_mut().or_else(|| {
-                        mark_picker
-                            .as_mut()
-                            .filter(|_| origin_shown)
-                            .and_then(|picker| picker.origin_source_view.as_mut())
-                    }) {
+                if !matches!(overlay, Overlay::FileInfo(_)) {
+                    // The document a mark picker opened from stays on screen
+                    // until the newest mark's source preview is ready.
+                    let origin = match &mut overlay {
+                        Overlay::MarkPicker(picker)
+                            if nav.source_view.is_none() && picker.preview_index.is_none() =>
+                        {
+                            Some(picker)
+                        }
+                        _ => None,
+                    };
+                    if let Some(view) = nav.source_view.as_mut() {
                         view.draw(&mut frame)?;
-                    } else if let Some(picker) = mark_picker.as_mut().filter(|_| origin_shown) {
-                        // The document the picker opened from stays on screen
-                        // until the newest mark's source preview is ready.
-                        picker.origin.draw(&mut frame)?;
+                    } else if let Some(picker) = origin {
+                        match picker.origin_source_view.as_mut() {
+                            Some(view) => view.draw(&mut frame)?,
+                            None => picker.origin.draw(&mut frame)?,
+                        }
                     } else {
                         nav.app.draw(&mut frame)?;
                     }
-                    match mode {
-                        DisplayMode::FilePicker => file_picker.as_ref().unwrap().draw(
-                            &mut frame,
-                            &nav.app,
-                            nav.source_view.as_ref(),
-                        )?,
-                        DisplayMode::MarkPicker => mark_picker.as_mut().unwrap().draw(
-                            &mut frame,
-                            &nav.app,
-                            nav.source_view.as_ref(),
-                        )?,
-                        DisplayMode::CommandPalette => command_palette.as_ref().unwrap().draw(
-                            &mut frame,
-                            &nav.app,
-                            nav.source_view.as_ref(),
-                        )?,
-                        DisplayMode::XrefPicker => xref_picker.as_ref().unwrap().draw(
-                            &mut frame,
-                            screen.width,
-                            screen.height,
-                        )?,
-                        DisplayMode::Document | DisplayMode::FileInfo => {}
+                    match &mut overlay {
+                        Overlay::FilePicker(picker) => {
+                            picker.draw(&mut frame, &nav.app, nav.source_view.as_ref())?
+                        }
+                        Overlay::MarkPicker(picker) => {
+                            picker.draw(&mut frame, &nav.app, nav.source_view.as_ref())?
+                        }
+                        Overlay::CommandPalette(palette) => {
+                            palette.draw(&mut frame, &nav.app, nav.source_view.as_ref())?
+                        }
+                        Overlay::Xref(picker) => {
+                            picker.draw(&mut frame, screen.width, screen.height)?
+                        }
+                        Overlay::None | Overlay::FileInfo(_) => {}
                     }
                 }
                 let position_visible = position_notice
@@ -8218,13 +8247,11 @@ fn run_core(
                 let mtime_visible = mtime_notice.as_ref().is_some_and(|notice| {
                     !menu_active && notice.render_into(Instant::now(), &mut mtime_echo)
                 });
-                let left_echo = match mode {
-                    DisplayMode::FilePicker => file_picker.as_ref().and_then(FilePicker::echo),
-                    DisplayMode::XrefPicker => {
-                        xref_picker.as_ref().and_then(XrefPicker::error_message)
-                    }
-                    DisplayMode::MarkPicker | DisplayMode::CommandPalette => None,
-                    DisplayMode::Document | DisplayMode::FileInfo => echo_notice
+                let left_echo = match &overlay {
+                    Overlay::FilePicker(picker) => picker.echo(),
+                    Overlay::Xref(picker) => picker.error_message(),
+                    Overlay::MarkPicker(_) | Overlay::CommandPalette(_) => None,
+                    Overlay::None | Overlay::FileInfo(_) => echo_notice
                         .as_ref()
                         .map(|(message, _)| message.as_str())
                         .or_else(|| nav.source_view.as_ref().and_then(SourceView::echo_message))
@@ -8251,7 +8278,7 @@ fn run_core(
                 } else {
                     None
                 };
-                if let Some(info) = &mut file_info {
+                if let Overlay::FileInfo(info) = &mut overlay {
                     presenter.present_info(
                         &mut output,
                         info.cached_rows(screen_width, screen_height)?,
@@ -8281,7 +8308,7 @@ fn run_core(
                         echo,
                     )?;
                 }
-                let hand_pointer = mode == DisplayMode::Document
+                let hand_pointer = overlay.is_none()
                     && nav
                         .source_view
                         .as_ref()
@@ -8396,7 +8423,7 @@ fn run_core(
                     continue;
                 }
             }
-            if let Some(picker) = &mut file_picker {
+            if let Overlay::FilePicker(picker) = &mut overlay {
                 if picker.poll_scan() {
                     if let Some(notice) = picker.scan_notice() {
                         messages.push_warning(notice.to_owned());
@@ -8432,7 +8459,7 @@ fn run_core(
                     continue;
                 }
             }
-            if let Some(picker) = &mut mark_picker {
+            if let Overlay::MarkPicker(picker) = &mut overlay {
                 if picker.poll_labels() {
                     redraw = true;
                     continue;
@@ -8468,7 +8495,7 @@ fn run_core(
             if pending_source_open.is_some() && !event::poll(Duration::from_millis(16))? {
                 continue;
             }
-            if let Some(picker) = &mut xref_picker {
+            if let Overlay::Xref(picker) = &mut overlay {
                 if picker.poll() {
                     let unique = picker.unique_result();
                     if let Some(view) = &mut nav.source_view {
@@ -8478,7 +8505,7 @@ fn run_core(
                     }
                     if let Some(candidate) = unique {
                         // A unique result is followed at once, like a link.
-                        xref_picker = None;
+                        overlay = Overlay::None;
                         if let Some(job) = follow_xref(&mut nav, &candidate.link(), screen) {
                             messages.push(job.opening_status());
                             echo_notice = None;
@@ -8573,7 +8600,7 @@ fn run_core(
             {
                 continue;
             }
-            if file_picker.as_ref().is_some_and(FilePicker::waiting)
+            if matches!(&overlay, Overlay::FilePicker(picker) if picker.waiting())
                 && !event::poll(Duration::from_millis(30))?
             {
                 continue;
@@ -8606,7 +8633,7 @@ fn run_core(
             {
                 continue;
             }
-            if file_info.as_ref().is_some_and(FileInfo::waiting)
+            if matches!(&overlay, Overlay::FileInfo(info) if info.waiting())
                 && !event::poll(Duration::from_millis(30))?
             {
                 continue;
@@ -8661,11 +8688,7 @@ fn run_core(
         // C-l repaints the whole screen only in a document or source view;
         // in a minibuffer or picker it keeps its own meaning (the file
         // picker's parent directory, recentering a search).
-        let minibuffer_open = file_picker.is_some()
-            || mark_picker.is_some()
-            || command_palette.is_some()
-            || xref_picker.is_some()
-            || file_info.is_some()
+        let minibuffer_open = !overlay.is_none()
             || nav.source_view.as_ref().map_or(
                 nav.app.search.is_some() || nav.app.tree_search.is_some() || nav.app.help,
                 |view| view.input_mode().is_some_and(|mode| mode != KeyMode::Tree),
@@ -8720,14 +8743,14 @@ fn run_core(
             let PendingVisit { saved, route, .. } = pending_visit.take().unwrap();
             nav.restore_return(saved, route);
         }
-        if file_info.is_some() {
+        if matches!(overlay, Overlay::FileInfo(_)) {
             match input {
                 Event::Key(key)
                     if key.kind != KeyEventKind::Release
                         && key.modifiers.is_empty()
                         && key.code == KeyCode::Char('s') =>
                 {
-                    if let Some(info) = &mut file_info {
+                    if let Overlay::FileInfo(info) = &mut overlay {
                         let skin = info.cycle_skin();
                         echo_notice = Some((
                             format!("File info skin: {skin}"),
@@ -8742,7 +8765,7 @@ fn run_core(
                             || key.code == KeyCode::Char('g')
                                 && key.modifiers.contains(KeyModifiers::CONTROL)) =>
                 {
-                    file_info = None
+                    overlay = Overlay::None
                 }
                 _ => {}
             }
@@ -8781,12 +8804,7 @@ fn run_core(
             }
         }
         if let Event::Mouse(mouse) = input {
-            if mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                && file_picker.is_none()
-                && mark_picker.is_none()
-                && command_palette.is_none()
-                && xref_picker.is_none()
-            {
+            if mouse.kind == MouseEventKind::Down(MouseButton::Left) && !overlay.is_menu() {
                 let modeline_row = nav.source_view.as_ref().map_or_else(
                     || nav.app.header_rows() + nav.app.viewport_height(),
                     |view| {
@@ -8815,7 +8833,7 @@ fn run_core(
                     },
                 );
                 if hit {
-                    file_picker = Some(project_file_picker(
+                    overlay = Overlay::FilePicker(project_file_picker(
                         &mut nav.app,
                         &mut nav.source_view,
                         if nav.current_path == Path::new(file_picker::LOG_PATH) {
@@ -8841,18 +8859,19 @@ fn run_core(
                 ViewKind::Directory => KeyMode::Directory,
             }
         };
-        let minor = if command_palette.is_some() {
-            Some(KeyMode::CommandPalette)
-        } else if xref_picker.is_some() {
-            Some(KeyMode::Xref)
-        } else if let Some(picker) = &file_picker {
-            Some(if picker.is_project_files() {
+        let overlay_mode = match &overlay {
+            Overlay::CommandPalette(_) => Some(KeyMode::CommandPalette),
+            Overlay::Xref(_) => Some(KeyMode::Xref),
+            Overlay::FilePicker(picker) => Some(if picker.is_project_files() {
                 KeyMode::FindFile
             } else {
                 KeyMode::BufferSearch
-            })
-        } else if mark_picker.is_some() {
-            Some(KeyMode::MarkSearch)
+            }),
+            Overlay::MarkPicker(_) => Some(KeyMode::MarkSearch),
+            Overlay::None | Overlay::FileInfo(_) => None,
+        };
+        let minor = if overlay_mode.is_some() {
+            overlay_mode
         } else if let Some(view) = &nav.source_view {
             view.input_mode()
         } else if nav.app.help {
@@ -8902,7 +8921,7 @@ fn run_core(
                     }
                     KeyResolution::Command(ViewCommand::Quit) => return Ok(()),
                     KeyResolution::Command(ViewCommand::OpenProjectFile) => {
-                        file_picker = Some(project_file_picker(
+                        overlay = Overlay::FilePicker(project_file_picker(
                             &mut nav.app,
                             &mut nav.source_view,
                             if nav.current_path == Path::new(file_picker::LOG_PATH) {
@@ -8917,7 +8936,7 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::OpenMarkedBuffer) => {
-                        file_picker = Some(marked_buffer_picker(
+                        overlay = Overlay::FilePicker(marked_buffer_picker(
                             &mut nav.app,
                             &mut nav.source_view,
                             &nav.current_path,
@@ -8935,14 +8954,15 @@ fn run_core(
                         } else {
                             None
                         };
-                        file_info = Some(FileInfo::open(nav.location().path, selected_id));
+                        overlay =
+                            Overlay::FileInfo(FileInfo::open(nav.location().path, selected_id));
                         redraw = true;
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::Execute) => {
                         let palette = CommandPalette::new();
                         palette.adjust_viewport(&mut nav.app, &mut nav.source_view);
-                        command_palette = Some(palette);
+                        overlay = Overlay::CommandPalette(palette);
                         redraw = true;
                         continue;
                     }
@@ -8950,7 +8970,7 @@ fn run_core(
                         if let Some(view) = &mut nav.source_view {
                             let picker = XrefPicker::new(view);
                             view.set_external_picker_rows(Some(picker.rows(screen.height)));
-                            xref_picker = Some(picker);
+                            overlay = Overlay::Xref(picker);
                         } else {
                             nav.app.echo_message =
                                 Some("Definition search needs a source buffer".to_owned());
@@ -9059,12 +9079,7 @@ fn run_core(
                 }
             }
         }
-        if file_picker.is_none()
-            && mark_picker.is_none()
-            && command_palette.is_none()
-            && xref_picker.is_none()
-            && deferred_event.is_none()
-        {
+        if !overlay.is_menu() && deferred_event.is_none() {
             if let Some(burst) = ScrollBurst::from_event(&input) {
                 let body = nav.source_view.as_ref().map_or_else(
                     || {
@@ -9119,7 +9134,7 @@ fn run_core(
                 }
             }
         }
-        if let Some(mut picker) = xref_picker.take() {
+        if let Some(mut picker) = overlay.take_xref() {
             if let Event::Resize(..) = &input {
                 if let Some(view) = &mut nav.source_view {
                     view.resize(screen.width, screen.height);
@@ -9128,7 +9143,7 @@ fn run_core(
             }
             match picker.handle(input, screen.height) {
                 XrefAction::Keep => {
-                    xref_picker = Some(picker);
+                    overlay = Overlay::Xref(picker);
                     redraw = true;
                     continue;
                 }
@@ -9154,9 +9169,10 @@ fn run_core(
             }
         }
         if nav.source_view.is_some()
-            && mark_picker.is_none()
-            && file_picker.is_none()
-            && command_palette.is_none()
+            && !matches!(
+                overlay,
+                Overlay::MarkPicker(_) | Overlay::FilePicker(_) | Overlay::CommandPalette(_)
+            )
         {
             if let Event::Key(key) = input {
                 if nav.source_view.as_ref().unwrap().accepts_global_mark_keys()
@@ -9211,7 +9227,7 @@ fn run_core(
                         picker.preview_source = (ViewKind::of(&saved.path) != ViewKind::Source)
                             .then(|| file_mark_source(&saved).ok())
                             .flatten();
-                        mark_picker = Some(picker);
+                        overlay = Overlay::MarkPicker(picker);
                     }
                     redraw = true;
                     continue;
@@ -9338,14 +9354,14 @@ fn run_core(
             redraw = true;
             continue;
         }
-        if mark_picker.is_none() {
+        if !matches!(overlay, Overlay::MarkPicker(_)) {
             if let Event::Key(key) = input {
                 if unfold_on_mark_key(&nav.app, nav.fold_return, key) {
                     input = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
                 }
             }
         }
-        if let Some(mut palette) = command_palette.take() {
+        if let Some(mut palette) = overlay.take_command_palette() {
             let mut changed = false;
             match input {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
@@ -9360,7 +9376,7 @@ fn run_core(
                         if let Some(command) = palette.selected_command() {
                             CommandPalette::clear_viewport(&mut nav.app, &mut nav.source_view);
                             if command == ViewCommand::OpenProjectFile {
-                                file_picker = Some(project_file_picker(
+                                overlay = Overlay::FilePicker(project_file_picker(
                                     &mut nav.app,
                                     &mut nav.source_view,
                                     if nav.current_path == Path::new(file_picker::LOG_PATH) {
@@ -9372,7 +9388,7 @@ fn run_core(
                                     &recent_files,
                                 ));
                             } else if command == ViewCommand::OpenMarkedBuffer {
-                                file_picker = Some(marked_buffer_picker(
+                                overlay = Overlay::FilePicker(marked_buffer_picker(
                                     &mut nav.app,
                                     &mut nav.source_view,
                                     &nav.current_path,
@@ -9382,7 +9398,7 @@ fn run_core(
                             } else if command == ViewCommand::ShowLog {
                                 let picker = FilePicker::log(&nav.current_path);
                                 picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
-                                file_picker = Some(picker);
+                                overlay = Overlay::FilePicker(picker);
                                 deferred_event = Some(Event::Key(KeyEvent::new(
                                     KeyCode::Enter,
                                     KeyModifiers::NONE,
@@ -9395,7 +9411,10 @@ fn run_core(
                                 } else {
                                     None
                                 };
-                                file_info = Some(FileInfo::open(nav.location().path, selected_id));
+                                overlay = Overlay::FileInfo(FileInfo::open(
+                                    nav.location().path,
+                                    selected_id,
+                                ));
                             } else {
                                 deferred_event = palette_event(command);
                             }
@@ -9450,11 +9469,11 @@ fn run_core(
             if changed {
                 palette.adjust_viewport(&mut nav.app, &mut nav.source_view);
             }
-            command_palette = Some(palette);
+            overlay = Overlay::CommandPalette(palette);
             redraw = true;
             continue;
         }
-        if let Some(mut picker) = file_picker.take() {
+        if let Some(mut picker) = overlay.take_file_picker() {
             if let Some(command) = picker_command {
                 let changed = match command {
                     ViewCommand::FindFileParentDirectory => picker.parent_directory(),
@@ -9474,7 +9493,7 @@ fn run_core(
                     }
                     picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
                 }
-                file_picker = Some(picker);
+                overlay = Overlay::FilePicker(picker);
                 redraw = true;
                 continue;
             }
@@ -9508,13 +9527,13 @@ fn run_core(
                             ) {
                                 picker.status = Some(format!("Preview failed: {error}"));
                                 picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
-                                file_picker = Some(picker);
+                                overlay = Overlay::FilePicker(picker);
                                 redraw = true;
                                 continue;
                             }
                             if !picker.ready_for(&path) && path != nav.current_path {
                                 picker.pending_accept = true;
-                                file_picker = Some(picker);
+                                overlay = Overlay::FilePicker(picker);
                                 redraw = true;
                                 continue;
                             }
@@ -9543,7 +9562,7 @@ fn run_core(
                                 );
                             }
                         } else {
-                            file_picker = Some(picker);
+                            overlay = Overlay::FilePicker(picker);
                         }
                         redraw = true;
                         continue;
@@ -9604,11 +9623,11 @@ fn run_core(
                 }
                 picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
             }
-            file_picker = Some(picker);
+            overlay = Overlay::FilePicker(picker);
             redraw = true;
             continue;
         }
-        if let Some(mut picker) = mark_picker.take() {
+        if let Some(mut picker) = overlay.take_mark_picker() {
             let mut refresh_preview = false;
             match input {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
@@ -9639,7 +9658,7 @@ fn run_core(
                                     nav.app.echo_message =
                                         Some("Selected mark could not be previewed".to_owned());
                                 }
-                                mark_picker = Some(picker);
+                                overlay = Overlay::MarkPicker(picker);
                                 redraw = true;
                                 continue;
                             }
@@ -9761,7 +9780,7 @@ fn run_core(
                     }
                 }
             }
-            mark_picker = Some(picker);
+            overlay = Overlay::MarkPicker(picker);
             redraw = true;
             continue;
         }
@@ -9774,7 +9793,7 @@ fn run_core(
                 && !nav.app.help
             {
                 match open_mark_picker(&mut nav, source, screen.width, screen.height) {
-                    Ok(picker) => mark_picker = Some(picker),
+                    Ok(picker) => overlay = Overlay::MarkPicker(picker),
                     Err(message) => nav.app.echo_message = Some(message),
                 }
                 redraw = true;
@@ -11494,10 +11513,19 @@ mod tests {
         app.start_outline_search();
         app.picker_rows = Some(5);
         assert_eq!(app.viewport_height(), 24 - app.header_rows() - 2 - 5 - 1);
-        assert_eq!(
-            super::display_mode(false, true, false, false, false),
-            super::DisplayMode::FilePicker
-        );
+    }
+
+    #[test]
+    fn overlay_take_keeps_a_different_overlay_open() {
+        let mut overlay = super::Overlay::CommandPalette(super::CommandPalette::new());
+        assert!(overlay.is_menu());
+        assert!(overlay.take_xref().is_none());
+        assert!(overlay.take_file_picker().is_none());
+        assert!(overlay.take_mark_picker().is_none());
+        assert!(matches!(overlay, super::Overlay::CommandPalette(_)));
+        assert!(overlay.take_command_palette().is_some());
+        assert!(overlay.is_none());
+        assert!(!overlay.is_menu());
     }
 
     #[test]
