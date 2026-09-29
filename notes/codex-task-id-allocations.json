@@ -107,8 +107,17 @@
       "last": 23,
       "purpose": "Anchor backlinks",
       "sequence": 12
+    },
+    {
+      "count": 1,
+      "first": 24,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 24,
+      "purpose": "Raw and pretty views",
+      "sequence": 13
     }
   ],
-  "next_id": 24,
+  "next_id": 25,
   "schema": "codex-task-id-allocations-v1"
 }
