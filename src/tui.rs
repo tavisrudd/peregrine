@@ -37,8 +37,10 @@ mod external;
 mod faces;
 mod file_info;
 mod file_picker;
+mod frame_timing;
 mod keymap;
 mod mark_picker;
+mod message_log;
 mod navigation;
 mod overlay;
 mod panic_report;
@@ -57,13 +59,16 @@ use async_open::{
 use canvas::{Canvas, Patch};
 use command_palette::{Action as PaletteAction, CommandPalette};
 use file_info::Action as FileInfoAction;
-use file_picker::{Action as FilePickerAction, FilePicker, MessageLog};
+use file_picker::{Action as FilePickerAction, FilePicker};
+pub(crate) use frame_timing::LAUNCHED;
+use frame_timing::{FrameTimer, Trigger};
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
 };
 use mark_picker::{
     file_mark_source, open_mark_picker, Action as MarkPickerAction, MarkPicker, MarkPreview,
 };
+use message_log::MessageLog;
 use navigation::{Navigation, PendingVisit, Return, SourceLink};
 use overlay::{command_overlay, Overlay};
 use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, TerminalGuard};
@@ -94,6 +99,7 @@ const HELP: &[&str] = &[
     "b                   undo immediate fold / pop mark ring",
     "r                   search global mark ring",
     "g m                 search this source file's own marks",
+    "g l / M-x messages  show *log*; q, ESC or C-g closes it",
     "Click link          follow Org / view source; M-click opens externally",
     "M-RET               open current point in configured editor",
     "C-z                 suspend to the shell; fg resumes",
@@ -1202,7 +1208,7 @@ impl App {
             source_line_offsets: line_offsets,
             source_blocks,
             path: path.to_owned(),
-            path_label: if path == Path::new(file_picker::LOG_PATH) {
+            path_label: if path == Path::new(message_log::LOG_PATH) {
                 "*log*".to_owned()
             } else {
                 display_path(path)
@@ -1964,6 +1970,14 @@ impl App {
             }
         }
         Ok(())
+    }
+
+    /// Point on the last row, with the rows before it filling the window.
+    fn show_tail(&mut self) {
+        self.cursor = self.content_range().1.saturating_sub(1);
+        self.top = self
+            .cursor
+            .saturating_sub(self.viewport_height().saturating_sub(1));
     }
 
     fn center_cursor(&mut self) {
@@ -4584,7 +4598,6 @@ impl App {
                         search.mode == SearchMode::Lines
                             && contains_rotated_match(&search.matches, search.wrap_start, row)
                     });
-                    let log = self.path == Path::new(file_picker::LOG_PATH);
                     let text = if self.highlighted_code_line(row).is_some() {
                         self.highlighted_code_line(row).unwrap_or("")
                     } else {
@@ -4595,12 +4608,7 @@ impl App {
                     } else {
                         Vec::new()
                     };
-                    if log && text.trim_start().starts_with("ERROR  ") {
-                        let error = canvas.style_of(&LOG_ERROR);
-                        canvas.text_styled(y, 0, text, content_width, error);
-                    } else if log && text.trim_start().starts_with("WARN   ") {
-                        canvas.text_face(y, 0, text, content_width, &faces::SEARCH_WRAPPED_LINE);
-                    } else if line_search || pulse.is_some() {
+                    if line_search || pulse.is_some() {
                         canvas.text_mapped(y, 0, text, content_width);
                     } else {
                         canvas.text(y, 0, text, content_width);
@@ -4730,14 +4738,6 @@ impl App {
         Ok(())
     }
 }
-
-/// Error lines in the message log.
-const LOG_ERROR: faces::FaceSpec = faces::FaceSpec {
-    fg: Some([190, 105, 105]),
-    bg: None,
-    attrs: 0,
-    ansi: "\x1b[38;2;190;105;105m",
-};
 
 /// Remove every escape sequence, using the same sequence grammar as the row
 /// backstop (`input_safety::escape_end`).
@@ -5167,7 +5167,7 @@ fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize)
 }
 
 fn file_type_glyph(path: &Path) -> (&'static str, &'static faces::FaceSpec) {
-    if path == Path::new("*log*") || path == Path::new(file_picker::LOG_PATH) {
+    if path == Path::new("*log*") || path == Path::new(message_log::LOG_PATH) {
         return ("󰍩", &faces::MODELINE_ICON_OTHER);
     }
     match path
@@ -7016,6 +7016,64 @@ fn clears_buffer_echo(input: &Event) -> bool {
     }
 }
 
+/// The `*log*` entry for a frame over budget: its timing, plus what was on
+/// screen. Runs only for such a frame.
+fn frame_report(
+    (trigger, budget, total, phases): (Trigger, Duration, Duration, frame_timing::Phases),
+    nav: &Navigation,
+    keymap: &Keymap,
+    screen: ScreenSize,
+    written: presenter::Written,
+) -> frame_timing::FrameReport {
+    let location = nav.location();
+    frame_timing::FrameReport {
+        trigger,
+        budget,
+        total,
+        phases,
+        context: frame_timing::FrameContext {
+            // Before the first input no mode is set yet.
+            view: keymap.innermost_mode().map_or("first frame", KeyMode::name),
+            file: frame_timing::report_path(location.path, Some(location.mark.source_line)),
+            window: format!("{}x{}", screen.width, screen.height),
+            rows_written: written.rows,
+            bytes_written: written.bytes,
+            held: (!phases.code_hold.is_zero()).then_some("code highlighting"),
+        },
+    }
+}
+
+/// Shows `*log*` (`g l`, `M-x messages`) through the buffer picker, which
+/// accepts it at once; already on `*log*`, it stays, as Emacs's
+/// `view-echo-area-messages` does.
+fn open_log(nav: &mut Navigation, deferred_event: &mut Option<Event>) -> Option<Overlay> {
+    if nav.buffer_key_mode() == Some(KeyMode::Log) {
+        return None;
+    }
+    let picker = FilePicker::log(&nav.current_path);
+    picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
+    *deferred_event = Some(Event::Key(KeyEvent::new(
+        KeyCode::Enter,
+        KeyModifiers::NONE,
+    )));
+    Some(Overlay::FilePicker(Box::new(picker)))
+}
+
+/// Whether the window's switch to `path` is logged as an open: the first
+/// time the session shows a file, never for the first buffer (logged when
+/// it is read), a generated buffer such as `*log*`, a file shown before, or
+/// a source file still being read (logged when it lands). This is the only
+/// place a buffer switch logs an open, so each open is logged once.
+fn logs_open(
+    first: bool,
+    generated: bool,
+    pending_source: bool,
+    recent: &[PathBuf],
+    path: &Path,
+) -> bool {
+    !first && !generated && !pending_source && !recent.iter().any(|seen| seen == path)
+}
+
 /// Follow an `id:` link from `origin` to the file below its search root
 /// that holds `id`. A duplicate ID opens the preferred copy, with a short
 /// warning in the echo area and the full list in the message log.
@@ -7035,7 +7093,7 @@ fn follow_id_elsewhere(
     match result {
         Ok(None) => {}
         Ok(Some(duplicate)) => {
-            messages.push_warning(duplicate.details);
+            messages.push_duplicate_id(&duplicate);
             nav.echo(format!("{} (M-x messages)", duplicate.summary));
         }
         Err(error) => nav.echo(format!("Link failed: {error}")),
@@ -7636,16 +7694,17 @@ fn run_core(
     };
     let mut keymap = Keymap::document_defaults();
     let mut pending_url: Option<String> = None;
-    let mut messages = MessageLog::new(if launch_from_directory {
-        format!(
+    let mut messages = MessageLog::default();
+    if launch_from_directory {
+        messages.push(format!(
             "Choose a file in {}",
             display_home_path(path.parent().unwrap_or(Path::new(".")))
-        )
+        ));
     } else if pending_initial_source.is_some() {
-        format!("Opening {}…", display_home_path(&start_path))
+        messages.push(format!("Opening {}…", display_home_path(&start_path)));
     } else {
-        format!("Opened {}", display_home_path(&start_path))
-    });
+        messages.push_opened(&start_path);
+    }
     let mut last_echo_path: Option<PathBuf> = None;
     let mut echo_notice: Option<(String, Option<Instant>)> = None;
     let mut echo_pulse: Option<LinkPulse> = None;
@@ -7659,11 +7718,15 @@ fn run_core(
     let mut echo_line = String::with_capacity(256);
     let mut which_key_due: Option<Instant> = None;
     let mut which_key_visible = false;
+    // The frame in progress, from its input to its present; the first is
+    // measured from launch.
+    let mut frame_timer = FrameTimer::at_launch(Instant::now());
     loop {
         if pending_initial_source.is_none() && deferred_event.is_none() {
             deferred_event = startup_queue.pop_front();
         }
         let now = Instant::now();
+        frame_timer.pass(now);
         if fit_active_view(
             screen,
             &mut nav.app,
@@ -7759,11 +7822,14 @@ fn run_core(
                 fade: NoticeFade::Mtime,
             });
             last_mtime_phase = 0;
-            if last_echo_path.is_some()
-                && pending_source_open.is_none()
-                && !recent_files.contains(&nav.current_path)
-            {
-                messages.push(format!("Opened {}", display_home_path(&nav.current_path)));
+            if logs_open(
+                last_echo_path.is_none(),
+                nav.is_virtual(),
+                pending_source_open.is_some(),
+                &recent_files,
+                &nav.current_path,
+            ) {
+                messages.push_opened(&nav.current_path);
             }
             last_echo_path = Some(nav.current_path.clone());
         }
@@ -7777,9 +7843,11 @@ fn run_core(
             .or_else(|| nav.source_view.as_ref().and_then(SourceView::echo_message))
             .or(nav.app.echo_message.as_deref())
         {
-            if messages.last() != Some(status) {
-                messages.push(status.to_owned());
-            }
+            messages.note_echo(status);
+        }
+        if nav.refresh_generated(&messages) {
+            frame_timer.log_refreshed();
+            redraw = true;
         }
         if !matches!(
             overlay,
@@ -7850,11 +7918,13 @@ fn run_core(
             }
             let remaining = frame_wait(frame_deadline, Instant::now());
             if !remaining.is_zero() {
+                let pacing = Instant::now();
                 if let Some(input) = deferred_event.take() {
                     early_event = Some(input);
                 } else if event::poll(remaining)? {
                     early_event = Some(event::read()?);
                 }
+                frame_timer.add_paced(pacing.elapsed());
             }
             // A document frame whose code blocks on screen are still being
             // highlighted is held, keeping the previous screen whole, so
@@ -7869,6 +7939,7 @@ fn run_core(
                 && document_drawn
                 && nav.app.hold_for_code_highlighting(Instant::now())
             {
+                frame_timer.hold(Instant::now());
                 if let Some(input) = deferred_event.take() {
                     early_event = Some(input);
                 } else if event::poll(CODE_HOLD_POLL)? {
@@ -7878,6 +7949,8 @@ fn run_core(
                 }
             }
             if early_event.is_none() {
+                frame_timer.drawing(now);
+                frame_timer.canvas(Instant::now());
                 // Build a complete frame before touching the terminal, then
                 // paint only changed body rows. Fixed rows remain intact.
                 let which_key = (!menu_active && which_key_visible)
@@ -7948,7 +8021,18 @@ fn run_core(
                     echo_visible.then_some(echo_line.as_str()),
                     shown_echo_pulse,
                 );
+                let writing = Instant::now();
                 presenter.present(&mut output, &mut frame)?;
+                if let Some(outlier) = frame_timer.presented(writing, Instant::now()) {
+                    // Over budget: to `*log*` only, never the echo area.
+                    messages.push_frame(frame_report(
+                        outlier,
+                        &nav,
+                        &keymap,
+                        screen,
+                        presenter.last_written(),
+                    ));
+                }
                 let hand_pointer = overlay.is_none()
                     && nav
                         .source_view
@@ -7958,6 +8042,9 @@ fn run_core(
                 frame_deadline = Some(Instant::now() + frame_interval(screen_width));
                 redraw = false;
             }
+        } else {
+            // Nothing to draw: an input that changed nothing ends here.
+            frame_timer = FrameTimer::default();
         }
         if early_event.is_none() && deferred_event.is_none() {
             let pulse_due = nav.source_view.as_ref().map_or_else(
@@ -7999,10 +8086,7 @@ fn run_core(
                                 ));
                             } else {
                                 nav.source_view = Some(view);
-                                messages.push(format!(
-                                    "Opened {}",
-                                    display_home_path(&nav.current_path)
-                                ));
+                                messages.push_opened(&nav.current_path);
                             }
                             redraw = true;
                             continue;
@@ -8016,14 +8100,13 @@ fn run_core(
             }
             if let Some(job) = &pending_source_open {
                 if let Some(opened) = job.poll() {
-                    let opened_status = job.opened_status();
                     pending_source_open = None;
                     nav.app.echo_message = None;
                     match opened {
                         Ok(mut next) => {
                             next.resize(screen.width, screen.height);
+                            // The switch to it is logged like any other open.
                             nav.finish_source_open(next);
-                            messages.push(opened_status);
                             echo_notice = None;
                         }
                         Err(error) => {
@@ -8314,8 +8397,10 @@ fn run_core(
         };
         if wake::is_wake(&input, screen.width, screen.height) {
             // The loop top already drained what the wake was for.
+            frame_timer.input(Instant::now(), Trigger::Wake);
             continue;
         }
+        frame_timer.input(Instant::now(), Trigger::of(&input));
         if ignored_input(&input) {
             continue;
         }
@@ -8525,7 +8610,7 @@ fn run_core(
         } else if nav.app.tree_only() {
             Some(KeyMode::Tree)
         } else {
-            None
+            nav.buffer_key_mode()
         };
         let minors: Vec<_> = minor.map_or_else(Vec::new, |mode| {
             if matches!(
@@ -8669,6 +8754,13 @@ fn run_core(
                         redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(ViewCommand::ShowLog) => {
+                        if let Some(opened) = open_log(&mut nav, &mut deferred_event) {
+                            overlay = opened;
+                        }
+                        redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(ViewCommand::CloseFile) => {
                         if pending_visit.is_some() {
                             continue;
@@ -8687,7 +8779,7 @@ fn run_core(
                             command == ViewCommand::PreviousBuffer,
                             cancelled_step.as_ref(),
                             // The one generated buffer `[` and `]` reach.
-                            |_| Some(messages.source()),
+                            |_| Some(messages.org_source()),
                             screen.width,
                             screen.height,
                         ) {
@@ -9001,13 +9093,9 @@ fn run_core(
                 PaletteAction::Keep => overlay = Overlay::CommandPalette(palette),
                 PaletteAction::Cancel => {}
                 PaletteAction::Run(ViewCommand::ShowLog) => {
-                    let picker = FilePicker::log(&nav.current_path);
-                    picker.adjust_viewport(&mut nav.app, &mut nav.source_view);
-                    overlay = Overlay::FilePicker(Box::new(picker));
-                    deferred_event = Some(Event::Key(KeyEvent::new(
-                        KeyCode::Enter,
-                        KeyModifiers::NONE,
-                    )));
+                    if let Some(opened) = open_log(&mut nav, &mut deferred_event) {
+                        overlay = opened;
+                    }
                 }
                 PaletteAction::Run(command) => {
                     if let Some(opened) =
@@ -9961,6 +10049,33 @@ mod tests {
         );
         assert_eq!(super::distinct_org_title(&repeated), None);
         assert!(!repeated.lines[0].contains("Title:"));
+    }
+
+    #[test]
+    fn only_the_first_showing_of_a_file_logs_an_open() {
+        use super::logs_open;
+        use std::path::PathBuf;
+        let file = Path::new("/srv/a.org");
+        let recent = [PathBuf::from("/srv/b.org")];
+        assert!(logs_open(false, false, false, &recent, file));
+        // The first buffer is logged when read, `*log*` never, a file shown
+        // before once, and a source file on landing.
+        assert!(!logs_open(true, false, false, &recent, file));
+        assert!(!logs_open(
+            false,
+            true,
+            false,
+            &recent,
+            Path::new("*log*.org")
+        ));
+        assert!(!logs_open(
+            false,
+            false,
+            false,
+            &recent,
+            Path::new("/srv/b.org")
+        ));
+        assert!(!logs_open(false, false, true, &recent, file));
     }
 
     fn plain_rows(app: &App) -> Vec<String> {

@@ -1,6 +1,7 @@
 //! Project file completion with bounded preview work.
 
 use super::async_open::{Ended, Latest, LatestWorker, WorkerJob, WorkerPermit};
+use super::message_log::{MessageLog, LOG_PATH};
 use super::navigation::{BufferList, Navigation, PreviewedBuffer};
 use super::{
     canvas::Canvas,
@@ -42,7 +43,6 @@ const JUNK_DIRECTORIES: &[&str] = &[
 const JUNK_EXTENSIONS: &[&str] = &[
     "pyc", "pyo", "elc", "class", "o", "a", "so", "dylib", "dll", "beam",
 ];
-pub(super) const LOG_PATH: &str = "*log*.org";
 
 /// Whether `path` names a generated or cache file. Callers pass the path
 /// relative to the picker root, so a root inside a directory named like a
@@ -207,8 +207,7 @@ impl FilePicker {
                                 screen.width,
                                 screen.height,
                             );
-                            messages
-                                .push(format!("Opened {}", display_home_path(&nav.current_path)));
+                            // The event loop logs the switch as an open.
                             return Action::Accepted { new_root };
                         }
                         self.restore(
@@ -650,7 +649,7 @@ impl FilePicker {
         let width = app.width;
         let height = app.height;
         // The log is copied only when it is the file being previewed.
-        let messages = (path == Path::new(LOG_PATH)).then(|| messages.source());
+        let messages = (path == Path::new(LOG_PATH)).then(|| messages.org_source());
         self.request_preview(PreviewRequest {
             path: path.clone(),
             messages,
@@ -971,10 +970,7 @@ fn load_preview(
     let (app, source_view, contents) = if let Some(messages) = messages {
         let contents = OutlineDocument::from_source(ViewKind::Org, &messages, &path).into_owned();
         let mut app = App::from_document(&contents, &path, width, height);
-        app.cursor = app.content_range().1.saturating_sub(1);
-        app.top = app
-            .cursor
-            .saturating_sub(app.viewport_height().saturating_sub(1));
+        app.show_tail();
         (app, None, Some(contents))
     } else if ViewKind::of(&path).is_outline() {
         let raw = String::from_utf8(
@@ -1009,107 +1005,6 @@ fn load_preview(
         source_view,
         contents,
     })
-}
-
-/// Entries kept in the in-memory `*log*`; older ones are dropped.
-const LOG_LIMIT: usize = 1000;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum LogLevel {
-    Info,
-    Warning,
-    Error,
-}
-
-/// The session's `*log*`: echo-area messages with a level, bounded to the
-/// most recent [`LOG_LIMIT`] entries.
-#[derive(Default)]
-pub(super) struct MessageLog {
-    entries: std::collections::VecDeque<(LogLevel, String)>,
-}
-
-impl MessageLog {
-    pub(super) fn new(first: String) -> Self {
-        let mut log = Self::default();
-        log.push(first);
-        log
-    }
-
-    /// Records an echo-area message, classed by its wording.
-    pub(super) fn push(&mut self, text: String) {
-        let level = guessed_level(&text);
-        self.push_at(level, text);
-    }
-
-    /// Records a message known to report a failure, such as a panic notice.
-    pub(super) fn push_error(&mut self, text: String) {
-        self.push_at(LogLevel::Error, text);
-    }
-
-    /// Records a message about a partial result, such as a project scan cut
-    /// short or an include scan that failed.
-    pub(super) fn push_warning(&mut self, text: String) {
-        self.push_at(LogLevel::Warning, text);
-    }
-
-    fn push_at(&mut self, level: LogLevel, text: String) {
-        if self.entries.len() == LOG_LIMIT {
-            self.entries.pop_front();
-        }
-        self.entries.push_back((level, text));
-    }
-
-    pub(super) fn last(&self) -> Option<&str> {
-        self.entries.back().map(|(_, text)| text.as_str())
-    }
-
-    /// The Org text of the `*log*` buffer.
-    pub(super) fn source(&self) -> String {
-        let mut source = String::new();
-        for (level, text) in &self.entries {
-            for line in text.lines() {
-                if !source.is_empty() {
-                    source.push('\n');
-                }
-                source.push_str(match level {
-                    LogLevel::Error => "ERROR  ",
-                    LogLevel::Warning => "WARN   ",
-                    LogLevel::Info => "INFO   ",
-                });
-                // Messages include panic notices and external tool errors.
-                source.push_str(&crate::input_safety::sanitize_label(line));
-            }
-        }
-        source
-    }
-}
-
-/// Echo messages that report a failure say so before their first colon or
-/// semicolon ("Preview failed for x: …"), end with "failed" or "timed out"
-/// ("Definition search timed out"), or start with "Could not" or "Cannot".
-/// Only those parts are read, so a file name such as `error-handling.org` in
-/// an "Opened" message is not taken for an error.
-fn guessed_level(text: &str) -> LogLevel {
-    let lower = text.trim_end().to_ascii_lowercase();
-    if lower.starts_with("could not")
-        || lower.starts_with("cannot ")
-        || lower.ends_with(" failed")
-        || lower.ends_with(" timed out")
-    {
-        return LogLevel::Error;
-    }
-    let Some(end) = lower.find([':', ';']) else {
-        return LogLevel::Info;
-    };
-    let lead = &lower[..end];
-    if ["failed", "error", "panicked", "timed out"]
-        .iter()
-        .any(|word| lead.contains(word))
-    {
-        LogLevel::Error
-    } else {
-        LogLevel::Info
-    }
 }
 
 fn preview_end(contents: &str) -> usize {
@@ -1293,7 +1188,7 @@ mod tests {
             crossterm::event::KeyCode::Esc,
             crossterm::event::KeyModifiers::NONE,
         ));
-        let mut messages = MessageLog::new(String::new());
+        let mut messages = MessageLog::default();
         let app = App::new("* Origin\n", &file, 80, 24);
         let mut nav = Navigation::new(app, None, false, file.clone(), None);
         let mut picker = FilePicker::from_directory(&dir);
@@ -1339,7 +1234,7 @@ mod tests {
                 state: KeyEventState::NONE,
             })
         };
-        let mut messages = MessageLog::new(String::new());
+        let mut messages = MessageLog::default();
         let app = App::new("* Origin\n", &origin, 80, 24);
         let mut nav = Navigation::new(app, None, false, origin.clone(), None);
         let mut picker = FilePicker::marked_buffers(&origin, &files);
@@ -1571,36 +1466,7 @@ mod tests {
     }
 
     #[test]
-    fn log_uses_levels_and_stays_out_of_buffer_search() {
-        let mut log = MessageLog::new("Opened note.org".to_owned());
-        for text in [
-            "Could not open missing.org",
-            "Link failed: missing",
-            "Opened error-handling.org",
-            "Preview failed for failed.org: binary file",
-        ] {
-            log.push(text.to_owned());
-        }
-        log.push_error("Internal error: thread 'ov-x' panicked".to_owned());
-        log.push_warning("Project scan timed out; the list is partial".to_owned());
-        log.push("Search failed".to_owned());
-        log.push("Definition search timed out".to_owned());
-        assert_eq!(
-            log.source(),
-            "INFO   Opened note.org\nERROR  Could not open missing.org\nERROR  Link failed: missing\n\
-             INFO   Opened error-handling.org\nERROR  Preview failed for failed.org: binary file\n\
-             ERROR  Internal error: thread 'ov-x' panicked\n\
-             WARN   Project scan timed out; the list is partial\n\
-             ERROR  Search failed\nERROR  Definition search timed out"
-        );
-        let mut log = MessageLog::default();
-        log.push("worker failed: \x1b]2;PWNED\x07\tat\rline".to_owned());
-        assert_eq!(log.source(), "ERROR  worker failed: ?]2;PWNED? at?line");
-        for index in 0..super::LOG_LIMIT + 5 {
-            log.push(format!("Opened {index}.org"));
-        }
-        assert_eq!(log.entries.len(), super::LOG_LIMIT);
-        assert_eq!(log.last(), Some("Opened 1004.org"));
+    fn log_stays_out_of_buffer_search() {
         let picker = FilePicker::marked_buffers(Path::new("note.org"), &[]);
         assert_eq!(picker.match_count(), 0);
         let log = FilePicker::log(Path::new("note.org"));

@@ -67,12 +67,16 @@ performance, and the workflow rules every session follows.
 - `src/render.rs`: the Org/Markdown renderer (`render_view*`, inline markup, drawers,
   paragraphs); no terminal or input code. `src/render/code.rs`: source blocks and
   `CodeHighlightCache`; `src/render/table.rs`: table layout and rows.
+- `src/org_node.rs`: `OrgNode`, a small Org tree for generated buffers, and its one
+  serializer to Org text (all escaping, file links).
 - `src/org_scan.rs`: the one Org line scanner (headings, property drawers, blocks) for
   every text lookup that runs without a full parse; follows the renderer's rules.
 - `src/paths.rs`: display paths and input resolution, including the `rg` Org ID lookup.
 - `src/tui.rs`: `App`, event loop, drawing, most modes; `HELP` is the `?` list.
 - `src/tui/keymap.rs`: named commands and key sequences. Bind new keys here.
 - `src/tui/mark_picker.rs`: the global mark ring picker (`r`), its labels and previews.
+- `src/tui/message_log.rs`: `MessageLog`, the `*log*` ring buffer of typed entries, and
+  its Org rendering (one heading per entry).
 - `src/tui/overlay.rs`: `Overlay`, the frame's one menu or panel, and the commands that
   open one. Each picker's input handler lives with the picker and returns an `Action`.
 - `src/tui/canvas.rs`: `Canvas`, the frame's cells. Every view, menu and panel draws
@@ -82,6 +86,8 @@ performance, and the workflow rules every session follows.
 - `src/tui/presenter.rs`: `ScreenPresenter`, the only terminal writer: stages the
   canvas in `ov_render::FrameComposer`, encodes changed cells, synchronized update,
   pointer shape, `TerminalGuard`.
+- `src/tui/frame_timing.rs`: `FRAME_BUDGET`, `STARTUP_BUDGET` and `FrameTimer`, the
+  per-frame phase marks; a frame over budget becomes a `PERF` entry in `*log*`.
 - `src/tui/navigation.rs`: what the window shows, `q` history, the global mark ring
   and buried buffers. Every file switch goes through `Navigation::switch_buffer`.
 - `src/tui/source_view.rs`, `src/source_outline.rs`: source view, tree-sitter outlines.

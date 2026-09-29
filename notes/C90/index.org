@@ -58,10 +58,16 @@ way. Needs C29's one-entry-per-line log first.
   a long code block) and reads =M-x messages=; =bench_ab.py= scroll harness
   shows no regression.
 
-* TODO Outlier entries in the log
+* DONE Outlier entries in the log
 :PROPERTIES:
 :ID:       org:01a0ee63-eb3c-7f03-ad1e-46168dc7ddf4
 :ADDED:    [2026-09-29 Tue 11:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 12:04] \\
+  bench_ab 738b9f1 vs 5e6cf6b (receipt ~/.cache/org-view/ab/20260929T120100-c90): print instr ratios 0.997-1.002, null 1.000, parity ok; scroll harness p50/p95 unchanged. C29 bench 8b6a720 vs 3fffc62: instr 0.999-1.003, scroll p50 unchanged.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Time each frame's phases and log over-budget frames with their context.

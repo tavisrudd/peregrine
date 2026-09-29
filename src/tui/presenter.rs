@@ -53,9 +53,23 @@ pub(super) struct ScreenPresenter {
     pointer_hand: bool,
     /// One row's encoded output, reused across frames.
     bytes: Vec<u8>,
+    /// Rows and bytes the last `present` wrote, for frame reports.
+    written: Written,
+}
+
+/// What one `present` wrote to the terminal.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Written {
+    pub(super) rows: usize,
+    pub(super) bytes: usize,
 }
 
 impl ScreenPresenter {
+    /// Rows and bytes the last `present` wrote.
+    pub(super) fn last_written(&self) -> Written {
+        self.written
+    }
+
     pub(super) fn invalidate(&mut self) {
         self.initialized = false;
         if let Some(composer) = &mut self.composer {
@@ -115,6 +129,7 @@ impl ScreenPresenter {
         composer
             .stage_frame(canvas.surface_mut())
             .map_err(|_| io::Error::other("canvas does not fit the frame"))?;
+        self.written = Written::default();
         let written = write_frame(
             output,
             composer,
@@ -122,6 +137,7 @@ impl ScreenPresenter {
             &self.front_clusters,
             !self.initialized,
             &mut self.bytes,
+            &mut self.written,
         );
         if written.is_err() {
             composer.discard_pending();
@@ -149,6 +165,7 @@ fn write_frame(
     front_clusters: &[bool],
     clear: bool,
     bytes: &mut Vec<u8>,
+    written: &mut Written,
 ) -> io::Result<()> {
     // Autowrap stays off while the frame is written: a glyph the terminal
     // draws wider than the canvas counts it (some emoji sequences) then
@@ -180,6 +197,8 @@ fn write_frame(
         if kept < cells.len() {
             bytes.extend_from_slice(b"\x1b[0m\x1b[K");
         }
+        written.rows += 1;
+        written.bytes += bytes.len();
         output.write_all(bytes)
     };
     for run in composer.diff() {

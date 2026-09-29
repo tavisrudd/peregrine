@@ -175,8 +175,8 @@ window has shown, most recent first, as in Emacs: Org, Markdown and source
 files and `*log*` alike, wrapping at either end. Stepping does not reorder
 them, so `[ [ ]` goes back two buffers and forward one; any other switch (a
 link, `q`, `b`, a picker) puts the buffer it shows first. Each buffer comes
-back as it was left, with its folds and point; `*log*` is generated again
-with the newest messages. Stepping adds nothing to the `q` history and puts
+back as it was left, with its folds and point; `*log*` also takes in any
+newer messages. Stepping adds nothing to the `q` history and puts
 no mark on the ring, so `q` still goes back along the links you followed and
 `b` still returns to the last mark. In Org and Markdown `k` and `j` move by
 list item.
@@ -219,7 +219,8 @@ one directory toward the selected file, and `C-o` starts a new search in the
 selected file's directory. Opening a file saves the previous location in the
 global mark ring, so `b` returns to it. `x b`, `C-x b`, and `<f7> m` switch
 among files in that ring.
-`M-x messages` opens the in-memory error log. `ESC` or `C-g` returns to the original view. `M-x` opens a
+`g l` or `M-x messages` shows `*log*`, the in-memory message log; `q`, `ESC` or
+`C-g` goes back to the buffer before it, and `g l` on `*log*` stays there. `M-x` opens a
 temporary command minibuffer with the same completion keys; its initial
 commands demonstrate project files, outline search, text search, the tree,
 marks, drawers, and recentering.
@@ -248,8 +249,18 @@ action it reported; `*log*` keeps them all. A prompt such as the browser
 question stays until it is answered. File opens are recorded in `*log*` without appearing
 in the echo area; errors still appear there. An internal error in a background
 thread appears in the echo area and `*log*`, and a background job that
-panics reports the same detail. `*log*` keeps the most recent 1000 messages,
-each marked `INFO`, `WARN` (a partial project scan) or `ERROR`; crash reports, with file, line and
+panics reports the same detail. `*log*` keeps the most recent 1000 entries.
+Each entry is its own Org heading: a level keyword (`INFO`, `WARN` for a partial
+project scan or a duplicate Org ID, `PERF` for a frame over the 8 ms budget or a
+start over 16 ms to the first frame, `ERROR`), the time to the millisecond, and a
+one-line summary; details such as the files that share an Org ID or the rest of a
+multi-line error are the heading's body; a `PERF` entry lists the frame's phases
+(input, update, code hold, canvas, terminal write) and what was on screen, and never
+shows in the echo area. File names are links to the file. Heading
+movement, `t`, `M-t` and folding work on entries as on any Org file. While
+`*log*` is shown it follows new entries: with point on the last entry, point
+moves to each new one, as in Emacs's `*Messages*`. A file opened from a `*log*`
+link returns to `*log*` with `q`. Crash reports, with file, line and
 any backtrace, print after the terminal is restored. Org links in source comments (after `//`,
 or on lines starting with `#`, `/*` or `*`) keep their literal `[[…]]` text,
 are styled as links in place, and can be clicked to follow.

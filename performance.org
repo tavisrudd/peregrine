@@ -321,6 +321,18 @@ diagnostic figures, not a terminal frame-latency claim.
 :ID: org:0a031d1f-d762-4f8d-bdb7-b202a2e06ba4
 :END:
 
+- Every frame is timed against the budgets above, =FRAME_BUDGET= (8 ms) and
+  =STARTUP_BUDGET= (16 ms, launch to first paint) in
+  =src/tui/frame_timing.rs=. The event loop marks the input (or wake) that
+  starts a frame, the end of its handling, time held for code highlighting,
+  the canvas and the terminal write; time spent waiting for the frame pacing
+  deadline is not counted. A frame over budget writes one =PERF= entry to
+  =*log*= (never the echo area) with its trigger, phases, view, file and
+  line, window size, rows and bytes written, and why it was held. A frame
+  within budget costs only the clock reads: =FrameTimer= is plain =Instant=
+  values, and =in_budget_frame_timing_does_not_allocate= holds it at zero
+  allocations. A wake that only refreshed a shown =*log*= is not reported,
+  so a report cannot feed itself.
 - =x i= collects complete metadata and recent Git records in a deadline-bound
   worker. Its render cache is a retained canvas, keyed by screen size and
   skin, that each frame copies. Echo-only updates reuse that cache; SIGWINCH

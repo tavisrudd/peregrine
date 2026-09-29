@@ -1,0 +1,547 @@
+//! The session's `*log*`: typed entries in a bounded ring buffer. Nothing
+//! is stored as text for display: each entry converts to an [`OrgNode`]
+//! (`From<&LogEntry>`), and [`MessageLog::org_source`] serializes them to
+//! Org, one heading per entry with its details as the body, when the
+//! `*log*` buffer is opened or the log changes while it is shown.
+
+use super::frame_timing::FrameReport;
+use super::{App, ViewMode};
+use crate::org_node::{file_link, write_document, FileSpot, OrgBlock, OrgNode};
+use crate::paths::display_home_path;
+use chrono::{DateTime, Local};
+use std::collections::{HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+
+/// The path the `*log*` buffer is shown under. The `.org` extension gives
+/// it the Org view; the modeline and pickers call it `*log*`.
+pub(super) const LOG_PATH: &str = "*log*.org";
+
+/// The log keeps this many of the most recent entries.
+pub(super) const LOG_LIMIT: usize = 1000;
+
+/// The `#+TODO:` line that makes each level a heading keyword, so the
+/// renderer gives it the level's face and the outline lists it.
+const LEVEL_KEYWORDS: &str = "#+TODO: INFO WARN PERF ERROR | DONE\n";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Level {
+    Info,
+    Warn,
+    /// A frame or the startup over its performance budget.
+    Perf,
+    Error,
+}
+
+impl Level {
+    fn keyword(self) -> &'static str {
+        match self {
+            Self::Info => "INFO",
+            Self::Warn => "WARN",
+            Self::Perf => "PERF",
+            Self::Error => "ERROR",
+        }
+    }
+}
+
+/// What an entry records. Data stays typed (paths as paths) so filters and
+/// grouping can use it; only the conversion to [`OrgNode`] makes text.
+#[derive(Debug, PartialEq)]
+pub(super) enum EntryKind {
+    /// A file shown for the first time in this session.
+    FileOpened { path: PathBuf },
+    /// An echo-area message or a notice with no richer shape. A multi-line
+    /// text (a panic report) shows its first line as the heading and the
+    /// rest as a literal block.
+    Notice { text: String },
+    /// An Org ID found in more than one file below `root`.
+    DuplicateId {
+        id: String,
+        root: PathBuf,
+        chosen: PathBuf,
+        others: Vec<PathBuf>,
+    },
+    /// A frame or the startup over its budget, with its phases and context.
+    FrameOutlier(Box<FrameReport>),
+}
+
+#[derive(Debug)]
+pub(super) struct LogEntry {
+    pub(super) at: DateTime<Local>,
+    pub(super) level: Level,
+    pub(super) kind: EntryKind,
+}
+
+/// The session's `*log*`, bounded to the most recent [`LOG_LIMIT`] entries.
+#[derive(Default)]
+pub(super) struct MessageLog {
+    entries: VecDeque<LogEntry>,
+    /// Counts every change, so a shown `*log*` knows when to refresh.
+    generation: u64,
+    /// The last notice text, so an echo message that stays on screen for
+    /// several passes of the event loop is recorded once.
+    last_notice: String,
+}
+
+impl MessageLog {
+    /// Records an echo-area message, classed by its wording. A message
+    /// equal to the last one recorded is not repeated.
+    pub(super) fn push(&mut self, text: String) {
+        let level = guessed_level(&text);
+        self.push_notice(level, text);
+    }
+
+    /// Records a message known to report a failure, such as a panic notice.
+    pub(super) fn push_error(&mut self, text: String) {
+        self.push_notice(Level::Error, text);
+    }
+
+    /// Records a message about a partial result, such as a project scan cut
+    /// short or an include scan that failed.
+    pub(super) fn push_warning(&mut self, text: String) {
+        self.push_notice(Level::Warn, text);
+    }
+
+    /// Records the message on screen in the echo area, once while it stays.
+    pub(super) fn note_echo(&mut self, text: &str) {
+        if text != self.last_notice {
+            self.push(text.to_owned());
+        }
+    }
+
+    /// Records a file shown for the first time in this session.
+    pub(super) fn push_opened(&mut self, path: &Path) {
+        self.push_entry(
+            Level::Info,
+            EntryKind::FileOpened {
+                path: path.to_owned(),
+            },
+        );
+    }
+
+    /// Records an Org ID found in several files.
+    pub(super) fn push_duplicate_id(&mut self, duplicate: &crate::paths::DuplicateId) {
+        self.push_entry(
+            Level::Warn,
+            EntryKind::DuplicateId {
+                id: duplicate.id.clone(),
+                root: duplicate.root.clone(),
+                chosen: duplicate.chosen.clone(),
+                others: duplicate.others.clone(),
+            },
+        );
+    }
+
+    /// Records a frame over budget. It goes to the log only, never to the
+    /// echo area.
+    pub(super) fn push_frame(&mut self, report: FrameReport) {
+        self.push_entry(Level::Perf, EntryKind::FrameOutlier(Box::new(report)));
+    }
+
+    fn push_notice(&mut self, level: Level, text: String) {
+        if text == self.last_notice {
+            return;
+        }
+        self.last_notice.clone_from(&text);
+        self.push_entry(level, EntryKind::Notice { text });
+    }
+
+    fn push_entry(&mut self, level: Level, kind: EntryKind) {
+        if self.entries.len() == LOG_LIMIT {
+            self.entries.pop_front();
+        }
+        self.entries.push_back(LogEntry {
+            at: Local::now(),
+            level,
+            kind,
+        });
+        self.generation += 1;
+    }
+
+    /// Changes whenever an entry is added or evicted.
+    pub(super) fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    #[cfg(test)]
+    pub(super) fn entries(&self) -> impl Iterator<Item = &LogEntry> {
+        self.entries.iter()
+    }
+
+    /// The Org text of the `*log*` buffer: the level keywords, then one
+    /// heading per entry, `* LEVEL HH:MM:SS.mmm summary`, with any details
+    /// as its body.
+    pub(super) fn org_source(&self) -> String {
+        write_document(
+            LEVEL_KEYWORDS,
+            self.entries.iter().map(OrgNode::from),
+            self.entries.len() * 80,
+        )
+    }
+}
+
+impl From<&LogEntry> for OrgNode {
+    fn from(entry: &LogEntry) -> Self {
+        let stamp = entry.at.format("%H:%M:%S%.3f");
+        let mut node = OrgNode::new(Some(entry.level.keyword()), String::new());
+        match &entry.kind {
+            EntryKind::FileOpened { path } => {
+                node.title = format!("{stamp} Opened {}", file_link(path, None, None));
+            }
+            EntryKind::Notice { text } => {
+                let mut lines = text.lines();
+                node.title = format!("{stamp} {}", lines.next().unwrap_or(""));
+                let rest: Vec<String> = lines.map(str::to_owned).collect();
+                if !rest.is_empty() {
+                    node.body.push(OrgBlock::Example(rest));
+                }
+            }
+            EntryKind::DuplicateId {
+                id,
+                root,
+                chosen,
+                others,
+            } => {
+                let link = |file: &Path| {
+                    let label = display_home_path(file.strip_prefix(root).unwrap_or(file));
+                    file_link(file, Some(FileSpot::Id(id)), Some(&label))
+                };
+                node.title = format!(
+                    "{stamp} Duplicate Org ID {id:?} in {} files",
+                    others.len() + 1
+                );
+                node.body.push(OrgBlock::Paragraph(vec![format!(
+                    "Below {}:",
+                    display_home_path(root)
+                )]));
+                node.body.push(OrgBlock::List(
+                    std::iter::once(format!("{} (opened)", link(chosen)))
+                        .chain(others.iter().map(|file| link(file)))
+                        .collect(),
+                ));
+            }
+            EntryKind::FrameOutlier(report) => {
+                node.title = format!("{stamp} {}", report.summary());
+                report.fill(&mut node);
+            }
+        }
+        node
+    }
+}
+
+/// Rebuilds a shown `*log*` buffer from `log`. Point at the last entry
+/// follows the new tail, as in Emacs's `*Messages*`; elsewhere it keeps its
+/// row. Folds are kept while the old text is still a prefix (no entry was
+/// evicted). A search, the tree, help or narrowing is left alone, and the
+/// refresh waits for it to end: returns whether the buffer was rebuilt.
+pub(super) fn refresh_log_buffer(app: &mut App, log: &MessageLog) -> bool {
+    if !matches!(app.mode, ViewMode::Contents) || app.narrowed_to.is_some() {
+        return false;
+    }
+    let source = log.org_source();
+    let folded = if source.starts_with(&*app.source) {
+        std::mem::take(&mut app.folded)
+    } else {
+        HashSet::new()
+    };
+    let at_tail = app.cursor + 1 >= app.content_range().1;
+    let (cursor, top) = (app.cursor, app.top);
+    let mut next = App::new_with_view(
+        &source,
+        Path::new(LOG_PATH),
+        app.width,
+        app.height,
+        app.show_drawers,
+        folded,
+    );
+    if at_tail {
+        next.show_tail();
+    } else {
+        let last = next.content_range().1.saturating_sub(1);
+        next.cursor = cursor.min(last);
+        next.top = next.clamp_top(top);
+    }
+    next.picker_rows = app.picker_rows;
+    *app = next;
+    true
+}
+
+/// Echo messages that report a failure say so before their first colon or
+/// semicolon ("Preview failed for x: …"), end with "failed" or "timed out"
+/// ("Definition search timed out"), or start with "Could not" or "Cannot".
+/// Only those parts are read, so a file name such as `error-handling.org` in
+/// an "Opened" message is not taken for an error.
+fn guessed_level(text: &str) -> Level {
+    let lower = text.trim_end().to_ascii_lowercase();
+    if lower.starts_with("could not")
+        || lower.starts_with("cannot ")
+        || lower.ends_with(" failed")
+        || lower.ends_with(" timed out")
+    {
+        return Level::Error;
+    }
+    let Some(end) = lower.find([':', ';']) else {
+        return Level::Info;
+    };
+    let lead = &lower[..end];
+    if ["failed", "error", "panicked", "timed out"]
+        .iter()
+        .any(|word| lead.contains(word))
+    {
+        Level::Error
+    } else {
+        Level::Info
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EntryKind, Level, MessageLog, LOG_LIMIT};
+    use std::path::{Path, PathBuf};
+
+    /// The log's Org text with each `HH:MM:SS.mmm` stamp replaced by `T`.
+    fn untimed(log: &MessageLog) -> String {
+        let source = log.org_source();
+        let mut out = String::new();
+        for line in source.lines() {
+            let line = match line.split_once(' ') {
+                Some(("*", rest)) => {
+                    let (level, rest) = rest.split_once(' ').unwrap();
+                    let (stamp, rest) = rest.split_once(' ').unwrap();
+                    assert_eq!(stamp.len(), 12, "stamp {stamp:?}");
+                    assert_eq!(stamp.as_bytes()[8], b'.');
+                    format!("* {level} T {rest}")
+                }
+                _ => line.to_owned(),
+            };
+            out.push_str(&line);
+            out.push('\n');
+        }
+        out
+    }
+
+    #[test]
+    fn each_entry_is_its_own_timestamped_heading() {
+        let mut log = MessageLog::default();
+        log.push("Opened note.org".to_owned());
+        for text in [
+            "Could not open missing.org",
+            "Link failed: missing",
+            "Opened error-handling.org",
+            "Preview failed for failed.org: binary file",
+        ] {
+            log.push(text.to_owned());
+        }
+        log.push_error("Internal error: thread 'ov-x' panicked".to_owned());
+        log.push_warning("Project scan timed out; the list is partial".to_owned());
+        log.push("Search failed".to_owned());
+        log.push("Definition search timed out".to_owned());
+        log.push_opened(Path::new("/srv/notes/plan.org"));
+        assert_eq!(
+            untimed(&log),
+            "#+TODO: INFO WARN PERF ERROR | DONE\n\
+             * INFO T Opened note.org\n\
+             * ERROR T Could not open missing.org\n\
+             * ERROR T Link failed: missing\n\
+             * INFO T Opened error-handling.org\n\
+             * ERROR T Preview failed for failed.org: binary file\n\
+             * ERROR T Internal error: thread 'ov-x' panicked\n\
+             * WARN T Project scan timed out; the list is partial\n\
+             * ERROR T Search failed\n\
+             * ERROR T Definition search timed out\n\
+             * INFO T Opened [[file:/srv/notes/plan.org][/srv/notes/plan.org]]\n"
+        );
+        assert!(matches!(
+            log.entries().last().map(|entry| (&entry.kind, entry.level)),
+            Some((EntryKind::FileOpened { path }, Level::Info)) if path == Path::new("/srv/notes/plan.org")
+        ));
+    }
+
+    #[test]
+    fn details_are_a_body_and_control_characters_are_replaced() {
+        let mut log = MessageLog::default();
+        log.push_error(
+            "worker failed: \x1b]2;PWNED\x07\tat\rline\n* not a heading\n#+end_example".to_owned(),
+        );
+        log.push_duplicate_id(&crate::paths::DuplicateId {
+            summary: String::new(),
+            details: String::new(),
+            id: "abc".to_owned(),
+            root: PathBuf::from("/srv/notes"),
+            chosen: PathBuf::from("/srv/notes/a.org"),
+            others: vec![PathBuf::from("/srv/notes/sub/b.org")],
+        });
+        assert_eq!(
+            untimed(&log),
+            "#+TODO: INFO WARN PERF ERROR | DONE\n\
+             * ERROR T worker failed: ?]2;PWNED? at?line\n\
+             #+begin_example\n  * not a heading\n  #+end_example\n#+end_example\n\
+             * WARN T Duplicate Org ID \"abc\" in 2 files\n\
+             Below /srv/notes:\n\
+             - [[file:/srv/notes/a.org::id:abc][a.org]] (opened)\n\
+             - [[file:/srv/notes/sub/b.org::id:abc][sub/b.org]]\n"
+        );
+    }
+
+    #[test]
+    fn repeated_notices_are_recorded_once_and_the_log_is_bounded() {
+        let mut log = MessageLog::default();
+        log.note_echo("Opening x.rs…");
+        log.push("Opening x.rs…".to_owned());
+        log.note_echo("Opening x.rs…");
+        assert_eq!(log.entries().count(), 1);
+        for index in 0..LOG_LIMIT + 5 {
+            log.push(format!("Opened {index}.org"));
+        }
+        assert_eq!(log.entries().count(), LOG_LIMIT);
+        assert!(untimed(&log).ends_with("* INFO T Opened 1004.org\n"));
+    }
+
+    #[test]
+    fn the_log_buffer_has_an_entry_per_heading_with_foldable_details() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut log = MessageLog::default();
+        log.push_opened(Path::new("/srv/notes/a.org"));
+        log.push_error("Worker failed: boom\nat frame one\nat frame two".to_owned());
+        log.push_opened(Path::new("/tmp/claude-1000/-home-x/_y_/b*c*.org"));
+        let mut app =
+            super::super::App::new(&log.org_source(), Path::new(super::LOG_PATH), 100, 30);
+        let rows = |app: &super::super::App| -> Vec<String> {
+            app.lines
+                .iter()
+                .map(|line| super::super::strip_ansi(line))
+                .collect()
+        };
+        let shown = rows(&app);
+        let entry_rows: Vec<&String> = shown.iter().filter(|row| row.starts_with("◉ ")).collect();
+        assert_eq!(entry_rows.len(), 3, "{shown:#?}");
+        assert!(
+            entry_rows[0].starts_with("◉ INFO ")
+                && entry_rows[0].ends_with(" Opened /srv/notes/a.org")
+        );
+        assert!(
+            entry_rows[1].starts_with("◉ ERROR ")
+                && entry_rows[1].ends_with(" Worker failed: boom")
+        );
+        assert!(
+            entry_rows[2].ends_with(" Opened /tmp/claude-1000/-home-x/_y_/b*c*.org"),
+            "{shown:#?}"
+        );
+        assert!(shown.iter().any(|row| row.contains("at frame two")));
+        assert_eq!(app.outline.len(), 3);
+        assert_eq!(app.outline[1].keyword.as_deref(), Some("ERROR"));
+        assert_eq!(app.links.len(), 2);
+        // Enter on the error entry folds its details away.
+        let error = app.outline[1].offset;
+        app.jump_to_heading(error).unwrap();
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        let folded = rows(&app);
+        assert!(
+            !folded.iter().any(|row| row.contains("at frame")),
+            "{folded:#?}"
+        );
+        // `n` moves to the next entry.
+        app.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
+        assert_eq!(
+            app.heading_at_cursor().map(|heading| heading.offset),
+            Some(app.outline[2].offset)
+        );
+    }
+
+    #[test]
+    fn log_paths_keep_every_character_and_markers_stay_visible() {
+        // Org emphasis may style text between markers, but every marker
+        // stays on screen and a path is never restyled or shortened.
+        let mut log = MessageLog::default();
+        let path = "/tmp/claude-1000/-home-tavis/x_y_z/-w-/a*b*.org";
+        let text = format!("Preview failed for {path}: +a+ *b* =c= ~d~ /e/");
+        log.push(text.clone());
+        let app = super::super::App::new(&log.org_source(), Path::new(super::LOG_PATH), 200, 30);
+        let row = app
+            .lines
+            .iter()
+            .find(|line| line.contains("Preview"))
+            .unwrap();
+        assert!(super::super::strip_ansi(row).ends_with(&text), "{row:?}");
+        assert!(row.contains(path), "{row:?}");
+    }
+
+    #[test]
+    fn a_shown_log_follows_new_entries_at_the_tail_and_keeps_folds() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut log = MessageLog::default();
+        log.push_error("Worker failed: boom\nat frame one".to_owned());
+        log.push("Opened a.org".to_owned());
+        let mut app =
+            super::super::App::new(&log.org_source(), Path::new(super::LOG_PATH), 100, 30);
+        app.show_tail();
+        // Fold the first entry, then return point to the tail.
+        app.jump_to_heading(app.outline[0].offset).unwrap();
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        app.show_tail();
+        log.push("Opened b.org".to_owned());
+        assert!(super::refresh_log_buffer(&mut app, &log));
+        let last = app.lines[app.cursor].clone();
+        assert!(
+            super::super::strip_ansi(&last).ends_with("Opened b.org"),
+            "{last:?}"
+        );
+        assert!(!app.lines.iter().any(|line| line.contains("at frame one")));
+        // Point elsewhere stays on its row.
+        app.jump_to_heading(app.outline[1].offset).unwrap();
+        let cursor = app.cursor;
+        log.push("Opened c.org".to_owned());
+        assert!(super::refresh_log_buffer(&mut app, &log));
+        assert_eq!(app.cursor, cursor);
+        assert_eq!(app.outline.len(), 4);
+        // A search in the log defers the refresh.
+        app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+        log.push("Opened d.org".to_owned());
+        assert!(!super::refresh_log_buffer(&mut app, &log));
+    }
+
+    #[test]
+    fn a_frame_outlier_is_a_perf_heading_with_phases_and_context() {
+        use super::super::frame_timing::{report_path, FrameContext, FrameReport, Phases, Trigger};
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use std::time::Duration;
+        let mut log = MessageLog::default();
+        log.push("Opened a.org".to_owned());
+        log.push_frame(FrameReport {
+            trigger: Trigger::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE)),
+            budget: Duration::from_millis(8),
+            total: Duration::from_micros(12_340),
+            phases: Phases {
+                input: Duration::from_millis(2),
+                canvas: Duration::from_micros(10_340),
+                ..Phases::default()
+            },
+            context: FrameContext {
+                view: "org",
+                file: report_path(PathBuf::from("/srv/a.org"), Some(40)),
+                window: "100x30".to_owned(),
+                rows_written: 28,
+                bytes_written: 4096,
+                held: None,
+            },
+        });
+        // A notice already shown is not repeated after the report.
+        log.note_echo("Opened a.org");
+        assert_eq!(
+            untimed(&log),
+            "#+TODO: INFO WARN PERF ERROR | DONE\n\
+             * INFO T Opened a.org\n\
+             * PERF T 12.3 ms over 8.0 ms: key j in org a.org\n\
+             | phase | time |\n|-\n| input | 2.0 ms |\n| canvas | 10.3 ms |\n\
+             ** Context\n\
+             - view: org\n\
+             - file: [[file:/srv/a.org::line:40][/srv/a.org]]\n\
+             - window: 100x30\n\
+             - rows written: 28\n\
+             - bytes written: 4096\n\
+             - held: none\n"
+        );
+        let app = super::super::App::new(&log.org_source(), Path::new(super::LOG_PATH), 100, 30);
+        assert_eq!(app.outline.len(), 3);
+        assert_eq!(app.outline[1].keyword.as_deref(), Some("PERF"));
+    }
+}

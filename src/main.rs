@@ -6,6 +6,7 @@ mod cli;
 mod document;
 mod input_safety;
 mod latex;
+mod org_node;
 mod org_scan;
 mod paths;
 mod render;
@@ -15,5 +16,6 @@ mod test_fixtures;
 mod tui;
 
 fn main() {
+    let _ = tui::LAUNCHED.set(std::time::Instant::now());
     cli::run();
 }

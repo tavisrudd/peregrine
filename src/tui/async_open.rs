@@ -728,10 +728,6 @@ impl OpenJob {
         format!("Opening {}…", self.target)
     }
 
-    pub(super) fn opened_status(&self) -> String {
-        format!("Opened {}", self.target)
-    }
-
     pub(super) fn cancelled_status(&self) -> String {
         format!("Cancelled opening {}", self.target)
     }

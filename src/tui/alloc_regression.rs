@@ -98,6 +98,39 @@ fn warm_presenter_repaint_does_not_allocate() {
 }
 
 #[test]
+fn in_budget_frame_timing_does_not_allocate() {
+    use super::frame_timing::{FrameTimer, Trigger};
+    let mut app = App::new(&document(), Path::new("alloc.org"), 100, 30);
+    let mut presenter = ScreenPresenter::default();
+    let mut frame = Canvas::default();
+    let mut painted = Vec::with_capacity(64 * 1024);
+    document_frame(&mut app, &mut presenter, &mut frame, &mut painted);
+    document_frame(&mut app, &mut presenter, &mut frame, &mut painted);
+    let key = Event::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+    let mut timer = FrameTimer::default();
+    let ((), count) = count_allocations(|| {
+        for _ in 0..FRAMES {
+            // Every mark the event loop makes for one frame, around a warm
+            // present; each frame is timed with the real clock.
+            let start = Instant::now();
+            timer.input(start, Trigger::of(&key));
+            timer.pass(Instant::now());
+            timer.add_paced(Duration::ZERO);
+            timer.drawing(start);
+            timer.canvas(Instant::now());
+            let writing = Instant::now();
+            painted.clear();
+            presenter.present(&mut painted, &mut frame).unwrap();
+            // Over or within budget, the timing itself is plain values;
+            // only the event loop's report for an outlier allocates.
+            let _ = timer.presented(writing, Instant::now());
+            let _ = presenter.last_written();
+        }
+    });
+    assert_eq!(count, 0, "timing an in-budget frame allocated");
+}
+
+#[test]
 fn warm_document_redraw_allocation_ceiling() {
     // Measured 2026-09-29 after rows became canvas cells: (width, unchanged
     // frames, paging frames), FRAMES each, identical over repeated runs once

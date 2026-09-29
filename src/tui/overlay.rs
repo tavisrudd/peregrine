@@ -7,9 +7,10 @@ use super::{
     command_palette::CommandPalette,
     file_info::FileInfo,
     file_location,
-    file_picker::{self, FilePicker},
+    file_picker::FilePicker,
     keymap::{Command as ViewCommand, Mode as KeyMode},
     mark_picker::MarkPicker,
+    message_log,
     navigation::Navigation,
     source_view::SourceView,
     xref::XrefPicker,
@@ -175,7 +176,7 @@ pub(super) fn command_overlay(
         ViewCommand::OpenProjectFile => Some(Overlay::FilePicker(Box::new(project_file_picker(
             &mut nav.app,
             &mut nav.source_view,
-            if nav.current_path == Path::new(file_picker::LOG_PATH) {
+            if nav.current_path == Path::new(message_log::LOG_PATH) {
                 root_path
             } else {
                 &nav.current_path

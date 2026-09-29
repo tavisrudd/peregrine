@@ -49,38 +49,62 @@ Three bugs in the =*log*= buffer:
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
 
-* TODO One log entry per line
+* DONE One log entry per line
 :PROPERTIES:
 :ID:       org:01a0ec18-5b1d-722f-a165-f350df0ddb00
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 11:30] \\
+  MessageLog moved to src/tui/message_log.rs as a ring buffer of typed, timestamped entries; each converts to an OrgNode (src/org_node.rs) and *log* is their Org text, one heading per entry with details as the body, file names as links. Tests: message_log::tests (each_entry_is_its_own_timestamped_heading, the_log_buffer_has_an_entry_per_heading_with_foldable_details), org_node::tests.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Render each =*log*= entry on its own line instead of reflowing the
 entries into one paragraph. Add a regression test with several entries.
 
-* TODO Opening the log logs itself
+* DONE Opening the log logs itself
 :PROPERTIES:
 :ID:       org:01a0ec18-5b23-7326-a2ad-60feb5d96791
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 11:32] \\
+  Two pushes logged each open: the picker logged its accept and the event loop logged the buffer switch (twice for *log*, which the picker also offers), and a finished source open logged its status before the switch logged it again. Now the event loop switch (logs_open) is the only place an open is logged; it skips generated buffers such as *log*, files shown before, and the first buffer, which is logged as a typed open at start. Test: tests::only_the_first_showing_of_a_file_logs_an_open; tmux: links.org, *log*, source link, *log* again shows each open once.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Opening =*log*= must not log "Opened log.org", once or twice. Find why
 it can log twice. Add a regression test.
 
-* TODO Log text is literal
+* DONE Log text is literal
 :PROPERTIES:
 :ID:       org:01a0ec18-5b28-78f9-9bc5-63308f95e18f
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 11:33] \\
+  Paths lost characters because the entries were one reflowed Org paragraph, so markup spanned entries. With one heading per entry (previous task) a path keeps every character; extra lines of a message, such as tool output or a panic report, are an example block and shown as they are. Org emphasis inside one summary line may still style text between markers, which the user accepted (markers stay visible). Test: message_log::tests::log_paths_keep_every_character_and_markers_stay_visible.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Stop Org markup from applying to log text, so paths such as
 =/tmp/claude-1000/-home…= keep every character and are not italic. Add a
 regression test with such a path.
 
-* TODO Closing the log and its command name
+* DONE Closing the log and its command name
 :PROPERTIES:
 :ID:       org:01a0ec40-ee58-704a-a1bf-cc07b3424207
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 11:36] \\
+  *log* has its own minor key mode (Log), where ESC and C-g close it like q. The command is named messages everywhere (palette, which-key, README, HELP; the palette detail names *log*, so typing log still finds it). New key g l shows *log* in every view; on *log* it stays, as Emacs view-echo-area-messages does. The palette key column shows g l. Tests: keymap::tests::escape_and_c_g_close_the_log_only, palette_bindings_name_keys_that_run_their_command (covers g l). tmux: g l opens, g l again stays, ESC and C-g return to README.md; palette row reads g l messages at 100 and 54 columns.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 A QA pass on 2026-09-29 found three gaps around opening and closing

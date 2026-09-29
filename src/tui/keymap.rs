@@ -162,7 +162,34 @@ pub(super) enum Mode {
     Xref,
     Minibuffer,
     Help,
+    /// The `*log*` buffer.
+    Log,
     Custom(u32),
+}
+
+impl Mode {
+    /// The mode's name, as a frame report names the view.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Org => "org",
+            Self::Markdown => "markdown",
+            Self::Source => "source",
+            Self::Directory => "directory",
+            Self::Tree => "tree",
+            Self::Isearch => "isearch",
+            Self::HeadingSearch => "heading search",
+            Self::TreeSearch => "tree search",
+            Self::MarkSearch => "mark search",
+            Self::FindFile => "find file",
+            Self::BufferSearch => "buffer search",
+            Self::CommandPalette => "M-x",
+            Self::Xref => "xref",
+            Self::Minibuffer => "minibuffer",
+            Self::Help => "help",
+            Self::Log => "log",
+            Self::Custom(_) => "custom",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -220,6 +247,12 @@ impl Keymap {
         map.bind_kbd("g s", Command::Start).unwrap();
         map.bind_kbd("g e", Command::End).unwrap();
         map.bind_kbd("g m", Command::ShowFileMarks).unwrap();
+        map.bind_kbd("g l", Command::ShowLog).unwrap();
+        // `*log*` closes like a menu, besides `q`.
+        for key in ["ESC", "C-g"] {
+            map.bind_kbd_in(Scope::Minor(Mode::Log), key, Command::CloseFile)
+                .unwrap();
+        }
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
         map.bind_kbd("C-z", Command::Suspend).unwrap();
         map.bind_kbd("x f", Command::OpenProjectFile).unwrap();
@@ -421,6 +454,15 @@ impl Keymap {
         }
     }
 
+    /// The innermost active mode: the most specific minor mode, else the
+    /// major mode.
+    pub(super) fn innermost_mode(&self) -> Option<Mode> {
+        self.active.iter().find_map(|scope| match scope {
+            Scope::Minor(mode) | Scope::Major(mode) => Some(*mode),
+            _ => None,
+        })
+    }
+
     pub(super) fn cancel(&mut self) {
         self.pending.clear();
     }
@@ -538,7 +580,7 @@ impl Command {
             Self::Suspend => "suspend",
             Self::OpenProjectFile => "project file",
             Self::OpenMarkedBuffer => "marked buffers",
-            Self::ShowLog => "log",
+            Self::ShowLog => "messages",
             Self::FileInfo => "file info",
             Self::Execute => "execute command",
             Self::FindDefinition => "find definition",
@@ -637,6 +679,11 @@ impl Command {
                 | Self::HalfPageUp
         )
     }
+}
+
+/// A key as Emacs writes it, such as `C-n` or `M-x`.
+pub(super) fn key_label(key: KeyEvent) -> String {
+    KeyChord::from(key).label()
 }
 
 impl KeyChord {
@@ -1046,6 +1093,20 @@ mod tests {
                 map.feed(KeyEvent::new(last.code, last.modifiers)),
                 Resolution::Command(Command::OpenMarkedBuffer)
             );
+        }
+    }
+
+    #[test]
+    fn escape_and_c_g_close_the_log_only() {
+        for key in [
+            KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
+        ] {
+            let mut map = Keymap::document_defaults();
+            map.set_modes(Mode::Org, &[Mode::Log], &[]);
+            assert_eq!(map.feed(key), Resolution::Command(Command::CloseFile));
+            map.set_modes(Mode::Org, &[], &[]);
+            assert_ne!(map.feed(key), Resolution::Command(Command::CloseFile));
         }
     }
 
