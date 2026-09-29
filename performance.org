@@ -364,6 +364,12 @@ diagnostic figures, not a terminal frame-latency claim.
   from the same regions, for every Rust row.
   Rows are highlighted without wrapping, so the syntax cache and the full
   pass survive every resize.
+  A buried source view drops its worker and highlighted rows. A link, =q=
+  or =b= back to it restarts the worker in a background job and shows the
+  view only once the rows on screen are highlighted, so the previous screen
+  stays until then and the first frame is never plain text. Link pulse
+  frames also take the worker's results, so rows reached during a pulse do
+  not wait for it to end.
 - Background jobs (=WorkerJob=, =LatestWorker= in =src/tui/async_open.rs=)
   run on named threads, carry a cancellation token, a generation and a
   deadline, and kill and reap the child processes they start when cancelled,

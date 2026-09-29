@@ -1034,10 +1034,10 @@ impl SourceView {
     }
 
     /// Start a highlight worker for a view shown again, and request the
-    /// rows on screen.
-    pub(super) fn resume_highlighting(&mut self) {
+    /// rows on screen. Returns whether a worker is running.
+    pub(super) fn resume_highlighting(&mut self) -> bool {
         if self.highlighting {
-            return;
+            return true;
         }
         let (request_tx, request_rx) = mpsc::channel::<Request>();
         let (result_tx, result_rx) = mpsc::channel::<HighlightResult>();
@@ -1058,6 +1058,7 @@ impl SourceView {
         // Rows requested while buried went nowhere.
         self.pending.clear();
         self.request_visible();
+        self.highlighting
     }
 
     /// A handle whose strong count is the number of holders alive: this
@@ -3076,9 +3077,15 @@ impl SourceView {
 
     /// Land on `line` as a followed link does in a freshly opened view.
     pub(super) fn land_on_link(&mut self, line: usize, search: Option<&str>) {
+        self.aim_at_link(line, search);
+        self.record_link_landing();
+    }
+
+    /// Move to a link's target without recording the landing, which waits
+    /// until the view is shown.
+    pub(super) fn aim_at_link(&mut self, line: usize, search: Option<&str>) {
         self.landing_target = search.map(str::to_owned);
         self.go_to(line);
-        self.record_link_landing();
     }
 
     pub(super) fn go_to(&mut self, line: usize) {

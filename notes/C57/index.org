@@ -49,10 +49,16 @@ pulse. Builds to compare: =/nix/store/ap1i2jh97kzwkq1qyix0rf696xnp3s3c-org-view-
   tmux check at 100 and 54 columns that captures frames during the switch;
   the workflow checks pass.
 
-* TODO No unstyled first frame
+* DONE No unstyled first frame
 :PROPERTIES:
 :ID:       org:01a0ee0e-9810-7165-a3fd-a5d114f70ae4
 :ADDED:    [2026-09-29 Tue 09:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 10:06] \\
+  Buried source views are re-highlighted off the UI thread before showing; pulse frames poll the worker.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Reproduce, find the build that introduced it, and fix the cause.

@@ -10,7 +10,7 @@
 //! that changed on disk after it was left is read again.
 
 use super::{
-    async_open::{prepared_source, OpenJob, WorkerJob},
+    async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob},
     file_location, file_picker,
     mark_picker::{file_mark_source, spawn_full_mark_view},
     org_file_search_target, App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget,
@@ -230,8 +230,8 @@ pub(super) struct PendingVisit {
 
 pub(super) enum SourceLink {
     Shown,
-    /// The file is opening off the UI thread; [`Navigation::finish_source_open`]
-    /// shows it.
+    /// The file is opening, or a buried view of it is being highlighted
+    /// again, off the UI thread; [`Navigation::finish_source_open`] shows it.
     Open(OpenJob),
 }
 
@@ -458,12 +458,13 @@ impl Navigation {
         }
         match self.reuse(&key) {
             Some(Buffer::Source(mut view)) => {
+                // Shown by `finish_visit` once its rows are highlighted, so
+                // the first frame is never plain text.
                 if to_mark {
                     view.restore_external_mark(saved.source_mark());
-                    view.pulse_current_line();
                 }
-                self.switch_buffer(key, Buffer::Source(view), route.leave());
-                return Visit::Shown;
+                let job = resume_buried_source(view);
+                return Visit::Pending(PendingVisit { saved, route, job });
             }
             Some(Buffer::Document(mut document)) => {
                 if !to_mark || land_on_mark(&mut document.app, saved.mark) {
@@ -723,12 +724,12 @@ impl Navigation {
             };
             match line {
                 Some(Ok(line)) => {
-                    view.land_on_link(line, link.search.as_deref());
-                    self.switch_buffer(key, Buffer::Source(view), Leave::FORWARD);
-                    if let Some(view) = &self.source_view {
-                        self.global_marks.source_landing(view);
-                    }
-                    return Ok(SourceLink::Shown);
+                    // A buried view has no highlighted rows; showing it now
+                    // would paint plain text until its worker catches up.
+                    // Restart the worker off the UI thread instead, and let
+                    // `finish_source_open` land and show it like a new open.
+                    view.aim_at_link(line, link.search.as_deref());
+                    return Ok(SourceLink::Open(OpenJob::resume(view)));
                 }
                 Some(Err(error)) => {
                     self.buffers.bury(key, Buffer::Source(view));
@@ -1137,6 +1138,29 @@ mod tests {
         }
     }
 
+    fn wait_for_open(job: &OpenJob) -> SourceView {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(result) = job.poll() {
+                return result.unwrap();
+            }
+            assert!(Instant::now() < deadline, "source job did not finish");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// Show a visit that went off the UI thread.
+    fn finish_pending_visit(nav: &mut Navigation, visit: Visit) {
+        match visit {
+            Visit::Pending(pending) => {
+                let view = wait_for_source(&pending.job);
+                nav.finish_visit(pending.route, view);
+            }
+            Visit::Shown => {}
+            Visit::Failed(_, error) => panic!("{error}"),
+        }
+    }
+
     #[test]
     fn history_returns_to_a_buried_document_exactly_as_left() {
         let files = Files::new("history");
@@ -1518,10 +1542,10 @@ mod tests {
             .unwrap();
         assert!(nav.source_view.is_none());
         let link = file_link_target(&files.b, &result).unwrap();
-        assert!(matches!(
-            nav.follow_source_link(link, WIDTH, HEIGHT).unwrap(),
-            SourceLink::Shown
-        ));
+        let SourceLink::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
+            panic!("a buried source view is shown once highlighted");
+        };
+        nav.finish_source_open(wait_for_open(&job));
         assert_eq!(nav.current_path, files.rust);
         // `x i` and new marks name the file on screen.
         assert_eq!(nav.location().path, files.rust);
@@ -1589,7 +1613,7 @@ mod tests {
             .unwrap();
 
         let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.rust);
         assert_eq!(nav.source_view.as_ref().unwrap().view_state(), left);
         assert!(nav.app.source.is_empty());
@@ -1604,9 +1628,69 @@ mod tests {
             }
         };
         let visit = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT);
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         let (point, _, folded, _) = nav.source_view.as_ref().unwrap().view_state();
         assert_eq!((point, folded), (83, vec![0]));
+    }
+
+    /// Whether every row of code in the view's first frame, drawn before
+    /// any further poll of its worker, carries a syntax colour.
+    fn first_frame_is_highlighted(view: &mut SourceView) -> bool {
+        let mut frame = Vec::new();
+        view.draw(&mut frame).unwrap();
+        let frame = String::from_utf8_lossy(&frame);
+        // Each row starts with a cursor move to its first column.
+        let code_rows: Vec<&str> = frame
+            .split(";1H")
+            .filter(|row| {
+                let text = crate::tui::strip_ansi(row);
+                text.contains("let item_") || text.contains("fn ")
+            })
+            .collect();
+        !code_rows.is_empty() && code_rows.iter().all(|row| row.contains("\x1b[38;2;"))
+    }
+
+    #[test]
+    fn a_buried_source_view_is_shown_only_once_its_rows_are_highlighted() {
+        let files = Files::new("resume-first-frame");
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(open_source(&files.rust)),
+            Leave::FORWARD,
+        );
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+
+        // A link into the buried file keeps b.org on screen while the
+        // worker highlights the landing rows, then shows them coloured.
+        let link = files.link(&files.rust, Some("fn second"));
+        let SourceLink::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
+            panic!("a buried source view must be highlighted off the UI thread");
+        };
+        assert_eq!(nav.current_path, files.b);
+        assert!(nav.source_view.is_none());
+        nav.finish_source_open(wait_for_open(&job));
+        assert_eq!(nav.current_path, files.rust);
+        let view = nav.source_view.as_mut().unwrap();
+        assert_eq!(view.mark().line, 83);
+        assert!(view.link_flash_deadline().is_some(), "the landing pulses");
+        assert!(first_frame_is_highlighted(view));
+
+        // `q` back to the buried file is the same: b.org stays until the
+        // rows are coloured.
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        let Visit::Pending(pending) = nav.close_file(WIDTH, HEIGHT).unwrap() else {
+            panic!("a buried source view must be highlighted off the UI thread");
+        };
+        assert_eq!(nav.current_path, files.b);
+        let view = wait_for_source(&pending.job);
+        nav.finish_visit(pending.route, view);
+        assert_eq!(nav.current_path, files.rust);
+        assert!(first_frame_is_highlighted(
+            nav.source_view.as_mut().unwrap()
+        ));
     }
 
     #[test]

@@ -660,6 +660,16 @@ impl OpenJob {
         }
     }
 
+    /// Show a buried source view again, already moved to the link's target,
+    /// once [`resume_buried_source`] has highlighted the rows on screen.
+    pub(super) fn resume(view: SourceView) -> Self {
+        let target = display_home_path(&view.mark_key().0);
+        Self {
+            inner: resume_buried_source(view),
+            target,
+        }
+    }
+
     pub(super) fn opening_status(&self) -> String {
         format!("Opening {}…", self.target)
     }
@@ -693,6 +703,24 @@ pub(super) fn prepared_source(
         view.set_external_picker_rows(picker_rows);
         view.restore_external_mark(mark);
         view.wait_for_first_viewport(permit)?;
+        Ok(view)
+    })
+}
+
+/// Restart a buried source view's highlight worker and wait, off the UI
+/// thread, until the rows it will show are highlighted, so its first frame
+/// is never plain text: the previous screen stays until then. A worker that
+/// could not start or misses the deadline still hands the view back, to show
+/// as plain text rather than lose its state; only cancelling drops it.
+pub(super) fn resume_buried_source(mut view: SourceView) -> WorkerJob<SourceView> {
+    WorkerJob::spawn("Source preview", move |permit| {
+        if view.resume_highlighting() {
+            if let Err(error) = view.wait_for_first_viewport(permit) {
+                if permit.cancelled() {
+                    return Err(error);
+                }
+            }
+        }
         Ok(view)
     })
 }
