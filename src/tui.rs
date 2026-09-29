@@ -7650,7 +7650,7 @@ pub(super) fn run(
     path: &Path,
     target: Option<InitialTarget>,
     zoom: bool,
-    duplicate: Option<crate::paths::DuplicateId>,
+    duplicate: Option<&crate::paths::DuplicateId>,
 ) -> io::Result<()> {
     run_interactive(source, path, target, zoom, None, false, duplicate)
 }
@@ -7668,7 +7668,7 @@ fn run_interactive(
     zoom: bool,
     initial_source_job: Option<WorkerJob<SourceView>>,
     launch_from_directory: bool,
-    duplicate: Option<crate::paths::DuplicateId>,
+    duplicate: Option<&crate::paths::DuplicateId>,
 ) -> io::Result<()> {
     let result = panic_report::run_capturing(|| {
         run_core(
@@ -7729,7 +7729,7 @@ fn run_core(
     zoom: bool,
     initial_source_job: Option<WorkerJob<SourceView>>,
     launch_from_directory: bool,
-    duplicate: Option<crate::paths::DuplicateId>,
+    duplicate: Option<&crate::paths::DuplicateId>,
 ) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
@@ -7903,7 +7903,7 @@ fn run_core(
         messages.push_opened(&start_path);
     }
     // The warning of the lookup that chose this file, shown on the first frame.
-    if let Some(duplicate) = &duplicate {
+    if let Some(duplicate) = duplicate {
         announce_duplicate_id(&mut nav, &mut messages, duplicate);
     }
     let mut last_echo_path: Option<PathBuf> = None;

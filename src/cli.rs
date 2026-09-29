@@ -294,7 +294,17 @@ pub(crate) fn run() {
             }
         }
     } else if interactive {
-        if let Err(error) = tui::run(&source, &file, initial_target, args.zoom, duplicate) {
+        if let Err(error) = tui::run(
+            &source,
+            &file,
+            initial_target,
+            args.zoom,
+            duplicate.as_ref(),
+        ) {
+            // The viewer never showed the warning, so it goes to stderr.
+            if let Some(duplicate) = &duplicate {
+                eprintln!("org-view: {}", duplicate.details);
+            }
             eprintln!("org-view: {error}");
             process::exit(1);
         }
