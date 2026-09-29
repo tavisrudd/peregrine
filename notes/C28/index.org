@@ -59,3 +59,7 @@ the echo row's width against the modeline while fixing truncation.
 Also seen during C41 (2026-09-29): after =g m= reports "No marks in this
 file" and a mark is then set and accepted through =g m=, the old message stays
 in the echo area. Clear stale echo messages when a picker accepts.
+
+From the broken-link QA pass: long link failure messages are cut with no
+ellipsis, losing the useful part (the duplicate-ID file list at 100 columns;
+the revision in "path ... does not exist in" at 54).

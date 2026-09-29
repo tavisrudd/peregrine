@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C81
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   QA and C64 discoveries 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee4a-aa5b-7ea3-b2a8-52cf5b6ee65d
+:ADDED:    [2026-09-29 Tue 10:51]
+:END:
+#+title: C81 — Source link messages
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee4a-aa62-79bd-a5e5-17deee52785e
+:ADDED:    [2026-09-29 Tue 10:51]
+:END:
+
+Two source view link issues, from the broken-link QA pass:
+
+- =[[file:source.rs::line:99999]]= opens the file clamped to its end with no
+  message, while an Org file's out-of-range line reports "outside the file".
+- After following a source link that failed ("source symbol ... not found")
+  and returning with =q=, the next source link shows that old message.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee4a-aa67-7744-b397-46d81fe35b83
+:ADDED:    [2026-09-29 Tue 10:51]
+:END:
+
+- Allowed paths: source link landing and echo handling in =src/tui.rs= and
+  =src/tui/source_view.rs=, their tests.
+- Gate: an out-of-range source line reports it like the Org case; a new
+  link never shows an earlier link's message; regression tests; a tmux
+  check on the example; the workflow checks pass.
+
+* TODO Consistent source link messages
+:PROPERTIES:
+:ID:       org:01a0ee4a-aa6c-78db-aabd-3fac9472985b
+:ADDED:    [2026-09-29 Tue 10:51]
+:END:
+
+Report out-of-range source lines and clear stale link messages.

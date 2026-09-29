@@ -44,3 +44,6 @@ it.
 :END:
 
 Report a directory target in the echo area instead of doing nothing.
+
+From the broken-link QA pass: today the "this directory" link reports "does
+not exist" although the directory exists.
