@@ -14,9 +14,10 @@ use chrono::{DateTime, Datelike, Local};
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
     event::{
-        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
-        KeyModifiers, KeyboardEnhancementFlags, MouseButton, MouseEvent, MouseEventKind,
-        PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+        self, DisableFocusChange, DisableMouseCapture, EnableFocusChange, EnableMouseCapture,
+        Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, KeyboardEnhancementFlags,
+        MouseButton, MouseEvent, MouseEventKind, PopKeyboardEnhancementFlags,
+        PushKeyboardEnhancementFlags,
     },
     execute, queue,
     style::{Print, ResetColor},
@@ -5679,6 +5680,7 @@ impl Drop for TerminalGuard {
                 std::env::var_os("TMUX").is_some()
             )),
             PopKeyboardEnhancementFlags,
+            DisableFocusChange,
             DisableMouseCapture,
             Show,
             LeaveAlternateScreen
@@ -6656,6 +6658,11 @@ fn restore_fold_point(app: &mut App, saved: FoldReturn) {
 }
 
 impl ScreenPresenter {
+    fn invalidate(&mut self) {
+        self.initialized = false;
+        self.last_info_frame = None;
+    }
+
     fn set_pointer_shape(&mut self, output: &mut impl Write, hand: bool) -> io::Result<()> {
         if self.pointer_hand != hand {
             self.pointer_hand = hand;
@@ -7979,6 +7986,7 @@ fn run_core(
                 | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES,
         ),
         EnableMouseCapture,
+        EnableFocusChange,
         Print("\x1b[?1003h"),
         Hide
     )?;
@@ -8723,6 +8731,12 @@ fn run_core(
             }
             event::read()?
         };
+        if matches!(input, Event::Resize(..) | Event::FocusGained)
+            || matches!(input, Event::Key(key) if key.code == KeyCode::Char('l') && key.modifiers == KeyModifiers::CONTROL && key.kind != KeyEventKind::Release)
+        {
+            presenter.invalidate();
+            redraw = true;
+        }
         if pending_initial_source.is_some() {
             match input {
                 Event::Resize(width, height) => {
@@ -11051,6 +11065,29 @@ mod tests {
         assert!(!output.windows(4).any(|part| part == b"\x1b[2J"));
         assert!(output.windows(6).any(|part| part == b"header"));
         assert!(output.windows(6).any(|part| part == b"footer"));
+    }
+
+    #[test]
+    fn invalidating_presenter_repaints_unchanged_body_after_terminal_reset() {
+        let mut presenter = ScreenPresenter::default();
+        let frame = b"\x1b[1;1Hheader\x1b[2;1Hbody\x1b[3;1Hmodeline";
+        let layout = FrameLayout::new(20, 4, 1, 2);
+        presenter
+            .present(&mut Vec::new(), frame, layout, None, None)
+            .unwrap();
+        let mut output = Vec::new();
+        presenter
+            .present(&mut output, frame, layout, None, None)
+            .unwrap();
+        assert!(!output.windows(4).any(|part| part == b"body"));
+
+        presenter.invalidate();
+        output.clear();
+        presenter
+            .present(&mut output, frame, layout, None, None)
+            .unwrap();
+        assert!(output.windows(4).any(|part| part == b"\x1b[2J"));
+        assert!(output.windows(4).any(|part| part == b"body"));
     }
 
     #[test]
