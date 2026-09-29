@@ -78,6 +78,9 @@ impl VisibleLines {
             .filter(|symbol| symbol.line < symbol.end_line)
             .map(|symbol| (symbol.line + 1, symbol.end_line.min(total)))
             .filter(|(from, to)| *from <= *to && *to >= start && *from <= end)
+            // A folded ancestor of the zoomed symbol would hide the whole
+            // zoom; the zoom wins.
+            .filter(|(from, to)| !(*from <= start && start <= *to))
             .collect();
         hidden.sort_unstable();
         let mut result = Self::default();
@@ -137,13 +140,19 @@ impl VisibleLines {
     }
 }
 
+/// Folds and zoom saved when a preview starts, restored when it is cancelled.
+struct FoldLayout {
+    folded: HashSet<usize>,
+    zoom: Option<usize>,
+}
+
 struct SymbolPicker {
     query: String,
     input_cursor: usize,
     matches: Vec<usize>,
     selected: usize,
-    original_point: usize,
-    original_top: usize,
+    origin: SourceMark,
+    layout: FoldLayout,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -158,6 +167,7 @@ struct SourceMarkPicker {
     matches: Vec<usize>,
     selected: usize,
     origin: SourceMark,
+    layout: FoldLayout,
 }
 
 struct SourceSearch {
@@ -167,6 +177,7 @@ struct SourceSearch {
     selected: usize,
     wrap_start: usize,
     origin: SourceMark,
+    layout: FoldLayout,
     anchor_line: usize,
     reverse: bool,
 }
@@ -262,6 +273,23 @@ fn advance_column(column: usize, ch: char) -> usize {
     } else {
         column + ch.width().unwrap_or(0)
     }
+}
+
+/// The 1-based character column of `line` drawn at display column `screen`
+/// (0-based), with tabs expanded as the view draws them. A click past the end
+/// of the line lands just after its last character.
+fn char_column_at(line: &str, screen: usize) -> usize {
+    let mut column = 0;
+    let mut count = 0;
+    for ch in line.trim_end_matches(['\r', '\n']).chars() {
+        let next = advance_column(column, ch);
+        if screen < next {
+            return count + 1;
+        }
+        column = next;
+        count += 1;
+    }
+    count + 1
 }
 
 /// Byte offset where a comment starts on a source line, if it has one. Only
@@ -891,17 +919,40 @@ impl SourceView {
         }
         let total = line_starts.len();
         let mut initial_outline = None;
+        let mut notice = None;
         let point = if let Some(line) = link.line {
             line
         } else if let Some(search) = &link.search {
-            if source_outline::is_structural_target(search) && source_outline::supports(&link.path)
-            {
-                let symbols = source_outline::parse(&link.path, &bytes);
-                let line = source_outline::resolve_target(&symbols, search)
-                    .map_err(io::Error::other)?
-                    .expect("structural target resolves to a source line");
-                initial_outline = Some(symbols);
-                line
+            if source_outline::is_structural_target(search) {
+                // Languages without an outline, or a symbol the outline does
+                // not have, fall back to the first line naming the symbol;
+                // the file still opens, and the echo area says why.
+                let resolved = if source_outline::supports(&link.path) {
+                    let symbols = source_outline::parse(&link.path, &bytes);
+                    let resolved = source_outline::resolve_target(&symbols, search);
+                    initial_outline = Some(symbols);
+                    resolved.and_then(|line| {
+                        line.ok_or_else(|| format!("source symbol {search:?} not found"))
+                    })
+                } else {
+                    Err("no outline for this file type".to_owned())
+                };
+                match resolved {
+                    Ok(line) => line,
+                    Err(error) => {
+                        let name = source_outline::structural_name(search);
+                        match search_line_in_bytes(&bytes, name) {
+                            Ok(line) => {
+                                notice = Some(format!("{error}; showing the first match"));
+                                line
+                            }
+                            Err(_) => {
+                                notice = Some(error);
+                                1
+                            }
+                        }
+                    }
+                }
             } else {
                 search_line_in_bytes(&bytes, search)?
             }
@@ -1014,7 +1065,7 @@ impl SourceView {
             visible_links: Vec::new(),
             hovered_link: None,
             pending_link: None,
-            echo_message: None,
+            echo_message: notice,
         };
         view.request_visible();
         Ok(view)
@@ -1191,10 +1242,13 @@ impl SourceView {
     }
 
     fn select_current_symbol(&mut self) {
-        self.tree_selected = self
-            .outline
-            .partition_point(|symbol| symbol.line <= self.point)
-            .saturating_sub(1);
+        // The innermost symbol enclosing point, as the header shows it; the
+        // last symbol starting above point only when none encloses it.
+        self.tree_selected = self.current_symbol_index().unwrap_or_else(|| {
+            self.outline
+                .partition_point(|symbol| symbol.line <= self.point)
+                .saturating_sub(1)
+        });
         self.ensure_tree_visible();
     }
 
@@ -1580,6 +1634,23 @@ impl SourceView {
         self.push_mark(self.current_mark());
     }
 
+    fn fold_layout(&self) -> FoldLayout {
+        FoldLayout {
+            folded: self.folded.clone(),
+            zoom: self.zoom,
+        }
+    }
+
+    /// Undo a cancelled preview: the folds and zoom it opened, then point.
+    fn restore_origin(&mut self, layout: FoldLayout, mark: SourceMark) {
+        if layout.folded != self.folded || layout.zoom != self.zoom {
+            self.folded = layout.folded;
+            self.zoom = layout.zoom;
+            self.rebuild_visibility(mark.screen_offset);
+        }
+        self.restore_mark(mark);
+    }
+
     fn restore_mark(&mut self, mark: SourceMark) {
         self.point = mark.line.clamp(1, self.total.max(1));
         self.reveal_line(self.point);
@@ -1819,6 +1890,7 @@ impl SourceView {
             selected: 0,
             wrap_start: 0,
             origin,
+            layout: self.fold_layout(),
             anchor_line: origin.line,
             reverse,
         });
@@ -2299,7 +2371,7 @@ impl SourceView {
                         self.scroll_tree(wheel_direction(mouse.kind).unwrap())
                     }
                     MouseEventKind::Down(MouseButton::Left)
-                        if (1..self.height.saturating_sub(1)).contains(&(mouse.row as usize)) =>
+                        if (1..=self.tree_rows()).contains(&(mouse.row as usize)) =>
                     {
                         let selected = self.tree_top + mouse.row as usize - 1;
                         if selected < self.outline.len() {
@@ -2333,8 +2405,8 @@ impl SourceView {
                         || key.modifiers.contains(KeyModifiers::CONTROL)
                             && key.code == KeyCode::Char('g')
                     {
-                        let origin = self.search.take().unwrap().origin;
-                        self.restore_mark(origin);
+                        let search = self.search.take().unwrap();
+                        self.restore_origin(search.layout, search.origin);
                         return false;
                     }
                     if key.code == KeyCode::Enter {
@@ -2342,7 +2414,7 @@ impl SourceView {
                         if !search.matches.is_empty() && self.point != search.origin.line {
                             self.push_mark(search.origin);
                         } else if search.matches.is_empty() {
-                            self.restore_mark(search.origin);
+                            self.restore_origin(search.layout, search.origin);
                         }
                         self.request_visible();
                         return false;
@@ -2386,8 +2458,8 @@ impl SourceView {
                         || key.modifiers.contains(KeyModifiers::CONTROL)
                             && key.code == KeyCode::Char('g')
                     {
-                        let origin = self.mark_picker.take().unwrap().origin;
-                        self.restore_mark(origin);
+                        let picker = self.mark_picker.take().unwrap();
+                        self.restore_origin(picker.layout, picker.origin);
                         return false;
                     }
                     if key.code == KeyCode::Enter {
@@ -2397,7 +2469,7 @@ impl SourceView {
                             self.marks.push(mark);
                             self.restore_mark(mark);
                         } else {
-                            self.restore_mark(picker.origin);
+                            self.restore_origin(picker.layout, picker.origin);
                         }
                         return false;
                     }
@@ -2437,27 +2509,19 @@ impl SourceView {
                         && key.code == KeyCode::Char('g')
                 {
                     let picker = self.picker.take().unwrap();
-                    self.point = picker.original_point;
-                    self.top = picker.original_top;
-                    self.request_visible();
+                    self.restore_origin(picker.layout, picker.origin);
                     return false;
                 }
                 if key.code == KeyCode::Enter {
                     let picker = self.picker.take().unwrap();
                     if picker.matches.is_empty() {
-                        self.point = picker.original_point;
-                        self.top = picker.original_top;
-                    } else if self.point != picker.original_point {
-                        self.push_mark(SourceMark {
-                            line: picker.original_point,
-                            screen_offset: self
-                                .visible
-                                .row_of(picker.original_point)
-                                .unwrap_or(0)
-                                .saturating_sub(picker.original_top),
-                        });
+                        self.restore_origin(picker.layout, picker.origin);
+                    } else {
+                        if self.point != picker.origin.line {
+                            self.push_mark(picker.origin);
+                        }
+                        self.go_to(self.point);
                     }
-                    self.go_to(self.point);
                     return false;
                 }
                 if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('t') {
@@ -2509,8 +2573,8 @@ impl SourceView {
                         input_cursor: 0,
                         matches: Vec::new(),
                         selected: 0,
-                        original_point: self.point,
-                        original_top: self.top,
+                        origin: self.current_mark(),
+                        layout: self.fold_layout(),
                     });
                     self.refresh_picker();
                     return false;
@@ -2532,6 +2596,7 @@ impl SourceView {
                             matches: Vec::new(),
                             selected: 0,
                             origin: self.current_mark(),
+                            layout: self.fold_layout(),
                         });
                         self.refresh_mark_picker();
                     }
@@ -2626,7 +2691,9 @@ impl SourceView {
                         self.point = line;
                     }
                     if line <= self.total {
-                        self.point_column = Some((line, mouse.column as usize + 1));
+                        let column =
+                            char_column_at(&self.source_line_text(line), mouse.column as usize);
+                        self.point_column = Some((line, column));
                     }
                 }
                 _ => {}
@@ -3949,6 +4016,172 @@ mod tests {
         };
         assert_eq!(SourceView::open(&link, 80, 24).unwrap().point, 2);
         std::fs::remove_file(path).unwrap();
+    }
+
+    fn open_ready(
+        name: &str,
+        extension: &str,
+        source: &str,
+        line: Option<usize>,
+    ) -> (SourceView, PathBuf) {
+        let path = std::env::temp_dir()
+            .join(format!("ov-{name}-{}", std::process::id()))
+            .with_extension(extension);
+        std::fs::write(&path, source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line,
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 24).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !view.outline_ready && Instant::now() < deadline {
+            view.poll();
+            std::thread::yield_now();
+        }
+        assert!(view.outline_ready);
+        (view, path)
+    }
+
+    fn key(view: &mut SourceView, code: KeyCode, modifiers: KeyModifiers) {
+        view.handle(Event::Key(KeyEvent::new(code, modifiers)));
+    }
+
+    #[test]
+    fn folding_an_ancestor_of_the_zoom_keeps_the_zoomed_lines() {
+        let symbols = vec![
+            Symbol {
+                line: 1,
+                end_line: 100,
+                ..Symbol::default()
+            },
+            Symbol {
+                line: 10,
+                end_line: 20,
+                depth: 1,
+                ..Symbol::default()
+            },
+        ];
+        let visible = VisibleLines::rebuild(100, &symbols, &HashSet::from([0]), Some(1));
+        assert_eq!(visible.len, 11);
+        assert_eq!(visible.line_at(0), Some(10));
+    }
+
+    #[test]
+    fn click_columns_count_characters_through_tabs() {
+        assert_eq!(char_column_at("\tlet x", 3), 1);
+        assert_eq!(char_column_at("\tlet x", 8), 2);
+        assert_eq!(char_column_at("\tlet x", 12), 6);
+        assert_eq!(char_column_at("\tlet x", 40), 7);
+        let (mut view, path) =
+            open_ready("tab-column", "rs", "fn a() {\n\tlet value = 1;\n}\n", None);
+        view.handle(Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 12,
+            row: 2,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert_eq!(view.point, 2);
+        // Display column 12 is the `v` of `value`, the sixth character.
+        assert_eq!(view.editor_column(), 6);
+        assert_eq!(view.xref_context().2, Some(6));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn tree_click_on_the_modeline_row_selects_nothing() {
+        let source: String = (0..60).map(|i| format!("fn f{i}() {{}}\n")).collect();
+        let (mut view, path) = open_ready("tree-modeline-click", "rs", &source, None);
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+        assert!(view.tree_only);
+        let selected = view.tree_selected;
+        let modeline = view.tree_rows() + 1;
+        view.handle(Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 4,
+            row: modeline as u16,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert_eq!(view.tree_selected, selected);
+        view.handle(Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 4,
+            row: 3,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert_eq!(view.tree_selected, view.tree_top + 2);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn tree_selects_the_symbol_the_header_shows() {
+        let source = "fn outer() {\n    fn inner() {}\n    let x = 1;\n}\n";
+        let (mut view, path) = open_ready("tree-current", "rs", source, Some(3));
+        assert_eq!(
+            view.outline[view.current_symbol_index().unwrap()].label,
+            "fn outer"
+        );
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+        assert_eq!(view.outline[view.tree_selected].label, "fn outer");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn cancelled_previews_restore_folds_and_zoom() {
+        let source = "fn first() {\n    let needle = 1;\n}\nfn second() {\n    let other = 2;\n}\n";
+        let (mut view, path) = open_ready("preview-folds", "rs", source, Some(4));
+        view.set_fold(0, Some(true));
+        assert!(view.folded.contains(&0));
+        let origin = (view.point, view.top);
+        // Isearch into the folded body, then cancel.
+        key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
+        for ch in "needle".chars() {
+            key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+        }
+        assert_eq!(view.point, 2);
+        assert!(!view.folded.contains(&0));
+        key(&mut view, KeyCode::Esc, KeyModifiers::NONE);
+        assert!(view.folded.contains(&0));
+        assert_eq!((view.point, view.top), origin);
+        // Imenu out of a zoom, then cancel.
+        view.zoom_to(1);
+        let origin = (view.point, view.top);
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
+        for ch in "first".chars() {
+            key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+        }
+        assert_eq!(view.point, 1);
+        assert_eq!(view.zoom, None);
+        key(&mut view, KeyCode::Char('g'), KeyModifiers::CONTROL);
+        assert_eq!(view.zoom, Some(1));
+        assert!(view.folded.contains(&0));
+        assert_eq!((view.point, view.top), origin);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn symbol_links_fall_back_to_text_and_still_open() {
+        for (extension, search, line, notice) in [
+            ("txt", "symbol:needle", 2, "no outline"),
+            ("rs", "symbol:missing/needle", 2, "not found"),
+            ("rs", "symbol:absent", 1, "not found"),
+        ] {
+            let path = std::env::temp_dir()
+                .join(format!("ov-symbol-fallback-{}", std::process::id()))
+                .with_extension(extension);
+            std::fs::write(&path, "fn start() {}\n// needle here\n").unwrap();
+            let link = FileLink {
+                path: path.clone(),
+                revision: None,
+                line: None,
+                search: Some(search.to_owned()),
+            };
+            let view = SourceView::open(&link, 80, 24).unwrap();
+            assert_eq!(view.point, line, "{search}");
+            assert!(view.echo_message().unwrap().contains(notice), "{search}");
+            std::fs::remove_file(path).unwrap();
+        }
     }
 
     #[test]

@@ -139,8 +139,9 @@ button or moving the pointer keeps the question open.
 Markdown headings and fenced blocks retain their raw source line numbers;
 Markdown links to local headings, other files, and source files use the same
 in-app navigation. In source files, `M-t` opens a hierarchical, searchable imenu
-picker. Rust, Python, JavaScript, TypeScript/TSX, and Go have tree-sitter
-outlines; other source files still open with bat highlighting. Source links can
+picker. Rust, Python, JavaScript, TypeScript/TSX, Go, Elisp, JSON and TOML
+have tree-sitter outlines; other source files still open with bat
+highlighting. Source links can
 target declarations by hierarchy, for example
 `[[file:source.rs::symbol:graph/algorithms/shortest_route][route]]`. A unique
 name also works as `::*shortest_route`; ambiguous names require their parent
@@ -149,7 +150,10 @@ in `impl<T> Foo<T>`, a trait impl answers to `Display for Foo` (or to `Foo`
 when that is unique), and Go methods sit under their receiver type, as in
 `A/String`. A name that itself contains `/`, such as Elisp `my/open` or a JSON
 key `"src/lib"`, matches as a whole before the target is split into a path.
-The source view hides line numbers and highlights the selected line.
+When a file type has no outline, or the outline has no such symbol, the link
+still opens: at the first line containing the symbol's name, or at the top,
+with the reason in the echo area. The source view hides line numbers and
+highlights the selected line.
 A commit hash in Markdown backticks links to a commit view: `git show` output
 colored by `delta`, which runs with `--no-gitconfig` and without
 `DELTA_FEATURES`, `DELTA_NAVIGATE` and `DELTA_PAGER`, so personal delta

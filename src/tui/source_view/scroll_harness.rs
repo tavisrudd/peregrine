@@ -217,12 +217,20 @@ fn source_scroll_harness() {
         path.display(),
         std::fs::metadata(&path).unwrap().len()
     );
-    let warm_eligible = path
-        .extension()
-        .is_some_and(|extension| extension == "el" || extension == "rs")
-        && std::fs::read(&path).is_ok_and(|bytes| {
-            bytes.len() <= 512 * 1024 && bytes.iter().filter(|byte| **byte == b'\n').count() > CHUNK
-        });
+    // Ask the view itself, so the harness can never disagree with the rule
+    // that decides which files get a full cache.
+    let warm_eligible = SourceView::open(
+        &FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        },
+        width,
+        height,
+    )
+    .expect("open source file")
+    .full_eligible;
     for (input, steps) in if sweep {
         [
             (ScrollInput::Arrow, 800),

@@ -1085,11 +1085,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]].
 - Card: [[file-rev:c132d5e:notes/C9/index.org][C9 Source view fixes]].
 
-*** TODO [#C] Minor source view issues
+*** DONE [#C] Minor source view issues
 :PROPERTIES:
 :ID: org:01a0eb90-b1a0-7f51-b00a-0521c64e39e9
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 00:10] \\
+  Each item: (1) folding an ancestor of the zoomed symbol no longer hides the zoom (VisibleLines::rebuild skips a fold that covers the zoom root); (2) a click stores the character column under the pointer, counting tabs to the eight-column stops the view draws, so the editor column and the xref identifier are right in tab-indented files; (3) tree clicks only select within the tree rows, not on the modeline; (4) outlines now cover TypeScript enums, abstract classes and their abstract methods, namespaces and modules and anonymous default exports, Rust trait method signatures, macro_rules! and unions, Go type aliases, and Elisp defalias with a quoted name and cl-defstruct; (5) t selects the innermost enclosing symbol, the one the header shows; (6) cancelling imenu, isearch or the mark picker restores the folds and zoom its preview opened, then point, so imenu Esc no longer restores a stale row index; (7) a structural link into a file type without an outline, or to a symbol the outline lacks, opens at the first line naming the symbol (or the top) with the reason in the echo area instead of failing; (8) long lines: typed and ANSI rows now come from the same syntect regions (highlight worker commit), so they cannot diverge; (9) the kinds that never produced a label (lexical and variable declarations, Go type_declaration, async_function_definition) are gone from the declaration list, and impl_item has its own labeller; (10) the scroll harness asks the view for full-cache eligibility. Tests: folding_an_ancestor_of_the_zoom_keeps_the_zoomed_lines, click_columns_count_characters_through_tabs, tree_click_on_the_modeline_row_selects_nothing, tree_selects_the_symbol_the_header_shows, cancelled_previews_restore_folds_and_zoom, symbol_links_fall_back_to_text_and_still_open, outlines_cover_enums_namespaces_signatures_macros_aliases_and_elisp_forms, structural_names_are_the_last_path_segment. Checked in tmux: zoom then fold of the parent from the tree keeps the zoomed body; isearch into a fold then Esc refolds at 54 columns; links to a .txt symbol and a missing Rust symbol open with the notice. Perf: no draw-path or per-frame code changed (fold rebuilds, clicks, outline parsing and link opening only), so no benchmark was run.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Zooming, then folding an ancestor from the tree, blanks the view
   (=VisibleLines::rebuild=, confirmed).
 - The editor column and xref identifier use the screen column, which is wrong

@@ -66,28 +66,34 @@ fn declaration(kind: &str) -> bool {
     matches!(
         kind,
         "function_item"
+            | "function_signature_item"
             | "struct_item"
             | "enum_item"
+            | "union_item"
             | "trait_item"
             | "impl_item"
             | "mod_item"
+            | "macro_definition"
             | "type_item"
             | "const_item"
             | "static_item"
             | "function_definition"
             | "class_definition"
-            | "async_function_definition"
             | "function_declaration"
             | "class_declaration"
+            | "abstract_class_declaration"
+            | "enum_declaration"
+            | "internal_module"
+            | "module"
+            | "export_statement"
             | "method_definition"
+            | "abstract_method_signature"
             | "generator_function_declaration"
             | "interface_declaration"
             | "type_alias_declaration"
-            | "lexical_declaration"
-            | "variable_declaration"
             | "method_declaration"
-            | "type_declaration"
             | "type_spec"
+            | "type_alias"
             | "variable_declarator"
     )
 }
@@ -150,6 +156,21 @@ fn names(node: Node<'_>, source: &[u8]) -> Option<Names> {
     if node.kind() == "impl_item" {
         return rust_impl(node, source);
     }
+    if node.kind() == "export_statement" {
+        // A named default export is indexed by its own declaration; only an
+        // anonymous `export default …` needs an entry here.
+        let text = node.utf8_text(source).ok()?;
+        let anonymous = text.starts_with("export default")
+            && node
+                .child_by_field_name("declaration")
+                .and_then(|declaration| declaration.child_by_field_name("name"))
+                .is_none();
+        return anonymous.then(|| Names {
+            label: "export default".to_owned(),
+            name: "default".to_owned(),
+            ..Names::default()
+        });
+    }
     let name = node
         .child_by_field_name("name")
         .or_else(|| node.child_by_field_name("type"))
@@ -160,19 +181,21 @@ fn names(node: Node<'_>, source: &[u8]) -> Option<Names> {
     }
     let kind = match node.kind() {
         "function_item"
+        | "function_signature_item"
         | "function_definition"
         | "function_declaration"
-        | "async_function_definition"
         | "generator_function_declaration" => "fn",
-        "method_definition" | "method_declaration" => "method",
+        "method_definition" | "method_declaration" | "abstract_method_signature" => "method",
         "struct_item" => "struct",
-        "enum_item" => "enum",
+        "enum_item" | "enum_declaration" => "enum",
+        "union_item" => "union",
+        "macro_definition" => "macro",
+        "internal_module" | "module" => "namespace",
         "trait_item" => "trait",
         "mod_item" => "mod",
-        "class_definition" | "class_declaration" => "class",
+        "class_definition" | "class_declaration" | "abstract_class_declaration" => "class",
         "interface_declaration" => "interface",
-        "type_item" | "type_alias_declaration" | "type_declaration" => "type",
-        "type_spec" => "type",
+        "type_item" | "type_alias_declaration" | "type_spec" | "type_alias" => "type",
         "variable_declarator" => "fn",
         "const_item" => "const",
         "static_item" => "static",
@@ -344,6 +367,23 @@ fn matching_symbols(symbols: &[Symbol], parts: &[&str]) -> Vec<usize> {
         stack.push(index);
     }
     found
+}
+
+/// The name a structural target ends with, for a text search when the
+/// outline cannot resolve it: `symbol:a/b/run` → `run`.
+pub(crate) fn structural_name(search: &str) -> &str {
+    let target = search.strip_prefix('#').unwrap_or(search);
+    let query = target
+        .strip_prefix("symbol:")
+        .or_else(|| target.strip_prefix("heading:"))
+        .unwrap_or(target)
+        .trim_start_matches('*')
+        .trim();
+    query
+        .rsplit('/')
+        .map(str::trim)
+        .find(|part| !part.is_empty())
+        .unwrap_or(query)
 }
 
 pub(crate) fn resolve_symbol(symbols: &[Symbol], search: &str) -> Result<Option<usize>, String> {
@@ -676,5 +716,54 @@ mod tests {
                 ("key", 6, 6)
             ]
         );
+    }
+
+    #[test]
+    fn outlines_cover_enums_namespaces_signatures_macros_aliases_and_elisp_forms() {
+        let labels = |path: &str, source: &str| -> Vec<String> {
+            parse(Path::new(path), source.as_bytes())
+                .into_iter()
+                .map(|symbol| symbol.label)
+                .collect()
+        };
+        assert_eq!(
+            labels(
+                "x.ts",
+                "enum Color { Red }\nabstract class Shape {\n  abstract area(): number;\n}\nnamespace Geo {\n  export function scale() {}\n}\nexport default function () {}\n"
+            ),
+            [
+                "enum Color",
+                "class Shape",
+                "method area",
+                "namespace Geo",
+                "fn scale",
+                "export default"
+            ]
+        );
+        assert_eq!(
+            labels(
+                "x.rs",
+                "trait Speak {\n    fn speak(&self);\n}\nmacro_rules! square {\n    ($x:expr) => { $x * $x };\n}\nunion Bits { a: u32 }\n"
+            ),
+            ["trait Speak", "fn speak", "macro square", "union Bits"]
+        );
+        assert_eq!(
+            labels("x.go", "package main\ntype Alias = string\n"),
+            ["type Alias"]
+        );
+        assert_eq!(
+            labels(
+                "x.el",
+                "(defalias 'my-open #'find-file)\n(cl-defstruct (person (:constructor make-person)) name)\n"
+            ),
+            ["defalias my-open", "cl-defstruct person"]
+        );
+    }
+
+    #[test]
+    fn structural_names_are_the_last_path_segment() {
+        assert_eq!(structural_name("symbol:a/b/run"), "run");
+        assert_eq!(structural_name("#heading:Foo"), "Foo");
+        assert_eq!(structural_name("*run"), "run");
     }
 }

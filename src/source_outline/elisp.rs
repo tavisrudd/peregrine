@@ -28,6 +28,7 @@ fn definition(node: Node<'_>, source: &[u8]) -> Option<(String, String)> {
             | "defgroup"
             | "defface"
             | "defalias"
+            | "cl-defstruct"
             | "cl-defun"
             | "cl-defmacro"
             | "cl-defmethod"
@@ -39,15 +40,26 @@ fn definition(node: Node<'_>, source: &[u8]) -> Option<(String, String)> {
         return None;
     }
     let name = node.child_by_field_name("name").or_else(|| {
+        // The first form after the head: a symbol, a quoted symbol
+        // (`(defalias 'name …)`) or a list whose head is the name
+        // (`(cl-defstruct (name options…) …)`).
         let mut cursor = node.walk();
-        let mut symbols = node
-            .named_children(&mut cursor)
-            .filter(|child| child.kind() == "symbol");
-        let first = symbols.next()?;
-        if text(first, source) == form {
-            symbols.next()
+        let mut children = node.named_children(&mut cursor);
+        let first = children.next()?;
+        let candidate = if first.kind() == "symbol" && text(first, source) == form {
+            children.next()?
         } else {
-            Some(first)
+            first
+        };
+        match candidate.kind() {
+            "symbol" => Some(candidate),
+            _ => {
+                let mut inner = candidate.walk();
+                let found = candidate
+                    .named_children(&mut inner)
+                    .find(|child| child.kind() == "symbol");
+                found
+            }
         }
     })?;
     let name = text(name, source);
