@@ -1088,8 +1088,17 @@
       "last": 132,
       "purpose": "Help as a buffer",
       "sequence": 121
+    },
+    {
+      "count": 1,
+      "first": 133,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 133,
+      "purpose": "Readable hunk numbers in commit views",
+      "sequence": 122
     }
   ],
-  "next_id": 133,
+  "next_id": 134,
   "schema": "codex-task-id-allocations-v1"
 }
