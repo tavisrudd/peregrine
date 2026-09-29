@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C51
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User report 2026-09-29: ragged list rows in the C1 report summary
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ede1-b971-7aea-88a9-3c6651d5aee8
+:ADDED:    [2026-09-29 Tue 08:56]
+:END:
+#+title: C51 — Org list items do not reflow
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ede1-b978-7e2a-b898-0e9c3708a091
+:ADDED:    [2026-09-29 Tue 08:56]
+:END:
+
+Org list items keep their source line breaks: each source line of an item is
+wrapped on its own, so a line that overflows the fill column leaves a short
+ragged row before the next source line. Plain Org paragraphs and Markdown
+list items reflow correctly; the list-marker and continuation logic in
+=src/render.rs= (=markdown_list_marker= and =list_continuation=) runs only
+when the layout is Markdown. The installed =ov= has the same behaviour, so
+this is not a regression.
+
+Seen by the user in the summary list of the C1 review report, for example
+the item that starts "The Org renderer has document-wide failure modes",
+which renders as "... projected / into / Org without escaping ...".
+
+Repro, at a 60-column terminal:
+
+#+begin_example
+* H
+- aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo pppp
+  qqqq rrrr ssss.
+#+end_example
+
+renders =oooo pppp= alone on a row, then =qqqq rrrr ssss.= on the next.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ede1-b97d-71b7-8ba7-2467b24e00ad
+:ADDED:    [2026-09-29 Tue 08:56]
+:END:
+
+- Allowed paths: the paragraph and list reflow code in =src/render.rs=, its
+  tests, and =README.md= if the rendering rules are described there.
+- Gate:
+  - The task below is =DONE=, with regression tests: a broken Org list item
+    renders the same as the joined one, and the cases below keep their rows.
+  - Org rules hold: a =*= at column 0 is a heading, not a bullet; a line
+    indented less than the item text ends the item; checkboxes, description
+    items (=term ::=), ordered items (=1.= and =1)=), =\\= line breaks,
+    drawers, blocks and keyword lines inside items are not joined wrongly.
+  - The source-line map still points every row at the right source line
+    (cursor and jumps land on the right row).
+  - A tmux check on a private socket at 100 and 54 columns on the C1 report,
+    with the screen text read and a screenshot inspected.
+  - A =bench_ab.py= comparison of =--print= on large Org files per
+    =performance.org=, cited in the commit.
+  - The workflow checks pass.
+
+* TODO Reflow Org list items
+:PROPERTIES:
+:ID:       org:01a0ede1-b981-72bb-83ce-30800854482b
+:ADDED:    [2026-09-29 Tue 08:56]
+:END:
+
+Join an Org list item's continuation lines into one paragraph with a
+hanging indent, as Markdown list items already are.
