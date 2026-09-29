@@ -30,6 +30,17 @@ pub struct Face {
     pub attrs: u16,
 }
 
+impl Face {
+    /// The terminal's own default colour for a channel, emitted as SGR 39
+    /// or 49 rather than as a palette entry. Themes accept it in any face.
+    pub const DEFAULT_COLOR: ColorId = ColorId::MAX;
+    /// Attribute bits. Every terminal writer maps the same bit to the same
+    /// SGR attribute; bits not listed here have no meaning yet.
+    pub const BOLD: u16 = 1;
+    pub const UNDERLINE: u16 = 1 << 1;
+    pub const OVERLINE: u16 = 1 << 2;
+}
+
 /// A pre-shaped cell in a bounded window segment.
 /// `glyph` is an offset in `arena`. Source hit spans live in a separate
 /// window-local map and are not copied into terminal cells.

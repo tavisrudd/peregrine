@@ -2,6 +2,8 @@
 //! The current theme is static; render configuration can later resolve these
 //! names once when a theme changes, outside the frame path.
 
+use ov_render::Face;
+
 pub(super) struct FaceSpec {
     pub fg: [u8; 3],
     pub bg: Option<[u8; 3]>,
@@ -12,7 +14,7 @@ pub(super) struct FaceSpec {
 pub(super) const MODELINE_BAR: FaceSpec = FaceSpec {
     fg: [231, 231, 231],
     bg: Some([34, 34, 34]),
-    attrs: 4, // overline
+    attrs: Face::OVERLINE,
     ansi: "\x1b[48;2;34;34;34m\x1b[53m",
 };
 
@@ -26,7 +28,7 @@ pub(super) const MODELINE_DIRECTORY: FaceSpec = FaceSpec {
 pub(super) const MODELINE_FILENAME: FaceSpec = FaceSpec {
     fg: [231, 231, 231],
     bg: None,
-    attrs: 1,
+    attrs: Face::BOLD,
     ansi: "\x1b[1;38;2;231;231;231m",
 };
 
@@ -88,10 +90,28 @@ pub(super) const FILE_PICKER_DIRECTORY_DISTANT: FaceSpec = FaceSpec {
     ansi: "\x1b[38;2;154;154;154m",
 };
 
+/// The current line's background. `HL_LINE_BACKGROUND` in `tui.rs` still
+/// repeats this colour for the ANSI row path. Only the background is used.
+pub(super) const SELECTED_LINE: FaceSpec = FaceSpec {
+    fg: [231, 231, 231],
+    bg: Some([38, 38, 38]),
+    attrs: 0,
+    ansi: "\x1b[48;2;38;38;38m",
+};
+
+/// The current line's background while an incremental search is active.
+/// Only the background is used.
+pub(super) const SEARCH_SELECTED_LINE: FaceSpec = FaceSpec {
+    fg: [231, 231, 231],
+    bg: Some([48, 48, 48]),
+    attrs: 0,
+    ansi: "\x1b[48;2;48;48;48m",
+};
+
 pub(super) const SEARCH_MATCH: FaceSpec = FaceSpec {
     fg: [223, 223, 223],
     bg: Some([56, 122, 167]),
-    attrs: 1,
+    attrs: Face::BOLD,
     ansi: "\x1b[48;2;56;122;167m\x1b[38;2;223;223;223m\x1b[1m",
 };
 

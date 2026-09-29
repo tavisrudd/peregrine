@@ -44,18 +44,9 @@ fn main() {
         style: StylePatch::foreground(5),
     }];
     let layers = [
-        OverlayLayer {
-            priority: 10,
-            spans: &matches,
-        },
-        OverlayLayer {
-            priority: 20,
-            spans: &selected,
-        },
-        OverlayLayer {
-            priority: 30,
-            spans: &pulse,
-        },
+        OverlayLayer { spans: &matches },
+        OverlayLayer { spans: &selected },
+        OverlayLayer { spans: &pulse },
     ];
     let plan = PaintPlan::new(&base, &faces, &layers).expect("prepared spans");
     let mut scratch = PaintScratch::with_capacity(120 * 40, layers.len());

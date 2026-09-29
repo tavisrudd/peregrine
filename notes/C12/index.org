@@ -105,12 +105,16 @@ Finding: [[id:org:01a0eb90-b1a6-7f3b-b744-afa3c95c46d6][Flake darwin failure]]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1a7-7ecc-9334-a5ef8032a1d0][Wide glyphs in composer]]
 
-* TODO [#C] Minor render crate issues
+* DONE [#C] Minor render crate issues
 :PROPERTIES:
 :ID:       org:01a0eba6-c672-7187-a3f9-7597f0bde165
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:13] \\
+  Fixed: a full dirty set merges the new rectangle with the one whose union grows least (full_dirty_set_merges_instead_of_failing, full_dirty_set_merges_the_closest_rectangles); PaintPlan::new rejects a missing face before painting (missing_face_is_rejected_before_any_output_is_written); Face::DEFAULT_COLOR is a terminal-default channel ThemePalette accepts, and the live adapter uses it for unset colours (terminal_default_colour_is_a_valid_channel); Face::BOLD, UNDERLINE and OVERLINE define the attribute bits and the cell path now emits overline (overline_attribute_reaches_the_terminal); blit_window and fill clip to the frame (blit_and_fill_clip_to_the_frame); diff runs are row-major (diff_runs_come_out_in_row_major_order); OverlayLayer.priority is removed because slice order is the priority; the source view sizes the cell-row scratch on resize and render no longer reserves (render_reuses_prepared_scratch_and_declines_wider_rows). Partly open: the cell path now takes its selected-line colours from named faces in src/tui/faces.rs, but HL_LINE_BACKGROUND in src/tui.rs still repeats the selected-line colour, and the search-match and selection colour IDs stay adapter-local roles until the source view resolves faces through ThemePalette; both left because src/tui.rs was being changed by parallel cards. Perf (release, taskset -c 20, 11 interleaved rounds, rustc 1.93.1 both arms): source_scroll_harness instructions 11.2888e9 candidate vs 11.2877e9 control and 11.2887e9 control A/A; cycles +2.4 percent pinned to one core, frame percentiles identical unpinned; --print output and instructions identical.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1a8-7f47-a88f-02ce2c093104][Minor render crate issues]]
 
 * TODO [#C] Build and benchmark hygiene

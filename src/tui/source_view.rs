@@ -939,7 +939,7 @@ impl SourceView {
             typed_cache: HashMap::new(),
             typed_pending: HashMap::new(),
             typed_eligible,
-            cell_row: CellRowScratch::default(),
+            cell_row: CellRowScratch::with_width(width.saturating_sub(1)),
             pending: HashSet::new(),
             request: request_tx,
             full_request,
@@ -2621,6 +2621,8 @@ impl SourceView {
 
     pub(super) fn resize(&mut self, width: usize, height: usize) {
         if self.width != width {
+            // Rows paint at width - 1; grow the cell scratch here, not while painting.
+            self.cell_row.prepare(width.saturating_sub(1));
             self.cache.clear();
             self.pending.clear();
             self.typed_pending.clear();

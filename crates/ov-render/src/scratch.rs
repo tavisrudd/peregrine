@@ -63,10 +63,7 @@ mod tests {
             ..BaseCell::default()
         }; 3];
         let faces = [Face::default()];
-        let layers = [OverlayLayer {
-            priority: 0,
-            spans: &[],
-        }];
+        let layers = [OverlayLayer { spans: &[] }];
         let plan = PaintPlan::new(&base, &faces, &layers).unwrap();
         let mut scratch = PaintScratch::with_capacity(3, 1);
         let pointer = scratch.paint(&plan, 0..3).unwrap().as_ptr();

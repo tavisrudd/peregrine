@@ -11,21 +11,35 @@ pub struct OverlaySpan {
     pub style: StylePatch,
 }
 
-/// One priority-ordered stream. Ranges within a stream may touch but not
-/// overlap; overlapping effects belong to separate layers.
+/// One overlay stream. Ranges within a stream may touch but not overlap;
+/// overlapping effects belong to separate layers. A plan applies its layers
+/// in slice order, so a later layer wins any channel it shares with an
+/// earlier one: the slice order is the priority.
 #[derive(Clone, Copy, Debug)]
 pub struct OverlayLayer<'a> {
-    pub priority: u16,
     pub spans: &'a [OverlaySpan],
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PlanError {
     SegmentTooLarge,
-    PriorityOrder { layer: usize },
-    InvalidSpan { layer: usize, span: usize },
-    OverlappingSpans { layer: usize, span: usize },
-    InvalidStyleMask { layer: usize, span: usize },
+    /// A base cell names a face the plan's face table does not have.
+    MissingFace {
+        cell: usize,
+        face: u16,
+    },
+    InvalidSpan {
+        layer: usize,
+        span: usize,
+    },
+    OverlappingSpans {
+        layer: usize,
+        span: usize,
+    },
+    InvalidStyleMask {
+        layer: usize,
+        span: usize,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -33,7 +47,6 @@ pub enum PaintError {
     InvalidRange,
     NeedOutput { needed: usize, available: usize },
     NeedCursors { needed: usize, available: usize },
-    MissingFace { cell: usize, face: u16 },
 }
 
 /// Validated, borrowed paint inputs. Construct this from prepared visible
@@ -54,12 +67,18 @@ impl<'a> PaintPlan<'a> {
         if u32::try_from(base.len()).is_err() {
             return Err(PlanError::SegmentTooLarge);
         }
-        let mut last_priority = 0;
+        // Checking faces here, not while painting, means a bad face ID can
+        // never leave the caller's output half-written.
+        if let Some(cell) = base
+            .iter()
+            .position(|cell| cell.face as usize >= faces.len())
+        {
+            return Err(PlanError::MissingFace {
+                cell,
+                face: base[cell].face,
+            });
+        }
         for (layer_index, layer) in layers.iter().enumerate() {
-            if layer_index > 0 && layer.priority < last_priority {
-                return Err(PlanError::PriorityOrder { layer: layer_index });
-            }
-            last_priority = layer.priority;
             let mut last_end = 0;
             for (span_index, span) in layer.spans.iter().enumerate() {
                 if span.start >= span.end || span.end as usize > base.len() {
@@ -143,12 +162,8 @@ impl<'a> PaintPlan<'a> {
             }
             for cell_index in position..boundary {
                 let input = self.base[cell_index];
-                let face = self.faces.get(input.face as usize).copied().ok_or(
-                    PaintError::MissingFace {
-                        cell: cell_index,
-                        face: input.face,
-                    },
-                )?;
+                // `new` checked every face ID against this table.
+                let face = self.faces[input.face as usize];
                 let style = patch.apply(face);
                 output[cell_index - range.start] = StyledCell {
                     glyph: input.glyph,
@@ -200,14 +215,8 @@ mod tests {
             style: StylePatch::foreground(15),
         }];
         let layers = [
-            OverlayLayer {
-                priority: 10,
-                spans: &search,
-            },
-            OverlayLayer {
-                priority: 20,
-                spans: &pulse,
-            },
+            OverlayLayer { spans: &search },
+            OverlayLayer { spans: &pulse },
         ];
         let plan = PaintPlan::new(&base, &faces, &layers).unwrap();
         let mut cursors = [0; 2];
@@ -238,10 +247,7 @@ mod tests {
                 style: StylePatch::background(9),
             })
             .collect();
-        let layers = [OverlayLayer {
-            priority: 1,
-            spans: &spans,
-        }];
+        let layers = [OverlayLayer { spans: &spans }];
         let plan = PaintPlan::new(&base, &faces, &layers).unwrap();
         let mut cursors = [0];
         let mut output = [StyledCell::default(); 2];
@@ -270,16 +276,7 @@ mod tests {
             end: 1,
             style: StylePatch::attributes(0b1000, 0b0010),
         }];
-        let layers = [
-            OverlayLayer {
-                priority: 1,
-                spans: &low,
-            },
-            OverlayLayer {
-                priority: 2,
-                spans: &high,
-            },
-        ];
+        let layers = [OverlayLayer { spans: &low }, OverlayLayer { spans: &high }];
         let plan = PaintPlan::new(&base, &faces, &layers).unwrap();
         let mut cursors = [0; 2];
         let mut output = [StyledCell::default()];
@@ -293,10 +290,7 @@ mod tests {
     fn capacity_error_keeps_caller_output_untouched() {
         let base = cells(3);
         let faces = [Face::default()];
-        let layers = [OverlayLayer {
-            priority: 1,
-            spans: &[],
-        }];
+        let layers = [OverlayLayer { spans: &[] }];
         let plan = PaintPlan::new(&base, &faces, &layers).unwrap();
         let mut output = [StyledCell {
             glyph: 42,
@@ -329,13 +323,20 @@ mod tests {
                 style: StylePatch::default(),
             },
         ];
-        let layers = [OverlayLayer {
-            priority: 1,
-            spans: &spans,
-        }];
+        let layers = [OverlayLayer { spans: &spans }];
         assert!(matches!(
             PaintPlan::new(&base, &faces, &layers),
             Err(PlanError::OverlappingSpans { .. })
         ));
+    }
+
+    #[test]
+    fn missing_face_is_rejected_before_any_output_is_written() {
+        let mut base = cells(3);
+        base[2].face = 1;
+        assert_eq!(
+            PaintPlan::new(&base, &[Face::default()], &[]).err(),
+            Some(PlanError::MissingFace { cell: 2, face: 1 })
+        );
     }
 }

@@ -4,11 +4,12 @@ This crate is the first implementation slice of [ADR 0001](../../docs/adr-0001-r
 
 Implemented now:
 
-- `PaintPlan` validates a bounded, prepared window segment and priority-ordered overlay streams.
+- `PaintPlan` validates a bounded, prepared window segment, its face IDs, and its overlay streams. Layers apply in slice order, so a later layer wins a channel it shares with an earlier one.
+- `Face` defines the attribute bits (`BOLD`, `UNDERLINE`, `OVERLINE`) that every terminal writer maps the same way, and `Face::DEFAULT_COLOR`, the terminal's own default colour, which `ThemePalette` accepts in any face.
 - `PaintScratch` owns reusable output cells and layer cursors. `paint` never grows them.
 - Painting seeks to the requested range, combines overlays at span boundaries, and writes cells sequentially. A search background preserves a syntax foreground.
 - `NameCatalog` assigns stable IDs for named faces and color roles; a `ThemePalette` resolves them for one theme generation. Painting reads compact face/color IDs and never looks up names.
-- `WindowSurface` and `FrameComposer` model retained cells, bounded dirty rectangles, changed-cell runs, and a front image that advances only after a successful write.
+- `WindowSurface` and `FrameComposer` model retained cells, bounded dirty rectangles, changed-cell runs in row-major order, and a front image that advances only after a successful write. Blits and fills clip to the frame. When the dirty set is full, a new rectangle merges with the one whose union grows least instead of failing.
 - Wide glyphs are a `StyledCell::WIDE_LEAD` cell followed by a `StyledCell::WIDE_CONTINUATION` cell. When a blit or fill cuts one half of a wide glyph, the composer marks the other half `StyledCell::ERASED` (a space in that cell's style), as a terminal blanks it. Diff runs always hold whole glyphs; writers print each lead and skip its continuation. The crate reserves the flag bits in `StyledCell::RESERVED_FLAGS`; callers may use the others.
 - `legacy` holds the existing ANSI-row presenter's inspect/emit decisions. The TUI calls these functions as the first parity bridge.
 

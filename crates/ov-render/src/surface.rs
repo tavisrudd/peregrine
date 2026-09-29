@@ -33,6 +33,10 @@ impl Rect {
             && other.y <= self.bottom()
     }
 
+    fn area(self) -> usize {
+        self.width * self.height
+    }
+
     fn union(self, other: Self) -> Self {
         let x = self.x.min(other.x);
         let y = self.y.min(other.y);
@@ -49,6 +53,7 @@ impl Rect {
 pub enum SurfaceError {
     InvalidSize,
     InvalidRect,
+    /// The composer was created with no room for dirty rectangles.
     NeedDirtyCapacity,
 }
 
@@ -106,7 +111,8 @@ pub struct FrameComposer {
 
 impl FrameComposer {
     /// Allocation happens here, before painting. `dirty_capacity` is the
-    /// maximum number of separated rectangles this frame can hold.
+    /// number of separated rectangles this frame tracks before it merges the
+    /// closest pair; it must be at least one.
     pub fn new(width: usize, height: usize, dirty_capacity: usize) -> Result<Self, SurfaceError> {
         let len = width.checked_mul(height).ok_or(SurfaceError::InvalidSize)?;
         Ok(Self {
@@ -127,43 +133,52 @@ impl FrameComposer {
         self.dirty.len()
     }
 
-    fn validate_frame_rect(&self, rect: Rect) -> Result<(), SurfaceError> {
-        let right = rect
-            .x
-            .checked_add(rect.width)
-            .ok_or(SurfaceError::InvalidRect)?;
-        let bottom = rect
-            .y
-            .checked_add(rect.height)
-            .ok_or(SurfaceError::InvalidRect)?;
-        if right > self.width || bottom > self.height {
-            return Err(SurfaceError::InvalidRect);
+    /// The part of `rect` inside the frame, or `None` when none of it is.
+    fn clip(&self, rect: Rect) -> Option<Rect> {
+        if rect.x >= self.width || rect.y >= self.height {
+            return None;
         }
-        Ok(())
+        let width = rect.width.min(self.width - rect.x);
+        let height = rect.height.min(self.height - rect.y);
+        (width > 0 && height > 0).then_some(Rect::new(rect.x, rect.y, width, height))
     }
 
+    /// Add `rect` to the dirty set. Touching rectangles merge. When the set
+    /// is full, `rect` merges with the rectangle whose union grows least, so
+    /// a frame never fails for having too many separate changes. The set
+    /// stays sorted by `x`, which lets `diff` walk each row left to right.
     fn mark_dirty(&mut self, mut rect: Rect) -> Result<(), SurfaceError> {
         if rect.width == 0 || rect.height == 0 {
             return Ok(());
         }
-        let mut index = 0;
-        while index < self.dirty.len() {
-            if rect.touches(self.dirty[index]) {
-                rect = rect.union(self.dirty.swap_remove(index));
-                index = 0;
-            } else {
-                index += 1;
-            }
-        }
-        if self.dirty.len() == self.dirty.capacity() {
+        if self.dirty.capacity() == 0 {
             return Err(SurfaceError::NeedDirtyCapacity);
         }
-        self.dirty.push(rect);
+        loop {
+            let touching = self.dirty.iter().position(|other| rect.touches(*other));
+            let merge = touching.or_else(|| {
+                (self.dirty.len() == self.dirty.capacity())
+                    .then(|| {
+                        self.dirty
+                            .iter()
+                            .enumerate()
+                            .min_by_key(|(_, other)| rect.union(**other).area() - other.area())
+                    })
+                    .flatten()
+                    .map(|(index, _)| index)
+            });
+            match merge {
+                Some(index) => rect = rect.union(self.dirty.remove(index)),
+                None => break,
+            }
+        }
+        let at = self.dirty.partition_point(|other| other.x <= rect.x);
+        self.dirty.insert(at, rect);
         Ok(())
     }
 
-    /// Copy a local window rectangle into its frame position. No allocation,
-    /// parser access, or terminal output occurs here.
+    /// Copy a local window rectangle into its frame position, clipped to the
+    /// frame. No allocation, parser access, or terminal output occurs here.
     pub fn blit_window(
         &mut self,
         window_rect: Rect,
@@ -184,25 +199,23 @@ impl FrameComposer {
         {
             return Err(SurfaceError::InvalidRect);
         }
-        let global = Rect::new(
-            window_rect
-                .x
-                .checked_add(local.x)
-                .ok_or(SurfaceError::InvalidRect)?,
-            window_rect
-                .y
-                .checked_add(local.y)
-                .ok_or(SurfaceError::InvalidRect)?,
-            local.width,
-            local.height,
-        );
-        self.validate_frame_rect(global)?;
+        // The window may hang past the frame edge, for example just after a
+        // resize; only its visible part is copied.
+        let (Some(x), Some(y)) = (
+            window_rect.x.checked_add(local.x),
+            window_rect.y.checked_add(local.y),
+        ) else {
+            return Ok(());
+        };
+        let Some(global) = self.clip(Rect::new(x, y, local.width, local.height)) else {
+            return Ok(());
+        };
         self.mark_dirty(self.with_edge_columns(global))?;
-        for row in 0..local.height {
+        for row in 0..global.height {
             let src = (local.y + row) * window.width + local.x;
             let dst = (global.y + row) * self.width + global.x;
-            self.back[dst..dst + local.width]
-                .copy_from_slice(&window.cells[src..src + local.width]);
+            self.back[dst..dst + global.width]
+                .copy_from_slice(&window.cells[src..src + global.width]);
         }
         self.repair_wide_edges(global);
         Ok(())
@@ -210,9 +223,12 @@ impl FrameComposer {
 
     /// Clear a frame region using a caller-chosen cell, such as when a
     /// window is closed or a split divider moves. The fill cell is always one
-    /// column wide; its wide-glyph flags are dropped.
+    /// column wide; its wide-glyph flags are dropped. `rect` is clipped to
+    /// the frame.
     pub fn fill(&mut self, rect: Rect, cell: StyledCell) -> Result<(), SurfaceError> {
-        self.validate_frame_rect(rect)?;
+        let Some(rect) = self.clip(rect) else {
+            return Ok(());
+        };
         self.mark_dirty(self.with_edge_columns(rect))?;
         let cell = StyledCell {
             flags: cell.flags & !(StyledCell::WIDE_LEAD | StyledCell::WIDE_CONTINUATION),
@@ -266,8 +282,8 @@ impl FrameComposer {
         }
     }
 
-    /// Iterate only changed runs inside dirty rectangles. No run vector is
-    /// created. `front` is unchanged until `commit()`. A run always holds
+    /// Iterate only changed runs inside dirty rectangles, in row-major order.
+    /// No run vector is created. `front` is unchanged until `commit()`. A run always holds
     /// whole glyphs: it never starts on a wide continuation cell or ends on
     /// a wide lead, even when only one half of the glyph changed. Writers
     /// print each lead's glyph and skip its continuation cell.
@@ -275,7 +291,7 @@ impl FrameComposer {
         DiffRuns {
             frame: self,
             rect: 0,
-            y: 0,
+            y: self.dirty.iter().map(|rect| rect.y).min().unwrap_or(0),
             x: 0,
         }
     }
@@ -347,23 +363,33 @@ impl<'a> Iterator for DiffRuns<'a> {
                 cells: &self.frame.back[start..start + self.frame.width],
             });
         }
+        // Walk each row, visiting the rectangles that cover it left to right;
+        // `dirty` is sorted by x and its rectangles never touch.
+        let dirty = &self.frame.dirty;
         loop {
-            let rect = *self.frame.dirty.get(self.rect)?;
-            if self.y < rect.y {
-                self.y = rect.y;
+            if self.y >= self.frame.height {
+                return None;
+            }
+            let Some(&rect) = dirty.get(self.rect) else {
+                self.y += 1;
+                self.rect = 0;
+                self.x = 0;
+                if dirty.iter().all(|rect| self.y >= rect.bottom()) {
+                    return None;
+                }
+                continue;
+            };
+            if self.y < rect.y || self.y >= rect.bottom() {
+                self.rect += 1;
+                self.x = 0;
+                continue;
             }
             if self.x < rect.x {
                 self.x = rect.x;
             }
-            if self.y >= rect.bottom() {
-                self.rect += 1;
-                self.y = 0;
-                self.x = 0;
-                continue;
-            }
             if self.x >= rect.right() {
-                self.y += 1;
-                self.x = rect.x;
+                self.rect += 1;
+                self.x = 0;
                 continue;
             }
             let row_start = self.y * self.frame.width;
@@ -455,27 +481,82 @@ mod tests {
     }
 
     #[test]
-    fn dirty_capacity_miss_keeps_previous_surface() {
-        let mut frame = FrameComposer::new(5, 1, 1).unwrap();
+    fn full_dirty_set_merges_instead_of_failing() {
+        let mut frame = FrameComposer::new(7, 1, 1).unwrap();
         frame.commit();
         frame.fill(Rect::new(0, 0, 1, 1), cell(1)).unwrap();
-        assert_eq!(
-            frame.fill(Rect::new(4, 0, 1, 1), cell(2)),
-            Err(SurfaceError::NeedDirtyCapacity)
-        );
-        assert_eq!(frame.diff().count(), 1);
+        frame.fill(Rect::new(6, 0, 1, 1), cell(2)).unwrap();
+        assert_eq!(frame.dirty_count(), 1);
+        let runs: Vec<_> = frame
+            .diff()
+            .map(|run| (run.x, run.cells[0].glyph))
+            .collect();
+        assert_eq!(runs, [(0, 1), (6, 2)]);
         frame.commit();
         assert_eq!(frame.diff().count(), 0);
     }
 
     #[test]
-    fn separated_dirty_regions_are_found_in_either_order() {
-        let mut frame = FrameComposer::new(5, 3, 2).unwrap();
+    fn full_dirty_set_merges_the_closest_rectangles() {
+        let mut frame = FrameComposer::new(20, 1, 2).unwrap();
         frame.commit();
-        frame.fill(Rect::new(4, 2, 1, 1), cell(9)).unwrap();
-        frame.fill(Rect::new(0, 0, 1, 1), cell(7)).unwrap();
+        frame.fill(Rect::new(0, 0, 1, 1), cell(1)).unwrap();
+        frame.fill(Rect::new(10, 0, 1, 1), cell(2)).unwrap();
+        // Each fill also marks its neighbouring columns: 0..2, 9..12, 15..18.
+        frame.fill(Rect::new(16, 0, 1, 1), cell(3)).unwrap();
+        assert_eq!(frame.dirty_count(), 2);
+        assert_eq!(frame.dirty, [Rect::new(0, 0, 2, 1), Rect::new(9, 0, 9, 1)]);
+    }
+
+    #[test]
+    fn zero_dirty_capacity_is_an_error() {
+        let mut frame = FrameComposer::new(2, 1, 0).unwrap();
+        assert_eq!(
+            frame.fill(Rect::new(0, 0, 1, 1), cell(1)),
+            Err(SurfaceError::NeedDirtyCapacity)
+        );
+    }
+
+    #[test]
+    fn diff_runs_come_out_in_row_major_order() {
+        let mut frame = FrameComposer::new(9, 3, 4).unwrap();
+        frame.commit();
+        frame.fill(Rect::new(6, 1, 2, 2), cell(9)).unwrap();
+        frame.fill(Rect::new(0, 0, 2, 3), cell(7)).unwrap();
         let positions: Vec<_> = frame.diff().map(|run| (run.x, run.y)).collect();
-        assert_eq!(positions, [(4, 2), (0, 0)]);
+        assert_eq!(positions, [(0, 0), (0, 1), (6, 1), (0, 2), (6, 2)]);
+    }
+
+    #[test]
+    fn blit_and_fill_clip_to_the_frame() {
+        let mut frame = FrameComposer::new(3, 2, 2).unwrap();
+        frame.commit();
+        let mut window = WindowSurface::new(3, 2).unwrap();
+        window
+            .cells_mut()
+            .copy_from_slice(&[cell(1), cell(2), cell(3), cell(4), cell(5), cell(6)]);
+        // The window starts at column 1, row 1 and hangs off both edges.
+        frame
+            .blit_window(Rect::new(1, 1, 3, 2), &window, Rect::new(0, 0, 3, 2))
+            .unwrap();
+        let runs: Vec<_> = frame
+            .diff()
+            .map(|run| {
+                (
+                    run.x,
+                    run.y,
+                    run.cells.iter().map(|c| c.glyph).collect::<Vec<_>>(),
+                )
+            })
+            .collect();
+        assert_eq!(runs, [(1, 1, vec![1, 2])]);
+        frame.fill(Rect::new(2, 0, 10, 10), cell(8)).unwrap();
+        frame
+            .blit_window(Rect::new(5, 5, 3, 2), &window, Rect::new(0, 0, 3, 2))
+            .unwrap();
+        frame.commit();
+        let glyphs: Vec<_> = frame.front.iter().map(|c| c.glyph).collect();
+        assert_eq!(glyphs, [0, 0, 8, 0, 1, 8]);
     }
 
     #[test]

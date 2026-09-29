@@ -47,9 +47,10 @@ and fallback while typed syntax spans and link hit maps move upstream.
 The live route is deliberately bounded: Unicode, tabs, control characters,
 fold markers, comment links, hover, and syntax outside the Rust typed worker
 still use the original ANSI renderer. That preserves the existing colored
-view while a typed syntax result is unavailable. The cell row reuses base
-cells, lowercased search bytes, match spans, paint output, and terminal
-string storage after warmup. Its =PaintPlan= writes the final style in one
+view while a typed syntax result is unavailable. The source view sizes the
+cell row's scratch (base cells, lowercased search bytes, match spans, paint
+output, and terminal string storage) when its width changes; rendering a row
+does not grow it and hands a row that would not fit to the ANSI renderer. Its =PaintPlan= writes the final style in one
 sequential cell pass.
 
 * Verification (2026-09-28)

@@ -88,7 +88,11 @@ pub(super) fn highlight_chunk(
     let source = String::from_utf8_lossy(source);
     let mut rows = Vec::with_capacity(last.saturating_sub(first).saturating_add(1));
     let mut runs: Vec<SyntaxRun> = Vec::new();
-    let mut faces = vec![Face::default()];
+    let mut faces = vec![Face {
+        fg: Face::DEFAULT_COLOR,
+        bg: Face::DEFAULT_COLOR,
+        attrs: 0,
+    }];
     let mut colors = vec![[0, 0, 0], [255, 255, 255]];
     let mut face_ids: HashMap<StyleKey, u16> = HashMap::new();
     for (index, line) in source.split_inclusive('\n').enumerate() {
@@ -118,10 +122,10 @@ pub(super) fn highlight_chunk(
             if start < end {
                 let mut attrs = 0;
                 if style.font_style.contains(FontStyle::BOLD) {
-                    attrs |= 1;
+                    attrs |= Face::BOLD;
                 }
                 if style.font_style.contains(FontStyle::UNDERLINE) {
-                    attrs |= 2;
+                    attrs |= Face::UNDERLINE;
                 }
                 let foreground = (style.foreground.a != 1).then_some([
                     style.foreground.r,
@@ -138,9 +142,13 @@ pub(super) fn highlight_chunk(
                         colors.push(color);
                         id
                     } else {
-                        0
+                        Face::DEFAULT_COLOR
                     };
-                    faces.push(Face { fg, bg: 0, attrs });
+                    faces.push(Face {
+                        fg,
+                        bg: Face::DEFAULT_COLOR,
+                        attrs,
+                    });
                     face_ids.insert(key, face);
                     face
                 };
@@ -248,7 +256,7 @@ mod tests {
         let source = b"let answer = 42;\n";
         let path = Path::new("source.rs");
         let typed = highlight_chunk(source, path, 1, 1).unwrap();
-        let mut cells = CellRowScratch::default();
+        let mut cells = CellRowScratch::with_width(80);
         let rendered = cells
             .render(source, 80, RowEffects::default(), typed.row(0))
             .unwrap();

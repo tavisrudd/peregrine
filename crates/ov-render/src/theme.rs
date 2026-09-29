@@ -86,7 +86,7 @@ impl ThemePalette {
         }
         for (index, face) in faces.iter().enumerate() {
             for color in [face.fg, face.bg] {
-                if color as usize >= colors.len() {
+                if color != Face::DEFAULT_COLOR && color as usize >= colors.len() {
                     return Err(ThemeError::MissingColorSlot { face: index, color });
                 }
             }
@@ -178,5 +178,39 @@ mod tests {
         assert_eq!(before.fg, ink);
         assert_eq!(after.fg, paper);
         assert_eq!(second.colors()[ink as usize].r, 100);
+    }
+
+    #[test]
+    fn terminal_default_colour_is_a_valid_channel() {
+        let mut face_names = NameCatalog::default();
+        face_names.intern("default").unwrap();
+        let palette = ThemePalette::new(
+            1,
+            &face_names,
+            &NameCatalog::default(),
+            vec![Face {
+                fg: Face::DEFAULT_COLOR,
+                bg: Face::DEFAULT_COLOR,
+                attrs: Face::BOLD,
+            }],
+            Vec::new(),
+        )
+        .unwrap();
+        assert_eq!(palette.faces()[0].fg, Face::DEFAULT_COLOR);
+        let missing = ThemePalette::new(
+            1,
+            &face_names,
+            &NameCatalog::default(),
+            vec![Face {
+                fg: 0,
+                bg: Face::DEFAULT_COLOR,
+                attrs: 0,
+            }],
+            Vec::new(),
+        );
+        assert_eq!(
+            missing.err(),
+            Some(ThemeError::MissingColorSlot { face: 0, color: 0 })
+        );
     }
 }
