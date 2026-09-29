@@ -67,12 +67,16 @@ Repro: open =a.org=, follow a link to =b.org=, press =q= (back to =a.org=),
 press =r=, pick the =b.org= mark, press =q=. The app exits instead of
 returning to =a.org=.
 
-* TODO Quit at the starting file with history behind it
+* DONE Quit at the starting file with history behind it
 :PROPERTIES:
 :ID:       org:01a0ed1c-8359-7466-a761-5903b37fdb75
 :ADDED:    [2026-09-29 Tue 05:21]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 08:48] \\
+  Navigation::close_file no longer special-cases the starting file: q pops the history in any file and quits only when the history is empty. README and HELP describe the rule. Test: navigation::tests::q_at_the_starting_file_goes_back_while_there_is_history. Replayed in tmux at 100 and 54 columns: a.org, link to b.org, link back to a.org, then q shows b.org, q shows a.org, q quits.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 =q= at the starting file always quits, even when you returned there by a
 link and there is history behind you.
 

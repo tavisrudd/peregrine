@@ -518,21 +518,9 @@ impl Navigation {
     }
 
     /// `q`: go back to the previous location in the history, as it was
-    /// left. `None` when there is nothing to go back to and the session ends.
-    pub(super) fn close_file(
-        &mut self,
-        root: &Path,
-        started_in_source: bool,
-        width: usize,
-        height: usize,
-    ) -> Option<Visit> {
-        let current = self.location();
-        if current.path == root
-            && current.revision.is_none()
-            && self.source_view.is_some() == started_in_source
-        {
-            return None;
-        }
+    /// left. `None` when there is nothing to go back to and the session ends,
+    /// in the starting file or any other.
+    pub(super) fn close_file(&mut self, width: usize, height: usize) -> Option<Visit> {
         let saved = self.file_history.pop()?;
         Some(self.visit(saved, Return::History, width, height))
     }
@@ -1155,7 +1143,7 @@ mod tests {
         assert_eq!(nav.current_path, files.b);
         assert!(nav.buffers.contains(&(files.a.clone(), None)));
 
-        let visit = nav.close_file(&files.a, false, WIDTH, HEIGHT).unwrap();
+        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, files.a);
         assert_eq!(document_state(&nav.app), left);
@@ -1181,6 +1169,24 @@ mod tests {
         assert_eq!(cursor, heading_row(&nav.app, "Gamma"));
         // The history holds both files; `q` goes back to b, then a.
         assert_eq!(nav.file_history.len(), 2);
+    }
+
+    #[test]
+    fn q_at_the_starting_file_goes_back_while_there_is_history() {
+        let files = Files::new("root-quit");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+            .unwrap();
+        nav.follow_document_link(&files.link(&files.a, Some("*Gamma")), WIDTH, HEIGHT)
+            .unwrap();
+        assert_eq!(nav.current_path, files.a);
+        // Back at the starting file by a link, `q` goes back to b.org.
+        assert!(matches!(nav.close_file(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.b);
+        assert!(matches!(nav.close_file(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.a);
+        // With no history left, `q` quits.
+        assert!(nav.close_file(WIDTH, HEIGHT).is_none());
     }
 
     #[test]
@@ -1252,7 +1258,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
             .unwrap();
-        let visit = nav.close_file(&files.a, false, WIDTH, HEIGHT).unwrap();
+        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
         assert!(matches!(visit, Visit::Shown));
         assert!(nav.file_history.is_empty());
 
@@ -1286,7 +1292,7 @@ mod tests {
         assert_eq!(nav.current_path, files.b);
 
         // `q` goes back to a.org instead of quitting.
-        let visit = nav.close_file(&files.a, false, WIDTH, HEIGHT);
+        let visit = nav.close_file(WIDTH, HEIGHT);
         assert!(matches!(visit, Some(Visit::Shown)));
         assert_eq!(nav.current_path, files.a);
 
@@ -1294,7 +1300,7 @@ mod tests {
         let visit = nav.visit(to_b, Return::MarkRing, WIDTH, HEIGHT);
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, files.b);
-        let visit = nav.close_file(&files.a, false, WIDTH, HEIGHT);
+        let visit = nav.close_file(WIDTH, HEIGHT);
         assert!(matches!(visit, Some(Visit::Shown)));
         assert_eq!(nav.current_path, files.a);
         assert!(nav.file_history.is_empty());
@@ -1478,7 +1484,7 @@ mod tests {
         nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
             .unwrap();
 
-        let visit = nav.close_file(&files.a, false, WIDTH, HEIGHT).unwrap();
+        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, files.rust);
         assert_eq!(nav.source_view.as_ref().unwrap().view_state(), left);
