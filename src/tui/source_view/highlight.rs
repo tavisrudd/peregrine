@@ -98,11 +98,23 @@ pub(super) struct ChunkHighlighter<'a> {
     chunk: usize,
     syntax_set: &'a SyntaxSet,
     highlighter: Highlighter<'a>,
-    /// `checkpoints[k]` is the state at the first line of chunk `k`.
+    /// `checkpoints[k]` is the state at the first line of chunk
+    /// `k * stride`. The stride grows with the file so their count stays
+    /// at most [`MAX_CHECKPOINTS`]: memory is bounded, and a chunk costs at
+    /// most `stride - 1` extra chunks of parsing.
     checkpoints: Vec<(ParseState, HighlightState)>,
+    stride: usize,
+    /// Chunks parsed from the top so far.
+    parsed: usize,
+    /// The state at the start of chunk `.0`, where the last call stopped, so
+    /// consecutive chunks never go back to a checkpoint.
+    cursor: Option<(usize, ParseState, HighlightState)>,
     /// Lines run through the parser so far, for tests of the checkpoints.
     parsed_lines: usize,
 }
+
+/// Saved syntect states per file (each is a few KiB).
+const MAX_CHECKPOINTS: usize = 256;
 
 impl<'a> ChunkHighlighter<'a> {
     fn new(
@@ -127,25 +139,79 @@ impl<'a> ChunkHighlighter<'a> {
             ParseState::new(syntax),
             HighlightState::new(&highlighter, ScopeStack::new()),
         );
+        let chunk = super::CHUNK;
+        let stride = line_starts
+            .len()
+            .div_ceil(chunk)
+            .div_ceil(MAX_CHECKPOINTS)
+            .max(1);
         Self {
             source,
             line_starts,
-            chunk: super::CHUNK,
+            chunk,
             syntax_set,
             highlighter,
             checkpoints: vec![start],
+            stride,
+            parsed: 0,
+            cursor: None,
             parsed_lines: 0,
         }
+    }
+
+    #[cfg(test)]
+    fn with_max_checkpoints(mut self, max: usize) -> Self {
+        self.stride = self.chunk_count().div_ceil(max).max(1);
+        self
     }
 
     pub(super) fn chunk_count(&self) -> usize {
         self.line_starts.len().div_ceil(self.chunk)
     }
 
-    /// Chunks from `0..reachable()` start at a saved checkpoint; the next
-    /// chunk continues from the furthest parsed line.
+    /// Chunks `0..reachable()` can be highlighted now: every chunk already
+    /// parsed, plus the next one after the furthest parsed line.
     pub(super) fn reachable(&self) -> usize {
-        self.checkpoints.len()
+        (self.parsed + 1).min(self.chunk_count().max(1))
+    }
+
+    /// Parse one chunk from `parse`/`state`, calling `each` with every line's
+    /// regions.
+    fn run_chunk(
+        &mut self,
+        chunk: usize,
+        parse: &mut ParseState,
+        state: &mut HighlightState,
+        mut each: impl FnMut(&str, &[(Style, &str)], bool),
+    ) -> Result<(), String> {
+        let first = chunk * self.chunk;
+        let last = (first + self.chunk).min(self.line_starts.len());
+        for index in first..last {
+            let line = self.line(index);
+            let too_long = line.len() > LONG_LINE;
+            let for_highlighting = if too_long { "\n" } else { &line };
+            self.parsed_lines += 1;
+            let ops = parse
+                .parse_line(for_highlighting, self.syntax_set)
+                .map_err(|error| error.to_string())?;
+            let mut regions: Vec<(Style, &str)> =
+                HighlightIterator::new(state, &ops, for_highlighting, &self.highlighter).collect();
+            if too_long {
+                if let Some(first) = regions.first_mut() {
+                    first.1 = &line;
+                }
+            }
+            each(&line, &regions, too_long);
+        }
+        let next = chunk + 1;
+        self.parsed = self.parsed.max(next);
+        if next.is_multiple_of(self.stride)
+            && next / self.stride == self.checkpoints.len()
+            && next < self.chunk_count()
+        {
+            self.checkpoints.push((parse.clone(), state.clone()));
+        }
+        Ok(())
     }
 
     fn line(&self, index: usize) -> std::borrow::Cow<'a, str> {
@@ -177,41 +243,33 @@ impl<'a> ChunkHighlighter<'a> {
         if FAIL_AT_CHUNK.with(std::cell::Cell::get) == Some(chunk) {
             return Err("injected highlight failure".to_owned());
         }
-        let (mut parse, mut state) = self
-            .checkpoints
-            .get(chunk)
-            .cloned()
-            .ok_or_else(|| format!("syntax chunk {chunk} is not reachable yet"))?;
+        if chunk >= self.reachable() {
+            return Err(format!("syntax chunk {chunk} is not reachable yet"));
+        }
+        let (mut parse, mut state) = match self.cursor.take() {
+            Some((at, parse, state)) if at == chunk => (parse, state),
+            _ => {
+                let saved = (chunk / self.stride).min(self.checkpoints.len() - 1);
+                let (mut parse, mut state) = self.checkpoints[saved].clone();
+                for skipped in saved * self.stride..chunk {
+                    self.run_chunk(skipped, &mut parse, &mut state, |_, _, _| {})?;
+                }
+                (parse, state)
+            }
+        };
         let first = chunk * self.chunk;
         let last = (first + self.chunk).min(self.line_starts.len());
         let mut output = rows.then(|| Vec::with_capacity(last - first));
         let mut typed = (rows && typed).then(|| TypedChunkBuilder::new(last - first));
-        for index in first..last {
-            let line = self.line(index);
-            let too_long = line.len() > LONG_LINE;
-            let for_highlighting = if too_long { "\n" } else { &line };
-            self.parsed_lines += 1;
-            let ops = parse
-                .parse_line(for_highlighting, self.syntax_set)
-                .map_err(|error| error.to_string())?;
-            let mut regions: Vec<(Style, &str)> =
-                HighlightIterator::new(&mut state, &ops, for_highlighting, &self.highlighter)
-                    .collect();
-            if too_long {
-                if let Some(first) = regions.first_mut() {
-                    first.1 = &line;
-                }
-            }
+        self.run_chunk(chunk, &mut parse, &mut state, |line, regions, too_long| {
             if let Some(output) = &mut output {
-                output.push(bat_row(&regions));
+                output.push(bat_row(regions));
             }
             if let Some(typed) = &mut typed {
-                typed.push_line(&line, &regions, too_long);
+                typed.push_line(line, regions, too_long);
             }
-        }
-        if chunk + 1 == self.checkpoints.len() && chunk + 1 < self.chunk_count() {
-            self.checkpoints.push((parse, state));
-        }
+        })?;
+        self.cursor = Some((chunk + 1, parse, state));
         Ok(output.map(|rows| HighlightedChunk {
             rows,
             typed: typed.map(TypedChunkBuilder::finish),
@@ -434,6 +492,46 @@ mod tests {
         assert!(crate::tui::strip_ansi(&late.rows[0]).starts_with("let v1024 "));
         assert!(crate::tui::strip_ansi(&early.rows[0]).starts_with("let v256 "));
         assert!(late.typed.unwrap().row(0).is_some());
+    }
+
+    #[test]
+    fn sparse_checkpoints_stay_bounded_and_keep_rows_exact() {
+        let source: String = (0..3000)
+            .map(|i| {
+                if i % 7 == 0 {
+                    "/* a comment\n".to_owned()
+                } else if i % 7 == 1 {
+                    "   still comment */\n".to_owned()
+                } else {
+                    format!("let v{i} = \"{i}\";\n")
+                }
+            })
+            .collect();
+        let path = Path::new("x.rs");
+        let assets = Assets::load();
+        let mut dense = assets.highlighter(source.as_bytes(), path, None).unwrap();
+        let count = dense.chunk_count();
+        let expected: Vec<_> = (0..count)
+            .map(|chunk| dense.highlight(chunk, true, false).unwrap().unwrap().rows)
+            .collect();
+        let mut sparse = assets
+            .highlighter(source.as_bytes(), path, None)
+            .unwrap()
+            .with_max_checkpoints(4);
+        for chunk in [20, 3, 17, 0, 23, 11, 12, 5] {
+            while sparse.reachable() <= chunk {
+                let next = sparse.reachable() - 1;
+                sparse.highlight(next, false, false).unwrap();
+            }
+            let rows = sparse.highlight(chunk, true, false).unwrap().unwrap().rows;
+            assert_eq!(rows, expected[chunk], "chunk {chunk}");
+        }
+        assert!(
+            sparse.checkpoints.len() <= 4,
+            "{}",
+            sparse.checkpoints.len()
+        );
+        assert!(count.div_ceil(MAX_CHECKPOINTS) >= 1);
     }
 
     #[test]

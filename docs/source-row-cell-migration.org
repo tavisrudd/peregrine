@@ -119,4 +119,4 @@ files in several languages against bat, in any chunk request order. Because
 typed runs and ANSI rows come from the same regions, the two displays cannot
 drift, including on lines over 16 KiB that syntect skips. Typed runs now cover
 every Rust row, not only the first 2,048 lines; the scroll harness showed no
-warm-frame cost from the wider cell route. Measurements are in the [[file-rev:fa71be4:notes/C9/index.org][C9 card]].
+warm-frame cost from the wider cell route. Saved states later became sparse in large files, to bound memory. Measurements are in the [[file-rev:fa71be4:notes/C9/index.org][C9 card]].

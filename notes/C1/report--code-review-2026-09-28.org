@@ -1058,6 +1058,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   once; the view installs at most 64 worker results per poll and keeps polling
   while results remain. Tests: a_failed_full_pass_reports_once_and_goes_quiet
   (test-only failure hook), one_poll_installs_a_bounded_number_of_results.
+- Follow-up: saved syntect states (about 2.7 KB per 128-line chunk) grew with
+  the file. They are now kept every stride chunks, with the stride chosen so a
+  file has at most 256 of them, plus a cursor at the last chunk reached so
+  consecutive chunks never reparse. Test:
+  sparse_checkpoints_stay_bounded_and_keep_rows_exact (rows equal a dense pass
+  in any order, at most 4 states when capped at 4). Perf, scroll harness sweep
+  at 100x30 on cores 16 and 17, 4 interleaved rounds with an A/A control
+  (101d4bb): cold settle on the 2.6 MB file 1194 against 1193 ms and on
+  src/tui.rs 248 against 256 ms, frame p50 and p95 equal; a wash.
 
 *** DONE [#B] TOML fold range
 :PROPERTIES:
