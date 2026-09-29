@@ -325,6 +325,8 @@ diagnostic figures, not a terminal frame-latency claim.
   =.rs= and =.el= files up to 512 KiB the worker's idle time walks the rest
   of the file to fill the full cache. Typed runs for the cell renderer come
   from the same regions, for every Rust row.
+  Rows are highlighted without wrapping, so the syntax cache and the full
+  pass survive every resize.
 - The general document presenter still uses =Vec<Vec<u8>>= row storage and
   constructs a frame before diffing it. Move it toward a packed row arena and
   explicit dirty ranges, with retained output parity and a measured gain.

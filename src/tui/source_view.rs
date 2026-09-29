@@ -514,9 +514,6 @@ struct Request {
     /// Chunks the view needs, most urgent first. A newer request replaces
     /// the worker's queue.
     chunks: Vec<usize>,
-    /// Emit every chunk again and report completion (the view dropped its
-    /// cache).
-    restart_full: bool,
 }
 
 enum HighlightResult {
@@ -619,16 +616,11 @@ fn highlight_worker(
         };
         if let Some(mut request) = message {
             while let Ok(newer) = requests.try_recv() {
-                request.restart_full |= newer.restart_full;
-                request.chunks = newer.chunks;
+                request = newer;
             }
             queue = request.chunks;
             queue.retain(|chunk| *chunk < chunk_count);
             queue.reverse();
-            if request.restart_full && full_eligible {
-                full_next = 0;
-                full_reported = false;
-            }
             continue;
         }
         let Ok(active) = &mut highlighter else {
@@ -797,6 +789,8 @@ pub(super) struct SourceView {
     request: mpsc::Sender<Request>,
     result: mpsc::Receiver<HighlightResult>,
     error: Option<String>,
+    /// Read by the scroll harness to pick its warm runs.
+    #[cfg(test)]
     full_eligible: bool,
     full_pending: bool,
     fully_cached: bool,
@@ -992,6 +986,7 @@ impl SourceView {
             request: request_tx,
             result: result_rx,
             error: None,
+            #[cfg(test)]
             full_eligible,
             full_pending: full_eligible,
             fully_cached: false,
@@ -1976,10 +1971,7 @@ impl SourceView {
             return;
         }
         self.pending = needed.iter().copied().collect();
-        let _ = self.request.send(Request {
-            chunks: needed,
-            restart_full: false,
-        });
+        let _ = self.request.send(Request { chunks: needed });
     }
 
     pub(super) fn first_viewport_ready(&self) -> bool {
@@ -2137,6 +2129,17 @@ impl SourceView {
 
     /// Return true when the viewer should close.
     pub(super) fn handle(&mut self, input: Event) -> bool {
+        let was_tree = self.tree_only;
+        let close = self.handle_input(input);
+        // The tree does not request syntax, so the contents may have missed
+        // chunks (after a resize or a jump) while it was open.
+        if was_tree && !self.tree_only {
+            self.request_visible();
+        }
+        close
+    }
+
+    fn handle_input(&mut self, input: Event) -> bool {
         if let Event::Mouse(mouse) = &input {
             if self.header_mouse(*mouse) {
                 return false;
@@ -2638,18 +2641,9 @@ impl SourceView {
         if self.width != width {
             // Rows paint at width - 1; grow the cell scratch here, not while painting.
             self.cell_row.prepare(width.saturating_sub(1));
-            self.cache.clear();
-            self.typed_cache.clear();
-            self.pending.clear();
-            self.fully_cached = false;
-            self.full_pending = self.full_eligible;
-            if self.full_eligible {
-                let _ = self.request.send(Request {
-                    chunks: Vec::new(),
-                    restart_full: true,
-                });
-            }
         }
+        // Rows are highlighted without wrapping, so they do not depend on the
+        // width: the cache and the full pass survive every resize.
         self.width = width;
         self.height = height;
         self.top = self
@@ -3180,12 +3174,7 @@ mod tests {
             full_eligible: true,
             typed_eligible: true,
         };
-        request_tx
-            .send(Request {
-                chunks: vec![6],
-                restart_full: false,
-            })
-            .unwrap();
+        request_tx.send(Request { chunks: vec![6] }).unwrap();
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx));
         let mut rows = HashMap::new();
         loop {
@@ -3430,17 +3419,8 @@ mod tests {
         assert!(view.fully_cached, "full Elisp syntax cache did not arrive");
         assert_eq!(view.cache.len(), 300usize.div_ceil(CHUNK));
         view.resize(60, 20);
-        assert!(!view.fully_cached);
-        assert!(view.full_pending);
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !view.fully_cached && Instant::now() < deadline {
-            view.poll();
-            std::thread::yield_now();
-        }
-        assert!(
-            view.fully_cached,
-            "resized Elisp syntax cache did not arrive"
-        );
+        assert!(view.fully_cached, "a resize keeps the full cache");
+        assert!(!view.full_pending);
         assert_eq!(view.cache.len(), 300usize.div_ceil(CHUNK));
         std::fs::remove_file(path).unwrap();
     }
@@ -3472,6 +3452,52 @@ mod tests {
         assert!(view.fully_cached, "full Rust syntax cache did not arrive");
         assert_eq!(view.cache.len(), 300usize.div_ceil(CHUNK));
         assert!(view.colored_source_line(290).contains("\x1b["));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn resize_keeps_the_syntax_cache_and_leaving_the_tree_requests_syntax() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-resize-cache-{}", std::process::id()))
+            .with_extension("rs");
+        let source = (0..300)
+            .map(|index| format!("fn sample_{index}() -> usize {{ {index} }}\n"))
+            .collect::<String>();
+        std::fs::write(&path, source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(150),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 20).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !(view.fully_cached && view.outline_ready) && Instant::now() < deadline {
+            view.poll();
+            std::thread::yield_now();
+        }
+        assert!(view.fully_cached);
+        view.handle(Event::Resize(54, 20));
+        view.handle(Event::Resize(120, 30));
+        assert!(view.fully_cached);
+        assert_eq!(view.cache.len(), 300usize.div_ceil(CHUNK));
+        assert!(!view.waiting());
+        assert!(view.first_viewport_has_syntax_color());
+
+        view.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('t'),
+            KeyModifiers::NONE,
+        )));
+        assert!(view.tree_only);
+        // Rows the contents need went missing while the tree was open.
+        view.cache.clear();
+        view.fully_cached = false;
+        view.handle(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
+        assert!(!view.tree_only);
+        assert!(
+            !view.pending.is_empty(),
+            "leaving the tree must request syntax"
+        );
         std::fs::remove_file(path).unwrap();
     }
 

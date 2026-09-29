@@ -120,12 +120,16 @@ Finding: [[id:org:01a0eb90-b19e-737f-b12c-8b3f9b32df2a][Large-file highlighting]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b19e-7e68-a7ea-df18b2b39b29][TOML fold range]]
 
-* TODO [#B] Resize drops syntax cache
+* DONE [#B] Resize drops syntax cache
 :PROPERTIES:
 :ID:       org:01a0eba6-c2ef-7fc8-bd12-7569c0a5e7e9
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 00:06] \\
+  Rows are highlighted without wrapping, so resize no longer clears the syntax cache or restarts the full pass, and the worker request carries no width. Leaving the tree view now requests the visible chunks, whatever key closed it. Tests: resize_keeps_the_syntax_cache_and_leaving_the_tree_requests_syntax, and elisp_shows_plain_rows_then_installs_one_background_full_cache now asserts the cache survives a resize. Checked in tmux: resize in tree view to 54 columns and Esc leaves the contents coloured. Perf: no benchmark was run; the change only removes work (a whole-file re-highlight per width change for full-cache files) and adds one visible-chunk request when the tree closes, and no draw-path code changed.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b19f-7f0b-97a0-8849cb0207d6][Resize drops syntax cache]]
 
 * TODO [#C] Minor source view issues

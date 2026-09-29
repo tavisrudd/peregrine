@@ -1065,11 +1065,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b8-7f93-9514-0954863c2d14][Source view fixes]].
 - Card: [[file-rev:c132d5e:notes/C9/index.org][C9 Source view fixes]].
 
-*** TODO [#B] Resize drops syntax cache
+*** DONE [#B] Resize drops syntax cache
 :PROPERTIES:
 :ID: org:01a0eb90-b19f-7f0b-97a0-8849cb0207d6
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 00:06] \\
+  Rows are highlighted without wrapping, so resize no longer clears the syntax cache or restarts the full pass, and the worker request carries no width. Leaving the tree view now requests the visible chunks, whatever key closed it. Tests: resize_keeps_the_syntax_cache_and_leaving_the_tree_requests_syntax, and elisp_shows_plain_rows_then_installs_one_background_full_cache now asserts the cache survives a resize. Checked in tmux: resize in tree view to 54 columns and Esc leaves the contents coloured. Perf: no benchmark was run; the change only removes work (a whole-file re-highlight per width change for full-cache files) and adds one visible-chunk request when the tree closes, and no draw-path code changed.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =src/tui/source_view.rs:2615=.
 - Problem: bat output without wrapping does not depend on width, but every
   width change clears the cache and restarts the full-file worker. Resizing
