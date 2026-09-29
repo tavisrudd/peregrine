@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C45
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   Bugs found during C6 and remediation work 2026-09-29
 :CREATED_BY: Claude Code
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ed1b-84f3-7771-b67f-060006f9230a
 :ADDED:    [2026-09-29 Tue 05:19]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 08:37]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C45 — Tests tied to the build location
 #+date: 2026-09-29
