@@ -512,7 +512,8 @@ impl<T> Drop for WorkerJob<T> {
     }
 }
 
-type Request<R> = (Arc<JobControl>, R);
+/// A request with the time the UI sent it.
+type Request<R> = (Arc<JobControl>, R, Instant);
 
 /// One named worker thread for requests where only the latest one matters,
 /// such as the preview of the selected picker candidate. A new request
@@ -541,15 +542,30 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         let _ = thread::Builder::new()
             .name(thread_name(label))
             .spawn(move || {
+                let mut previous_sent: Option<Instant> = None;
                 while let Ok(mut next) = receive_requests.recv() {
-                    loop {
-                        match receive_requests.recv_timeout(debounce) {
-                            Ok(newer) => next = newer,
-                            Err(RecvTimeoutError::Timeout) => break,
-                            Err(RecvTimeoutError::Disconnected) => return,
+                    // A request after a quiet spell runs at once; only one
+                    // that follows another closely waits for things to settle.
+                    let burst = previous_sent.is_some_and(|sent| next.2 < sent + debounce);
+                    previous_sent = Some(next.2);
+                    if burst {
+                        loop {
+                            match receive_requests.recv_timeout(debounce) {
+                                Ok(newer) => {
+                                    previous_sent = Some(newer.2);
+                                    next = newer;
+                                }
+                                Err(RecvTimeoutError::Timeout) => break,
+                                Err(RecvTimeoutError::Disconnected) => return,
+                            }
+                        }
+                    } else {
+                        while let Ok(newer) = receive_requests.try_recv() {
+                            previous_sent = Some(newer.2);
+                            next = newer;
                         }
                     }
-                    let (control, request) = next;
+                    let (control, request, _) = next;
                     if control.cancelled.load(Ordering::Relaxed) {
                         continue;
                     }
@@ -577,7 +593,9 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         self.cancel();
         let control = JobControl::new(self.limit);
         let generation = control.generation;
-        let _ = self.requests.send((Arc::clone(&control), request));
+        let _ = self
+            .requests
+            .send((Arc::clone(&control), request, Instant::now()));
         self.current = Some(control);
         generation
     }
@@ -1033,7 +1051,9 @@ mod tests {
         };
         assert_eq!(result, Ok(98));
         assert!(!worker.pending());
-        assert_eq!(runs.load(Ordering::Relaxed), 1);
+        // The first request of the burst may start at once (it followed a
+        // quiet spell); every later one waits for the burst to settle.
+        assert!(runs.load(Ordering::Relaxed) <= 2);
     }
 
     #[test]
@@ -1177,5 +1197,26 @@ mod tests {
             assert!(Instant::now() < deadline, "child {pid} outlived its job");
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn a_request_after_a_quiet_spell_skips_the_debounce() {
+        let mut worker =
+            LatestWorker::spawn("Quiet test", Duration::from_secs(3), |_, value: u32| {
+                Ok(value)
+            });
+        let started = Instant::now();
+        worker.request(7);
+        let result = loop {
+            if let Some(result) = worker.poll() {
+                break result;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(2),
+                "a lone request waited for the debounce"
+            );
+            thread::sleep(Duration::from_millis(1));
+        };
+        assert_eq!(result, Ok(7));
     }
 }

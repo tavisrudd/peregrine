@@ -342,9 +342,9 @@ diagnostic figures, not a terminal frame-latency claim.
   killed before the child is reaped, also after a normal exit, so nothing it
   started in the background survives it; when the session ends, normally or
   by a panic, every group still running is killed. The =x f= picker previews through one
-  =LatestWorker=: a new selection cancels the pending request, the worker
-  waits 30 ms for the selection to settle, and superseded results are
-  dropped, so holding =C-n= runs at most one preview load at a time. The
+  =LatestWorker=: a new selection cancels the pending request, a request
+  that follows another within 30 ms waits until the selection settles (one
+  after a quiet spell starts at once), and superseded results are dropped, so holding =C-n= runs at most one preview load at a time. The
   preview renders at most the first 64 KiB of an Org or Markdown file; the
   whole file is still read, since accepting the preview keeps it. Candidate
   labels are computed once per candidate and root, not on every keystroke.
