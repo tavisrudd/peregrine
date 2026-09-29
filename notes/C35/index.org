@@ -50,12 +50,16 @@ seeding. Reproduce with repeated
 - Repeated runs of the reproduction command give identical instruction
   counts.
 
-* TODO Deterministic Markdown print
+* DONE Deterministic Markdown print
 :PROPERTIES:
 :ID:       org:01a0ec18-6342-7fe0-996a-8a6c043d9ec7
 :ADDED:    [2026-09-29 Tue 00:36]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-29 Tue 05:08] \\
+  Cause: randomly seeded std HashMaps. With getrandom pinned by an LD_PRELOAD shim, Markdown --print repeated within 2 instructions; callgrind with two seeds put the difference in the heading slug, heading target and code-span maps of markdown_outline_source_with_path (probe work and the malloc free order when they drop). Fix: StableHashMap in src/main.rs (std SipHash with fixed keys) for those maps and the Org CUSTOM_ID labels. Markdown without code blocks now repeats within 3 instructions (control varied by 14k); README.md keeps about 2k of noise from syntect internal maps, which the viewer cannot seed. Tests: document::tests::markdown_print_is_deterministic, document::tests::stable_hash_map_orders_keys_the_same_in_every_map (fails with RandomState). bench_ab, core 13: ~/.cache/org-view/ab/20260929T045728-c35-md-determinism (parity ok; Markdown ratios within null; Org ratios up to 1.0062 on source-heavy-400.org@54 with an exact null), ~/.cache/org-view/ab/20260929T050235-c35-aslr (with --aslr the Org ratios fall inside the null range), ~/.cache/org-view/ab/20260929T050832-c35-aa-candidate (candidate A/A: Markdown null 0.9996 to 1.0005, nocode Markdown exact). The ASLR-off Org shifts are heap-layout effects: callgrind puts the whole delta in syntect/onig regex search and glibc malloc, the changed functions are equal or cheaper, and a single README copy under callgrind is 11.8k instructions lower. tmux (private socket) at 100 and 54 columns: Markdown anchor and {#id} links resolve and render cleanly.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Reproduce the variation, find its source (for example a randomly
 seeded =HashMap=), and make the Markdown =--print= path deterministic. Add a
 test that renders the same input twice and compares output.

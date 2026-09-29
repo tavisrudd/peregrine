@@ -26,6 +26,7 @@ use std::sync::{
 use std::{
     collections::{HashMap, HashSet},
     env, fs,
+    hash::{BuildHasherDefault, DefaultHasher},
     path::{Path, PathBuf},
     process::{self, Command},
     thread,
@@ -40,6 +41,13 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 type Range = (usize, usize);
 type InlineSpan = (usize, usize, SyntaxKind);
+
+/// A `HashMap` with fixed SipHash keys instead of per-process random ones.
+/// Probe sequences, and so instruction counts, then repeat exactly from run
+/// to run, which the instruction-count comparisons in `performance.org`
+/// rely on. The maps hold labels from the document being viewed, so there is
+/// no untrusted remote input to defend against collision flooding.
+pub(crate) type StableHashMap<K, V> = HashMap<K, V, BuildHasherDefault<DefaultHasher>>;
 
 /// Structure of an Org document as parsed by orgize, in source byte offsets.
 /// The renderer, outline and link scanners read these instead of rescanning
@@ -587,8 +595,8 @@ fn org_link_close(text: &str) -> Option<usize> {
     Some(close)
 }
 
-fn custom_id_labels(source: &str, headings: &HeadingArena) -> HashMap<String, String> {
-    let mut labels = HashMap::new();
+fn custom_id_labels(source: &str, headings: &HeadingArena) -> StableHashMap<String, String> {
+    let mut labels = StableHashMap::default();
     let mut offset = 0;
     for raw in source.split_inclusive('\n') {
         let line = raw.trim();
@@ -609,7 +617,7 @@ fn custom_id_labels(source: &str, headings: &HeadingArena) -> HashMap<String, St
 fn link_label<'a>(
     target: &'a str,
     raw_label: &'a str,
-    labels: &'a HashMap<String, String>,
+    labels: &'a StableHashMap<String, String>,
 ) -> &'a str {
     if !raw_label.is_empty() {
         raw_label
@@ -635,7 +643,7 @@ fn link_labels(
     offset: usize,
     spans: &[InlineSpan],
     color: bool,
-    labels: &HashMap<String, String>,
+    labels: &StableHashMap<String, String>,
 ) -> String {
     let mut out = String::with_capacity(line.len());
     let mut rest = line;
@@ -710,7 +718,7 @@ fn inline_text(
     offset: usize,
     spans: &[InlineSpan],
     color: bool,
-    labels: &HashMap<String, String>,
+    labels: &StableHashMap<String, String>,
 ) -> String {
     fn render_range(
         line: &str,
@@ -718,7 +726,7 @@ fn inline_text(
         range: std::ops::Range<usize>,
         spans: &[InlineSpan],
         color: bool,
-        labels: &HashMap<String, String>,
+        labels: &StableHashMap<String, String>,
         parent_style: &str,
     ) -> String {
         let mut out = String::new();
@@ -899,7 +907,7 @@ fn org_text_with_display_math(
     offset: usize,
     spans: &[InlineSpan],
     color: bool,
-    labels: &HashMap<String, String>,
+    labels: &StableHashMap<String, String>,
     math: &mut DisplayMath<'_>,
 ) -> (String, bool) {
     let end = offset + line.len();
@@ -1058,7 +1066,7 @@ fn color_dates(text: &str, base: &str) -> String {
     result
 }
 
-fn render_drawer_value(text: &str, base: &str, labels: &HashMap<String, String>) -> String {
+fn render_drawer_value(text: &str, base: &str, labels: &StableHashMap<String, String>) -> String {
     let mut rendered = String::new();
     let mut rest = text;
     while let Some(start) = rest.find("[[") {
@@ -1085,7 +1093,7 @@ fn render_drawer_line(
     offset: usize,
     drawer: DrawerRange,
     color: bool,
-    labels: &HashMap<String, String>,
+    labels: &StableHashMap<String, String>,
 ) -> String {
     if !color {
         return line.to_owned();
@@ -1930,7 +1938,7 @@ struct TableArena {
 fn table_layouts(
     source: &str,
     structure: &OrgStructure,
-    labels: &HashMap<String, String>,
+    labels: &StableHashMap<String, String>,
     render_width: usize,
     center_width: usize,
 ) -> TableArena {
@@ -2153,7 +2161,7 @@ fn render_table_row(
     widths: &[usize],
     spans: &[InlineSpan],
     color: bool,
-    labels: &HashMap<String, String>,
+    labels: &StableHashMap<String, String>,
 ) -> Vec<String> {
     let border = if color {
         "\x1b[38;2;98;104;110m│\x1b[0m"

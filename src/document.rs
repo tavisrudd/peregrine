@@ -5,10 +5,10 @@
 //! without changing that interaction model. Source files use a separate
 //! tree-sitter outline and bat renderer, selected by `ViewKind` in the CLI.
 
+use crate::StableHashMap;
 use pulldown_cmark::{CodeBlockKind, Event, MetadataBlockKind, Options, Parser, Tag, TagEnd};
 use std::{
     borrow::Cow,
-    collections::HashMap,
     ops::{Deref, Range},
     path::{Path, PathBuf},
 };
@@ -485,8 +485,8 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
             _ => {}
         }
     }
-    let mut heading_targets = HashMap::new();
-    let mut slugs = HashMap::new();
+    let mut heading_targets = StableHashMap::default();
+    let mut slugs = StableHashMap::default();
     for (_, _, _, title, id) in &headings {
         heading_targets.insert(unique_slug(&mut slugs, title), title.clone());
         if let Some(id) = id {
@@ -494,7 +494,7 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
         }
     }
     if let Some(path) = path {
-        let mut resolved = HashMap::new();
+        let mut resolved = StableHashMap::default();
         let commit_root = project_root(path);
         for (start, end, label) in code_spans {
             let line_index = line_at(start);
@@ -685,7 +685,7 @@ fn markdown_slug(title: &str) -> String {
 
 /// GitHub numbers repeated anchors `intro`, `intro-1`, `intro-2`, the way
 /// github-slugger does. `seen` holds every anchor handed out so far.
-fn unique_slug(seen: &mut HashMap<String, usize>, title: &str) -> String {
+fn unique_slug(seen: &mut StableHashMap<String, usize>, title: &str) -> String {
     let original = markdown_slug(title);
     let mut result = original.clone();
     while seen.contains_key(&result) {
@@ -697,7 +697,7 @@ fn unique_slug(seen: &mut HashMap<String, usize>, title: &str) -> String {
     result
 }
 
-fn markdown_link_target(destination: &str, headings: &HashMap<String, String>) -> String {
+fn markdown_link_target(destination: &str, headings: &StableHashMap<String, String>) -> String {
     if let Some(anchor) = destination.strip_prefix('#') {
         return headings
             .get(anchor)
@@ -720,7 +720,7 @@ pub(crate) fn markdown_anchor_line(source: &str, anchor: &str) -> Option<usize> 
     let mut title = String::new();
     let mut start_line = None;
     let mut explicit_id = None;
-    let mut slugs = HashMap::new();
+    let mut slugs = StableHashMap::default();
     // Count newlines incrementally: headings arrive in source order.
     let mut counted = 0;
     let mut line = 1;
@@ -755,7 +755,44 @@ pub(crate) fn markdown_anchor_line(source: &str, anchor: &str) -> Option<usize> 
 #[cfg(test)]
 mod tests {
     use super::{markdown_outline_source, ViewKind};
+    use crate::StableHashMap;
     use std::path::Path;
+
+    #[test]
+    fn markdown_print_is_deterministic() {
+        // Repeated titles exercise the slug map, anchors and explicit IDs the
+        // heading target map, and code spans the resolved-target map.
+        let mut source = String::new();
+        for index in 0..40 {
+            source.push_str(&format!(
+                "# Intro\n## Part {index} {{#part-{index}}}\nSee [intro](#intro-{index}), \
+                 [part](#part-{index}) and `src/main.rs`.\n\n"
+            ));
+        }
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md");
+        let render = || {
+            let org = ViewKind::Markdown.prepare_with_path(&source, &path);
+            crate::render_document(&org, &path, 80, false)
+        };
+        let first = render();
+        assert!(first.contains("Part 39"), "{first}");
+        assert_eq!(first, render());
+    }
+
+    #[test]
+    fn stable_hash_map_orders_keys_the_same_in_every_map() {
+        // With the default randomly seeded hasher each new map gets fresh
+        // keys, so two maps holding the same keys iterate in different
+        // orders; that seeding is what made instruction counts vary.
+        let build = || {
+            let mut map = StableHashMap::default();
+            for index in 0..64 {
+                map.insert(format!("heading-{index}"), index);
+            }
+            map.into_keys().collect::<Vec<_>>()
+        };
+        assert_eq!(build(), build());
+    }
 
     #[test]
     fn markdown_headings_fences_and_lists_keep_source_lines() {

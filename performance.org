@@ -121,8 +121,9 @@ this file states the TUI-specific rules and current migration state.
    wall time, and say which metric each stage is read from.
 8. Run with address randomization off (=setarch -R=). With it on, user-mode
    instruction counts of identical =--print= runs differ by about 0.1 per
-   cent; with it off, the noise depends on the content (see the measured A/A
-   nulls under "Comparison harness").
+   cent; with it off, documents without highlighted code blocks repeat
+   within a few instructions, and those with them keep the syntect noise
+   described under "Current implementation and debt".
 9. Remove process startup by two-point differencing: measure the same content
    at size N and at 2N and take the difference as the per-copy cost.
    Differences of a few hundred branch misses per copy are subtraction noise.
@@ -221,6 +222,11 @@ instruction null ranged over:
 | =README.md=, =AGENTS.md= (Markdown)             | 0.9963 to 1.0036  |
 | =performance.org=, window and position plan     | 0.9995 to 1.0005  |
 | C1 review report, ADR 0001, synthetic Org file  | 1.00000 (exact)   |
+
+That Markdown range predates =StableHashMap=. In the A/A run of 2026-09-29
+(=~/.cache/org-view/ab/20260929T050832-c35-aa-candidate/=), the Markdown
+null ranged over 0.9996 to 1.0005, and Markdown without code blocks was
+exact.
 
 =bench.py=, =bench_tui.py=, =bench_scroll.py= and =bench_bursts.py= measure
 other stages (jump and zoom cases, first TUI frame, PTY scroll frames, resize
@@ -354,12 +360,27 @@ diagnostic figures, not a terminal frame-latency claim.
 - Some full-document reflows and syntax paths still allocate or format on
   visible updates. Treat those as migration work; do not claim that the global
   allocation-free invariant is already met.
-- Printing some documents does a varying amount of user-mode work from run
-  to run even with address randomization off: up to about 0.4 per cent of
-  per-copy instructions for the Markdown documents and 0.05 per cent for some
-  Org documents, while others repeat exactly. The source is not yet found;
-  until it is, compare such documents with more rounds and read them against
-  the A/A null.
+- The viewer's own hash maps (Markdown heading slugs and anchor targets,
+  resolved code-span targets, Org =CUSTOM_ID= labels) use =StableHashMap=
+  in =src/main.rs=, whose SipHash keys are fixed. Randomly seeded keys gave
+  each run different probe sequences and a different free order when the
+  maps dropped, so Markdown =--print= instruction counts varied by several
+  thousand per run. Markdown and Org documents without highlighted code
+  blocks now repeat within a few instructions.
+- Documents with highlighted code blocks still vary by a few thousand
+  instructions per run with address randomization off: syntect's own maps
+  (its scope repository and the lazily loaded syntax contexts) use the
+  randomly seeded std hasher, which the viewer cannot configure. Compare such
+  documents against the A/A null.
+- With address randomization off, one binary lands on one fixed heap layout,
+  and syntect's highlighter does a layout-dependent amount of work (its
+  search cache is keyed by pattern address). A change that only moves heap
+  allocations can therefore shift the per-copy instructions of
+  source-heavy documents by a fraction of a per cent in either direction.
+  When a candidate that adds no work shows such a shift, rerun
+  =bench_ab.py= with =--aslr= and check that the ratio falls inside the
+  null's range, and attribute the difference with callgrind before calling
+  it a regression.
 - Test executables from C15 onward link the test-only counting allocator,
   which changes allocation cost in every test, so a =source_scroll_harness=
   comparison against a control retained before C15 is not like-for-like.
