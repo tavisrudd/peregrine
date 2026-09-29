@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C114
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-09-29: bind C-<left> to M-b and C-<right> to M-f as commands, not key macros
+:CREATED_BY: Claude Code
+:SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:ID:       org:01a0eec6-2c86-789b-88f1-d52ca911f44a
+:ADDED:    [2026-09-29 Tue 13:06]
+:END:
+#+title: C114 — C-left and C-right move by word
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eec6-2c8e-7180-a073-eb10e991920d
+:ADDED:    [2026-09-29 Tue 13:06]
+:END:
+
+The user asks for =C-<left>= to do what =M-b= does and =C-<right>= what
+=M-f= does, bound to the same commands in the keymap, not as a key macro
+that replays =M-b= or =M-f=. Today =M-b= and =M-f= are bound only in the
+minibuffer scope in =src/tui/keymap.rs=, to =InputBackwardWord= and
+=InputForwardWord=; every minibuffer (search, pickers, =M-x=) shares that
+scope.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eec6-2c93-7363-8023-fa674dd416e4
+:ADDED:    [2026-09-29 Tue 13:06]
+:END:
+
+- Allowed paths: =src/tui/keymap.rs=, =HELP= in =src/tui.rs=, =README.md=,
+  their tests.
+- Gate: =C-<left>= and =C-<right>= resolve to =InputBackwardWord= and
+  =InputForwardWord= in every scope where =M-b= and =M-f= are bound; a
+  keymap test; README and =HELP= list them; a tmux check in =/= search and
+  =x f=.
+
+* TODO Bind the word motions
+:PROPERTIES:
+:ID:       org:01a0eec6-2c98-776c-bf67-eb2f9db87464
+:ADDED:    [2026-09-29 Tue 13:06]
+:END:
+
+Add the two bindings next to =M-b= and =M-f= in the minibuffer scope, check
+the terminal reports =C-<left>= and =C-<right>= with the Ctrl modifier
+(plain and kitty protocol), and update the docs.
