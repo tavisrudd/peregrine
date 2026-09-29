@@ -64,3 +64,12 @@ mix rows from different states. Recorded as a frame invariant in
 :END:
 
 Build the frame checker, run it after C46, and fix every inconsistency it finds.
+
+C46 re-review result (2026-09-29): about 3,000 replayed frames per build
+(control fbc4746 and c46), Rust, Org with Babel blocks and Markdown, 100 and
+54 columns, held-key, page and wheel runs. No frame mixed scroll offsets,
+was half-drawn, had zero or two current lines, or drew a row plain after it
+was coloured. The one mixed state, Babel code drawn plain for one frame at
+first render and when scrolled into view, is fixed on main by C64. What
+remains here: rerun the checker on main after C46 merges, keep it as a test
+or script, and ask the user for a repro if nothing shows.

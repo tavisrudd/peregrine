@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C85
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C46 re-review 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee4e-b5df-79a3-a458-617d195b2bb7
+:ADDED:    [2026-09-29 Tue 10:55]
+:END:
+#+title: C85 — Org header follows the top row
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee4e-b5eb-7944-8402-8690ba079de4
+:ADDED:    [2026-09-29 Tue 10:55]
+:END:
+
+The Org header shows the selected heading's breadcrumb, not that of the
+section at the top row, so while scrolling it is often empty although the
+top row belongs to a section. Emacs-style breadcrumbs (and the source view's
+header, C19) follow the top of the window. Needs a user decision on which
+the header should show.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee4e-b5f0-7bcb-9731-1f294955e2c7
+:ADDED:    [2026-09-29 Tue 10:55]
+:END:
+
+- Allowed paths: the header breadcrumb in =src/tui.rs=, its tests.
+- Gate: the user's decision recorded in the window plan; if changed, a
+  regression test and a tmux check while scrolling.
+
+* TODO Decide what the header follows
+:PROPERTIES:
+:ID:       org:01a0ee4e-b5f4-75ca-bae8-4718621fa665
+:ADDED:    [2026-09-29 Tue 10:55]
+:END:
+
+Ask the user: selected heading or top-row section; then apply it.
