@@ -35,7 +35,7 @@ const JUNK_DIRECTORIES: &[&str] = &[
 const JUNK_EXTENSIONS: &[&str] = &[
     "pyc", "pyo", "elc", "class", "o", "a", "so", "dylib", "dll", "beam",
 ];
-pub(super) const MESSAGES_PATH: &str = "*Messages*.org";
+pub(super) const LOG_PATH: &str = "*Log*.org";
 
 fn known_junk(path: &Path) -> bool {
     path.components().any(|part| {
@@ -165,9 +165,9 @@ impl FilePicker {
         }
     }
 
-    pub(super) fn messages(current: &Path) -> Self {
+    pub(super) fn log(current: &Path) -> Self {
         let mut picker = Self::marked_buffers(current, &[]);
-        picker.candidates.push(PathBuf::from(MESSAGES_PATH));
+        picker.candidates.push(PathBuf::from(LOG_PATH));
         picker.matches.push(0);
         picker
     }
@@ -331,8 +331,8 @@ impl FilePicker {
     }
 
     fn label(&self, path: &Path) -> String {
-        if path == Path::new(MESSAGES_PATH) {
-            return "*Messages*".to_owned();
+        if path == Path::new(LOG_PATH) {
+            return "*Log*".to_owned();
         }
         display_home_path(path.strip_prefix(&self.root).unwrap_or(path))
     }
@@ -369,7 +369,7 @@ impl FilePicker {
         self.pending_accept = false;
         let width = app.width;
         let height = app.height;
-        let message_text = (path == Path::new(MESSAGES_PATH)).then(|| message_log_source(messages));
+        let message_text = (path == Path::new(LOG_PATH)).then(|| message_log_source(messages));
         let worker_path = path.clone();
         self.pending_preview = Some(WorkerJob::spawn("File preview", move |permit| {
             load_preview(permit, worker_path, message_text, width, height)
@@ -831,7 +831,7 @@ mod tests {
 
     #[test]
     fn tall_file_picker_uses_up_to_half_the_screen() {
-        let mut picker = FilePicker::messages(Path::new("note.org"));
+        let mut picker = FilePicker::log(Path::new("note.org"));
         picker.matches = vec![0; 100];
         assert_eq!(picker.panel_rows(80), 40);
         assert_eq!(picker.panel_rows(24), 12);
@@ -873,15 +873,16 @@ mod tests {
     }
 
     #[test]
-    fn messages_use_log_levels_and_stay_out_of_buffer_search() {
+    fn log_uses_levels_and_stays_out_of_buffer_search() {
         assert_eq!(
             message_log_source("Opened note.org\nCould not open missing.org\nLink failed: missing"),
             "INFO   Opened note.org\nERROR  Could not open missing.org\nERROR  Link failed: missing"
         );
         let picker = FilePicker::marked_buffers(Path::new("note.org"), &[]);
         assert_eq!(picker.match_count(), 0);
-        let messages = FilePicker::messages(Path::new("note.org"));
-        assert_eq!(messages.match_count(), 1);
+        let log = FilePicker::log(Path::new("note.org"));
+        assert_eq!(log.match_count(), 1);
+        assert_eq!(log.label(Path::new(super::LOG_PATH)), "*Log*");
     }
 
     #[test]

@@ -84,8 +84,8 @@ view. The header shows the current symbol
 hierarchy, and the modeline shows the filename. The modified time flashes at
 the far right of the echo area when a file opens. The position appears briefly
 in the echo area when it changes, then fades;
-messages take its place. Transient open and error messages also appear there and are recorded in `*Messages*`; opened-file messages clear after a
-short flash or on the next movement. Org links in source comments render as
+messages take its place. File opens are recorded in `*Log*` without appearing
+in the echo area; errors still appear there. Org links in source comments render as
 links and can be clicked to follow.
 Esc or `q` returns to the Org file. In Org view, Alt-click or Alt-Enter opens a
 link externally.

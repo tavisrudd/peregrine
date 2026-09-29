@@ -35,10 +35,10 @@ const ENTRIES: &[Entry] = &[
         command: ViewCommand::OpenMarkedBuffer,
     },
     Entry {
-        name: "messages",
+        name: "log",
         binding: "M-x",
-        detail: "Show recent messages and errors",
-        command: ViewCommand::ShowMessages,
+        detail: "Show file opens, messages, and errors",
+        command: ViewCommand::ShowLog,
     },
     Entry {
         name: "file-info",

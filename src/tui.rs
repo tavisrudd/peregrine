@@ -1037,8 +1037,8 @@ impl App {
             source_line_offsets: line_offsets,
             source_blocks,
             path: path.to_owned(),
-            path_label: if path == Path::new(file_picker::MESSAGES_PATH) {
-                "*Messages*".to_owned()
+            path_label: if path == Path::new(file_picker::LOG_PATH) {
+                "*Log*".to_owned()
             } else {
                 crate::input_safety::sanitize_owned(display_path(path))
             },
@@ -4117,7 +4117,7 @@ impl App {
                         base
                     }
                 };
-                let content = if self.path == Path::new(file_picker::MESSAGES_PATH)
+                let content = if self.path == Path::new(file_picker::LOG_PATH)
                     && content.trim_start().starts_with("ERROR  ")
                 {
                     format!("\x1b[38;2;190;105;105m{content}\x1b[0m")
@@ -4641,7 +4641,7 @@ fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize)
 }
 
 fn file_type_glyph(path: &Path) -> (&'static str, &'static faces::FaceSpec) {
-    if path == Path::new("*Messages*") || path == Path::new(file_picker::MESSAGES_PATH) {
+    if path == Path::new("*Log*") || path == Path::new(file_picker::LOG_PATH) {
         return ("󰍩", &faces::MODELINE_ICON_OTHER);
     }
     match path
@@ -8107,18 +8107,14 @@ fn run_core(
             "Choose a file in {}",
             display_home_path(path.parent().unwrap_or(Path::new(".")))
         )
+    } else if pending_initial_source.is_some() {
+        format!("Opening {}…", display_home_path(&current_path))
     } else {
         format!("Opened {}", display_home_path(&current_path))
     }];
     let mut last_echo_path: Option<PathBuf> = None;
     let mut echo_title: Option<String> = None;
-    let mut echo_notice: Option<(String, Option<Instant>)> =
-        pending_initial_source.as_ref().map(|_| {
-            (
-                format!("Opening {}…", display_home_path(&current_path)),
-                None,
-            )
-        });
+    let mut echo_notice: Option<(String, Option<Instant>)> = None;
     let mut echo_pulse: Option<LinkPulse> = None;
     let mut last_position_key: Option<(PathBuf, bool, usize)> = None;
     let mut position_notice: Option<PositionNotice> = None;
@@ -8208,10 +8204,7 @@ fn run_core(
                 && pending_source_open.is_none()
                 && !recent_files.contains(&current_path)
             {
-                echo_notice = Some((
-                    format!("Opened {}", display_home_path(&current_path)),
-                    Some(Instant::now() + Duration::from_secs(2)),
-                ));
+                messages.push(format!("Opened {}", display_home_path(&current_path)));
             }
             echo_title = if source_view.is_none() && ViewKind::of(&current_path) == ViewKind::Org {
                 opening_title(&app).map(|title| format!("\x1b[1;38;2;210;180;140m{title}\x1b[0m"))
@@ -8461,7 +8454,8 @@ fn run_core(
                                 ));
                             } else {
                                 source_view = Some(view);
-                                echo_notice = None;
+                                messages
+                                    .push(format!("Opened {}", display_home_path(&current_path)));
                             }
                             redraw = true;
                             continue;
@@ -8480,8 +8474,6 @@ fn run_core(
                     app.echo_message = None;
                     match opened {
                         Ok(mut next) => {
-                            let already_opened =
-                                recent_files.iter().any(|path| path == next.link_path());
                             next.resize(app.width, app.height);
                             if let Some(current) = &mut source_view {
                                 let same_file = current.mark_key() == next.mark_key();
@@ -8522,9 +8514,8 @@ fn run_core(
                                 global_marks.source_landing(&next);
                                 source_view = Some(next);
                             }
-                            echo_notice = (!already_opened).then(|| {
-                                (opened_status, Some(Instant::now() + Duration::from_secs(2)))
-                            });
+                            messages.push(opened_status);
+                            echo_notice = None;
                         }
                         Err(error) => {
                             echo_notice =
@@ -8908,7 +8899,7 @@ fn run_core(
                     file_picker = Some(project_file_picker(
                         &mut app,
                         &mut source_view,
-                        if current_path == Path::new(file_picker::MESSAGES_PATH) {
+                        if current_path == Path::new(file_picker::LOG_PATH) {
                             &root_path
                         } else {
                             &current_path
@@ -8995,7 +8986,7 @@ fn run_core(
                         file_picker = Some(project_file_picker(
                             &mut app,
                             &mut source_view,
-                            if current_path == Path::new(file_picker::MESSAGES_PATH) {
+                            if current_path == Path::new(file_picker::LOG_PATH) {
                                 &root_path
                             } else {
                                 &current_path
@@ -9581,7 +9572,8 @@ fn run_core(
                         let job = OpenJob::start(file, app.width, app.height);
                         source_view.as_mut().unwrap().clear_echo_message();
                         app.echo_message = None;
-                        echo_notice = Some((job.opening_status(), None));
+                        messages.push(job.opening_status());
+                        echo_notice = None;
                         pending_source_open = Some(job);
                         redraw = true;
                         continue;
@@ -9660,7 +9652,7 @@ fn run_core(
                                 file_picker = Some(project_file_picker(
                                     &mut app,
                                     &mut source_view,
-                                    if current_path == Path::new(file_picker::MESSAGES_PATH) {
+                                    if current_path == Path::new(file_picker::LOG_PATH) {
                                         &root_path
                                     } else {
                                         &current_path
@@ -9676,8 +9668,8 @@ fn run_core(
                                     current_revision.as_deref(),
                                     &global_marks,
                                 ));
-                            } else if command == ViewCommand::ShowMessages {
-                                let picker = FilePicker::messages(&current_path);
+                            } else if command == ViewCommand::ShowLog {
+                                let picker = FilePicker::log(&current_path);
                                 picker.adjust_viewport(&mut app, &mut source_view);
                                 file_picker = Some(picker);
                                 deferred_event = Some(Event::Key(KeyEvent::new(
@@ -9822,7 +9814,7 @@ fn run_core(
                                         &current_path,
                                         current_revision.as_deref(),
                                     );
-                                    if current_path == Path::new(file_picker::MESSAGES_PATH) {
+                                    if current_path == Path::new(file_picker::LOG_PATH) {
                                         // The virtual buffer has no file location to save.
                                     } else if let Some(view) = &mut origin.source_view {
                                         let add_point = !view.has_mark_at_point();
@@ -9842,7 +9834,7 @@ fn run_core(
                                             add_point,
                                         );
                                     }
-                                    if current_path != Path::new(file_picker::MESSAGES_PATH) {
+                                    if current_path != Path::new(file_picker::LOG_PATH) {
                                         file_history.push(saved);
                                     }
                                 }
@@ -9871,7 +9863,7 @@ fn run_core(
                                     }
                                 }
                                 if !from_launcher
-                                    && current_path != Path::new(file_picker::MESSAGES_PATH)
+                                    && current_path != Path::new(file_picker::LOG_PATH)
                                 {
                                     if let Some(view) = &mut source_view {
                                         view.record_landing_mark();
@@ -10686,7 +10678,8 @@ fn run_core(
                                     } else {
                                         let job = OpenJob::start(file, app.width, app.height);
                                         app.echo_message = None;
-                                        echo_notice = Some((job.opening_status(), None));
+                                        messages.push(job.opening_status());
+                                        echo_notice = None;
                                         pending_source_open = Some(job);
                                         redraw = true;
                                         continue;
