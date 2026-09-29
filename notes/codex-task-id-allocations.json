@@ -953,8 +953,17 @@
       "last": 117,
       "purpose": "Header hold only while fast scrolling",
       "sequence": 106
+    },
+    {
+      "count": 1,
+      "first": 118,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 118,
+      "purpose": "Hidden folders in x f outside projects",
+      "sequence": 107
     }
   ],
-  "next_id": 118,
+  "next_id": 119,
   "schema": "codex-task-id-allocations-v1"
 }
