@@ -367,3 +367,36 @@ Sources:
 - Zed: https://github.com/zed-industries/zed/blob/main/crates/fuzzy_nucleo/src/paths.rs,
   https://github.com/zed-industries/zed/blob/main/crates/worktree/src/worktree.rs
 - VS Code: https://github.com/microsoft/vscode/blob/main/src/vs/workbench/services/search/node/rawSearchService.ts
+
+** Persistent index
+:PROPERTIES:
+:ID:       org:01a0eede-f6d4-7cce-af40-4de4129dc949
+:ADDED:    [2026-09-29 Tue 13:33]
+:END:
+
+User idea 2026-09-29: keep our own listing index under =~/.local/state=
+and bring it up to date with =fd --changed-within=, instead of scanning the
+whole root each time the picker opens. On the user's home directory, =fd
+--changed-within 1hr . ~= found a few dozen entries and =12hr= a few
+hundred, each in about 0.11 s of wall time (about 2.3 s of CPU across
+threads: =fd= still walks the whole tree and filters by modification time).
+
+Design notes:
+- Open the picker from the saved index at once, then refresh in the
+  background with the time since the last refresh; the listing updates as
+  the delta lands.
+- =--changed-within= misses deletions, and a moved file keeps its old
+  modification time. Adding, deleting or renaming an entry changes its
+  parent directory's modification time, and =fd= reports directories too,
+  so re-list each reported directory without recursing and replace its
+  entries in the index. Check that a picked file still exists before
+  opening it.
+- Store the index in the directory-tree layout above (directory table,
+  names in one byte arena) as a packed file that is mapped, not parsed,
+  per the startup rule in =performance.org=. It then also serves C118's
+  top-of-tree view outside projects.
+- Keep one index per root, keyed by the root path, and apply the same
+  hidden-folder and depth rules as the scan (C118) so the toggle does not
+  need a second index, or record hidden entries with a flag.
+- Fall back to a full scan when the index is missing, older than a limit,
+  or written by another format version.
