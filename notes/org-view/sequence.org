@@ -15,7 +15,6 @@ own status index and is outside this order.
 - [[file-rev:db7fb22:notes/C70/index.org][C70]] — Echo area without a background (user request, right after C46).
 - [[file-rev:489f574:notes/C71/index.org][C71]] — Consistent frames while scrolling (user report, after C46).
 - [[file-rev:515a7ec:notes/C66/index.org][C66]] — Link labels in source comments (user report, after C46).
-- [[file-rev:e603f26:notes/C69/index.org][C69]] — Org markup follows the user's Emacs settings (user request).
 - [[file-rev:39dca9c:notes/C47/index.org][C47]] — Modal confirmation for opening links.
 - [[file-rev:b8b6ef1:notes/C28/index.org][C28]] — Echo area truncation.
 - [[file-rev:b8b6ef1:notes/C29/index.org][C29]] — Log buffer rendering.
