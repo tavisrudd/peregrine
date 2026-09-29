@@ -278,8 +278,17 @@
       "last": 42,
       "purpose": "Signal and terminal edge cases",
       "sequence": 31
+    },
+    {
+      "count": 1,
+      "first": 43,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 43,
+      "purpose": "UI-thread loads on link follow",
+      "sequence": 32
     }
   ],
-  "next_id": 43,
+  "next_id": 44,
   "schema": "codex-task-id-allocations-v1"
 }
