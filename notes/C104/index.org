@@ -27,7 +27,7 @@
 :END:
 
 In the =x f= picker, moving the selection from the second row back to the
-first can make the menu's position jump up. The menu and its list should
+first, or from the first to the second, can make the menu's position jump. The menu and its list should
 stay put while the selection moves within the visible rows; the list
 scrolls only when the selection passes an edge. Check the other pickers
 (=x b=, =r=, =g m=, =M-x=) for the same jump; the picker selection code is
