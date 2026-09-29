@@ -63,6 +63,13 @@ god trait, no matching on a mode enum outside the loader, and no custom
 code per mode: a mode's trait implementations only answer small questions
 about its text, and each behaviour is written once.
 
+The user leaves the Rust mechanism open ("whatever maps to that best in
+rust"). Before converting code, compare the candidates (trait objects with
+default methods and capability lookups, generic traits with static
+dispatch, per-mode tables of functions or data, enum dispatch confined to
+the loader) against the rules above, the frame budget and compile times, and
+record the choice and reasons as a decision in the window plan.
+
 See "One implementation per behaviour" and the major-mode rule in
 =AGENTS.md=. C95 to C97 build on this; C49's architecture plan records it.
 
@@ -89,6 +96,14 @@ See "One implementation per behaviour" and the major-mode rule in
 
 List every place that branches on file type, extension or view kind, and
 the mode API each needs.
+
+* TODO Choose the Rust mechanism
+:PROPERTIES:
+:ID:       org:01a0ee7d-9977-72df-8627-b78a07e892c1
+:ADDED:    [2026-09-29 Tue 11:46]
+:END:
+
+Compare the candidates and record the decision in the window plan.
 
 * TODO Mode loader and major mode objects
 :PROPERTIES:
