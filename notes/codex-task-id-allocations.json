@@ -1187,8 +1187,17 @@
       "last": 143,
       "purpose": "Startup visibility",
       "sequence": 132
+    },
+    {
+      "count": 1,
+      "first": 144,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 144,
+      "purpose": "Narrow table columns",
+      "sequence": 133
     }
   ],
-  "next_id": 144,
+  "next_id": 145,
   "schema": "codex-task-id-allocations-v1"
 }
