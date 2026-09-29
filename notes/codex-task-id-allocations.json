@@ -1106,8 +1106,17 @@
       "last": 134,
       "purpose": "Buffer marks in every buffer",
       "sequence": 123
+    },
+    {
+      "count": 1,
+      "first": 135,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 135,
+      "purpose": "Shorter git failure messages",
+      "sequence": 124
     }
   ],
-  "next_id": 135,
+  "next_id": 136,
   "schema": "codex-task-id-allocations-v1"
 }
