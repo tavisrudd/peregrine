@@ -557,8 +557,17 @@
       "last": 73,
       "purpose": "Picker latency in bench_ab",
       "sequence": 62
+    },
+    {
+      "count": 1,
+      "first": 74,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 74,
+      "purpose": "Dot paths are not Markdown links",
+      "sequence": 63
     }
   ],
-  "next_id": 74,
+  "next_id": 75,
   "schema": "codex-task-id-allocations-v1"
 }
