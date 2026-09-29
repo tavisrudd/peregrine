@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C73
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C65 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee3c-d620-7a10-812b-c801acb321bf
+:ADDED:    [2026-09-29 Tue 10:35]
+:END:
+#+title: C73 — Picker latency in bench_ab
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee3c-d626-7a5c-accd-ad4dde09076e
+:ADDED:    [2026-09-29 Tue 10:35]
+:END:
+
+=scripts/bench_ab.py= cannot measure picker key latency or preview
+latency, so C65 used a separate script, kept only in its scratch directory.
+Fold that measurement into the harness so picker changes get a receipt like
+other changes.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee3c-d62b-7a7f-a986-37e3ad5ca92b
+:ADDED:    [2026-09-29 Tue 10:35]
+:END:
+
+- Allowed paths: =scripts/bench_ab.py=, =performance.org= "Measurement and
+  acceptance".
+- Gate: a picker mode in =bench_ab.py= reports key latency percentiles and
+  previews shown during a key run, interleaved with an A/A null; documented;
+  the workflow checks pass.
+
+* TODO Picker mode in bench_ab
+:PROPERTIES:
+:ID:       org:01a0ee3c-d62f-799e-83d9-e1eaf71f7c5a
+:ADDED:    [2026-09-29 Tue 10:35]
+:END:
+
+Add a picker latency mode to the harness and document it.
