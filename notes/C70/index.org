@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C70
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User request 2026-09-29: echo/minibuffer background transparent
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee38-9b4f-7406-9248-8116d8ef1384
+:ADDED:    [2026-09-29 Tue 10:31]
+:END:
+#+title: C70 — Echo area without a background
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee38-9b55-7df3-b2c9-27769dc20706
+:ADDED:    [2026-09-29 Tue 10:31]
+:END:
+
+The user wants the echo area and minibuffer rows drawn on the terminal's
+default background (no background colour). Today they share the picker
+result background, =SEARCH_RESULT= (a near-black grey), filled by
+=draw_prompt= in =src/tui/search_ui.rs= (on the C46 canvas). Picker result
+rows keep their background.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee38-9b59-7ef9-bd09-00f28cf055d1
+:ADDED:    [2026-09-29 Tue 10:31]
+:END:
+
+- Allowed paths: =src/tui/faces.rs=, =src/tui/search_ui.rs=, the echo area
+  drawing in =src/tui.rs=, their tests.
+- Starts right after C46 merges.
+- Gate: echo and minibuffer rows carry no background colour while picker
+  rows keep theirs, with a test; the echo landing pulse still shows; a tmux
+  check with screenshots at 100 and 54 columns; the workflow checks pass.
+
+* TODO Default background for echo rows
+:PROPERTIES:
+:ID:       org:01a0ee38-9b5e-7b2d-8709-ff854423708f
+:ADDED:    [2026-09-29 Tue 10:31]
+:END:
+
+Stop filling the echo and minibuffer rows with the result background.
