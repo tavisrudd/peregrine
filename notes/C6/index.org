@@ -99,6 +99,7 @@ Finding: [[id:org:01a0eb90-b1a1-7f77-93da-f6090884419e][Junk-named ancestors]]
   Agent: Claude Code
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Review follow-up: a normal exit now kills the child's process group too: run_command detects the leader's exit with waitid(WNOWAIT), kills the group while the unreaped leader still reserves its ID, then reaps, so background processes a tool leaves die and cannot hold its pipes (a_normal_exit_kills_what_the_child_left_running; tmux with a stub rg that leaves sleep 92 behind: no sleep, zombie or ov-pipe thread left after the scan).
+- Review follow-up: a run whose leader exited before the deadline or cancellation was noticed is labelled Exited, not TimedOut or Cancelled: the loop checks for exit again before stopping, and a killed run whose leader reports a normal exit status is relabelled (settled), so listed_paths no longer drops the last entry of a finished scan; the group is only ever killed before the leader is reaped (a_run_that_exited_before_its_deadline_is_not_labelled_timed_out).
 Finding: [[id:org:01a0eb90-b1a2-7e95-af7e-7cd2591e70d4][Uncancelled children]]
 
 Items routed to this card with the finding:

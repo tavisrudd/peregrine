@@ -311,10 +311,18 @@ pub(super) fn run_command(
             if !stdout_open || at.elapsed() >= PIPE_GRACE {
                 break Ended::Exited(status);
             }
-        } else if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
-            break Ended::Cancelled;
-        } else if Instant::now() >= deadline {
-            break Ended::TimedOut;
+        } else if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed))
+            || Instant::now() >= deadline
+        {
+            // An exit that came first wins: look again before stopping it.
+            if child.leader_exited() {
+                continue;
+            }
+            break if Instant::now() >= deadline {
+                Ended::TimedOut
+            } else {
+                Ended::Cancelled
+            };
         }
         match stdout.as_ref().filter(|_| stdout_open) {
             Some(receive) => match receive.recv_timeout(CHILD_POLL) {
@@ -330,7 +338,7 @@ pub(super) fn run_command(
             None => thread::sleep(CHILD_POLL),
         }
     };
-    child.finish();
+    let ended = settled(ended, child.finish());
     let grace = Instant::now() + PIPE_GRACE;
     if !matches!(ended, Ended::Stopped | Ended::Cancelled) {
         if let Some(receive) = &stdout {
@@ -346,6 +354,18 @@ pub(super) fn run_command(
         stdout: output,
         stderr: errors,
     })
+}
+
+/// The final label of a run stopped at its deadline or cancellation. If the
+/// leader had exited on its own by the time the group was killed, its status
+/// is a normal exit, not SIGKILL, and the run finished: the output is whole.
+fn settled(ended: Ended, killed: Option<ExitStatus>) -> Ended {
+    match (ended, killed) {
+        (Ended::TimedOut | Ended::Cancelled, Some(status)) if status.code().is_some() => {
+            Ended::Exited(status)
+        }
+        _ => ended,
+    }
 }
 
 /// Runs a worker body, turning a panic into an error.
@@ -1005,6 +1025,37 @@ mod tests {
         while process_exists(pid) {
             assert!(Instant::now() < deadline, "grandchild {pid} survived");
             thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_run_that_exited_before_its_deadline_is_not_labelled_timed_out() {
+        use std::os::unix::process::ExitStatusExt;
+        let exited = ExitStatus::from_raw(0);
+        let killed = ExitStatus::from_raw(libc::SIGKILL);
+        assert_eq!(
+            settled(Ended::TimedOut, Some(exited)),
+            Ended::Exited(exited)
+        );
+        assert_eq!(
+            settled(Ended::Cancelled, Some(exited)),
+            Ended::Exited(exited)
+        );
+        assert_eq!(settled(Ended::TimedOut, Some(killed)), Ended::TimedOut);
+        assert_eq!(settled(Ended::Stopped, Some(exited)), Ended::Stopped);
+        // End to end: a child that has finished by the time the deadline is
+        // checked keeps its whole output.
+        for _ in 0..20 {
+            let mut command = Command::new("sh");
+            command.args(["-c", "printf 'a\\0b\\0'"]);
+            let start = Instant::now();
+            let output = run_command(&mut command, None, start, None, |_| true).unwrap();
+            if let Ended::Exited(status) = output.ended {
+                assert!(status.success());
+                assert_eq!(output.stdout, b"a\0b\0");
+            } else {
+                assert_eq!(output.ended, Ended::TimedOut);
+            }
         }
     }
 }
