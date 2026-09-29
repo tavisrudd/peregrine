@@ -1025,6 +1025,10 @@ impl Navigation {
         width: usize,
         height: usize,
     ) -> io::Result<SourceLink> {
+        // Before any open starts, so the view stays in place.
+        if link.revision.is_none() && link.path.is_dir() {
+            return Err(super::directory_link_error(&link.path));
+        }
         let key = (link.path.clone(), link.revision.clone());
         let has_target = link.line.is_some() || link.search.is_some();
         if self.shows(&key) {
@@ -1593,6 +1597,33 @@ mod tests {
         assert_eq!(nav.current_path, files.a);
         assert_eq!(document_state(&nav.app), left);
         assert!(nav.buffers.contains(&(files.b.clone(), None)));
+    }
+
+    #[test]
+    fn a_directory_link_leaves_the_view_and_names_the_directory() {
+        let files = Files::new("directory-link");
+        let mut nav = navigation_at(&files.a);
+        let link = FileLink {
+            path: files.root.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let error = match nav.follow_source_link(link, WIDTH, HEIGHT) {
+            Ok(_) => panic!("a directory opened"),
+            Err(error) => error.to_string(),
+        };
+        assert!(error.starts_with("target is a directory: "), "{error}");
+        assert_eq!(nav.current_path, files.a);
+        assert!(nav.source_view.is_none());
+        let read = super::file_link_bytes(&FileLink {
+            path: files.root.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        })
+        .unwrap_err();
+        assert_eq!(read.to_string(), error);
     }
 
     #[test]

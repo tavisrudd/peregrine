@@ -1538,7 +1538,7 @@ impl<'a> Iterator for Words<'a> {
     }
 }
 
-fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
+pub(crate) fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
     wrap_rows(line, width, preserve, None)
 }
 
