@@ -206,8 +206,17 @@
       "last": 34,
       "purpose": "Large print cost",
       "sequence": 23
+    },
+    {
+      "count": 1,
+      "first": 35,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 35,
+      "purpose": "Markdown print determinism",
+      "sequence": 24
     }
   ],
-  "next_id": 35,
+  "next_id": 36,
   "schema": "codex-task-id-allocations-v1"
 }
