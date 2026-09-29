@@ -908,8 +908,17 @@
       "last": 112,
       "purpose": "Org timestamps wrap whole",
       "sequence": 101
+    },
+    {
+      "count": 1,
+      "first": 113,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 113,
+      "purpose": "Current line lost after d d",
+      "sequence": 102
     }
   ],
-  "next_id": 113,
+  "next_id": 114,
   "schema": "codex-task-id-allocations-v1"
 }
