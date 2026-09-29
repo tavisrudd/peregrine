@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C31
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   Remediation work 2026-09-28/29: --jump heading: ignores #+TODO keywords
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 08:37]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+- Card state STARTED → DONE [2026-09-29 Tue 08:42]
+  Note: Heading jumps already used the file's keywords via the shared Org scanner (C10); 62fb44d adds the regression test and README wording. Zoom keyword loss filed as C50.
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
