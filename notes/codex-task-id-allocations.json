@@ -449,8 +449,17 @@
       "last": 61,
       "purpose": "Link hover in tmux checks",
       "sequence": 50
+    },
+    {
+      "count": 1,
+      "first": 62,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 62,
+      "purpose": "Pulse frames delay background results",
+      "sequence": 51
     }
   ],
-  "next_id": 62,
+  "next_id": 63,
   "schema": "codex-task-id-allocations-v1"
 }
