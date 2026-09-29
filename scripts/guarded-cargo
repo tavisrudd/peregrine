@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# guarded-cargo — run cargo under the host-wide org-view build rules.
+#
+# Usage: scripts/guarded-cargo <cargo args...>
+#   e.g. scripts/guarded-cargo test --workspace
+#        scripts/guarded-cargo build --release
+#
+# Rules (see AGENTS.md "Builds and memory"):
+# - One cargo build at a time on this host, across every checkout and
+#   worktree: the wrapper takes an exclusive flock and waits for it.
+# - The build runs under `choom -n 1000`, so the kernel's OOM killer picks it
+#   before the user's session.
+# - CARGO_BUILD_JOBS defaults to 8.
+# - It refuses to start when MemAvailable is below OV_MIN_AVAIL_GB (default 6).
+#
+# Environment overrides: OV_BUILD_LOCK, OV_BUILD_JOBS, OV_MIN_AVAIL_GB,
+# OV_LOCK_WAIT_S (default 3600).
+
+set -euo pipefail
+
+lock="${OV_BUILD_LOCK:-$HOME/.cache/org-view/build.lock}"
+jobs="${OV_BUILD_JOBS:-8}"
+min_gb="${OV_MIN_AVAIL_GB:-6}"
+wait_s="${OV_LOCK_WAIT_S:-3600}"
+
+mkdir -p "$(dirname "$lock")"
+exec 9>"$lock"
+if ! flock -n 9; then
+  echo "guarded-cargo: waiting for the build lock ($lock)" >&2
+  flock -w "$wait_s" 9 || { echo "guarded-cargo: build lock wait timed out" >&2; exit 75; }
+fi
+
+avail_kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+if [ "$avail_kb" -lt $((min_gb * 1024 * 1024)) ]; then
+  echo "guarded-cargo: only $((avail_kb / 1024 / 1024)) GiB available (< ${min_gb}); refusing to build" >&2
+  exit 75
+fi
+
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$jobs}"
+if command -v choom >/dev/null 2>&1; then
+  exec choom -n 1000 -- cargo "$@"
+fi
+exec cargo "$@"

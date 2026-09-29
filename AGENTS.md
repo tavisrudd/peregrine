@@ -33,6 +33,7 @@ performance, and the workflow rules every session follows.
 - `src/tui/async_open.rs`: `WorkerJob` / `WorkerPermit` background primitives.
 - `src/alloc_count.rs` (test only): per-thread counting allocator, `count_allocations`.
   `src/tui/alloc_regression.rs`: warm redraw allocation regressions.
+- `scripts/guarded-cargo`: runs cargo under the host-wide build lock, `choom` and a job cap.
 - `scripts/retain-bin.sh`, `scripts/bench_ab.py`: retained control executables and the
   interleaved control/candidate comparison; `bench*.py` at the root measure other stages.
 - `crates/ov-render`: cell renderer. Only plain ASCII source rows use it (via
@@ -142,9 +143,26 @@ observable, ask rather than invent one.
 
 ```sh
 cargo fmt --check
-cargo test --workspace      # default-members already covers ov-render
-cargo clippy --workspace --all-targets -- -D warnings
+scripts/guarded-cargo test --workspace      # default-members already covers ov-render
+scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 ```
+
+Builds and memory: this host has limited RAM, and parallel builds have
+crashed it through the OOM killer. The rule is host-wide, across every
+checkout and worktree:
+
+- Run every cargo build, test, clippy or bench through
+  `scripts/guarded-cargo`. It takes one host-wide build lock, so only one
+  build runs at a time, and it runs cargo under `choom -n 1000` with a job cap
+  and refuses to start when available memory is low. `cargo fmt` needs no
+  lock. `scripts/retain-bin.sh` already goes through it.
+- Never run two heavy builds at once, even in separate worktrees; CPU pinning
+  does not isolate memory. Parallel agents share the one lock and queue.
+- Run other heavy processes (benchmarks, large `--print` runs, profilers)
+  under `choom -n 1000` too, and do not keep build trees or large artifacts on
+  a memory-backed file system such as a tmpfs scratch directory.
+- Stop a debugger, tmux session or background build you started once it has
+  served its purpose.
 
 - Every commit passes all three with zero warnings. Fix clippy findings; do
   not add `#[allow(...)]` without a comment saying why.
@@ -162,7 +180,7 @@ text and by looking at a screenshot. Drive the debug binary in a detached tmux
 session:
 
 ```sh
-cargo build
+scripts/guarded-cargo build
 # Fixed size; keep the pane ID and pass it to every later tmux command
 PANE=$(tmux new-session -d -s ov-check -x 100 -y 30 -P -F '#{pane_id}' \
   'target/debug/org-view README.md')

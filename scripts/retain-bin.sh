@@ -21,6 +21,7 @@
 # Runs for one revision serialize on ~/.cache/org-view/worktrees/retain-<sha>.lock;
 # the second finds the executable already retained.
 set -euo pipefail
+guarded_cargo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/guarded-cargo"
 
 cache="${OV_PERF_CACHE:-$HOME/.cache/org-view}"
 bin_dir="$cache/bin"
@@ -112,19 +113,19 @@ if ((tree == 0)); then
   trap cleanup EXIT
 fi
 
-nice_cmd=()
-command -v choom >/dev/null && nice_cmd=(choom -n 1000 --)
+# guarded-cargo takes the host-wide build lock and applies choom and the job cap.
+nice_cmd=("$guarded_cargo")
 
 cd "$build_dir"
 rustc_version="$(rustc -V)"
-"${nice_cmd[@]}" cargo build --locked --profile "$profile" --bin org-view
+"${nice_cmd[@]}" build --locked --profile "$profile" --bin org-view
 profile_dir="$profile"
 [[ "$profile" == dev ]] && profile_dir=debug
 built="$CARGO_TARGET_DIR/$profile_dir/org-view"
 
 tests_built=""
 if ((tests)); then
-  tests_built="$("${nice_cmd[@]}" cargo test --locked --profile "$profile" --bin org-view \
+  tests_built="$("${nice_cmd[@]}" test --locked --profile "$profile" --bin org-view \
     --no-run --message-format=json |
     python3 -c 'import json, sys
 for line in sys.stdin:
