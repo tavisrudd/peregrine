@@ -620,8 +620,17 @@
       "last": 80,
       "purpose": "Silent link failures",
       "sequence": 69
+    },
+    {
+      "count": 1,
+      "first": 81,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 81,
+      "purpose": "Source link messages",
+      "sequence": 70
     }
   ],
-  "next_id": 81,
+  "next_id": 82,
   "schema": "codex-task-id-allocations-v1"
 }
