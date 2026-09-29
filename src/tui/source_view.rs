@@ -953,6 +953,12 @@ impl SourceView {
         }
     }
 
+    /// The last top row: the end of the file sits a few rows above the
+    /// bottom of the viewport (see `eof_max_top`).
+    fn max_top(&self) -> usize {
+        super::eof_max_top(0, self.visible.len, self.viewport())
+    }
+
     fn tree_only(&self) -> bool {
         matches!(self.mode, SourceMode::Tree(_))
     }
@@ -1309,9 +1315,7 @@ impl SourceView {
 
     pub(super) fn set_external_picker_rows(&mut self, rows: Option<usize>) {
         self.external_picker_rows = rows;
-        self.top = self
-            .top
-            .min(super::eof_max_top(0, self.visible.len, self.viewport()));
+        self.top = self.top.min(self.max_top());
         self.request_visible();
     }
 
@@ -1400,7 +1404,7 @@ impl SourceView {
         self.top = self
             .visible_row()
             .saturating_sub(screen_offset)
-            .min(super::eof_max_top(0, self.visible.len, self.viewport()));
+            .min(self.max_top());
         self.request_visible();
     }
 
@@ -1939,7 +1943,7 @@ impl SourceView {
         self.top = self
             .visible_row()
             .saturating_sub(screen_offset)
-            .min(super::eof_max_top(0, self.visible.len, self.viewport()));
+            .min(self.max_top());
         self.request_visible();
     }
 
@@ -3021,9 +3025,7 @@ impl SourceView {
         // width: the cache and the full pass survive every resize.
         self.width = width;
         self.height = height;
-        self.top = self
-            .top
-            .min(super::eof_max_top(0, self.visible.len, self.viewport()));
+        self.top = self.top.min(self.max_top());
         if self.tree_only() {
             self.ensure_tree_visible();
         } else {
@@ -3034,14 +3036,11 @@ impl SourceView {
     pub(super) fn scroll(&mut self, delta: isize) {
         self.hovered_link = None;
         let point_row = self.visible_row();
-        self.top = self
-            .top
-            .saturating_add_signed(delta)
-            .min(super::eof_max_top(0, self.visible.len, self.viewport()));
+        self.top = self.top.saturating_add_signed(delta).min(self.max_top());
         let point_row = super::step_point(point_row, delta, 0, self.visible.len);
         self.point = self.visible.line_at(point_row).unwrap_or(1);
         if point_row == self.visible.len.saturating_sub(1) {
-            self.top = super::eof_max_top(0, self.visible.len, self.viewport());
+            self.top = self.max_top();
         }
         self.request_visible();
     }
@@ -3084,7 +3083,7 @@ impl SourceView {
         self.top = self
             .visible_row()
             .saturating_sub(self.viewport() / 2)
-            .min(super::eof_max_top(0, self.visible.len, self.viewport()));
+            .min(self.max_top());
         self.request_visible();
     }
 
