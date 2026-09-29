@@ -32,7 +32,7 @@ views=, starts its description two columns left of the others.
 
 - Allowed paths: =HELP= in =src/tui.rs=, a test.
 - Gate: every =HELP= description starts in the same column, checked by a
-  test; the workflow checks pass.
+  test.
 
 * TODO Align the help list
 :PROPERTIES:

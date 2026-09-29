@@ -44,7 +44,6 @@ than it needs.
   - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns
     follows links to large files and types an isearch query, with the screen
     text read and a screenshot inspected.
-  - The workflow checks pass.
 
 * TODO Link follow reads the target on the UI thread
 :PROPERTIES:

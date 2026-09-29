@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C64
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 10:15]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+- Card state STARTED → DONE [2026-09-29 Tue 10:51]
+  Note: Frames hold until on-screen code is coloured (84787a7).
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
@@ -47,10 +51,16 @@ Builds to compare: =/nix/store/ap1i2jh97kzwkq1qyix0rf696xnp3s3c-org-view-0.1.0=
   the frame budget; a regression test; a tmux frame capture at 100 and 54
   columns; the workflow checks pass.
 
-* TODO Coloured Babel blocks on first frame
+* DONE Coloured Babel blocks on first frame
 :PROPERTIES:
 :ID:       org:01a0ee2a-3432-746d-b504-fd73fe9c6312
 :ADDED:    [2026-09-29 Tue 10:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 10:41] \\
+  Introduced by 1095b5b (2026-09-27), before all three builds. A document frame now waits for the visible code blocks colour (1 s safety bound); regression test a_frame_is_held_until_code_on_screen_is_highlighted.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
 Reproduce, find the build that introduced it, and fix the cause.

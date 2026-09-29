@@ -28,9 +28,6 @@ target details still available on mouseover. A =links-show-targets= minor
 mode, reachable through =M-x= and =x l= in Org and Markdown buffers, shows
 the target details inline again.
 
-Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:395ce56:notes/C17/index.org][C17 Markdown inline code face]]. Next: [[file-rev:395ce56:notes/C19/index.org][C19 Source outline parents in header]].
-Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:4172609:performance.org][performance.org]].
-
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ebbe-6701-7b4f-9de1-da20922d9e07

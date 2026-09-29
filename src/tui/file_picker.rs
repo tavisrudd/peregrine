@@ -1,6 +1,6 @@
 //! Project file completion with bounded preview work.
 
-use super::async_open::{Ended, LatestWorker, WorkerJob, WorkerPermit};
+use super::async_open::{Ended, Latest, LatestWorker, WorkerJob, WorkerPermit};
 use super::navigation::{BufferList, Navigation, PreviewedBuffer};
 use super::{
     canvas::Canvas,
@@ -12,7 +12,7 @@ use super::{
 use super::{search_ui, source_view, ScreenSize, ViewCommand};
 use crate::document::{project_root, OutlineDocument, ViewKind};
 use crate::paths::display_home_path;
-use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::os::unix::ffi::OsStrExt;
 use std::{
     collections::HashSet,
@@ -24,8 +24,6 @@ use std::{
 use unicode_width::UnicodeWidthChar;
 
 const PREVIEW_BYTES: usize = 64 * 1024;
-/// Previews start once the selection has been still this long.
-const PREVIEW_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(30);
 /// The whole project scan, both `rg` runs together, stops at this deadline.
 const SCAN_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
 const JUNK_DIRECTORIES: &[&str] = &[
@@ -223,7 +221,11 @@ impl FilePicker {
                     }
                     return Action::Keep;
                 }
-                if let Some(direction) = search_ui::selection_key_direction(key) {
+                if let Some(pages) = page_key_direction(key) {
+                    let rows = self.visible_candidate_rows(screen.height).max(1);
+                    self.step(pages * rows as isize, false);
+                    changed = true;
+                } else if let Some(direction) = search_ui::selection_key_direction(key) {
                     self.step(direction, search_ui::selection_key_wrap(key));
                     changed = true;
                 } else if source_view::edit_query(&mut self.query, &mut self.input_cursor, key)
@@ -610,6 +612,12 @@ impl FilePicker {
             return Ok(());
         }
         if self.preview_path.as_deref() == Some(&path) {
+            // Back on the file an earlier load showed while a newer one was
+            // pending (a held key shows each preview as it lands).
+            if let Some(previewer) = &mut self.previewer {
+                previewer.cancel();
+            }
+            self.requested_path = None;
             return Ok(());
         }
         if self.requested_path.as_deref() == Some(&path) {
@@ -658,7 +666,7 @@ impl FilePicker {
     fn request_preview(&mut self, request: PreviewRequest) {
         self.previewer
             .get_or_insert_with(|| {
-                LatestWorker::spawn("File preview", PREVIEW_DEBOUNCE, |permit, request| {
+                LatestWorker::spawn("File preview", |permit, request| {
                     let PreviewRequest {
                         path,
                         messages,
@@ -678,10 +686,20 @@ impl FilePicker {
         stage_rx: &mut Option<mpsc::Receiver<App>>,
         buffers: &mut BufferList,
     ) -> Option<bool> {
-        let result = self.previewer.as_mut()?.poll()?;
-        let requested_path = self.requested_path.take();
+        let (result, current) = match self.previewer.as_mut()?.poll()? {
+            Latest::Current(result) => (result, true),
+            // A load the selection moved past while it ran: show it anyway,
+            // so the preview follows a held key, and keep waiting for the
+            // latest one.
+            Latest::Stale(loaded) => (Ok(loaded), false),
+        };
+        let requested_path = if current {
+            self.requested_path.take()
+        } else {
+            self.requested_path.clone()
+        };
         let loaded = match result {
-            Ok(loaded) if self.selected_path() == Some(loaded.path.as_path()) => loaded,
+            Ok(loaded) if !current || self.selected_path() == Some(loaded.path.as_path()) => loaded,
             Ok(_) => return Some(false),
             Err(error) => {
                 self.status = Some(format!(
@@ -696,6 +714,9 @@ impl FilePicker {
         if loaded.source_view.is_some()
             && (loaded.app.width != app.width || loaded.app.height != app.height)
         {
+            if !current {
+                return Some(false);
+            }
             let path = loaded.path;
             self.request_preview(PreviewRequest {
                 path: path.clone(),
@@ -725,7 +746,7 @@ impl FilePicker {
         self.preview_source = loaded.contents;
         self.status = None;
         self.adjust_viewport(app, source_view);
-        Some(std::mem::take(&mut self.pending_accept))
+        Some(current && std::mem::take(&mut self.pending_accept))
     }
 
     /// Show `next` as the preview. The window's own view moves to `origin`
@@ -925,6 +946,19 @@ fn color_directory_segments(label: &str) -> String {
     styled.push_str("\x1b[0m");
     styled.push_str(basename);
     styled
+}
+
+/// PageDown and PageUp move the selection a page of candidates, clamped at
+/// the ends of the list.
+fn page_key_direction(key: KeyEvent) -> Option<isize> {
+    if !key.modifiers.is_empty() {
+        return None;
+    }
+    match key.code {
+        KeyCode::PageDown => Some(1),
+        KeyCode::PageUp => Some(-1),
+        _ => None,
+    }
 }
 
 fn load_preview(
@@ -1270,6 +1304,106 @@ mod tests {
         let mut picker = FilePicker::from_directory(&dir);
         let action = picker.handle(esc, None, &mut nav, &mut messages, screen, Some(&file));
         assert_eq!(action, Action::Quit);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn page_keys_move_the_selection_a_page_and_the_preview_follows() {
+        use crossterm::event::{
+            Event, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers,
+        };
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("ov-picker-page-{unique}"));
+        fs::create_dir_all(&dir).unwrap();
+        let origin = dir.join("origin.org");
+        fs::write(&origin, "* Origin\n").unwrap();
+        let files: Vec<_> = (0..40)
+            .map(|index| {
+                let path = dir.join(format!("note-{index:02}.org"));
+                fs::write(&path, format!("* Note {index}\n")).unwrap();
+                path
+            })
+            .collect();
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let key = |code, kind| {
+            Event::Key(KeyEvent {
+                code,
+                modifiers: KeyModifiers::NONE,
+                kind,
+                state: KeyEventState::NONE,
+            })
+        };
+        let mut messages = MessageLog::new(String::new());
+        let app = App::new("* Origin\n", &origin, 80, 24);
+        let mut nav = Navigation::new(app, None, false, origin.clone(), None);
+        let mut picker = FilePicker::marked_buffers(&origin, &files);
+        let page = picker.visible_candidate_rows(screen.height);
+        let last = picker.match_count() - 1;
+        assert!(page > 1 && page * 2 < last, "page {page}, last {last}");
+        let start = picker.selected;
+        let mut press = |picker: &mut FilePicker, nav: &mut Navigation, code, kind| {
+            let action = picker.handle(key(code, kind), None, nav, &mut messages, screen, None);
+            assert_eq!(action, Action::Keep);
+        };
+        press(
+            &mut picker,
+            &mut nav,
+            KeyCode::PageDown,
+            KeyEventKind::Press,
+        );
+        assert_eq!(picker.selected, start + page);
+        // A kitty-protocol release does not move it again; a repeat does.
+        press(
+            &mut picker,
+            &mut nav,
+            KeyCode::PageDown,
+            KeyEventKind::Release,
+        );
+        assert_eq!(picker.selected, start + page);
+        press(
+            &mut picker,
+            &mut nav,
+            KeyCode::PageDown,
+            KeyEventKind::Repeat,
+        );
+        assert_eq!(picker.selected, start + 2 * page);
+        press(&mut picker, &mut nav, KeyCode::PageUp, KeyEventKind::Press);
+        assert_eq!(picker.selected, start + page);
+        for _ in 0..10 {
+            press(
+                &mut picker,
+                &mut nav,
+                KeyCode::PageDown,
+                KeyEventKind::Press,
+            );
+        }
+        assert_eq!(picker.selected, last, "clamped at the end");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while picker.waiting() {
+            picker.poll_preview(
+                &mut nav.app,
+                &mut nav.source_view,
+                &mut nav.stage_rx,
+                &mut nav.buffers,
+            );
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let selected = picker.selected_path().unwrap().to_owned();
+        assert!(
+            picker.ready_for(&selected),
+            "the preview follows the page key"
+        );
+        for _ in 0..10 {
+            press(&mut picker, &mut nav, KeyCode::PageUp, KeyEventKind::Press);
+        }
+        assert_eq!(picker.selected, 0, "clamped at the start");
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1698,11 +1832,10 @@ mod tests {
                 &mut buffers,
             )
             .unwrap();
+        // The first load may show on the way; the second one ends it.
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-        while picker
-            .poll_preview(&mut app, &mut source_view, &mut stage_rx, &mut buffers)
-            .is_none()
-        {
+        while picker.waiting() {
+            picker.poll_preview(&mut app, &mut source_view, &mut stage_rx, &mut buffers);
             assert!(std::time::Instant::now() < deadline);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
@@ -1881,7 +2014,62 @@ mod tests {
     }
 
     #[test]
-    fn rapid_selection_moves_preview_only_the_final_file() {
+    fn preview_follows_a_held_key_during_the_run() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-preview-held-{unique}"));
+        fs::create_dir_all(&root).unwrap();
+        let origin = root.join("origin.org");
+        fs::write(&origin, "* Origin\n").unwrap();
+        let files: Vec<_> = (0..20)
+            .map(|index| {
+                let path = root.join(format!("note-{index:02}.org"));
+                fs::write(&path, format!("* Note {index}\n{}", "body\n".repeat(200))).unwrap();
+                path
+            })
+            .collect();
+        let mut picker = FilePicker::marked_buffers(&origin, &files);
+        let mut app = App::new("* Origin\n", &origin, 80, 24);
+        let mut source_view = None;
+        let mut stage_rx = None;
+        let mut buffers = BufferList::default();
+        // Key repeat: a move every 15 ms, polled between moves as the event
+        // loop does. A debounce that waits for 30 ms of quiet would show
+        // nothing until the run ended.
+        let mut shown = Vec::new();
+        for _ in 0..files.len() {
+            picker
+                .preview(
+                    &mut app,
+                    &mut source_view,
+                    &mut stage_rx,
+                    &MessageLog::default(),
+                    &mut buffers,
+                )
+                .unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            while picker
+                .poll_preview(&mut app, &mut source_view, &mut stage_rx, &mut buffers)
+                .is_some()
+            {}
+            if let Some(line) = app.outline.first() {
+                if shown.last() != Some(&line.path) {
+                    shown.push(line.path.clone());
+                }
+            }
+            picker.step(1, false);
+        }
+        assert!(
+            shown.len() >= 3,
+            "the preview stood still during the run: {shown:?}"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rapid_selection_ends_on_the_final_file() {
         let unique = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap()
@@ -1924,10 +2112,8 @@ mod tests {
             )
             .unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while picker
-            .poll_preview(&mut app, &mut source_view, &mut stage_rx, &mut buffers)
-            .is_none()
-        {
+        while picker.waiting() {
+            picker.poll_preview(&mut app, &mut source_view, &mut stage_rx, &mut buffers);
             assert!(std::time::Instant::now() < deadline);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }

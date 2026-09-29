@@ -50,7 +50,6 @@ starts after C46 lands.
     the large-file jump paths.
   - A tmux check on a private socket at 100 and 54 columns, with the screen
     text read and a screenshot inspected.
-  - The workflow checks pass.
 
 * TODO Pass the file's keywords to zoomed sections
 :PROPERTIES:

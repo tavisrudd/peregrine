@@ -35,7 +35,7 @@ Emacs avoids breaking a line before such text.
   tests, =README.md= if the rules are described there.
 - Gate: the task is =DONE= with a regression test; a tmux check at 100 and 54
   columns; =--print= parity against a retained control, where every diff is
-  the intended change; the workflow checks pass.
+  the intended change.
 
 * TODO No row starts like a list marker
 :PROPERTIES:

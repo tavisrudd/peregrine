@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C76
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C74 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee42-fccd-738b-8341-80141a9d8583
+:ADDED:    [2026-09-29 Tue 10:42]
+:END:
+#+title: C76 — Directory links say why they do nothing
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee42-fcd2-7f30-a0fc-2797ad45dbcf
+:ADDED:    [2026-09-29 Tue 10:42]
+:END:
+
+Following a link whose target is a directory, such as =[[file:.]]= in Org,
+silently does nothing. The echo area should say the target is a directory.
+The "Directory as a file" example in =examples/link-test/links.org= covers
+it.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee42-fcd4-7808-b9fc-556b65a18c56
+:ADDED:    [2026-09-29 Tue 10:42]
+:END:
+
+- Allowed paths: the link follow code in =src/tui.rs=, its tests.
+- Gate: a directory target leaves the view in place and says so in the echo
+  area; a regression test; a tmux check on the link-test example.
+
+* TODO Say when a link targets a directory
+:PROPERTIES:
+:ID:       org:01a0ee42-fcd7-7d61-b30b-1c4cf8374348
+:ADDED:    [2026-09-29 Tue 10:42]
+:END:
+
+Report a directory target in the echo area instead of doing nothing.
+
+From the broken-link QA pass: today the "this directory" link reports "does
+not exist" although the directory exists.

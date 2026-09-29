@@ -1857,8 +1857,17 @@ mod tests {
                 .map(|token| token.strong_count())
                 .collect::<Vec<_>>()
         };
+        // Wait for the buried views' workers to stop and for the dropped
+        // views' workers to exit: a dropped view whose worker is still
+        // running holds its token once, like a buried view without one.
+        let settled = |holders: &[usize]| {
+            holders.iter().all(|holders| *holders <= 1)
+                && holders[..count - MAX_BURIED]
+                    .iter()
+                    .all(|holders| *holders == 0)
+        };
         let deadline = Instant::now() + Duration::from_secs(10);
-        while workers(&tokens).iter().any(|holders| *holders > 1) {
+        while !settled(&workers(&tokens)) {
             assert!(
                 Instant::now() < deadline,
                 "workers still running: {:?}",

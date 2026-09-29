@@ -1,0 +1,43 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C84
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   QA and C64 discoveries 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee4a-af69-7209-897e-350660866a0d
+:ADDED:    [2026-09-29 Tue 10:51]
+:END:
+#+title: C84 — retain-bin for older revisions
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee4a-af74-7c7d-9f0d-38f51934675e
+:ADDED:    [2026-09-29 Tue 10:51]
+:END:
+
+=scripts/retain-bin.sh= cannot build revisions from before the ov-render
+crate existed ("package ID specification =ov-render= did not match"), which
+blocks bisecting older history.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee4a-af79-7b5a-9e37-ade225bb7741
+:ADDED:    [2026-09-29 Tue 10:51]
+:END:
+
+- Allowed paths: =scripts/retain-bin.sh=, =performance.org= "Retained controls".
+- Gate: it builds a revision from before ov-render; documented.
+
+* TODO Build pre-ov-render revisions
+:PROPERTIES:
+:ID:       org:01a0ee4a-af7d-740e-836a-8a4b40042904
+:ADDED:    [2026-09-29 Tue 10:51]
+:END:
+
+Build only the packages a revision has.

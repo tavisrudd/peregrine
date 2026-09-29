@@ -521,6 +521,10 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
     let mut edits: Vec<(usize, usize, String)> = links
         .into_iter()
         .map(|(start, end, destination, label)| {
+            // A target of only dots names no file worth opening: keep the label as text.
+            if is_dot_path(&destination) {
+                return (start, end, label);
+            }
             let target = markdown_link_target(&destination, &heading_targets);
             (start, end, format!("[[{target}][{label}]]"))
         })
@@ -640,13 +644,25 @@ pub(crate) fn project_root(path: &Path) -> Option<PathBuf> {
     }
 }
 
+/// `.`, `..`, `...` and longer runs of dots, with optional surrounding
+/// whitespace and trailing `/`: text that never makes a useful file link.
+fn is_dot_path(text: &str) -> bool {
+    let dots = text.trim().trim_end_matches('/');
+    !dots.is_empty() && dots.bytes().all(|byte| byte == b'.')
+}
+
 fn markdown_code_file_target(
     current: &Path,
     root: Option<&Path>,
     label: &str,
 ) -> Option<std::path::PathBuf> {
     let clean = label.trim_matches('`');
-    if clean.is_empty() || clean.contains("::") || clean.contains('[') || clean.contains(']') {
+    if clean.is_empty()
+        || is_dot_path(clean)
+        || clean.contains("::")
+        || clean.contains('[')
+        || clean.contains(']')
+    {
         return None;
     }
     let candidate = if let Some(rest) = clean.strip_prefix("~/") {
@@ -898,6 +914,41 @@ mod tests {
             super::markdown_anchor_line("# Remote Heading\n", "#remote-heading"),
             Some(1)
         );
+    }
+
+    #[test]
+    fn markdown_dot_only_link_targets_stay_plain_text() {
+        let source = "[a](.) [b](..) [c](...) [d](./) [e](../) [f](....) [g](< .. >)\n\
+                      [x](./x.md) [y](../y.org) [z](../..)\n";
+        let view = markdown_outline_source(source);
+        let first = view.lines().next().unwrap();
+        assert_eq!(first, "a b c d e f g");
+        assert!(view.contains("[[file:./x.md][x]]"));
+        assert!(view.contains("[[file:../y.org][y]]"));
+        assert!(view.contains("[[file:../..][z]]"));
+    }
+
+    #[test]
+    fn markdown_dot_only_prose_and_backticks_are_not_links() {
+        let root = std::env::temp_dir().join(format!("ov-md-dots-{}", std::process::id()));
+        let sub = root.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        // A file literally named `...` must still not turn `...` into a link.
+        std::fs::write(sub.join("..."), "dots\n").unwrap();
+        std::fs::write(sub.join("x.md"), "# x\n").unwrap();
+        std::fs::write(root.join("y.org"), "* y\n").unwrap();
+        let note = sub.join("note.md");
+        let source = "Prose . and .. and ... and wait.... end.\n\
+                      `.` `..` `...` `./` `../` `x.md` `../y.org`\n";
+        let view = ViewKind::Markdown
+            .prepare_with_path(source, &note)
+            .into_owned();
+        assert!(view.starts_with("Prose . and .. and ... and wait.... end.\n"));
+        assert_eq!(view.matches("[[").count(), 2, "{view}");
+        assert!(view.contains("`.` `..` `...` `./` `../` [[file:"));
+        assert!(view.contains("x.md][x.md]]"));
+        assert!(view.contains("y.org][../y.org]]"));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

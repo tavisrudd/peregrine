@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C79
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     GATED
+:ORIGIN:   Nix build 2026-09-29: buried_source_views_stop_their_highlight_workers_and_the_list_is_capped failed 17 vs 16
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee47-29a0-7a63-8ba1-c942590f0250
+:ADDED:    [2026-09-29 Tue 10:47]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-09-29 Tue 10:47]
+  Note: Test race fixed; Nix build unblocked.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:END:
+#+title: C79 — Buried worker test race
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee47-29a7-79bc-a97e-4c79bb6dae2a
+:ADDED:    [2026-09-29 Tue 10:47]
+:END:
+
+=buried_source_views_stop_their_highlight_workers_and_the_list_is_capped= in
+=src/tui/navigation.rs= failed in the Nix build (17 views held once, expected
+16) while passing under =cargo test=. Its wait loop stopped once no token had
+more than one holder, but a dropped view whose worker thread had not yet
+exited holds its token once, like a buried view, so a slow machine counted
+one extra. The test now also waits for the dropped views' tokens to reach
+zero. Test-only; it blocked =nix profile upgrade=.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee47-29ac-7b25-985e-363d7d542cdc
+:ADDED:    [2026-09-29 Tue 10:47]
+:END:
+
+- Allowed paths: the test.
+- Gate: the test waits for a settled state; the workflow checks and the
+  Nix build pass.
+
+* DONE Wait for a settled state
+:PROPERTIES:
+:ID:       org:01a0ee47-29b0-790b-b01a-e95547436988
+:ADDED:    [2026-09-29 Tue 10:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 10:47] \\
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:END:
+
+Wait until buried tokens are held at most once and dropped ones not at all.

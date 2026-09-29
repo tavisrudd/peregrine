@@ -47,8 +47,7 @@ Related: C18 (hidden link targets in Org and Markdown, with
   navigation and search still hit the right text; horizontal scrolling and
   narrow widths stay aligned; if C18's =links-show-targets= mode has landed,
   it applies here too; regression tests; a tmux check at 100 and 54 columns
-  with screenshots; a =bench_ab.py= scroll harness comparison; the workflow
-  checks pass.
+  with screenshots; a =bench_ab.py= scroll harness comparison.
 
 * TODO Show link labels in source comments
 :PROPERTIES:

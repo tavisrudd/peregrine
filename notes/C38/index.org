@@ -44,7 +44,6 @@ directory and may be gone; each repro is complete without them.
     screenshot inspected.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
-  - The workflow checks pass.
 
 * TODO Which-key key names
 :PROPERTIES:

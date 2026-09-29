@@ -130,7 +130,9 @@ one and does nothing in the document view unless it is bound, and `C-d` or
 with the kitty keyboard protocol are ignored.
 `q` goes back to the file you left by a link, an `M-.` result, `x f`, `b` or
 the `r` mark picker, in the original file too, and quits when there is no
-file left to go back to; `x q` quits from any file. The files you left most recently stay loaded, as Emacs buffers do,
+file left to go back to; `x q` quits from any file. `M--` (Alt and minus)
+quits from anywhere, even inside `M-x`, a picker, a search, help, the file
+info panel or a prompt. The files you left most recently stay loaded, as Emacs buffers do,
 without their syntax highlighting, which returns with the file:
 returning to it by `q`, `b`, a link, an `M-.` result, the `r` mark picker or
 `x f` shows it exactly as you left it, with the same folds, point, scroll
@@ -166,8 +168,10 @@ files found so far, and the echo area says the list is partial.
 Generated caches such as `__pycache__` and `.pyc` are excluded, judged by the
 path below the picker's root, so a project inside a directory named `target`
 still lists its files; binary files cannot enter the preview. Type Orderless terms to
-filter paths, move with arrows or `C-n`/`C-p`, and press `RET` to keep the
-previewed file; `RET` pressed while a preview is still loading opens the file
+filter paths, move with arrows or `C-n`/`C-p` (PageUp and PageDown move a
+page, stopping at the ends), and press `RET` to keep the
+previewed file. The preview follows the selection, also while a key is held
+or the wheel turns; `RET` pressed while a preview is still loading opens the file
 once it is ready, even if the background listing lands in between. The
 selection is previewed as soon as there is one, so plain `ov` shows the first
 file when the listing arrives. Within `x f`, `C-l` moves to the parent directory, `M-o` moves
@@ -210,7 +214,9 @@ it with `xdg-open` (`open` on macOS), and any other key or a new click cancels. 
 button or moving the pointer keeps the question open.
 Markdown headings and fenced blocks retain their raw source line numbers;
 Markdown links to local headings, other files, and source files use the same
-in-app navigation. In source files, `M-t` opens a hierarchical, searchable imenu
+in-app navigation. A Markdown link or backticked path made only of dots
+(`.`, `..`, `...`, with or without a trailing `/`) is plain text, not a link.
+In source files, `M-t` opens a hierarchical, searchable imenu
 picker. Rust, Python, JavaScript, TypeScript/TSX, Go, Elisp, JSON and TOML
 have tree-sitter outlines; other source files still open with bat
 highlighting. Source links can

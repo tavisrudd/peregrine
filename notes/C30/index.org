@@ -39,7 +39,6 @@ only the =[[...]]= form works.
     the screen text read and a screenshot inspected.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
-  - The workflow checks pass.
 
 * TODO Follow bare URLs in source comments
 :PROPERTIES:

@@ -28,9 +28,6 @@ target on hover. Clicking it should open a selectable list of the links to
 that anchor in the current document, each with its source line as context,
 and a way to navigate back to the anchor.
 
-Lane: [[file-rev:4172609:notes/org-view/index.org][org-view]], ranked in [[file-rev:4172609:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:395ce56:notes/C22/index.org][C22 Buffer-local fill column]]. Next: [[file-rev:395ce56:notes/C24/index.org][C24 Raw and pretty views]].
-Workflow and checks: [[file-rev:4172609:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:4172609:performance.org][performance.org]].
-
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ebbe-716f-7449-bd9c-0c03f570a78d

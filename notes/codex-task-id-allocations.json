@@ -521,8 +521,152 @@
       "last": 69,
       "purpose": "Org markup follows the user's Emacs settings",
       "sequence": 58
+    },
+    {
+      "count": 1,
+      "first": 70,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 70,
+      "purpose": "Echo area without a background",
+      "sequence": 59
+    },
+    {
+      "count": 1,
+      "first": 71,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 71,
+      "purpose": "Consistent frames while scrolling",
+      "sequence": 60
+    },
+    {
+      "count": 1,
+      "first": 72,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 72,
+      "purpose": "Emacs paging keys",
+      "sequence": 61
+    },
+    {
+      "count": 1,
+      "first": 73,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 73,
+      "purpose": "Picker latency in bench_ab",
+      "sequence": 62
+    },
+    {
+      "count": 1,
+      "first": 74,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 74,
+      "purpose": "Dot paths are not Markdown links",
+      "sequence": 63
+    },
+    {
+      "count": 1,
+      "first": 75,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 75,
+      "purpose": "Duplicate Org IDs open the first match",
+      "sequence": 64
+    },
+    {
+      "count": 1,
+      "first": 76,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 76,
+      "purpose": "Directory links say why they do nothing",
+      "sequence": 65
+    },
+    {
+      "count": 1,
+      "first": 77,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 77,
+      "purpose": "Bare relative paths in Markdown prose",
+      "sequence": 66
+    },
+    {
+      "count": 1,
+      "first": 78,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 78,
+      "purpose": "M-- quits from anywhere",
+      "sequence": 67
+    },
+    {
+      "count": 1,
+      "first": 79,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 79,
+      "purpose": "Buried worker test race",
+      "sequence": 68
+    },
+    {
+      "count": 1,
+      "first": 80,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 80,
+      "purpose": "Silent link failures",
+      "sequence": 69
+    },
+    {
+      "count": 1,
+      "first": 81,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 81,
+      "purpose": "Source link messages",
+      "sequence": 70
+    },
+    {
+      "count": 1,
+      "first": 82,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 82,
+      "purpose": "Babel highlight: visible rows first",
+      "sequence": 71
+    },
+    {
+      "count": 1,
+      "first": 83,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 83,
+      "purpose": "Viewport preview splits long blocks",
+      "sequence": 72
+    },
+    {
+      "count": 1,
+      "first": 84,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 84,
+      "purpose": "retain-bin for older revisions",
+      "sequence": 73
+    },
+    {
+      "count": 1,
+      "first": 85,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 85,
+      "purpose": "Org header follows the top row",
+      "sequence": 74
     }
   ],
-  "next_id": 70,
+  "next_id": 86,
   "schema": "codex-task-id-allocations-v1"
 }

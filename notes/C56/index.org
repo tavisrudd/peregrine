@@ -36,8 +36,7 @@ wrapped in =bash -c= worked. Not investigated; it may be a real startup bug
   =src/tui/external.rs=, their tests; =AGENTS.md= if the tmux recipe needs a
   change.
 - Gate: the cause is found; a fix with a regression test if it is a program
-  bug, or a note in the AGENTS.md recipe if it is a harness quirk; the
-  workflow checks pass.
+  bug, or a note in the AGENTS.md recipe if it is a harness quirk.
 
 * TODO Find why the first launch exits
 :PROPERTIES:

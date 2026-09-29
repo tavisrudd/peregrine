@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C80
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   QA and C64 discoveries 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee4a-a6dc-787f-93dd-feaf54c5b17e
+:ADDED:    [2026-09-29 Tue 10:51]
+:END:
+#+title: C80 — Silent link failures
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee4a-a6e6-7e37-9f28-276cb55e23d4
+:ADDED:    [2026-09-29 Tue 10:51]
+:END:
+
+In the "Broken links" section of =examples/link-test/links.org=, three links
+fail with no message: "no such local anchor", "empty file path" and "unknown
+link type"; the echo area shows only the hover hint. The "invalid regex" link
+says "not found" instead of naming the bad regex.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee4a-a6ed-78c9-a36d-39e3f087909e
+:ADDED:    [2026-09-29 Tue 10:51]
+:END:
+
+- Allowed paths: link resolution and follow in =src/tui.rs=, its tests.
+- Gate: each of the four links reports a specific reason in the echo area;
+  regression tests; a tmux click check on the example.
+
+* TODO A reason for every failed link
+:PROPERTIES:
+:ID:       org:01a0ee4a-a701-7b8f-b4db-52b66665a48e
+:ADDED:    [2026-09-29 Tue 10:51]
+:END:
+
+Report a specific reason for each of the four cases.

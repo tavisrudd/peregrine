@@ -46,7 +46,6 @@ directory and may be gone; each repro is complete without them.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", including the
     =source_scroll_harness=, cited in the commit.
-  - The workflow checks pass.
 
 * TODO Header after cancelled search
 :PROPERTIES:

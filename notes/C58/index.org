@@ -35,7 +35,7 @@ result marker. Repro: open an Org file with a TODO heading and press =M-t=.
   and =src/tui.rs=, their tests.
 - Starts after C46 (retire the ANSI row path) merges.
 - Gate: keywords show in full; a regression test at 100 and 54 columns; a
-  tmux check with screenshots; the workflow checks pass.
+  tmux check with screenshots.
 
 * TODO Full keywords in heading search
 :PROPERTIES:

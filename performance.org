@@ -26,8 +26,14 @@ this file states the TUI-specific rules and current migration state.
    over stale rendering. Resize and fast scrolling update the first event
    immediately, then coalesce bursts and return to immediate mode after a
    cooldown.
-2. A frame reads a stable snapshot. A newer viewport, theme, fold state, or
-   selection invalidates work for the old snapshot. Workers carry deadlines;
+2. A frame reads a stable snapshot and draws it whole: every row, the
+   current line, the cursor, the header and the modeline come from one state,
+   above all in the active window. Consistency outranks the frame budget:
+   when the rows for the new state are not ready, keep showing the previous
+   frame whole, or blow the budget, rather than paint a frame that mixes rows
+   from different states (user decision 2026-09-29, card C71). A newer
+   viewport, theme, fold state, or selection invalidates work for the old
+   snapshot. Workers carry deadlines;
    no filesystem, Git, syntax parsing, highlighting, link resolution, or
    project scan may block the UI thread.
 3. Redraw only dirty regions. Keep the header, modeline, and final echo row
@@ -345,6 +351,18 @@ diagnostic figures, not a terminal frame-latency claim.
   no input clears the frame deadline and draws at once, even right after a
   background frame such as the position-notice fade; later inputs of the burst
   wait for the deadline.
+- An Org or Markdown document highlights each code block on a worker
+  thread (=CodeHighlightCache=), started when a row of the block is drawn,
+  prefetched or about to be shown. A document frame whose code blocks on
+  screen are still waiting is held: the previous screen stays whole and
+  input is still handled, polling every millisecond, until the colour
+  arrives, so a block is never drawn plain and then coloured. This covers
+  the first frame, relayouts (resize, folds, drawers), viewport previews,
+  buffers shown again and scrolling into a block that prefetch did not
+  reach. The hold gives up after one second, a safety bound for a
+  pathologically slow block, and then draws the rows plain until the colour
+  arrives. A worker highlights its whole block before returning any row, so
+  a very long block holds the frame for all of it.
 - Each source view has one highlight worker. It loads bat's assets once and
   keeps syntect's parse and highlight state at chunk boundaries it has
   passed: every 128-line chunk, or every few chunks in files large enough
@@ -377,9 +395,13 @@ diagnostic figures, not a terminal frame-latency claim.
   killed before the child is reaped, also after a normal exit, so nothing it
   started in the background survives it; when the session ends, normally or
   by a panic, every group still running is killed. The =x f= picker previews through one
-  =LatestWorker=: a new selection cancels the pending request, a request
-  that follows another within 30 ms waits until the selection settles (one
-  after a quiet spell starts at once), and superseded results are dropped, so holding =C-n= runs at most one preview load at a time. The
+  =LatestWorker=, with no debounce: at most one load runs at a time, the
+  next one starts as soon as it ends and takes the newest selection, and a
+  request replaced before it started never runs. A load the selection
+  moved past while it ran still shows when it lands, so the preview follows
+  a held key or a wheel run; one still running 200 ms after it was
+  replaced is cancelled, so a slow file cannot hold back the selection the
+  user stops on. The
   preview renders at most the first 64 KiB of an Org or Markdown file; the
   whole file is still read, since accepting the preview keeps it. Candidate
   labels are computed once per candidate and root, not on every keystroke.

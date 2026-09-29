@@ -40,7 +40,7 @@ caller in C46; this card either gives them one or deletes them.
 - Gate: the renderer emits style runs, the canvas no longer parses escape
   text for rendered rows; =--print= output unchanged; =bench_ab.py= with the
   scroll harness shows no regression; unused ov-render APIs are used or
-  removed; the workflow checks pass.
+  removed.
 
 * TODO Renderer emits style runs
 :PROPERTIES:

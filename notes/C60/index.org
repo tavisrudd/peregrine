@@ -36,7 +36,7 @@ the difference.
   and views, their tests.
 - Starts after C46 (retire the ANSI row path) merges.
 - Gate: the user's decision is recorded in the window plan; if unified, one
-  face in every view with a test and a tmux check; the workflow checks pass.
+  face in every view with a test and a tmux check.
 
 * TODO Decide and apply the search line face
 :PROPERTIES:

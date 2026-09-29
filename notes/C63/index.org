@@ -35,7 +35,7 @@ opens it fresh.
 - Allowed paths: the buried source view resume in =src/tui/navigation.rs=
   and =src/tui/async_open.rs=, their tests.
 - Gate: a cancelled resume keeps the buried view and its folds; a regression
-  test; a tmux check; the workflow checks pass.
+  test; a tmux check.
 
 * TODO Keep the buried view on cancel
 :PROPERTIES:

@@ -35,9 +35,6 @@ This card carries one step of the remediation plan in [[file-rev:c132d5e:notes/C
 problem statement, failure scenario and suggested fix are in the linked
 finding.
 
-Lane: [[file-rev:c132d5e:notes/org-view/index.org][org-view]], ranked in [[file-rev:c132d5e:notes/org-view/sequence.org][the sequence]]. Previous: [[file-rev:c132d5e:notes/C11/index.org][C11 Test suite]]. Next: [[file-rev:c132d5e:notes/C13/index.org][C13 Docs currency]].
-Workflow and checks: [[file-rev:c132d5e:AGENTS.md][AGENTS.md]]; performance rules: [[file-rev:c132d5e:performance.org][performance.org]].
-
 - Fix the benchmark frame marker and the =perf= parser; add warm-up rounds.
 - Fix the flake system list; add =default-members=; add release and
   profiling profiles, =rust-version= and =.gitignore= entries.

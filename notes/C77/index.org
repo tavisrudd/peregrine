@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C77
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   C74 discovery 2026-09-29
+:CREATED_BY: Claude Code
+:SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
+:ID:       org:01a0ee42-fe3c-726a-8031-8c813e6ae1ba
+:ADDED:    [2026-09-29 Tue 10:42]
+:END:
+#+title: C77 — Bare relative paths in Markdown prose
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ee42-fe42-72aa-be77-780d119582cd
+:ADDED:    [2026-09-29 Tue 10:42]
+:END:
+
+In Markdown, explicit links and backticked paths to existing files are
+followable, but bare relative paths in prose such as =./x.md= are plain
+text. This may be intended; it is not documented. Decide with the user, then
+document it or link such paths (existing files only, never dot-only text,
+per C74).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ee42-fe47-7bc1-ada8-5615e00a5a4b
+:ADDED:    [2026-09-29 Tue 10:42]
+:END:
+
+- Allowed paths: Markdown projection in =src/document.rs=, =README.md=, tests.
+- Gate: the user's decision is recorded; the README states the rule; if
+  linking, a regression test and a tmux check.
+
+* TODO Decide and document bare paths
+:PROPERTIES:
+:ID:       org:01a0ee42-fe4a-7e5d-9f45-d8fc1e21868b
+:ADDED:    [2026-09-29 Tue 10:42]
+:END:
+
+Ask the user whether bare relative paths in Markdown prose should link.

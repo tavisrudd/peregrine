@@ -35,7 +35,7 @@ highlighting only. It matters when the user acts while a pulse is running.
 - Allowed paths: the event loop's pulse and wake handling in =src/tui.rs=,
   its tests, =performance.org= if the loop's rules change.
 - Gate: every background result is collected on pulse frames as on other
-  frames; a regression test; a tmux check; the workflow checks pass.
+  frames; a regression test; a tmux check.
 
 * TODO Collect results on pulse frames
 :PROPERTIES:
