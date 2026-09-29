@@ -629,8 +629,17 @@
       "last": 81,
       "purpose": "Source link messages",
       "sequence": 70
+    },
+    {
+      "count": 1,
+      "first": 82,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 82,
+      "purpose": "Babel highlight: visible rows first",
+      "sequence": 71
     }
   ],
-  "next_id": 82,
+  "next_id": 83,
   "schema": "codex-task-id-allocations-v1"
 }
