@@ -212,7 +212,9 @@ it with `xdg-open` (`open` on macOS), and any other key or a new click cancels. 
 button or moving the pointer keeps the question open.
 Markdown headings and fenced blocks retain their raw source line numbers;
 Markdown links to local headings, other files, and source files use the same
-in-app navigation. In source files, `M-t` opens a hierarchical, searchable imenu
+in-app navigation. A Markdown link or backticked path made only of dots
+(`.`, `..`, `...`, with or without a trailing `/`) is plain text, not a link.
+In source files, `M-t` opens a hierarchical, searchable imenu
 picker. Rust, Python, JavaScript, TypeScript/TSX, Go, Elisp, JSON and TOML
 have tree-sitter outlines; other source files still open with bat
 highlighting. Source links can
