@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C132
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User decision 2026-09-29: *help* is a generated buffer with its own mode, not an overlay; movement hides the overlay and the header shows the underlying document's outline
 :CREATED_BY: Claude-Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 16:32]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 16:52]
+  Note: *help* buffer in 224b658
   Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:

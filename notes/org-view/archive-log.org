@@ -75,6 +75,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 16:29] [[file-rev:d3ae5b2:notes/C125/index.org][C125]] — Special capability generator/load/transient in af23fc7
 - [2026-09-29 Tue 16:33] [[file-rev:33da1f6:notes/C137/index.org][C137]] — Channel-driven test in 5c47504
 - [2026-09-29 Tue 16:33] [[file-rev:33da1f6:notes/C30/index.org][C30]] — Bare URLs in 3124d97; bench_ab wash
+- [2026-09-29 Tue 16:52] [[file-rev:bdcef9a:notes/C132/index.org][C132]] — *help* buffer in 224b658
 * meta
 :PROPERTIES:
 :LANE:     org-view

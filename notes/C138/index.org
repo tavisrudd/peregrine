@@ -33,6 +33,10 @@ C125 tmux checks:
 Repro: open any file, trigger a PERF entry (a debug build does this on the
 first frames), =M-x messages=, resize to 54 columns.
 
+The stray =*= is not only in =*log*=: every level-2 heading renders a dim
+=*= before the bullet (in =--print= too, and in =*help*='s mode
+subsections; C132 report).
+
 Also check, from the same report: after following
 =[[file-rev:c18f65698:historical.rs::line:2]]= in =examples/link-test=,
 no current-line highlight was visible; compare with a plain =file:= link.

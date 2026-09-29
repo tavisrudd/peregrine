@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C141
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C132 report 2026-09-29
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef95-2f82-70d5-a37f-515ad11926fe
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+#+title: C141 — Keys outside the keymap
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef95-2f8a-7a98-844b-e145186ccf0d
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+
+=M-/= (go back) and =TAB= (complete a word in a text search) are handled
+directly by the views instead of being keymap bindings, so =*help*= (C132)
+lists them in hand-written prose that can drift from the code. The README
+also says "=j=/=k= for movement", but in Org and Markdown those keys move by
+list item (the mode's keys shadow the window's).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef95-2f8f-7b48-938e-90bf94f86ad9
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+
+- Allowed paths: =src/tui/keymap.rs=, the view key handlers in
+  =src/tui.rs= and =src/tui/source_view.rs=, =src/tui/help.rs=,
+  =README.md=, tests.
+- Gate: every key the views act on is a named command in a keymap (global,
+  minor or mode map), so =*help*= generates all of them and its prose
+  section shrinks to the mouse; README's movement sentence is right; a
+  test that help lists =M-/= and search =TAB= from the keymap.
+
+* TODO Bind every key through the keymap
+:PROPERTIES:
+:ID:       org:01a0ef95-2f94-7a25-b56b-e9adb7a4a9c1
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+
+Turn the view-handled keys into named commands in the right maps.

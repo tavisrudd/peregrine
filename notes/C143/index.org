@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C143
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C132 report 2026-09-29
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef95-32d4-70b8-995e-1e7013357fa6
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+#+title: C143 — Startup visibility
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef95-32dc-7c0d-853f-6531c3b1133b
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+
+Org headings cannot start folded: nothing honours =#+STARTUP:= per
+heading or a =:VISIBILITY:= property. =*help*= (C132) wanted its longer
+explanations in folded subheadings and fell back to unfolded tables. Emacs
+honours =:VISIBILITY: folded= (and =children=, =content=, =all=) on
+first display, and =#+STARTUP: overview= for the file.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef95-32e1-760c-8890-ecb261108c67
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+
+- Allowed paths: fold initialisation in =src/tui.rs= and the document
+  capabilities in =src/document.rs=, =src/org_scan.rs=, =README.md=,
+  tests.
+- Gate: =:VISIBILITY:= on a heading and =#+STARTUP:= (=overview=,
+  =content=, =showall=) set the initial folds of Org files and generated
+  Org buffers; folds stay buffer-owned; a test; tmux check.
+
+* TODO Initial folds from the file
+:PROPERTIES:
+:ID:       org:01a0ef95-32e5-739b-9893-bca9d6c06dbd
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+
+Apply :VISIBILITY: and #+STARTUP: when a buffer is first shown.

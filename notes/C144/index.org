@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C144
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C132 report 2026-09-29
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef95-3475-7c5b-9f64-4a13ec9a04f1
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+#+title: C144 — Narrow table columns
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef95-347d-759d-96fb-d2016b0fe4e5
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+
+At narrow widths the shared table renderer gives a column of short
+entries (such as =*help*='s Keys) too much width, so the long column wraps
+one word per row. Seen at 30 columns in =*help*= (C132).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef95-3482-7a93-a482-da4d23c130a4
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+
+- Allowed paths: =src/render/table.rs=, tests.
+- Gate: when a table must shrink, columns shrink toward their content's
+  natural and minimum widths in proportion, so a short column is not wider
+  than its longest cell while another wraps; a test at 30 columns;
+  =bench_ab.py= shows no regression on tables.
+
+* TODO Shrink columns by content
+:PROPERTIES:
+:ID:       org:01a0ef95-3487-78da-8fd2-083824b77572
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+
+Distribute the width by content when a table does not fit.

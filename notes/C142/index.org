@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C142
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C132 report 2026-09-29
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef95-3122-7d11-b7ec-2551d164d9b5
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+#+title: C142 — M-x from command docs
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef95-312b-7f44-839b-4f37c7f40084
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+
+The =M-x= command list (=COMMANDS= in =src/tui/command_palette.rs=)
+repeats command names and descriptions separately from =Command::doc=,
+which =*help*= now uses (C132). Two copies of each command's description.
+There is also no =M-x= command that opens help.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef95-3130-739c-ad16-1fc7cea6d660
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+
+- Allowed paths: =src/tui/command_palette.rs=, =src/tui/keymap.rs=,
+  =README.md=, tests.
+- Gate: =M-x= lists commands from =Command= (name, doc, binding) with no
+  second table; an =M-x help= command (Emacs: =describe-bindings= is
+  =C-h b=) opens =*help*=; picker checks per
+  =notes/file-picker-regression-2026-09-28.md=; a test.
+
+* TODO One command table
+:PROPERTIES:
+:ID:       org:01a0ef95-3135-7756-a1e5-7a33afbf3ab0
+:ADDED:    [2026-09-29 Tue 16:52]
+:END:
+
+Build the M-x list from Command and add a help command.
