@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C135
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C28 report 2026-09-29: 'git show failed: fatal: path ... does not exist in' boilerplate cannot fit at 54 columns even with the path elided
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0ef60-827c-7c54-8970-392159a92d82
+:ADDED:    [2026-09-29 Tue 15:54]
+:END:
+#+title: C135 — Shorter git failure messages
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ef60-8283-7144-a86a-b002042b673f
+:ADDED:    [2026-09-29 Tue 15:54]
+:END:
+
+A =file-rev:= link to a path missing at its revision echoes git's own
+wording, "Link failed: git show failed: fatal: path '...' does not exist
+in '<rev>'". At 54 columns that boilerplate leaves no room even after the
+echo row elides the path (C28), so only the middle elision of the whole
+message keeps the reason. The message is built from git's stderr near
+=historical_file_bytes= / =git_show_content= in =src/tui.rs=.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ef60-8288-7dbf-8096-33e544852c29
+:ADDED:    [2026-09-29 Tue 15:54]
+:END:
+
+- Allowed paths: the git error wording in =src/tui.rs= and
+  =src/input_safety.rs= (=external_message=), tests.
+- Gate: a missing path at a revision echoes a short message in the
+  viewer's words (such as "=<path>= not in =<rev>="), with git's full
+  text kept in =*log*=; a test.
+
+* TODO Short git failures
+:PROPERTIES:
+:ID:       org:01a0ef60-828d-7f5b-b093-1727f1a2ab45
+:ADDED:    [2026-09-29 Tue 15:54]
+:END:
+
+Recognise git's common failures and echo them in short form.
