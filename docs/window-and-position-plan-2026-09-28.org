@@ -401,6 +401,14 @@ instead of creating an invisible new pane.
 
 Each step keeps =ov --print= independent of interactive window state.
 
+Zoom today is buried with its buffer: =Navigation= in =src/tui/navigation.rs=
+keeps a document's narrowing and =--zoom= section, and a source view's zoom,
+inside the buffer it buries. With one window this matches the decision that
+zoom belongs to the window. When windows land (step 2 above), zoom state
+moves to per-window history: each window remembers the zoom it last used for
+each buffer it showed, and the buried buffer keeps only buffer state such as
+folds.
+
 * Red-team and performance gates
 
 - A row-to-line map is inadequate for a real point. Do not enable cursor

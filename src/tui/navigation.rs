@@ -311,6 +311,12 @@ impl Navigation {
 
     /// Take the buffer on screen out of the window, leaving an empty
     /// placeholder document. The generated buffers are dropped.
+    ///
+    /// The buried buffer carries its narrowing, `--zoom` section and source
+    /// zoom, although the user decision puts zoom with the window. With one
+    /// window the two are the same; when windows land, zoom moves to each
+    /// window's history of the buffers it showed (see the migration
+    /// sequence in the window and position plan).
     fn take_shown(&mut self) -> Option<(BufferKey, Buffer)> {
         let key = self.key();
         let generated = self.is_virtual();
