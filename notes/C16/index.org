@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C16
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Move point before scrolling on arrow keys
 :CREATED_BY: Claude Code
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-6280-7d7c-b5d6-01a1ea775b58
 :ADDED:    [2026-09-28 Mon 22:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 11:09]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C16 — Point movement before scrolling
 #+date: 2026-09-28
@@ -28,6 +33,12 @@ selected cursor line within the visible viewport, and scroll only when point
 reaches the top or bottom edge. The rule applies the same way in Org,
 Markdown and source buffers. Menu selection (pickers, the mark menu, the
 command palette) keeps its current behaviour.
+
+Status 2026-09-29: Org and Markdown views already move point within the
+viewport; the source view still scrolls on Up and Down, so point sits above
+the top row and the current line is not visible (repro: open
+=src/tui/keymap.rs=, press Down six times: position 7, top row line 8). The
+user reports it as broken in Rust files. This card is now the source view.
 
 This moves the line indicator only. The real cursor with a column waits for
 the source-position model; see the [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org::decision-cursor][cursor decision]] in [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org][the window and position plan]].

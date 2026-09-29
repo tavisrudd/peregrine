@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C81
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   QA and C64 discoveries 2026-09-29
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee4a-aa5b-7ea3-b2a8-52cf5b6ee65d
 :ADDED:    [2026-09-29 Tue 10:51]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 11:09]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C81 — Source link messages
 #+date: 2026-09-29
@@ -25,6 +30,9 @@ Two source view link issues, from the broken-link QA pass:
 
 - =[[file:source.rs::line:99999]]= opens the file clamped to its end with no
   message, while an Org file's out-of-range line reports "outside the file".
+- User rule 2026-09-29: movement, =b= and back (=q=) clear the echo area,
+  so no message outlives the action it reported. The user still sees the
+  stale "source symbol ... not found" message after moving.
 - After following a source link that failed ("source symbol ... not found")
   and returning with =q=, the next source link shows that old message.
 
@@ -37,7 +45,8 @@ Two source view link issues, from the broken-link QA pass:
 - Allowed paths: source link landing and echo handling in =src/tui.rs= and
   =src/tui/source_view.rs=, their tests.
 - Gate: an out-of-range source line reports it like the Org case; a new
-  link never shows an earlier link's message; regression tests; a tmux
+  link never shows an earlier link's message; movement, =b= and =q= clear
+  the echo area in every view; regression tests; a tmux
   check on the example.
 
 * TODO Consistent source link messages
