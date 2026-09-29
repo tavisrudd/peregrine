@@ -165,6 +165,10 @@ pub(super) enum Mode {
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum Scope {
+    /// Single keys that win over every other scope and every overlay,
+    /// picker or prompt handler, even in the middle of a prefix; like
+    /// Emacs's `override-global-map`. `M--` (quit) lives here.
+    Override,
     Global,
     Major(Mode),
     Minor(Mode),
@@ -209,7 +213,8 @@ impl Keymap {
         let mut map = Self::default();
         map.bind_kbd("q", Command::CloseFile).unwrap();
         map.bind_kbd("x q", Command::Quit).unwrap();
-        map.bind_kbd("M--", Command::Quit).unwrap();
+        map.bind_kbd_in(Scope::Override, "M--", Command::Quit)
+            .unwrap();
         map.bind_kbd("g s", Command::Start).unwrap();
         map.bind_kbd("g e", Command::End).unwrap();
         map.bind_kbd("g m", Command::ShowFileMarks).unwrap();
@@ -461,7 +466,25 @@ impl Keymap {
         Some(format!("{prefix} →  {}", choices.join("   ·   ")))
     }
 
+    /// The command `key` runs from the override scope, whatever mode,
+    /// overlay or pending prefix is active. The event loop asks this before
+    /// any overlay, picker or prompt handler sees the key. A match drops a
+    /// pending prefix.
+    pub(super) fn override_command(&mut self, key: KeyEvent) -> Option<Command> {
+        let command = self
+            .bindings
+            .get(&Scope::Override)?
+            .children
+            .get(&KeyChord::from(key))?
+            .command?;
+        self.cancel();
+        Some(command)
+    }
+
     pub(super) fn feed(&mut self, key: KeyEvent) -> Resolution {
+        if let Some(command) = self.override_command(key) {
+            return Resolution::Command(command);
+        }
         let was_pending = !self.pending.is_empty();
         self.pending.push(key.into());
         let scopes = if self.active.is_empty() {
@@ -867,6 +890,29 @@ mod tests {
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
             Resolution::Unbound
+        );
+    }
+
+    #[test]
+    fn override_scope_wins_over_text_input_and_pending_prefixes() {
+        let mut map = Keymap::document_defaults();
+        map.bind_kbd_in(Scope::Minor(Mode::Minibuffer), "M--", Command::Start)
+            .unwrap();
+        map.set_modes(Mode::Org, &[Mode::Minibuffer, Mode::Isearch], &[]);
+        let meta_minus = KeyEvent::new(KeyCode::Char('-'), KeyModifiers::ALT);
+        assert_eq!(map.feed(meta_minus), Resolution::Command(Command::Quit));
+        map.set_modes(Mode::Org, &[Mode::Help], &[]);
+        assert_eq!(map.feed(meta_minus), Resolution::Command(Command::Quit));
+        map.set_modes(Mode::Org, &[], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
+            Resolution::Prefix
+        );
+        assert_eq!(map.feed(meta_minus), Resolution::Command(Command::Quit));
+        assert!(map.which_key().is_none());
+        assert_eq!(
+            map.where_is(Scope::Override, Command::Quit),
+            vec!["M--".to_owned()]
         );
     }
 
