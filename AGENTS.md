@@ -184,15 +184,16 @@ session:
 ```sh
 scripts/guarded-cargo build
 # Fixed size; keep the pane ID and pass it to every later tmux command
-PANE=$(tmux new-session -d -s ov-check -x 100 -y 30 -P -F '#{pane_id}' \
+# A private tmux server (-L), never the user's default server, under choom
+T="tmux -L ov-check -f /dev/null"
+PANE=$(choom -n 1000 -- $T new-session -d -s check -x 100 -y 30 -P -F '#{pane_id}' \
   'target/debug/org-view README.md')
-tmux send-keys -t "$PANE" '/' 'link' Enter   # type keys as a user would
-tmux capture-pane -t "$PANE" -p -J           # read the rendered text
-tmux capture-pane -t "$PANE" -p -e           # with colours, when they matter
-~/.claude/bin/pane-capture "$PANE" "$SCRATCH/wide.png"   # screenshot to inspect
-tmux resize-window -t "$PANE" -x 54 -y 30    # check phone width too
-~/.claude/bin/pane-capture "$PANE" "$SCRATCH/phone.png"
-tmux kill-session -t ov-check
+$T send-keys -t "$PANE" '/' 'link' Enter   # type keys as a user would
+$T capture-pane -t "$PANE" -p -J           # read the rendered text
+$T capture-pane -t "$PANE" -p -e | freeze --language text -o "$SCRATCH/wide.png"  # screenshot
+$T resize-window -t "$PANE" -x 54 -y 30    # check phone width too
+$T capture-pane -t "$PANE" -p -e | freeze --language text -o "$SCRATCH/phone.png"
+$T kill-server                             # always stop the private server
 ```
 
 - Find UI bugs before the user does. Beyond the fixed case, exercise the
@@ -200,8 +201,12 @@ tmux kill-session -t ov-check
   resizing down to tiny sizes, folds, search, links, narrowing, pickers) and
   inspect each screenshot. Fix what the change broke; record older bugs on a
   card with repro steps.
+- Never touch the user's own tmux server: every test command passes
+  `-L <private-socket>` (one socket per agent, such as `ov-check-c4`), and the
+  session ends with `kill-server` on that socket. A crash or OOM kill in a
+  test then cannot take down the user's sessions. `~/.claude/bin/pane-capture`
+  uses the default server, so pipe `capture-pane -p -e` into `freeze` instead.
 - Address panes by ID (`-t %42`), never by the current pane or a window name.
-  Give each parallel agent its own session name.
 - Do not use fixed sleeps. Poll the capture until the expected text appears
   (for example 100 tries at 50 ms), and dump the screen when it times out.
 - Look at the screenshot, not only the text: `pane-capture` renders the pane
