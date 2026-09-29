@@ -52,20 +52,36 @@ fn main() {
     let mut scratch = PaintScratch::with_capacity(120 * 40, layers.len());
     let range = 80_000..84_800;
     scratch.paint(&plan, range.clone()).expect("warm paint");
-    let start = Instant::now();
-    for _ in 0..iterations {
-        black_box(
-            scratch
-                .paint(&plan, black_box(range.clone()))
-                .expect("paint"),
-        );
+    let samples = std::env::var("OV_PAINT_SAMPLES")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|&samples| samples > 0)
+        .unwrap_or(7);
+    // One discarded warm-up sample, then `samples` timed ones.
+    let mut per_paint_us = Vec::with_capacity(samples);
+    for sample in 0..=samples {
+        let start = Instant::now();
+        for _ in 0..iterations {
+            black_box(
+                scratch
+                    .paint(&plan, black_box(range.clone()))
+                    .expect("paint"),
+            );
+        }
+        if sample > 0 {
+            per_paint_us.push(start.elapsed().as_secs_f64() * 1_000_000.0 / iterations as f64);
+        }
     }
-    let elapsed = start.elapsed();
+    per_paint_us.sort_by(f64::total_cmp);
+    let median = per_paint_us[per_paint_us.len() / 2];
     println!(
-        "paint {} cells; {} iterations; {:.3} us/paint; {:.1} ns/cell",
+        "paint {} cells; {} iterations x {} samples; median {:.3} us/paint (min {:.3}, max {:.3}); {:.1} ns/cell",
         range.len(),
         iterations,
-        elapsed.as_secs_f64() * 1_000_000.0 / iterations as f64,
-        elapsed.as_nanos() as f64 / (iterations * range.len()) as f64
+        samples,
+        median,
+        per_paint_us[0],
+        per_paint_us[per_paint_us.len() - 1],
+        median * 1_000.0 / range.len() as f64
     );
 }

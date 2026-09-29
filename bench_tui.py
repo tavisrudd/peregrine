@@ -17,7 +17,7 @@ import subprocess
 import termios
 import time
 
-from bench import fixture, source_heavy_fixture
+from bench import ROOT, fixture, source_heavy_fixture
 
 
 # Every TUI frame is wrapped in synchronized output (DEC mode 2026) and ends
@@ -116,16 +116,17 @@ def frame_time(binary: Path, document: Path, jump: str | None, expected: bytes, 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--candidate", type=Path, default=Path("target/release/org-view"))
+    parser.add_argument("--candidate", type=Path, default=ROOT / "target/release/org-view")
     parser.add_argument("--control", type=Path)
     parser.add_argument("--headings", type=int, default=1000)
     parser.add_argument("--source-heavy", action="store_true", help="use 80 source blocks and wrapping tables")
     parser.add_argument("--rounds", type=int, default=7)
+    parser.add_argument("--warmup", type=int, default=1, help="discarded rounds before measuring")
     parser.add_argument("--ready", action="store_true", help="measure the completed background view")
     args = parser.parse_args()
-    if args.headings < 10 or args.rounds < 1:
-        parser.error("--headings must be at least 10 and --rounds positive")
-    document = Path("target/bench/generated-mixed.org")
+    if args.headings < 10 or args.rounds < 1 or args.warmup < 0:
+        parser.error("--headings must be at least 10, --rounds positive, --warmup not negative")
+    document = ROOT / "target/bench/generated-mixed.org"
     headings = 80 if args.source_heavy else args.headings
     if args.source_heavy:
         source_heavy_fixture(document)
@@ -142,6 +143,9 @@ def main() -> None:
     results = {}
     for case, (jump, expected) in cases.items():
         samples = {name: [] for name in binaries}
+        for _ in range(args.warmup):
+            for name in binaries:
+                frame_time(binaries[name], document, jump, expected, args.ready)
         for round_index in range(args.rounds):
             order = list(binaries)
             if round_index % 2:

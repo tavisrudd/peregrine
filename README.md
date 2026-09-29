@@ -127,19 +127,24 @@ directory. `C-l` then moves upward from that root.
 
 ```sh
 cargo fmt --check
-cargo test
+cargo test                  # both crates: the workspace sets default-members
 cargo clippy --all-targets -- -D warnings
+cargo build --profile profiling  # release code with line tables for perf record
 nix flake check --no-build --all-systems  # evaluates every exposed system
 nix build .#org-view --no-link
 ```
 
 `python3 bench.py --control PATH/TO/RETAINED/BINARY --perf --cache` generates
 an Org fixture under `target/bench`, checks output parity, and alternates
-control and candidate measurements. CPU and cache counters require a working
-Linux `perf`; omit those flags elsewhere. The benchmark reads no personal Org
+control and candidate measurements after a discarded warm-up round
+(`--warmup`). CPU and cache counters require a working Linux `perf`; omit
+those flags elsewhere. A counter perf cannot read is reported as `null`, and
+hybrid CPUs' per-core-type counts are summed. The scripts run from any
+directory. The benchmark reads no personal Org
 files. `bench_tui.py`, `bench_scroll.py` and `bench_bursts.py` drive the TUI in
 a pseudo terminal; `python3 -m unittest bench_test` checks that they still
-detect its frames.
+detect its frames and parse `perf stat` output. org-view requires Rust 1.90
+or newer (`rust-version` in `Cargo.toml`).
 
 The [performance review](docs/performance-review-2026-09-26.md) records the
 retained-control comparison and the remaining memory tradeoff.

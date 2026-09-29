@@ -21,7 +21,7 @@ import subprocess
 import termios
 import time
 
-from bench import source_heavy_fixture
+from bench import ROOT, source_heavy_fixture
 from bench_tui import FRAME_END, child_terminal, read_more, settle
 
 
@@ -139,28 +139,33 @@ def measure(viewer: Viewer, method: str, events: int, folded: bool, interval_ms:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("target/release/org-view"))
-    parser.add_argument("--document", type=Path, default=Path("target/bench/source-heavy.org"))
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/org-view")
+    parser.add_argument("--document", type=Path, default=ROOT / "target/bench/source-heavy.org")
     parser.add_argument("--events", type=int, default=60, help="events per direction")
     parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--warmup", type=int, default=1, help="discarded rounds before measuring")
     parser.add_argument("--interval-ms", type=float, default=0, help="pause between events outside measured latency")
     parser.add_argument("--perf", choices=("stat", "record"))
     parser.add_argument("--state", choices=("unfolded", "folded", "both"), default="both")
     parser.add_argument("--method", choices=(*KEYS, "all"), default="all")
     args = parser.parse_args()
-    if args.events < 1 or args.rounds < 1:
-        parser.error("--events and --rounds must be positive")
+    if args.events < 1 or args.rounds < 1 or args.warmup < 0:
+        parser.error("--events and --rounds must be positive, --warmup not negative")
     source_heavy_fixture(args.document)
     results = {}
     for state in (("unfolded", "folded") if args.state == "both" else (args.state,)):
         for method in (KEYS if args.method == "all" else (args.method,)):
             rounds = []
-            for round_index in range(args.rounds):
+            for round_index in range(-args.warmup, args.rounds):
                 viewer = Viewer(args.binary, args.document)
                 try:
                     if state == "folded":
                         viewer.fold_all()
-                    artifact = Path(f"target/bench/scroll-{state}-{method}-{round_index}.{args.perf or 'none'}")
+                    if round_index < 0:
+                        # Warm-up: same events, no profiler, result discarded.
+                        measure(viewer, method, args.events, state == "folded", args.interval_ms, None, Path())
+                        continue
+                    artifact = ROOT / f"target/bench/scroll-{state}-{method}-{round_index}.{args.perf or 'none'}"
                     rounds.append(measure(viewer, method, args.events, state == "folded", args.interval_ms, args.perf, artifact))
                 finally:
                     viewer.close()

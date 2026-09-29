@@ -287,6 +287,13 @@ diagnostic figures, not a terminal frame-latency claim.
   test process. This is an echo-only cache-hit benchmark, not a full redraw or
   input-latency claim. Reproduce with the ignored
   =profile_warm_info_presenter= test under =perf stat=.
+- The release profile uses thin LTO and one codegen unit. On 2026-09-28
+  (rustc 1.93.1, one pinned core, seven interleaved rounds after a warm-up,
+  output identical) it cut instructions by 3.7% on =--print= of the render
+  ADR, 13.2% on =--print= of the README and 3.0% on =source_scroll_harness=,
+  and cycles by 4.7%, 10.0% and 4.6%, against A/A differences under 0.6%.
+  A clean release build takes about twice as long. =cargo build --profile
+  profiling= adds line tables for =perf record --call-graph dwarf=.
 - The general document presenter still uses =Vec<Vec<u8>>= row storage and
   constructs a frame before diffing it. Move it toward a packed row arena and
   explicit dirty ranges, with retained output parity and a measured gain.

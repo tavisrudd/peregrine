@@ -1,7 +1,7 @@
 {
   description = "Standalone read-only Org viewer";
 
-  inputs.nixpkgs.url = "nixpkgs";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
   outputs = { self, nixpkgs }:
     let
@@ -10,17 +10,25 @@
       systems = builtins.filter (system: builtins.elem system nixpkgs.lib.systems.flakeExposed)
         [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      cargoToml = nixpkgs.lib.importTOML ./Cargo.toml;
     in {
       packages = forAllSystems (pkgs:
         let
+          lib = pkgs.lib;
+          # Tools org-view runs at runtime. xdg-open exists only on Linux;
+          # the code still calls it on macOS, where it fails.
+          runtimeTools = [ pkgs.coreutils pkgs.ripgrep pkgs.git pkgs.delta ]
+            ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.xdg-utils;
           orgView = pkgs.rustPlatform.buildRustPackage {
-            pname = "org-view";
-            version = "0.1.0";
+            pname = cargoToml.package.name;
+            version = cargoToml.package.version;
             src = self;
             cargoLock.lockFile = ./Cargo.lock;
-            nativeBuildInputs = [ pkgs.makeWrapper pkgs.git pkgs.ripgrep pkgs.delta ];
+            nativeBuildInputs = [ pkgs.makeWrapper ];
+            # The tests run git, rg and delta.
+            nativeCheckInputs = [ pkgs.git pkgs.ripgrep pkgs.delta ];
             postInstall = ''
-              wrapProgram "$out/bin/org-view" --prefix PATH : "${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.ripgrep pkgs.git pkgs.delta pkgs.xdg-utils ]}"
+              wrapProgram "$out/bin/org-view" --prefix PATH : "${lib.makeBinPath runtimeTools}"
               ln -s org-view "$out/bin/ov"
               ln -s org-view "$out/bin/c-org-preview"
             '';

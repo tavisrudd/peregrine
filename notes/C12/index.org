@@ -117,10 +117,14 @@ Finding: [[id:org:01a0eb90-b1a7-7ecc-9334-a5ef8032a1d0][Wide glyphs in composer]
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1a8-7f47-a88f-02ce2c093104][Minor render crate issues]]
 
-* TODO [#C] Build and benchmark hygiene
+* DONE [#C] Build and benchmark hygiene
 :PROPERTIES:
 :ID:       org:01a0eba6-c677-7bee-8491-28c81cbabb3e
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:20] \\
+  Fixed: workspace default-members covers ov-render, so plain cargo test and the Nix check phase test it (checked: plain cargo test runs the ov-render unit tests). bench.py parses perf stat with parse_perf_stat, which sums hybrid cpu_core/cpu_atom counts and reports <not supported> counters as null (bench_test.PerfStatParsing). bench.py, bench_tui.py, bench_scroll.py and bench_bursts.py take --warmup (default 1 discarded round) and resolve paths from the script directory (ran all four from /tmp); paint.rs discards one warm-up sample and reports median, min and max of OV_PAINT_SAMPLES samples. Release profile: thin LTO and codegen-units 1; perf stat on one pinned core, 7 interleaved rounds, rustc 1.93.1 both arms, identical output: instructions -3.7 percent (--print ADR), -13.2 percent (--print README), -3.0 percent (source_scroll_harness); cycles -4.7, -10.0, -4.6 percent; A/A under 0.6 percent; clean release build about twice as long. New profiling profile with line tables. rust-version 1.90 (highest among locked dependencies; clippy incompatible_msrv passes). Flake: nixpkgs input is github:NixOS/nixpkgs/nixos-unstable locked to the same revision, test tools moved to nativeCheckInputs, version read from Cargo.toml, xdg-utils wrapped only on Linux; nix flake check --no-build --all-systems passes; a full nix build was not run. clap and pulldown-cmark pins relaxed to caret (Cargo.lock still pins); bat and syntect pins kept with the parity reason in Cargo.toml. .gitignore ignores /result and /result-*. Left open: the code still calls xdg-open on macOS (src/main.rs and src/tui.rs, owned by other cards now).
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Finding: [[id:org:01a0eb90-b1a8-732e-8975-d3d2fe5cca7b][Build and benchmark hygiene]]

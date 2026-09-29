@@ -13,7 +13,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from bench import fixture, source_heavy_fixture
+from bench import fixture, parse_perf_stat, source_heavy_fixture
 from bench_scroll import Viewer
 from bench_tui import FRAME_END, frame_time
 
@@ -27,6 +27,42 @@ def viewer_binary() -> Path | None:
 
 
 BINARY = viewer_binary()
+
+
+class PerfStatParsing(unittest.TestCase):
+    EVENTS = "instructions,cycles,cache-misses"
+
+    def test_plain_counts(self):
+        stderr = "145077,,instructions:u,637633,45.00,,\n1250717,,cycles:u,1386837,100.00,,\n8968,,cache-misses:u,749204,54.00,,\n"
+        self.assertEqual(
+            parse_perf_stat(stderr, self.EVENTS),
+            {"instructions": 145077, "cycles": 1250717, "cache-misses": 8968},
+        )
+
+    def test_hybrid_core_types_are_summed(self):
+        stderr = (
+            "100,,cpu_core/instructions/u,5,100.00,,\n"
+            "40,,cpu_atom/instructions/u,5,100.00,,\n"
+            "70,,cpu_core/cycles/,5,100.00,,\n"
+            "30,,cpu_atom/cycles/,5,100.00,,\n"
+            "9,,cpu_core/cache-misses/,5,100.00,,\n"
+        )
+        self.assertEqual(
+            parse_perf_stat(stderr, self.EVENTS),
+            {"instructions": 140, "cycles": 100, "cache-misses": 9},
+        )
+
+    def test_unsupported_counter_is_none(self):
+        stderr = (
+            "145077,,instructions:u,637633,45.00,,\n"
+            "1250717,,cycles:u,1386837,100.00,,\n"
+            "<not supported>,,cache-misses:u,0,100.00,,\n"
+        )
+        self.assertIsNone(parse_perf_stat(stderr, self.EVENTS)["cache-misses"])
+
+    def test_missing_event_fails(self):
+        with self.assertRaises(SystemExit):
+            parse_perf_stat("145077,,instructions:u,1,100.00,,\n", self.EVENTS)
 
 
 @unittest.skipIf(BINARY is None, "build org-view first or set OV_BENCH_BINARY")

@@ -2,6 +2,7 @@
 name = "ov-render"
 version = "0.1.0"
 edition = "2021"
+rust-version.workspace = true
 publish = false
 description = "Pure retained-cell and overlay primitives for org-view"
 

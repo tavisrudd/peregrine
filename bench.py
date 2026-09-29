@@ -11,6 +11,8 @@ import statistics
 import subprocess
 import time
 
+# Paths default to this checkout, so the scripts run from any directory.
+ROOT = Path(__file__).resolve().parent
 
 def fixture(path: Path, headings: int, mixed: bool = False) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -70,40 +72,70 @@ def run(command: list[str]) -> tuple[float, str]:
     return elapsed_ms, hashlib.sha256(output).hexdigest()
 
 
-def perf(command: list[str], events: str) -> dict[str, int]:
+def event_name(field: str) -> str:
+    """Normalize a perf event name: `cycles:u` and the hybrid-CPU forms
+    `cpu_core/cycles/` or `cpu_atom/cycles/u` all become `cycles`."""
+    name = field.split(":")[0]
+    if "/" in name:
+        parts = [part for part in name.split("/") if part]
+        name = parts[1] if len(parts) > 1 else parts[0]
+    return name
+
+
+def parse_perf_stat(stderr: str, events: str) -> dict[str, int | None]:
+    """Parse `perf stat -x,` output. Hybrid CPUs report one line per core
+    type; those counts are summed. An event perf reports as `<not supported>`
+    or `<not counted>` maps to None instead of failing the run."""
+    wanted = events.split(",")
+    counts: dict[str, int | None] = {}
+    for line in stderr.splitlines():
+        fields = line.split(",")
+        if len(fields) < 3 or not fields[2]:
+            continue
+        name = event_name(fields[2])
+        if name not in wanted:
+            continue
+        value = fields[0].strip()
+        if value.startswith("<"):
+            counts.setdefault(name, None)
+            continue
+        try:
+            count = int(float(value))
+        except ValueError:
+            continue
+        counts[name] = (counts.get(name) or 0) + count
+    missing = [event for event in wanted if event not in counts]
+    if missing:
+        raise SystemExit(f"perf reported no line for {', '.join(missing)}")
+    return counts
+
+
+def perf(command: list[str], events: str) -> dict[str, int | None]:
     result = subprocess.run(
         ["perf", "stat", "-x,", "-e", events, "--", *command],
         check=True,
         capture_output=True,
         text=True,
     )
-    counts = {}
-    for line in result.stderr.splitlines():
-        fields = line.split(",")
-        if len(fields) >= 3 and fields[2]:
-            name = fields[2].split(":")[0]
-            if name in events.split(","):
-                counts[name] = int(fields[0])
-    if set(counts) != set(events.split(",")):
-        raise SystemExit(f"incomplete performance counters: {result.stderr}")
-    return counts
+    return parse_perf_stat(result.stderr, events)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--candidate", type=Path, default=Path("target/release/org-view"))
+    parser.add_argument("--candidate", type=Path, default=ROOT / "target/release/org-view")
     parser.add_argument("--control", type=Path)
     parser.add_argument("--headings", type=int, default=5000)
     parser.add_argument("--mixed", action="store_true", help="include tables and source blocks in every heading")
     parser.add_argument("--source-heavy", action="store_true", help="generate 80 source blocks and wrapping tables")
     parser.add_argument("--rounds", type=int, default=7)
+    parser.add_argument("--warmup", type=int, default=1, help="discarded rounds before measuring")
     parser.add_argument("--perf", action="store_true", help="also compare CPU counters")
     parser.add_argument("--cache", action="store_true", help="also compare cache counters")
     args = parser.parse_args()
-    if args.headings < 1 or args.rounds < 1:
-        parser.error("--headings and --rounds must be positive")
+    if args.headings < 1 or args.rounds < 1 or args.warmup < 0:
+        parser.error("--headings and --rounds must be positive, --warmup not negative")
 
-    document = Path("target/bench/generated.org")
+    document = ROOT / "target/bench/generated.org"
     headings = 80 if args.source_heavy else args.headings
     org_id = source_heavy_fixture(document) if args.source_heavy else fixture(document, headings, args.mixed)
     binaries = {"candidate": args.candidate}
@@ -119,6 +151,9 @@ def main() -> None:
     for case, options in cases.items():
         samples = {name: [] for name in binaries}
         hashes = {name: set() for name in binaries}
+        for _ in range(args.warmup):
+            for name in binaries:
+                run([str(binaries[name].resolve()), *options])
         for round_index in range(args.rounds):
             order = list(binaries)
             if round_index % 2:
@@ -152,10 +187,11 @@ def main() -> None:
                 for name in order:
                     measured = perf([str(binaries[name].resolve()), *options], events)
                     for event, count in measured.items():
-                        counts[name][event].append(count)
+                        if count is not None:
+                            counts[name][event].append(count)
             for name in binaries:
                 results[case][name][label] = {
-                    event: int(statistics.median(values))
+                    event: int(statistics.median(values)) if values else None
                     for event, values in counts[name].items()
                 }
     print(json.dumps({"headings": headings, "mixed": args.mixed, "source_heavy": args.source_heavy, "rounds": args.rounds, "cases": results}, indent=2))

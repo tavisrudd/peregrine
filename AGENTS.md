@@ -141,7 +141,7 @@ observable, ask rather than invent one.
 
 ```sh
 cargo fmt --check
-cargo test --workspace      # plain `cargo test` skips ov-render
+cargo test --workspace      # default-members already covers ov-render
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 

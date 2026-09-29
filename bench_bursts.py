@@ -17,7 +17,7 @@ import termios
 import threading
 import time
 
-from bench import source_heavy_fixture
+from bench import ROOT, source_heavy_fixture
 from bench_scroll import Viewer
 from bench_tui import FRAME_END
 
@@ -153,13 +153,16 @@ def run(binary: Path, document: Path, cycles: int, perf: str | None, artifact: P
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("target/release/org-view"))
-    parser.add_argument("--document", type=Path, default=Path("target/bench/source-heavy.org"))
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/org-view")
+    parser.add_argument("--document", type=Path, default=ROOT / "target/bench/source-heavy.org")
     parser.add_argument("--cycles", type=int, default=5)
+    parser.add_argument("--warmup", type=int, default=1, help="discarded runs before measuring")
     parser.add_argument("--perf", choices=("stat", "record"))
-    parser.add_argument("--artifact", type=Path, default=Path("target/bench/resize-perf.data"))
+    parser.add_argument("--artifact", type=Path, default=ROOT / "target/bench/resize-perf.data")
     args = parser.parse_args()
     source_heavy_fixture(args.document)
+    for _ in range(args.warmup):
+        run(args.binary, args.document, 1, None, args.artifact)
     result = run(args.binary, args.document, args.cycles, args.perf, args.artifact)
     result["median_resize_frames"] = statistics.median(x["frames"] for x in result["resize_bursts"])
     print(json.dumps(result, indent=2))
