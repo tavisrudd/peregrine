@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C26
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     GATED
+:ORIGIN:   User request 2026-09-28: M-<right> folds all children, M-<left> unfolds all; top-level heading with no children applies to all
+:CREATED_BY: Claude Code
+:SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
+:ID:       org:01a0ebda-d969-7aa5-b579-f4d1dc46a95f
+:ADDED:    [2026-09-28 Mon 23:29]
+:END:
+#+title: C26 — Fold and unfold children with Alt arrows
+#+date: 2026-09-28
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0ebda-d96f-75a9-9b37-72f5e1abad6f
+:ADDED:    [2026-09-28 Mon 23:40]
+:END:
+
+The user asked for Alt-arrow fold commands in Org and Markdown views:
+
+- =M-<right>= folds every child heading of the heading at point, so the
+  heading shows only its direct children, each collapsed.
+- =M-<left>= unfolds every child heading of the heading at point, at every
+  depth.
+- When point is on a top-level heading that has no children, or above the
+  first heading, both commands apply to every heading in the document.
+
+Folds belong to the window (see the folds decision in the window plan's user
+decisions). The commands are named, bound in =src/tui/keymap.rs=, listed in
+=HELP= and the README, and appear in =M-x=. Plain =<left>= and =<right>= keep
+their current fold and unfold meaning.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0ebda-d973-7f9f-9939-261aebd54db8
+:ADDED:    [2026-09-28 Mon 23:40]
+:END:
+
+- Allowed paths: =src/tui/keymap.rs=, the fold code in =src/tui.rs=, their
+  tests, =README.md=, =HELP=.
+- Rank: after the navigation state card (C5), which reworks fold and drawer
+  helpers. It does not wait for the structural drift card.
+- Gate: the task below is =DONE=, with regression tests for both keys and the
+  top-level rule, a tmux check with screenshots at 100 and 54 columns
+  (including kitty-protocol and legacy =ESC=-prefixed Alt arrows), and the
+  workflow checks passing.
+
+* TODO Alt-arrow fold commands
+:PROPERTIES:
+:ID:       org:01a0ebda-d976-744d-b63f-2b98d9378d20
+:ADDED:    [2026-09-28 Mon 23:40]
+:END:
+
+Add the two commands and bindings, the top-level rule, tests and docs. Check
+that terminals which send Alt-arrows as =ESC [1;3C= and =ESC [1;3D= are
+decoded.
