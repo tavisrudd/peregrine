@@ -233,8 +233,17 @@
       "last": 37,
       "purpose": "Source view header and outline pickers",
       "sequence": 26
+    },
+    {
+      "count": 1,
+      "first": 38,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 38,
+      "purpose": "Which-key and file info layout",
+      "sequence": 27
     }
   ],
-  "next_id": 38,
+  "next_id": 39,
   "schema": "codex-task-id-allocations-v1"
 }
