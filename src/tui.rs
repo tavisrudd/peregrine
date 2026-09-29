@@ -7427,18 +7427,46 @@ fn short_git_failure(message: &str, path: Option<&str>, revision: &str) -> Optio
     }
 }
 
-/// The error for a failed `git show` with stderr `stderr`. A recognised
-/// failure reads short in the echo area, and git's full text is queued for
-/// `*log*`; any other failure keeps git's wording.
-fn git_failure(stderr: &[u8], path: Option<&str>, revision: &str) -> io::Error {
-    let full = crate::input_safety::external_message(stderr);
-    match short_git_failure(&full, path, revision) {
-        Some(short) => {
-            external::push_log_detail(format!("git show failed: {full}"));
-            io::Error::other(short)
-        }
-        None => io::Error::other(format!("git show failed: {full}")),
+/// A failed `git show` that [`short_git_failure`] recognised: the echo area
+/// shows `short` (its `Display`), and `full` is git's own text for `*log*`.
+#[derive(Debug)]
+struct GitFailure {
+    short: String,
+    full: String,
+}
+
+impl std::fmt::Display for GitFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.short)
     }
+}
+
+impl std::error::Error for GitFailure {}
+
+/// The error for a failed `git show` with stderr `stderr`. A recognised
+/// failure is a [`GitFailure`]; any other keeps git's wording.
+fn git_failure(stderr: &[u8], path: Option<&str>, revision: &str) -> io::Error {
+    let full = format!(
+        "git show failed: {}",
+        crate::input_safety::external_message(stderr)
+    );
+    match short_git_failure(&full, path, revision) {
+        Some(short) => io::Error::other(GitFailure { short, full }),
+        None => io::Error::other(full),
+    }
+}
+
+/// Show a failed link in the echo area. When git failed in a way the echo
+/// shortens, git's full text goes to `*log*`; only failures the user sees
+/// are logged, never those of background previews.
+fn report_link_failure(nav: &mut Navigation, messages: &mut MessageLog, error: &io::Error) {
+    if let Some(failure) = error
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<GitFailure>())
+    {
+        messages.push_error(failure.full.clone());
+    }
+    nav.echo(format!("Link failed: {error}"));
 }
 
 fn historical_file_bytes(path: &Path, revision: &str) -> io::Result<Vec<u8>> {
@@ -7736,7 +7764,12 @@ fn refreshes_screen(input: &Event, minibuffer_open: bool) -> bool {
 
 /// Follow a link into a source file. Returns the job when the file opens
 /// off the UI thread; a failure is reported in the echo area.
-fn open_source_link(nav: &mut Navigation, file: FileLink, screen: ScreenSize) -> Option<OpenJob> {
+fn open_source_link(
+    nav: &mut Navigation,
+    messages: &mut MessageLog,
+    file: FileLink,
+    screen: ScreenSize,
+) -> Option<OpenJob> {
     match nav.follow_source_link(file, screen.width, screen.height) {
         Ok(SourceLink::Shown) => None,
         Ok(SourceLink::Open(job)) => {
@@ -7747,23 +7780,28 @@ fn open_source_link(nav: &mut Navigation, file: FileLink, screen: ScreenSize) ->
             Some(job)
         }
         Err(error) => {
-            nav.echo(format!("Link failed: {error}"));
+            report_link_failure(nav, messages, &error);
             None
         }
     }
 }
 
 /// Follow an `M-.` result, a `file:` link, from the source view on screen.
-fn follow_xref(nav: &mut Navigation, link: &str, screen: ScreenSize) -> Option<OpenJob> {
+fn follow_xref(
+    nav: &mut Navigation,
+    messages: &mut MessageLog,
+    link: &str,
+    screen: ScreenSize,
+) -> Option<OpenJob> {
     let origin = nav.location().path;
     match file_link_target(&origin, link) {
         Some(file) if mode_for(&file.path).document().is_some() => {
             if let Err(error) = nav.follow_document_link(&file, screen.width, screen.height) {
-                nav.echo(format!("Link failed: {error}"));
+                report_link_failure(nav, messages, &error);
             }
             None
         }
-        Some(file) => open_source_link(nav, file, screen),
+        Some(file) => open_source_link(nav, messages, file, screen),
         None => {
             nav.echo(format!("Cannot follow {link}"));
             None
@@ -8161,9 +8199,6 @@ fn run_core(
         // Background panics and failed detached programs are drained once
         // per loop pass. Both wake a loop that is waiting for input (see
         // `wake`), so a notice shows at once without idle polling.
-        for detail in external::take_log_details() {
-            messages.push_error(detail);
-        }
         for notice in panic_report::take_background_notices()
             .into_iter()
             .chain(external::take_notices())
@@ -8576,7 +8611,9 @@ fn run_core(
                     if let Some(candidate) = unique {
                         // A unique result is followed at once, like a link.
                         overlay = Overlay::None;
-                        if let Some(job) = follow_xref(&mut nav, &candidate.link(), screen) {
+                        if let Some(job) =
+                            follow_xref(&mut nav, &mut messages, &candidate.link(), screen)
+                        {
                             messages.push(job.opening_status());
                             echo_notice = None;
                             pending_source_open = Some(job);
@@ -9247,7 +9284,9 @@ fn run_core(
                     if let Some(view) = &mut nav.source_view {
                         view.set_external_picker_rows(None);
                     }
-                    if let Some(job) = follow_xref(&mut nav, &candidate.link(), screen) {
+                    if let Some(job) =
+                        follow_xref(&mut nav, &mut messages, &candidate.link(), screen)
+                    {
                         messages.push(job.opening_status());
                         echo_notice = None;
                         pending_source_open = Some(job);
@@ -9370,9 +9409,11 @@ fn run_core(
                         if let Err(error) =
                             nav.follow_document_link(&file, screen.width, screen.height)
                         {
-                            nav.echo(format!("Link failed: {error}"));
+                            report_link_failure(&mut nav, &mut messages, &error);
                         }
-                    } else if let Some(job) = open_source_link(&mut nav, file, screen) {
+                    } else if let Some(job) =
+                        open_source_link(&mut nav, &mut messages, file, screen)
+                    {
                         messages.push(job.opening_status());
                         echo_notice = None;
                         pending_source_open = Some(job);
@@ -9681,11 +9722,11 @@ fn run_core(
                                             screen.width,
                                             screen.height,
                                         ) {
-                                            nav.app.echo_message =
-                                                Some(format!("Link failed: {error}"));
+                                            report_link_failure(&mut nav, &mut messages, &error);
                                         }
                                     } else {
-                                        if let Some(job) = open_source_link(&mut nav, file, screen)
+                                        if let Some(job) =
+                                            open_source_link(&mut nav, &mut messages, file, screen)
                                         {
                                             messages.push(job.opening_status());
                                             echo_notice = None;
@@ -10133,12 +10174,36 @@ mod tests {
         let other = b"error: something odd\n";
         let error = super::git_failure(other, Some("a.org"), "HEAD");
         assert_eq!(error.to_string(), "git show failed: error: something odd");
-        // Git's full text goes to *log* for each recognised failure.
-        let details = super::external::take_log_details();
-        assert!(details.iter().any(|d| d.contains("does not exist in")));
-        assert!(details.iter().any(|d| d.contains("invalid object name")));
-        assert!(details.iter().any(|d| d.contains("not a git repository")));
-        assert!(!details.iter().any(|d| d.contains("something odd")));
+    }
+
+    #[test]
+    fn a_shown_git_failure_logs_gits_full_text_and_echoes_the_short_one() {
+        let stderr = b"fatal: path 'a/b.org' does not exist in 'c18f656'\n";
+        let error = super::git_failure(stderr, Some("a/b.org"), "c18f656");
+        let path = Path::new("/srv/notes/a.org");
+        let app = App::from_document(
+            &crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "* One\n", path),
+            path,
+            80,
+            24,
+        );
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned(), None);
+        let mut messages = super::message_log::MessageLog::default();
+        super::report_link_failure(&mut nav, &mut messages, &error);
+        assert_eq!(
+            nav.app.echo_message.as_deref(),
+            Some("Link failed: a/b.org not in c18f656")
+        );
+        let log = messages.org_source();
+        assert!(
+            log.contains("git show failed: fatal: path 'a/b.org' does not exist in 'c18f656'"),
+            "{log}"
+        );
+        // Any other failure adds nothing but the echo.
+        let mut messages = super::message_log::MessageLog::default();
+        let other = super::git_failure(b"error: odd\n", None, "HEAD");
+        super::report_link_failure(&mut nav, &mut messages, &other);
+        assert_eq!(messages.entries().count(), 0);
     }
 
     #[test]

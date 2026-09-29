@@ -223,65 +223,28 @@ pub(super) fn open_url(url: &str) -> io::Result<()> {
     spawn_reaped(command, "Browser opener").map(drop)
 }
 
-/// A queue of messages for the event loop to drain: pushed from any thread,
-/// taken once per loop pass.
-struct NoticeQueue {
-    items: Mutex<Vec<String>>,
-    pending: AtomicBool,
-}
-
-impl NoticeQueue {
-    const fn new() -> Self {
-        Self {
-            items: Mutex::new(Vec::new()),
-            pending: AtomicBool::new(false),
-        }
-    }
-
-    fn take(&self) -> Vec<String> {
-        // The relaxed load keeps the common case to a plain read of the flag.
-        if !self.pending.load(Ordering::Relaxed) || !self.pending.swap(false, Ordering::AcqRel) {
-            return Vec::new();
-        }
-        std::mem::take(&mut *self.items.lock().unwrap_or_else(PoisonError::into_inner))
-    }
-
-    fn push(&self, text: String) {
-        self.items
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(text);
-        self.pending.store(true, Ordering::Release);
-    }
-}
-
 /// Messages from programs that ran without the terminal and failed after
 /// the viewer stopped waiting for them, for the echo area and `*log*`.
-static NOTICES: NoticeQueue = NoticeQueue::new();
-
-/// Full texts for `*log*` alone, such as the complete stderr of a failure
-/// the echo area shows in short form.
-static LOG_DETAILS: NoticeQueue = NoticeQueue::new();
+static NOTICES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static NOTICES_PENDING: AtomicBool = AtomicBool::new(false);
 
 /// Take the queued failure notices of detached programs.
 pub(super) fn take_notices() -> Vec<String> {
-    NOTICES.take()
+    // The relaxed load keeps the common case to a plain read of the flag.
+    if !NOTICES_PENDING.load(Ordering::Relaxed) || !NOTICES_PENDING.swap(false, Ordering::AcqRel) {
+        return Vec::new();
+    }
+    std::mem::take(&mut *NOTICES.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
 fn push_notice(notice: String) {
-    NOTICES.push(notice);
+    NOTICES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(notice);
+    NOTICES_PENDING.store(true, Ordering::Release);
     // Show the notice now, not when the next key arrives.
     super::wake::request();
-}
-
-/// Queue `text` for `*log*` only; the echo area is untouched.
-pub(super) fn push_log_detail(text: String) {
-    LOG_DETAILS.push(text);
-}
-
-/// Take the queued `*log*` details (see [`push_log_detail`]).
-pub(super) fn take_log_details() -> Vec<String> {
-    LOG_DETAILS.take()
 }
 
 /// Spawn `command` with null stdio and wait for it on an `ov-opener` thread,

@@ -2073,12 +2073,13 @@ mod tests {
             width: WIDTH,
             height: HEIGHT,
         };
+        let mut log = crate::tui::message_log::MessageLog::default();
         let same_file = format!("file:{}::83", files.rust.display());
-        assert!(crate::tui::follow_xref(&mut nav, &same_file, screen).is_none());
+        assert!(crate::tui::follow_xref(&mut nav, &mut log, &same_file, screen).is_none());
         assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 83);
         // A result in an Org file opens it as a document.
         let org = format!("file:{}::*Gamma", files.a.display());
-        assert!(crate::tui::follow_xref(&mut nav, &org, screen).is_none());
+        assert!(crate::tui::follow_xref(&mut nav, &mut log, &org, screen).is_none());
         assert_eq!(nav.current_path, files.a);
         assert!(nav.source_view.is_none());
         assert_eq!(nav.app.cursor, heading_row(&nav.app, "Gamma"));
