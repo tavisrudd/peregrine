@@ -27,7 +27,6 @@ own status index and is outside this order.
 - [[file-rev:783df6a:notes/C38/index.org][C38]] — Which-key and file info layout.
 - [[file-rev:783df6a:notes/C39/index.org][C39]] — Paging and resize polish.
 - [[file-rev:783df6a:notes/C40/index.org][C40]] — Binary detection threshold.
-- [[file-rev:c132d5e:notes/C6/index.org][C6]] — Cancellable jobs.
 - [[file-rev:c132d5e:notes/C10/index.org][C10]] — Structural drift.
 - [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
 - [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.
