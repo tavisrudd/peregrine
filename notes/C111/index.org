@@ -180,3 +180,190 @@ it: the whole open footprint stayed resident.
 4. Measure with the repro above on a release build (control and candidate
    per [[file-rev:f9eb153:performance.org][performance.org]]), including typing speed on
    the large listing, and record the numbers under this task.
+
+** Prior art: storing huge listings
+:PROPERTIES:
+:ID:       org:01a0eed2-1c8e-7630-8db1-b10b7bf39f14
+:ADDED:    [2026-09-29 Tue 13:19]
+:END:
+
+How fast finders and file tools hold and filter millions of paths, read
+from their source (fzf, skim, nucleo, television, the =ignore= crate,
+broot, fff.nvim and Zed, cloned on 2026-09-29) and from the published
+descriptions of plocate, mlocate, GNU locate, Everything, Helix and
+VS Code. Per-entry costs count the path storage only; each heap
+allocation adds about 16 bytes of glibc overhead on top.
+
+*** Comparison
+:PROPERTIES:
+:ID:       org:01a0eed2-1c97-7ace-81b1-e69fd4827d37
+:ADDED:    [2026-09-29 Tue 13:19]
+:END:
+
+| Tool          | Path in memory                   | Per entry              | Prefix sharing | Matching                          |
+|---------------+----------------------------------+------------------------+----------------+-----------------------------------|
+| fzf           | slices of 128 KiB read slabs     | 56 B + path            | none           | full scan, prefix-query cache     |
+| skim          | =Arc<dyn SkimItem>= + =Box<str>= | ~60 B + path, 2 allocs | none           | full scan, sorted                 |
+| nucleo, Helix | boxcar entry + =Utf32String=     | ~50 B + path twice     | none           | full scan, rescore on append      |
+| television    | =Vec<Box<str>>= haystacks        | 16 B + path            | none           | SIMD full scan, partial snapshots |
+| =ignore=, fd  | =PathBuf= per =DirEntry=         | transient              | none           | per entry while walking           |
+| broot         | arena of visited lines           | ~150 B per line        | parent id      | re-walk per query, time-boxed     |
+| mlocate       | dir path, then base names (disk) | name + 2 B             | per directory  | linear scan                       |
+| GNU locate    | front coding (disk)              | suffix + 1-3 B         | previous path  | linear decode                     |
+| plocate       | zstd blocks of 32 + trigrams     | ~17 B incl. index      | in zstd block  | trigram intersect, then verify    |
+| Everything    | names + parent pointers          | ~100 B with metadata   | parent pointer | parallel =strstr= on names        |
+| fff.nvim      | deduplicated 16 B chunk arena    | 8 B + 4 B per chunk    | aligned chunks | SIMD full scan, top page          |
+| Zed           | B-tree =Entry= + =Arc<RelPath>=  | ~100 B + path          | root name only | =CharBag= prefilter, top 100      |
+| VS Code       | JavaScript objects               | several hundred B      | none           | refilter cached result, top N     |
+
+Details behind each row:
+
+- fzf keeps an ASCII line as a slice of the read slab, so a line costs
+  its 56-byte =Item= in a 1024-item chunk and no allocation of its own;
+  a non-ASCII line becomes a separate rune array. Every query scores all
+  items in parallel partitions. A per-chunk bitmap cache is reused when
+  the query extends a cached one; each partition is radix-sorted and a
+  lazy k-way merge serves the visible rows.
+- skim holds =Vec<Arc<dyn SkimItem>>=, two allocations per line, and
+  scores all items in 4096-item chunks on a thread pool.
+- nucleo stores entries in a lock-free append-only bucket vector: the
+  caller's value plus one =Utf32String= per column (ASCII bytes or a
+  =char= array). Helix pushes an absolute =PathBuf= and a relative-path
+  column, so each file is stored twice. When the query only grows, nucleo
+  rescores the previous matches; the UI ticks with a time limit and
+  reads the latest snapshot while the pool works.
+- television now runs its own worker on frizbee (SIMD Smith-Waterman).
+  It matches in chunks of doubling size, publishes a partial snapshot
+  after each, and a new key interrupts the pass.
+- The =ignore= crate (fd, ripgrep) gives each entry a full =PathBuf=
+  joined from its parent, streamed to the caller and not kept.
+- broot keeps no full listing. Each query re-walks breadth-first into an
+  arena of lines with full paths and parent ids, stops after a screenful
+  of matches and 900 ms, and yields to a key press.
+- mlocate writes each directory's full path once, then a type byte and
+  base name per entry. GNU locate's LOCATE02 front-codes sorted paths
+  against the previous one. plocate compresses sorted full paths in
+  zstd blocks of 32 with a trained dictionary, and finds candidates by
+  intersecting trigram posting lists (466 MB for 27 million files,
+  index included); a query needs a 3-byte substring to use the index.
+- Everything keeps UTF-8 names with pointers to parent folders, plus
+  size, date and sorted indexes, about 100 MB per million files in all,
+  and runs a multithreaded =strstr= over every name.
+- fff.nvim splits each relative path into 16-byte chunks, deduplicates
+  identical chunks through a hash map into one arena, and gives each
+  path an 8-byte handle into a table of chunk indices; files also keep a
+  parent directory index. It scores every full path with SIMD, gathering
+  its chunks, and partially selects the top page.
+- Zed's worktree snapshot is a persistent B-tree of =Entry= records
+  (inode, mtime, flags) each with an =Arc<RelPath>= relative path and a
+  64-bit =CharBag=. The file finder skips entries whose =CharBag= lacks
+  a query character (one AND), scores the rest with nucleo per CPU
+  segment, and keeps the top 100.
+- VS Code lists files with ripgrep; a query that extends a cached query
+  filters that cached result, and only the top =maxResults= are sorted.
+
+What these layouts cost on the user's home directory, measured on
+2026-09-29 with =rg --files --hidden=: 2.9 million files, a mean path of
+124 bytes of which the base name is 24.5 bytes, and 272,000 directories.
+About 80 percent of every path is its directory prefix.
+
+| Layout                                       | Bytes per file | At 2.9 million files |
+|----------------------------------------------+----------------+----------------------|
+| Today: absolute =PathBuf= and label =String= | about 300      | about 875 MB         |
+| Flat arena: raw names and a =u32= offset     | 128            | 373 MB               |
+| fff.nvim-style deduplicated 16-byte chunks   | 53             | 153 MB               |
+| Front coding against the previous path       | 34             | 99 MB                |
+| Tree: base names under a directory table     | 35             | 102 MB               |
+
+Matching per directory once reads the directory paths (29 MB) and the
+base names (72 MB) instead of every full path (361 MB): 28 percent of
+the text per keystroke.
+
+*** Findings
+:PROPERTIES:
+:ID:       org:01a0eed2-1c9c-7418-b551-9184c583d71d
+:ADDED:    [2026-09-29 Tue 13:19]
+:END:
+
+- None of the interactive finders shares directory prefixes. Their speed
+  comes from parallel scoring, avoiding per-line allocation (fzf's
+  slabs), cheap prefilters (Zed's =CharBag=), reusing the previous
+  query's matches when the query only grows (fzf, nucleo, VS Code) and
+  sorting only the top rows.
+- The tools built for whole-disk listings do share prefixes: mlocate and
+  Everything store each directory once with files as base names under
+  it, GNU locate front-codes sorted paths, and plocate compresses sorted
+  blocks.
+- fff.nvim is the one finder with a shared store. Its chunk
+  deduplication keeps full-path SIMD scoring but costs half again as much
+  as a tree on this listing, plus a hash map during the build.
+- The biggest saving is dropping per-entry allocations (from about 300
+  to 128 bytes per file); the next is not repeating directory names
+  (from 128 to 35). Front coding saves as much as the tree but needs
+  sequential decoding with restart points and gives no per-directory
+  reuse. A trigram index adds memory, cannot serve regex or initialism
+  terms, and would be rebuilt each time the picker opens.
+- The tree costs a path rebuild wherever a full path is needed: drawn
+  rows, the preview, the accepted file, and query terms that can span a
+  directory separator. Drawn rows are one screenful, so only the
+  spanning terms affect match speed.
+
+*** Recommendation
+:PROPERTIES:
+:ID:       org:01a0eed2-1ca2-7a0c-a221-a74f6c9001f4
+:ADDED:    [2026-09-29 Tue 13:19]
+:END:
+
+Adopt the tree, in the mlocate and Everything shape the user proposed,
+and add the cheap tricks the finders share:
+
+1. Build it on the scan worker while reading =rg --null=, interning each
+   directory by parent index and name (checking the previous file's
+   directory first, since consecutive entries usually share it), so the
+   raw output is never held whole. Keep each directory's files
+   contiguous: a directory record holds its parent, name offset and file
+   range, and a file is a name offset into the one byte arena. That is
+   about 35 bytes per file on this listing.
+2. Filter depth-first with one reusable path buffer. For each directory,
+   test each [[file-rev:375fa65:src/tui.rs][HeadingMatcher]] component once
+   against the directory path and keep a bit per satisfied component.
+   When every component is satisfied, the directory's whole file range
+   matches without reading a name. Otherwise test the remaining
+   components against the base name: a plain literal without =/= can
+   only match inside one segment, so that result is exact. Regex and
+   initialism components, which can cross a =/=, fall back to the
+   rebuilt full path for those files only.
+3. When the new query only extends the previous one, filter the previous
+   matches instead of the whole tree, as fzf, nucleo and VS Code do.
+4. Keep matches as a =Vec<u32>= (or directory ranges) and rebuild paths
+   only for drawn rows, the preview and the accepted file.
+
+Measure typing speed on the tree against the flat arena on the
+two-million-file listing before settling, as the fix outline says.
+Parallel or chunked filtering in the style of television and nucleo is
+the next step only if a keystroke still misses the frame budget.
+
+Sources:
+
+- fzf: https://github.com/junegunn/fzf/blob/master/src/chunklist.go,
+  https://github.com/junegunn/fzf/blob/master/src/item.go,
+  https://github.com/junegunn/fzf/blob/master/src/reader.go,
+  https://github.com/junegunn/fzf/blob/master/src/cache.go
+- skim: https://github.com/skim-rs/skim/blob/master/src/item.rs,
+  https://github.com/skim-rs/skim/blob/master/ARCHITECTURE.md
+- nucleo: https://github.com/helix-editor/nucleo/blob/master/src/boxcar.rs,
+  https://github.com/helix-editor/nucleo/blob/master/src/worker.rs;
+  Helix: https://github.com/helix-editor/helix/blob/master/helix-term/src/ui/mod.rs
+- television: https://github.com/alexpasmantier/television/tree/main/television/matcher
+- =ignore= crate: https://github.com/BurntSushi/ripgrep/blob/master/crates/ignore/src/walk.rs
+- broot: https://github.com/Canop/broot/blob/main/src/tree_build/builder.rs
+- mlocate: https://manpages.debian.org/testing/mlocate/mlocate.db.5.en.html
+- GNU locate: https://www.gnu.org/software/findutils/manual/html_node/find_html/LOCATE02-Database-Format.html
+- plocate: https://plocate.sesse.net/, https://plocate.sesse.net/plocate-build.8.html
+- Everything: https://www.voidtools.com/faq/,
+  https://www.voidtools.com/forum/viewtopic.php?t=9463
+- fff.nvim: https://github.com/dmtrKovalenko/fff.nvim/blob/main/crates/fff-core/src/simd_path.rs,
+  https://github.com/dmtrKovalenko/fff.nvim/blob/main/crates/fff-core/src/score.rs
+- Zed: https://github.com/zed-industries/zed/blob/main/crates/fuzzy_nucleo/src/paths.rs,
+  https://github.com/zed-industries/zed/blob/main/crates/worktree/src/worktree.rs
+- VS Code: https://github.com/microsoft/vscode/blob/main/src/vs/workbench/services/search/node/rawSearchService.ts
