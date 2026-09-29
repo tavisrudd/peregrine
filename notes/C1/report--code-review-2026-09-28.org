@@ -190,11 +190,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b3-7123-bd6b-fd041c244988][Green build]].
 - Card: [[file-rev:c132d5e:notes/C2/index.org][C2 Green build]].
 
-*** TODO [#B] Panic reports lose details
+*** DONE [#B] Panic reports lose details
 :PROPERTIES:
 :ID: org:01a0eb96-2eb5-7976-86be-a4eb2770d382
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:04] \\
+  Fixed in a878105 and 4f01534: a scoped hook in src/tui/panic_report.rs records session and background panics with location and trimmed backtrace; reports print after the terminal is restored; background notices go to the echo area and *log*. Tests in panic_report.rs; checked in tmux. Idle wake for notices waits for the C5 wake signal.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Where: =run_interactive= in =src/tui.rs= (added in =0b3000e=);
   =install_worker_panic_hook= at =src/main.rs:1130=; =TerminalGuard= near
   =src/tui.rs:5703=.
