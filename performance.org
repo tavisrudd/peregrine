@@ -267,15 +267,16 @@ diagnostic figures, not a terminal frame-latency claim.
 - The allocation regressions in =src/tui/alloc_regression.rs= count UI-thread
   allocations after warm-up. =ScreenPresenter::present= repainting a warm
   frame allocates nothing, and the test asserts zero. The draw calls above it
-  still allocate, and their tests assert the measured count as a ceiling
-  (2026-09-28, debug build, 20 frames each):
-  - =App::draw= plus =present= on a 40-section Org document with tables and
-    source blocks: 3,660 allocations for 20 unchanged frames and 3,529 for 20
-    half-page frames at 100×30, about 180 per frame; at 54×30 about 3,500 and
-    3,707, varying by about ten between runs for a reason not yet found.
+  still allocate, and their tests assert the measured count as a ceiling;
+  the constants in =src/tui/alloc_regression.rs= are the current figures.
+  Both warm-ups wait for background highlighting (source block highlight
+  threads for =App=, the full-file cache for =SourceView=), so the counts
+  repeat exactly from run to run.
+  - =App::draw= plus =present= on an Org document with tables and source
+    blocks, for unchanged frames and for half-page frames, at 100×30 and
+    54×30.
   - =SourceView::draw= plus =present= on warm arrow scrolling in
-    =src/tui/keymap.rs= at 100×30: 4,513 allocations for 20 frames, about 225
-    per frame.
+    =src/tui/keymap.rs= at 100×30.
   - The allocating call sites, largest first: =clip_ansi= once or more per
     visible row (most of the total in both views); =paint_background_line=
     via =paint_hl_line=; a closure inside =App::draw=; =modeline=,

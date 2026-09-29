@@ -239,11 +239,18 @@ into reserved capacity counts zero.
 =src/tui/alloc_regression.rs= warms each path, then counts over repeated
 frames:
 
-| Test                                       | Path                                          | Result (20 frames)                                |
-|--------------------------------------------+-----------------------------------------------+---------------------------------------------------|
-| =warm_presenter_repaint_does_not_allocate= | =ScreenPresenter::present= of a warm frame    | 0, asserted                                       |
-| =warm_document_redraw_allocation_ceiling=  | =App::draw= + =present=, unchanged and paging | 3,660 / 3,529 at 100×30; ≤3,502 / ≤3,707 at 54×30 |
-| =warm_source_scroll_allocation_ceiling=    | =SourceView= arrow frames + =present=         | 4,513 at 100×30                                   |
+| Test                                       | Path                                          | Result                                    |
+|--------------------------------------------+-----------------------------------------------+-------------------------------------------|
+| =warm_presenter_repaint_does_not_allocate= | =ScreenPresenter::present= of a warm frame    | zero, asserted                            |
+| =warm_document_redraw_allocation_ceiling=  | =App::draw= + =present=, unchanged and paging | nonzero; ceilings in the test's constants |
+| =warm_source_scroll_allocation_ceiling=    | =SourceView= arrow frames + =present=         | nonzero; ceiling in the test's constant   |
+
+The document test's warm-up redraws until no source block highlight is
+pending (=App::waiting_for_code_highlighting=), so no highlight result from
+the background =CodeHighlightCache= threads lands inside a measured frame.
+Without that wait, about one run in 50 to 80 counted more allocations than
+the ceiling. With it, 100 consecutive runs of the test executable gave
+identical counts for every case.
 
 The two nonzero results are asserted as ceilings and recorded as debt in
 =performance.org=, with the allocating call sites found by a temporary

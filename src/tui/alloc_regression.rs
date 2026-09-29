@@ -48,17 +48,41 @@ fn document_frame(
         .unwrap();
 }
 
+/// Redraws until every source block highlight started by drawing has arrived
+/// from its background thread, so a measured frame never installs one.
+fn settle_highlighting(
+    app: &mut App,
+    presenter: &mut ScreenPresenter,
+    frame: &mut Vec<u8>,
+    painted: &mut Vec<u8>,
+) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        app.poll_code_highlighting();
+        document_frame(app, presenter, frame, painted);
+        if !app.waiting_for_code_highlighting() {
+            return;
+        }
+        assert!(Instant::now() < deadline, "code highlighting never arrived");
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
 fn page_sweep(
     app: &mut App,
     presenter: &mut ScreenPresenter,
     frame: &mut Vec<u8>,
     painted: &mut Vec<u8>,
+    warm_up: bool,
 ) {
     let page = half_page(app.viewport_height()) as isize;
     for step in 0..FRAMES {
         let direction = if step < FRAMES / 2 { 1 } else { -1 };
         app.apply_scroll_burst(ScrollBurst::Page(direction), direction * page);
         document_frame(app, presenter, frame, painted);
+        if warm_up {
+            settle_highlighting(app, presenter, frame, painted);
+        }
     }
 }
 
@@ -85,23 +109,23 @@ fn warm_presenter_repaint_does_not_allocate() {
 #[test]
 fn warm_document_redraw_allocation_ceiling() {
     // Measured 2026-09-28: (width, unchanged frames, paging frames), FRAMES
-    // each. The count at width 100 repeats exactly; at width 54 it varies by
-    // about ten between runs (3,492-3,502 and 3,703-3,707), cause not yet
-    // identified, so its ceilings are the largest observed.
-    for (width, unchanged_ceiling, paging_ceiling) in [(100, 3_660, 3_529), (54, 3_502, 3_707)] {
+    // each, identical over 100 runs once the warm-up waits for the source
+    // block highlight threads.
+    for (width, unchanged_ceiling, paging_ceiling) in [(100, 3_700, 3_569), (54, 3_500, 3_681)] {
         let mut app = App::new(&document(), Path::new("alloc.org"), width, 30);
         let mut presenter = ScreenPresenter::default();
         let mut frame = Vec::with_capacity(64 * 1024);
         let mut painted = Vec::with_capacity(64 * 1024);
         document_frame(&mut app, &mut presenter, &mut frame, &mut painted);
-        page_sweep(&mut app, &mut presenter, &mut frame, &mut painted);
+        settle_highlighting(&mut app, &mut presenter, &mut frame, &mut painted);
+        page_sweep(&mut app, &mut presenter, &mut frame, &mut painted, true);
         let ((), unchanged) = count_allocations(|| {
             for _ in 0..FRAMES {
                 document_frame(&mut app, &mut presenter, &mut frame, &mut painted);
             }
         });
         let ((), paging) = count_allocations(|| {
-            page_sweep(&mut app, &mut presenter, &mut frame, &mut painted);
+            page_sweep(&mut app, &mut presenter, &mut frame, &mut painted, false);
         });
         assert!(
             unchanged <= unchanged_ceiling && paging <= paging_ceiling,
