@@ -128,6 +128,12 @@ this file states the TUI-specific rules and current migration state.
    Differences of a few hundred branch misses per copy are subtraction noise.
 10. Check output parity: hash the =--print= output of every run on both arms.
     A difference must be the intended change, declared with its reason.
+    Measure the coloured renderer: since e06b8e7 a piped =--print= is plain
+    unless =CLICOLOR_FORCE= is set (honoured from 1460d0b), and =bench_ab.py=
+    sets =CLICOLOR_FORCE=1= by default (=--uncolored= for plain output).
+    Binaries from e06b8e7 up to 1460d0b print plain text on a pipe whatever
+    the environment, so a comparison that spans that range is not
+    like-for-like; compare within one side of it.
 11. Record for each arm the revision, the dirty flag with the foreign files
     named, =rustc -V=, the profile and the retain recipe. Two arms built by
     different compilers compare compilers as much as code; retain a fresh

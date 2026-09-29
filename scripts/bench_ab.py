@@ -14,6 +14,11 @@ Method (performance.org, "Measurement and acceptance"):
   and per-copy figures are the 2N minus N difference, which removes process
   startup;
 - ``--print`` output is hashed on every run; the arms must agree;
+- ``--print`` runs with ``CLICOLOR_FORCE=1``, so the coloured renderer is
+  measured even though stdout is a pipe (``--uncolored`` measures plain
+  output); binaries before e06b8e7 colour a piped ``--print`` anyway and
+  ignore the variable, binaries from e06b8e7 until 1460d0b print
+  plain text, so comparisons across that range are not like-for-like;
 - the load average is sampled every round, and the enabled fraction of every
   counter is recorded.
 
@@ -112,14 +117,15 @@ def prepare_corpus(docs: list[Path], blocks: int, root: Path) -> list[dict]:
     return corpus
 
 
-def perf_run(binary: Path, args: list[str], cpu: int, timeout: float, aslr: bool) -> dict:
+def perf_run(binary: Path, args: list[str], cpu: int, timeout: float, aslr: bool,
+             env: dict | None = None) -> dict:
     with tempfile.NamedTemporaryFile("r", suffix=".csv") as counters:
         # Address randomization moves user-mode instruction counts by about
         # 0.1 per cent between identical runs; with it off they agree to ~10 ppm.
         command = [*([] if aslr else ["setarch", "-R"]), "taskset", "-c", str(cpu), "perf", "stat", "-x,", "-o", counters.name,
                    "-e", EVENTS, "--", str(binary), *args]
         started = time.perf_counter_ns()
-        result = subprocess.run(command, capture_output=True, timeout=timeout)
+        result = subprocess.run(command, capture_output=True, timeout=timeout, env=env)
         wall_ns = time.perf_counter_ns() - started
         if result.returncode:
             raise SystemExit(f"{' '.join(command)} failed:\n{result.stderr.decode(errors='replace')}")
@@ -162,11 +168,16 @@ def run_print(args, arms, corpus, out) -> tuple[dict, list[float], float]:
     def command(entry, width, copies):
         return ["--print", "--width", str(width), entry["paths"][copies]]
 
+    env = dict(os.environ)
+    env.pop("CLICOLOR_FORCE", None)
+    if not args.uncolored:
+        env["CLICOLOR_FORCE"] = "1"
+
     for entry in corpus:  # discarded warm-up: page cache, binary, fixture
         for width in args.widths:
             for arm in ARMS:
                 for copies in (1, 2):
-                    perf_run(arms[arm], command(entry, width, copies), args.cpu, args.timeout, args.aslr)
+                    perf_run(arms[arm], command(entry, width, copies), args.cpu, args.timeout, args.aslr, env)
     with (out / "raw-print.jsonl").open("w") as raw:
         for round_index in range(args.rounds):
             order = ORDERS[round_index % len(ORDERS)]
@@ -176,7 +187,7 @@ def run_print(args, arms, corpus, out) -> tuple[dict, list[float], float]:
                     for arm in order:
                         for copies in (1, 2):
                             row = perf_run(arms[arm], command(entry, width, copies),
-                                           args.cpu, args.timeout, args.aslr)
+                                           args.cpu, args.timeout, args.aslr, env)
                             enabled_min = min(enabled_min, *row["enabled"].values())
                             samples.setdefault((entry["index"], width, arm, copies), []).append(row)
                             raw.write(json.dumps({"round": round_index, "doc": entry["index"],
@@ -299,6 +310,8 @@ def main() -> int:
     parser.add_argument("--scroll-rounds", type=int, default=6)
     parser.add_argument("--scroll-cpus", help="taskset -c list for scroll runs (default: --cpu); the "
                         "background syntax worker shares these cores with the UI thread")
+    parser.add_argument("--uncolored", action="store_true",
+                        help="measure plain --print output (default: CLICOLOR_FORCE=1, the coloured renderer)")
     parser.add_argument("--allow-diff", action="store_true",
                         help="exit 0 even when parity fails, an arm is missing, or a scroll run fails")
     args = parser.parse_args()
@@ -323,6 +336,7 @@ def main() -> int:
         "stamp": stamp,
         "label": args.label,
         "command": sys.argv,
+        "print_color": not args.uncolored,
         "host": {"node": platform.node(), "kernel": platform.release(),
                  "perf_event_paranoid": Path("/proc/sys/kernel/perf_event_paranoid").read_text().strip(),
                  "cpu": args.cpu, "loadavg_start": load_start, "loadavg_end": os.getloadavg(),
