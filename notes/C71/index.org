@@ -29,6 +29,11 @@ syntax colour arriving per chunk, the current-line highlight or modeline
 lagging the scroll offset, the pulse drawing over a newer offset, or the
 presenter diffing against a stale previous frame.
 
+The user stresses the active window: whatever else lags, the window with
+point must always be drawn from one state (its rows, current line, cursor
+and its modeline together). When more windows exist, an inactive window may
+show an older state, but never a mixed one.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee3b-fb47-78b0-8385-c5aafb54eda5
