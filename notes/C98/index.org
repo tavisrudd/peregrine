@@ -138,7 +138,10 @@ As in Emacs, each registered major mode is a named command (=org-mode=,
 major mode and shows it again in that mode in the window, keeping point
 (and folds where the new mode has the same headings). The mode belongs to
 the buffer, as in Emacs; it is not tied to the file's type. The modeline
-shows the current major mode.
+shows the current major mode. The user's examples: an Org file switched to
+=text-mode= or =fundamental-mode= shows its raw text, and =org-mode= switches
+it back. C24's raw and pretty views should be built on this switch rather
+than as a separate mechanism.
 
 * TODO Delegate by mode
 :PROPERTIES:
