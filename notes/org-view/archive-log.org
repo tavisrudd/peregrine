@@ -14,6 +14,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-28 Mon 23:31] [[file-rev:c49aef4:notes/C15/index.org][C15]] — retain-bin.sh (9c1e580, 078f1e6), bench_ab.py (2cbc300, af7f842), allocation regressions (eeb592a, 5b4c72a), performance.org method rules (16f741d, 90e04a9); reviewed and merged onto main.
 - [2026-09-28 Mon 23:34] [[file-rev:82a28fb:notes/C12/index.org][C12]] — Benchmarks 4d10d25, flake f033ed1, wide glyphs b781368, render crate e487ac0 and 7a2ce89, build hygiene a9ae1da; reviewed and merged. Open: HL_LINE_BACKGROUND duplicate in src/tui.rs and xdg-open on macOS (route to C7).
 - [2026-09-29 Tue 00:11] [[file-rev:83eb16f:notes/C3/index.org][C3]] — File names and backstop 1e0034b, JSON labels 6350b2f, CR and bidi 77f95a7, delta 21584fc; review follow-ups feafd26, bc8f53c, 6c50a4e, 8250317, 83eb16f. Reviewed and merged; checks pass.
+- [2026-09-29 Tue 00:35] [[file-rev:1bb21ad:notes/C8/index.org][C8]] — Math 2fcd36b and e546331, blocks 7169fce, Markdown projection 3373456, 93c93d9, 1419d02, e46308c and 87045bd, dollar math 3f64c3e, table rules d975d4a, print colour e06b8e7 and 1460d0b, ID lookup 393bcc3, math scan c82e34f, reflow e161d14, minor fixes 123a76f, 6f8e9c7, b397420 and dc7bd0c; bench colour on main. Reviewed and merged; checks pass.
 * meta
 :PROPERTIES:
 :LANE:     org-view
