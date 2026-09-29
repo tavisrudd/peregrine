@@ -32,6 +32,8 @@ performance, and the workflow rules every session follows.
 - `src/tui/async_open.rs`: `WorkerJob` / `WorkerPermit` background primitives.
 - `src/alloc_count.rs` (test only): per-thread counting allocator, `count_allocations`.
   `src/tui/alloc_regression.rs`: warm redraw allocation regressions.
+- `scripts/retain-bin.sh`, `scripts/bench_ab.py`: retained control executables and the
+  interleaved control/candidate comparison; `bench*.py` at the root measure other stages.
 - `crates/ov-render`: cell renderer. Only plain ASCII source rows use it (via
   `legacy`); other rows use the ANSI string path in `tui.rs`, which has its own
   copies of the colours. Change both.
@@ -50,9 +52,12 @@ cache ownership, and how to measure. Repo mechanics it does not cover:
 - Review every larger change for performance regressions before it lands:
   anything touching rendering, drawing, the presenter, input, caches, reflow
   or background jobs gets a control/candidate release comparison per
-  `performance.org` (interleaved runs, instruction counts, the
-  `source_scroll_harness` for draw-path changes), reported in the commit's
-  finding note.
+  `performance.org` "Measurement and acceptance": retain the control with
+  `scripts/retain-bin.sh --tests` before editing, compare with
+  `scripts/bench_ab.py` (interleaved rounds with an A/A null, instruction
+  counts, output parity, the `source_scroll_harness` for draw-path changes),
+  and cite the receipt in the commit's finding note. New per-row or per-frame
+  loops get an allocation regression (`count_allocations`).
 - Picker/preview changes: test typing, Esc/C-g, and cursor stability on a large
   synthetic listing before measuring speed (`notes/file-picker-regression-2026-09-28.md`).
 

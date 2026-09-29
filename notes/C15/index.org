@@ -260,11 +260,35 @@ test tui::alloc_regression::warm_document_redraw_allocation_ceiling ... ok
 test tui::alloc_regression::warm_source_scroll_allocation_ceiling ... ok
 #+end_example
 
-* TODO Method rules in performance.org
+* DONE Method rules in performance.org
 :PROPERTIES:
 :ADDED:    [2026-09-28 Mon 22:56]
 :ID:       org:01a0ebbd-153c-7f22-935b-4de9075a3e48
 :END:
 
+- State "DONE"       from "TODO"       [2026-09-28 Mon 23:10] \\
+  performance.org gained the method rules, tool subsections and current-state debt; AGENTS.md points at the scripts.
+  Agent: Claude Code
+  Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 Add the missing rules to =performance.org= under measurement and acceptance,
 describe the new tools, and update its current-state section.
+
+=performance.org= "Measurement and acceptance" now carries the method rules:
+retained controls before the first edit, interleaved rounds with an A/A null
+and alternating order, one pinned core with the load average recorded,
+instruction ratios deciding over cycles and wall time, the six-event set and
+its enabled fraction, user-mode-only counting at =perf_event_paranoid= 2,
+address randomization off, two-point differencing, =--print= output parity,
+per-arm provenance (revision, dirty flag with foreign files, =rustc -V=,
+profile), dated notes only when a result is claimed, and shared-machine
+hygiene (=choom -n 1000=, =CARGO_BUILD_JOBS=6=). Invariant 5 now requires an
+allocation regression and bans =format!=, =env::var= and run-constant
+branches in new per-row, per-frame and per-line loops. New subsections
+describe =retain-bin.sh=, =bench_ab.py=, =count_allocations= and the scroll
+harness. The current-state section lists the allocation debt with call sites,
+the Markdown instruction-count noise, and the older unmanifested controls.
+=AGENTS.md= points the performance review rule at the two scripts and lists
+the new modules. The solver-specific Ergodis rules (=repr(C)= stride
+assertions, parallel search, certificate exactness) were left out; the
+existing data-layout section already covers stride and alignment for fixed
+hot records.
