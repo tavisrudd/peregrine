@@ -827,8 +827,17 @@
       "last": 103,
       "purpose": "Size check on focus",
       "sequence": 92
+    },
+    {
+      "count": 1,
+      "first": 104,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 104,
+      "purpose": "Find-file menu jumps at the top",
+      "sequence": 93
     }
   ],
-  "next_id": 104,
+  "next_id": 105,
   "schema": "codex-task-id-allocations-v1"
 }
