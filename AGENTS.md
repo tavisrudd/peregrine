@@ -77,6 +77,11 @@ and `go org-view` all select the single lane.
 Never widen scope. Record unrelated discoveries as a new card (`c new`) or a
 note under the current task, not as extra work.
 
+In this repository, `go` (or `go C<ID>`) is the user's standing permission to
+commit the card's work, to run `c set`, and to fix the `c` tool, without asking
+first. It does not permit pushing, rewriting history, or discarding changes
+you did not make; stop and ask before any of those.
+
 ### 2. Cards and the lane
 
 Work is tracked as Org C cards per `~/src/agentic-workflow/ORG-CARDS.org`,
@@ -136,6 +141,26 @@ cargo clippy --workspace --all-targets -- -D warnings
 - Edition 2021: no `if let ... && let` chains.
 - Widths: use `unicode-width`; guard `usize` subtraction for narrow terminals.
 - Tests: assert on ANSI-stripped text, not escape codes; no leftover `eprintln!`.
+
+Checking interactive behaviour: unit tests do not cover `run_core`, so verify
+UI fixes in a real terminal as well. Drive the debug binary in a detached tmux
+session and read the screen back:
+
+```sh
+cargo build
+tmux new-session -d -s ovcheck -x 100 -y 30 'target/debug/org-view README.md'
+tmux send-keys -t ovcheck '/' 'link' Enter   # type keys as a user would
+tmux capture-pane -p -t ovcheck              # read the rendered screen
+tmux resize-window -t ovcheck -x 54 -y 30    # check phone width too
+tmux kill-session -t ovcheck
+```
+
+- Before clicking links or opening URLs in a test session, put a logging stub
+  named `xdg-open` first on `PATH`, so no real browser or editor launches.
+- Mouse and kitty-protocol keys can be injected with
+  `tmux send-keys -l` and raw escape sequences, such as SGR mouse
+  `\e[<0;10;5M` and key release `\e[113;1:3u`.
+- Keep scratch files under the session's scratch directory, not the repo.
 
 ### 4. Keeping docs current
 
