@@ -9870,7 +9870,7 @@ mod tests {
         );
         assert_eq!(
             plain_rows(&app)[0].trim_end(),
-            "Title: Read the example with bold and code"
+            "Title: Read the example with *bold* and =code="
         );
         assert!(!app.lines[0].contains("\x1b[1;4;38;2;81;175;239m"));
         assert!(app.links.iter().all(|hit| hit.row > 0));

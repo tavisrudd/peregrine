@@ -478,6 +478,32 @@ fn script(value: &str, upper: bool) -> String {
     })
 }
 
+/// Characters with a Unicode superscript form, and those forms.
+const SUPERSCRIPT_FROM: &str = "0123456789+-=()abcdefghijklmnoprstuvwxyzABDEGHIJKLMNOPRTUVW";
+const SUPERSCRIPT_TO: &str = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂ";
+/// Characters with a Unicode subscript form, and those forms.
+const SUBSCRIPT_FROM: &str = "0123456789+-=()aehijklmnoprstuvx";
+const SUBSCRIPT_TO: &str = "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ";
+
+/// An Org superscript (`upper`) or subscript in Unicode script characters,
+/// or `None` when some character has no script form. Math keeps `script`,
+/// whose smaller table falls back to parentheses.
+pub fn org_script(value: &str, upper: bool) -> Option<String> {
+    let (from, to) = if upper {
+        (SUPERSCRIPT_FROM, SUPERSCRIPT_TO)
+    } else {
+        (SUBSCRIPT_FROM, SUBSCRIPT_TO)
+    };
+    value
+        .chars()
+        .map(|ch| {
+            from.chars()
+                .position(|candidate| candidate == ch)
+                .and_then(|index| to.chars().nth(index))
+        })
+        .collect()
+}
+
 fn accent(value: &str, mark: char) -> String {
     value.chars().map(|ch| format!("{ch}{mark}")).collect()
 }
