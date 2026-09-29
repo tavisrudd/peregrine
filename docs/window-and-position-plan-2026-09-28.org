@@ -208,6 +208,12 @@ Zoom is per window, including when two windows display the same buffer.
   (tree position, folds), and the companion never outlives or drifts from
   its buffer. Frame-level windows, such as the minibuffer and echo area,
   are not companions. Card C25 builds the layout on this rule.
+  Alternative considered: one global tree in a side window that follows the
+  selected buffer, as treemacs or =imenu-list= do. Both models keep the
+  tree's state (position, folds, scroll) with the buffer; they differ only
+  once several content windows exist. The companion model is the default; a
+  global side window can come later as a layout option that shows the
+  selected window's companion, with no second tree implementation.
 - <<decision-major-modes>> The major mode is an explicit part of the
   object model (decided 2026-09-29). Only the mode loader knows file types;
   it picks a buffer's mode from file type rules, and later hooks.
