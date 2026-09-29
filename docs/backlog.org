@@ -44,9 +44,15 @@ Carded as [[file-rev:395ce56:notes/C21/index.org][C21 YAML block scalar highligh
 Bind =<f7> m= and =C-x b= to the same open-buffer command as =x b=. The F7
 binding starts a prefix map for later commands.
 
-* TODO Move point before scrolling on arrow keys
+* DONE Move point before scrolling on arrow keys
 :PROPERTIES:
 :ID:       org:54da488d-2e36-4343-9df7-b5a2edf1206f
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 11:31] \\
+  Landed on C16: source view point moves within the viewport.
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 Carded as [[file-rev:395ce56:notes/C16/index.org][C16 Point movement before scrolling]].
 
