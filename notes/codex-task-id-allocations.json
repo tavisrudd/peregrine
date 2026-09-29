@@ -305,8 +305,17 @@
       "last": 45,
       "purpose": "Tests tied to the build location",
       "sequence": 34
+    },
+    {
+      "count": 1,
+      "first": 46,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 46,
+      "purpose": "Retire the ANSI row path",
+      "sequence": 35
     }
   ],
-  "next_id": 46,
+  "next_id": 47,
   "schema": "codex-task-id-allocations-v1"
 }
