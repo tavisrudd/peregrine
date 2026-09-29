@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C120
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-09-29: M-1 to M-4 in the pickers move 1 to 4 directory levels down toward the selected match, like M-o but deeper
+:CREATED_BY: Claude Code
+:SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
+:ID:       org:01a0eef1-b2ae-7d99-b7dd-e874f2321caa
+:ADDED:    [2026-09-29 Tue 13:53]
+:END:
+#+title: C120 — Picker root down several levels
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eef1-b2b6-7814-82e0-74301ff1da25
+:ADDED:    [2026-09-29 Tue 13:53]
+:END:
+
+The user asks for =M-1=, =M-2=, =M-3= and =M-4= in the pickers to move the
+picker's root one to four directory levels down toward the selected match,
+like =M-o= but deeper. In =x f=, =M-o= (=FindFileChildDirectory=, bound in
+the file picker scope in =src/tui/keymap.rs=, implemented by
+=selected_child_directory= in =src/tui/file_picker.rs=) moves the root one
+directory toward the selected file, and =C-l= moves it to the parent. With
+the new keys, =M-1= is the same as =M-o=; a count deeper than the selected
+file's directory stops at that directory.
+
+Build it as one command with the count as an option (as Emacs commands
+take a numeric argument), not four copies. No digit keys are bound today.
+In Emacs =M-1= to =M-9= are digit arguments; if a numeric prefix is wanted
+later, these bindings are the place it would conflict.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eef1-b2bb-7e70-9733-5fa0e2557731
+:ADDED:    [2026-09-29 Tue 13:53]
+:END:
+
+- Allowed paths: =src/tui/file_picker.rs=, =src/tui/keymap.rs=, =HELP= in
+  =src/tui.rs=, =README.md=, tests.
+- Gate: =M-1= to =M-4= in =x f= move the root that many levels toward the
+  selected file, stopping at its directory; the query and the selection's
+  file are kept; any other picker that shows paths with a root gets the
+  same keys through the same command; README and =HELP= list them; tests
+  for each count and for the stop; a tmux check at 100 and 54 columns.
+
+* TODO Root down by a count
+:PROPERTIES:
+:ID:       org:01a0eef1-b2c0-72d3-8b89-8b51b636da4f
+:ADDED:    [2026-09-29 Tue 13:53]
+:END:
+
+Give the child-directory command a level count, bind =M-1= to =M-4= to it
+with counts one to four (=M-o= stays as count one), and check which other
+pickers have a directory root.
