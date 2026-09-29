@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C74
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29: Markdown renders . .. ... as links
 :CREATED_BY: Claude Code
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee3e-fb6c-7629-bd52-bc41dd3377f5
 :ADDED:    [2026-09-29 Tue 10:38]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 10:38]
+  Agent: Claude Code
+  Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C74 — Dot paths are not Markdown links
 #+date: 2026-09-29
