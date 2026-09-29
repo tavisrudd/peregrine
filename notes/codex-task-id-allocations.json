@@ -251,8 +251,17 @@
       "last": 39,
       "purpose": "Paging and resize polish",
       "sequence": 28
+    },
+    {
+      "count": 1,
+      "first": 40,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 40,
+      "purpose": "Binary detection threshold",
+      "sequence": 29
     }
   ],
-  "next_id": 40,
+  "next_id": 41,
   "schema": "codex-task-id-allocations-v1"
 }
