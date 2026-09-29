@@ -818,8 +818,26 @@
       "last": 102,
       "purpose": "Startup over budget on large files",
       "sequence": 91
+    },
+    {
+      "count": 1,
+      "first": 103,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 103,
+      "purpose": "Size check on focus",
+      "sequence": 92
+    },
+    {
+      "count": 1,
+      "first": 104,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 104,
+      "purpose": "Find-file menu jumps at the top",
+      "sequence": 93
     }
   ],
-  "next_id": 103,
+  "next_id": 105,
   "schema": "codex-task-id-allocations-v1"
 }
