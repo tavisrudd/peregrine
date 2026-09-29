@@ -43,6 +43,10 @@ performance, and the workflow rules every session follows.
   buffer's major mode from the file type rules (like Emacs's
   `auto-mode-alist`; later also hooks). Everything after that delegates to
   the mode; nothing else branches on extensions, file types or view kinds.
+- Dispatch like Emacs generic functions or Haskell type classes: one small
+  trait per behaviour, with default methods; a mode implements the traits it
+  supports; generic code asks for the capability and calls it. Never by
+  repeated `match` or `if` on a mode, kind or file type across the code.
 - As in Emacs, generic commands use APIs that each major mode exposes,
   the way `beginning-of-defun`, `outline-next-heading` and imenu call a
   mode's `beginning-of-defun-function`, `outline-regexp` and
