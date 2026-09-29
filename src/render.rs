@@ -1556,7 +1556,12 @@ fn wrap_rows(
     mut row_words: Option<&mut Vec<usize>>,
     hang_under: Option<&str>,
 ) -> Vec<String> {
-    if preserve || visible_width(line) <= width || line.trim_start().starts_with('|') {
+    // Display width never exceeds byte length (wide glyphs take 3 or 4 bytes
+    // for 2 columns, marks are 0 wide, SGR escapes only add bytes) except for
+    // a tab, which counts up to 8 columns: a line no longer than the row and
+    // without a tab fits without being measured.
+    let fits = line.len() <= width && !line.bytes().any(|byte| byte == b'\t');
+    if preserve || fits || visible_width(line) <= width || line.trim_start().starts_with('|') {
         if let Some(counts) = row_words {
             counts.push(words(line).count());
         }
@@ -1754,6 +1759,9 @@ fn expand_tabs(row: &str) -> Cow<'_, str> {
 /// draws; an all-ASCII stretch counts a column per byte. Controls are zero.
 pub(crate) fn visible_width(text: &str) -> usize {
     let bytes = text.as_bytes();
+    if let Some(count) = ascii_sgr_width(bytes) {
+        return count;
+    }
     let mut count = 0;
     let mut index = 0;
     while index < bytes.len() {
@@ -1783,6 +1791,31 @@ pub(crate) fn visible_width(text: &str) -> usize {
         }
     }
     count
+}
+
+/// The width of text that is printable ASCII and complete SGR escapes only
+/// (the shape of most rendered rows), in one pass over its bytes; `None`
+/// for anything else, which `visible_width` measures in full.
+fn ascii_sgr_width(bytes: &[u8]) -> Option<usize> {
+    let mut count = 0;
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            0x1b => {
+                if bytes.get(index + 1) != Some(&b'[') {
+                    return None;
+                }
+                index += 2;
+                while *bytes.get(index)? != b'm' {
+                    index += 1;
+                }
+            }
+            0x20..=0x7e => count += 1,
+            _ => return None,
+        }
+        index += 1;
+    }
+    Some(count)
 }
 
 /// Width of text without controls. ASCII counts a column per byte; each
@@ -4020,6 +4053,36 @@ mod tests {
         assert!(rows[1].starts_with("  "), "{rows:?}");
         assert_eq!(view.source_lines[rows.len() - 2], Some(1));
         assert_eq!(view.source_lines[rows.len() - 1], Some(2));
+    }
+
+    #[test]
+    fn a_heading_of_wide_glyphs_wraps_by_display_width_not_bytes() {
+        // Each glyph is 3 bytes and 2 columns: 8 glyphs after the bullet
+        // and space are 16 columns and 24 bytes.
+        let fits = "* 日本語日本語日本\n";
+        let (_, rows) = plain_rows(fits, 20);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        let source = "* 日本語日本語日本語日本語\n";
+        let (view, rows) = plain_rows(source, 20);
+        assert!(rows.len() > 1, "{rows:?}");
+        assert!(rows.iter().all(|row| visible_width(row) <= 20), "{rows:?}");
+        assert!(view
+            .source_lines
+            .iter()
+            .take(rows.len())
+            .all(|line| *line == Some(1)));
+        assert!(fits.len() > 20 + 1);
+    }
+
+    #[test]
+    fn the_ascii_pass_counts_columns_and_leaves_other_text_to_the_full_measure() {
+        let colored = "\x1b[1;4mab\x1b[0m cd \x1b[38;2;1;2;3mef\x1b[0m";
+        assert_eq!(super::ascii_sgr_width(colored.as_bytes()), Some(8));
+        assert_eq!(visible_width(colored), 8);
+        for other in ["a\tb", "日本", "\x1b]0;x\x07", "ab\x1b[1", "a\x1b"] {
+            assert_eq!(super::ascii_sgr_width(other.as_bytes()), None, "{other:?}");
+        }
+        assert_eq!(visible_width("ab\x1b[1"), 2);
     }
 
     #[test]
