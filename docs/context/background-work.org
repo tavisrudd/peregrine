@@ -40,6 +40,28 @@ a frame wait for a result.
   on such a file runs one stage per key; none is coalesced, since each
   lands point where the one before left it. =scripts/frame_check.py='s
   stage run checks this.
+- A line search (isearch) in a buffer of more than 64 KiB stages the fold state its
+  query reveals on the same stage (=stage_view_change=, =spawn_view_update=), and never
+  lays the document out on the UI thread: a key that changes the revealed headings
+  leaves =App::stage_start= (=App::refresh_search=), the loop starts it once no input
+  waits (=run_search_stage=, so a burst of keys stages once, for its last key), and the
+  layout shown stays until the stage lands. A newer key drops the stage in flight
+  (=App::stage_drop=) and shows again the folds it started from; the prompt, query and
+  the match list of the layout shown update at once. The stage lands with
+  =adopt_stage=, which puts point on the match the stage was started for
+  (=SearchStage::landing=, a source line) and centres it. =Esc= and =C-g= drop the stage
+  and restore the origin folds and point; =RET=, =C-s=, =C-r=, =C-n=, =C-p= and the
+  arrow keys land the pending layout once on the UI thread first
+  (=App::land_search_stage=), because they act on the match list and point of the
+  layout that shows the matches. A longer plain query scans only the rows the last one
+  matched (=search_ui::MatchedRows=, =narrows_query=), for the reveal scan over the
+  whole document and for the match list. Debt: the first key on a folded buffer still
+  renders the whole document unfolded on the UI thread (=full_plain_lines=); a key that
+  reveals tens of thousands of headings still costs several milliseconds there (the
+  reveal and the scan); the superseded stage's thread runs to its end, as no stage
+  is cancellable; the match count shown while a stage is pending is that of the layout
+  shown, not of the layout to come; heading search (=M-t= in isearch) and a
+  small buffer still reflow on the UI thread.
 - An Org or Markdown document highlights each code block on a worker
   thread (=CodeHighlightCache=), started when a row of the block is drawn,
   prefetched or about to be shown. A document frame whose code blocks on
