@@ -95,7 +95,7 @@ fn cap_table_widths(widths: &mut [usize], budget: usize) {
 
 /// The width of the widest word of `text`: the least a column can shrink to
 /// without breaking a word.
-fn longest_word_width(text: &str) -> usize {
+pub(super) fn longest_word_width(text: &str) -> usize {
     let bytes = text.as_bytes();
     if bytes.is_ascii() && !bytes.contains(&0x1b) {
         // Plain ASCII: a word's width is its byte count.

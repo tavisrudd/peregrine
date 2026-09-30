@@ -1,0 +1,3288 @@
+//! The fused single-pass Org renderer, which [`super::Renderer`] runs
+//! first for every render.
+//!
+//! One forward pass over the source lines writes the rows. There is no
+//! parse tree: a line classifier finds headings, blocks, drawers, keywords
+//! and text, and an object scanner that follows orgize's rules for the
+//! covered objects finds each paragraph's inline markup once, into a span
+//! arena reused for every paragraph. Every buffer lives in [`Fused`] and is
+//! reused by the next render, so a render into warm arenas does not
+//! allocate. Org outside the covered subset stops the render with
+//! [`Unsupported`], so a caller never gets rows that silently differ from
+//! the reference renderer.
+
+use super::{
+    bare_url_len, explicit_paragraph_break, heading_bullet, heading_style, inline_style,
+    list_marker, looks_like_numbered_list, push_formatted, push_subscript_number, starts_ascii_ci,
+    visible_width, CodeBlockSpan, HeadingRow, InlineSpan, Paragraph, ParagraphLayout, RenderInput,
+    RenderOutput, TodoKeyword, WrapRows, BACKTICK_CODE, FRAME_BG, FRAME_COLOR, LITERAL_CODE,
+    LITERAL_ESCAPED, LITERAL_TEXT, ORG_COMMENT_COLOR, ORG_MARKER_COLOR, ORG_PRIORITY_COLOR,
+    ORG_TAG_COLOR, WRAP_SIGIL_COLOR,
+};
+use crate::folds::Fold;
+use crate::tui::faces;
+use orgize::SyntaxKind;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+/// What the render refused: Org it does not cover and where it starts, or
+/// (with no offset) a kind of render outside the pass.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Unsupported {
+    pub(crate) offset: Option<usize>,
+    pub(crate) what: &'static str,
+}
+
+type Result<T> = std::result::Result<T, Unsupported>;
+
+fn unsupported<T>(offset: usize, what: &'static str) -> Result<T> {
+    Err(Unsupported {
+        offset: Some(offset),
+        what,
+    })
+}
+
+/// Refuses the whole render, before reading the text.
+fn outside<T>(what: &'static str) -> Result<T> {
+    Err(Unsupported { offset: None, what })
+}
+
+/// A heading's row, as `HeadingRow` without the copied title: the title is
+/// a range of the source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FusedHeading {
+    pub(crate) row: usize,
+    pub(crate) offset: usize,
+    pub(crate) level: usize,
+    pub(crate) title: (usize, usize),
+}
+
+/// A link or anchor the render drew, in drawing order: its target as a
+/// range of the source, which the viewer's link hits read instead of
+/// finding the links again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Drawn {
+    pub(crate) target: (usize, usize),
+    pub(crate) anchor: bool,
+}
+
+impl Drawn {
+    fn link(start: usize, end: usize) -> Self {
+        Self {
+            target: (start, end),
+            anchor: false,
+        }
+    }
+}
+
+/// The deepest emphasis nesting the scanner follows; deeper nesting is
+/// refused.
+const MAX_NESTING: u8 = 32;
+
+/// A span kind no scanner emits: marks spans a backtick code span drops.
+const DROPPED: SyntaxKind = SyntaxKind::FN_REF;
+
+/// The renderer's arenas. Output and scratch are kept between renders and
+/// cleared, never dropped, so a render of a document no larger than one
+/// rendered before allocates nothing.
+#[derive(Default)]
+pub(crate) struct Fused {
+    pub(crate) text: String,
+    pub(crate) first_lines: Vec<Option<usize>>,
+    pub(crate) last_lines: Vec<Option<usize>>,
+    pub(crate) headings: Vec<FusedHeading>,
+    pub(crate) code_blocks: Vec<CodeBlockSpan>,
+    /// The links and anchors drawn, in order.
+    pub(crate) drawn: Vec<Drawn>,
+    /// The paragraph being filled and its wrap arena.
+    paragraph: Paragraph,
+    /// The wrap arena of rows written one line at a time (headings,
+    /// comments, indented lines).
+    rows: WrapRows,
+    /// Objects of the current scope (a paragraph, a list item's paragraph
+    /// or a heading title), in source order.
+    spans: Vec<InlineSpan>,
+    /// One line's objects after the renderer's own link, URL and math rules.
+    line_spans: Vec<InlineSpan>,
+    urls: Vec<InlineSpan>,
+    /// Top-level text gaps of the scope, and the backtick spans found in them.
+    gaps: Vec<(usize, usize)>,
+    ticks: Vec<InlineSpan>,
+    /// Closing slashes of italics the renderer masks (see
+    /// `italic_hides_markup`): they open and close nothing.
+    masked: Vec<usize>,
+    /// The styles open around the text being written, outermost first.
+    styles: Vec<&'static str>,
+    /// One rendered line, and a heading's (or an indented line's) text.
+    line: String,
+    head: String,
+    todo: TodoWords,
+    /// Indents of the list items the current line may belong to.
+    lists: Vec<usize>,
+    /// Look-ahead cursors of the object scanner, so each opener does not
+    /// search the rest of its paragraph again: per marker byte, the first
+    /// valid closer at or after a position within a scope end
+    /// (`(from, end, found)`, `usize::MAX` for none); the two newlines
+    /// after the last opener; and per marker byte, its next occurrence (for
+    /// italic masking). Queries move forward within a paragraph, so each
+    /// cursor passes each byte about once.
+    closers: Vec<(usize, usize, usize)>,
+    newlines_after: (usize, usize, usize),
+    next_marker: Vec<(usize, usize, usize)>,
+    /// The end of the paragraph being scanned: the look-ahead limit of
+    /// every object in it.
+    scope_limit: usize,
+    /// Where a bracket link's target and description scans stop, cached
+    /// as `(from, found)`, so a line of unclosed `[[` is read once.
+    link_stop: (usize, usize),
+    description_stop: (usize, usize),
+    /// Element look-aheads that failed: a `#+begin_NAME` (by the start of
+    /// its name) or a drawer with no end before `until` (the next heading),
+    /// so the openers after it up to there do not look ahead again.
+    block_miss: (usize, usize, usize),
+    drawer_miss: usize,
+    blank_count: usize,
+    /// Whether the last visible element was a table: the reference loop
+    /// separates two tables with a blank row.
+    last_visible_was_table: bool,
+    /// The level of the last heading drawn, which indents tables.
+    heading_level: Option<usize>,
+    table: TableArena,
+}
+
+/// A table group's arenas: each cell rendered once, measured as it is
+/// written, then wrapped into rows from here once the column widths are
+/// known.
+#[derive(Default)]
+struct TableArena {
+    /// The rendered cells of the group, packed.
+    cells: String,
+    /// Each cell: its range of `cells`, its width, its widest word and
+    /// whether it is a number (drawn right-aligned).
+    cell_recs: Vec<(usize, usize, usize, usize, bool)>,
+    /// Each line of the group: its offset, line number, first cell and cell
+    /// count; a rule has no cells.
+    lines: Vec<(usize, usize, usize, usize, bool)>,
+    widths: Vec<usize>,
+    mins: Vec<usize>,
+    /// One cell's glyphs (range of `cells`, style, width) and the rows
+    /// they wrap into.
+    glyphs: Vec<(usize, usize, usize, usize)>,
+    current: Vec<(usize, usize, usize, usize)>,
+    carry: Vec<(usize, usize, usize, usize)>,
+    wrapped: Vec<(usize, usize, usize, usize)>,
+    row_bounds: Vec<(usize, usize)>,
+    /// The distinct SGR styles of one cell, packed, and the one being read.
+    styles: String,
+    style_ranges: Vec<(usize, usize)>,
+    style: String,
+    /// The style [`copy_cell`] last opened.
+    active: String,
+    /// The wrapped rows of one table row's cells: column, range of
+    /// `visual`, width.
+    visual: String,
+    visual_rows: Vec<(usize, usize, usize, usize)>,
+    /// Where each column's rows start in `visual_rows`.
+    column_rows: Vec<usize>,
+}
+
+/// TODO keywords, packed: each word is a range of `text` and whether it is
+/// a done state.
+#[derive(Default)]
+struct TodoWords {
+    text: String,
+    words: Vec<(u32, u32, bool)>,
+}
+
+impl TodoWords {
+    /// The built-in keywords and those of the file's `#+TODO:` lines, as
+    /// `super::todo_keywords` reads them.
+    fn load(&mut self, source: &str) {
+        self.text.clear();
+        self.words.clear();
+        for word in ["TODO", "STARTED", "WAITING"] {
+            self.add(word, false);
+        }
+        for word in ["DONE", "CANCELLED"] {
+            self.add(word, true);
+        }
+        let bytes = source.as_bytes();
+        for (at, _) in source.match_indices('#') {
+            if (at > 0 && bytes[at - 1] != b'\n') || bytes.get(at + 1) != Some(&b'+') {
+                continue;
+            }
+            let line = source[at..].lines().next().unwrap_or("");
+            let Some((key, value)) = line.split_once(':') else {
+                continue;
+            };
+            if !["#+todo", "#+seq_todo", "#+typ_todo"]
+                .iter()
+                .any(|name| key.eq_ignore_ascii_case(name))
+            {
+                continue;
+            }
+            let (active, finished) = value.split_once('|').unwrap_or((value, ""));
+            // Without a bar the last keyword is the done state.
+            let bare_last = if finished.split_whitespace().next().is_none() {
+                active.split_whitespace().next_back()
+            } else {
+                None
+            };
+            let active_count = active.split_whitespace().count() - usize::from(bare_last.is_some());
+            for word in active.split_whitespace().take(active_count) {
+                self.add(word.split('(').next().unwrap_or(word), false);
+            }
+            for word in finished.split_whitespace().chain(bare_last) {
+                self.add(word.split('(').next().unwrap_or(word), true);
+            }
+        }
+    }
+
+    fn add(&mut self, word: &str, done: bool) {
+        if word.is_empty() || self.has(word, done) {
+            return;
+        }
+        let start = self.text.len() as u32;
+        self.text.push_str(word);
+        self.words.push((start, self.text.len() as u32, done));
+    }
+
+    fn has(&self, word: &str, done: bool) -> bool {
+        self.words.iter().any(|&(start, end, known)| {
+            known == done && &self.text[start as usize..end as usize] == word
+        })
+    }
+
+    /// `Some(done)` when `word` is a keyword; the active list first, as
+    /// orgize searches it.
+    fn kind(&self, word: &str) -> Option<bool> {
+        if self.has(word, false) {
+            Some(false)
+        } else if self.has(word, true) {
+            Some(true)
+        } else {
+            None
+        }
+    }
+}
+
+/// One emphasis marker of the markup rules: the span kind it makes, whether
+/// its contents hold other objects (bold) or are literal (code), and
+/// whether the renderer draws it. A marker that does not draw still pairs
+/// and so hides the markers inside it, as orgize parses it.
+#[derive(Clone, Copy)]
+struct Emphasis {
+    kind: SyntaxKind,
+    nests: bool,
+    draws: bool,
+}
+
+/// The inline markup rules of one render, as data built once before it:
+/// Org's emphasis alist and the bytes the object scanner stops at, and the
+/// list bullets with the glyphs they show as. The scanner and the line
+/// writer read these tables and name no marker themselves, so a user's
+/// settings (an `org-emphasis-alist` without `/`, other bullets or glyphs)
+/// change the tables, not the code. TODO keywords are data the same way
+/// (`TodoWords`, from the file's `#+TODO:` lines).
+struct Rules {
+    triggers: [bool; 256],
+    emphasis: [Option<Emphasis>; 128],
+    /// Each unordered bullet and the glyph it shows as.
+    bullets: [(&'static str, &'static str); 3],
+}
+
+impl Rules {
+    /// Org rules as the reference renderer has them: orgize's standard
+    /// objects, `/` pairs but never draws (the user removed it from
+    /// `org-emphasis-alist`), and the bullets of `prettify_list_bullet`.
+    const ORG: Rules = {
+        let mut triggers = [false; 256];
+        let bytes = b"*+/_=~@<[cs\\${^";
+        let mut index = 0;
+        while index < bytes.len() {
+            triggers[bytes[index] as usize] = true;
+            index += 1;
+        }
+        const fn marker(kind: SyntaxKind, nests: bool, draws: bool) -> Option<Emphasis> {
+            Some(Emphasis { kind, nests, draws })
+        }
+        let mut emphasis = [None; 128];
+        emphasis[b'*' as usize] = marker(SyntaxKind::BOLD, true, true);
+        emphasis[b'+' as usize] = marker(SyntaxKind::STRIKE, true, true);
+        emphasis[b'_' as usize] = marker(SyntaxKind::UNDERLINE, true, true);
+        emphasis[b'/' as usize] = marker(SyntaxKind::ITALIC, true, false);
+        emphasis[b'=' as usize] = marker(SyntaxKind::VERBATIM, false, true);
+        emphasis[b'~' as usize] = marker(SyntaxKind::CODE, false, true);
+        Rules {
+            triggers,
+            emphasis,
+            bullets: [("- ", "–"), ("+ ", "➤"), ("* ", "•")],
+        }
+    };
+
+    fn emphasis(&self, byte: u8) -> Option<Emphasis> {
+        self.emphasis.get(usize::from(byte)).copied().flatten()
+    }
+}
+
+fn verify_pre(head: &[u8]) -> bool {
+    head.last().is_none_or(|byte| {
+        matches!(
+            byte,
+            b'\t' | b' ' | b'-' | b'(' | b'{' | b'\\' | b'"' | b'\r' | b'\n'
+        )
+    })
+}
+
+/// orgize's closing-marker test at `pos` of `input`.
+fn validate_marker(input: &[u8], pos: usize) -> bool {
+    if input[pos - 1].is_ascii_whitespace() {
+        false
+    } else if let Some(post) = input.get(pos + 1) {
+        matches!(
+            post,
+            b' ' | b'\t'
+                | b'\r'
+                | b'\n'
+                | b'-'
+                | b'.'
+                | b','
+                | b';'
+                | b':'
+                | b'!'
+                | b'?'
+                | b'\''
+                | b')'
+                | b'}'
+                | b'['
+        )
+    } else {
+        true
+    }
+}
+
+/// The end of the line starting at `at` (before its newline) and the start
+/// of the next line.
+fn line_bounds(source: &str, at: usize) -> (usize, usize) {
+    match source[at..].find('\n') {
+        Some(relative) => (at + relative, at + relative + 1),
+        None => (source.len(), source.len()),
+    }
+}
+
+fn newlines(text: &str) -> usize {
+    text.bytes().filter(|byte| *byte == b'\n').count()
+}
+
+/// `text.find(pair)` for a two-byte ASCII pattern: a vector search for its
+/// first byte, so no substring searcher is set up per call.
+fn find_pair(text: &str, pair: [u8; 2]) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut from = 0;
+    while let Some(relative) = memchr::memchr(pair[0], &bytes[from..]) {
+        let at = from + relative;
+        if bytes.get(at + 1) == Some(&pair[1]) {
+            return Some(at);
+        }
+        from = at + 1;
+    }
+    None
+}
+
+/// `org_link_close` with a byte search.
+fn link_close(text: &str) -> Option<usize> {
+    let mut close = find_pair(text, *b"]]")?;
+    while text.as_bytes().get(close + 2) == Some(&b']') {
+        close += 1;
+    }
+    Some(close)
+}
+
+/// `text.find("http")` with a byte search.
+fn find_http(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut from = 0;
+    while let Some(relative) = memchr::memchr(b'h', &bytes[from..]) {
+        let at = from + relative;
+        if bytes[at..].starts_with(b"http") {
+            return Some(at);
+        }
+        from = at + 1;
+    }
+    None
+}
+
+/// `super::bare_urls` with byte searches for `http` and bracket links.
+fn bare_urls_in(
+    line: &str,
+    offset: usize,
+    spans: &[InlineSpan],
+    mut found: impl FnMut((usize, usize)),
+) {
+    let next_link = |from: usize| -> Option<(usize, usize)> {
+        let start = from + find_pair(&line[from..], *b"[[")?;
+        let end = start + 2 + link_close(&line[start + 2..])? + 2;
+        Some((start, end))
+    };
+    let mut from = 0;
+    let mut link = None;
+    let mut link_scanned = false;
+    while let Some(relative) = find_http(&line[from..]) {
+        let at = from + relative;
+        from = at + 4;
+        if !link_scanned {
+            link = next_link(0);
+            link_scanned = true;
+        }
+        while link.is_some_and(|(_, end)| end <= at) {
+            link = link.and_then(|(_, end)| next_link(end));
+        }
+        if let Some((start, end)) = link {
+            if start <= at {
+                from = end;
+                continue;
+            }
+        }
+        if line[..at]
+            .chars()
+            .next_back()
+            .is_some_and(char::is_alphanumeric)
+        {
+            continue;
+        }
+        let Some(len) = bare_url_len(&line[at..]) else {
+            continue;
+        };
+        let end = at + len;
+        if link.is_some_and(|(start, _)| start < end) {
+            continue;
+        }
+        let (abs_start, abs_end) = (offset + at, offset + end);
+        let blocked = spans.iter().any(|&(start, stop, kind)| {
+            kind != LITERAL_TEXT
+                && start < abs_end
+                && stop > abs_start
+                && !(matches!(
+                    kind,
+                    SyntaxKind::BOLD
+                        | SyntaxKind::ITALIC
+                        | SyntaxKind::UNDERLINE
+                        | SyntaxKind::STRIKE
+                ) && start < abs_start
+                    && stop > abs_end)
+        });
+        if !blocked {
+            found((at, end));
+            from = end;
+        }
+    }
+}
+
+fn heading_level(line: &str) -> Option<usize> {
+    let bytes = line.as_bytes();
+    let level = bytes.iter().take_while(|byte| **byte == b'*').count();
+    (level > 0 && bytes.get(level) == Some(&b' ')).then_some(level)
+}
+
+fn is_blank(line: &str) -> bool {
+    line.bytes().all(|byte| byte.is_ascii_whitespace())
+}
+
+fn indent_of(line: &str) -> usize {
+    line.bytes().take_while(|byte| *byte == b' ').count()
+}
+
+/// The start of the first heading at or after `from` whose level is at
+/// most `level`, or the end of the source: where a subtree ends.
+fn subtree_end(source: &str, from: usize, level: usize) -> usize {
+    let mut at = from;
+    while at < source.len() {
+        if heading_level(&source[at..line_bounds(source, at).0]).is_some_and(|found| found <= level)
+        {
+            return at;
+        }
+        match source[at..].find("\n*") {
+            Some(relative) => at += relative + 1,
+            None => break,
+        }
+    }
+    source.len()
+}
+
+/// The start of the next heading line at or after `from`.
+fn next_heading(source: &str, from: usize) -> usize {
+    subtree_end(source, from, usize::MAX)
+}
+
+/// A drawer's first line: `:NAME:` alone, NAME being letters, `-` or `_`.
+fn drawer_begin(line: &str) -> bool {
+    let trimmed = line.trim_matches([' ', '\t', '\r']);
+    trimmed.len() > 2
+        && trimmed.starts_with(':')
+        && trimmed.ends_with(':')
+        && trimmed[1..trimmed.len() - 1]
+            .bytes()
+            .all(|byte| byte.is_ascii_alphabetic() || byte == b'-' || byte == b'_')
+}
+
+/// The start of the line after the drawer's `:END:`, if the drawer whose
+/// first line ends at `from` closes before the next heading.
+fn drawer_close(source: &str, mut from: usize) -> Option<usize> {
+    while from < source.len() {
+        let (end, next) = line_bounds(source, from);
+        let line = &source[from..end];
+        if heading_level(line).is_some() {
+            return None;
+        }
+        let trimmed = line.trim_matches([' ', '\t', '\r']);
+        if trimmed.eq_ignore_ascii_case(":END:") {
+            return Some(next);
+        }
+        from = next;
+    }
+    None
+}
+
+fn skip_blank_lines(source: &str, mut from: usize) -> usize {
+    while from < source.len() {
+        let (end, next) = line_bounds(source, from);
+        if !is_blank(&source[from..end]) {
+            break;
+        }
+        from = next;
+    }
+    from
+}
+
+/// `#+KEY: value`: the key, if the line is a keyword.
+fn keyword_key(line: &str) -> Option<&str> {
+    let rest = line.trim_start_matches([' ', '\t']).strip_prefix("#+")?;
+    let key_len = rest
+        .bytes()
+        .take_while(|byte| !byte.is_ascii_whitespace() && *byte != b':')
+        .count();
+    (key_len > 0 && rest.as_bytes().get(key_len) == Some(&b':')).then(|| &rest[..key_len])
+}
+
+/// A block's name, if the line opens one (`#+begin_NAME`).
+fn block_name(line: &str) -> Option<&str> {
+    let trimmed = line.trim_start_matches([' ', '\t']);
+    if !starts_ascii_ci(trimmed, "#+begin_") {
+        return None;
+    }
+    let rest = &trimmed[8..];
+    let len = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
+    (len > 0).then(|| &rest[..len])
+}
+
+/// The start of the block's `#+end_NAME` line and of the line after it, if
+/// the block whose first line ends at `from` closes before the next heading.
+fn block_close(
+    source: &str,
+    mut from: usize,
+    name: &str,
+) -> std::result::Result<(usize, usize), usize> {
+    while from < source.len() {
+        let (end, next) = line_bounds(source, from);
+        let line = &source[from..end];
+        if heading_level(line).is_some() {
+            return Err(from);
+        }
+        let trimmed = line.trim_start_matches([' ', '\t']);
+        if starts_ascii_ci(trimmed, "#+end_")
+            && trimmed[6..]
+                .get(..name.len())
+                .is_some_and(|end| end.eq_ignore_ascii_case(name))
+            && trimmed[6 + name.len()..].trim().is_empty()
+        {
+            return Ok((from, next));
+        }
+        from = next;
+    }
+    Err(source.len())
+}
+
+/// Whether a line opens an element that ends the paragraph before it, as
+/// orgize's element positions and parsers decide, for the lines this
+/// renderer covers.
+fn element_start(line: &str) -> bool {
+    let trimmed = line.trim_start_matches([' ', '\t']);
+    let Some(&first) = trimmed.as_bytes().first() else {
+        return false;
+    };
+    match first {
+        b'#' => trimmed == "#" || trimmed.starts_with("# ") || trimmed.starts_with("#+"),
+        b'|' => true,
+        b'\\' => trimmed.starts_with("\\begin{"),
+        b'[' => trimmed.starts_with("[fn:"),
+        b':' => trimmed == ":" || trimmed.starts_with(": ") || drawer_begin(trimmed),
+        b'C' => trimmed.starts_with("CLOCK:"),
+        b'-' | b'+' | b'*' | b'0'..=b'9' => {
+            let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
+            list_marker(line, false).is_some()
+                || (trimmed.len() >= 5 && trimmed.bytes().all(|byte| byte == b'-'))
+                || trimmed.starts_with("+-")
+                || (digits == 0 && trimmed.len() == 1 && (first != b'*' || indent_of(line) > 0))
+                || (digits > 0
+                    && digits + 1 == trimmed.len()
+                    && matches!(trimmed.as_bytes()[digits], b'.' | b')'))
+        }
+        _ => false,
+    }
+}
+
+/// orgize's heading tags: the trailing `:a:b:` of a heading's text, and the
+/// title before it.
+fn split_tags(rest: &str) -> (&str, Option<&str>) {
+    let bytes = rest.as_bytes();
+    if !rest.ends_with(':') {
+        return (rest, None);
+    }
+    let mut i = bytes.len() - 1;
+    let mut can_not_be_ws = true;
+    let mut children = 1;
+    for ii in (0..bytes.len() - 1).rev().filter(|at| bytes[*at] == b':') {
+        let item = &rest[ii + 1..i];
+        if item.is_empty() {
+            children += 1;
+            can_not_be_ws = false;
+            i = ii;
+        } else if item
+            .chars()
+            .all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '@' | '#' | '%'))
+        {
+            children += 2;
+            can_not_be_ws = false;
+            i = ii;
+        } else if item.bytes().all(|byte| byte == b' ' || byte == b'\t') && !can_not_be_ws {
+            children += 2;
+            can_not_be_ws = true;
+            i = ii;
+        } else {
+            break;
+        }
+    }
+    if children <= 2 || (i != 0 && !matches!(bytes[i - 1], b' ' | b'\t')) {
+        return (rest, None);
+    }
+    (&rest[..i], Some(rest[i..].trim()))
+}
+
+/// A heading line, read as orgize reads it; offsets are the source's.
+struct Heading {
+    offset: usize,
+    level: usize,
+    keyword: TodoKeyword,
+    /// The keyword as written.
+    keyword_range: (usize, usize),
+    priority: u8,
+    /// The title, trimmed, and the untrimmed text orgize scans for objects.
+    title: (usize, usize),
+    title_scope: (usize, usize),
+    tags: Option<(usize, usize)>,
+}
+
+/// What every line of a render reads.
+#[derive(Clone, Copy)]
+struct Ctx<'a> {
+    source: &'a str,
+    color: bool,
+    /// Whether blocks are highlighted as they render (`--print`), which
+    /// the pass leaves to the reference.
+    highlight: bool,
+    hide_markers: bool,
+    width: usize,
+    fill_width: usize,
+    layout: ParagraphLayout,
+    rules: &'a Rules,
+}
+
+fn push_all(out: &mut String, styles: &[&'static str]) {
+    for style in styles {
+        out.push_str(style);
+    }
+}
+
+/// An emphasis or code marker, as `inline_text`'s `push_marker` writes it.
+fn push_marker(
+    out: &mut String,
+    marker: &str,
+    color: bool,
+    closing: bool,
+    styles: &[&'static str],
+    resume: &str,
+) {
+    if color {
+        if closing {
+            out.push_str("\x1b[0m");
+            push_all(out, styles);
+        }
+        out.push_str(ORG_MARKER_COLOR.ansi);
+    }
+    out.push_str(marker);
+    if color {
+        out.push_str("\x1b[0m");
+        push_all(out, styles);
+        out.push_str(resume);
+    }
+}
+
+/// `inline_text`'s `render_range` with the open styles on a stack instead
+/// of a string per nesting level.
+fn render_range(
+    out: &mut String,
+    ctx: &Ctx<'_>,
+    spans: &[InlineSpan],
+    styles: &mut Vec<&'static str>,
+    drawn: &mut Vec<Drawn>,
+    range: (usize, usize),
+) -> Result<()> {
+    let source = ctx.source;
+    let color = ctx.color;
+    let mut cursor = range.0;
+    // Spans are sorted by start: those inside span `index` follow it, so
+    // a span's contents recurse over that slice only, and the walk then
+    // jumps past it. Every span is visited once per nesting level it is
+    // inside, not once per span of the line.
+    let mut index = 0;
+    while index < spans.len() {
+        let (start, end, kind) = spans[index];
+        let inside = index + 1 + spans[index + 1..].partition_point(|span| span.0 < end);
+        let nested = &spans[index + 1..inside];
+        if kind == LITERAL_TEXT || start < cursor || end > range.1 || start < range.0 {
+            index += 1;
+            continue;
+        }
+        out.push_str(&source[cursor..start]);
+        let text = &source[start..end];
+        if kind == SyntaxKind::LINK
+            && !text.starts_with("[[")
+            && bare_url_len(text) == Some(text.len())
+        {
+            if color {
+                out.push_str(faces::LINK.ansi);
+                drawn.push(Drawn::link(start, end));
+            }
+            out.push_str(text);
+            if color {
+                out.push_str("\x1b[0m");
+                push_all(out, styles);
+            }
+        } else if kind == SyntaxKind::LINK {
+            link_labels(out, ctx, nested, styles, drawn, start, text)?;
+            if color {
+                push_all(out, styles);
+            }
+        } else if matches!(
+            kind,
+            SyntaxKind::CODE
+                | SyntaxKind::VERBATIM
+                | SyntaxKind::BOLD
+                | SyntaxKind::UNDERLINE
+                | SyntaxKind::STRIKE
+                | BACKTICK_CODE
+        ) {
+            if end - start >= 2 {
+                let style = inline_style(kind);
+                let markers = !ctx.hide_markers;
+                if markers {
+                    push_marker(out, &text[..1], color, false, styles, style);
+                } else if color {
+                    out.push_str(style);
+                }
+                styles.push(style);
+                render_range(out, ctx, nested, styles, drawn, (start + 1, end - 1))?;
+                styles.pop();
+                if markers {
+                    push_marker(out, &text[text.len() - 1..], color, true, styles, "");
+                } else if color {
+                    out.push_str("\x1b[0m");
+                    push_all(out, styles);
+                }
+            }
+        } else if matches!(kind, SyntaxKind::TARGET | SyntaxKind::RADIO_TARGET) {
+            if color {
+                out.push_str(super::ORG_ANCHOR_STYLE.ansi);
+                // The anchor's target as the viewer names it: the text
+                // after the first `<<`, up to the first `>>`.
+                let name = start + 2;
+                let close = source[name..end].find(">>").map_or(end, |at| name + at);
+                drawn.push(Drawn {
+                    target: (name, close),
+                    anchor: true,
+                });
+            }
+            out.push_str(super::ORG_ANCHOR_GLYPH);
+            if color {
+                out.push_str("\x1b[0m");
+                push_all(out, styles);
+            }
+        } else {
+            return unsupported(start, "inline object");
+        }
+        cursor = end;
+        index = inside;
+    }
+    out.push_str(&source[cursor..range.1]);
+    Ok(())
+}
+
+/// `link_labels` for one bracket link at `offset`: its label in the link
+/// face. The label is drawn uncoloured through the objects inside it that
+/// the line kept (`spans`); one that would need math or a custom ID lookup
+/// is not covered.
+fn link_labels(
+    out: &mut String,
+    ctx: &Ctx<'_>,
+    spans: &[InlineSpan],
+    styles: &mut Vec<&'static str>,
+    drawn: &mut Vec<Drawn>,
+    offset: usize,
+    text: &str,
+) -> Result<()> {
+    let plain = Ctx {
+        color: false,
+        ..*ctx
+    };
+    let mut rest = text;
+    let mut rest_offset = offset;
+    while let Some(start) = find_pair(rest, *b"[[") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+        let Some(end) = link_close(after) else {
+            out.push_str(&rest[start..]);
+            return Ok(());
+        };
+        let link = &after[..end];
+        if ctx.color {
+            out.push_str(faces::LINK.ansi);
+            let from = rest_offset + start + 2;
+            let target = link.split_once("][").map_or(link, |(target, _)| target);
+            drawn.push(Drawn::link(from, from + target.len()));
+        }
+        match link.split_once("][") {
+            Some((target, label)) if !label.is_empty() => {
+                if label.contains('$') {
+                    return unsupported(rest_offset + start, "math in a link label");
+                }
+                let from = rest_offset + start + 4 + target.len();
+                let to = from + label.len();
+                let first = spans.partition_point(|span| span.0 < from);
+                let last = spans.partition_point(|span| span.0 < to);
+                // Uncoloured, so the open styles are never written.
+                render_range(out, &plain, &spans[first..last], styles, drawn, (from, to))?;
+            }
+            split => {
+                let target = split.map_or(link, |(target, _)| target);
+                if target.starts_with('#') {
+                    return unsupported(rest_offset + start, "custom ID link");
+                }
+                out.push_str(target);
+            }
+        }
+        if ctx.color {
+            out.push_str("\x1b[0m");
+        }
+        rest_offset += start + 2 + end + 2;
+        rest = &after[end + 2..];
+    }
+    out.push_str(rest);
+    Ok(())
+}
+
+/// The kinds a bracket link is not found inside, as `inline_text` has them.
+fn hides_links(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::CODE
+            | SyntaxKind::VERBATIM
+            | SyntaxKind::LATEX_FRAGMENT
+            | BACKTICK_CODE
+            | LITERAL_CODE
+            | LITERAL_ESCAPED
+            | LITERAL_TEXT
+    )
+}
+
+impl Fused {
+    fn clear(&mut self) {
+        self.text.clear();
+        self.first_lines.clear();
+        self.last_lines.clear();
+        self.headings.clear();
+        self.code_blocks.clear();
+        self.drawn.clear();
+        self.spans.clear();
+        self.lists.clear();
+        self.reset_cursors();
+        self.block_miss = (0, 0, 0);
+        self.drawer_miss = 0;
+        self.blank_count = 0;
+        self.last_visible_was_table = false;
+        self.heading_level = None;
+        self.paragraph.text.clear();
+        self.paragraph.line_starts.clear();
+        self.paragraph.list_continuation_indent = None;
+    }
+
+    fn rows(&self) -> usize {
+        self.first_lines.len()
+    }
+
+    /// Hands the rendered rows to `out` by swapping buffers, so `out`'s
+    /// old buffers become the next render's and nothing is copied or
+    /// allocated; heading titles are copied into `out`'s own strings.
+    pub(super) fn move_into(&mut self, source: &str, out: &mut RenderOutput) {
+        std::mem::swap(&mut self.text, &mut out.text);
+        std::mem::swap(&mut self.first_lines, &mut out.source_first_lines);
+        std::mem::swap(&mut self.last_lines, &mut out.source_lines);
+        std::mem::swap(&mut self.code_blocks, &mut out.code_blocks);
+        out.headings.truncate(self.headings.len());
+        for (index, heading) in self.headings.iter().enumerate() {
+            let title = &source[heading.title.0..heading.title.1];
+            if let Some(row) = out.headings.get_mut(index) {
+                row.row = heading.row;
+                row.offset = heading.offset;
+                row.level = heading.level;
+                row.title.clear();
+                row.title.push_str(title);
+            } else {
+                out.headings.push(HeadingRow {
+                    row: heading.row,
+                    offset: heading.offset,
+                    level: heading.level,
+                    title: title.to_owned(),
+                });
+            }
+        }
+        out.fallback = None;
+    }
+
+    fn push_rows(&mut self, line: usize, count: usize) {
+        for _ in 0..count {
+            self.first_lines.push(Some(line));
+            self.last_lines.push(Some(line));
+        }
+    }
+
+    fn flush(&mut self, fill_width: usize) {
+        self.paragraph.flush(
+            &mut self.text,
+            &mut self.first_lines,
+            &mut self.last_lines,
+            fill_width,
+        );
+    }
+
+    /// Renders `input` as the reference renderer does, or refuses before
+    /// the first difference: Markdown, literal spans, drawers shown, folds
+    /// other than a heading's, and coloured blocks that the render would
+    /// highlight itself are outside the pass, as are the objects and
+    /// elements [`Unsupported`] names.
+    pub(super) fn render(&mut self, input: &RenderInput<'_>) -> Result<()> {
+        let RenderInput {
+            source,
+            width,
+            color,
+            folded,
+            show_drawers,
+            highlight_source_blocks,
+            layout,
+            literals,
+        } = *input;
+        self.clear();
+        if layout.markdown {
+            return outside("markdown");
+        }
+        if !literals.is_empty() {
+            return outside("literal spans");
+        }
+        if show_drawers {
+            return outside("drawers shown");
+        }
+        for (at, fold) in folded.iter() {
+            let heading = source
+                .get(at..)
+                .is_some_and(|rest| heading_level(rest).is_some())
+                && (at == 0 || source.as_bytes()[at - 1] == b'\n');
+            if !heading || matches!(fold, Fold::Block | Fold::Drawer) {
+                return unsupported(at, "item, block or drawer fold");
+            }
+        }
+        let highlight = color && highlight_source_blocks;
+        if highlight {
+            // The reference highlights blocks as it renders them: refuse at
+            // the first block opener, without rendering up to it. A mixed
+            // case opener is refused when the render reaches it.
+            let opener = ["#+begin_", "#+BEGIN_"]
+                .iter()
+                .filter_map(|opener| memchr::memmem::find(source.as_bytes(), opener.as_bytes()))
+                .min();
+            if let Some(at) = opener {
+                return unsupported(at, "block highlighted in the render");
+            }
+        }
+        let ctx = Ctx {
+            source,
+            color,
+            highlight,
+            hide_markers: faces::settings().hides_emphasis_markers(),
+            width,
+            fill_width: layout.width(width),
+            layout,
+            rules: &Rules::ORG,
+        };
+        let fill_width = ctx.fill_width;
+        self.todo.load(source);
+        let reserve = source.len() + source.len() / 2;
+        if self.text.capacity() < reserve {
+            self.text.reserve(reserve - self.text.len());
+        }
+        let rows = source.len() / 32;
+        if self.first_lines.capacity() < rows {
+            self.first_lines.reserve(rows);
+            self.last_lines.reserve(rows);
+        }
+        let mut offset = 0;
+        let mut line_no = 0;
+        let mut current_level = 0;
+        // Lines before `scope_end` take their objects from `spans`.
+        let mut scope_end = 0;
+        // A children fold's hidden range, reached after its heading's body.
+        let mut pending: Option<(usize, usize)> = None;
+        let mut after_heading = false;
+        while offset < source.len() {
+            if let Some((from, to)) = pending.filter(|(from, _)| *from == offset) {
+                self.flush(fill_width);
+                line_no += newlines(&source[from..to]);
+                offset = to;
+                pending = None;
+                continue;
+            }
+            let (end, next) = line_bounds(source, offset);
+            let line = source[offset..end].trim_end_matches('\r');
+            line_no += 1;
+            if let Some(level) = heading_level(line) {
+                self.flush(fill_width);
+                self.lists.clear();
+                let heading = self.parse_heading(source, offset, line, level);
+                let title = &source[heading.title.0..heading.title.1];
+                let comment = title == "COMMENT" || title.starts_with("COMMENT ");
+                // The subtree's end is looked up only for a heading that
+                // hides it, so an open outline is not scanned ahead.
+                if (level == 1 && title == "meta") || comment {
+                    // Hidden with its subtree, as drawers are hidden.
+                    let end = subtree_end(source, next, level);
+                    line_no += newlines(&source[next..end]);
+                    offset = end;
+                    continue;
+                }
+                let mut skip_to = None;
+                let fold = match folded.get(offset) {
+                    Some(Fold::Subtree) => {
+                        skip_to = Some(subtree_end(source, next, level));
+                        Some(Fold::Subtree)
+                    }
+                    Some(fold @ (Fold::Body | Fold::Children)) => {
+                        let end = subtree_end(source, next, level);
+                        let body_end = next_heading(source, next).min(end);
+                        let hidden = if fold == Fold::Body {
+                            next.min(body_end)..body_end
+                        } else {
+                            body_end..end
+                        };
+                        (!source[hidden.clone()].trim().is_empty()).then(|| {
+                            if fold == Fold::Body {
+                                skip_to = Some(body_end);
+                            } else {
+                                pending = Some((body_end, end));
+                            }
+                            fold
+                        })
+                    }
+                    Some(Fold::Block | Fold::Drawer) | None => None,
+                };
+                current_level = level.min((width / 3).max(1));
+                self.render_heading(&ctx, &heading, fold, current_level, line_no)?;
+                self.heading_level = Some(level);
+                self.last_visible_was_table = false;
+                self.blank_count = 0;
+                after_heading = true;
+                offset = next;
+                if let Some(to) = skip_to {
+                    line_no += newlines(&source[next..to]);
+                    offset = to;
+                }
+                continue;
+            }
+            let trimmed = line.trim_start_matches([' ', '\t']);
+            let after_heading = std::mem::replace(&mut after_heading, false);
+            if after_heading
+                && (trimmed.starts_with("SCHEDULED:")
+                    || trimmed.starts_with("DEADLINE:")
+                    || trimmed.starts_with("CLOSED:"))
+            {
+                return unsupported(offset, "planning line");
+            }
+            if is_blank(line) {
+                self.flush(fill_width);
+                self.blank_count += 1;
+                if self.blank_count <= 1 && !self.text.is_empty() {
+                    self.text.push('\n');
+                    self.push_rows(line_no, 1);
+                }
+                if self.blank_count >= 2 {
+                    self.lists.clear();
+                }
+                offset = next;
+                continue;
+            }
+            // Drawers, clocks and keywords are hidden, with the blank lines
+            // after them.
+            if drawer_begin(line) && offset >= self.drawer_miss {
+                let Some(after) = drawer_close(source, next) else {
+                    // No `:END:` before the next heading: not a drawer, and
+                    // no drawer opener before that heading has one either.
+                    // The line is text, as orgize reads it.
+                    self.drawer_miss = next_heading(source, next);
+                    self.render_text_line(&ctx, offset, line, line_no, current_level)?;
+                    offset = next;
+                    continue;
+                };
+                self.flush(fill_width);
+                let skip_to = skip_blank_lines(source, after);
+                line_no += newlines(&source[next..skip_to]);
+                offset = skip_to;
+                continue;
+            }
+            if trimmed.starts_with("CLOCK:") {
+                return unsupported(offset, "clock line");
+            }
+            if let Some(key) = keyword_key(line) {
+                if key.eq_ignore_ascii_case("results") {
+                    return unsupported(offset, "#+results");
+                }
+                self.flush(fill_width);
+                let skip_to = skip_blank_lines(source, next);
+                line_no += newlines(&source[next..skip_to]);
+                offset = skip_to;
+                continue;
+            }
+            if let Some(name) = block_name(line) {
+                // A block needs its end line before the next heading. When
+                // an earlier opener of the same name found none, none of the
+                // openers up to that heading can: no look-ahead again.
+                let (until, name_at, name_len) = self.block_miss;
+                let missed = offset < until
+                    && source[name_at..name_at + name_len].eq_ignore_ascii_case(name);
+                let closed = if missed {
+                    Err(until)
+                } else {
+                    block_close(source, next, name)
+                };
+                if let Err(until) = closed {
+                    let name_at = name.as_ptr() as usize - source.as_ptr() as usize;
+                    self.block_miss = (until, name_at, name.len());
+                }
+                if let Ok((end_line, after)) = closed {
+                    if name.eq_ignore_ascii_case("center") {
+                        return unsupported(offset, "center block");
+                    }
+                    self.flush(fill_width);
+                    self.blank_count = 0;
+                    self.last_visible_was_table = false;
+                    line_no =
+                        self.render_block(&ctx, offset, end_line, after, line_no, current_level)?;
+                    offset = after;
+                    continue;
+                }
+            }
+            if trimmed.starts_with("#+") {
+                if !line.starts_with("#+") {
+                    return unsupported(offset, "indented #+ line");
+                }
+                self.flush(fill_width);
+                offset = next;
+                continue;
+            }
+            if trimmed.starts_with('|') {
+                self.flush(fill_width);
+                let (after, lines) = self.render_table(&ctx, offset, line_no, current_level)?;
+                line_no += lines - 1;
+                offset = after;
+                continue;
+            }
+            if trimmed.starts_with("\\begin{") {
+                return unsupported(offset, "latex environment");
+            }
+            if trimmed.starts_with("[fn:") {
+                return unsupported(offset, "footnote definition");
+            }
+            if trimmed.starts_with(':')
+                && (trimmed == ":" || trimmed.starts_with(": "))
+                && !line.starts_with(": ")
+            {
+                return unsupported(offset, "fixed width line");
+            }
+            // The line's objects: a paragraph line (or a list item's) takes
+            // them from its paragraph, scanned once when the paragraph
+            // starts; element lines have none.
+            let marker = list_marker(line, false);
+            let indent = indent_of(line);
+            let depth = marker.map_or(indent, |(item, _)| item);
+            while self.lists.last().is_some_and(|top| *top >= depth) {
+                self.lists.pop();
+            }
+            let paragraph_line = marker.is_some() || !element_start(line);
+            if paragraph_line && offset >= scope_end {
+                scope_end = self.scope_end(source, next, marker.map(|(item, _)| item));
+                self.spans.clear();
+                self.gaps.clear();
+                self.masked.clear();
+                let mut from = offset;
+                if let Some((tag_end, content)) = item_tag(line) {
+                    // A description item's tag is scanned apart from its
+                    // text, and is no paragraph for backtick code.
+                    self.objects(&ctx, offset, offset + tag_end, 0)?;
+                    self.gaps.clear();
+                    from = offset + content;
+                }
+                self.objects(&ctx, from, scope_end, 0)?;
+                self.backtick_spans(&ctx)?;
+            } else if !paragraph_line {
+                self.spans.clear();
+            }
+            if let Some((item, _)) = marker {
+                self.lists.push(item);
+            }
+            self.render_text_line(&ctx, offset, line, line_no, current_level)?;
+            offset = next;
+        }
+        self.flush(fill_width);
+        // End with exactly one newline; the row count is known, so the
+        // text is not scanned again for it.
+        let trailing = self.text.len() - self.text.trim_end_matches('\n').len();
+        let rows = self.rows();
+        self.text.truncate(self.text.len() - trailing);
+        let lines = if self.text.is_empty() {
+            1
+        } else {
+            rows + 1 - trailing
+        };
+        self.text.push('\n');
+        self.first_lines.resize(lines, None);
+        self.last_lines.resize(lines, None);
+        Ok(())
+    }
+
+    /// The end of the paragraph whose first line ends at `next`: the next
+    /// blank line, heading or element start, or a line indented no deeper
+    /// than the list item it would continue.
+    fn scope_end(&self, source: &str, mut next: usize, item: Option<usize>) -> usize {
+        let bound = item.or_else(|| self.lists.last().copied());
+        while next < source.len() {
+            let (end, after) = line_bounds(source, next);
+            let line = &source[next..end];
+            if is_blank(line)
+                || heading_level(line).is_some()
+                || element_start(line)
+                || bound.is_some_and(|item| indent_of(line) <= item)
+            {
+                break;
+            }
+            next = after;
+        }
+        next
+    }
+
+    /// The paragraph-level objects of `start..end`, as orgize's standard
+    /// object scan finds them, into `spans`: only those on one line, which
+    /// are the ones the renderer draws. Objects the renderer draws that this
+    /// scan does not cover stop the render.
+    fn objects(&mut self, ctx: &Ctx<'_>, start: usize, end: usize, depth: u8) -> Result<()> {
+        let src = ctx.source.as_bytes();
+        if depth == 0 {
+            self.reset_cursors();
+            self.scope_limit = end;
+        }
+        let mut i = start;
+        'outer: while i < end {
+            let mut pos = i;
+            loop {
+                if end - i < 2 || pos >= end {
+                    break 'outer;
+                }
+                let Some(relative) = src[pos..end]
+                    .iter()
+                    .position(|byte| ctx.rules.triggers[usize::from(*byte)])
+                else {
+                    break 'outer;
+                };
+                let p = pos + relative;
+                pos = p + 1;
+                if end - p < 2 {
+                    break 'outer;
+                }
+                if src[p] == b'/' && self.masked.binary_search(&p).is_ok() {
+                    continue;
+                }
+                if let Some(object_end) = self.object_at(ctx, p, end, &src[i..p], depth)? {
+                    if depth == 0 {
+                        self.gaps.push((i, p));
+                    }
+                    i = object_end;
+                    continue 'outer;
+                }
+            }
+        }
+        if depth == 0 {
+            self.gaps.push((i, end));
+        }
+        Ok(())
+    }
+
+    fn object_at(
+        &mut self,
+        ctx: &Ctx<'_>,
+        p: usize,
+        end: usize,
+        head: &[u8],
+        depth: u8,
+    ) -> Result<Option<usize>> {
+        let src = ctx.source.as_bytes();
+        let next = src.get(p + 1).copied().unwrap_or(0);
+        let emphasis = ctx.rules.emphasis(src[p]).filter(|_| verify_pre(head));
+        if let Some(emphasis) = emphasis {
+            let Some(close) = self.emphasis(src, p, end, src[p]) else {
+                return Ok(None);
+            };
+            let object_end = close + 1;
+            if !emphasis.draws {
+                // An emphasis that does not draw (Org's italic for this
+                // user) still pairs, as orgize parses it; one that hides
+                // other markup does not even pair (the reference renderer
+                // parses again with its markers masked).
+                if self.italic_hides_markup(ctx, p, object_end) {
+                    let at = self.masked.partition_point(|masked| *masked < close);
+                    self.masked.insert(at, close);
+                    return Ok(None);
+                }
+            } else if !src[p..object_end].contains(&b'\n') {
+                self.spans.push((p, object_end, emphasis.kind));
+            }
+            // Deeper nesting than any document writes is refused, so the
+            // scan and the writers recurse a bounded depth.
+            if emphasis.nests {
+                if depth >= MAX_NESTING {
+                    return unsupported(p, "emphasis nested too deep");
+                }
+                self.objects(ctx, p + 1, close, depth + 1)?;
+            }
+            return Ok(Some(object_end));
+        }
+        match src[p] {
+            b'[' => {
+                if next == b'[' {
+                    return self.link(ctx, p, end, depth);
+                }
+                if next.is_ascii_digit() || next == b'/' || next == b'%' {
+                    let digits = src[p + 1..end]
+                        .iter()
+                        .take_while(|byte| byte.is_ascii_digit())
+                        .count();
+                    if digits == 4 && src.get(p + 5) == Some(&b'-') {
+                        return unsupported(p, "inactive timestamp");
+                    }
+                    // A statistics cookie (`[1/3]`, `[50%]`) shows as typed.
+                    let mut at = p + 1 + digits;
+                    let cookie = match src.get(at) {
+                        Some(b'%') => {
+                            at += 1;
+                            true
+                        }
+                        Some(b'/') => {
+                            at += 1;
+                            at += src[at..end]
+                                .iter()
+                                .take_while(|byte| byte.is_ascii_digit())
+                                .count();
+                            true
+                        }
+                        _ => false,
+                    };
+                    if cookie && src.get(at) == Some(&b']') && at < end {
+                        return Ok(Some(at + 1));
+                    }
+                    return Ok(None);
+                }
+                if src[p..end].starts_with(b"[fn:") {
+                    return unsupported(p, "footnote reference");
+                }
+                Ok(None)
+            }
+            b'<' if next == b'<' => Ok(self.target(src, p, end)),
+            b'<' if next == b'%' || next.is_ascii_digit() => unsupported(p, "timestamp"),
+            b'@' if next == b'@' => unsupported(p, "export snippet"),
+            b'{' if src[p..end].starts_with(b"{{{") => unsupported(p, "macro"),
+            b'c' if verify_pre(head) && src[p..end].starts_with(b"call_") => {
+                unsupported(p, "inline call")
+            }
+            b's' if verify_pre(head) && src[p..end].starts_with(b"src_") => {
+                unsupported(p, "inline source")
+            }
+            b'$' => unsupported(p, "latex fragment"),
+            b'\\' => unsupported(p, "entity, latex or line break"),
+            b'^' | b'_' if next == b'{' => unsupported(p, "script"),
+            _ => Ok(None),
+        }
+    }
+
+    fn reset_cursors(&mut self) {
+        self.closers.clear();
+        self.closers.resize(128, (usize::MAX, 0, 0));
+        self.next_marker.clear();
+        self.next_marker.resize(128, (usize::MAX, 0, 0));
+        self.newlines_after = (usize::MAX, 0, 0);
+        self.scope_limit = usize::MAX;
+        self.link_stop = (usize::MAX, 0);
+        self.description_stop = (usize::MAX, 0);
+    }
+
+    /// orgize's emphasis: the closing marker's index, if `p` opens one: the
+    /// first valid closer after it with at most one newline between (the
+    /// renderer draws neither kind that spans lines, but the pairing
+    /// consumes the markers inside). Both are found through cursors that
+    /// only move forward, so a paragraph of unclosed openers costs its
+    /// length, not its length squared.
+    fn emphasis(&mut self, src: &[u8], p: usize, end: usize, marker: u8) -> Option<usize> {
+        if end - p < 3 || src[p + 1].is_ascii_whitespace() {
+            return None;
+        }
+        let closer = self.closer(src, p + 2, end, marker)?;
+        // The second newline after `p`: a closer at or past it is too far.
+        let (from, first, second) = self.newlines_after;
+        let second = if from <= p + 1 && p < first {
+            second
+        } else {
+            let next = |at: usize| {
+                memchr::memchr(b'\n', &src[at.min(end)..end]).map_or(usize::MAX, |r| at + r)
+            };
+            let first = next(p + 1);
+            let second = if first == usize::MAX {
+                usize::MAX
+            } else {
+                next(first + 1)
+            };
+            self.newlines_after = (p + 1, first, second);
+            second
+        };
+        (closer < second).then_some(closer)
+    }
+
+    /// The first valid closer of `marker` at or after `from`, before `end`.
+    fn closer(&mut self, src: &[u8], from: usize, end: usize, marker: u8) -> Option<usize> {
+        let slot = usize::from(marker);
+        let (cached_from, cached_end, found) = self.closers[slot];
+        let masked =
+            |at: usize, masked: &[usize]| marker == b'/' && masked.binary_search(&at).is_ok();
+        // `found` is `usize::MAX` for none, which every position precedes.
+        if cached_end == end
+            && cached_from <= from
+            && from <= found
+            && (found == usize::MAX || !masked(found, &self.masked))
+        {
+            return (found != usize::MAX).then_some(found);
+        }
+        let mut at = from;
+        let found = loop {
+            let Some(relative) = memchr::memchr(marker, &src[at.min(end)..end]) else {
+                break usize::MAX;
+            };
+            let idx = at + relative;
+            if !masked(idx, &self.masked) && validate_marker(&src[..end], idx) {
+                break idx;
+            }
+            at = idx + 1;
+        };
+        self.closers[slot] = (from, end, found);
+        (found != usize::MAX).then_some(found)
+    }
+
+    /// orgize's bracket link at `p`: its end, recorded when on one line,
+    /// with the objects of its description. The renderer's own link rule
+    /// drops those objects, except when one of them is code or verbatim,
+    /// which keeps orgize's link and draws its label with them.
+    fn link(&mut self, ctx: &Ctx<'_>, p: usize, end: usize, depth: u8) -> Result<Option<usize>> {
+        let src = ctx.source.as_bytes();
+        // The target runs to the first `<`, `>`, newline or `]`; the
+        // description to the first `[` or `]`. Both stops are cached, since
+        // the next `[[` before them stops at the same place.
+        let (from, found) = self.link_stop;
+        let mut at = if from <= p + 2 && p + 2 <= found {
+            found
+        } else {
+            let found = src[p + 2..end]
+                .iter()
+                .position(|byte| matches!(byte, b'<' | b'>' | b'\n' | b']'))
+                .map_or(end, |relative| p + 2 + relative);
+            self.link_stop = (p + 2, found);
+            found
+        };
+        let mut description = None;
+        if src.get(at..at + 2) == Some(b"][") {
+            let (from, found) = self.description_stop;
+            let desc = if from <= at + 2 && at + 2 <= found {
+                found
+            } else {
+                let found = memchr::memchr2(b'[', b']', &src[(at + 2).min(end)..end])
+                    .map_or(end, |relative| at + 2 + relative);
+                self.description_stop = (at + 2, found);
+                found
+            };
+            description = Some((at + 2, desc));
+            at = desc;
+        }
+        if src.get(at..at + 2) != Some(b"]]") || at + 2 > end {
+            return Ok(None);
+        }
+        let object_end = at + 2;
+        if !src[p..object_end].contains(&b'\n') {
+            self.spans.push((p, object_end, SyntaxKind::LINK));
+        }
+        if let Some((from, to)) = description {
+            self.objects(ctx, from, to, depth + 1)?;
+        }
+        Ok(Some(object_end))
+    }
+
+    /// orgize's radio target (`<<<x>>>`) or target (`<<x>>`) at `p`: its end.
+    /// The objects inside a radio target are never drawn: the anchor glyph
+    /// replaces its text.
+    fn target(&mut self, src: &[u8], p: usize, end: usize) -> Option<usize> {
+        for (open, kind) in [(3, SyntaxKind::RADIO_TARGET), (2, SyntaxKind::TARGET)] {
+            if !src[p..end].starts_with(&b"<<<"[..open]) {
+                continue;
+            }
+            let from = p + open;
+            let mut at = from;
+            while at < end && !matches!(src[at], b'<' | b'\n' | b'>') {
+                at += 1;
+            }
+            let text = &src[from..at];
+            if text.first().is_some_and(|byte| *byte != b' ')
+                && text.last().is_some_and(|byte| *byte != b' ')
+                && src[at..end].starts_with(&b">>>"[..open])
+            {
+                self.spans.push((p, at + open, kind));
+                return Some(at + open);
+            }
+        }
+        None
+    }
+
+    /// `super::italic_hides_markup`, looking ahead to the end of the
+    /// paragraph (the reference looks to the next blank line, which can be
+    /// paragraphs later) through a cursor per marker.
+    fn italic_hides_markup(&mut self, ctx: &Ctx<'_>, start: usize, end: usize) -> bool {
+        if end - start < 2 {
+            return false;
+        }
+        let bytes = ctx.source.as_bytes();
+        let limit = self.scope_limit.min(bytes.len());
+        let inner = &bytes[start + 1..end - 1];
+        for marker in 0..128u8 {
+            if !ctx
+                .rules
+                .emphasis(marker)
+                .is_some_and(|emphasis| emphasis.draws)
+                || inner.iter().filter(|byte| **byte == marker).count() % 2 == 0
+            {
+                continue;
+            }
+            let slot = usize::from(marker);
+            let (from, cached_limit, found) = self.next_marker[slot];
+            let next = if cached_limit == limit && from <= end && end <= found {
+                found
+            } else {
+                let found = memchr::memchr(marker, &bytes[end.min(limit)..limit])
+                    .map_or(usize::MAX, |relative| end + relative);
+                self.next_marker[slot] = (end, limit, found);
+                found
+            };
+            if next < limit {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// `super::add_backtick_spans` over the scope's own text.
+    fn backtick_spans(&mut self, ctx: &Ctx<'_>) -> Result<()> {
+        let source = ctx.source;
+        let bytes = source.as_bytes();
+        self.ticks.clear();
+        let mut consumed = 0;
+        for &(start, end) in &self.gaps {
+            let mut at = start.max(consumed);
+            while at < end {
+                let Some(relative) = source[at..end].find('`') else {
+                    break;
+                };
+                let open = at + relative;
+                let close = bytes[open + 1..]
+                    .iter()
+                    .position(|byte| matches!(byte, b'`' | b'\n'))
+                    .map(|relative| open + 1 + relative);
+                match close {
+                    Some(close) if bytes[close] == b'`' && close > open + 1 => {
+                        self.ticks.push((open, close + 1, BACKTICK_CODE));
+                        at = close + 1;
+                        consumed = at;
+                    }
+                    _ => at = open + 1,
+                }
+            }
+        }
+        if self.ticks.is_empty() {
+            return Ok(());
+        }
+        let mut accepted = 0;
+        for index in 0..self.ticks.len() {
+            let (start, end, _) = self.ticks[index];
+            let first = self.spans.partition_point(|span| span.0 < start);
+            let inside = first + self.spans[first..].partition_point(|span| span.0 < end);
+            if self.spans[first..inside]
+                .iter()
+                .any(|span| span.1 > end || span.2 == SyntaxKind::LINK)
+                || source[start..end].contains("[[")
+            {
+                continue;
+            }
+            for span in &mut self.spans[first..inside] {
+                span.2 = DROPPED;
+            }
+            self.ticks[accepted] = self.ticks[index];
+            accepted += 1;
+        }
+        if accepted == 0 {
+            return Ok(());
+        }
+        self.spans.retain(|span| span.2 != DROPPED);
+        self.spans.extend_from_slice(&self.ticks[..accepted]);
+        self.spans
+            .sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
+        Ok(())
+    }
+
+    /// `inline_text` of `source[start..end]` into `out`, in the styles on
+    /// `self.styles`.
+    fn inline(&mut self, ctx: &Ctx<'_>, out: &mut String, start: usize, end: usize) -> Result<()> {
+        let line = &ctx.source[start..end];
+        let first = self.spans.partition_point(|span| span.0 < start);
+        let last = self.spans.partition_point(|span| span.0 < end);
+        self.line_spans.clear();
+        self.line_spans.extend_from_slice(&self.spans[first..last]);
+        let mut changed = false;
+        let mut search_from = 0;
+        while let Some(relative) = find_pair(&line[search_from..], *b"[[") {
+            let link_start = search_from + relative;
+            let Some(relative_end) = link_close(&line[link_start + 2..]) else {
+                break;
+            };
+            let link_end = link_start + 2 + relative_end + 2;
+            let (from, to) = (start + link_start, start + link_end);
+            if !self
+                .line_spans
+                .iter()
+                .any(|&(s, e, kind)| hides_links(kind) && s < to && e > from)
+            {
+                self.line_spans.retain(|&(s, e, _)| s >= to || e <= from);
+                self.line_spans.push((from, to, SyntaxKind::LINK));
+                changed = true;
+            }
+            search_from = link_end;
+        }
+        if find_http(line).is_some() {
+            self.urls.clear();
+            let urls = &mut self.urls;
+            bare_urls_in(line, start, &self.line_spans, |(s, e)| {
+                urls.push((start + s, start + e, SyntaxKind::LINK));
+            });
+            if !self.urls.is_empty() {
+                self.line_spans.extend_from_slice(&self.urls);
+                self.line_spans
+                    .sort_unstable_by_key(|(s, e, _)| (*s, usize::MAX - *e));
+            }
+        }
+        // `inline_text`'s single-dollar math rule: not covered, so a line
+        // it would find math in stops the render.
+        let bytes = line.as_bytes();
+        let mut index = 0;
+        while let Some(relative) = memchr::memchr(b'$', &bytes[index..]) {
+            let open = index + relative;
+            index = open + 1;
+            if (open > 0 && matches!(bytes[open - 1], b'$' | b'\\'))
+                || bytes.get(open + 1) == Some(&b'$')
+                || self.line_spans.iter().any(|&(s, e, kind)| {
+                    (hides_links(kind) || kind == SyntaxKind::LINK)
+                        && s <= start + open
+                        && start + open < e
+                })
+            {
+                continue;
+            }
+            let Some(close) = bytes[open + 1..]
+                .iter()
+                .position(|byte| *byte == b'$')
+                .map(|relative| open + 1 + relative)
+            else {
+                break;
+            };
+            let after = line[close + 1..].chars().next();
+            if close > open + 1
+                && !matches!(bytes[open + 1], b' ' | b'\t' | b',' | b';' | b'.')
+                && !matches!(bytes[close - 1], b' ' | b'\t' | b',' | b'.')
+                && after.is_none_or(|ch| ch.is_whitespace() || ch.is_ascii_punctuation())
+            {
+                return unsupported(start + open, "dollar math");
+            }
+        }
+        if changed {
+            self.line_spans
+                .sort_unstable_by_key(|(s, e, _)| (*s, usize::MAX - *e));
+        }
+        render_range(
+            out,
+            ctx,
+            &self.line_spans,
+            &mut self.styles,
+            &mut self.drawn,
+            (start, end),
+        )
+    }
+
+    fn parse_heading(&self, source: &str, offset: usize, line: &str, level: usize) -> Heading {
+        let bytes = line.as_bytes();
+        let skip_space = |mut at: usize| {
+            while matches!(bytes.get(at), Some(b' ' | b'\t')) {
+                at += 1;
+            }
+            at
+        };
+        let mut at = skip_space(level);
+        let mut keyword = TodoKeyword::None;
+        let mut keyword_range = (0, 0);
+        let word_len = bytes[at..]
+            .iter()
+            .take_while(|byte| !byte.is_ascii_whitespace())
+            .count();
+        if word_len > 0 {
+            let word = &line[at..at + word_len];
+            if let Some(done) = self.todo.kind(word) {
+                keyword = TodoKeyword::from_str(Some(word), done);
+                keyword_range = (offset + at, offset + at + word_len);
+                at = skip_space(at + word_len);
+            }
+        }
+        let mut priority = 0;
+        if bytes.get(at) == Some(&b'[') && bytes.get(at + 1) == Some(&b'#') {
+            if let Some(ch) = line[at + 2..].chars().next() {
+                if bytes.get(at + 2 + ch.len_utf8()) == Some(&b']') {
+                    priority = bytes[at + 2];
+                    at = skip_space(at + 3 + ch.len_utf8());
+                }
+            }
+        }
+        let rest = line[at..].trim_end_matches([' ', '\t', '\r']);
+        let (title_raw, tags) = split_tags(rest);
+        let lead = title_raw.len() - title_raw.trim_start().len();
+        let title_start = offset + at + lead;
+        let base = source.as_ptr() as usize;
+        Heading {
+            offset,
+            level,
+            keyword,
+            keyword_range,
+            priority,
+            title: (title_start, title_start + title_raw.trim().len()),
+            title_scope: (offset + at, offset + at + title_raw.len()),
+            tags: tags.map(|tags| {
+                let start = tags.as_ptr() as usize - base;
+                (start, start + tags.len())
+            }),
+        }
+    }
+
+    fn render_heading(
+        &mut self,
+        ctx: &Ctx<'_>,
+        heading: &Heading,
+        fold: Option<Fold>,
+        current_level: usize,
+        line_no: usize,
+    ) -> Result<()> {
+        let color = ctx.color;
+        let layout = ctx.layout;
+        let level = heading.level;
+        let source = ctx.source;
+        let face = heading.keyword.face();
+        let style = heading_style(level, face == Some("DONE"));
+        // The title is its own scope.
+        self.spans.clear();
+        self.gaps.clear();
+        self.masked.clear();
+        self.objects(ctx, heading.title_scope.0, heading.title_scope.1, 0)?;
+        let mut head = std::mem::take(&mut self.head);
+        head.clear();
+        for _ in 1..current_level {
+            if color {
+                head.push_str(faces::ORG_HIDE.ansi);
+            }
+            head.push('*');
+            if color {
+                head.push_str("\x1b[0m");
+            }
+        }
+        if color {
+            head.push_str(heading_style(level, false));
+        }
+        head.push_str(heading_bullet(level));
+        if color {
+            head.push_str("\x1b[0m");
+        }
+        if layout.headings.level_numbers {
+            if color {
+                head.push_str(faces::ORG_LEVEL_NUMBER.ansi);
+            }
+            push_subscript_number(&mut head, level);
+            if color {
+                head.push_str("\x1b[0m");
+            }
+        }
+        if color {
+            head.push_str(style);
+        }
+        head.push(' ');
+        if heading.keyword != TodoKeyword::None {
+            let word = &source[heading.keyword_range.0..heading.keyword_range.1];
+            let marker = if layout.mode_keyword_face(word).is_some() {
+                None
+            } else {
+                heading.keyword.marker()
+            };
+            let keyword_face = if color {
+                let own = layout.keyword_face(word);
+                if own.is_empty() {
+                    super::todo_style(face.unwrap_or(""))
+                } else {
+                    own
+                }
+            } else {
+                ""
+            };
+            for part in layout
+                .headings
+                .keyword_markers
+                .parts(marker, word)
+                .into_iter()
+                .flatten()
+            {
+                head.push_str(keyword_face);
+                head.push_str(part);
+                if color {
+                    head.push_str("\x1b[0m");
+                    head.push_str(style);
+                }
+                head.push(' ');
+            }
+        }
+        if heading.priority != 0 {
+            if color {
+                head.push_str(ORG_PRIORITY_COLOR.ansi);
+            }
+            head.push_str("[#");
+            head.push(char::from(heading.priority));
+            head.push(']');
+            if color {
+                head.push_str("\x1b[0m");
+                head.push_str(style);
+            }
+            head.push(' ');
+        }
+        let title_offset = head.len();
+        self.styles.clear();
+        self.styles.push(style);
+        let rendered = self.inline(ctx, &mut head, heading.title.0, heading.title.1);
+        self.styles.clear();
+        if let Err(error) = rendered {
+            self.head = head;
+            return Err(error);
+        }
+        if let Some((start, end)) = heading.tags {
+            head.push_str("  ");
+            if color {
+                head.push_str("\x1b[0m");
+                head.push_str(ORG_TAG_COLOR.ansi);
+            }
+            head.push_str(&source[start..end]);
+            if color {
+                head.push_str("\x1b[0m");
+            }
+        }
+        if let Some(fold) = fold {
+            head.push_str(fold.mark());
+        }
+        self.headings.push(FusedHeading {
+            row: self.rows(),
+            offset: heading.offset,
+            level,
+            title: heading.title,
+        });
+        let count = push_formatted(
+            &mut self.text,
+            &mut self.rows,
+            &head,
+            ctx.width,
+            false,
+            color,
+            style,
+            Some(&head[..title_offset]),
+        );
+        self.push_rows(line_no, count);
+        self.head = head;
+        Ok(())
+    }
+
+    /// One text line: a paragraph's, a list item's or a line drawn on its
+    /// own (comments, fixed width, indented text), as the reference loop
+    /// decides.
+    fn render_text_line(
+        &mut self,
+        ctx: &Ctx<'_>,
+        offset: usize,
+        line: &str,
+        line_no: usize,
+        current_level: usize,
+    ) -> Result<()> {
+        let color = ctx.color;
+        let fill_width = ctx.fill_width;
+        let trimmed = line.trim_start();
+        let break_marker = explicit_paragraph_break(line, false);
+        let style = if trimmed.starts_with("# ") || line.trim() == "#" {
+            ORG_COMMENT_COLOR.ansi
+        } else if line.starts_with(": ") {
+            faces::ORG_CODE.ansi
+        } else {
+            ""
+        };
+        let mut text = std::mem::take(&mut self.line);
+        text.clear();
+        self.styles.clear();
+        let rendered = self.inline(ctx, &mut text, offset, offset + line.len() - break_marker);
+        if let Err(error) = rendered {
+            self.line = text;
+            return Err(error);
+        }
+        prettify_list_bullet(&mut text, color, ctx.rules);
+        if text.trim().is_empty() {
+            self.flush(fill_width);
+            self.blank_count += 1;
+            if self.blank_count <= 1 && !self.text.is_empty() {
+                self.text.push('\n');
+                self.push_rows(line_no, 1);
+            }
+            self.line = text;
+            return Ok(());
+        }
+        self.blank_count = 0;
+        self.last_visible_was_table = false;
+        let marker = list_marker(line, false);
+        let list_continuation = marker.is_none()
+            && style.is_empty()
+            && !text.starts_with('|')
+            && !text.starts_with('>')
+            && !text.starts_with("---")
+            && !(trimmed.starts_with("#+")
+                || trimmed.starts_with(": ")
+                || trimmed == ":"
+                || trimmed.starts_with("-----"))
+            && self
+                .paragraph
+                .list_continuation_indent
+                .is_some_and(|needed| indent_of(line) >= needed);
+        let hard_break = break_marker > 0;
+        let normal_paragraph = style.is_empty()
+            && !text.starts_with(' ')
+            && !text.starts_with("– ")
+            && !text.starts_with("➤ ")
+            && !text.starts_with("• ")
+            && !text.starts_with('|')
+            && !text.starts_with('>')
+            && !text.starts_with("---")
+            && !looks_like_numbered_list(line);
+        if let Some((source_indent, continuation)) = marker.filter(|_| style.is_empty()) {
+            self.flush(fill_width);
+            self.paragraph
+                .append(&text, line_no, current_level + 1 + source_indent);
+            self.paragraph.list_continuation_indent = Some(continuation);
+            if hard_break {
+                self.flush(fill_width);
+                self.paragraph.list_continuation_indent = Some(continuation);
+            }
+        } else if list_continuation {
+            let needed = self.paragraph.list_continuation_indent.unwrap_or(0);
+            self.paragraph
+                .append(&text, line_no, current_level + 1 + needed);
+            if hard_break {
+                self.flush(fill_width);
+                self.paragraph.list_continuation_indent = Some(needed);
+            }
+        } else if normal_paragraph {
+            if self.paragraph.list_continuation_indent.is_some() {
+                self.flush(fill_width);
+            }
+            self.paragraph.append(&text, line_no, current_level + 1);
+            if hard_break {
+                self.flush(fill_width);
+            }
+        } else {
+            self.flush(fill_width);
+            let mut head = std::mem::take(&mut self.head);
+            head.clear();
+            head.extend(std::iter::repeat_n(' ', current_level + 1));
+            head.push_str(&text);
+            let count = push_formatted(
+                &mut self.text,
+                &mut self.rows,
+                &head,
+                fill_width,
+                false,
+                color,
+                style,
+                None,
+            );
+            self.push_rows(line_no, count);
+            self.head = head;
+        }
+        self.line = text;
+        Ok(())
+    }
+
+    /// A table group from its first line at `start`: the lines from there
+    /// that start with `|`. Each cell is rendered once into the table arena
+    /// and measured as it is written; once the column widths are fitted, the
+    /// rows are wrapped from the arena. The widths need every row before
+    /// the first is drawn, so this is the one place the pass reads ahead,
+    /// and it reads the cells' rendered text, not the source, a second time.
+    /// Returns the offset after the group and its line count.
+    fn render_table(
+        &mut self,
+        ctx: &Ctx<'_>,
+        start: usize,
+        first_line: usize,
+        current_level: usize,
+    ) -> Result<(usize, usize)> {
+        let mut table = std::mem::take(&mut self.table);
+        let result = self.render_table_in(ctx, &mut table, start, first_line, current_level);
+        self.table = table;
+        result
+    }
+
+    fn render_table_in(
+        &mut self,
+        ctx: &Ctx<'_>,
+        table: &mut TableArena,
+        start: usize,
+        first_line: usize,
+        current_level: usize,
+    ) -> Result<(usize, usize)> {
+        let source = ctx.source;
+        let color = ctx.color;
+        table.cells.clear();
+        table.cell_recs.clear();
+        table.lines.clear();
+        table.widths.clear();
+        table.mins.clear();
+        let mut at = start;
+        let mut line_no = first_line;
+        while at < source.len() {
+            let (end, next) = line_bounds(source, at);
+            let line = source[at..end].trim_end_matches('\r');
+            if !line.trim_start().starts_with('|') {
+                break;
+            }
+            let trimmed = line.trim();
+            let rule = trimmed.starts_with("|-");
+            if !rule && !trimmed.ends_with('|') {
+                return unsupported(at, "table line without a closing bar");
+            }
+            let first_cell = table.cell_recs.len();
+            let cells = !rule && trimmed.len() >= 2;
+            if cells {
+                let inner = &trimmed[1..trimmed.len() - 1];
+                let mut cell_offset = at + line.find('|').unwrap_or(0) + 1;
+                for (index, cell) in inner.split('|').enumerate() {
+                    let lead = cell.len() - cell.trim_start().len();
+                    let content = cell.trim();
+                    if content.contains('\t') {
+                        return unsupported(cell_offset, "tab in a table cell");
+                    }
+                    let from = cell_offset + lead;
+                    let to = from + content.len();
+                    // Each cell is its own scope, as orgize parses it.
+                    self.spans.clear();
+                    self.gaps.clear();
+                    self.masked.clear();
+                    self.objects(ctx, from, to, 0)?;
+                    self.styles.clear();
+                    let written = table.cells.len();
+                    self.inline(ctx, &mut table.cells, from, to)?;
+                    let text = &table.cells[written..];
+                    let width = visible_width(text);
+                    let min = super::table::longest_word_width(text);
+                    let number = content.bytes().any(|byte| byte.is_ascii_digit())
+                        && content.chars().all(|ch| {
+                            ch.is_ascii_digit() || matches!(ch, '.' | '-' | '+' | ',' | '%')
+                        });
+                    if table.widths.len() <= index {
+                        table.widths.push(0);
+                        table.mins.push(0);
+                    }
+                    table.widths[index] = table.widths[index].max(width);
+                    table.mins[index] = table.mins[index].max(min);
+                    table
+                        .cell_recs
+                        .push((written, table.cells.len(), width, min, number));
+                    cell_offset += cell.len() + 1;
+                }
+            }
+            table.lines.push((
+                at,
+                line_no,
+                first_cell,
+                table.cell_recs.len() - first_cell,
+                cells,
+            ));
+            line_no += 1;
+            at = next;
+        }
+        let indent = self.heading_level.map_or(2, |level| level + 2);
+        super::table::fit_table_widths(
+            &mut table.widths,
+            &table.mins,
+            ctx.width.saturating_sub(indent),
+        );
+        if self.last_visible_was_table && !self.text.ends_with("\n\n") {
+            self.text.push('\n');
+            self.first_lines.push(None);
+            self.last_lines.push(None);
+        }
+        self.last_visible_was_table = true;
+        self.blank_count = 0;
+        let border = if color {
+            faces::ORG_TABLE_BORDER.ansi
+        } else {
+            ""
+        };
+        for index in 0..table.lines.len() {
+            let (_, number, first_cell, count, cells) = table.lines[index];
+            if !cells {
+                push_spaces(&mut self.text, current_level);
+                self.text.push_str("  ");
+                self.text.push_str(border);
+                self.text.push('├');
+                for (column, width) in table.widths.iter().enumerate() {
+                    if column > 0 {
+                        self.text.push('┼');
+                    }
+                    push_repeat(&mut self.text, "─", width + 2);
+                }
+                self.text.push('┤');
+                if color {
+                    self.text.push_str("\x1b[0m");
+                }
+                self.text.push('\n');
+                self.push_rows(number, 1);
+                continue;
+            }
+            table.visual.clear();
+            table.visual_rows.clear();
+            table.column_rows.clear();
+            let mut height = 1;
+            for column in 0..table.widths.len() {
+                let (from, to, width) = if column < count {
+                    let cell = table.cell_recs[first_cell + column];
+                    (cell.0, cell.1, cell.2)
+                } else {
+                    (0, 0, 0)
+                };
+                table.column_rows.push(table.visual_rows.len());
+                let fits = width <= table.widths[column] && copy_cell(table, from, to, column);
+                if !fits {
+                    height = height.max(wrap_cell(table, from, to, table.widths[column], column));
+                }
+            }
+            for visual in 0..height {
+                push_spaces(&mut self.text, current_level);
+                if visual == 0 {
+                    self.text.push_str("  ");
+                } else if color {
+                    self.text.push_str(WRAP_SIGIL_COLOR.ansi);
+                    self.text.push_str("↳\x1b[0m ");
+                } else {
+                    self.text.push_str("↳ ");
+                }
+                self.push_table_border(color);
+                for column in 0..table.widths.len() {
+                    let first = table.column_rows[column];
+                    let last = table
+                        .column_rows
+                        .get(column + 1)
+                        .copied()
+                        .unwrap_or(table.visual_rows.len());
+                    let row = table.visual_rows[first..last].get(visual);
+                    let (text, shown) =
+                        row.map_or(("", 0), |row| (&table.visual[row.1..row.2], row.3));
+                    let padding = table.widths[column].saturating_sub(shown);
+                    let number = column < count && table.cell_recs[first_cell + column].4;
+                    self.text.push(' ');
+                    if number {
+                        push_spaces(&mut self.text, padding);
+                    }
+                    self.text.push_str(text);
+                    if !number {
+                        push_spaces(&mut self.text, padding);
+                    }
+                    self.text.push(' ');
+                    self.push_table_border(color);
+                }
+                self.text.push('\n');
+                self.push_rows(number, 1);
+            }
+        }
+        Ok((at, line_no - first_line))
+    }
+
+    fn push_table_border(&mut self, color: bool) {
+        if color {
+            self.text.push_str(faces::ORG_TABLE_BORDER.ansi);
+            self.text.push_str("│\x1b[0m");
+        } else {
+            self.text.push('│');
+        }
+    }
+
+    /// A block from its `#+begin_` line at `begin` to its `#+end_` line at
+    /// `end_line`, framed as `CodeBlock` frames it without syntax colour.
+    /// Returns the number of the block's last line.
+    fn render_block(
+        &mut self,
+        ctx: &Ctx<'_>,
+        begin: usize,
+        end_line: usize,
+        after: usize,
+        mut line_no: usize,
+        current_level: usize,
+    ) -> Result<usize> {
+        let source = ctx.source;
+        let color = ctx.color;
+        let (begin_end, first_content) = line_bounds(source, begin);
+        let begin_line = source[begin..begin_end].trim_end_matches('\r');
+        let trimmed = begin_line.trim_start();
+        let kind = trimmed[8..].split_whitespace().next().unwrap_or("example");
+        let qualifier = begin_line.split_whitespace().nth(1);
+        let is = |name: &str| kind.eq_ignore_ascii_case(name);
+        if !kind.is_ascii() {
+            return unsupported(begin, "non-ASCII block kind");
+        }
+        if ctx.highlight {
+            return unsupported(begin, "block highlighted in the render");
+        }
+        // Blocks of elements (quote, special, center) hide the drawers and
+        // keywords inside them; not covered.
+        let greater = !(is("src") || is("example") || is("export") || is("comment") || is("verse"));
+        let indent = current_level + 1;
+        let block_width = ctx.width.saturating_sub(indent).max(8);
+        // Header: `╭─ label ───╮`.
+        push_spaces(&mut self.text, indent);
+        if color {
+            self.text.push_str(FRAME_BG.ansi);
+            self.text.push_str(FRAME_COLOR.ansi);
+        }
+        self.text.push_str("╭─");
+        let label_start = self.text.len();
+        let limit = block_width.saturating_sub(4);
+        let mut taken = 0;
+        let mut take = |text: &mut String, piece: &str| {
+            for ch in piece.chars() {
+                if taken == limit {
+                    return;
+                }
+                text.push(ch);
+                taken += 1;
+            }
+        };
+        take(&mut self.text, " ");
+        if is("src") || is("export") {
+            push_lower_or(&mut self.text, qualifier, kind, &mut take);
+        } else {
+            push_lower_or(&mut self.text, None, kind, &mut take);
+            if let Some(language) = qualifier {
+                take(&mut self.text, " ");
+                take(&mut self.text, language);
+            }
+        }
+        take(&mut self.text, " ");
+        let label_width = visible_width(&self.text[label_start..]);
+        push_repeat(
+            &mut self.text,
+            "─",
+            block_width.saturating_sub(3 + label_width),
+        );
+        self.text.push('╮');
+        if color {
+            self.text.push_str("\x1b[0m");
+        }
+        self.text.push('\n');
+        if qualifier.is_some() && color {
+            self.code_blocks.push(CodeBlockSpan {
+                start_row: self.rows(),
+                end_row: 0,
+                start_byte: begin,
+                end_byte: 0,
+                indent,
+            });
+        }
+        self.push_rows(line_no, 1);
+        let mut at = first_content;
+        while at < end_line {
+            let (end, next) = line_bounds(source, at);
+            line_no += 1;
+            let line = source[at..end].trim_end_matches('\r');
+            if greater
+                && (drawer_begin(line)
+                    || keyword_key(line).is_some()
+                    || line.trim_start().starts_with("CLOCK:"))
+            {
+                return unsupported(at, "element inside a greater block");
+            }
+            self.block_content(ctx, at, line, indent, block_width, line_no)?;
+            at = next;
+        }
+        line_no += 1;
+        push_spaces(&mut self.text, indent);
+        if color {
+            self.text.push_str(FRAME_BG.ansi);
+            self.text.push_str(FRAME_COLOR.ansi);
+        }
+        self.text.push('╰');
+        push_repeat(&mut self.text, "─", block_width.saturating_sub(2));
+        self.text.push('╯');
+        if color {
+            self.text.push_str("\x1b[0m");
+        }
+        self.text.push('\n');
+        self.push_rows(line_no, 1);
+        if qualifier.is_some() && color {
+            let rows = self.rows();
+            if let Some(span) = self.code_blocks.last_mut() {
+                span.end_row = rows;
+                span.end_byte = after;
+            }
+        }
+        Ok(line_no)
+    }
+
+    /// One content line of a block, wrapped at the frame with the wrap
+    /// sigil, as `CodeBlock::content` writes it without syntax colour.
+    fn block_content(
+        &mut self,
+        ctx: &Ctx<'_>,
+        offset: usize,
+        line: &str,
+        indent: usize,
+        block_width: usize,
+        line_no: usize,
+    ) -> Result<()> {
+        let color = ctx.color;
+        if line.contains("[[") || color && (line.contains("(ref:") || line.contains("<<")) {
+            return unsupported(offset, "link or target in a block");
+        }
+        // A fence inside a Markdown block is highlighted by the reference
+        // as it renders, even in the viewer (not on the worker); not
+        // covered. Any block with a fence line is refused.
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            return unsupported(offset, "fence inside a block");
+        }
+        // Org's comma quoting: `,* x` shows as `* x`.
+        let lead = line.len() - line.trim_start().len();
+        let rest = &line[lead..];
+        let after = rest.trim_start_matches(',');
+        let (head, tail) =
+            if rest.starts_with(',') && (after.starts_with('*') || after.starts_with("#+")) {
+                (&line[..lead], &rest[1..])
+            } else {
+                (line, "")
+            };
+        let capacity = block_width.saturating_sub(4).max(1);
+        self.start_block_row(indent, color);
+        let mut columns = 0;
+        let mut rows = 1;
+        for piece in [head, tail] {
+            let mut rest = piece;
+            while !rest.is_empty() {
+                let glyph = &rest[..super::glyph_len(rest)];
+                rest = &rest[glyph.len()..];
+                let ch = glyph.chars().next().unwrap_or(' ');
+                let spaces = if ch == '\t' { 4 - columns % 4 } else { 0 };
+                for _ in 0..spaces.max(1) {
+                    let shown = if spaces > 0 { " " } else { glyph };
+                    let width = if shown.len() == ch.len_utf8() {
+                        shown
+                            .chars()
+                            .next()
+                            .and_then(UnicodeWidthChar::width)
+                            .unwrap_or(0)
+                    } else {
+                        UnicodeWidthStr::width(shown)
+                    };
+                    if columns + width > capacity && columns > 0 {
+                        self.end_block_row(columns, block_width, color);
+                        rows += 1;
+                        self.start_block_row(indent, color);
+                        if color {
+                            self.text.push_str(WRAP_SIGIL_COLOR.ansi);
+                            self.text.push_str("↳\x1b[39m ");
+                        } else {
+                            self.text.push_str("↳ ");
+                        }
+                        columns = 2;
+                    }
+                    self.text.push_str(shown);
+                    columns += width;
+                }
+            }
+        }
+        self.end_block_row(columns, block_width, color);
+        self.push_rows(line_no, rows);
+        Ok(())
+    }
+
+    fn start_block_row(&mut self, indent: usize, color: bool) {
+        push_spaces(&mut self.text, indent);
+        if color {
+            self.text.push_str(FRAME_BG.ansi);
+            self.text.push_str(FRAME_COLOR.ansi);
+            self.text.push_str("│\x1b[0m");
+            self.text.push_str(FRAME_BG.ansi);
+            self.text.push(' ');
+        } else {
+            self.text.push_str("│ ");
+        }
+    }
+
+    fn end_block_row(&mut self, columns: usize, block_width: usize, color: bool) {
+        let padding = block_width.saturating_sub(columns + 3);
+        if color {
+            self.text.push_str("\x1b[0m");
+            self.text.push_str(FRAME_BG.ansi);
+            push_spaces(&mut self.text, padding);
+            self.text.push_str(FRAME_COLOR.ansi);
+            self.text.push_str("│\x1b[0m");
+        } else {
+            push_spaces(&mut self.text, padding);
+            self.text.push('│');
+        }
+        self.text.push('\n');
+    }
+}
+
+/// A cell that fits its column, written as its one row: as [`wrap_cell`]
+/// writes a row (each run of one style opened once and closed with a
+/// reset), in one pass over the cell's text, without glyph records or a
+/// style table. A cell that starts with a blank, which `wrap_cell` drops,
+/// is left to it: returns false having written nothing.
+fn copy_cell(table: &mut TableArena, from: usize, to: usize, column: usize) -> bool {
+    let TableArena {
+        cells,
+        style,
+        active,
+        visual,
+        visual_rows,
+        ..
+    } = table;
+    let content = &cells[from..to];
+    style.clear();
+    active.clear();
+    let written = visual.len();
+    let mut at = 0;
+    while at < content.len() {
+        let rest = &content[at..];
+        if let Some(after) = rest.strip_prefix("\x1b[") {
+            if let Some(end) = after.find('m') {
+                let escape = &rest[..end + 3];
+                if escape == "\x1b[0m" {
+                    style.clear();
+                } else {
+                    style.push_str(escape);
+                }
+                at += end + 3;
+                continue;
+            }
+        }
+        // The text up to the next escape shares one style.
+        let run = memchr::memchr(0x1b, &rest.as_bytes()[1..]).map_or(rest.len(), |next| next + 1);
+        let text = &rest[..run];
+        if written == visual.len() && active.is_empty() && text.starts_with(char::is_whitespace) {
+            return false;
+        }
+        if *active != *style {
+            if !active.is_empty() {
+                visual.push_str("\x1b[0m");
+            }
+            visual.push_str(style);
+            active.clone_from(style);
+        }
+        visual.push_str(text);
+        at += run;
+    }
+    if !active.is_empty() {
+        visual.push_str("\x1b[0m");
+    }
+    let shown = visible_width(&visual[written..]);
+    visual_rows.push((column, written, visual.len(), shown));
+    true
+}
+
+/// `wrap_table_cell` over `table.cells[from..to]` into `table.visual`: the
+/// cell's glyphs, each with the style it is drawn in, broken into rows of
+/// `width` columns at spaces. Returns the number of rows.
+fn wrap_cell(table: &mut TableArena, from: usize, to: usize, width: usize, column: usize) -> usize {
+    let TableArena {
+        cells,
+        glyphs,
+        current,
+        carry,
+        wrapped,
+        row_bounds,
+        styles,
+        style_ranges,
+        style,
+        visual,
+        visual_rows,
+        ..
+    } = table;
+    let content = &cells[from..to];
+    glyphs.clear();
+    styles.clear();
+    style_ranges.clear();
+    style_ranges.push((0, 0));
+    style.clear();
+    // The style of the last glyph, and whether an escape has changed the
+    // style since: the next glyph takes the last one's index when its style
+    // reads the same, index 0 when it has none, else a new one. Rows only
+    // compare a glyph's style with its neighbour's and with none, so no
+    // search of the earlier styles is needed.
+    let mut style_index = 0;
+    let mut changed = false;
+    let mut previous_char = '\0';
+    let mut previous_end = usize::MAX;
+    let mut at = 0;
+    while at < content.len() {
+        let rest = &content[at..];
+        if let Some(after) = rest.strip_prefix("\x1b[") {
+            if let Some(end) = after.find('m') {
+                let escape = &rest[..end + 3];
+                if escape == "\x1b[0m" {
+                    style.clear();
+                } else {
+                    style.push_str(escape);
+                }
+                at += end + 3;
+                changed = true;
+                continue;
+            }
+        }
+        if std::mem::take(&mut changed) {
+            let (start, stop) = style_ranges[style_index];
+            if styles[start..stop] != **style {
+                style_index = if style.is_empty() {
+                    0
+                } else {
+                    let start = styles.len();
+                    styles.push_str(style);
+                    style_ranges.push((start, styles.len()));
+                    style_ranges.len() - 1
+                };
+            }
+        }
+        let ch = rest.chars().next().unwrap_or(' ');
+        let end = at + ch.len_utf8();
+        if super::continues_glyph(previous_char, ch) && previous_end == at && !glyphs.is_empty() {
+            let last = glyphs.len() - 1;
+            glyphs[last].1 = end;
+            glyphs[last].3 = UnicodeWidthStr::width(&content[glyphs[last].0..end]);
+        } else {
+            glyphs.push((
+                at,
+                end,
+                style_index,
+                UnicodeWidthChar::width(ch).unwrap_or(0),
+            ));
+        }
+        previous_char = ch;
+        previous_end = end;
+        at = end;
+    }
+    let is_space =
+        |glyph: &(usize, usize, usize, usize)| content[glyph.0..].starts_with(char::is_whitespace);
+    current.clear();
+    wrapped.clear();
+    row_bounds.clear();
+    fn push_row(
+        wrapped: &mut Vec<(usize, usize, usize, usize)>,
+        row_bounds: &mut Vec<(usize, usize)>,
+        current: &mut Vec<(usize, usize, usize, usize)>,
+    ) {
+        let start = wrapped.len();
+        wrapped.extend_from_slice(current);
+        row_bounds.push((start, wrapped.len()));
+        current.clear();
+    }
+    let mut columns = 0;
+    for &glyph in glyphs.iter() {
+        let char_width = glyph.3;
+        if columns + char_width > width && !current.is_empty() {
+            match current.iter().rposition(is_space) {
+                Some(split) if split > 0 => {
+                    carry.clear();
+                    carry.extend_from_slice(&current[split + 1..]);
+                    current.truncate(split);
+                    push_row(wrapped, row_bounds, current);
+                    let leading = carry.iter().take_while(|glyph| is_space(glyph)).count();
+                    current.extend_from_slice(&carry[leading..]);
+                    columns = current.iter().map(|glyph| glyph.3).sum();
+                }
+                _ => {
+                    push_row(wrapped, row_bounds, current);
+                    columns = 0;
+                }
+            }
+            if columns + char_width > width && !current.is_empty() {
+                push_row(wrapped, row_bounds, current);
+                columns = 0;
+            }
+        }
+        if current.is_empty() && is_space(&glyph) {
+            continue;
+        }
+        columns += char_width;
+        current.push(glyph);
+    }
+    if !current.is_empty() || row_bounds.is_empty() {
+        push_row(wrapped, row_bounds, current);
+    }
+    let link = faces::LINK.ansi;
+    let style_of = |index: usize| {
+        let (start, stop) = style_ranges[index];
+        &styles[start..stop]
+    };
+    let mut previous_ended_link = false;
+    for &(start, stop) in row_bounds.iter() {
+        let row = &wrapped[start..stop];
+        let continues_link = previous_ended_link
+            && row
+                .first()
+                .is_some_and(|glyph| style_of(glyph.2).contains(link));
+        previous_ended_link = row
+            .last()
+            .is_some_and(|glyph| style_of(glyph.2).contains(link));
+        let written = visual.len();
+        let mut active = 0;
+        for (index, glyph) in row.iter().enumerate() {
+            if glyph.2 != active {
+                if active != 0 {
+                    visual.push_str("\x1b[0m");
+                }
+                let style = style_of(glyph.2);
+                match style.find(link).filter(|_| index == 0 && continues_link) {
+                    Some(at) => {
+                        visual.push_str(&style[..at]);
+                        visual.push_str(faces::link_continuation());
+                        visual.push_str(&style[at + link.len()..]);
+                    }
+                    None => visual.push_str(style),
+                }
+                active = glyph.2;
+            }
+            visual.push_str(&content[glyph.0..glyph.1]);
+        }
+        if active != 0 {
+            visual.push_str("\x1b[0m");
+        }
+        let shown = visible_width(&visual[written..]);
+        visual_rows.push((column, written, visual.len(), shown));
+    }
+    row_bounds.len()
+}
+
+/// orgize's description list tag of an unordered item line: the end of
+/// the tag (before its `::`) and the start of the item's text after it.
+/// orgize takes the first colon of the line, when a second follows it.
+fn item_tag(line: &str) -> Option<(usize, usize)> {
+    let bytes = line.as_bytes();
+    let mut at = indent_of(line);
+    if !matches!(bytes.get(at), Some(b'-' | b'+' | b'*')) {
+        return None;
+    }
+    at += 1;
+    while matches!(bytes.get(at), Some(b' ' | b'\t')) {
+        at += 1;
+    }
+    if bytes.get(at) == Some(&b'[')
+        && matches!(bytes.get(at + 1), Some(b' ' | b'X' | b'-'))
+        && bytes.get(at + 2) == Some(&b']')
+    {
+        at += 3;
+        while matches!(bytes.get(at), Some(b' ' | b'\t')) {
+            at += 1;
+        }
+    }
+    let colon = at + line[at..].find(':')?;
+    if colon == at || bytes.get(colon + 1) != Some(&b':') {
+        return None;
+    }
+    let mut content = colon + 2;
+    while matches!(bytes.get(content), Some(b' ' | b'\t')) {
+        content += 1;
+    }
+    Some((colon, content))
+}
+
+fn push_spaces(out: &mut String, count: usize) {
+    out.extend(std::iter::repeat_n(' ', count));
+}
+
+fn push_repeat(out: &mut String, piece: &str, count: usize) {
+    for _ in 0..count {
+        out.push_str(piece);
+    }
+}
+
+/// The block's kind in lower case (or `qualifier` as written), through
+/// `take`, which stops at the label's room.
+fn push_lower_or(
+    out: &mut String,
+    qualifier: Option<&str>,
+    kind: &str,
+    take: &mut impl FnMut(&mut String, &str),
+) {
+    match qualifier {
+        Some(language) => take(out, language),
+        None => {
+            let mut buffer = [0u8; 4];
+            for byte in kind.bytes() {
+                let lower = byte.to_ascii_lowercase();
+                take(out, char::from(lower).encode_utf8(&mut buffer));
+            }
+        }
+    }
+}
+
+/// `super::prettify_list_bullet` in place.
+fn prettify_list_bullet(text: &mut String, color: bool, rules: &Rules) {
+    let indent = text.len() - text.trim_start_matches(' ').len();
+    let Some(&(marker, bullet)) = rules
+        .bullets
+        .iter()
+        .find(|(marker, _)| text[indent..].starts_with(marker))
+    else {
+        return;
+    };
+    text.replace_range(indent..indent + marker.len() - 1, bullet);
+    let rest = indent + bullet.len() + 1;
+    if color
+        && ["[ ]", "[X]", "[-]"]
+            .iter()
+            .any(|checkbox| text[rest..].starts_with(checkbox))
+    {
+        text.insert_str(rest + 3, "\x1b[0m");
+        text.insert_str(rest, faces::ORG_CHECKBOX.ansi);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Fused;
+    use crate::document::LiteralView;
+    use crate::folds::{Fold, Folds};
+    use crate::render::{render_reference, ParagraphLayout, RenderInput, RenderOutput, Renderer};
+    use crate::test_fixtures::fixture;
+    use std::fmt::Write;
+    use std::path::Path;
+
+    fn layout() -> ParagraphLayout {
+        ParagraphLayout::for_mode(crate::mode::mode_for(Path::new("x.org")))
+    }
+
+    /// The viewer's render of `source`: drawers hidden, source blocks left
+    /// to the background highlighter.
+    fn input<'a>(source: &'a str, width: usize, color: bool, folded: &'a Folds) -> RenderInput<'a> {
+        RenderInput {
+            source,
+            width,
+            color,
+            folded,
+            show_drawers: false,
+            highlight_source_blocks: false,
+            layout: layout(),
+            literals: LiteralView::NONE,
+        }
+    }
+
+    /// A document of the covered subset: headings with keywords, priorities
+    /// and tags, drawers, keywords, paragraphs of emphasis, code, verbatim,
+    /// links and bare URLs, lists with checkboxes and continuation lines,
+    /// description items, comments, fixed width lines and blocks.
+    fn covered(sections: usize) -> String {
+        let mut text = String::from("#+title: Covered\n#+TODO: TODO NEXT | DONE\n\n");
+        let words = [
+            "*bold words*",
+            "=verbatim.rs=",
+            "~code()~",
+            "[[https://example.org/a][a link]]",
+            "[[*Section 3][section link]]",
+            "https://example.com/x?q=1",
+            "/home/user/path/file.org",
+            "_under_",
+            "+strike+",
+            "plain",
+            "words",
+            "`tick`",
+            "[1/3]",
+            "*a [[x][y]] b*",
+            "[[x][=code= label]]",
+        ];
+        for index in 0..sections {
+            let level = 1 + index % 4;
+            let keyword = ["", "TODO ", "DONE ", "NEXT "][index % 4];
+            let tags = ["", "  :tag:", "  :a:b:"][index % 3];
+            let _ = writeln!(
+                text,
+                "{} {keyword}[#A] Section {index} with *bold* and ~code~{tags}",
+                "*".repeat(level)
+            );
+            text.push_str(":PROPERTIES:\n:ID: x\n:END:\n");
+            for line in 0..6 {
+                for word in 0..12 {
+                    text.push_str(words[(index * 7 + line * 5 + word * 3) % words.len()]);
+                    text.push(' ');
+                }
+                text.push('\n');
+            }
+            text.push_str("\n- [ ] first item with *bold\n  across* lines and =v=\n");
+            text.push_str("+ second :: described item ~c~\n1. third item\n\n");
+            text.push_str("# a comment line\n: fixed width *x*\n  indented text line\n\n");
+            text.push_str("A <<target>> and <<<radio>>> here.\n\n");
+            let _ = writeln!(
+                text,
+                "| Key | Value | Count |\n|-----+-------+-------|\n| *a* | {} | 12.5 |\n\
+                 | [[https://example.org/long/path][a long link label]] | =v= ~c~ | 3 |\n",
+                "wrapping cell words ".repeat(index % 5)
+            );
+            let _ = writeln!(
+                text,
+                "#+begin_src rust\nfn f() {{}}\n\tlet x = \"{}\";\n,* quoted\n#+end_src\n",
+                "long ".repeat(index % 30)
+            );
+        }
+        text
+    }
+
+    fn assert_parity(source: &str, width: usize, color: bool, folds: &Folds) {
+        let expected = render_reference(&input(source, width, color, folds));
+        let mut fused = Fused::default();
+        fused
+            .render(&input(source, width, color, folds))
+            .expect("covered");
+        assert_eq!(fused.text, expected.text, "width {width} color {color}");
+        assert_eq!(fused.first_lines, expected.source_first_lines);
+        assert_eq!(fused.last_lines, expected.source_lines);
+        assert_eq!(fused.headings.len(), expected.headings.len());
+        for (fused, expected) in fused.headings.iter().zip(&expected.headings) {
+            assert_eq!(
+                (fused.row, fused.offset, fused.level),
+                (expected.row, expected.offset, expected.level)
+            );
+            assert_eq!(&source[fused.title.0..fused.title.1], expected.title);
+        }
+        assert_eq!(fused.code_blocks.len(), expected.code_blocks.len());
+    }
+
+    #[test]
+    fn fused_render_matches_the_reference_on_the_covered_subset() {
+        let synthetic = covered(40);
+        let documents = [
+            synthetic.as_str(),
+            std::str::from_utf8(fixture!("docs/source-row-cell-migration.org").1).unwrap(),
+            std::str::from_utf8(fixture!("notes/C209/index.org").1).unwrap(),
+        ];
+        for source in documents {
+            for width in [100, 54, 30, 12] {
+                for color in [true, false] {
+                    assert_parity(source, width, color, &Folds::new());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn table_cells_whole_or_wrapped_match_the_reference() {
+        // Cells that fit (copied whole) and cells that wrap, with styles
+        // that repeat, return to an earlier one, touch, nest and link, and
+        // wide characters.
+        let source = "* T\n\
+            | *a* *b* | =x= ~y~ =z= | 12.5 | [[https://example.org/a][a link]] |\n\
+            |---------+-------------+------+-----------------------------------|\n\
+            | *bold /it/ bold* | 表格 宽字符 | -3 | _u_ +s+ _u_ plain *b* _u_ |\n\
+            | [[https://example.org/very/long/path][a link with a long label]] words | x | 1,000 | |\n\
+            | *a*=b= | https://example.com/x?q=1 | | ~c~ ~d~ |\n";
+        for width in [100, 54, 40, 30, 20, 12] {
+            for color in [true, false] {
+                assert_parity(source, width, color, &Folds::new());
+            }
+        }
+    }
+
+    #[test]
+    fn heading_folds_match_the_reference() {
+        let source = covered(12);
+        let headings: Vec<usize> = source
+            .match_indices("\n*")
+            .map(|(at, _)| at + 1)
+            .filter(|at| super::heading_level(&source[*at..]).is_some())
+            .collect();
+        for fold in [Fold::Subtree, Fold::Body, Fold::Children] {
+            let mut folds = Folds::new();
+            for heading in headings.iter().step_by(3) {
+                folds.set(*heading, Some(fold));
+            }
+            assert_parity(&source, 80, true, &folds);
+        }
+    }
+
+    #[test]
+    fn a_warm_rerender_does_not_allocate() {
+        let source = covered(60);
+        let folds = Folds::new();
+        let mut renderer = Renderer::default();
+        let mut out = RenderOutput::default();
+        // Warm both buffers the render swaps at both widths: the narrower
+        // one has the most rows.
+        for width in [54, 100, 54, 100] {
+            renderer.render(&input(&source, width, true, &folds), &mut out);
+        }
+        assert!(out.fallback.is_none());
+        let first = out.text.clone();
+        let rows = out.source_lines.len();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [100, 54, 100] {
+                renderer.render(&input(&source, width, true, &folds), &mut out);
+            }
+        });
+        assert!(out.fallback.is_none());
+        assert_eq!(out.text, first);
+        assert_eq!(out.source_lines.len(), rows);
+        assert!(rows > 1000);
+        assert!(out.headings.len() > 50);
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn broken_org_renders_as_the_reference_does() {
+        // Unclosed blocks, drawers and links, unpaired markers and stray
+        // ends are text, as orgize reads them.
+        let sources = [
+            "* H\n#+begin_src sh\nx\n#+begin_src sh\ny\n* H2\ntext\n",
+            "* H\n:NOTES:\nx\n:LOG:\ny\n* H2\n:END:\n",
+            "[[a [[b *c ~d =e _f +g `h [[i][j\n",
+            "* H\n:PROPERTIES:\n:ID: x\n* H2\n:END:\ntext\n",
+        ];
+        for source in sources {
+            for width in [80, 20] {
+                assert_parity(source, width, true, &Folds::new());
+            }
+        }
+    }
+
+    #[test]
+    fn deep_nesting_is_refused_without_overflowing_the_stack() {
+        // Far deeper than the scanner follows, on a thread with a small
+        // stack: markers in a row nest until the cap refuses them.
+        let depth = 100_000;
+        let stars = format!("x {}\n", "*".repeat(depth));
+        let brackets = format!("({}x{})\n", "*(".repeat(depth), ")*".repeat(depth));
+        let (stars, brackets) = std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                let mut fused = Fused::default();
+                let stars = fused.render(&input(&stars, 80, true, &Folds::new()));
+                let brackets = fused.render(&input(&brackets, 80, true, &Folds::new()));
+                (stars, brackets.is_ok())
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(
+            stars.map_err(|refused| refused.what),
+            Err("emphasis nested too deep")
+        );
+        assert!(brackets);
+        // Nesting within the cap renders as the reference does.
+        let within = format!("x {}\n", "*".repeat(40));
+        assert_parity(&within, 80, true, &Folds::new());
+    }
+
+    #[test]
+    fn org_outside_the_subset_stops_the_render() {
+        for source in [
+            "| a | b\n",
+            "text <2026-09-30 Wed> more\n",
+            "a [2026-09-30 Wed] note\n",
+            "costs $x$ here\n",
+            "an \\alpha entity\n",
+            "#+begin_center\nx\n#+end_center\n",
+            "#+begin_src markdown\n```sh\necho x\n```\n#+end_src\n",
+        ] {
+            let mut fused = Fused::default();
+            assert!(
+                fused
+                    .render(&input(source, 80, true, &Folds::new()))
+                    .is_err(),
+                "{source:?}"
+            );
+        }
+    }
+
+    /// Renders each of `files` through the pass and through the reference
+    /// at `width`, coloured and plain, and returns the differences (text,
+    /// row maps, heading rows, code block spans) and the refusals, each as
+    /// a line naming the file.
+    fn corpus_parity(files: &[(String, Vec<u8>)], width: usize) -> (Vec<String>, Vec<String>) {
+        let mut differences = Vec::new();
+        let mut refusals = Vec::new();
+        let mut fused = Fused::default();
+        let folds = Folds::new();
+        for (path, bytes) in files {
+            let Ok(source) = std::str::from_utf8(bytes) else {
+                continue;
+            };
+            for color in [true, false] {
+                let input = input(source, width, color, &folds);
+                if let Err(refused) = fused.render(&input) {
+                    if color {
+                        refusals.push(format!("{path}: {} at {:?}", refused.what, refused.offset));
+                    }
+                    continue;
+                }
+                let expected = render_reference(&input);
+                let mut out = RenderOutput::default();
+                fused.move_into(source, &mut out);
+                let what = if out.text != expected.text {
+                    let row = out
+                        .text
+                        .lines()
+                        .zip(expected.text.lines())
+                        .position(|(a, b)| a != b);
+                    Some(format!("text from row {row:?}"))
+                } else if out.source_first_lines != expected.source_first_lines
+                    || out.source_lines != expected.source_lines
+                {
+                    Some("row maps".to_owned())
+                } else if out.headings.len() != expected.headings.len()
+                    || out.headings.iter().zip(&expected.headings).any(|(a, b)| {
+                        (a.row, a.offset, a.level, &a.title) != (b.row, b.offset, b.level, &b.title)
+                    })
+                {
+                    Some("heading rows".to_owned())
+                } else if out.code_blocks.len() != expected.code_blocks.len()
+                    || out
+                        .code_blocks
+                        .iter()
+                        .zip(&expected.code_blocks)
+                        .any(|(a, b)| {
+                            (a.start_row, a.end_row, a.start_byte, a.end_byte, a.indent)
+                                != (b.start_row, b.end_row, b.start_byte, b.end_byte, b.indent)
+                        })
+                {
+                    Some("code block spans".to_owned())
+                } else {
+                    None
+                };
+                if let Some(what) = what {
+                    differences.push(format!("{path} at {width}, color {color}: {what}"));
+                }
+            }
+        }
+        (differences, refusals)
+    }
+
+    fn repository_org_files() -> Vec<(String, Vec<u8>)> {
+        crate::test_fixtures::ORG_FILES
+            .iter()
+            .map(|(path, bytes)| ((*path).to_owned(), bytes.to_vec()))
+            .collect()
+    }
+
+    /// Every Org file of the repository renders byte-identically through
+    /// the pass, or is refused and drawn by the reference.
+    fn assert_repository_parity(width: usize) {
+        let files = repository_org_files();
+        assert!(files.len() > 100, "{} Org files embedded", files.len());
+        let (differences, refusals) = corpus_parity(&files, width);
+        assert!(differences.is_empty(), "{differences:#?}");
+        // Most of the corpus goes through the pass, so the comparison is
+        // not vacuous.
+        assert!(refusals.len() * 10 < files.len(), "{refusals:#?}");
+    }
+
+    #[test]
+    fn repository_org_files_render_as_the_reference_does_at_100_columns() {
+        assert_repository_parity(100);
+    }
+
+    #[test]
+    fn repository_org_files_render_as_the_reference_does_at_54_columns() {
+        assert_repository_parity(54);
+    }
+
+    #[test]
+    fn repository_org_files_render_as_the_reference_does_at_30_columns() {
+        assert_repository_parity(30);
+    }
+
+    /// Parity over the Org files below `OV_PARITY_DIR` at 100, 54 and 30
+    /// columns, printing the refusals. The synthetic corpus is the output of
+    /// the C210 spike's generators (`~/.cache/org-view/c210/receipts/`:
+    /// `gen_org.py 600`, `gen_org.py 60`, `TABLES=0 gen_org.py 120` and
+    /// `gen_broken.py DIR 20000`), kept in `~/.cache/org-view/c216/corpus/`.
+    #[test]
+    #[ignore = "corpus harness: OV_PARITY_DIR=DIR, run with --ignored --nocapture"]
+    fn corpus_renders_as_the_reference_does() {
+        fn collect(directory: &Path, files: &mut Vec<(String, Vec<u8>)>) {
+            let mut entries: Vec<_> = std::fs::read_dir(directory)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect();
+            entries.sort();
+            for path in entries {
+                if path.is_dir() {
+                    collect(&path, files);
+                } else if path.extension().is_some_and(|extension| extension == "org") {
+                    let bytes = std::fs::read(&path).unwrap();
+                    files.push((path.display().to_string(), bytes));
+                }
+            }
+        }
+        let Ok(directory) = std::env::var("OV_PARITY_DIR") else {
+            return;
+        };
+        let mut files = Vec::new();
+        collect(Path::new(&directory), &mut files);
+        assert!(!files.is_empty(), "no Org files below {directory}");
+        let mut differences = Vec::new();
+        for width in [100, 54, 30] {
+            let (found, refusals) = corpus_parity(&files, width);
+            println!(
+                "width {width}: {} files, {} differ, {} refused",
+                files.len(),
+                found.len(),
+                refusals.len()
+            );
+            for refusal in refusals {
+                println!("  refused {refusal}");
+            }
+            differences.extend(found);
+        }
+        assert!(differences.is_empty(), "{differences:#?}");
+    }
+
+    #[test]
+    fn refused_text_falls_back_to_the_reference_and_says_why() {
+        let source = "* H\n- item\n  more\n#+begin_src sh\necho x\n#+end_src\n";
+        let item = source.find("- item").unwrap();
+        let block = source.find("#+begin").unwrap();
+        let mut item_fold = Folds::new();
+        item_fold.set(item, Some(Fold::Subtree));
+        let mut block_fold = Folds::new();
+        block_fold.set(block, Some(Fold::Block));
+        let none = Folds::new();
+        let viewer = input(source, 60, true, &none);
+        let print = RenderInput {
+            highlight_source_blocks: true,
+            ..viewer
+        };
+        let literals = crate::document::Literals::new(vec![crate::document::LiteralSpan {
+            start: 4,
+            end: 8,
+            kind: crate::document::LiteralKind::Text,
+        }]);
+        let cases = [
+            (
+                input("a <2026-09-30 Wed> b\n", 60, true, &none),
+                "timestamp",
+            ),
+            (
+                input(source, 60, true, &item_fold),
+                "item, block or drawer fold",
+            ),
+            (
+                input(source, 60, true, &block_fold),
+                "item, block or drawer fold",
+            ),
+            (print, "block highlighted in the render"),
+            (
+                RenderInput {
+                    show_drawers: true,
+                    ..viewer
+                },
+                "drawers shown",
+            ),
+            (
+                RenderInput {
+                    literals: literals.view(0..source.len()),
+                    ..viewer
+                },
+                "literal spans",
+            ),
+        ];
+        let before = crate::render::reference_renders();
+        for (case, what) in &cases {
+            let mut out = RenderOutput::default();
+            Renderer::default().render(case, &mut out);
+            assert_eq!(out.fallback.map(|refused| refused.what), Some(*what));
+            let expected = render_reference(case);
+            assert_eq!(out.text, expected.text, "{what}");
+            assert_eq!(out.source_lines, expected.source_lines, "{what}");
+        }
+        assert!(crate::render::reference_renders() >= before + cases.len());
+        // A plain render highlights nothing, so the pass draws it.
+        let mut out = RenderOutput::default();
+        Renderer::default().render(
+            &RenderInput {
+                color: false,
+                ..print
+            },
+            &mut out,
+        );
+        assert_eq!(out.fallback, None);
+        assert_eq!(
+            out.text,
+            render_reference(&RenderInput {
+                color: false,
+                ..print
+            })
+            .text
+        );
+    }
+}

@@ -79,8 +79,15 @@ performance, and the workflow rules every session follows.
   card before writing one.
 - `src/main.rs`: module list and `main`, which calls `cli::run`.
 - `src/cli.rs`: arguments, `--print`/`--tree`/`--jump`/`--zoom` output, print or TUI choice.
-- `src/render.rs`: the Org/Markdown renderer (`render_view*`, inline markup, drawers,
-  paragraphs); no terminal or input code. `src/render/code.rs`: source blocks and
+- `src/render.rs`: the Org/Markdown renderer; no terminal or input code. `Renderer` is
+  the one entry every render goes through (`render_view*` make a fresh one; a document
+  window keeps its own, so its arenas are reused): it runs the fused pass and, when the
+  pass refuses the text (`Unsupported`, kept in `RenderOutput::fallback` and counted by
+  `reference_renders`), the reference renderer (orgize's parse, inline markup, drawers,
+  paragraphs). `src/render/fused.rs`: the fused pass, one forward pass from Org source
+  to rows with no parse tree, whose warm render allocates nothing; it refuses Markdown,
+  literal spans, drawers shown, item, block and drawer folds, highlighted blocks and
+  the Org objects it does not cover yet. `src/render/code.rs`: source blocks and
   `CodeHighlightCache`; `src/render/table.rs`: table layout and rows.
 - `src/mode.rs`: `MajorMode`, the static major mode descriptors (name, parent, capability
   slots of small traits with default methods, looked up along the parent chain), and
@@ -196,7 +203,9 @@ performance, and the workflow rules every session follows.
   a retained test executable run away from its checkout. Tests read no file through
   `CARGO_MANIFEST_DIR` or the working directory. `SOURCES` holds every `src/**/*.rs`
   file, embedded by `build.rs`, for tests that scan the production source (such as
-  the mode loader's guard).
+  the mode loader's guard); `ORG_FILES` holds a copy of every Org file of the
+  repository, taken when `build.rs` runs (a change under `src/`), for the render
+  parity test.
   `src/tui/alloc_regression.rs`: warm redraw allocation regressions.
 - `Makefile`: `build`, `release`, `test` and `deploy` over `scripts/guarded-cargo`.
 - `scripts/guarded-cargo`: runs cargo under the host-wide build lock, `choom` and a job cap.

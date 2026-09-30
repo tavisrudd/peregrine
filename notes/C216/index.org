@@ -43,23 +43,81 @@ back to the reference renderer on =Unsupported=.
 - Gate: Output byte-identical to the reference renderer (text, row maps, heading rows, code block spans) over every repository Org file and the synthetic corpus at 100, 54 and 30 columns, coloured and plain; a =bench_ab.py= receipt. A warm re-render allocates nothing
   (=count_allocations=). The fallback is counted and logged, never silent.
 
-* TODO Pass behind the renderer
+* DONE Pass behind the renderer
 :PROPERTIES:
 :ID:       org:01a0f352-f0fb-7940-8a76-d541fc685f0e
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 11:12] \\
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
 Start from branch =c210=; replace the =--c210= harness with the real call path; keep the reference for =Unsupported=.
 
-* TODO Fitting table cells taken whole
+Result: =Renderer= in =src/render.rs= is the one entry of every render
+(the =render_view*= functions and the document window's relayout, which
+keeps its arenas); it runs the pass and falls back to the reference on
+=Unsupported=, kept in =RenderOutput::fallback=, counted by
+=reference_renders= and logged to =*log*= (=PERF=, once per file and
+construct, not for an intermediate stage). The pass refuses up front what
+it does not render: Markdown, literal spans, drawers shown, item, block
+and drawer folds, and highlighted blocks (coloured =--print=); emphasis
+nested past its cap is now refused rather than read as text. The outline,
+drawn-link index and harness stay on branch =c210= for C217 and C218.
+Receipt, plain =--print=, instructions per copy against 033edd9:
+synthetic 3.46 MB 0.334 (cycles 0.23), window plan 0.52, =performance.org=
+0.61, README 1.00, the C1 report (refused a tenth of the way in) 1.006;
+coloured =--print= 1.001 to 1.007 before the up-front block refusal;
+scroll harness a wash (=~/.cache/org-view/ab/20260930T110453-c216-task1-plain/=
+and =20260930T110541-c216-task1-color/=).
+
+* DONE Fitting table cells taken whole
 :PROPERTIES:
 :ID:       org:01a0f352-f103-7e7e-a814-db1cf5955d61
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 11:23] \\
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
 A cell whose measured width (=cell_recs=) fits its column is copied whole, without glyph records; drop the linear style search per escape in =wrap_cell=. Tables are 22 per cent of what the pass still spends.
 
-* TODO Corpus parity test
+Result: =copy_cell= writes a fitting cell as its one row in a pass over
+its text (runs of one style opened once, as =wrap_cell= writes them); a
+cell that starts with a blank is left to =wrap_cell=, which now gives a
+glyph the last glyph's style index when the style reads the same instead
+of searching every earlier style. Parity:
+=table_cells_whole_or_wrapped_match_the_reference= and the corpus. Receipt
+against the previous task's commit, plain =--print=, instructions per copy:
+synthetic 0.985 at 100 columns and 0.996 at 54 (its cells mostly wrap at
+54), the spike report 0.943 and 0.991, window plan and =performance.org=
+0.995 to 1.002 (=~/.cache/org-view/ab/20260930T112301-c216-task2-tables/=). Measuring
+and rendering the cells, not wrapping them, is most of what tables still
+cost.
+
+* DONE Corpus parity test
 :PROPERTIES:
 :ID:       org:01a0f352-f108-7a9b-8fda-517d2627230a
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 11:25] \\
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
 A test that renders every repository Org file and the synthetic corpus both ways and compares.
+
+Result: =repository_org_files_render_as_the_reference_does_at_{100,54,30}_columns=
+compare text, row maps, heading rows and code block spans, coloured and
+plain, over every repository Org file (=test_fixtures::ORG_FILES=, copied
+by =build.rs=), and require most of the corpus to go through the pass;
+the ignored =corpus_renders_as_the_reference_does= does the same for
+=OV_PARITY_DIR=. Both byte-identical. Refused in the repository: the C1
+review report and C4 (entities), the C211 report (a link in a block), the
+archive log (inactive timestamps). Refused in the synthetic corpus
+(=~/.cache/org-view/c216/corpus/=: the 3.46 MB, 346 KB and table-free
+files and the twelve broken-Org cases): only the deep-headings case,
+emphasis nested past the cap; before that refusal it differed from the
+reference there.

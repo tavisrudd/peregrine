@@ -26,6 +26,11 @@ pub(crate) use fixture;
 /// source.
 pub(crate) const SOURCES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/sources.rs"));
 
+/// Every Org file of the repository, as `(repository-relative path,
+/// contents)`, copied by `build.rs` when it last ran (a change under
+/// `src/`), for the render parity test.
+pub(crate) const ORG_FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/org_corpus.rs"));
+
 /// A temporary directory holding fixture files at their repository-relative
 /// paths.
 pub(crate) struct FixtureDir {
