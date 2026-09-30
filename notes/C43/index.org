@@ -44,10 +44,15 @@ than it needs.
     follows links to large files and types an isearch query, with the screen
     text read and a screenshot inspected.
 
-* TODO Link follow reads the target on the UI thread
+* DONE Link follow reads the target on the UI thread
 :PROPERTIES:
 :ID:       org:01a0ed1c-857a-706b-917c-6f5a1bd7bdc3
 :ADDED:    [2026-09-29 Tue 05:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 12:16] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 
 =follow_document_link= in =src/tui/navigation.rs= calls
@@ -72,6 +77,43 @@ thread.
 First measurement from the C90 frame log (2026-09-29): typing =f= into
 isearch on a 2.3 MB synthetic Org file logged a 428.8 ms frame (input
 handling 211 ms, code hold 217 ms).
+
+Result: a followed document link, an =id:= link and a return (=q=, =b=) to a
+file with no buried buffer now run in a =WorkerJob= behind =OpenJob=, the
+pending-open path source files already used. =Opened= (in
+=src/tui/navigation.rs=) is what a job hands back: a source view, a landed
+document buffer, the text of the file on screen, a found =id:= file, or a
+failure that keeps its =io::Error= (so =report_link_failure= and the
+=GitFailure= log entry still work) and gives a buried buffer back.
+
+- A buried buffer is taken before any read and moved into the job, which
+  lands on the target in it. Only a search target reads the file (Markdown
+  anchors need the raw text); no target or an =id:= reads nothing.
+- An =id:= link is two jobs: the =rg= lookup (=run_command= with a 10 s
+  deadline; the duplicate check's =git ls-files= already had one), then the
+  document job, which carries the duplicate warning to the landing.
+- The previous screen stays while a job is pending, as for source files;
+  =Esc=, =C-g=, a second link, =q=, =[=, =]= and =b= drop the job. A dropped
+  job loses the buried buffer it took (the file is read again later).
+- Debt: a link into the document on screen still lands on the UI thread
+  after the job read the file's text, and with a =--zoom= partial document
+  the whole file renders on the UI thread; =M-x= switches to an Org or
+  Markdown mode still read and render on the UI thread.
+- Tests: =a_document_link_leaves_the_window_alone_until_its_job_lands=,
+  =a_buried_document_is_reused_without_reading_its_file= (file made
+  unreadable after burying), =a_failed_link_gives_the_buried_buffer_back=,
+  =an_org_id_lookup_runs_in_a_job_and_reports_a_missing_id=.
+- Bench (=scripts/bench_ab.py=, control =org-view-8332195bd3b5=, candidate
+  the dirty tree, =--print= of README, the C1 report and the 400-block
+  source-heavy file at 100 and 54 columns, pinned to core 21): output
+  parity ok; A/A null 1.0000 to 1.0000; candidate/control instruction
+  medians 1.0002 to 1.0021, inside the control's own spread over corpus
+  paths (0.992 to 1.011). A wash, as expected: the change is off the
+  render path.
+- tmux (private socket, debug build, 4.5 MB synthetic Org file): following
+  a heading link, going back, following it again (buried), following an
+  =id:= link and typing an isearch query, at 100 and 54 columns; screens
+  read and screenshots inspected.
 
 * TODO Isearch passes over the document per keystroke
 :PROPERTIES:
