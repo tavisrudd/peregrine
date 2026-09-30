@@ -1601,8 +1601,17 @@
       "last": 189,
       "purpose": "Fold plain list items",
       "sequence": 178
+    },
+    {
+      "count": 1,
+      "first": 190,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 190,
+      "purpose": "Fold blocks and drawers one at a time",
+      "sequence": 179
     }
   ],
-  "next_id": 190,
+  "next_id": 191,
   "schema": "codex-task-id-allocations-v1"
 }
