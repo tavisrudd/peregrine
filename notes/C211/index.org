@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C211
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   user request 2026-09-30: review low-hanging perf hotspots, bugs and larger algorithm or data structure issues
+:CREATED_BY: codex
+:SESSION_ID: 01a0f2dc-8acc-7210-afa8-25cbc19ed649
+:ID:       org:01a0f2de-cc8e-7db0-bc7f-8e8eebecdc06
+:ADDED:    [2026-09-30 Wed 08:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 08:12]
+  Agent: codex
+  Session-ID: 01a0f2dc-8acc-7210-afa8-25cbc19ed649
+:END:
+#+title: C211 — Performance and bug review
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f2de-cc97-7b8f-bc43-c9f3e3dc2e0e
+:ADDED:    [2026-09-30 Wed 08:11]
+:END:
+
+Review the current code for inexpensive performance improvements, correctness
+bugs, and larger algorithm or data structure costs. This is review only:
+application code and existing tasks remain unchanged. Cross-reference open
+cards rather than presenting known debt as new findings.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f2de-cc9c-7329-8a02-3ffd8dfca5ea
+:ADDED:    [2026-09-30 Wed 08:11]
+:END:
+
+- Allowed writes: this card, its review report, and its lane status files.
+- Read application code, tests, README and performance rules. Run existing
+  checks and small diagnostic reproductions when they establish a finding.
+- Gate: a prioritized report with source locations, concrete triggers,
+  complexity or measured evidence, recommended remedies and existing-card
+  overlap. Distinguish confirmed bugs from unmeasured performance candidates.
+- No implementation, deployment, push or remediation in this task.
+
+* TODO Performance and bug audit
+:PROPERTIES:
+:ID:       org:01a0f2de-cca1-7b2d-8e16-86e7209bbfd8
+:ADDED:    [2026-09-30 Wed 08:11]
+:END:
+
+Review drawing and input, picker filtering and preview, source and outline
+indices, buffer navigation, document rendering, and worker lifecycle. Verify
+the strongest candidates and write the report with a recommended order.
