@@ -484,6 +484,13 @@ fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
     }
 }
 
+/// Appends `number` in Unicode subscript digits.
+fn push_subscript_number(out: &mut String, number: usize) {
+    const DIGITS: [char; 10] = ['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'];
+    let text = number.to_string();
+    out.extend(text.bytes().map(|digit| DIGITS[usize::from(digit - b'0')]));
+}
+
 pub(crate) fn visible_source(source: &str, folded: &Folds, show_drawers: bool) -> OrgStructure {
     visible_source_with_rules(
         source,
@@ -2870,6 +2877,11 @@ pub(crate) fn render_view_with_source_highlighting(
             headline.push_str(heading_bullet(level, heading.keyword.as_str()));
             if color {
                 headline.push_str("\x1b[0m");
+                headline.push_str(faces::ORG_LEVEL_NUMBER.ansi);
+            }
+            push_subscript_number(&mut headline, level);
+            if color {
+                headline.push_str("\x1b[0m");
                 headline.push_str(style);
             }
             headline.push(' ');
@@ -2948,6 +2960,8 @@ pub(crate) fn render_view_with_source_highlighting(
             if !tags.is_empty() {
                 headline.push_str("  ");
                 if color {
+                    // The title's weight ends before the tags.
+                    headline.push_str("\x1b[0m");
                     headline.push_str(ORG_TAG_COLOR.ansi);
                 }
                 headline.push_str(tags);
@@ -3388,7 +3402,7 @@ mod tests {
             false,
         );
         assert!(todo.contains("NEXT [#B] Custom  :ops:"), "{todo}");
-        assert!(todo.contains("◉ FIXED Done one"), "{todo}");
+        assert!(todo.contains("◉₁ FIXED Done one"), "{todo}");
         let view = render_view(
             "#+TODO: NEXT | FIXED\n* FIXED Done one\n",
             80,
@@ -3540,22 +3554,22 @@ mod tests {
     fn indents_entry_bodies_at_their_outline_depth() {
         let source = "* Parent\nParent body with enough words to wrap on a narrow preview window.\n- [ ] Parent task with enough words to wrap.\n** Child\nChild body with enough words to wrap on a narrow preview window.\n#+begin_src sh\necho child\n#+end_src\n* Sibling\nSibling body.\n";
         let preview = render(source, 40, false);
-        assert!(preview.contains("◉ Parent\n  Parent body"));
+        assert!(preview.contains("◉₁ Parent\n  Parent body"));
         assert!(preview.contains("  – [ ] Parent task"));
-        assert!(preview.contains("*● Child\n   Child body"));
+        assert!(preview.contains("*●₂ Child\n   Child body"));
         assert!(preview.contains("   │ echo child"));
-        assert!(preview.contains("◉ Sibling\n  Sibling body."));
+        assert!(preview.contains("◉₁ Sibling\n  Sibling body."));
     }
 
     #[test]
     fn colors_headings_states_and_link_labels_like_org_faces() {
         let source = "* TODO Open\n[[file:here.org][A link]]\n** DONE Closed\nBody.\n";
         let preview = render(source, 60, true);
-        assert!(preview.contains("\x1b[1;38;2;81;175;239m⌖\x1b[0m"));
+        assert!(preview.contains("\x1b[1;38;2;162;213;171m⌖\x1b[0m"));
         assert!(preview.contains("\x1b[38;2;0;95;255mTODO"));
         assert!(preview.contains("\x1b[1;4;38;2;81;175;239mA link"));
         assert!(preview.contains(
-            "\x1b[38;2;36;39;48m*\x1b[0m\x1b[1;38;2;106;160;238m✔\x1b[0m\x1b[38;2;153;153;153m "
+            "\x1b[38;2;36;39;48m*\x1b[0m\x1b[1;38;2;124;200;180m✔\x1b[0m\x1b[2;38;2;21;22;24m₂\x1b[0m\x1b[38;2;153;153;153m "
         ));
         assert!(preview.contains("\x1b[38;2;34;139;34mDONE"));
     }
@@ -3653,10 +3667,10 @@ mod tests {
         let source = "* First\nFirst body.\n** Child\nChild body.\n* Second\nSecond body.\n";
         let folded = Folds::from([0]);
         let view = render_view(source, 76, false, &folded, false);
-        assert!(view.text.contains("◉ First ⤷"));
+        assert!(view.text.contains("◉₁ First ⤷"));
         assert!(!view.text.contains("First body."));
         assert!(!view.text.contains("Child body."));
-        assert!(view.text.contains("◉ Second"));
+        assert!(view.text.contains("◉₁ Second"));
         assert_eq!(view.headings.len(), 2);
         assert_eq!(view.headings[0].offset, 0);
         assert_eq!(view.headings[1].title, "Second");
@@ -3720,11 +3734,11 @@ mod tests {
             folds.set(source.find(heading).unwrap(), Some(Fold::Body));
         }
         let view = render_view(source, 76, false, &folds, false);
-        assert!(view.text.contains("◉ First …"), "{}", view.text);
+        assert!(view.text.contains("◉₁ First …"), "{}", view.text);
         assert!(!view.text.contains("First body."));
         assert!(view.text.contains("Child body."));
         // A body fold over an empty body hides nothing and draws no marker.
-        assert!(view.text.contains("◉ Empty\n"), "{}", view.text);
+        assert!(view.text.contains("◉₁ Empty\n"), "{}", view.text);
         assert_eq!(view.headings.len(), 5);
     }
 
@@ -4475,7 +4489,7 @@ mod tests {
             let rows: Vec<_> = plain.lines().map(str::trim).collect();
             assert_eq!(
                 rows,
-                ["◉ T", format!("Text a+b {shown}").as_str()],
+                ["◉₁ T", format!("Text a+b {shown}").as_str()],
                 "{plain}"
             );
         }
@@ -4513,7 +4527,7 @@ mod tests {
         assert_eq!(
             rows,
             [
-                "◉ Math",
+                "◉₁ Math",
                 "The energy is",
                 "E=mc²+a⁄b",
                 "where m is mass and x+y inline."
@@ -4589,7 +4603,7 @@ mod tests {
              Wrapped `code\nspan $a$` end.\n",
         );
         for shown in [
-            "◉ Use $H$ here",
+            "◉₁ Use $H$ here",
             "Math `$PATH$ and $HOME$` here.",
             "Link `[[x][y]]` and target `<<t>>`.",
             "Emphasis `*a* and _b_`, a/`x`, [`y`], `z`.",
@@ -4610,7 +4624,7 @@ mod tests {
              \\- not a bullet\n\n\\* not a heading\n\n1\\. not an item\n\na \\\\[x\\\\] b\n",
         );
         for shown in [
-            "◉ A *b*",
+            "◉₁ A *b*",
             "Escaped *not em* and _u_ and $5 and $6 and <<t>> and [[x]].",
             "- not a bullet",
             "* not a heading",
@@ -4949,10 +4963,10 @@ mod tests {
         assert_eq!(
             rows[..4],
             [
-                "⌖ TODO [#A] Alpha bravo charlie delta echo foxtrot",
-                "            golf hotel :one:two:",
+                "⌖₁ TODO [#A] Alpha bravo charlie delta echo foxtrot",
+                "             golf hotel :one:two:",
                 "  body",
-                "*● Next",
+                "*●₂ Next",
             ]
             .map(String::from),
             "{rows:?}"
@@ -4973,7 +4987,7 @@ mod tests {
         assert_eq!(
             rows[..5],
             [
-                "⌖ TODO [#A] Alpha bravo",
+                "⌖₁ TODO [#A] Alpha bravo",
                 "          charlie delta echo",
                 "          foxtrot golf hotel",
                 "          :one:two:",
@@ -5042,6 +5056,6 @@ mod tests {
     #[test]
     fn a_heading_that_fits_is_not_rewrapped() {
         let (_, rows) = plain_rows("* TODO Short  :t:\n", 54);
-        assert_eq!(rows[0], "⌖ TODO Short  :t:");
+        assert_eq!(rows[0], "⌖₁ TODO Short  :t:");
     }
 }

@@ -222,21 +222,21 @@ macro_rules! faces {
 faces! {
     // Org and Markdown documents.
     /// Level 1 headings.
-    ORG_LEVEL_1 "org-level-1" = fg(81, 175, 239).bold();
+    ORG_LEVEL_1 "org-level-1" = fg(162, 213, 171).bold();
     /// Level 2 headings.
-    ORG_LEVEL_2 "org-level-2" = fg(106, 160, 238).bold();
+    ORG_LEVEL_2 "org-level-2" = fg(124, 200, 180).bold();
     /// Level 3 headings.
-    ORG_LEVEL_3 "org-level-3" = fg(132, 146, 232);
+    ORG_LEVEL_3 "org-level-3" = fg(57, 174, 169);
     /// Level 4 headings.
-    ORG_LEVEL_4 "org-level-4" = fg(154, 134, 220);
+    ORG_LEVEL_4 "org-level-4" = fg(74, 158, 160);
     /// Level 5 headings.
-    ORG_LEVEL_5 "org-level-5" = fg(160, 124, 203);
+    ORG_LEVEL_5 "org-level-5" = fg(91, 143, 149);
     /// Level 6 headings.
-    ORG_LEVEL_6 "org-level-6" = fg(144, 114, 176);
+    ORG_LEVEL_6 "org-level-6" = fg(85, 123, 131);
     /// Level 7 headings.
-    ORG_LEVEL_7 "org-level-7" = fg(125, 102, 150);
+    ORG_LEVEL_7 "org-level-7" = fg(77, 106, 115);
     /// Level 8 headings and deeper.
-    ORG_LEVEL_8 "org-level-8" = fg(106, 90, 126);
+    ORG_LEVEL_8 "org-level-8" = fg(68, 90, 99);
     /// The title of a heading marked DONE.
     ORG_HEADLINE_DONE "org-headline-done" = fg(153, 153, 153);
     /// The leading stars of a heading.
@@ -253,6 +253,8 @@ faces! {
     ORG_PRIORITY "org-priority" = fg(255, 165, 0);
     /// A heading's tags.
     ORG_TAG "org-tag" = fg(98, 104, 110);
+    /// The level number after a heading's bullet.
+    ORG_LEVEL_NUMBER "org-level-number" = fg(21, 22, 24).with(Face::DIM);
     /// Comment lines and the COMMENT heading keyword.
     ORG_COMMENT "org-comment" = fg(96, 101, 111);
     /// `#+RESULTS:` lines.
@@ -1073,8 +1075,8 @@ mod tests {
     fn default_sgr_strings_are_the_renderers_historic_literals() {
         let theme = default_theme();
         let ansi = |face: FaceId| theme.specs[face.0 as usize].ansi;
-        assert_eq!(ansi(ORG_LEVEL_1), "\x1b[1;38;2;81;175;239m");
-        assert_eq!(ansi(ORG_LEVEL_2), "\x1b[1;38;2;106;160;238m");
+        assert_eq!(ansi(ORG_LEVEL_1), "\x1b[1;38;2;162;213;171m");
+        assert_eq!(ansi(ORG_LEVEL_2), "\x1b[1;38;2;124;200;180m");
         assert_eq!(ansi(LINK), "\x1b[1;4;38;2;81;175;239m");
         assert_eq!(theme.link_continuation, "\x1b[4;1;38;2;81;175;239m");
         assert_eq!(ansi(BOLD), "\x1b[1m");

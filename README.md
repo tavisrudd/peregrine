@@ -185,7 +185,9 @@ in-app navigation. A Markdown link or backticked path made only of dots (`.`,
 
 #### Headings
 
-Headings show their TODO keyword, `[#A]` priority and `:tags:`. A heading wider
+Headings show their TODO keyword, `[#A]` priority and `:tags:`. Each level has
+a bullet that loses weight with depth (`◉ ● ○ ◦ ·`), followed by the level
+number in faint subscript digits (`◉₁`, `●₂`). A heading wider
 than the window wraps with a hanging indent under its title (at most a third of
 the width), the tags stay after the title text, and a word wider than a row,
 such as a long file path, breaks at the row edge (in a list item too).
@@ -820,14 +822,14 @@ not set by faces; the frames, links and targets drawn around it are.
 
 | Face                            | Default                 | Used for                                                              |
 |---------------------------------|-------------------------|-----------------------------------------------------------------------|
-| `org-level-1`                   | #51afef bold            | Level 1 headings.                                                     |
-| `org-level-2`                   | #6aa0ee bold            | Level 2 headings.                                                     |
-| `org-level-3`                   | #8492e8                 | Level 3 headings.                                                     |
-| `org-level-4`                   | #9a86dc                 | Level 4 headings.                                                     |
-| `org-level-5`                   | #a07ccb                 | Level 5 headings.                                                     |
-| `org-level-6`                   | #9072b0                 | Level 6 headings.                                                     |
-| `org-level-7`                   | #7d6696                 | Level 7 headings.                                                     |
-| `org-level-8`                   | #6a5a7e                 | Level 8 headings and deeper.                                          |
+| `org-level-1`                   | #a2d5ab bold            | Level 1 headings.                                                     |
+| `org-level-2`                   | #7cc8b4 bold            | Level 2 headings.                                                     |
+| `org-level-3`                   | #39aea9                 | Level 3 headings.                                                     |
+| `org-level-4`                   | #4a9ea0                 | Level 4 headings.                                                     |
+| `org-level-5`                   | #5b8f95                 | Level 5 headings.                                                     |
+| `org-level-6`                   | #557b83                 | Level 6 headings.                                                     |
+| `org-level-7`                   | #4d6a73                 | Level 7 headings.                                                     |
+| `org-level-8`                   | #445a63                 | Level 8 headings and deeper.                                          |
 | `org-headline-done`             | #999999                 | The title of a heading marked DONE.                                   |
 | `org-hide`                      | #242730                 | The leading stars of a heading.                                       |
 | `org-todo`                      | #005fff                 | The TODO keyword.                                                     |
@@ -836,6 +838,7 @@ not set by faces; the frames, links and targets drawn around it are.
 | `org-todo-waiting`              | #ffa500                 | The WAITING keyword.                                                  |
 | `org-priority`                  | #ffa500                 | A heading's priority cookie.                                          |
 | `org-tag`                       | #62686e                 | A heading's tags.                                                     |
+| `org-level-number`              | #151618 dim             | The level number after a heading's bullet.                            |
 | `org-comment`                   | #60656f                 | Comment lines and the COMMENT heading keyword.                        |
 | `org-meta-line`                 | #7e7e87                 | `#+RESULTS:` lines.                                                   |
 | `link`                          | #51afef bold underline  | Links.                                                                |

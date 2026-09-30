@@ -22,6 +22,10 @@ import sys
 
 FG = "38;2;196;196;196"  # freeze default foreground #c4c4c4
 BG = "48;2;23;23;23"  # freeze default background #171717
+# PANE_SHOT_BG=#rrggbb draws the terminal's default background in that colour.
+BG_HEX = os.environ.get("PANE_SHOT_BG")
+if BG_HEX:
+    BG = "48;2;" + ";".join(str(int(BG_HEX.lstrip("#")[i : i + 2], 16)) for i in (0, 2, 4))
 FONT = "DejaVu Sans Mono"
 SGR = re.compile(r"\x1b\[([0-9;:]*)m")
 
@@ -80,7 +84,8 @@ def main():
     family = os.environ.get("PANE_SHOT_FONT", FONT)
     svg = out[:-4] + ".svg" if out.endswith(".png") else out
     subprocess.run(
-        ["freeze", "--language", "text", "--font.family", family, "-o", svg],
+        ["freeze", "--language", "text", "--font.family", family, "-o", svg]
+        + (["--background", BG_HEX] if BG_HEX else []),
         input=text, text=True, check=True, stdout=subprocess.DEVNULL,
     )
     if svg != out:
