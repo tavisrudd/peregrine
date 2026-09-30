@@ -2123,8 +2123,17 @@
       "last": 247,
       "purpose": "Tree as a buffer companion",
       "sequence": 236
+    },
+    {
+      "count": 1,
+      "first": 248,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 248,
+      "purpose": "Canvas regions",
+      "sequence": 237
     }
   ],
-  "next_id": 248,
+  "next_id": 249,
   "schema": "codex-task-id-allocations-v1"
 }
