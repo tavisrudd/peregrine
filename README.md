@@ -820,10 +820,10 @@ not set by faces; the frames, links and targets drawn around it are.
 | `org-level-8`                   | #dceffb bold            | Level 8 headings and deeper.                                          |
 | `org-headline-done`             | #999999                 | The title of a heading marked DONE.                                   |
 | `org-hide`                      | #242730                 | The leading stars of a heading.                                       |
-| `org-todo`                      | #005fff bold            | The TODO keyword.                                                     |
-| `org-done`                      | #228b22 bold            | The DONE and CANCELLED keywords.                                      |
-| `org-todo-started`              | #ffa500 bold            | The STARTED keyword.                                                  |
-| `org-todo-waiting`              | #ffa500 bold            | The WAITING keyword.                                                  |
+| `org-todo`                      | #005fff                 | The TODO keyword.                                                     |
+| `org-done`                      | #228b22                 | The DONE and CANCELLED keywords.                                      |
+| `org-todo-started`              | #ffa500                 | The STARTED keyword.                                                  |
+| `org-todo-waiting`              | #ffa500                 | The WAITING keyword.                                                  |
 | `org-priority`                  | #ffa500                 | A heading's priority cookie.                                          |
 | `org-tag`                       | #62686e                 | A heading's tags.                                                     |
 | `org-comment`                   | #60656f                 | Comment lines and the COMMENT heading keyword.                        |

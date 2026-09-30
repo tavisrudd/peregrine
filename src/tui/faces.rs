@@ -242,13 +242,13 @@ faces! {
     /// The leading stars of a heading.
     ORG_HIDE "org-hide" = fg(36, 39, 48);
     /// The TODO keyword.
-    ORG_TODO "org-todo" = fg(0, 95, 255).bold();
+    ORG_TODO "org-todo" = fg(0, 95, 255);
     /// The DONE and CANCELLED keywords.
-    ORG_DONE "org-done" = fg(34, 139, 34).bold();
+    ORG_DONE "org-done" = fg(34, 139, 34);
     /// The STARTED keyword.
-    ORG_TODO_STARTED "org-todo-started" = fg(255, 165, 0).bold();
+    ORG_TODO_STARTED "org-todo-started" = fg(255, 165, 0);
     /// The WAITING keyword.
-    ORG_TODO_WAITING "org-todo-waiting" = fg(255, 165, 0).bold();
+    ORG_TODO_WAITING "org-todo-waiting" = fg(255, 165, 0);
     /// A heading's priority cookie.
     ORG_PRIORITY "org-priority" = fg(255, 165, 0);
     /// A heading's tags.
