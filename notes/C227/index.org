@@ -67,3 +67,5 @@ Log from the relayout that fell back, not from every =run_core= pass.
 :ADDED:    [2026-09-30 Wed 12:06]
 :END:
 Add a corpus parity case with =hide-emphasis-markers= off.
+
+User OK 2026-09-30 ("ok, yc") on the coordinator's recommendation: log only content refusals once per file and construct; no entry for whole-render refusals (fold refusals included); no process-wide counter; check only after a relayout that fell back.
