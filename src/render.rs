@@ -1580,22 +1580,24 @@ impl<'a> Iterator for Words<'a> {
 }
 
 pub(crate) fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
-    wrap_rows(line, width, preserve, None, None)
+    wrap_rows(line, width, preserve, None, None, false)
 }
 
 /// `wrap_line`, also pushing each row's word count to `row_words` when given,
 /// so a reflowed paragraph maps its rows to source lines without counting
 /// every row's words again. `hang_under` overrides the continuation indent
 /// that is otherwise read from a list marker: rows after the first indent
-/// to the width of that text (a heading passes what precedes its title)
-/// and a word wider than a row breaks at the edge. Its width is measured
-/// only when the line wraps.
+/// to the width of that text (a heading passes what precedes its title).
+/// `break_words` (also implied by `hang_under`) breaks a word wider than a
+/// row at the edge instead of leaving it to be cut; a list item sets it.
+/// Its width is measured only when the line wraps.
 fn wrap_rows(
     line: &str,
     width: usize,
     preserve: bool,
     mut row_words: Option<&mut Vec<usize>>,
     hang_under: Option<&str>,
+    break_words: bool,
 ) -> Vec<String> {
     // Display width never exceeds byte length (wide glyphs take 3 or 4 bytes
     // for 2 columns, marks are 0 wide, SGR escapes only add bytes) except for
@@ -1610,7 +1612,7 @@ fn wrap_rows(
     }
     let indent = line.chars().take_while(|c| *c == ' ').count();
     let trimmed = line.trim_start();
-    let break_words = hang_under.is_some();
+    let break_words = break_words || hang_under.is_some();
     let hanging = if let Some(text) = hang_under {
         visible_width(text).saturating_sub(indent)
     } else if ["– ", "➤ ", "• "]
@@ -1662,6 +1664,7 @@ fn wrap_rows(
         }
         if break_words && !row_has_words && current_width + word_width > width {
             // A word wider than a row (a file path) breaks at the edge.
+            let rows_before = out.len();
             break_word(
                 word,
                 width,
@@ -1671,8 +1674,16 @@ fn wrap_rows(
                 &mut out,
                 &mut active_style,
             );
+            // The word is counted on its first row; its later rows hold none.
+            if let Some(counts) = row_words.as_deref_mut() {
+                let broken = out.len() - rows_before;
+                if broken > 0 {
+                    counts.push(1);
+                    counts.extend(std::iter::repeat_n(0, broken - 1));
+                }
+            }
             row_has_words = true;
-            row_word_count += 1;
+            row_word_count = usize::from(out.len() == rows_before);
             continue;
         }
         if row_has_words {
@@ -1915,7 +1926,7 @@ fn push_formatted(
     style: &str,
     hang_under: Option<&str>,
 ) -> usize {
-    let pieces = wrap_rows(text, width, preserve, None, hang_under);
+    let pieces = wrap_rows(text, width, preserve, None, hang_under, false);
     let count = pieces.len();
     for piece in pieces {
         let piece = expand_tabs(&piece);
@@ -1961,16 +1972,24 @@ impl Paragraph {
     ) -> usize {
         // A list item kept open across a hard line break ends here too, even
         // when the break left no text behind.
-        self.list_continuation_indent = None;
+        let list_item = self.list_continuation_indent.take().is_some();
         if self.text.is_empty() {
             return 0;
         }
-        let mut word_index = 0;
+        let mut word_index: usize = 0;
         let mut count = 0;
         self.row_words.clear();
-        let rows = wrap_rows(&self.text, width, false, Some(&mut self.row_words), None);
+        let rows = wrap_rows(
+            &self.text,
+            width,
+            false,
+            Some(&mut self.row_words),
+            None,
+            list_item,
+        );
         for (line, row_words) in rows.into_iter().zip(&self.row_words) {
-            let first_word = word_index;
+            // A row holding no word start continues a word broken at the edge.
+            let first_word = word_index.saturating_sub(usize::from(*row_words == 0));
             word_index += row_words;
             source_first_lines.push(self.word_sources.get(first_word).copied());
             source_lines.push(self.word_sources.get(word_index.saturating_sub(1)).copied());
@@ -4098,6 +4117,28 @@ mod tests {
         let view = render_view(source, width, true, &HashSet::new(), false);
         let rows = view.text.lines().map(crate::tui::strip_ansi).collect();
         (view, rows)
+    }
+
+    #[test]
+    fn a_list_item_breaks_a_word_wider_than_the_row() {
+        let path = "/home/tavis/src/org-view/.claude/worktrees/very/long/path/to/file.rs";
+        let source = format!("* H\n- file: {path}\n");
+        let (view, rows) = plain_rows(&source, 30);
+        assert!(rows.iter().all(|row| visible_width(row) <= 30), "{rows:?}");
+        assert!(rows.len() > 4, "{rows:?}");
+        // Every row of the item, broken word included, maps to its source line.
+        assert!(view.source_lines[1..rows.len()]
+            .iter()
+            .all(|line| *line == Some(2)));
+        assert!(view.source_first_lines[1..rows.len()]
+            .iter()
+            .all(|line| *line == Some(2)));
+        let joined: String = rows[1..]
+            .iter()
+            .map(|row| row.trim())
+            .collect::<Vec<_>>()
+            .join("");
+        assert!(joined.replace(' ', "").contains(path), "{rows:?}");
     }
 
     #[test]

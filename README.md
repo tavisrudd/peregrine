@@ -134,7 +134,7 @@ as a one-row table. Markdown heading links use GitHub's anchors, including
 Headings show their TODO keyword, `[#A]` priority and `:tags:`. A heading wider
 than the window wraps with a hanging indent under its title (at most a third of
 the width), the tags stay after the title text, and a word wider than a row,
-such as a long file path, breaks at the row edge. Keywords
+such as a long file path, breaks at the row edge (in a list item too). Keywords
 declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are recognized
 alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED. A level-1
 heading titled `meta` is always hidden, and `COMMENT` subtrees are hidden
