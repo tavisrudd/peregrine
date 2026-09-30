@@ -184,6 +184,14 @@ On a top-level heading with no children, or above the first heading, both
 apply to every heading in the document (in the narrowed subtree when narrowed).
 In source files they do the same with the nested symbols of the tree-sitter
 outline.
+An Org file opens with folds as Emacs would set them: `#+STARTUP: overview`
+(or `fold`) folds every heading, and `showall`, `showeverything` or `nofold`
+folds none. A `:VISIBILITY:` property on a heading overrides that:
+`folded` folds it, `children` opens it and folds every heading below it, and
+`all` opens it and everything below it. These apply when a buffer is first
+shown, so a fold you make stays. `content` (headings only, no body text) is
+not supported, because a fold hides a whole subtree; it changes nothing.
+Markdown has no such keywords.
 Keys match their modifiers exactly, as in Emacs: Shift, Ctrl or Alt with an
 arrow, PageUp/PageDown, Home/End or Enter is a different key from the plain
 one and does nothing in the document view unless it is bound, and `C-d` or

@@ -1207,7 +1207,7 @@ impl App {
             width,
             height,
             false,
-            HashSet::new(),
+            source.mode().startup_folds(source),
         )
     }
 
@@ -2523,11 +2523,20 @@ impl App {
                 .checked_sub(new_byte_base)
                 .filter(|offset| *offset < new_source_len)
         };
-        let folded: HashSet<_> = self
+        // The stage's own startup folds (see `App::from_document`) apply to
+        // the headings it adds beyond what this buffer showed; the folds
+        // this buffer has, the user's included, stay as they are.
+        let old_end = old_byte_base + self.source.len();
+        let mut folded: HashSet<_> = self
             .folded
             .iter()
             .filter_map(|offset| rebase_offset(*offset))
             .collect();
+        folded.extend(
+            next.folded
+                .iter()
+                .filter(|offset| new_byte_base + **offset >= old_end),
+        );
         let needs_reflow = next.folded != folded
             || next.show_drawers != self.show_drawers
             || next.width != self.width
@@ -11497,6 +11506,19 @@ mod tests {
     }
 
     #[test]
+    fn a_later_stage_folds_only_the_headings_it_adds() {
+        let head = "#+STARTUP: overview\n* One\nbody\n";
+        let source = format!("{head}* Two\ntwo body\n");
+        let mut app = App::new(head, Path::new("x.org"), 80, 24);
+        let one = outline_offset(&app, "One");
+        assert!(app.folded.contains(&one));
+        app.set_fold(Some(false));
+        app.adopt_stage(App::new(&source, Path::new("x.org"), 80, 24));
+        let two = outline_offset(&app, "Two");
+        assert_eq!(app.folded, HashSet::from([two]));
+    }
+
+    #[test]
     fn breadcrumb_hover_text_leaves_with_the_pointer() {
         let source = "* Top\n** Middle\n*** Deep\n".to_owned() + &"body line\n\n".repeat(40);
         let mut app = App::new(&source, Path::new("x.org"), 80, 12);
@@ -12514,6 +12536,41 @@ mod tests {
             .find(|item| item.path.ends_with(title))
             .unwrap()
             .offset
+    }
+
+    #[test]
+    fn org_files_start_folded_as_their_startup_and_visibility_say() {
+        let body = "* Alpha\nalpha body\n** Alpha one\none body\n* Beta\n\
+                    :PROPERTIES:\n:VISIBILITY: folded\n:END:\nbeta body\n";
+        let shown =
+            |source: &str| plain_rows(&App::new(source, Path::new("start.org"), 80, 24)).join("\n");
+        // The property alone folds one heading.
+        let text = shown(body);
+        assert!(
+            text.contains("one body") && !text.contains("beta body"),
+            "{text}"
+        );
+        // `#+STARTUP: overview` folds every heading; showall opens them.
+        let text = shown(&format!("#+STARTUP: overview\n{body}"));
+        for hidden in ["alpha body", "one body", "beta body"] {
+            assert!(!text.contains(hidden), "{hidden} shown:\n{text}");
+        }
+        let text = shown(&format!(
+            "#+STARTUP: showall\n{}",
+            body.replace(":VISIBILITY: folded", ":VISIBILITY: all")
+        ));
+        assert!(
+            text.contains("beta body") && text.contains("one body"),
+            "{text}"
+        );
+        // Markdown has no such keywords, so a look-alike line changes nothing.
+        let markdown = App::new(
+            "#+STARTUP: overview\n# A\nbody\n",
+            Path::new("a.md"),
+            80,
+            24,
+        );
+        assert!(markdown.folded.is_empty());
     }
 
     #[test]

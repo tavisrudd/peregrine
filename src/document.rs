@@ -11,6 +11,7 @@ use crate::render::StableHashMap;
 use pulldown_cmark::{CodeBlockKind, Event, MetadataBlockKind, Options, Parser, Tag, TagEnd};
 use std::{
     borrow::Cow,
+    collections::HashSet,
     ops::{Deref, Range},
     path::{Path, PathBuf},
     sync::Arc,
@@ -225,6 +226,10 @@ impl Document for OrgDocument {
 
     fn block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
         crate::org_scan::block_ranges(text)
+    }
+
+    fn startup_folds(&self, text: &str) -> HashSet<usize> {
+        crate::org_scan::startup_folds(text)
     }
 }
 

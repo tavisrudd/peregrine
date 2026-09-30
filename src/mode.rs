@@ -18,6 +18,7 @@ use crate::source_outline::{self, Grammar, Symbol};
 use crate::tui::{faces, faces::FaceSpec, keymap::Command};
 use std::{
     borrow::Cow,
+    collections::HashSet,
     fmt, io,
     path::{Path, PathBuf},
 };
@@ -125,6 +126,13 @@ impl MajorMode {
     pub(crate) fn org_source(&'static self) -> bool {
         self.document()
             .is_some_and(|document| document.org_source())
+    }
+
+    /// The heading offsets of `text` that start folded (see
+    /// [`Document::startup_folds`]).
+    pub(crate) fn startup_folds(&'static self, text: &str) -> HashSet<usize> {
+        self.document()
+            .map_or_else(HashSet::new, |document| document.startup_folds(text))
     }
 
     /// How the source view highlights the buffer's text.
@@ -250,6 +258,12 @@ pub(crate) trait Document: Sync {
     /// line included: a line inside one renders with the whole block.
     fn block_ranges(&self, _text: &str) -> Vec<(usize, usize)> {
         Vec::new()
+    }
+
+    /// The heading offsets of `text` that start folded when the buffer is
+    /// first shown; none by default.
+    fn startup_folds(&self, _text: &str) -> HashSet<usize> {
+        HashSet::new()
     }
 
     /// The line of the heading `anchor` names in the raw text, for anchors

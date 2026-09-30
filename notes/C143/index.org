@@ -40,10 +40,16 @@ first display, and =#+STARTUP: overview= for the file.
   =content=, =showall=) set the initial folds of Org files and generated
   Org buffers; folds stay buffer-owned; a test; tmux check.
 
-* TODO Initial folds from the file
+* DONE Initial folds from the file
 :PROPERTIES:
 :ID:       org:01a0ef95-32e5-739b-9893-bca9d6c06dbd
 :ADDED:    [2026-09-29 Tue 16:52]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 17:54] \\
+  overview, fold, showall, nofold, :VISIBILITY: folded/children/all done; content unsupported (a fold hides a whole subtree)
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Apply :VISIBILITY: and #+STARTUP: when a buffer is first shown.
