@@ -1898,8 +1898,17 @@
       "last": 222,
       "purpose": "Streamed reflow",
       "sequence": 211
+    },
+    {
+      "count": 1,
+      "first": 223,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 223,
+      "purpose": "Vector structural index",
+      "sequence": 212
     }
   ],
-  "next_id": 223,
+  "next_id": 224,
   "schema": "codex-task-id-allocations-v1"
 }
