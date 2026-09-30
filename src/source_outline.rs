@@ -25,6 +25,19 @@ pub(crate) struct Symbol {
     pub(crate) scope: Option<String>,
 }
 
+impl Symbol {
+    /// The entry's `--tree` line: its source line, then Org stars for its
+    /// depth and the label.
+    pub(crate) fn tree_row(&self) -> String {
+        format!(
+            "{:>5} {} {}",
+            self.line,
+            "*".repeat(self.depth.min(20) + 1),
+            self.label
+        )
+    }
+}
+
 /// The names one outline entry is addressed by.
 #[derive(Default)]
 struct Names {
@@ -543,6 +556,18 @@ mod tests {
     /// The outline of `source` in the mode the loader picks for `path`.
     fn parse(path: &Path, source: &[u8]) -> Vec<Symbol> {
         super::parse(crate::mode::mode_for(path), source)
+    }
+
+    #[test]
+    fn tree_rows_use_stars_for_depth_and_no_glyphs() {
+        let source = b"mod api {\n struct Item;\n impl Item {\n  fn go(&self) {}\n }\n}\n";
+        let rows: Vec<String> = parse(Path::new("x.rs"), source)
+            .iter()
+            .map(Symbol::tree_row)
+            .collect();
+        assert!(rows[0].starts_with("    1 * "), "{rows:?}");
+        assert!(rows[1].starts_with("    2 ** "), "{rows:?}");
+        assert!(rows.iter().all(|row| row.is_ascii()), "{rows:?}");
     }
 
     #[test]

@@ -470,6 +470,19 @@ impl ParagraphLayout {
         }
     }
 
+    /// The layout of a heading tree's rows (`--tree`, the tree window):
+    /// Org headings with no keyword faces or level numbers, drawn with
+    /// `decorations`.
+    pub(crate) fn for_tree(decorations: Decorations) -> Self {
+        Self {
+            fill_column: 80,
+            markdown: false,
+            keywords: None,
+            headings: HeadingDisplay::default(),
+            decorations,
+        }
+    }
+
     /// The layout drawing `decorations`.
     pub(crate) fn with_decorations(self, decorations: Decorations) -> Self {
         Self {
@@ -3125,13 +3138,7 @@ pub(crate) fn render_view_with_literals(
         color,
         folded,
         show_drawers,
-        ParagraphLayout {
-            fill_column: 80,
-            markdown: false,
-            keywords: None,
-            headings: HeadingDisplay::default(),
-            decorations: Decorations::Terminal,
-        },
+        ParagraphLayout::for_tree(Decorations::Terminal),
         literals,
     )
 }
@@ -3805,7 +3812,19 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                     false,
                 )
             } else {
-                (prettify_list_bullet(body, color), false)
+                // Only a source list item gets a bullet glyph: a code span
+                // holding `- ` at the start of a line is text. Plain rows
+                // keep the bullet as typed.
+                let bullet =
+                    !layout.decorations.is_plain() && list_marker(line, layout.markdown).is_some();
+                (
+                    if bullet {
+                        prettify_list_bullet(body, color)
+                    } else {
+                        body
+                    },
+                    false,
+                )
             }
         };
         if starts_ascii_ci(trimmed, "#+results:") {
@@ -4420,6 +4439,14 @@ mod tests {
                     );
                     previous = Some(line);
                     let source_line = source_lines[line - 1];
+                    if super::list_marker(source_line, false).is_some() {
+                        let typed = source_line.trim_start();
+                        let bullet = &typed[..typed.find(' ').unwrap_or(typed.len())];
+                        assert!(
+                            text.trim_start().starts_with(bullet),
+                            "{path}: row {row} {text:?} lost the bullet of {source_line:?}"
+                        );
+                    }
                     assert!(
                         leading_spaces(text) <= leading_spaces(source_line),
                         "{path}: row {row} {text:?} is indented past {source_line:?}"
@@ -4458,8 +4485,44 @@ mod tests {
         let shown = plain_org_rows(source).text;
         assert_eq!(
             shown,
-            "*** Three\nbody line one\nbody line two\n– item one\n  continued\n  – nested\n    deeper\n1. ordered\n   more\n"
+            "*** Three\nbody line one\nbody line two\n- item one\n  continued\n  - nested\n    deeper\n1. ordered\n   more\n"
         );
+    }
+
+    #[test]
+    fn plain_list_items_keep_the_bullet_as_typed() {
+        let source = "* H\n- dash\n+ plus\n  * star\n1. dot\n2) paren\n- [ ] box\n- term :: d\n";
+        assert_eq!(plain_org_rows(source).text, source);
+    }
+
+    #[test]
+    fn a_code_span_holding_a_dash_is_never_a_bullet() {
+        let markdown = MARKDOWN_MODE.prepare("`- x` and more\n\n- real\n\n`+ y`\n", None);
+        for decorations in [super::Decorations::Terminal, super::Decorations::Plain] {
+            let text = render_view_with_layout(
+                &markdown,
+                80,
+                false,
+                &Folds::new(),
+                false,
+                ParagraphLayout::for_mode(&MARKDOWN_MODE).with_decorations(decorations),
+                markdown.literal_view(),
+            )
+            .text;
+            assert!(
+                text.contains("- x and more"),
+                "{}: {text}",
+                decorations.is_plain()
+            );
+            assert!(text.contains("+ y"), "{}: {text}", decorations.is_plain());
+            assert!(!text.contains("➤ y"), "{}: {text}", decorations.is_plain());
+            let real = if decorations.is_plain() {
+                "- real"
+            } else {
+                "– real"
+            };
+            assert!(text.contains(real), "{}: {text}", decorations.is_plain());
+        }
     }
 
     #[test]

@@ -48,9 +48,21 @@ as =–= (README.md's standard input section), in every mode.
   =--print= and =--tree= unchanged; the code span prints as typed; fused
   pass and reference agree.
 
-* TODO Source bullets and stars in plain
+* DONE Source bullets and stars in plain
 :PROPERTIES:
 :ID:       org:01a0f412-5147-7e1a-93d9-94fb6b35e07b
 :ADDED:    [2026-09-30 Wed 13:47]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 14:09] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
 Keep list bullets as typed in plain mode; print tree entries as Org stars under --plain; fix the code span.
+
+Done: plain keeps source bullets (fused pass and reference); a bullet glyph
+needs a source list marker, so a code span is never a bullet; =--tree= is
+always plain (no =--pretty= flag exists yet: =--tree --pretty= comes with
+[[file-rev:fbb0d04:notes/C236/index.org][C236]]); source-file trees print =LINE STARS LABEL=.
+Coloured =--print= of every repository Org and Markdown file at widths 100 and
+40 hashes identically to the control.
