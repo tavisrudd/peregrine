@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C177
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C168 agent 2026-09-29: f <n> right after a resize or fold change echoes 'Still loading; try again'
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f088-b8c0-7ec4-8096-18e9e6761448
+:ADDED:    [2026-09-29 Tue 21:18]
+:END:
+#+title: C177 — Fold depth refused while a large buffer restages
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f088-b8cb-7374-915a-f0a27f6f926a
+:ADDED:    [2026-09-29 Tue 21:18]
+:END:
+
+In a buffer over 64 KiB, fold changes and resizes restage the view in the
+background. While a stage runs, =run_fold_depth= in =src/tui.rs= refuses
+=f <n>= and =f <arrow>= with "Still loading; try again", because applying
+the folds then would leave headings the stage has not reached with their
+old folds. A key pressed right after a resize (common on a phone) is lost.
+The fold depth command should wait for the stage, or replace it, rather
+than be refused.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f088-b8d3-7d2e-87fa-6dac732d2b94
+:ADDED:    [2026-09-29 Tue 21:18]
+:END:
+
+- Allowed paths: the staged view change path and fold depth commands in
+  =src/tui.rs=, tests.
+- Gate: a depth command during a stage takes effect (queued until the
+  stage lands, or restarting it with the new folds) without a refusal;
+  a test; tmux check on a large file.
+
+* TODO Depth commands during a stage
+:PROPERTIES:
+:ID:       org:01a0f088-b8de-76fb-b99b-454fc286007c
+:ADDED:    [2026-09-29 Tue 21:18]
+:END:
+
+Queue or restage instead of refusing.

@@ -2,16 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C168
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C151 report 2026-09-29: RET toggles two states; Emacs org-cycle cycles folded, children, subtree
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f03f-15c4-77cc-a6fb-efb1017ded56
 :ADDED:    [2026-09-29 Tue 19:57]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 21:01]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+- Card state STARTED → DONE [2026-09-29 Tue 21:18]
+  Note: 2007afa, d27f8a2
   Agent: opus-5.5-medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
