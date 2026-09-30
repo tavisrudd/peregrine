@@ -73,7 +73,7 @@ use input_pace::{InputPace, Motion};
 use keymap::{
     typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
 };
-use mark_picker::{open_mark_picker, Action as MarkPickerAction};
+use mark_picker::{open_mark_picker, Action as MarkPickerAction, Ring as MarkRing};
 use message_log::MessageLog;
 use navigation::{Navigation, PendingVisit, Return, SourceLink};
 use overlay::{command_overlay, Overlay};
@@ -259,18 +259,24 @@ struct FileMark {
     mark: Mark,
 }
 
+impl From<SourceMark> for Mark {
+    fn from(mark: SourceMark) -> Self {
+        Self {
+            heading_offset: None,
+            line_in_heading: 0,
+            source_line: mark.line,
+            visual_row: 0,
+            screen_offset: mark.screen_offset,
+        }
+    }
+}
+
 impl FileMark {
     fn source(path: &Path, revision: Option<&str>, mark: SourceMark) -> Self {
         Self {
             path: path.to_owned(),
             revision: revision.map(str::to_owned),
-            mark: Mark {
-                heading_offset: None,
-                line_in_heading: 0,
-                source_line: mark.line,
-                visual_row: 0,
-                screen_offset: mark.screen_offset,
-            },
+            mark: mark.into(),
         }
     }
 
@@ -980,6 +986,16 @@ impl buffer::LandOnMark for App {
             self.marks.pop();
             false
         }
+    }
+}
+
+impl buffer::BufferMarks for App {
+    fn own_marks(&self) -> Vec<Mark> {
+        self.marks.clone()
+    }
+
+    fn clear_marks(&mut self) {
+        self.marks.clear();
     }
 }
 
@@ -8891,21 +8907,11 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::ShowFileMarks) => {
-                        // `g m`: the source view's own marks; `r` lists every
-                        // mark in the global ring.
-                        match &mut nav.source_view {
-                            Some(view) if view.accepts_global_mark_keys() => {
-                                if !view.open_file_mark_picker() {
-                                    view.set_echo_message("No marks in this file".to_owned());
-                                }
-                            }
-                            Some(_) => {}
-                            None => {
-                                nav.app.echo_message = Some(
-                                    "g m lists a source file's marks; r lists every mark"
-                                        .to_owned(),
-                                );
-                            }
+                        // `g m`: the mark picker over this buffer's marks;
+                        // `r` opens it over the global ring.
+                        match open_mark_picker(&mut nav, source, screen.height, MarkRing::Buffer) {
+                            Ok(picker) => overlay = Overlay::MarkPicker(Box::new(picker)),
+                            Err(message) => nav.echo(message),
                         }
                         redraw = true;
                         continue;
@@ -9163,9 +9169,7 @@ fn run_core(
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('r')
                 {
-                    let view = nav.source_view.as_mut().unwrap();
-                    nav.global_marks.leave_source(view, false);
-                    match open_mark_picker(&mut nav, source, screen.height) {
+                    match open_mark_picker(&mut nav, source, screen.height, MarkRing::Global) {
                         Ok(picker) => overlay = Overlay::MarkPicker(Box::new(picker)),
                         Err(message) => nav.echo(message),
                     }
@@ -9358,7 +9362,7 @@ fn run_core(
                 && nav.app.search().is_none()
                 && nav.app.tree_search().is_none()
             {
-                match open_mark_picker(&mut nav, source, screen.height) {
+                match open_mark_picker(&mut nav, source, screen.height, MarkRing::Global) {
                     Ok(picker) => overlay = Overlay::MarkPicker(Box::new(picker)),
                     Err(message) => nav.app.echo_message = Some(message),
                 }
@@ -14424,6 +14428,7 @@ mod tests {
         let mut picker = super::mark_picker::MarkPicker::new(
             &test_nav(app, &super::GlobalMarkRing::default(), Path::new("a.org")),
             source,
+            super::mark_picker::Ring::Global,
         );
         assert_eq!(picker.matches, vec![2, 1, 0]);
         assert_eq!(picker.labels[1].line, "* Second");
@@ -14462,6 +14467,7 @@ mod tests {
         let mut picker = super::mark_picker::MarkPicker::new(
             &test_nav(origin, &super::GlobalMarkRing::default(), path),
             source,
+            super::mark_picker::Ring::Global,
         );
         let rows = picker.rows(24);
         let panel = picker.panel_rows(24);
@@ -14527,7 +14533,11 @@ mod tests {
         let mark = app.mark_for_line(4, 0, 2).unwrap();
         app.marks.push(mark);
         let mut nav = super::navigation::Navigation::new(app, None, false, path.clone());
-        let mut picker = super::mark_picker::MarkPicker::new(&nav, source);
+        let mut picker = super::mark_picker::MarkPicker::new(
+            &nav,
+            source,
+            crate::tui::mark_picker::Ring::Global,
+        );
         assert_eq!(picker.labels[0].line, "Second unique line");
         assert_eq!(picker.labels[0].context, "Child");
         picker.query = "unique".to_owned();
@@ -14567,7 +14577,11 @@ mod tests {
         let mut app = App::new(&source, &path, 80, 24);
         app.marks.push(app.mark_for_line(2, 0, 1).unwrap());
         let nav = super::navigation::Navigation::new(app, None, false, path.clone());
-        let mut picker = super::mark_picker::MarkPicker::new(&nav, &source);
+        let mut picker = super::mark_picker::MarkPicker::new(
+            &nav,
+            &source,
+            crate::tui::mark_picker::Ring::Global,
+        );
         // The raw Markdown line is read off the UI thread.
         assert_eq!(picker.labels[0].line, "…");
         assert!(picker.label_job.is_some());
@@ -14604,7 +14618,8 @@ mod tests {
             std::path::PathBuf::from("origin.org"),
         );
         nav.global_marks = ring;
-        let mut picker = super::mark_picker::MarkPicker::new(&nav, "");
+        let mut picker =
+            super::mark_picker::MarkPicker::new(&nav, "", crate::tui::mark_picker::Ring::Global);
         assert_eq!(picker.matches, vec![1, 0]);
         picker.show_selection(&mut nav, 24);
         assert!(nav.source_view.is_none(), "shown only once highlighted");
@@ -14767,6 +14782,7 @@ mod tests {
         let picker = super::mark_picker::MarkPicker::new(
             &test_nav(app, &super::GlobalMarkRing::default(), Path::new("a.org")),
             "* A\n",
+            super::mark_picker::Ring::Global,
         );
         let half = super::half_page(picker.rows(24)) as isize;
         let step = |code, modifiers| {
@@ -14797,6 +14813,7 @@ mod tests {
         let mut picker = super::mark_picker::MarkPicker::new(
             &test_nav(app, &ring, Path::new("here.org")),
             "* Here\n",
+            super::mark_picker::Ring::Global,
         );
         assert_eq!(picker.labels[0].line, "…");
         picker.wait_for_labels();

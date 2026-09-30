@@ -1,7 +1,6 @@
 //! The one preview pipeline behind every picker that previews a buffer in
-//! the window: `x f` (project files), `x b` (marked buffers), the `*log*`
-//! and `r` (the global mark ring). `g m`, which previews marks inside the
-//! source view on screen, uses the same frame hold for its in-place moves.
+//! the window: `x f` (project files), `x b` (marked buffers), the `*log*`,
+//! `r` (the global mark ring) and `g m` (the marks of the buffer on screen).
 //!
 //! A picker names a [`Target`] for its selection and sets its behaviour
 //! once with [`PreviewOptions`]. The pipeline finds the buffer: the window's
@@ -55,7 +54,7 @@ impl PreviewOptions {
     pub(super) const BUFFERS: Self = Self { current_line: true };
     /// `r` previews a mark.
     pub(super) const MARKS: Self = Self { current_line: true };
-    /// `g m` previews a mark in the source view on screen.
+    /// `g m` previews a mark in the buffer on screen.
     pub(super) const FILE_MARKS: Self = Self { current_line: true };
 }
 

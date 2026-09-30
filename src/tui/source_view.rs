@@ -1,6 +1,7 @@
 use super::async_open::{spawn_named, WorkerPermit};
 mod highlight;
 mod typed_syntax;
+use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
 use super::faces::{self, FaceSpec};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
@@ -11,7 +12,6 @@ use super::search_ui::{
     selection_key_direction, selection_key_wrap, switch_line_match_direction, wheel_direction,
     PanelRows, SearchSelection,
 };
-use super::{buffer, preview::PreviewOptions};
 use super::{
     change_next_word_case, char_to_byte, complete_search_word, first_visible_match, half_page,
     initial_search_selection, line_search_result_rows, load_buffer_text, next_word_end,
@@ -157,15 +157,6 @@ pub(super) struct SourceMark {
     pub(super) screen_offset: usize,
 }
 
-struct SourceMarkPicker {
-    query: String,
-    input_cursor: usize,
-    matches: Vec<usize>,
-    selected: usize,
-    origin: SourceMark,
-    layout: FoldLayout,
-}
-
 struct SourceSearch {
     query: String,
     input_cursor: usize,
@@ -204,18 +195,6 @@ struct SourceTreeSearch {
 }
 
 impl SearchSelection for SymbolPicker {
-    fn match_count(&self) -> usize {
-        self.matches.len()
-    }
-    fn selected_index(&self) -> usize {
-        self.selected
-    }
-    fn select_index(&mut self, index: usize) {
-        self.selected = index;
-    }
-}
-
-impl SearchSelection for SourceMarkPicker {
     fn match_count(&self) -> usize {
         self.matches.len()
     }
@@ -897,7 +876,6 @@ pub(super) struct SourceView {
     link_landing: Option<SourceMark>,
     link_flash: Option<super::LinkPulse>,
     landing_target: Option<String>,
-    mark_picker: Option<SourceMarkPicker>,
     external_picker_rows: Option<usize>,
     /// Source, incremental search or the symbol tree: one mode at a time.
     mode: SourceMode,
@@ -1146,43 +1124,18 @@ impl SourceView {
         Arc::downgrade(&self.worker_token)
     }
 
-    /// `g m`: open the picker over this file's own marks, the ones set
-    /// since the view was shown. `false` when the file has none.
-    pub(super) fn open_file_mark_picker(&mut self) -> bool {
-        if self.marks.is_empty() {
-            return false;
-        }
-        self.mark_picker = Some(SourceMarkPicker {
-            query: String::new(),
-            input_cursor: 0,
-            matches: Vec::new(),
-            selected: 0,
-            origin: self.current_mark(),
-            layout: self.fold_layout(),
-        });
-        self.current_line_highlight.in_picker = PreviewOptions::FILE_MARKS.current_line;
-        self.refresh_mark_picker();
-        true
-    }
-
-    /// A picker previews locations in this view: an outside one (`x f`,
-    /// `x b`, `r`) or its own mark picker (`g m`).
+    /// A picker (`x f`, `x b`, `r`, `g m`) previews locations in this view.
     pub(super) fn previewing(&self) -> bool {
-        self.external_picker_rows.is_some() || self.mark_picker.is_some()
+        self.external_picker_rows.is_some()
     }
 
     pub(super) fn accepts_global_mark_keys(&self) -> bool {
-        self.search().is_none()
-            && self.picker.is_none()
-            && self.tree_search().is_none()
-            && self.mark_picker.is_none()
+        self.search().is_none() && self.picker.is_none() && self.tree_search().is_none()
     }
 
     pub(super) fn input_mode(&self) -> Option<super::keymap::Mode> {
         use super::keymap::Mode;
-        if self.mark_picker.is_some() {
-            Some(Mode::MarkSearch)
-        } else if self.picker.is_some() {
+        if self.picker.is_some() {
             Some(Mode::HeadingSearch)
         } else if self.tree_search().is_some() {
             Some(Mode::TreeSearch)
@@ -1207,11 +1160,6 @@ impl SourceView {
 
     pub(super) fn take_marks(&mut self) -> Vec<SourceMark> {
         std::mem::take(&mut self.marks)
-    }
-
-    #[cfg(test)]
-    pub(super) fn restore_marks(&mut self, marks: Vec<SourceMark>) {
-        self.marks = marks;
     }
 
     /// Point, top line, folds and zoom, for tests that check a view comes
@@ -1364,7 +1312,6 @@ impl SourceView {
             link_landing: None,
             link_flash: None,
             landing_target: link.search.clone(),
-            mark_picker: None,
             external_picker_rows: None,
             mode: SourceMode::Source,
             cache: HashMap::new(),
@@ -1469,9 +1416,7 @@ impl SourceView {
     fn handle_picker_mouse(&mut self, mouse: MouseEvent) {
         let rows = self.picker_rows();
         let results_row = PanelRows::after_viewport(1, self.viewport(), self.height).results;
-        let changed = if let Some(picker) = &mut self.mark_picker {
-            picker.mouse(mouse.kind, mouse.row as usize, results_row, rows)
-        } else if let Some(picker) = &mut self.picker {
+        let changed = if let Some(picker) = &mut self.picker {
             picker.mouse(mouse.kind, mouse.row as usize, results_row, rows)
         } else if let Some(search) = self.search_mut() {
             search.mouse(mouse.kind, mouse.row as usize, results_row, rows)
@@ -1479,9 +1424,7 @@ impl SourceView {
             false
         };
         if changed {
-            if self.mark_picker.is_some() {
-                self.preview_mark_picker();
-            } else if self.picker.is_some() {
+            if self.picker.is_some() {
                 self.preview_picker();
             } else {
                 self.search_mut().unwrap().rebase_if_wrapped();
@@ -1904,7 +1847,7 @@ impl SourceView {
         if self.external_picker_rows.is_some() {
             return 0;
         }
-        if self.picker.is_some() || self.mark_picker.is_some() {
+        if self.picker.is_some() {
             self.height.saturating_sub(3) / 2
         } else if self.search().is_some() {
             line_search_result_rows(self.height)
@@ -2142,14 +2085,7 @@ impl SourceView {
 
     fn visible_mark_chunks(&self) -> Vec<usize> {
         let rows = self.picker_rows();
-        if let Some(picker) = &self.mark_picker {
-            let first = first_visible_match(picker.matches.len(), picker.selected, rows);
-            picker.matches[first..]
-                .iter()
-                .take(rows)
-                .map(|&index| self.marks[index].line.saturating_sub(1) / CHUNK)
-                .collect()
-        } else if let Some(search) = self.search() {
+        if let Some(search) = self.search() {
             let first = first_visible_match(search.matches.len(), search.selected, rows);
             search.matches[first..]
                 .iter()
@@ -2291,40 +2227,6 @@ impl SourceView {
         if let Some(cursor) = complete_search_word(&mut search.query, cursor, &content) {
             search.input_cursor = char_to_byte(&search.query, cursor);
             self.refresh_search();
-        }
-    }
-
-    fn refresh_mark_picker(&mut self) {
-        let Some(picker) = &self.mark_picker else {
-            return;
-        };
-        let matcher = HeadingMatcher::new(&picker.query);
-        let selected_mark = picker.matches.get(picker.selected).copied();
-        let mut matches: Vec<_> = (0..self.marks.len())
-            .filter(|index| {
-                let mark = self.marks[*index];
-                let text = format!("{} {}", mark.line, self.source_line(mark.line));
-                matcher.matches(&text)
-            })
-            .collect();
-        matches.sort_by_key(|index| (self.marks[*index].line, std::cmp::Reverse(*index)));
-        let selected = selected_mark
-            .and_then(|mark| matches.iter().position(|index| *index == mark))
-            .unwrap_or(0);
-        let picker = self.mark_picker.as_mut().unwrap();
-        picker.matches = matches;
-        picker.selected = selected;
-        self.preview_mark_picker();
-    }
-
-    fn preview_mark_picker(&mut self) {
-        let mark = self
-            .mark_picker
-            .as_ref()
-            .and_then(|picker| picker.matches.get(picker.selected))
-            .map(|index| self.marks[*index]);
-        if let Some(mark) = mark {
-            self.restore_mark(mark);
         }
     }
 
@@ -2786,57 +2688,6 @@ impl SourceView {
                             == QueryEdit::Changed
                         {
                             self.refresh_search();
-                        }
-                    }
-                }
-                Event::Mouse(mouse) => self.handle_picker_mouse(mouse),
-                Event::Resize(width, height) => self.resize(width as usize, height as usize),
-                _ => {}
-            }
-            return false;
-        }
-        if self.mark_picker.is_some() {
-            match input {
-                Event::Key(key) if key.kind != KeyEventKind::Release => {
-                    if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
-                        self.recenter();
-                        return false;
-                    }
-                    if key.code == KeyCode::Esc
-                        || key.modifiers.contains(KeyModifiers::CONTROL)
-                            && key.code == KeyCode::Char('g')
-                    {
-                        let picker = self.mark_picker.take().unwrap();
-                        self.restore_origin(picker.layout, picker.origin);
-                        return false;
-                    }
-                    if key.code == KeyCode::Enter {
-                        let picker = self.mark_picker.take().unwrap();
-                        // Accepting a mark ends any message from before
-                        // the picker opened, such as "No marks in this file".
-                        self.echo_message = None;
-                        if let Some(&index) = picker.matches.get(picker.selected) {
-                            let mark = self.marks.remove(index);
-                            self.marks.push(mark);
-                            self.restore_mark(mark);
-                        } else {
-                            self.restore_origin(picker.layout, picker.origin);
-                        }
-                        return false;
-                    }
-                    if let Some(direction) = selection_key_direction(key) {
-                        self.mark_picker
-                            .as_mut()
-                            .unwrap()
-                            .step(direction, selection_key_wrap(key));
-                        self.preview_mark_picker();
-                    } else {
-                        let picker = self.mark_picker.as_mut().unwrap();
-                        if edit_query(&mut picker.query, &mut picker.input_cursor, key)
-                            == QueryEdit::Changed
-                        {
-                            picker.selected = 0;
-                            self.refresh_mark_picker();
                         }
                     }
                 }
@@ -3323,8 +3174,7 @@ impl SourceView {
                 let column = canvas.text(screen_row, end, " ", 1);
                 canvas.text_face(screen_row, column, "…", 1, &FOLD_MARKER);
             }
-            let selected_background = selected
-                && (highlight_current_line || search.is_some() && self.mark_picker.is_none());
+            let selected_background = selected && (highlight_current_line || search.is_some());
             if selected_background {
                 let face = if search.is_some() {
                     &faces::SEARCH_SELECTED_LINE
@@ -3400,50 +3250,6 @@ impl SourceView {
                     selected,
                     &ranges,
                 );
-            }
-        }
-        if let Some(picker) = self
-            .mark_picker
-            .as_ref()
-            .filter(|_| self.external_picker_rows.is_none())
-        {
-            let first_row = panel.results;
-            let count = picker.matches.len();
-            let prompt = format!(
-                "{SEARCH_PROMPT_STYLE}{}  Marks: \x1b[0m{}",
-                selection_counter(picker.selected, count, self.marks.len()),
-                search_prompt(
-                    &picker.query,
-                    picker.query[..picker.input_cursor].chars().count()
-                )
-            );
-            draw_prompt(canvas, panel.prompt, &prompt, self.width);
-            let rows = self.picker_rows();
-            let first = first_visible_match(count, picker.selected, rows);
-            let matcher = HeadingMatcher::new(&picker.query);
-            for (row, &index) in picker.matches[first..].iter().take(rows).enumerate() {
-                let mark = self.marks[index];
-                // "{:>5}  " puts the text at column 7; the result marker
-                // adds two more cells before it.
-                let (mut line, hits) = self.list_source_line(mark.line, 7, first_row + row, 2);
-                self.visible_links.extend(hits);
-                if line.trim().is_empty() {
-                    line = "⟨blank line⟩".to_owned();
-                }
-                let plain = format!("{:>5}  {}", mark.line, strip_ansi(&line));
-                let colored = format!("{}{:>5}\x1b[0m  {line}", faces::SEARCH_LINE.ansi, mark.line);
-                let ranges = matcher.ranges(&plain).unwrap_or_default();
-                draw_result(
-                    canvas,
-                    first_row + row,
-                    &colored,
-                    content_width,
-                    first + row == picker.selected,
-                    &ranges,
-                );
-            }
-            for row in count.saturating_sub(first).min(rows)..rows {
-                draw_result(canvas, first_row + row, "", content_width, false, &[]);
             }
         }
         if let Some(search) = self
@@ -3608,10 +3414,7 @@ impl super::PositionData for SourceView {
 
 impl SourceView {
     pub(super) fn position_notice_allowed(&self) -> bool {
-        self.search().is_none()
-            && self.tree_search().is_none()
-            && self.picker.is_none()
-            && self.mark_picker.is_none()
+        self.search().is_none() && self.tree_search().is_none() && self.picker.is_none()
     }
 }
 
@@ -3653,6 +3456,16 @@ impl buffer::LandOnMark for SourceView {
     }
 }
 
+impl buffer::BufferMarks for SourceView {
+    fn own_marks(&self) -> Vec<super::Mark> {
+        self.marks.iter().map(|&mark| mark.into()).collect()
+    }
+
+    fn clear_marks(&mut self) {
+        self.marks.clear();
+    }
+}
+
 impl buffer::Highlighting for SourceView {
     fn pause_highlighting(&mut self) {
         self.suspend_highlighting();
@@ -3668,6 +3481,7 @@ mod scroll_harness;
 
 #[cfg(test)]
 mod tests {
+    use super::super::preview::PreviewOptions;
     use super::*;
     use ov_render::StyledCell;
 
@@ -4252,7 +4066,8 @@ mod tests {
     }
 
     #[test]
-    fn g_m_opens_the_file_mark_picker_and_r_leaves_it_to_the_global_one() {
+    fn r_is_left_to_the_loop_and_the_view_lists_its_own_marks() {
+        use super::buffer::BufferMarks;
         let path = std::env::temp_dir().join(format!("ov-file-marks-{}.rs", std::process::id()));
         let contents = (1..=60)
             .map(|line| format!("// line {line}\n"))
@@ -4265,58 +4080,30 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 16).unwrap();
-        // No marks yet: nothing opens.
-        assert!(!view.open_file_mark_picker());
+        assert!(view.own_marks().is_empty());
         assert_eq!(view.input_mode(), None);
         view.go_to(40);
         view.push_mark(SourceMark {
             line: 5,
             screen_offset: 0,
         });
-        // A plain `r` reaching the view no longer opens the file picker; the
-        // loop opens the global picker for it.
+        // A plain `r` reaching the view opens nothing in it; the loop opens
+        // the one mark picker for `r` and `g m`.
         view.handle(Event::Key(KeyEvent::new(
             KeyCode::Char('r'),
             KeyModifiers::NONE,
         )));
-        assert!(view.mark_picker.is_none());
+        assert_eq!(view.input_mode(), None);
         assert!(view.accepts_global_mark_keys());
-        // `g m` opens the file's own picker, which previews its mark.
-        assert!(view.open_file_mark_picker());
-        assert_eq!(
-            view.input_mode(),
-            Some(super::super::keymap::Mode::MarkSearch)
-        );
-        assert!(!view.accepts_global_mark_keys());
-        assert_eq!(view.mark_picker.as_ref().unwrap().matches, vec![0]);
-        std::fs::remove_file(path).unwrap();
-    }
-
-    #[test]
-    fn accepting_a_file_mark_clears_a_stale_echo_message() {
-        let path = std::env::temp_dir().join(format!("ov-stale-echo-{}.rs", std::process::id()));
-        let contents = (1..=60)
-            .map(|line| format!("// line {line}\n"))
-            .collect::<String>();
-        std::fs::write(&path, contents).unwrap();
-        let link = FileLink {
-            path: path.clone(),
-            revision: None,
-            line: Some(5),
-            search: None,
-        };
-        let mut view = SourceView::open(&link, 80, 16).unwrap();
-        view.set_echo_message("No marks in this file".to_owned());
-        view.push_mark(SourceMark {
-            line: 5,
-            screen_offset: 0,
-        });
-        assert!(view.open_file_mark_picker());
-        view.handle(Event::Key(KeyEvent::new(
-            KeyCode::Enter,
-            KeyModifiers::NONE,
-        )));
-        assert_eq!(view.echo_message(), None);
+        // The view answers the picker with its own marks.
+        let lines: Vec<_> = view
+            .own_marks()
+            .iter()
+            .map(|mark| mark.source_line)
+            .collect();
+        assert_eq!(lines, vec![5]);
+        view.clear_marks();
+        assert!(view.own_marks().is_empty());
         std::fs::remove_file(path).unwrap();
     }
 
@@ -4346,7 +4133,15 @@ mod tests {
             line: 39_000,
             screen_offset: 3,
         });
-        assert!(view.open_file_mark_picker());
+        // `g m` previews the file on screen through the one preview
+        // pipeline, which moves point in place in a view it loaded.
+        buffer::PickerPanel::set_picker(
+            &mut view,
+            Some(buffer::PickerRows {
+                rows: 6,
+                current_line: PreviewOptions::FILE_MARKS.current_line,
+            }),
+        );
         assert!(view.previewing());
         assert_eq!(
             view.current_line_highlight.in_picker,
@@ -4371,70 +4166,6 @@ mod tests {
         let mut frame = Canvas::new(80, 24);
         view.draw(&mut frame).unwrap();
         assert!(frame.ansi().contains(faces::SELECTED_LINE.ansi));
-        std::fs::remove_file(path).unwrap();
-    }
-
-    #[test]
-    fn source_mark_picker_routes_wheel_by_pane_and_follows_display_order() {
-        let path = std::env::temp_dir().join(format!("ov-mark-wheel-{}.rs", std::process::id()));
-        let contents = (1..=60)
-            .map(|line| format!("// line {line}\n"))
-            .collect::<String>();
-        std::fs::write(&path, contents).unwrap();
-        let link = FileLink {
-            path: path.clone(),
-            revision: None,
-            line: Some(5),
-            search: None,
-        };
-        let mut view = SourceView::open(&link, 80, 16).unwrap();
-        view.marks = vec![
-            SourceMark {
-                line: 30,
-                screen_offset: 0,
-            },
-            SourceMark {
-                line: 5,
-                screen_offset: 0,
-            },
-            SourceMark {
-                line: 20,
-                screen_offset: 0,
-            },
-        ];
-        assert!(view.open_file_mark_picker());
-        assert_eq!(view.mark_picker.as_ref().unwrap().selected, 0);
-        assert_eq!(view.mark_picker.as_ref().unwrap().matches, vec![1, 2, 0]);
-        let mouse = |row, kind| {
-            Event::Mouse(MouseEvent {
-                kind,
-                column: 0,
-                row,
-                modifiers: KeyModifiers::NONE,
-            })
-        };
-        let point = view.point;
-        view.handle(mouse(2, MouseEventKind::ScrollDown));
-        assert_eq!(view.mark_picker.as_ref().unwrap().selected, 0);
-        assert_eq!(view.point, point + 1);
-        let result_row = PanelRows::after_viewport(1, view.viewport(), view.height).results as u16;
-        view.handle(mouse(result_row, MouseEventKind::ScrollDown));
-        assert_eq!(view.mark_picker.as_ref().unwrap().selected, 1);
-        assert_eq!(view.point, 20);
-        view.handle(mouse(result_row, MouseEventKind::ScrollUp));
-        assert_eq!(view.mark_picker.as_ref().unwrap().selected, 0);
-        assert_eq!(view.point, 5);
-        // Up and Down move the menu selection, not point in the source.
-        let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
-        view.handle(key(KeyCode::Down));
-        assert_eq!(view.mark_picker.as_ref().unwrap().selected, 1);
-        assert_eq!(view.point, 20);
-        view.handle(key(KeyCode::Down));
-        assert_eq!(view.mark_picker.as_ref().unwrap().selected, 2);
-        assert_eq!(view.point, 30);
-        view.handle(key(KeyCode::Up));
-        assert_eq!(view.mark_picker.as_ref().unwrap().selected, 1);
-        assert_eq!(view.point, 20);
         std::fs::remove_file(path).unwrap();
     }
 
@@ -4973,7 +4704,7 @@ mod tests {
     }
 
     #[test]
-    fn source_marks_support_back_and_searchable_ring_preview() {
+    fn source_marks_support_back() {
         let path = std::env::temp_dir()
             .join(format!("ov-source-marks-{}", std::process::id()))
             .with_extension("rs");
@@ -4995,50 +4726,13 @@ mod tests {
             view.marks.iter().map(|mark| mark.line).collect::<Vec<_>>(),
             vec![10, 1]
         );
-        assert!(view.open_file_mark_picker());
-        assert_eq!(view.point, 1);
-        for ch in "item_10".chars() {
-            view.handle(key(KeyCode::Char(ch)));
-        }
-        assert_eq!(view.mark_picker.as_ref().unwrap().matches, vec![0]);
-        assert_eq!(view.point, 10);
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while view.waiting() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(5));
-            view.poll();
-        }
-        assert!(
-            view.colored_source_line(10).contains("\x1b[38;2;"),
-            "mark results should reuse bat syntax colors"
-        );
-        let mut frame = Canvas::new(200, 60);
-        view.draw(&mut frame).unwrap();
-        assert!(frame.ansi().contains("item_10"));
-        view.handle(key(KeyCode::Esc));
-        assert_eq!(view.point, 40);
-        assert!(view.open_file_mark_picker());
-        for ch in "item_10".chars() {
-            view.handle(key(KeyCode::Char(ch)));
-        }
-        view.handle(key(KeyCode::Enter));
-        assert_eq!(view.point, 10);
-        assert_eq!(
-            view.marks.iter().map(|mark| mark.line).collect::<Vec<_>>(),
-            vec![1, 10]
-        );
-        let marks = view.take_marks();
-        let mut reopened = SourceView::open(&link, 80, 12).unwrap();
-        reopened.restore_marks(marks);
-        assert!(reopened.open_file_mark_picker());
-        assert_eq!(reopened.mark_picker.as_ref().unwrap().matches.len(), 2);
-        reopened.handle(key(KeyCode::Esc));
-        view = reopened;
-        view.handle(key(KeyCode::Char('b')));
-        assert_eq!(view.point, 10);
-        assert_eq!(view.link_flash.as_ref().map(|pulse| pulse.line), Some(10));
+        // Back pops the view's own marks, newest first.
         view.handle(key(KeyCode::Char('b')));
         assert_eq!(view.point, 1);
         assert_eq!(view.link_flash.as_ref().map(|pulse| pulse.line), Some(1));
+        view.handle(key(KeyCode::Char('b')));
+        assert_eq!(view.point, 10);
+        assert_eq!(view.link_flash.as_ref().map(|pulse| pulse.line), Some(10));
         std::fs::remove_file(path).unwrap();
     }
 
@@ -5233,39 +4927,6 @@ mod tests {
             KeyCode::Char('g'),
             KeyModifiers::CONTROL,
         ))));
-        std::fs::remove_file(path).unwrap();
-    }
-
-    #[test]
-    fn mark_picker_highlights_distant_source_lines_asynchronously() {
-        let path = std::env::temp_dir()
-            .join(format!("ov-source-mark-colors-{}", std::process::id()))
-            .with_extension("rs");
-        let source = (1..=300)
-            .map(|line| format!("let item_{line} = {line};\n"))
-            .collect::<String>();
-        std::fs::write(&path, source).unwrap();
-        let link = FileLink {
-            path: path.clone(),
-            revision: None,
-            line: Some(150),
-            search: None,
-        };
-        let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
-        view.handle(key(KeyCode::Char('g')));
-        view.handle(key(KeyCode::Char('G')));
-        assert!(view.open_file_mark_picker());
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while view.waiting() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(5));
-            view.poll();
-        }
-        assert!(
-            view.cache.contains_key(&1),
-            "distant mark chunk should load"
-        );
-        assert!(view.colored_source_line(150).contains("\x1b[38;2;"));
         std::fs::remove_file(path).unwrap();
     }
 

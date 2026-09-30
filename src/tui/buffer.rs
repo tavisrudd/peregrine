@@ -9,7 +9,7 @@
 //! lands. The behaviour built on them, such as the picker preview in
 //! `preview.rs`, is written once against these traits.
 
-use super::FileMark;
+use super::{FileMark, Mark};
 use std::time::{Duration, Instant};
 
 /// Rows on screen and their styling.
@@ -73,6 +73,17 @@ pub(super) trait LandOnMark {
     }
 }
 
+/// The buffer's own mark ring: the marks set in it since it was last
+/// shown. Leaving the buffer moves them to the global ring, which keeps
+/// them under the buffer's key, so the buffer's ring as `g m` lists it is
+/// these marks and the global ring's entries for the buffer.
+pub(super) trait BufferMarks {
+    /// The marks, oldest first.
+    fn own_marks(&self) -> Vec<Mark>;
+    /// Drops the marks, once the global ring holds them.
+    fn clear_marks(&mut self);
+}
+
 /// Background highlighting that a buffer off screen does not keep.
 pub(super) trait Highlighting {
     /// Stops highlighting and drops highlighted rows, for a buried buffer.
@@ -83,11 +94,14 @@ pub(super) trait Highlighting {
 
 /// Everything a picker preview asks of a view.
 pub(super) trait PreviewView:
-    StyledRows + PickerPanel + Fit + LandOnMark + Highlighting
+    StyledRows + PickerPanel + Fit + LandOnMark + BufferMarks + Highlighting
 {
 }
 
-impl<T: StyledRows + PickerPanel + Fit + LandOnMark + Highlighting> PreviewView for T {}
+impl<T: StyledRows + PickerPanel + Fit + LandOnMark + BufferMarks + Highlighting> PreviewView
+    for T
+{
+}
 
 #[cfg(test)]
 mod tests {

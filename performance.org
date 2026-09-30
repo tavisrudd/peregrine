@@ -431,7 +431,7 @@ diagnostic figures, not a terminal frame-latency claim.
   request cancels the one running, which stops at its next cancellation
   check, with no grace period.
 - Every picker that previews a buffer in the window (=x f=, =x b=, the
-  =*log*= and =r=) goes through the one pipeline in =src/tui/preview.rs=,
+  =*log*=, =r= and =g m=) goes through the one pipeline in =src/tui/preview.rs=,
   with per-picker knobs (=PreviewOptions=; today only the current-line
   highlight, off in =x f= and on in =x b=, =r= and =g m=). A selection is
   the window's own buffer (shown at once), the buffer already previewed
@@ -443,8 +443,8 @@ diagnostic figures, not a terminal frame-latency claim.
   stays whole. A candidate whose selection the picker moved past is shown
   only when the next selection arrives, if it is ready by then, so the
   preview follows a held key; once input stops, only the landed selection
-  is published. Point moved in place (=g m=, a mark in the file =r=
-  previews) holds the frame the same way until its rows are coloured. Both
+  is published. Point moved in place (the next mark in the file =r= or
+  =g m= previews) holds the frame the same way until its rows are coloured. Both
   holds give up after one second. The document render of a load (the
   first 64 KiB, or a mark's section) is one batch between cancellation
   checks; highlighting runs on the view's own workers, which stop at their

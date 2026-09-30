@@ -1,11 +1,19 @@
-//! The global mark ring picker (`r`): mark labels and coloured source lines,
-//! previews of each mark's file, and loading mark sources off the UI thread.
+//! The one mark picker, over the global mark ring (`r`) or the marks of the
+//! buffer on screen (`g m`): mark labels and coloured source lines, previews
+//! of each mark's buffer, and loading mark sources off the UI thread.
+//!
+//! A buffer's ring is not stored apart from the global one. The buffer
+//! holds the marks set since it was shown (`buffer::BufferMarks`), and
+//! leaving it moves them to the global ring under its key (path and
+//! revision), so its ring is those marks and the global ring's entries for
+//! it. `r` lists every mark and `g m` only the buffer's: one list, one
+//! filter, and the same accept for both.
 
 use super::{
     async_open::{spawn_named, WorkerJob, WorkerPermit},
     canvas::Canvas,
     file_link_bytes, half_page, load_buffer_text, modeline_file_label,
-    navigation::{Navigation, Visit},
+    navigation::{BufferKey, Navigation, Visit},
     preview::{Landing, Preview, PreviewOptions, Target},
     promote_mark, search_prompt,
     search_ui::{
@@ -30,8 +38,34 @@ use std::{
     collections::{HashMap, HashSet},
     io,
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::{mpsc, Arc},
 };
+
+/// Which mark ring a mark picker lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Ring {
+    /// `r`: the global ring, with the marks of the buffer on screen.
+    Global,
+    /// `g m`: the marks of the buffer on screen, including those it left
+    /// in the global ring on earlier visits.
+    Buffer,
+}
+
+impl Ring {
+    fn preview_options(self) -> PreviewOptions {
+        match self {
+            Self::Global => PreviewOptions::MARKS,
+            Self::Buffer => PreviewOptions::FILE_MARKS,
+        }
+    }
+
+    fn empty_message(self) -> &'static str {
+        match self {
+            Self::Global => "Mark ring is empty",
+            Self::Buffer => "No marks in this buffer",
+        }
+    }
+}
 
 /// What the event loop does after the mark picker handled an input.
 pub(super) enum Action {
@@ -55,6 +89,13 @@ pub(super) struct MarkPicker {
     pub(super) preview: Preview,
     /// Labels for marks in other files, read off the UI thread.
     pub(super) label_job: Option<WorkerJob<Vec<LoadedMarkSource>>>,
+    /// The buffer whose marks alone are listed (`g m`), or every mark.
+    scope: Option<BufferKey>,
+    /// How many candidates are listed before the query filters them.
+    listed: usize,
+    /// The text of the buffer on screen when it is no file on disk, such
+    /// as `*log*`, for previews of its marks.
+    own_text: Option<(BufferKey, Arc<String>)>,
 }
 
 /// Marks by file for the label worker: candidate index and mark.
@@ -567,11 +608,22 @@ impl MarkPicker {
     /// The preview target of candidate `index`: its file, at the mark.
     fn target(&self, index: usize) -> Target {
         let saved = &self.candidates[index];
+        let key = (saved.path.clone(), saved.revision.clone());
+        let text = self
+            .own_text
+            .as_ref()
+            .filter(|(own, _)| *own == key)
+            .map(|(_, text)| Arc::clone(text));
         Target {
-            key: (saved.path.clone(), saved.revision.clone()),
+            key,
             landing: Landing::Mark(saved.clone()),
-            text: None,
+            text,
         }
+    }
+
+    /// Whether candidate `saved` is in the ring this picker lists.
+    fn in_ring(scope: Option<&BufferKey>, saved: &FileMark) -> bool {
+        scope.is_none_or(|key| saved.path == key.0 && saved.revision == key.1)
     }
 
     /// Preview the selected mark, leaving room for the picker below it.
@@ -585,29 +637,39 @@ impl MarkPicker {
         }
     }
 
-    /// The picker over the global ring and the marks of the buffer on
-    /// screen in `nav`, whose document text is `current_source`.
-    pub(super) fn new(nav: &Navigation, current_source: &str) -> Self {
-        let current_path = nav.current_path.as_path();
-        let current_revision = nav.current_revision.as_deref();
+    /// The picker over `ring`: the global ring and the marks of the buffer
+    /// on screen in `nav`, whose document text is `current_source`, or only
+    /// that buffer's marks.
+    pub(super) fn new(nav: &Navigation, current_source: &str, ring: Ring) -> Self {
+        let current = nav.key();
         let mut candidates = nav.global_marks.earlier_files.clone();
-        candidates.extend(nav.app.marks.iter().copied().map(|mark| FileMark {
-            path: current_path.to_owned(),
-            revision: current_revision.map(str::to_owned),
+        candidates.extend(nav.window().own_marks().into_iter().map(|mark| FileMark {
+            path: current.0.clone(),
+            revision: current.1.clone(),
             mark,
         }));
         drop_repeated_marks(&mut candidates);
-        // The Org document on screen labels its marks from memory; every
-        // other file is read by a worker, so `r` never waits for a disk
-        // read, `git show` or delta.
+        let scope = (ring == Ring::Buffer).then(|| current.clone());
+        let listed = candidates
+            .iter()
+            .filter(|saved| Self::in_ring(scope.as_ref(), saved))
+            .count();
+        // A buffer on screen that is no file on disk, such as `*log*`, has
+        // only the text in memory.
+        let own_text = nav
+            .is_virtual()
+            .then(|| (current.clone(), Arc::new(current_source.to_owned())));
+        // The Org document on screen, and a buffer that is no file, label
+        // their marks from memory; every other file is read by a worker, so
+        // the picker never waits for a disk read, `git show` or delta.
         let mut sources: HashMap<(PathBuf, Option<String>), MarkSource> = HashMap::new();
-        if nav.major_mode().org_source()
-            && candidates.iter().any(|saved| {
-                saved.path == current_path && saved.revision.as_deref() == current_revision
-            })
+        if (nav.major_mode().org_source() || own_text.is_some())
+            && candidates
+                .iter()
+                .any(|saved| Self::in_ring(Some(&current), saved))
         {
             sources.insert(
-                (current_path.to_owned(), current_revision.map(str::to_owned)),
+                current.clone(),
                 MarkSource::new(nav.major_mode(), current_source.to_owned(), None),
             );
         }
@@ -620,7 +682,10 @@ impl MarkPicker {
                 if let Some(source) = sources.get(&key) {
                     mark_label(saved, &source.text, &source.line_offsets)
                 } else {
-                    pending.entry(key).or_default().push((index, saved.clone()));
+                    // Marks this picker does not list are never read.
+                    if Self::in_ring(scope.as_ref(), saved) {
+                        pending.entry(key).or_default().push((index, saved.clone()));
+                    }
                     MarkLabel::loading(saved)
                 }
             })
@@ -631,18 +696,22 @@ impl MarkPicker {
                 Ok(load_mark_sources(permit, pending, width))
             })
         });
-        let matches = (0..candidates.len()).rev().collect();
-        Self {
+        let mut picker = Self {
             candidates,
             labels,
             sources,
-            matches,
+            matches: Vec::new(),
             selected: 0,
             query: String::new(),
             input_cursor: 0,
-            preview: Preview::new(PreviewOptions::MARKS, nav.key()),
+            preview: Preview::new(ring.preview_options(), current),
             label_job,
-        }
+            scope,
+            listed,
+            own_text,
+        };
+        picker.refresh();
+        picker
     }
 
     /// Install the labels the worker read. The selected mark stays selected.
@@ -695,9 +764,13 @@ impl MarkPicker {
 
     pub(super) fn refresh(&mut self) {
         let matcher = HeadingMatcher::new(&self.query);
+        let scope = self.scope.as_ref();
         self.matches = (0..self.candidates.len())
             .rev()
-            .filter(|index| matcher.matches(&self.labels[*index].searchable()))
+            .filter(|index| {
+                Self::in_ring(scope, &self.candidates[*index])
+                    && matcher.matches(&self.labels[*index].searchable())
+            })
             .collect();
         self.selected = 0;
     }
@@ -714,7 +787,7 @@ impl MarkPicker {
         let panel = self.panel_rows(height);
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}  Marks:\x1b[0m {}",
-            selection_counter(self.selected, self.matches.len(), self.candidates.len()),
+            selection_counter(self.selected, self.matches.len(), self.listed),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
         draw_prompt(canvas, panel.prompt, &prompt, width);
@@ -819,18 +892,20 @@ fn drop_repeated_marks(candidates: &mut Vec<FileMark>) {
     }
 }
 
-/// Open the mark picker on `r`, previewing the newest mark: the last of the
-/// buffer's own marks, or else the last in the global ring. The window's
-/// view stays on screen until that preview is ready.
+/// Open the mark picker over `ring` (`r` or `g m`), previewing its newest
+/// mark: the last of the buffer's own marks, or else the last the global
+/// ring holds. The window's view stays on screen until that preview is
+/// ready. The message for the echo area when the ring is empty.
 pub(super) fn open_mark_picker(
     nav: &mut Navigation,
     startup: &OutlineDocument<'_>,
     height: usize,
+    ring: Ring,
 ) -> Result<MarkPicker, String> {
-    if nav.app.marks.is_empty() && nav.global_marks.earlier_files.is_empty() {
-        return Err("Mark ring is empty".to_owned());
+    let mut picker = MarkPicker::new(nav, nav.document(startup), ring);
+    if picker.listed == 0 {
+        return Err(ring.empty_message().to_owned());
     }
-    let mut picker = MarkPicker::new(nav, nav.document(startup));
     picker.show_selection(nav, height);
     Ok(picker)
 }

@@ -167,7 +167,11 @@ for text search; in a narrowed subtree both searches cover only that subtree. `r
 lines, listing each marked line once; its query takes the same editing keys as the other minibuffers
 (`C-a`, `C-e`, `C-k`, `C-u`, `C-w`, `M-d` and so on), and the lines of marks in
 other files fill in as they are read. Enter on a source mark whose preview is
-still loading opens it once the preview is ready. From the tree, `z` opens the selected subtree in contents.
+still loading opens it once the preview is ready. `g m` opens the same picker
+over the marks of the buffer on screen only, in every buffer (Org, Markdown,
+source, a commit view, `*log*`): the marks set since it was shown and those it
+left in the global ring on earlier visits. With none, it says "No marks in
+this buffer" in the echo area. From the tree, `z` opens the selected subtree in contents.
 `RET` toggles the fold of the heading at point, and `Left`/`Right` fold and
 unfold it. `M-<right>` (`fold-children` in `M-x`) folds every heading below the
 heading at point, so it shows only its direct children, each collapsed;
@@ -271,9 +275,8 @@ as in Org and Markdown, arrows, PageUp/PageDown and Space move point, and the vi
 scrolls only when point would leave it; the mouse wheel scrolls the view and
 keeps point on screen. `C-s`, `C-r`, or `/`
 searches source text; `M-t` searches symbols; `r` searches every mark in the
-global ring, this file's included; `g m` searches only the marks set in
-this view since it was shown or since the last `r` (in an Org or Markdown
-file it says so in the echo area); and `b` returns to the last mark. Source marks remain available when the same file
+global ring, this file's included; `g m` searches only this file's marks;
+and `b` returns to the last mark. Source marks remain available when the same file
 is reopened. `t` shows the full symbol tree; arrows or `j`/`k` select a symbol,
 `/`, `C-s`, or `C-r` searches that tree, and Enter opens a symbol in the source
 view. The header shows the current symbol

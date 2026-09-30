@@ -469,6 +469,14 @@ impl Navigation {
     }
 
     /// The view on screen: the source view, or else the document.
+    pub(super) fn window(&self) -> &dyn PreviewView {
+        match &self.source_view {
+            Some(view) => view,
+            None => &self.app,
+        }
+    }
+
+    /// The view on screen, to change it.
     pub(super) fn window_mut(&mut self) -> &mut dyn PreviewView {
         match &mut self.source_view {
             Some(view) => view,
@@ -1265,7 +1273,7 @@ impl Navigation {
         height: usize,
     ) -> Visit {
         // The picker listed the origin's own marks; the ring now holds them.
-        self.app.marks.clear();
+        self.window_mut().clear_marks();
         self.global_marks.earlier_files = ring;
         let fresh = fresh.map(|mut buffer| {
             // Centre the mark in the view the picker panel no longer shares.
@@ -1427,6 +1435,7 @@ pub(super) fn load_document_link(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tui::preview::PreviewOptions;
     use crate::tui::{
         file_link_target,
         file_picker::FilePicker,
@@ -1914,7 +1923,13 @@ mod tests {
         assert!(unique.len() < recorded.len(), "{recorded:?}");
 
         let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
-        let picker = open_mark_picker(&mut nav, &startup, HEIGHT).unwrap();
+        let picker = open_mark_picker(
+            &mut nav,
+            &startup,
+            HEIGHT,
+            crate::tui::mark_picker::Ring::Global,
+        )
+        .unwrap();
         let listed: Vec<_> = picker.candidates.iter().map(line_of).collect();
         let mut unique = listed.clone();
         unique.sort();
@@ -2391,7 +2406,11 @@ mod tests {
         let buffers = FilePicker::marked_buffers(&files.a, &[], nav.key());
         assert_eq!(buffers.preview.options(), PreviewOptions::BUFFERS);
         const { assert!(PreviewOptions::BUFFERS.current_line) };
-        let marks = crate::tui::mark_picker::MarkPicker::new(&nav, "");
+        let marks = crate::tui::mark_picker::MarkPicker::new(
+            &nav,
+            "",
+            crate::tui::mark_picker::Ring::Global,
+        );
         assert_eq!(marks.preview.options(), PreviewOptions::MARKS);
         const { assert!(PreviewOptions::MARKS.current_line) };
         const { assert!(PreviewOptions::FILE_MARKS.current_line) };
@@ -2556,7 +2575,13 @@ mod tests {
             },
         ));
         let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
-        let picker = open_mark_picker(&mut nav, &startup, HEIGHT).unwrap();
+        let picker = open_mark_picker(
+            &mut nav,
+            &startup,
+            HEIGHT,
+            crate::tui::mark_picker::Ring::Global,
+        )
+        .unwrap();
         // The document stays on screen while the source preview loads.
         assert!(picker.preview.waiting());
         assert!(!nav.app.source.is_empty());
@@ -2574,6 +2599,335 @@ mod tests {
         assert_eq!(nav.app.picker_rows, None);
     }
 
+    fn mark_screen() -> crate::tui::ScreenSize {
+        crate::tui::ScreenSize {
+            width: WIDTH,
+            height: HEIGHT,
+        }
+    }
+
+    fn press(code: KeyCode, modifiers: KeyModifiers) -> Event {
+        Event::Key(KeyEvent::new(code, modifiers))
+    }
+
+    /// The mark on the heading `title` of the document on screen.
+    fn heading_mark(nav: &mut Navigation, title: &str) -> Mark {
+        nav.app.cursor = heading_row(&nav.app, title);
+        nav.app.current_mark().unwrap()
+    }
+
+    /// The rows of the picker's list, as drawn.
+    fn picker_rows(picker: &mut crate::tui::mark_picker::MarkPicker) -> Vec<String> {
+        let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
+        picker.draw(&mut frame, mark_screen()).unwrap();
+        let panel = picker.panel_rows(HEIGHT);
+        (panel.prompt..HEIGHT)
+            .map(|row| frame.row_text(row).trim_end().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn g_m_lists_the_marks_of_the_buffer_on_screen_from_every_visit() {
+        use crate::tui::mark_picker::Ring;
+        let files = Files::new("buffer-ring");
+        let mut nav = navigation_at(&files.a);
+        // A mark this buffer left in the global ring on an earlier visit,
+        // then one in another file, then one set on this visit.
+        let gamma = heading_mark(&mut nav, "Gamma");
+        nav.global_marks.push(FileMark {
+            path: files.a.clone(),
+            revision: None,
+            mark: gamma,
+        });
+        nav.global_marks.push(FileMark::source(
+            &files.rust,
+            None,
+            crate::tui::SourceMark {
+                line: 40,
+                screen_offset: 4,
+            },
+        ));
+        let beta = heading_mark(&mut nav, "Beta");
+        nav.app.marks.push(beta);
+        nav.app.cursor = 0;
+        let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
+
+        // `r` lists every mark; `g m` only this buffer's, newest first.
+        let global = crate::tui::mark_picker::MarkPicker::new(&nav, "", Ring::Global);
+        assert_eq!(global.matches.len(), 3);
+        let mut picker = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
+        assert_eq!(picker.preview.options(), PreviewOptions::FILE_MARKS);
+        assert!(
+            picker.label_job.is_none(),
+            "an Org buffer labels from memory"
+        );
+        let rows = picker_rows(&mut picker);
+        assert!(
+            rows[0].contains("1/2") && rows[0].contains("Marks:"),
+            "{rows:?}"
+        );
+        assert!(rows[1].contains("Beta"), "{rows:?}");
+        assert!(rows[2].contains("Gamma"), "{rows:?}");
+        assert!(!rows.iter().any(|row| row.contains("item_")), "{rows:?}");
+
+        // Enter moves point to the mark in place; the rest stay listed.
+        picker.preview.settle(&mut nav);
+        let MarkPickerAction::Accepted(visit) = Box::new(picker).handle(
+            press(KeyCode::Enter, KeyModifiers::NONE),
+            &mut nav,
+            mark_screen(),
+        ) else {
+            panic!("Enter on a previewed mark accepts it");
+        };
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, files.a);
+        assert_eq!(nav.app.cursor, heading_row(&nav.app, "Beta"));
+        assert!(nav.app.marks.is_empty(), "the global ring holds them now");
+        let again = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
+        let lines: Vec<_> = again
+            .matches
+            .iter()
+            .map(|index| again.candidates[*index].mark.source_line)
+            .collect();
+        assert_eq!(lines, vec![gamma.source_line]);
+    }
+
+    #[test]
+    fn g_m_without_marks_in_the_buffer_says_so() {
+        use crate::tui::mark_picker::Ring;
+        let files = Files::new("buffer-ring-empty");
+        let mut nav = navigation_at(&files.a);
+        nav.global_marks.push(FileMark::source(
+            &files.rust,
+            None,
+            crate::tui::SourceMark {
+                line: 40,
+                screen_offset: 4,
+            },
+        ));
+        let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
+        let Err(message) = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer) else {
+            panic!("no marks in this buffer");
+        };
+        assert_eq!(message, "No marks in this buffer");
+        assert_eq!(nav.app.picker_rows, None);
+        // `r` still lists the other file's mark.
+        assert!(open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Global).is_ok());
+    }
+
+    #[test]
+    fn g_m_in_a_source_view_previews_restores_and_accepts_its_marks() {
+        use crate::tui::{buffer::BufferMarks, mark_picker::Ring};
+        let files = Files::new("buffer-ring-source");
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(Box::new(open_source(&files.rust))),
+            Leave::FORWARD,
+        );
+        // `G` leaves a mark at line 1, `g` one at the last line.
+        let view = nav.source_view.as_mut().unwrap();
+        view.handle(press(KeyCode::Char('G'), KeyModifiers::NONE));
+        let last = view.mark().line;
+        view.handle(press(KeyCode::Char('g'), KeyModifiers::NONE));
+        assert_eq!(view.own_marks().len(), 2);
+        let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
+        for cancel in [
+            press(KeyCode::Esc, KeyModifiers::NONE),
+            press(KeyCode::Char('g'), KeyModifiers::CONTROL),
+        ] {
+            let mut picker = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
+            picker.wait_for_labels();
+            let rows = picker_rows(&mut picker);
+            assert!(rows[1].contains("fn second"), "newest first: {rows:?}");
+            assert!(rows[2].contains("fn first"), "{rows:?}");
+            picker.preview.settle(&mut nav);
+            assert_eq!(nav.source_view.as_ref().unwrap().mark().line, last);
+            // Esc and C-g put the view back as it was, marks and all.
+            assert!(matches!(
+                Box::new(picker).handle(cancel, &mut nav, mark_screen()),
+                MarkPickerAction::Closed
+            ));
+            let view = nav.source_view.as_ref().unwrap();
+            assert_eq!(view.mark().line, 1);
+            assert_eq!(view.own_marks().len(), 2);
+            assert!(!view.previewing());
+        }
+        let mut picker = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
+        picker.preview.settle(&mut nav);
+        let MarkPickerAction::Accepted(visit) = Box::new(picker).handle(
+            press(KeyCode::Enter, KeyModifiers::NONE),
+            &mut nav,
+            mark_screen(),
+        ) else {
+            panic!("Enter on a previewed mark accepts it");
+        };
+        assert!(matches!(visit, Visit::Shown));
+        let view = nav.source_view.as_ref().unwrap();
+        assert_eq!(view.mark().line, last);
+        assert!(
+            view.own_marks().is_empty(),
+            "the global ring holds them now"
+        );
+        let again = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
+        assert_eq!(again.matches.len(), 1);
+    }
+
+    #[test]
+    fn g_m_previews_the_marks_of_a_generated_buffer_from_its_text() {
+        use crate::tui::mark_picker::Ring;
+        let files = Files::new("buffer-ring-log");
+        let mut nav = navigation_at(&files.a);
+        let mut log = crate::tui::message_log::MessageLog::default();
+        for _ in 0..40 {
+            log.push_opened(&files.b);
+        }
+        let log_path = PathBuf::from(message_log::LOG_PATH);
+        let document =
+            OutlineDocument::from_source(&crate::mode::LOG_MODE, &log.org_source(), &log_path)
+                .into_owned();
+        let mut app = App::from_document(&document, &log_path, WIDTH, HEIGHT);
+        app.cursor = app.content_range().1 - 1;
+        let mark = app.current_mark().unwrap();
+        app.marks.push(mark);
+        app.cursor = 0;
+        nav.switch_buffer(
+            (log_path.clone(), None),
+            Buffer::Document(Box::new(DocumentBuffer {
+                app,
+                source: Some(document),
+                stage_rx: None,
+                partial_zoom: false,
+                fold_return: None,
+            })),
+            Leave::FORWARD,
+        );
+        let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
+        let mut picker = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
+        assert!(picker.label_job.is_none(), "*log* has no file to read");
+        picker.preview.settle(&mut nav);
+        assert_eq!(picker.preview.error, None);
+        assert_eq!(nav.app.path, log_path);
+        assert_eq!(
+            nav.app.current_mark().map(|shown| shown.source_line),
+            Some(mark.source_line)
+        );
+        picker.preview.restore(&mut nav);
+        assert_eq!(nav.app.cursor, 0);
+    }
+
+    #[test]
+    fn g_m_typing_and_moving_keep_the_selection_on_a_large_listing() {
+        use crate::tui::mark_picker::Ring;
+        let root = std::env::temp_dir().join(format!("ov-nav-many-marks-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("many.org");
+        let title = |index: usize| {
+            let word = if index.is_multiple_of(7) {
+                "alpha"
+            } else {
+                "beta"
+            };
+            format!("Heading {index} {word}")
+        };
+        let text: String = (0..400)
+            .map(|index| format!("* {}\nbody {index}\n", title(index)))
+            .collect();
+        fs::write(&path, text).unwrap();
+        let mut nav = navigation_at(&path);
+        // A full ring from earlier visits and a full list of this visit's.
+        for index in 0..64 {
+            let mark = heading_mark(&mut nav, &title(index));
+            nav.global_marks.push(FileMark {
+                path: path.clone(),
+                revision: None,
+                mark,
+            });
+        }
+        for index in 200..264 {
+            let mark = heading_mark(&mut nav, &title(index));
+            nav.app.push_mark(mark);
+        }
+        nav.app.cursor = 0;
+        let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &path);
+        let mut picker =
+            Box::new(open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap());
+        assert_eq!(picker.matches.len(), 128);
+        let selected_label = |picker: &crate::tui::mark_picker::MarkPicker| {
+            picker.labels[picker.matches[picker.selected]].line.clone()
+        };
+        assert_eq!(selected_label(&picker), "* Heading 263 beta");
+        for _ in 0..5 {
+            picker = match picker.handle(
+                press(KeyCode::Down, KeyModifiers::NONE),
+                &mut nav,
+                mark_screen(),
+            ) {
+                MarkPickerAction::Keep(picker) => picker,
+                _ => panic!("Down keeps the picker open"),
+            };
+        }
+        assert_eq!(selected_label(&picker), "* Heading 258 beta");
+        // Typing narrows the list from its newest match; nothing blanks.
+        for ch in "alpha".chars() {
+            picker = match picker.handle(
+                press(KeyCode::Char(ch), KeyModifiers::NONE),
+                &mut nav,
+                mark_screen(),
+            ) {
+                MarkPickerAction::Keep(picker) => picker,
+                _ => panic!("typing keeps the picker open"),
+            };
+            assert!(!picker.matches.is_empty(), "after {ch:?}");
+            assert_eq!(picker.selected, 0);
+        }
+        let listed: Vec<_> = picker
+            .matches
+            .iter()
+            .map(|index| picker.labels[*index].line.clone())
+            .collect();
+        assert!(
+            listed.iter().all(|line| line.contains("alpha")),
+            "{listed:?}"
+        );
+        assert_eq!(listed.len(), 19, "every seventh heading: {listed:?}");
+        assert_eq!(listed[0], "* Heading 259 alpha");
+        let rows = picker_rows(&mut picker);
+        assert!(rows[0].contains("1/19"), "{rows:?}");
+        // Backspace brings the whole list back, and the list stays drawn.
+        for _ in 0.."alpha".len() {
+            picker = match picker.handle(
+                press(KeyCode::Backspace, KeyModifiers::NONE),
+                &mut nav,
+                mark_screen(),
+            ) {
+                MarkPickerAction::Keep(picker) => picker,
+                _ => panic!("Backspace keeps the picker open"),
+            };
+        }
+        assert_eq!(picker.matches.len(), 128);
+        assert_eq!(selected_label(&picker), "* Heading 263 beta");
+        picker.preview.settle(&mut nav);
+        let rows = picker_rows(&mut picker);
+        assert!(
+            rows[1..=picker.rows(HEIGHT)]
+                .iter()
+                .all(|row| row.contains("Heading")),
+            "{rows:?}"
+        );
+        assert!(matches!(
+            picker.handle(
+                press(KeyCode::Esc, KeyModifiers::NONE),
+                &mut nav,
+                mark_screen()
+            ),
+            MarkPickerAction::Closed
+        ));
+        assert_eq!(nav.app.cursor, 0);
+        assert_eq!(nav.app.picker_rows, None);
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn a_source_mark_in_the_document_mark_picker_previews_and_opens_as_source() {
         let files = Files::new("picker-source");
@@ -2587,7 +2941,13 @@ mod tests {
             },
         ));
         let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
-        let mut picker = open_mark_picker(&mut nav, &startup, HEIGHT).unwrap();
+        let mut picker = open_mark_picker(
+            &mut nav,
+            &startup,
+            HEIGHT,
+            crate::tui::mark_picker::Ring::Global,
+        )
+        .unwrap();
         // The Org renderer never sees the Rust file: the document stays on
         // screen while the source preview is prepared.
         assert!(picker.preview.waiting());

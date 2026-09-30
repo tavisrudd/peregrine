@@ -82,9 +82,11 @@ performance, and the workflow rules every session follows.
 - `src/tui/keymap.rs`: named commands and key sequences, and the global and minor-mode
   maps. Bind new keys here; a major mode's own keys are in its descriptor in
   `src/mode.rs`, and the keymap searches the maps of the mode and its parents.
-- `src/tui/mark_picker.rs`: the global mark ring picker (`r`) and its labels.
+- `src/tui/mark_picker.rs`: the one mark picker, over the global ring (`r`) or the
+  buffer on screen's marks (`g m`, the global ring's entries for the buffer and its
+  own, `buffer::BufferMarks`), and its labels.
 - `src/tui/preview.rs`: the one preview pipeline of every picker (`x f`, `x b`, `*log*`,
-  `r`), with per-picker knobs in `PreviewOptions`; `src/tui/buffer.rs`: the small traits
+  `r`, `g m`), with per-picker knobs in `PreviewOptions`; `src/tui/buffer.rs`: the small traits
   a view implements for it (styled rows, picker panel, fit, landing on a mark,
   highlighting). The loader that picks a view for a file is `navigation::load_preview`.
   Every picker's panel (prompt and results) is placed by the frame, with
