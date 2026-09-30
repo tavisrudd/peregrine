@@ -1628,8 +1628,17 @@
       "last": 192,
       "purpose": "Flaky far mark preview test",
       "sequence": 181
+    },
+    {
+      "count": 1,
+      "first": 193,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 193,
+      "purpose": "Find-file preview lags again",
+      "sequence": 182
     }
   ],
-  "next_id": 193,
+  "next_id": 194,
   "schema": "codex-task-id-allocations-v1"
 }
