@@ -3590,7 +3590,7 @@ impl App {
     /// The buffer's folds after a fold depth command (`f <digit>`,
     /// `f <arrow>`): [`Folds::to_depth`] over the headings of the whole
     /// buffer, or of the narrowed subtree, whose top heading is level 1.
-    /// `FoldLevel(n)` shows levels 1 to `n`. `FoldMoreLevels` and
+    /// `FoldLevel(n)` shows levels 1 to `n`; `FoldLevel(0)` opens every heading. `FoldMoreLevels` and
     /// `FoldFewerLevels` move one level from the depth now, the deepest
     /// level shown ([`Folds::shown_depth`]), staying between the top level
     /// and the deepest heading. Other commands leave the folds alone.
@@ -3612,6 +3612,13 @@ impl App {
         let deepest = relative.iter().map(|(_, level)| *level).max().unwrap_or(1);
         let now = self.folded.shown_depth(relative.iter().copied());
         let shown = match command {
+            ViewCommand::FoldLevel(0) => {
+                let mut folded = self.folded.clone();
+                for (offset, _) in &items {
+                    folded.remove(offset);
+                }
+                return Ok(folded);
+            }
             ViewCommand::FoldLevel(level) => usize::from(level),
             ViewCommand::FoldMoreLevels => (now + 1).min(deepest),
             ViewCommand::FoldFewerLevels => now.saturating_sub(1).max(1),
@@ -12884,11 +12891,16 @@ mod tests {
             text.contains("One") && text.contains("Other") && !text.contains("Two"),
             "{text}"
         );
-        // 0 is the same as 1.
-        let level_one = app.folded.clone();
+        // 0 shows everything: no fold is left, and every body shows.
         fold_depth(&mut app, ViewCommand::FoldLevel(3));
+        assert!(!app.folded.is_empty());
         fold_depth(&mut app, ViewCommand::FoldLevel(0));
-        assert_eq!(app.folded, level_one);
+        assert!(app.folded.is_empty());
+        let text = rows(&app);
+        assert!(
+            text.contains("one body") && text.contains("three body") && text.contains("other body"),
+            "{text}"
+        );
         fold_depth(&mut app, ViewCommand::FoldLevel(2));
         let text = rows(&app);
         assert!(
