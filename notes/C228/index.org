@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C228
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   2026-09-30: 20 test viewers with deleted ptys at 100% CPU, ignoring SIGTERM
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :ID:       org:01a0f3b5-f08f-70c6-94ff-d7a8c881f318
 :ADDED:    [2026-09-30 Wed 12:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 12:10]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
 :END:
 #+title: C228 — Orphaned viewer spins after its terminal closes
 #+date: 2026-09-30
