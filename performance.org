@@ -38,7 +38,8 @@ this file states the TUI-specific rules and current migration state.
    reports any frame that mixes scroll offsets, lacks or doubles the current
    line, shows a header that disagrees with point, colours a row
    differently from another frame at the same offset, or shows text outside
-   a narrowing. Run it after any
+   a narrowing, and any fold key whose frames move point twice (a staged
+   change's preview and its final view disagree on point). Run it after any
    change to drawing, scrolling or background results. Workers carry deadlines;
    no filesystem, Git, syntax parsing, highlighting, link resolution, or
    project scan may block the UI thread.

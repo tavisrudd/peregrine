@@ -1,7 +1,7 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use crate::document::{LiteralView, OutlineDocument};
-use crate::folds::{CycleEntry, DepthText, Folds, GlobalCycle};
+use crate::folds::{CycleEntry, DepthText, Fold, Folds, GlobalCycle};
 use crate::mode::{mode_for, Element, MajorMode};
 use crate::org_scan::list_item_indent;
 use crate::paths::resolve_input_path;
@@ -2277,14 +2277,16 @@ impl App {
     }
 
     /// A fold command's `folded` as the change a large buffer stages in the
-    /// background, anchored at the heading at point; `None` when it changes
-    /// no fold, or the buffer is small enough to fold at once.
+    /// background, anchored where point lands under them
+    /// ([`App::landing_heading`]), as when they apply at once; `None` when it
+    /// changes no fold, or the buffer is small enough to fold at once.
     fn staged_fold_change(&self, folded: Folds) -> Option<(bool, Folds, Option<usize>)> {
         if self.source.len() <= 64 * 1024 || self.search().is_some() || folded == self.folded {
             return None;
         }
         let row = self
-            .heading_at_cursor()
+            .landing_heading(&folded)
+            .and_then(|index| self.shown_heading(self.outline[index].offset))
             .map_or(self.cursor, |heading| heading.row);
         let source_line = self.view.source_lines.get(row).copied().flatten();
         Some((self.show_drawers, folded, source_line))
@@ -3417,15 +3419,18 @@ impl App {
     }
 
     fn select_heading(&mut self, offset: usize) {
-        if let Some(heading) = self
-            .view
-            .headings
-            .iter()
-            .find(|heading| heading.offset == offset)
-        {
+        if let Some(heading) = self.shown_heading(offset) {
             self.cursor = heading.row;
             self.keep_point_visible();
         }
+    }
+
+    /// The heading at `offset` in the view, if it shows.
+    fn shown_heading(&self, offset: usize) -> Option<&HeadingRow> {
+        self.view
+            .headings
+            .iter()
+            .find(|heading| heading.offset == offset)
     }
 
     /// The next heading, where `k` finds no next list item.
@@ -3763,27 +3768,40 @@ impl App {
         self.apply_folds(folded);
     }
 
-    /// Show the buffer with `folded`. Point goes to the heading it was in,
-    /// or to the nearest heading above it that still shows.
+    /// Show the buffer with `folded`. Point goes to where it lands under
+    /// them; see [`App::landing_heading`].
     fn apply_folds(&mut self, folded: Folds) {
-        let mut heading = self.outline_index_at_cursor();
+        let landing = self
+            .landing_heading(&folded)
+            .map(|index| self.outline[index].offset);
         if folded != self.folded {
             self.folded = folded;
             self.reflow(self.width, self.height);
         }
-        while let Some(index) = heading {
-            let offset = self.outline[index].offset;
-            if self
-                .view
-                .headings
-                .iter()
-                .any(|shown| shown.offset == offset)
-            {
-                self.select_heading(offset);
-                break;
-            }
-            heading = self.outline[index].parent;
+        if let Some(offset) = landing {
+            self.select_heading(offset);
         }
+    }
+
+    /// Where point lands when the buffer shows `folded`: the outline index
+    /// of the heading point is in, or of its nearest ancestor that still
+    /// shows, the topmost one whose fold hides the headings below it. A
+    /// fold change applied at once ([`App::apply_folds`]) and one staged in
+    /// the background ([`App::staged_fold_change`]) both put point here.
+    fn landing_heading(&self, folded: &Folds) -> Option<usize> {
+        let heading = self.outline_index_at_cursor()?;
+        let mut landing = heading;
+        let mut next = self.outline[heading].parent;
+        while let Some(index) = next {
+            if folded
+                .get(self.outline[index].offset)
+                .is_some_and(Fold::hides_headings)
+            {
+                landing = index;
+            }
+            next = self.outline[index].parent;
+        }
+        Some(landing)
     }
 
     /// Rows matching `query`, within the narrowed subtree when narrowed.
@@ -12617,6 +12635,60 @@ mod tests {
         assert_eq!(app.search().unwrap().mode, SearchMode::Headings);
         app.cancel_search();
         assert_eq!(app.view.source_lines[app.cursor], Some(3));
+    }
+
+    #[test]
+    fn large_file_staged_fold_level_lands_point_where_the_final_view_does() {
+        let filler = "Some earlier content in this document.\n".repeat(2200);
+        let source = format!(
+            "* Earlier\n{filler}* Parent\nParent body.\n** Child A\nA body.\n\
+             ** Child B\nB body.\n* After\n{}",
+            "After body.\n".repeat(60)
+        );
+        assert!(source.len() > 64 * 1024);
+        let path = Path::new("x.org");
+        let mut app = App::new(&source, path, 80, 22);
+        let rows = plain_rows(&app);
+        let row_of = |text: &str| rows.iter().position(|row| row.contains(text)).unwrap();
+        // Point on a child heading that `f 1` hides; its parent is on
+        // screen above it.
+        app.cursor = row_of("Child B");
+        app.top = row_of("Parent") - 3;
+        let folded = app.depth_folds(ViewCommand::FoldLevel(1)).unwrap();
+        let (show_drawers, folded, anchor) = app.staged_fold_change(folded).unwrap();
+        // Applied at once, point goes to the parent; the staged change
+        // anchors there too.
+        let mut direct = App::new(&source, path, 80, 22);
+        direct.cursor = app.cursor;
+        direct.top = app.top;
+        direct.apply_folds(folded.clone());
+        assert!(plain_rows(&direct)[direct.cursor].contains("Parent"));
+        assert_eq!(anchor, direct.view.source_lines[direct.cursor]);
+        let preview = app
+            .prepare_viewport_preview(show_drawers, &folded, anchor)
+            .unwrap();
+        assert!(
+            strip_ansi(&preview.lines[preview.cursor]).contains("Parent"),
+            "{:?}",
+            strip_ansi(&preview.lines[preview.cursor])
+        );
+        // The background render lands with point on the same heading, at
+        // the same screen row as the preview.
+        app.pending_view = Some((app.show_drawers, app.folded.clone()));
+        let screen_offset = preview.screen_offset();
+        app.viewport_preview = Some(preview);
+        app.folded = folded.clone();
+        app.adopt_stage(App::new_with_view(
+            &source,
+            &crate::mode::ORG_MODE,
+            path,
+            80,
+            22,
+            show_drawers,
+            folded,
+        ));
+        assert!(plain_rows(&app)[app.cursor].contains("Parent"));
+        assert_eq!(app.cursor - app.top, screen_offset);
     }
 
     #[test]
