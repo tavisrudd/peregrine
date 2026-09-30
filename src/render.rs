@@ -2248,6 +2248,32 @@ fn joins_previous(ch: char) -> bool {
     )
 }
 
+/// Whether `ch`, right after `previous`, continues the glyph `previous`
+/// belongs to: it joins by itself, or `previous` is a zero-width joiner.
+pub(crate) fn continues_glyph(previous: char, ch: char) -> bool {
+    joins_previous(ch) || previous == '\u{200d}'
+}
+
+/// Byte length of the glyph at the start of `text`: its first character and
+/// the characters that join it (`continues_glyph`). Measure it with
+/// `UnicodeWidthStr::width`, which counts a selector 16 or a joined emoji
+/// sequence as the two columns a terminal draws; `visible_width` counts the
+/// same way for whole strings.
+pub(crate) fn glyph_len(text: &str) -> usize {
+    let mut chars = text.chars();
+    let Some(first) = chars.next() else { return 0 };
+    let mut len = first.len_utf8();
+    let mut previous = first;
+    for ch in chars {
+        if !continues_glyph(previous, ch) {
+            break;
+        }
+        len += ch.len_utf8();
+        previous = ch;
+    }
+    len
+}
+
 fn push_formatted(
     out: &mut String,
     text: &str,
@@ -4553,6 +4579,26 @@ mod tests {
         assert!(!colored.contains("\x1b[3m"), "{colored:?}");
         // Emacs finds no verbatim after a slash, so `/=v=/` stays as typed.
         assert!(rows[2].contains("x /=v=/ y /p/ z"), "{rows:?}");
+    }
+
+    #[test]
+    fn source_block_rows_keep_their_border_around_emoji_clusters() {
+        let hearts = "\u{2764}\u{fe0f}".repeat(10);
+        let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
+        let source = format!(
+            "#+begin_src rust\nlet x = \"{hearts}\"; // ok\nlet f = \"{family} done\";\n#+end_src\n"
+        );
+        let rows = render_view(&source, 60, false, &HashSet::new(), false).text;
+        let rows: Vec<&str> = rows
+            .lines()
+            .filter(|row| row.contains('│') || row.contains('╭') || row.contains('╰'))
+            .collect();
+        assert_eq!(rows.len(), 4, "{rows:?}");
+        let width = visible_width(rows[0]);
+        for row in &rows {
+            assert_eq!(visible_width(row), width, "{row:?}");
+            assert!(row.ends_with(['╮', '│', '╯']), "{row:?}");
+        }
     }
 
     #[test]
