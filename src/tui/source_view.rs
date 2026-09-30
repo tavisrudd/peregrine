@@ -4466,7 +4466,7 @@ mod tests {
             let frame = draw(&mut view);
             assert_eq!(
                 cell_background(&frame, 2, 0),
-                faces::SEARCH_SELECTED_LINE.bg,
+                faces::SEARCH_SELECTED_RESULT.bg,
                 "{extension}: searching"
             );
             std::fs::remove_file(path).unwrap();

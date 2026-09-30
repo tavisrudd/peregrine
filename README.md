@@ -706,7 +706,6 @@ not set by faces; the frames, links and targets drawn around it are.
 | `file-picker-directory-far`     | #a3a3a3                 | The third directory of a file picker path.                            |
 | `file-picker-directory-distant` | #9a9a9a                 | Directories further out in a file picker path.                        |
 | `hl-line`                       | on #262626              | The current line's background.                                        |
-| `hl-line-search`                | on #303030              | The current line's background while an incremental search is active.  |
 | `link-hover`                    | on #403d39              | The background under a hovered link; the link keeps its foreground.   |
 | `lazy-highlight`                | #dfdfdf on #387aa7 bold | Search matches.                                                       |
 | `isearch`                       | #ffffff on #8b0000      | The current search match.                                             |

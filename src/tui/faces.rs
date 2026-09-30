@@ -357,8 +357,6 @@ faces! {
     FILE_PICKER_DIRECTORY_DISTANT "file-picker-directory-distant" = fg(154, 154, 154);
     /// The current line's background.
     SELECTED_LINE "hl-line" = bg(38, 38, 38);
-    /// The current line's background while an incremental search is active.
-    SEARCH_SELECTED_LINE "hl-line-search" = bg(48, 48, 48);
     /// The background under a hovered link; the link keeps its foreground.
     LINK_HOVER "link-hover" = bg(64, 61, 57);
     /// Search matches.

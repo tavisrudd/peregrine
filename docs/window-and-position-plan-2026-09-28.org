@@ -315,6 +315,10 @@ Zoom is per window, including when two windows display the same buffer.
   tag: collections of commands that never change a name, many to many,
   used by =*help*= to lay out its sections (card C160). Status: cards C159 (names), C141 (keys and mouse input the views
   still read directly).
+- <<decision-search-line>> While searching, every view keeps the one dark
+  current-line colour the Org views and the file picker's preview show
+  (=search-selected-result=, decided 2026-09-29, card C60); source and
+  commit views no longer switch to a lighter line.
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
   movement, cannot scroll, and leaves the header showing the outline of the

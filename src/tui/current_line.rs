@@ -25,18 +25,17 @@ pub(super) struct CurrentLineOptions {
 }
 
 impl CurrentLineOptions {
-    /// Org, Markdown and generated buffers (`*log*`, `*help*`): the darker
-    /// line of the search results keeps it while searching.
+    /// Org, Markdown and generated buffers (`*log*`, `*help*`). Every view
+    /// keeps the darker line of the search results while searching (user
+    /// decision, C60).
     pub(super) const DOCUMENT: Self = Self {
         face: faces::SELECTED_LINE,
         search_face: faces::SEARCH_SELECTED_RESULT,
     };
-    /// Source and commit views: the lighter search line while searching.
-    /// C60 decides whether both windows take one face; unifying them is
-    /// this one line (`search_face: DOCUMENT.search_face`, or the reverse).
+    /// Source and commit views, with the same search line as documents.
     pub(super) const SOURCE: Self = Self {
         face: faces::SELECTED_LINE,
-        search_face: faces::SEARCH_SELECTED_LINE,
+        search_face: faces::SEARCH_SELECTED_RESULT,
     };
     /// The heading and symbol tree: its selected row, always shown.
     pub(super) const TREE: Self = Self {
@@ -253,9 +252,10 @@ mod tests {
             CurrentLineOptions::DOCUMENT.search_face.bg,
             faces::SEARCH_SELECTED_RESULT.bg
         );
+        // One dark search line in every view (C60).
         assert_eq!(
             CurrentLineOptions::SOURCE.search_face.bg,
-            faces::SEARCH_SELECTED_LINE.bg
+            CurrentLineOptions::DOCUMENT.search_face.bg
         );
     }
 
