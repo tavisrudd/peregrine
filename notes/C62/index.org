@@ -32,7 +32,7 @@ highlighting only. It matters when the user acts while a pulse is running.
 :END:
 
 - Allowed paths: the event loop's pulse and wake handling in =src/tui.rs=,
-  its tests, =performance.org= if the loop's rules change.
+  its tests, =performance.org= and =docs/context/drawing-and-input.org= if the loop's rules change.
 - Gate: every background result is collected on pulse frames as on other
   frames; a regression test; a tmux check.
 

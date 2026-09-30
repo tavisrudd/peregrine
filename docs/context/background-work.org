@@ -1,0 +1,73 @@
+#+title: Background work
+#+routes: src/tui/async_open.rs
+
+This document covers background jobs, the threads and child processes they run, and the
+places where a frame waits for a result (document stages and code highlighting holds).
+Read it before any change that spawns a thread or child process, adds a worker, or makes
+a frame wait for a result.
+
+* Modules
+:PROPERTIES:
+:ID:       org:01a0f3ca-737e-7fe5-9374-1ad6ed99f93f
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- =src/tui/async_open.rs=: =WorkerJob= / =WorkerPermit= background primitives, and
+  =run_command=, which runs a child process under a deadline and a cancellation token.
+
+* Current implementation and debt
+:PROPERTIES:
+:ID:       org:01a0f3ca-738a-746f-8b79-7d865091617e
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- A document stage (the first load, a resize, a large file's fold or drawer
+  change) replaces the whole view when it lands. A fold, drawer or
+  narrowing command given meanwhile (=Command::changes_visibility=) waits
+  for it in =Navigation::stage_wait= rather than act on the view the stage
+  replaces, and the input given after it waits behind it in the loop's
+  typeahead queue (shared with the first source file's open), so frames
+  never mix the two states and no key is lost or reordered. While a
+  command waits, the landing stage is adopted before further input is read.
+  The cost is latency: the command runs once the stage lands, about 90 ms
+  after a resize for a 2.5 MB Org file (release), and a burst of fold keys
+  on such a file runs one stage per key; none is coalesced, since each
+  lands point where the one before left it. =scripts/frame_check.py='s
+  stage run checks this.
+- An Org or Markdown document highlights each code block on a worker
+  thread (=CodeHighlightCache=), started when a row of the block is drawn,
+  prefetched or about to be shown. A document frame whose code blocks on
+  screen are still waiting is held: the previous screen stays whole and
+  input is still handled, polling every millisecond, until the colour
+  arrives, so a block is never drawn plain and then coloured. This covers
+  the first frame, relayouts (resize, folds, drawers), viewport previews,
+  buffers shown again and scrolling into a block that prefetch did not
+  reach. The hold (=buffer::hold_for_styling=, shared with source views,
+  asked by =hold_window_frame= in =src/tui.rs=) gives up after one second,
+  a safety bound for a pathologically slow block, and then draws the rows
+  plain until the colour arrives. A relayout keeps the cache of every block
+  whose bytes, indent, width and faces are unchanged (=CodeHighlightCache::moved=),
+  so folding a heading, a drawer or another block does not highlight the
+  blocks that only moved again. A worker highlights its whole block before returning any row, so
+  a very long block holds the frame for all of it.
+- Background jobs (=WorkerJob=, =LatestWorker= in =src/tui/async_open.rs=)
+  run on named threads, carry a cancellation token, a generation and a
+  deadline, and kill and reap the child processes they start when cancelled,
+  dropped or out of time. Each child leads its own process group, which is
+  killed before the child is reaped, also after a normal exit, so nothing it
+  started in the background survives it; when the session ends, normally or
+  by a panic, every group still running is killed. A =LatestWorker=
+  runs one request at a time and takes the newest one waiting; a newer
+  request cancels the one running, which stops at its next cancellation
+  check, with no grace period. A poll takes every result ready and
+  delivers only the newest (the latest request's own, else the newest
+  stale one), so fast loads that finish between polls never queue up
+  behind the selection.
+
+* Invariants this area leans on
+:PROPERTIES:
+:ID:       org:01a0f3ca-738f-70cd-b692-c0c15f0821fc
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 2 and 4 in =performance.org=.

@@ -32,7 +32,7 @@ what the first viewport needs that cannot fit.
 :END:
 
 - Allowed paths: startup and first paint in =src/cli.rs=, =src/tui.rs=,
-  =src/tui/async_open.rs=, the renderer entry, =performance.org=.
+  =src/tui/async_open.rs=, the renderer entry, =performance.org=, =docs/context/background-work.org=.
 - Gate: a startup breakdown recorded under the task (system calls and
   phases); first paint within budget on the 2.3 MB file and the repo's
   largest files, or the remaining gap explained; =bench_ab.py= startup

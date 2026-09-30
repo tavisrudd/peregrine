@@ -37,7 +37,7 @@ derive the name from the tree it builds, not a shared location.
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
 
-- Allowed paths: =scripts/retain-bin.sh=, =performance.org= "Retained controls".
+- Allowed paths: =scripts/retain-bin.sh=, =docs/context/measurement.org= "Retained controls".
 - Gate: it builds a revision from before ov-render; documented.
 
 * TODO Build pre-ov-render revisions

@@ -1,0 +1,92 @@
+#+title: Navigation and pickers
+#+routes: src/tui/navigation.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs
+
+This document covers what the window shows and how it changes: history, marks, buffer
+switching, the overlay and every picker with its preview, and how a file picks its major
+mode. Read it before any change to a picker, the preview pipeline, history, marks,
+buffer switching, the overlay, or how a file picks its mode.
+
+* Modules
+:PROPERTIES:
+:ID:       org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- =src/mode.rs=: =MajorMode=, the static major mode descriptors (name, parent, capability
+  slots of small traits with default methods, looked up along the parent chain), and
+  =mode_for=, the mode loader: the file type rules, the only code that names file types; also =is_binary=, the one rule every file listing uses to hide binary files.
+- =src/paths.rs=: display paths and input resolution, including the =rg= Org ID lookup.
+- =src/tui/orderless.rs=: =Orderless=, the one matcher of every search and picker (the
+  Emacs =orderless= styles and affix dispatch), over a =Candidate=: its text plus an
+  optional annotation that only =&= terms match. Highlight ranges come from the same
+  compiled query (=ranges=, =ranges_from=).
+- =src/tui/mark_picker.rs=: the one mark picker, over the global ring (=r=) or the
+  buffer on screen's marks (=g m=, the global ring's entries for the buffer and its
+  own, =buffer::BufferMarks=), and its labels.
+- =src/tui/preview.rs=: the one preview pipeline of every picker (=x f=, =x b=, =*log*=,
+  =r=, =g m=), with per-picker knobs in =PreviewOptions=; =src/tui/buffer.rs=: the small traits
+  a view implements for it (styled rows, picker panel, fit, landing on a mark,
+  highlighting). The loader that picks a view for a file is =navigation::load_preview=.
+  Every picker's panel (prompt and results) is placed by the frame, with
+  =search_ui::PanelRows::for_frame=, never from the view it previews.
+- =src/tui/message_log.rs=: =MessageLog=, the =*log*= ring buffer of typed entries, and
+  its Org rendering (one heading per entry).
+- =src/tui/overlay.rs=: =Overlay=, the frame's one menu or panel, and the commands that
+  open one. Each picker's input handler lives with the picker and returns an =Action=.
+- =src/tui/confirm.rs=: =Confirmation=, the confirmation window of
+  =core/confirm-mode=: every yes-or-no question (today opening a web link),
+  drawn over the window as an =Overlay=, with clickable buttons and a
+  countdown to an automatic No that the event loop wakes for (=due=, =tick=).
+- =src/tui/navigation.rs=: what the window shows, =q= history, the global mark ring
+  and buried buffers. Every file switch goes through =Navigation::switch_buffer=.
+
+* Picker testing rule
+:PROPERTIES:
+:ID:       org:01a0f3ca-7960-7dce-b914-dfa67b790638
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- Picker/preview changes: test typing, Esc/C-g, and cursor stability on a large
+  synthetic listing before measuring speed (=notes/file-picker-regression-2026-09-28.md=).
+
+* Current implementation and debt
+:PROPERTIES:
+:ID:       org:01a0f3ca-7965-75e1-a87e-95402308a050
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- Every picker that previews a buffer in the window (=x f=, =x b=, the
+  =*log*=, =r= and =g m=) goes through the one pipeline in =src/tui/preview.rs=,
+  with per-picker knobs (=PreviewOptions=; today only the current-line
+  highlight, off in =x f= and on in =x b=, =r= and =g m=). A selection is
+  the window's own buffer (shown at once), the buffer already previewed
+  (point moves in place), a load the preview kept (up to four), a buried
+  buffer as it was left (its highlighting restarted) or else a load on one
+  =LatestWorker=. The candidate is readied off screen and published only
+  once its rows on screen are styled, at most one publish per terminal
+  frame interval (60 a second, 30 at phone width), so the previous preview
+  stays whole. During a fast run (scroll motions closer than
+  =FAST_RUN_GAP=, 33 ms, in =src/tui/input_pace.rs=) frames and publishes
+  in a picker that previews drop to 30 a second (=FAST_RUN_FRAME=), and
+  the full rate returns 33 ms after the last motion (window plan,
+  =decision-fast-scroll-rate=). A candidate whose selection the picker moved past is shown
+  only when the next selection arrives, if it is ready by then, so the
+  preview follows a held key; once input stops, only the landed selection
+  is published. The event loop polls the pipeline every millisecond while
+  a load or a candidate is pending. Point moved in place (the next mark in the file =r= or
+  =g m= previews) holds the frame the same way until its rows are coloured. Both
+  holds give up after one second. The document render of a load (the
+  first 64 KiB, or a mark's section) is one batch between cancellation
+  checks; highlighting runs on the view's own workers, which stop at their
+  next chunk or block when the view is dropped or buried. The
+  preview renders at most the first 64 KiB of an Org or Markdown file; the
+  whole file is still read, since accepting the preview keeps it. Candidate
+  labels are computed once per candidate and root, not on every keystroke.
+
+* Invariants this area leans on
+:PROPERTIES:
+:ID:       org:01a0f3ca-796a-747d-99fb-9455db46b780
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 1 and 2 in =performance.org=.

@@ -1,0 +1,201 @@
+#+title: Drawing and input
+#+routes: src/tui.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/header_line.rs src/tui/current_line.rs src/tui/motion.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window_model_spike.rs crates/ov-render/*
+
+This document covers the canvas, the presenter, the event loop and its frame pacing,
+faces and themes, the header and modeline, movement, narrowing and the keymap, with the
+allocation regressions that hold the warm path. Read it before any change to those, or
+to anything that adds a per-row or per-frame loop.
+
+* Modules
+:PROPERTIES:
+:ID:       org:01a0f3ca-75e6-7fef-932d-3b1426d31acf
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- =src/tui.rs=: =App=, event loop, drawing, most modes.
+- =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
+  maps. Bind new keys here; a major mode's own keys are in its descriptor in
+  =src/mode.rs=, and the keymap searches the maps of the mode and its parents.
+- =src/tui/help.rs=: =*help*= (=?=), a generated Org buffer listing every key binding
+  from the keymap with each command's doc string (=Command::doc= in =keymap.rs=), the
+  keys of the buffer it was opened from first, then a heading per area.
+- =src/tui/canvas.rs=: =Canvas=, the frame's cells. Every view, menu and panel draws
+  into it; styled text is decoded into cells once (SGR only; other escapes and
+  controls dropped), and row effects (current line, matches, hover, pulse) are
+  style patches over cell ranges.
+- =src/tui/presenter.rs=: =ScreenPresenter=, the only terminal writer: stages the
+  canvas in =ov_render::FrameComposer=, encodes changed cells, synchronized update,
+  pointer shape, =TerminalGuard=.
+- =src/tui/key_input.rs=: the one =poll= and =read= of terminal input, which fold an
+  ESC before a key (or =ESC ESC [ C=) into the key with Alt; every wait in the
+  event loop goes through it, never =crossterm::event= directly.
+- =src/tui/fatal_signal.rs=: =SIGHUP= and =SIGTERM= handlers that record the
+  signal and wake the loop, which returns like a quit (terminal restored, child
+  groups killed) before the process exits by the signal.
+- =src/tui/input_pace.rs=: =InputPace=, the window's one input pace tracker: motions
+  (kind, direction, time) that frame pacing (including a previewing picker's
+  30 frames a second during a fast run), resize coalescing, the page and
+  wheel ramps and the header's hold ask about, each with its own threshold.
+- =src/tui/header_line.rs=: =HeaderLine=, the header minor mode every window runs:
+  the breadcrumb, the fast-scroll hold, the header row's layout, drawing and hit
+  test. A buffer answers its outline question through =HeaderOutline= (the entry
+  enclosing the anchor, parents, whether an entry's row is on screen); =WithHeader=
+  runs the header with its own view as that outline.
+- =src/tui/current_line.rs=: the one current-line highlight every view and preview
+  draws (=hl-line=): when the line first shows, whether a picker's preview shows it,
+  its face (=CurrentLineOptions=, including the face while searching) and the row fill,
+  and the tree's selected row. A view answers point's line, what the window is doing
+  and whether a search is active through =CurrentLine=.
+- =src/tui/motion.rs=: the one set of movement primitives every window runs: point
+  up and down, pages and half pages, the edges, the wheel, bursts of held keys and
+  wheel ticks, =C-l= recentring, sibling and parent motion over an outline, and
+  where a jump leaves the window (=OutlineMotion::place_jump=). A
+  window answers its rows, point, top row and height through =PointMotion=
+  (=MotionOptions=: text windows keep end padding, the trees end flush, the quick
+  preview leaves point to the wheel); a mode's outline answers entry levels through
+  =OutlineLevels=, and =OutlineMotion= moves over it, asking the window which rows
+  an entry and its subtree take. Documents, =*log*=, =*help*=,
+  source views, both trees and the quick preview implement them; pickers move their
+  selection with =search_ui::SearchSelection= (step, wrap, page keys, wheel, click).
+- =src/tui/narrowing.rs=: the narrowing commands (=z= toggle, =w= widen,
+  =M-x outline-narrow-to-subtree=) and their one rule (=narrowing::run=): a
+  window answers whether it is narrowed, how to narrow to the subtree at point
+  or the tree's selected entry, and how to widen through =Narrowing=. The
+  document window (with its =--zoom= section) and source views implement it.
+- =src/tui/frame_timing.rs=: =FRAME_BUDGET=, =STARTUP_BUDGET= and =FrameTimer=, the
+  per-frame phase marks; a frame over budget becomes a =PERF= entry in =*log*=.
+- =crates/ov-render=: cell types, =WindowSurface= and =FrameComposer=, which the
+  canvas and presenter use for every row.
+- =src/tui/faces.rs=: the one face table. Every colour the renderer and the
+  interface draw is a named face (Emacs's name where one exists) with a
+  built-in default; nothing else names a colour
+  (=only_the_face_table_names_colours= scans the sources). A theme stack (the
+  default theme, then sparse overlays such as the user's =faces.toml= or
+  =OV_FACES= file) is composited once into a flat =ResolvedTheme= that every
+  render and draw path reads by =FaceId= index. =activate= swaps it; caches of
+  styled output compare its generation (=App::restyle=,
+  =SourceView::restyle=). Besides faces a theme carries =ThemeSettings=,
+  typed settings that composite through the same stack (topmost wins; parsed
+  from the keys in =SETTINGS=): =syntax-theme=, the bat theme of source
+  files and source blocks (=SyntaxTheme=), and =hide-emphasis-markers=, which
+  the renderer reads through =Markup= (a layout setting: the restyle renders
+  and wraps again). =ThemeStack= names the stack (a base theme and overlays),
+  =activate_stack= makes one active, and the chosen stack persists in a state
+  file beside the faces file.
+- =src/tui/theme_picker.rs=: =ThemePicker=, the minibuffer menu of
+  =M-x load-theme=, =enable-theme= and =disable-theme=. Moving the selection
+  activates the stack it would give (the UI and the shown buffer recolour on
+  the next frame); Esc/=C-g= activates the opening stack again, RET keeps and
+  saves the shown one.
+
+* Current implementation and debt
+:PROPERTIES:
+:ID:       org:01a0f3ca-75ed-7fdf-ab3c-1ccecfa44f2e
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- Every frame is timed against the budgets in =performance.org=, =FRAME_BUDGET= (8 ms) and
+  =STARTUP_BUDGET= (16 ms, launch to first paint) in
+  =src/tui/frame_timing.rs=. The event loop marks the input (or wake) that
+  starts a frame, the end of its handling, time held for code highlighting,
+  the canvas and the terminal write; time spent waiting for the frame pacing
+  deadline is not counted. A frame over budget writes one =PERF= entry to
+  =*log*= (never the echo area) with its trigger, phases, view, file and
+  line, window size, rows and bytes written, and why it was held. A frame
+  within budget costs only the clock reads: =FrameTimer= is plain =Instant=
+  values, and =in_budget_frame_timing_does_not_allocate= holds it at zero
+  allocations. A wake that only refreshed a shown =*log*= is not reported,
+  so a report cannot feed itself.
+- Faces resolve once, off the frame path: the faces file is read and its
+  theme stack composited at start-up, and a theme swap builds (or reuses) a
+  flat =ResolvedTheme= with every SGR string precomputed. Render and draw
+  code reads a face by index through one atomic pointer load; no name
+  lookup, merge or allocation per row or frame. The theme generation is a
+  cache key: the shown document compares it once per loop pass and renders
+  again only after a swap, as do the header line, the mark picker rows and
+  the file information canvas on their next draw. That render also wraps
+  again, so a setting that changes widths (=hide-emphasis-markers=) costs
+  no more than a colour change; the renderer reads the setting once per
+  render and per table, not per span. The theme picker swaps
+  on every selection move, so each move costs one synchronous render of the
+  shown document: about 16 ms for the 365 KB review report and 270 to
+  340 ms for the 4.7 MB source-heavy synthetic file (release,
+  =theme_swap_harness=). Once a theme is chosen a frame costs what it does
+  with a fixed theme.
+- Every row is cells. Each frame the views draw into one =Canvas=: styled
+  text (renderer rows, bat and delta output, labels built from faces) is
+  decoded once as it is written, and row effects are style patches over cell
+  ranges. =ScreenPresenter::present= stages the canvas in an
+  =ov_render::FrameComposer= by swapping cell buffers (a whole-frame commit
+  swaps front and back too, so a warm frame copies no cells), emits each changed row from its first to its
+  last changed cell (a row holding a zero-width cluster, now or on the
+  terminal, is written whole from its first column, since terminals may
+  size clusters differently), turns trailing default blanks into one erase
+  in line, and commits the image only after the write succeeds. Canvas
+  colours are a palette of compact IDs that resets, with a full repaint,
+  once it holds more than 30,000 colours. There is no separate output
+  backstop: nothing but decoded glyphs and SGR the presenter generates
+  reaches the terminal.
+- =run_core= paces terminal frames at 16.7 ms, or 33 ms at 60 columns and
+  below. A key, mouse or resize event that arrives after a frame interval with
+  no input clears the frame deadline and draws at once, even right after a
+  background frame such as the position-notice fade; later inputs of the burst
+  wait for the deadline. The window's one input pace tracker, =InputPace=
+  (=src/tui/input_pace.rs=), answers this and every other "is input arriving
+  fast" question, each with its own threshold: resizes within 60 ms are
+  coalesced, the page and wheel ramps (and the wheel's tail) grow while
+  their run of one kind and direction lasts, and the header holds a
+  shrinking breadcrumb for 250 ms only while scroll motions come within
+  100 ms of each other.
+- The terminal's size, not the loop's cached =screen=, is the truth.
+  crossterm 0.29 can drop a SIGWINCH that is ready in the same poll as
+  terminal input, so =WinchFlag= (=src/tui/resize_events.rs=) records every
+  SIGWINCH, and the loop queries the size (one =TIOCGWINSZ=) only after such
+  a signal, on focus gained and on =C-l=. A changed size becomes a resize
+  event through the one resize path. Ordinary input costs one atomic swap.
+- The general document presenter still uses =Vec<Vec<u8>>= row storage and
+  constructs a frame before diffing it. Move it toward a packed row arena and
+  explicit dirty ranges, with retained output parity and a measured gain.
+- Test executables from C15 onward link the test-only counting allocator,
+  which changes allocation cost in every test, so a =source_scroll_harness=
+  comparison against a control retained before C15 is not like-for-like.
+  Retain a control at or after C15 for scroll comparisons.
+- The allocation regressions in =src/tui/alloc_regression.rs= count UI-thread
+  allocations after warm-up. Both warm-ups wait for background highlighting
+  (source block highlight threads for =App=, the full-file cache for
+  =SourceView=), so the counts repeat exactly from run to run. These assert
+  zero:
+  - =ScreenPresenter::present= repainting a warm frame, and the frame
+    timing around it.
+  - The current-line highlight (=src/tui/current_line.rs=), decided once per
+    frame and filled on point's row.
+  - =App::draw= plus =present= on an Org document with tables and source
+    blocks, for unchanged frames and for half-page frames at 100×30 and
+    54×30: rows are decoded into the warm canvas; the modeline
+    (=ModelineCache= in =src/tui.rs=) is written again only when the path
+    label, major mode, width or theme changes; and the header
+    (=HeaderLine= in =src/tui/header_line.rs=) lays out a changed breadcrumb
+    in storage it keeps, its labels fitted with =LabelFit= rather than
+    shortened copies.
+  - =SourceView::draw= plus =present= on warm arrow and page scrolling in a
+    fixed Rust fixture at 100×30 and 54×30: =SourceView::request_visible=
+    asks for nothing while
+    every chunk near the screen is highlighted, and the source view keeps
+    its modeline the same way.
+  - Movement: =movement_primitives_do_not_allocate= runs every primitive of
+    =src/tui/motion.rs= (point, pages, wheel, bursts, recentring, edges) on
+    a warm document and source view.
+  Paths the regressions do not enter are not held to zero: a frame with an
+  active search or tree search builds its prompt with =format!=, compiles
+  its matcher and collects each matching row's ranges, and picker panels
+  are not measured. A path brought under a regression asserts zero, or its
+  measured count as a ceiling recorded here as debt; never raise a ceiling
+  to let a change pass.
+
+* Invariants this area leans on
+:PROPERTIES:
+:ID:       org:01a0f3ca-75f3-70a0-b152-0260d6ded1f6
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 1, 2, 3 and 5 in =performance.org=.

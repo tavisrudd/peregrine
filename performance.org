@@ -15,7 +15,8 @@ phone over SSH and a large local terminal.
 
 This document is the standing performance requirement for this project. The
 Ergodis contributor =PERFORMANCE.md= is the model for its measurement discipline;
-this file states the TUI-specific rules and current migration state.
+this file states the TUI-specific rules, and the current migration state is in the
+context docs routed at the end.
 
 * Frame and input invariants
 :PROPERTIES:
@@ -56,7 +57,7 @@ this file states the TUI-specific rules and current migration state.
    on a value that is constant for the frame; decide those once before the
    loop. It ships an allocation regression that enters the warm path
    repeatedly and observes zero, or, while the path still allocates, asserts
-   the measured count as a ceiling that is recorded here as debt.
+   the measured count as a ceiling that is recorded as debt in the area's context doc.
 6. Replace untrusted terminal controls once when loading or adapting file and
    metadata input. Preserve byte offsets needed for jumps and links. Never scan
    whole document text for escape sequences in the frame loop. The one
@@ -136,7 +137,7 @@ this file states the TUI-specific rules and current migration state.
    instruction counts of identical =--print= runs differ by about 0.1 per
    cent; with it off, documents without highlighted code blocks repeat
    within a few instructions, and those with them keep the syntect noise
-   described under "Current implementation and debt".
+   described in =docs/context/measurement.org=.
 9. Remove process startup by two-point differencing: measure the same content
    at size N and at 2N and take the difference as the per-copy cost.
    Differences of a few hundred branch misses per copy are subtraction noise.
@@ -179,426 +180,31 @@ this file states the TUI-specific rules and current migration state.
 15. The machine is shared. Run heavy work under =choom -n 1000=, cap cargo
     with =CARGO_BUILD_JOBS=6=, and keep measurement on its one pinned core.
 
-** Retained controls
-:PROPERTIES:
-:ID: org:4266aba0-230f-4b99-8d56-82b34f21833b
-:END:
-
-=scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P]= builds
-=org-view= at =REV= (default =HEAD=) in a detached worktree with the shared
-target directory =~/.cache/org-view/target=, copies it to
-=~/.cache/org-view/bin/org-view-<rev>=, hashes it, and appends a row to
-=~/.cache/org-view/bin/MANIFEST.tsv=: time, name, revision, dirty flag with
-the foreign files, =rustc -V=, profile, sha256 and recipe. =--tree= retains
-the working tree as it stands, named with a hash of its diff and marked dirty.
-=--tests= also retains the test executable, so the ignored
-=source_scroll_harness= can run from the control. A name already retained is
-not rebuilt.
-
-A retained executable is not named =ov=, so drive it in tmux with =--tui=
-(=org-view-<rev> --tui FILE=); without it the CLI prints instead of opening
-the viewer.
-
-#+begin_src sh
-scripts/retain-bin.sh --tests          # control at HEAD, before editing
-# ... make the change and commit it, or use --tree for uncommitted work ...
-scripts/retain-bin.sh --tests          # candidate at the new HEAD
-#+end_src
-
-** Comparison harness
-:PROPERTIES:
-:ID: org:2de26559-8d9e-4d1f-8ca8-c05e01802d33
-:END:
-
-=scripts/bench_ab.py CONTROL CANDIDATE= applies the rules above to =--print=
-workloads. Its default corpus is the main repository documents plus a
-generated multi-megabyte Org file with long source blocks and wrapping tables
-(=source_heavy_fixture= in =bench.py=, =--synthetic-blocks= sets its size).
-Each document is printed at widths 100 and 54, at N and 2N, with three arms
-per round in the rotating order of rule 4 after one discarded warm-up, pinned
-to =--cpu= (default 18) with address randomization off. Rounds also rotate
-through corpus paths of =--layouts= different lengths (default 6), per
-[[input-path-layout][the input path rule]]; the control and the null share
-each round's path, so the null stays exact while the candidate's range
-includes the layout spread. It exits nonzero when
-output hashes or scroll parity differ between arms, when an arm has no scroll
-results for a case, or when a scroll run fails; =--allow-diff= reports these
-without failing. With
-=--control-tests= and =--candidate-tests= it also runs the
-=source_scroll_harness= sweep at 100×30 and 54×30 and reports p50, p95 and
-frames over 8 ms; that harness's background syntax worker shares the pinned
-core with the UI thread (=--scroll-cpus= widens it), so frames over budget in
-cold cases reflect that preemption on every arm. It writes =receipt.json=,
-=summary.txt=, raw rows and the generated synthetic document to
-=~/.cache/org-view/ab/<stamp>-<label>/=. The runs read corpus copies from
-=~/.cache/org-view/ab-corpus/<digest>/=, named by the content, so every
-receipt of the same corpus uses the same paths and receipts compare with
-each other; documents are keyed by their index and source path, so two
-documents with the same file name stay apart.
-
-#+begin_src sh
-B=~/.cache/org-view/bin
-choom -n 1000 -- scripts/bench_ab.py $B/org-view-<control> $B/org-view-<candidate> \
-  --control-tests $B/org-view-tests-<control> \
-  --candidate-tests $B/org-view-tests-<candidate> --label <task>
-#+end_src
-
-The summary lists, per document and width, output parity, the candidate over
-control instruction ratio of the per-copy cost with its range over rounds,
-the null ratio, the cycle ratio, the control's instructions per copy, and the
-control's own per-copy range over rounds (the layout band). Read the
-candidate median against the spread of the null, which depends on the
-content, and against the layout band. For the synthetic Org file on
-2026-09-29 (C6 port control 6229172 against candidate 0406e03, which changes
-no =--print= code, =~/.cache/org-view/ab/20260929T090959-c45-a2/=) the
-candidate ranged over 0.9974 to 1.0106 at 54 columns with median 1.0013, and
-the control's own band was 0.9975 to 1.0044; a receipt with a different
-label repeated every figure. In the A/A run of 2026-09-28 (six rounds, address randomization off,
-=~/.cache/org-view/ab/20260928T232527-aa2-7418d42/=), the per-copy
-instruction null ranged over:
-
-| Document                                        | Null range        |
-|-------------------------------------------------+-------------------|
-| =README.md=, =AGENTS.md= (Markdown)             | 0.9963 to 1.0036  |
-| =performance.org=, window and position plan     | 0.9995 to 1.0005  |
-| C1 review report, ADR 0001, synthetic Org file  | 1.00000 (exact)   |
-
-That Markdown range predates =StableHashMap=. In the A/A run of 2026-09-29
-(=~/.cache/org-view/ab/20260929T050832-c35-aa-candidate/=), the Markdown
-null ranged over 0.9996 to 1.0005, and Markdown without code blocks was
-exact.
-
-=bench.py=, =bench_tui.py=, =bench_scroll.py= and =bench_bursts.py= measure
-other stages (jump and zoom cases, first TUI frame, PTY scroll frames, resize
-and wheel bursts) against a given binary; their counter options use the same
-event set.
-
-** Allocation regressions
-:PROPERTIES:
-:ID: org:69cc2044-0b4b-41eb-852a-aea46b8ad01c
-:END:
-
-Tests count allocations with =crate::alloc_count::count_allocations(|| ...)=,
-which returns the closure's result and the number of allocations and
-reallocations the current thread made. The counting allocator is test-only
-and per-thread, so parallel tests do not interfere and background workers are
-not charged to the UI thread. A regression warms the path first, then counts
-over repeated frames. =src/tui/alloc_regression.rs= holds the redraw-path
-regressions; their current results are listed under "Current implementation
-and debt".
-
-** Source scroll harness
-:PROPERTIES:
-:ID: org:22430a68-4598-45d3-95a2-6520e41befb2
-:END:
-
-The ignored =source_scroll_harness= test drives arrows, Page Down, and mouse
-wheel events through =SourceView= and =ScreenPresenter=. It reports frame-time
-percentiles, emitted bytes, syntax-cache misses, full-cache warmup, and the
-time for the final viewport to receive colors, and splits the slowest frame
-into its handle, poll and draw parts (=worst_*= fields). Run
-=scripts/guarded-cargo test source_scroll_harness -- --ignored --nocapture=; set
-=OV_SCROLL_FILE=/path/to/file.rs= to use another file. This measures in-memory
-rendering and presenter output, not terminal or SSH transport latency.
-Set =OV_SCROLL_SWEEP=1= to start in the middle of the file and alternate rapid
-up and down bursts; the ignored test then asserts that every measured
-input/poll/draw/presenter frame stays below 8 ms; with
-=OV_SCROLL_BUDGET=report= it counts the frames over budget (=over_8ms==)
-instead of failing, so a comparison run finishes every case. =OV_SCROLL_COLS= and
-=OV_SCROLL_ROWS= select the terminal size. For a large local Rust case, use
-=OV_SCROLL_FILE=src/tui.rs OV_SCROLL_SWEEP=1 scripts/guarded-cargo test --release source_scroll_harness -- --ignored --nocapture=.
-
-The pseudo-terminal scripts =bench_tui.py=, =bench_scroll.py= and
-=bench_bursts.py= run the release binary at 120×44. A frame is everything up
-to the end of synchronized output (=ESC [ ? 2026 l=), which every TUI frame
-emits. A ready view is the last frame before the viewer stays quiet for
-150 ms, so ready timings include background staging but not that quiet
-window. Events sent back to back wait for the frame pacing interval (about
-16.7 ms when wide, 33.3 ms at phone width); pass =--interval-ms= above that
-interval to measure the paint path alone. =python3 -m unittest bench_test=
-checks that frame detection and fold setup still work against the built
-binary.
-
-On 2026-09-27, the debug-build harness on =src/tui/source_view.rs= (100×30,
-134,735 bytes) found that 80 cold Page Down events left visible syntax pending
-for 1,465 ms before the Rust full-cache change. With the background full-cache
-pass, the same run settled in 623 ms; after its roughly 1-second warmup, 80
-Page Down events had zero cache misses and zero settle delay. Warm page frames
-were 0.318 ms median and 0.394 ms at p95 in the in-memory harness. These are
-diagnostic figures, not a terminal frame-latency claim.
-
 * Current implementation and debt
 :PROPERTIES:
 :ID: org:0a031d1f-d762-4f8d-bdb7-b202a2e06ba4
 :END:
 
-- Every frame is timed against the budgets above, =FRAME_BUDGET= (8 ms) and
-  =STARTUP_BUDGET= (16 ms, launch to first paint) in
-  =src/tui/frame_timing.rs=. The event loop marks the input (or wake) that
-  starts a frame, the end of its handling, time held for code highlighting,
-  the canvas and the terminal write; time spent waiting for the frame pacing
-  deadline is not counted. A frame over budget writes one =PERF= entry to
-  =*log*= (never the echo area) with its trigger, phases, view, file and
-  line, window size, rows and bytes written, and why it was held. A frame
-  within budget costs only the clock reads: =FrameTimer= is plain =Instant=
-  values, and =in_budget_frame_timing_does_not_allocate= holds it at zero
-  allocations. A wake that only refreshed a shown =*log*= is not reported,
-  so a report cannot feed itself.
-- Faces resolve once, off the frame path: the faces file is read and its
-  theme stack composited at start-up, and a theme swap builds (or reuses) a
-  flat =ResolvedTheme= with every SGR string precomputed. Render and draw
-  code reads a face by index through one atomic pointer load; no name
-  lookup, merge or allocation per row or frame. The theme generation is a
-  cache key: the shown document compares it once per loop pass and renders
-  again only after a swap, as do the header line, the mark picker rows and
-  the file information canvas on their next draw. That render also wraps
-  again, so a setting that changes widths (=hide-emphasis-markers=) costs
-  no more than a colour change; the renderer reads the setting once per
-  render and per table, not per span. The theme picker swaps
-  on every selection move, so each move costs one synchronous render of the
-  shown document: about 16 ms for the 365 KB review report and 270 to
-  340 ms for the 4.7 MB source-heavy synthetic file (release,
-  =theme_swap_harness=). Once a theme is chosen a frame costs what it does
-  with a fixed theme.
-- =x i= collects complete metadata and recent Git records in a deadline-bound
-  worker. Its render cache is a retained canvas, keyed by screen size, skin
-  and theme generation, that each frame copies. Echo-only updates reuse that cache; SIGWINCH
-  and a skin change redraw it from the records without I/O.
-- Every row is cells. Each frame the views draw into one =Canvas=: styled
-  text (renderer rows, bat and delta output, labels built from faces) is
-  decoded once as it is written, and row effects are style patches over cell
-  ranges. =ScreenPresenter::present= stages the canvas in an
-  =ov_render::FrameComposer= by swapping cell buffers (a whole-frame commit
-  swaps front and back too, so a warm frame copies no cells), emits each changed row from its first to its
-  last changed cell (a row holding a zero-width cluster, now or on the
-  terminal, is written whole from its first column, since terminals may
-  size clusters differently), turns trailing default blanks into one erase
-  in line, and commits the image only after the write succeeds. Canvas
-  colours are a palette of compact IDs that resets, with a full repaint,
-  once it holds more than 30,000 colours. There is no separate output
-  backstop: nothing but decoded glyphs and SGR the presenter generates
-  reaches the terminal.
-- The release profile uses thin LTO and one codegen unit. On 2026-09-28
-  (rustc 1.93.1, one pinned core, seven interleaved rounds after a warm-up,
-  output identical) it cut instructions by 3.7% on =--print= of the render
-  ADR, 13.2% on =--print= of the README and 3.0% on =source_scroll_harness=,
-  and cycles by 4.7%, 10.0% and 4.6%, against A/A differences under 0.6%.
-  A clean release build takes about twice as long. =cargo build --profile
-  profiling= adds line tables for =perf record --call-graph dwarf=.
-- =run_core= paces terminal frames at 16.7 ms, or 33 ms at 60 columns and
-  below. A key, mouse or resize event that arrives after a frame interval with
-  no input clears the frame deadline and draws at once, even right after a
-  background frame such as the position-notice fade; later inputs of the burst
-  wait for the deadline. The window's one input pace tracker, =InputPace=
-  (=src/tui/input_pace.rs=), answers this and every other "is input arriving
-  fast" question, each with its own threshold: resizes within 60 ms are
-  coalesced, the page and wheel ramps (and the wheel's tail) grow while
-  their run of one kind and direction lasts, and the header holds a
-  shrinking breadcrumb for 250 ms only while scroll motions come within
-  100 ms of each other.
-- The terminal's size, not the loop's cached =screen=, is the truth.
-  crossterm 0.29 can drop a SIGWINCH that is ready in the same poll as
-  terminal input, so =WinchFlag= (=src/tui/resize_events.rs=) records every
-  SIGWINCH, and the loop queries the size (one =TIOCGWINSZ=) only after such
-  a signal, on focus gained and on =C-l=. A changed size becomes a resize
-  event through the one resize path. Ordinary input costs one atomic swap.
-- A document stage (the first load, a resize, a large file's fold or drawer
-  change) replaces the whole view when it lands. A fold, drawer or
-  narrowing command given meanwhile (=Command::changes_visibility=) waits
-  for it in =Navigation::stage_wait= rather than act on the view the stage
-  replaces, and the input given after it waits behind it in the loop's
-  typeahead queue (shared with the first source file's open), so frames
-  never mix the two states and no key is lost or reordered. While a
-  command waits, the landing stage is adopted before further input is read.
-  The cost is latency: the command runs once the stage lands, about 90 ms
-  after a resize for a 2.5 MB Org file (release), and a burst of fold keys
-  on such a file runs one stage per key; none is coalesced, since each
-  lands point where the one before left it. =scripts/frame_check.py='s
-  stage run checks this.
-- An Org or Markdown document highlights each code block on a worker
-  thread (=CodeHighlightCache=), started when a row of the block is drawn,
-  prefetched or about to be shown. A document frame whose code blocks on
-  screen are still waiting is held: the previous screen stays whole and
-  input is still handled, polling every millisecond, until the colour
-  arrives, so a block is never drawn plain and then coloured. This covers
-  the first frame, relayouts (resize, folds, drawers), viewport previews,
-  buffers shown again and scrolling into a block that prefetch did not
-  reach. The hold (=buffer::hold_for_styling=, shared with source views,
-  asked by =hold_window_frame= in =src/tui.rs=) gives up after one second,
-  a safety bound for a pathologically slow block, and then draws the rows
-  plain until the colour arrives. A relayout keeps the cache of every block
-  whose bytes, indent, width and faces are unchanged (=CodeHighlightCache::moved=),
-  so folding a heading, a drawer or another block does not highlight the
-  blocks that only moved again. A worker highlights its whole block before returning any row, so
-  a very long block holds the frame for all of it.
-- Each source view has one highlight worker. It loads bat's assets once and
-  keeps syntect's parse and highlight state at chunk boundaries it has
-  passed: every 128-line chunk, or every few chunks in files large enough
-  that a fixed maximum of saved states would otherwise be exceeded. A chunk
-  costs its own lines, a few chunks back to its saved state, and any lines
-  between the furthest parsed point and it; the file is parsed from the top
-  at most once.
-  It reads new requests between chunks, and the view keeps every chunk it
-  receives, whichever request asked for it, taking a bounded number of
-  results per poll so a busy worker cannot starve drawing.
-  Its results carry no generation, on purpose: the channel belongs to one
-  view and the source bytes it highlights are immutable, so no result can
-  be stale; a new file or revision opens a new view with a new worker. Rows are written the way bat's
-  printer writes them (a parity test compares whole files against bat). For
-  =.rs= and =.el= files up to 512 KiB the worker's idle time walks the rest
-  of the file to fill the full cache. Typed runs for the cell renderer come
-  from the same regions, for every Rust row.
-  Rows are highlighted without wrapping, so the syntax cache and the full
-  pass survive every resize.
-  A source view frame whose rows on screen are not highlighted yet is held
-  the same way, through the same hold and bound, after any jump: a search,
-  =g e=, a mark, a link, far paging or a picker moving point in place. The
-  worker is asked for the rows on screen first, so the hold lasts as long as
-  those chunks take (parsing forward from the nearest saved state).
-  A buried source view drops its worker and highlighted rows. A picker
-  preview of it restarts the worker and shows it once its rows on screen
-  are highlighted (see the preview pipeline below). A link, =q=
-  or =b= back to it restarts the worker in a background job and shows the
-  view only once the rows on screen are highlighted, so the previous screen
-  stays until then and the first frame is never plain text. Link pulse
-  frames also take the worker's results, so rows reached during a pulse do
-  not wait for it to end.
-- Background jobs (=WorkerJob=, =LatestWorker= in =src/tui/async_open.rs=)
-  run on named threads, carry a cancellation token, a generation and a
-  deadline, and kill and reap the child processes they start when cancelled,
-  dropped or out of time. Each child leads its own process group, which is
-  killed before the child is reaped, also after a normal exit, so nothing it
-  started in the background survives it; when the session ends, normally or
-  by a panic, every group still running is killed. A =LatestWorker=
-  runs one request at a time and takes the newest one waiting; a newer
-  request cancels the one running, which stops at its next cancellation
-  check, with no grace period. A poll takes every result ready and
-  delivers only the newest (the latest request's own, else the newest
-  stale one), so fast loads that finish between polls never queue up
-  behind the selection.
-- Every picker that previews a buffer in the window (=x f=, =x b=, the
-  =*log*=, =r= and =g m=) goes through the one pipeline in =src/tui/preview.rs=,
-  with per-picker knobs (=PreviewOptions=; today only the current-line
-  highlight, off in =x f= and on in =x b=, =r= and =g m=). A selection is
-  the window's own buffer (shown at once), the buffer already previewed
-  (point moves in place), a load the preview kept (up to four), a buried
-  buffer as it was left (its highlighting restarted) or else a load on one
-  =LatestWorker=. The candidate is readied off screen and published only
-  once its rows on screen are styled, at most one publish per terminal
-  frame interval (60 a second, 30 at phone width), so the previous preview
-  stays whole. During a fast run (scroll motions closer than
-  =FAST_RUN_GAP=, 33 ms, in =src/tui/input_pace.rs=) frames and publishes
-  in a picker that previews drop to 30 a second (=FAST_RUN_FRAME=), and
-  the full rate returns 33 ms after the last motion (window plan,
-  =decision-fast-scroll-rate=). A candidate whose selection the picker moved past is shown
-  only when the next selection arrives, if it is ready by then, so the
-  preview follows a held key; once input stops, only the landed selection
-  is published. The event loop polls the pipeline every millisecond while
-  a load or a candidate is pending. Point moved in place (the next mark in the file =r= or
-  =g m= previews) holds the frame the same way until its rows are coloured. Both
-  holds give up after one second. The document render of a load (the
-  first 64 KiB, or a mark's section) is one batch between cancellation
-  checks; highlighting runs on the view's own workers, which stop at their
-  next chunk or block when the view is dropped or buried. The
-  preview renders at most the first 64 KiB of an Org or Markdown file; the
-  whole file is still read, since accepting the preview keeps it. Candidate
-  labels are computed once per candidate and root, not on every keystroke.
-- The general document presenter still uses =Vec<Vec<u8>>= row storage and
-  constructs a frame before diffing it. Move it toward a packed row arena and
-  explicit dirty ranges, with retained output parity and a measured gain.
-- Paragraph and heading reflow reads each line once: one word scan
-  (=Words= in =src/render.rs=) measures every word, notes its escapes and
-  counts the line's columns, and =WrapRows= writes the rows straight into
-  the render's output as ranges of an arena reused for every paragraph. The
-  output and its row maps are reserved from the source size. Other parts of
-  the reference render and the syntax paths still allocate or format on
-  visible updates. Treat those as migration work; do not claim that the
-  global allocation-free invariant is already met.
-- Org renders through the fused pass (=src/render/fused.rs=, from the
-  [[file-rev:a7a60bd:notes/C210/report--fused-render-spike.org][C210 spike]]):
-  one forward pass from source to rows, no parse tree, every buffer an
-  arena that =Renderer= keeps between renders (a document window keeps
-  one), so a warm render allocates nothing
-  (=a_warm_rerender_does_not_allocate=). On =--print= (plain) it runs
-  0.33 of the reference's instructions and 0.23 of its cycles per copy of
-  the 3.46 MB synthetic Org file, 0.52 and 0.32 on the window plan
-  (=~/.cache/org-view/ab/20260930T110453-c216-task1-plain/=). Text the
-  pass does not cover (Markdown, literal spans, drawers shown, item, block
-  and drawer folds, blocks highlighted as they render, which is coloured
-  =--print=, and timestamps, entities, LaTeX, scripts, footnotes and the
-  other objects =Unsupported= names) goes to the reference renderer; the
-  refusal is counted (=reference_renders=) and a document window's is
-  logged to =*log*= once per file and construct. A refusal costs the pass
-  up to where it stopped: a refusal of the whole render (Markdown, drawers
-  shown, a highlighted block) is found before any text is read, one met in
-  the text repeats on every relayout until the revision cache keeps the
-  decision ([[file-rev:033edd9:notes/C219/index.org][C219]]); the C1
-  review report, refused a tenth of the way in, costs 1.006 of the
-  reference.
-- The viewer's own hash maps (Markdown heading slugs and anchor targets,
-  resolved code-span targets, Org =CUSTOM_ID= labels) use =StableHashMap=
-  in =src/render.rs=, whose SipHash keys are fixed. Randomly seeded keys gave
-  each run different probe sequences and a different free order when the
-  maps dropped, so Markdown =--print= instruction counts varied by several
-  thousand per run. Markdown and Org documents without highlighted code
-  blocks now repeat within a few instructions.
-- Documents with highlighted code blocks still vary by a few thousand
-  instructions per run with address randomization off: syntect's own maps
-  (its scope repository and the lazily loaded syntax contexts) use the
-  randomly seeded std hasher, which the viewer cannot configure. Compare such
-  documents against the A/A null.
-- With address randomization off, one binary on one input path lands on
-  one fixed heap layout, and the work done depends on it: glibc =malloc=
-  (free-list scans and consolidation) and, in native profiles, syntect's
-  Oniguruma searches. The input path and any change that only moves heap
-  allocations can therefore shift the per-copy instructions of
-  source-heavy documents by up to about 1.6 per cent in either direction
-  (see [[input-path-layout][the input path rule]]). =bench_ab.py= rotates
-  the corpus path over rounds to measure that band; attribute a shift
-  outside it with callgrind before calling it a regression. A rebuild of
-  one revision with an unrelated text change repeated the control's counts
-  exactly, so code placement alone does not move them.
-- Test executables from C15 onward link the test-only counting allocator,
-  which changes allocation cost in every test, so a =source_scroll_harness=
-  comparison against a control retained before C15 is not like-for-like.
-  Retain a control at or after C15 for scroll comparisons.
-- =~/.cache/org-view/bin/control-86ffdd8= and =zoom-baseline-86ffdd8= predate
-  =MANIFEST.tsv= and have no manifest row; retain a fresh control instead of
-  citing them.
-- The allocation regressions in =src/tui/alloc_regression.rs= count UI-thread
-  allocations after warm-up. Both warm-ups wait for background highlighting
-  (source block highlight threads for =App=, the full-file cache for
-  =SourceView=), so the counts repeat exactly from run to run. These assert
-  zero:
-  - =ScreenPresenter::present= repainting a warm frame, and the frame
-    timing around it.
-  - The current-line highlight (=src/tui/current_line.rs=), decided once per
-    frame and filled on point's row.
-  - =App::draw= plus =present= on an Org document with tables and source
-    blocks, for unchanged frames and for half-page frames at 100×30 and
-    54×30: rows are decoded into the warm canvas; the modeline
-    (=ModelineCache= in =src/tui.rs=) is written again only when the path
-    label, major mode, width or theme changes; and the header
-    (=HeaderLine= in =src/tui/header_line.rs=) lays out a changed breadcrumb
-    in storage it keeps, its labels fitted with =LabelFit= rather than
-    shortened copies.
-  - =SourceView::draw= plus =present= on warm arrow and page scrolling in a
-    fixed Rust fixture at 100×30 and 54×30: =SourceView::request_visible=
-    asks for nothing while
-    every chunk near the screen is highlighted, and the source view keeps
-    its modeline the same way.
-  - Movement: =movement_primitives_do_not_allocate= runs every primitive of
-    =src/tui/motion.rs= (point, pages, wheel, bursts, recentring, edges) on
-    a warm document and source view.
-  Paths the regressions do not enter are not held to zero: a frame with an
-  active search or tree search builds its prompt with =format!=, compiles
-  its matcher and collects each matching row's ranges, and picker panels
-  are not measured. A path brought under a regression asserts zero, or its
-  measured count as a ceiling recorded here as debt; never raise a ceiling
-  to let a change pass.
-- Prior measurements and corpora are in =docs/viewport-performance-2026-09-26.md=
-  and =docs/performance-review-2026-09-26.md=. Extend those with new retained
-  controls rather than replacing old observations.
-- The Elisp scroll and TSV rendering diagnosis is recorded in
-  =docs/source-scroll-profile-2026-09-27.org=, including the limits of its
-  exploratory profile.
+How each area meets the rules above today, and its recorded debt, is in the context
+doc of the area. A path brought under an allocation regression asserts zero, or its
+measured count as a ceiling recorded as debt in the area's doc; never raise a ceiling
+to let a change pass.
+
+* Context docs
+:PROPERTIES:
+:ID:       org:01a0f3ca-53b6-77c9-b987-108d41eddce9
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+The rules above apply to every change. How each area meets them today, its
+measured figures and its recorded debt are in the doc for the area.
+
+| Area you change                          | Read                                    | Invariants it leans on |
+|------------------------------------------+-----------------------------------------+------------------------|
+| Renderer, reflow, fused pass             | docs/context/render.org                 | 5, 6                   |
+| Canvas, presenter, loop, pacing, faces   | docs/context/drawing-and-input.org      | 1, 2, 3, 5             |
+| Workers, holds, stages, child processes  | docs/context/background-work.org        | 2, 4                   |
+| Source view highlighting                 | docs/context/source-view.org            | 2, 4                   |
+| Pickers and preview                      | docs/context/navigation-and-pickers.org | 1, 2                   |
+| Startup, first frame, =x i=, CLI         | docs/context/file-info-and-external.org | 7                      |
+| Any comparison or new benchmark          | docs/context/measurement.org            | all                    |

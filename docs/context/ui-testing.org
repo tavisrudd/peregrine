@@ -1,0 +1,118 @@
+#+title: Testing the interface
+#+routes:
+
+This document covers how to check what the screen shows, in a real terminal driven
+through a private tmux server. Read it before calling any UI-visible change done, and
+when a bug report is about what the screen shows.
+
+* Recipe
+:PROPERTIES:
+:ID:       org:01a0f3ca-7dec-76c7-83b3-7f7a140285c6
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+Checking interactive behaviour: unit tests do not cover =run_core=, so verify
+every UI-visible fix in a real terminal as well, both by reading the screen
+text and by looking at a screenshot. Drive the debug binary in a detached tmux
+session:
+
+#+begin_src sh
+scripts/guarded-cargo build
+# Fixed size; keep the pane ID and pass it to every later tmux command
+# A private tmux server (-L), never the user's default server, under choom
+T="tmux -L ov-check -f /dev/null"
+PANE=$(choom -n 1000 -- $T new-session -d -s check -x 100 -y 30 -P -F '#{pane_id}' \
+  'target/debug/org-view README.md')
+$T send-keys -t "$PANE" '/' 'link' Enter   # type keys as a user would
+$T capture-pane -t "$PANE" -p -J           # read the rendered text
+scripts/pane-shot ov-check "$PANE" "$SCRATCH/wide.png"  # screenshot, socket name first
+$T resize-window -t "$PANE" -x 54 -y 30    # check phone width too
+scripts/pane-shot ov-check "$PANE" "$SCRATCH/phone.png"
+$T kill-server                             # always stop the private server
+#+end_src
+
+- A retained binary (=~/.cache/org-view/bin/org-view-<rev>=) is not named
+  =ov= or =org-view=, so the CLI does not pick the viewer by program name:
+  pass =--tui= (for example =org-view-<rev> --tui README.md=). Its =*help*=
+  links the README only while the build checkout still exists; the Nix
+  package installs the README beside the binary.
+- Find UI bugs before the user does. Beyond the fixed case, exercise the
+  features around the change (Org, Markdown and source files; scrolling,
+  resizing down to tiny sizes, folds, search, links, narrowing, pickers) and
+  inspect each screenshot. Fix what the change broke; record older bugs on a
+  card with repro steps.
+- Never touch the user's own tmux server: every test command passes
+  =-L <private-socket>= (one socket per agent, such as =ov-check-c4=), and the
+  session ends with =kill-server= on that socket. A crash or OOM kill in a
+  test then cannot take down the user's sessions. =~/.claude/bin/pane-capture=
+  uses the default server; use =scripts/pane-shot SOCKET PANE OUT.png= instead.
+  It fixes what plain =freeze= gets wrong: freeze ignores SGR 39 and 49
+  (default colours), so text after a styled span kept the span's colour, and
+  its font lacks glyphs such as =ᵢ= and =↳=; the script rewrites those codes
+  and renders through DejaVu Sans Mono.
+- Address panes by ID (=-t %42=), never by the current pane or a window name.
+- Do not use fixed sleeps. Poll the capture until the expected text appears
+  (for example 100 tries at 50 ms), and dump the screen when it times out.
+- Look at the screenshot, not only the text: =scripts/pane-shot= renders the
+  pane with its colours to a PNG that the Read tool displays. Check
+  alignment, colours, truncation, wrapped rows and stray escape residue, at
+  desktop and at phone width.
+- Before clicking links or opening URLs in a test session, put logging stubs
+  named =xdg-open= and =emacsclient= first on =PATH=, so no real browser or
+  editor launches: a web link opens the confirmation window and =y= runs
+  =xdg-open=; Alt-click and external file links run =emacsclient=.
+- Mouse and kitty-protocol keys are injected as raw bytes with
+  =$T send-keys -l=. =-l= writes the bytes to the pane as they are, whether or
+  not mouse reporting is on, so these three mistakes make a click do nothing:
+  - Writing the escape as ='\e[<0;9;4M'= in single quotes, or without =-l=:
+    tmux then types a backslash and the letters. Use bash =$'\e...'= quoting.
+  - Counting from zero: SGR rows and columns are 1-based, and row 1 is the top
+    row of the pane, as numbered by =capture-pane -p | cat -n=.
+  - Clicking before org-view has drawn: wait for the target text first.
+  Send the press (=M=) and the release (=m=). Button 0 is a left click, 8 an
+  Alt+left click, 35 pointer motion (hover), 64 and 65 the wheel. Key release
+  is =$'\e[113;1:3u'=. =click= below finds text on screen and clicks it. The
+  example's =links.org= holds =[[https://example.com/x][example site]]=, then
+  =[[*Far target][far target heading]]=, enough filler to push the heading
+  =* Far target= (body =Arrived.=) off the first screen, and that heading:
+
+#+begin_src sh
+# click PANE TEXT [BUTTON]: press and release on the first on-screen TEXT
+click() {
+  local at
+  at=$($T capture-pane -t "$1" -p | python3 -c '
+import sys
+for row, line in enumerate(sys.stdin, 1):
+    col = line.find(sys.argv[1])
+    if col >= 0:
+        print(f"{col + 1};{row}")
+        break' "$2")
+  [ -n "$at" ] || { echo "click: '$2' not on screen" >&2; return 1; }
+  $T send-keys -t "$1" -l $'\e[<'"${3:-0};$at"M $'\e[<'"${3:-0};$at"m
+}
+# wait_for PANE TEXT: poll the screen, dump it on timeout
+wait_for() {
+  for _ in $(seq 100); do
+    $T capture-pane -t "$1" -p | grep -qF -- "$2" && return 0
+    sleep 0.05
+  done
+  $T capture-pane -t "$1" -p; return 1
+}
+mkdir -p "$SCRATCH/bin"                    # logging link stubs
+for tool in xdg-open emacsclient; do
+  printf '#!/bin/sh\necho "%s $*" >> "%s/open.log"\n' "$tool" "$SCRATCH" \
+    > "$SCRATCH/bin/$tool"
+done
+chmod +x "$SCRATCH/bin/"*
+PANE=$($T new-session -d -s check -x 100 -y 30 -P -F '#{pane_id}' \
+  "env PATH=$SCRATCH/bin:\$PATH target/debug/org-view $SCRATCH/links.org")
+wait_for "$PANE" 'example site'
+click "$PANE" 'example site' && wait_for "$PANE" 'browser'  # web link prompt
+$T send-keys -t "$PANE" y && wait_for "$PANE" 'Opened'     # open.log has the URL
+click "$PANE" 'far target heading' && wait_for "$PANE" 'Arrived'  # internal link
+#+end_src
+
+  =click= counts characters, so text after a wide character (CJK, some
+  emoji) on the same row lands one column early per wide character.
+- =scripts/pane-shot=: tmux pane to PNG with default colours and full glyphs
+  (=pane-shot SOCKET PANE OUT.png=); the recipe above uses it.

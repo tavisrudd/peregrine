@@ -4,6 +4,8 @@
 mod alloc_count;
 mod cli;
 mod commit_outline;
+#[cfg(test)]
+mod context_routes;
 mod document;
 mod folds;
 mod input_safety;

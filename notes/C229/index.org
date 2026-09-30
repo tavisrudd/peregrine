@@ -59,17 +59,27 @@ demand for the area it works in (user, 2026-09-30).
   content lost (a diff check); live cards' references updated; the docs
   rule in =AGENTS.md= section 4 says where task-specific detail goes.
 
-* TODO Design the split
+* DONE Design the split
 :PROPERTIES:
 :ID:       org:01a0f3b6-456e-74e0-abea-f4f367f59ec3
 :ADDED:    [2026-09-30 Wed 12:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 12:45] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
 Propose the area list (for example render, input and drawing, navigation and pickers, source view, links, background work, UI testing) and which sections move; get the user's OK before moving text.
 
-* TODO Move and route
+* DONE Move and route
 :PROPERTIES:
 :ID:       org:01a0f3b6-4575-7597-b638-eb60a4996490
 :ADDED:    [2026-09-30 Wed 12:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 12:45] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 Move the text, add the routing tables, update references.
 

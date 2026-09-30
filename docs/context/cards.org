@@ -1,0 +1,33 @@
+#+title: Cards and the lane
+#+routes: Makefile
+
+This document holds the Emacs commands that change card and finding state and stamp new
+headings, and the build targets. Read it when you create a card, change a finding or
+task state, or edit a card or lane file.
+
+* Card commands
+:PROPERTIES:
+:ID:       org:01a0f3ca-74a9-7097-a92e-927040000c7f
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+#+begin_src sh
+# Mark a finding or task heading done (IDs are in its :ID: property)
+emacs -Q --batch -l ~/src/agentic-workflow/emacs/agent-init.el \
+  -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
+  '(dss/org-agent-todo-by-id "notes/C1/report--code-review-2026-09-28.org"
+     "org:FINDING-ID" "DONE" (list :agent "AGENT" :session-id "SESSION")
+     "Fixed in COMMIT.")'
+
+# Give every new heading in an Org file its ID and ADDED properties
+C_FILE=notes/C5/index.org emacs -Q --batch \
+  -l ~/src/agentic-workflow/emacs/agent-init.el --eval '(agent/org-stamp-cli)'
+#+end_src
+
+* Build targets
+:PROPERTIES:
+:ID:       org:01a0f3ca-74af-714b-a581-af588287162f
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- =Makefile=: =build=, =release=, =test= and =deploy= over =scripts/guarded-cargo=.

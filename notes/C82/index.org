@@ -34,7 +34,7 @@ frame on a 2.3 MB synthetic Org file.
 :END:
 
 - Allowed paths: =src/render/code.rs= (=CodeHighlightCache=), the hold in
-  =src/tui.rs=, =performance.org=.
+  =src/tui.rs=, =performance.org=, =docs/context/background-work.org=.
 - Gate: visible rows arrive first (or in chunks), colour is reused when a
   block's bytes, indent and width match, and the syntax set is warmed off
   the UI thread when a file with Babel blocks opens; measured with

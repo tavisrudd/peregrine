@@ -41,7 +41,7 @@ spike's measurements).
 :END:
 
 - Allowed paths: =src/render.rs= and its submodules, the source highlight
-  path, =src/tui/canvas.rs=, =crates/ov-render=, the ADR and =performance.org=.
+  path, =src/tui/canvas.rs=, =crates/ov-render=, the ADR, =performance.org= and =docs/context/drawing-and-input.org=.
 - Starts after C46 (retire the ANSI row path) merges.
 - Gate: the renderer emits style runs, the canvas no longer parses escape
   text for rendered rows; =--print= output unchanged; =bench_ab.py= with the

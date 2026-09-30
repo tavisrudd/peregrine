@@ -1,0 +1,63 @@
+#+title: Source view
+#+routes: src/tui/source_view* src/source_outline*
+
+This document covers source views, their tree-sitter outlines and the per-view highlight
+worker. Read it before any change under =src/tui/source_view*= or =src/source_outline*=,
+or to source highlighting. The scroll harness that measures it is in
+=docs/context/measurement.org=.
+
+* Modules
+:PROPERTIES:
+:ID:       org:01a0f3ca-7cc3-759d-b30a-b6c91cef0850
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- =src/tui/source_view.rs=, =src/source_outline.rs=: source view, tree-sitter outlines.
+  =src/tui/source_view/highlight.rs=: the per-view highlight worker (checkpointed syntax state).
+
+* Current implementation and debt
+:PROPERTIES:
+:ID:       org:01a0f3ca-7cca-77c3-876f-72998acc5ad3
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- Each source view has one highlight worker. It loads bat's assets once and
+  keeps syntect's parse and highlight state at chunk boundaries it has
+  passed: every 128-line chunk, or every few chunks in files large enough
+  that a fixed maximum of saved states would otherwise be exceeded. A chunk
+  costs its own lines, a few chunks back to its saved state, and any lines
+  between the furthest parsed point and it; the file is parsed from the top
+  at most once.
+  It reads new requests between chunks, and the view keeps every chunk it
+  receives, whichever request asked for it, taking a bounded number of
+  results per poll so a busy worker cannot starve drawing.
+  Its results carry no generation, on purpose: the channel belongs to one
+  view and the source bytes it highlights are immutable, so no result can
+  be stale; a new file or revision opens a new view with a new worker. Rows are written the way bat's
+  printer writes them (a parity test compares whole files against bat). For
+  =.rs= and =.el= files up to 512 KiB the worker's idle time walks the rest
+  of the file to fill the full cache. Typed runs for the cell renderer come
+  from the same regions, for every Rust row.
+  Rows are highlighted without wrapping, so the syntax cache and the full
+  pass survive every resize.
+  A source view frame whose rows on screen are not highlighted yet is held
+  the same way, through the same hold and bound, after any jump: a search,
+  =g e=, a mark, a link, far paging or a picker moving point in place. The
+  worker is asked for the rows on screen first, so the hold lasts as long as
+  those chunks take (parsing forward from the nearest saved state).
+  A buried source view drops its worker and highlighted rows. A picker
+  preview of it restarts the worker and shows it once its rows on screen
+  are highlighted (see the preview pipeline in =docs/context/navigation-and-pickers.org=). A link, =q=
+  or =b= back to it restarts the worker in a background job and shows the
+  view only once the rows on screen are highlighted, so the previous screen
+  stays until then and the first frame is never plain text. Link pulse
+  frames also take the worker's results, so rows reached during a pulse do
+  not wait for it to end.
+
+* Invariants this area leans on
+:PROPERTIES:
+:ID:       org:01a0f3ca-7cd0-7e53-b7b8-49efbad006cb
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 2 and 4 in =performance.org=.

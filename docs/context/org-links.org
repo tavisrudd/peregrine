@@ -1,0 +1,37 @@
+#+title: Org link forms
+#+routes:
+
+This document holds the link forms and rules for Org files in =notes/= and =docs/=. Read
+it when you write or edit an Org file there, or change link resolution (the =rg= ID
+lookup is in =docs/context/navigation-and-pickers.org=).
+
+* Forms
+:PROPERTIES:
+:ID:       org:01a0f3ca-7a8c-7b0d-8d4a-1031e025e5e2
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+These forms, which =~/.emacs.d/lisp/dss-org-git-link.el= and =ov= both follow:
+
+| Target                 | Form                                         | Notes                                      |
+|------------------------+----------------------------------------------+--------------------------------------------|
+| File                   | =[[file-rev:SHA:repo/relative/path][label]]= | Never =file:=.                             |
+| Org heading            | =[[id:org:...][label]]=                      | Never =::*Heading= words.                  |
+| Spot inside a section  | =[[file-rev:SHA:path::anchor-name][label]]=  | Put =<<anchor-name>>= at the spot.         |
+| Spot in the same file  | =[[anchor-name][label]]=                     |                                            |
+| Source file            | =[[file-rev:SHA:src/file.rs][symbol_name]]=  | File only; name the symbol in the label.   |
+
+* Rules
+:PROPERTIES:
+:ID:       org:01a0f3ca-7a93-78d4-8c58-32684bb4bd5c
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- =SHA= is the short hash of a commit that already contains the target. The
+  link opens the working-tree copy and falls back to that revision if the file
+  moves or goes away. To link a file or anchor added in the current change,
+  commit first, then add the link pinned to that commit in a follow-up commit.
+- Give a target heading an ID (=org-id-get-create= or the stamp command) before
+  linking it.
+- =c set … done= writes its archive-log line as a =file-rev:= link pinned to
+  =HEAD=, and =c related C<ID> files= follows a card's =file-rev:= links.
