@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C155
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C97 report 2026-09-29: three places where views differ and one shared option now chooses; the user decides
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0effd-2e28-79e3-b98d-37a8ee8bacda
 :ADDED:    [2026-09-29 Tue 18:45]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 21:07]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 #+title: C155 — Movement decisions
 #+date: 2026-09-29
