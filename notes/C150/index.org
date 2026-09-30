@@ -49,10 +49,15 @@ tmux recipes drive retained binaries.
   =*help*= and following it opens the README at Use; help text is the same
   for every build of one revision; a test.
 
-* TODO README found at run time
+* DONE README found at run time
 :PROPERTIES:
 :ID:       org:01a0efc8-b931-7e72-a54c-0128cb5b4dda
 :ADDED:    [2026-09-29 Tue 17:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 18:02] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Ship the README with the package or in the binary, and find it at run

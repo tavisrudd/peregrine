@@ -193,6 +193,10 @@ the working tree as it stands, named with a hash of its diff and marked dirty.
 =source_scroll_harness= can run from the control. A name already retained is
 not rebuilt.
 
+A retained executable is not named =ov=, so drive it in tmux with =--tui=
+(=org-view-<rev> --tui FILE=); without it the CLI prints instead of opening
+the viewer.
+
 #+begin_src sh
 scripts/retain-bin.sh --tests          # control at HEAD, before editing
 # ... make the change and commit it, or use --tree for uncommitted work ...
