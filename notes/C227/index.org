@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C227
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C216 review: PERF noise for whole-render refusals, global counter, per-loop check
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :ID:       org:01a0f3b5-eec4-7f45-9d25-ad5ec76bb3a3
 :ADDED:    [2026-09-30 Wed 12:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 12:35]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
 :END:
 #+title: C227 — Fallback logging cleanup
 #+date: 2026-09-30

@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C230
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-30: --plain is for agents; drop decorative glyphs and borders
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :ID:       org:01a0f3b9-8979-79b0-a0f6-86838d1ff93c
 :ADDED:    [2026-09-30 Wed 12:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 12:35]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
 :END:
 #+title: C230 — Token-lean --plain output for agents
 #+date: 2026-09-30

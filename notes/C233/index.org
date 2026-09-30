@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C233
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   2026-09-30: nix build of main failed once on source-cache deadline tests, passed on retry
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f3d0-544a-75f0-9b50-e6a0bd111abf
+:ADDED:    [2026-09-30 Wed 12:35]
+:END:
+#+title: C233 — Flaky background-cache tests
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f3d0-5452-75e2-b8b9-a168e0af80a1
+:ADDED:    [2026-09-30 Wed 12:35]
+:END:
+
+Tests that wait for a background result fail under load. The =nix profile
+upgrade= build of main on 2026-09-30 failed once with
+=movement_primitives_do_not_allocate= and
+=warm_source_scroll_does_not_allocate= (=src/tui/alloc_regression.rs=:
+"full source cache did not arrive" after their 30 second deadline), and
+passed on the retry with nothing changed. Earlier the same day, with the
+load average near 30, =make test= failed the same way in
+=src/tui/source_view.rs= (=rust_installs_full_syntax_cache_after_cold_jump=,
+=typed_syntax_chunk_reaches_visible_cell_row= and others) and in the
+C212 linear-time tests, which have wall-clock budgets.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f3d0-5457-783d-afb2-2c0d6467bc3f
+:ADDED:    [2026-09-30 Wed 12:35]
+:END:
+
+- Allowed paths: the tests named above and their helpers; the highlight
+  worker only if a test needs a deterministic hook.
+- Gate: the tests wait on the worker's result (a channel or a join), not
+  on wall-clock deadlines, or run the worker's step inline; linear-time
+  tests compare instruction or step counts at N and 2N instead of seconds;
+  =make test= passes three times running under a parallel build.
+
+* TODO Deterministic waits
+:PROPERTIES:
+:ID:       org:01a0f3d0-55bb-7734-b07c-851c2a2fb2ce
+:ADDED:    [2026-09-30 Wed 12:35]
+:END:
+Find why a 30 second wait can miss (starved worker, shared permits) and replace deadlines with deterministic waits.
