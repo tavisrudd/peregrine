@@ -287,13 +287,7 @@ pub(crate) fn run() {
             let symbols = source_outline::parse(mode, &bytes);
             let mut output = io::stdout().lock();
             for symbol in symbols {
-                if let Err(error) = writeln!(
-                    output,
-                    "{:>5} {}{}",
-                    symbol.line,
-                    "  ".repeat(symbol.depth.min(20)),
-                    symbol.label
-                ) {
+                if let Err(error) = writeln!(output, "{}", symbol.tree_row()) {
                     if error.kind() != io::ErrorKind::BrokenPipe {
                         eprintln!("org-view: {error}");
                         process::exit(1);
@@ -377,15 +371,20 @@ pub(crate) fn run() {
         });
     let source = document::OutlineDocument::from_source(mode, &raw_source, &file);
     if print_view {
-        // The tree's colour is opt-in: `--print` or `--pretty`.
-        let color = style.color && (args.print || args.pretty);
+        // The tree is plain unless `--pretty` asks for the decorated one.
+        let tree_decorations = if args.pretty {
+            style.decorations
+        } else {
+            Decorations::Plain
+        };
+        let color = style.color && args.pretty;
         let result = if args.tree {
             // Clap rejects --tree with --search, so the target is a jump.
             let jump = match initial_target {
                 Some(tui::InitialTarget::Jump(jump)) => Some(jump),
                 Some(tui::InitialTarget::Search(_)) | None => None,
             };
-            tui::print_tree(&source, width, jump, args.zoom, color)
+            tui::print_tree(&source, width, jump, args.zoom, color, tree_decorations)
         } else {
             tui::print_zoomed_contents(&source, width, initial_target, color, style.decorations)
         };

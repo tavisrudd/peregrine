@@ -92,8 +92,8 @@ User decision 2026-09-30: the flags are two independent axes.
 - Also accept =--pretty= / =--no-pretty= (user, 2026-09-30): =--no-pretty= is an alias of =--plain=.
 
 Landed: =output_style= in =src/cli.rs= is the one decision (destination,
-decorations, colour). =--tree= colour stays opt-in (=--print= or =--pretty=
-with =CLICOLOR_FORCE= or a terminal); =--tree= has no decorated layout yet, so
-C238 can hook its plain default in by reading =args.pretty= beside
-=style.decorations=. Installed =c= previews already failed before this change
-(the viewer alias needs a terminal); =c= now passes =--pretty=.
+decorations, colour). =--tree= stays plain; =--tree --pretty= passes
+=Decorations::Terminal= to =print_tree= (coloured with a terminal or
+=CLICOLOR_FORCE=). A source file's tree has no decorated layout, so
+=--pretty= leaves it as it is. Installed =c= previews already failed before
+this change (the viewer alias needs a terminal); =c= now passes =--pretty=.

@@ -7,8 +7,8 @@ use crate::org_scan::list_item_indent;
 use crate::paths::{display_home_path, display_path};
 use crate::render::{
     document_title, heading_style, plain_title_text, render_view_with_layout,
-    render_view_with_literals, render_view_with_source_highlighting, visible_source,
-    visible_source_with_rules, visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
+    render_view_with_source_highlighting, visible_source, visible_source_with_rules, visible_width,
+    CodeHighlightCache, HeadingRow, RenderOutput,
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
@@ -1223,9 +1223,9 @@ fn build_tree_outline(
     literals: crate::document::LiteralView<'_>,
     outline: &[OutlineItem],
     width: usize,
-    origin_cursor: usize,
-    origin_top: usize,
+    (origin_cursor, origin_top): (usize, usize),
     show_ids: bool,
+    decorations: crate::render::Decorations,
 ) -> TreeOutline {
     let mut headings_only = String::new();
     let mut heading_literals = Vec::new();
@@ -1245,12 +1245,14 @@ fn build_tree_outline(
         headings_only.push('\n');
     }
     let heading_literals = crate::document::Literals::new(heading_literals);
-    let rendered = render_view_with_literals(
+    let layout = crate::render::ParagraphLayout::for_tree(decorations);
+    let rendered = render_view_with_layout(
         &headings_only,
         width.saturating_sub(1).max(20),
         true,
         &Folds::new(),
         true,
+        layout,
         heading_literals.view(0..headings_only.len()),
     );
     let rendered_lines: Vec<_> = rendered.text.lines().collect();
@@ -1580,9 +1582,9 @@ impl App {
             self.literals.view(0..self.source.len()),
             &self.outline,
             self.width,
-            self.cursor,
-            self.top,
+            (self.cursor, self.top),
             self.paragraph_layout.headings().tree_ids,
+            crate::render::Decorations::Terminal,
         )
     }
 
@@ -6459,6 +6461,7 @@ pub(super) fn print_tree(
     target: Option<JumpTarget>,
     zoom: bool,
     color: bool,
+    decorations: crate::render::Decorations,
 ) -> io::Result<String> {
     let target_offset = match target {
         Some(jump) => {
@@ -6485,9 +6488,9 @@ pub(super) fn print_tree(
         source.literals().view(0..source.len()),
         &outline,
         width,
-        0,
-        0,
+        (0, 0),
         true,
+        decorations,
     );
     if let Some(offset) = target_offset {
         tree.cursor = tree
@@ -12781,7 +12784,15 @@ mod tests {
 
         let document =
             crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
-        let full = print_tree(&document, 80, None, false, false).unwrap();
+        let full = print_tree(
+            &document,
+            80,
+            None,
+            false,
+            false,
+            crate::render::Decorations::Plain,
+        )
+        .unwrap();
         assert!(full.contains("[org:root]"));
         let child_tree = print_tree(
             &document,
@@ -12789,11 +12800,15 @@ mod tests {
             Some(JumpTarget::Id("org:child".into())),
             true,
             false,
+            crate::render::Decorations::Plain,
         )
         .unwrap();
         assert!(child_tree.contains("[org:child]"), "{child_tree}");
         assert!(!child_tree.contains("[org:root]"), "{child_tree}");
         assert!(full.contains("[org:child]"));
+        assert!(full.starts_with("* Root"), "{full}");
+        assert!(full.contains("\n** Child"), "{full}");
+        assert!(!full.contains(['●', '○']), "{full}");
         assert!(!full.contains("body."));
         assert!(!full.contains('\x1b'));
         let child = print_zoomed_contents(

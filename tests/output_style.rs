@@ -148,9 +148,19 @@ fn standard_input_follows_the_same_rules() {
 }
 
 #[test]
-fn the_decorated_tree_is_available_with_pretty() {
+fn the_tree_is_plain_and_pretty_makes_it_decorated() {
     let doc = file();
-    let out = run(None, &[doc.path(), "--tree", "--pretty"], &[]);
-    assert_eq!(out.status, Some(0), "{}", out.stderr);
-    assert!(out.stdout.contains("Heading"), "{}", out.stdout);
+    let plain = run(None, &[doc.path(), "--tree"], &[]);
+    assert_eq!(plain.status, Some(0), "{}", plain.stderr);
+    assert!(plain.stdout.starts_with("* Heading"), "{}", plain.stdout);
+    let pretty = run(None, &[doc.path(), "--tree", "--pretty"], &[]);
+    assert_eq!(pretty.status, Some(0), "{}", pretty.stderr);
+    assert!(pretty.stdout.contains("Heading"), "{}", pretty.stdout);
+    assert!(!pretty.stdout.contains("* Heading"), "{}", pretty.stdout);
+    let coloured = run(
+        None,
+        &[doc.path(), "--tree", "--pretty"],
+        &[("CLICOLOR_FORCE", "1")],
+    );
+    assert!(coloured.stdout.contains('\x1b'), "{}", coloured.stdout);
 }

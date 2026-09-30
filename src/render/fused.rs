@@ -2012,7 +2012,11 @@ impl Fused {
             self.line = text;
             return Err(error);
         }
-        prettify_list_bullet(&mut text, color, ctx.rules);
+        // Only a source list item gets a bullet glyph (a code span holding
+        // `- ` is text); plain rows keep the bullet as typed.
+        if !ctx.layout.decorations.is_plain() && list_marker(line, false).is_some() {
+            prettify_list_bullet(&mut text, color, ctx.rules);
+        }
         if text.trim().is_empty() {
             self.flush(fill_width);
             self.blank_count += 1;
