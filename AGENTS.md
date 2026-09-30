@@ -85,10 +85,37 @@ One crate: `src/main.rs` calls `cli::run` in `src/cli.rs`; `src/mode.rs` holds t
 modes and the mode loader; `src/tui.rs` and `src/tui/` are the viewer; `src/render.rs` and
 `src/render/` are the Org and Markdown renderer; `crates/ov-render` holds the cell types.
 Design documents are in `docs/` and cards and reports in `notes/`. Each area's module map,
-implementation notes and recorded debt are in its context doc, routed at the end of this file.
+implementation notes and recorded debt are in its context doc, routed below.
 
 - Design: `docs/adr-0001-render-system.org`, `docs/window-and-position-plan-2026-09-28.org`,
   `docs/architecture-review-2026-09-26.org`. Backlog: `docs/backlog.org`.
+
+## Context docs
+
+Read the doc for your area before you change it, in addition to this file.
+A change that spans areas reads each one. Update the doc when the change makes
+a line in it untrue.
+
+| Area you change                                                                                                              | Read                                                                                             |
+|------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------|
+| Renderer, documents, folds, Org scan, projections                                                                            | docs/context/render.org                                                                          |
+| Canvas, presenter, event loop, pacing, faces,                                                                                | docs/context/drawing-and-input.org                                                               |
+| header, modeline, movement, narrowing, keymap                                                                                |                                                                                                  |
+| Threads, child processes, worker holds, stages                                                                               | docs/context/background-work.org                                                                 |
+| Source views, tree-sitter outlines, highlighting                                                                             | docs/context/source-view.org                                                                     |
+| Pickers, preview, history, marks, overlays, modes                                                                            | docs/context/navigation-and-pickers.org                                                          |
+| File information, editor handoff, CLI output                                                                                 | docs/context/file-info-and-external.org                                                          |
+| Any change to rendering, drawing, presenter, input, caches, reflow or background jobs (the comparison recipe); bench scripts | docs/context/measurement.org                                                                     |
+| Following links, link hover and pulse, `q`/`b` back                                                                          | docs/context/navigation-and-pickers.org, docs/context/source-view.org (restarts in source views) |
+| Any UI-visible change (before done)                                                                                          | docs/context/ui-testing.org                                                                      |
+| Cards, findings, lane files                                                                                                  | docs/context/cards.org                                                                           |
+| Writing or editing Org in notes/ or docs/                                                                                    | docs/context/org-links.org                                                                       |
+| Design intent and user decisions                                                                                             | docs/window-and-position-plan-2026-09-28.org,                                                    |
+|                                                                                                                              | docs/adr-0001-render-system.org,                                                                 |
+|                                                                                                                              | docs/architecture-review-2026-09-26.org                                                          |
+
+To find the doc for a file you will change: `rg -n '^#\+routes:' docs/context` — a route
+ending in `*` covers every path with that prefix. A file claimed by two docs reads both.
 
 ## Performance rules
 
@@ -122,8 +149,9 @@ A session that starts with a bare `go` runs this loop without asking:
 1. Read `notes/org-view/index.org`. If `notes/org-view/active/` holds a card,
    resume it. Otherwise take the first card in `notes/org-view/sequence.org`
    whose gate is met and run `c set C<ID> active`.
-2. Read the card and only the context it names. Work its open task headings
-   in order. For a remediation card, each task is one finding in the C1
+2. Read the card and the context it names, then the context doc of each area
+   its allowed paths touch (routing table under "Context docs"; each doc's
+   `#+routes:` line lists its files). Work its open task headings in order. For a remediation card, each task is one finding in the C1
    report: read the finding, fix it, and add a regression test.
 3. After each fix: run the code checks and the docs check, commit the fix with
    its doc and note updates, and mark the finding and card task `DONE`.
@@ -239,13 +267,14 @@ checkout and worktree:
 - Widths: use `unicode-width`; guard `usize` subtraction for narrow terminals.
 - Tests: assert on ANSI-stripped text, not escape codes; no leftover `eprintln!`.
 
-Checking interactive behaviour: every UI-visible fix is checked in a real terminal as well, by
-reading the screen text and by looking at a screenshot, at desktop and at phone width. Drive
-the binary on a private tmux server (`-L <socket>`), never the user's own tmux server. The
-recipe, helpers and pitfalls are in `docs/context/ui-testing.org`.
-
-- Keep scratch files, screenshots included, under the session's scratch
-  directory, not the repo.
+Checking interactive behaviour: unit tests do not cover `run_core`, so every UI-visible fix is
+checked in a real terminal, by screen text and by an opened screenshot, at desktop and phone
+width, on a private tmux server (`-L <socket>`), never the user's own. Exercise the features
+around the change, not only the fixed case. Put logging stubs for `xdg-open` and `emacsclient`
+first on `PATH` before clicking links. Kill the private server when done and SIGKILL any viewer
+you started whose terminal is gone. Read `docs/context/ui-testing.org` before the first tmux
+command: it holds the recipe, the `click`/`wait_for` helpers and the pitfalls. Keep scratch
+files, screenshots included, under the session's scratch directory, not the repo.
 
 ### 4. Keeping docs current
 
@@ -327,26 +356,3 @@ Diagrams and commands:
   block only for graphs too tangled to draw by hand.
 - Put commands a reader will run in `#+begin_src sh` Babel blocks, with a
   comment per line when it is not obvious.
-
-## Context docs
-
-Read the doc for your area before you change it, in addition to this file.
-A change that spans areas reads each one. Update the doc when the change makes
-a line in it untrue.
-
-| Area you change                                   | Read                                          |
-|---------------------------------------------------|-----------------------------------------------|
-| Renderer, documents, folds, Org scan, projections | docs/context/render.org                       |
-| Canvas, presenter, event loop, pacing, faces,     | docs/context/drawing-and-input.org            |
-| header, modeline, movement, narrowing, keymap     |                                               |
-| Threads, child processes, worker holds, stages    | docs/context/background-work.org              |
-| Source views, tree-sitter outlines, highlighting  | docs/context/source-view.org                  |
-| Pickers, preview, history, marks, overlays, modes | docs/context/navigation-and-pickers.org       |
-| File information, editor handoff, CLI output      | docs/context/file-info-and-external.org       |
-| A performance claim or comparison, bench scripts  | docs/context/measurement.org                  |
-| Any UI-visible change (before done)               | docs/context/ui-testing.org                   |
-| Cards, findings, lane files                       | docs/context/cards.org                        |
-| Writing or editing Org in notes/ or docs/         | docs/context/org-links.org                    |
-| Design intent and user decisions                  | docs/window-and-position-plan-2026-09-28.org, |
-|                                                   | docs/adr-0001-render-system.org,              |
-|                                                   | docs/architecture-review-2026-09-26.org       |

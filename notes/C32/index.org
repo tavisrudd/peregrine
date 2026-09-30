@@ -32,7 +32,7 @@
 Markdown text that should be literal is interpreted:
 
 - Inline code in backticks is not literal: =`$PATH$`= renders as math,
-  =`[[x][y]]`= as a link (visible in the link-forms table in =AGENTS.md=),
+  =`[[x][y]]`= as a link (visible in the link-forms table in =docs/context/org-links.org=),
   and =`<<t>>`= as 🏳.
 - =\*not em\*= renders as =\not em\=, keeping the backslashes and dropping
   the stars.

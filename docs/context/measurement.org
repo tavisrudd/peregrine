@@ -96,7 +96,9 @@ cold cases reflect that preemption on every arm. It writes =receipt.json=,
 =~/.cache/org-view/ab-corpus/<digest>/=, named by the content, so every
 receipt of the same corpus uses the same paths and receipts compare with
 each other; documents are keyed by their index and source path, so two
-documents with the same file name stay apart.
+documents with the same file name stay apart. The default corpus reads the frozen
+copies of =AGENTS.md= and =performance.org= in =tests/corpus/= (=agents-guide.md= and
+=performance.org=), not the live files, so shrinking the live files moves no baseline.
 
 #+begin_src sh
 B=~/.cache/org-view/bin

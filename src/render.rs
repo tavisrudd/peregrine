@@ -5979,7 +5979,7 @@ mod tests {
         assert!(masked_cases > 1000, "{masked_cases}");
         for (path, bytes) in [
             crate::test_fixtures::fixture!("README.md"),
-            crate::test_fixtures::fixture!("tests/corpus/AGENTS.md"),
+            crate::test_fixtures::fixture!("tests/corpus/agents-guide.md"),
             crate::test_fixtures::fixture!("tests/corpus/performance.org"),
             crate::test_fixtures::fixture!("notes/C1/report--code-review-2026-09-28.org"),
         ] {

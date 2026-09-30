@@ -73,7 +73,7 @@ EVENTS = "instructions,cycles,branches,branch-misses,page-faults,minor-faults"
 # which the corpus digest includes.
 DEFAULT_DOCS = [
     "README.md",
-    "tests/corpus/AGENTS.md",
+    "tests/corpus/agents-guide.md",
     "tests/corpus/performance.org",
     "notes/C1/report--code-review-2026-09-28.org",
     "docs/window-and-position-plan-2026-09-28.org",

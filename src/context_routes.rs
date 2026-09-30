@@ -8,6 +8,9 @@
 
 use crate::test_fixtures::{fixture, ORG_FILES, SOURCES};
 
+/// The live `AGENTS.md`, whose routing table must name every context doc.
+const AGENTS_GUIDE: &[u8] = fixture!("AGENTS.md").1;
+
 /// Every context doc, embedded so the test runs away from its checkout.
 const CONTEXT_DOCS: &[(&str, &[u8])] = &[
     fixture!("docs/context/background-work.org"),
@@ -92,4 +95,13 @@ fn the_route_check_reports_an_unrouted_path() {
         unrouted(paths.into_iter(), &routes),
         ["src/d.rs", "src/ab.rs"]
     );
+}
+
+#[test]
+fn every_context_doc_has_a_row_in_the_agents_routing_table() {
+    let guide = std::str::from_utf8(AGENTS_GUIDE).unwrap();
+    let table = &guide[guide.find("## Context docs").expect("routing section")..];
+    for (path, _) in CONTEXT_DOCS {
+        assert!(table.contains(path), "AGENTS.md routing table lacks {path}");
+    }
 }
