@@ -2,6 +2,7 @@
 
 use super::help::keys_of;
 use super::keymap::Keymap;
+use super::search_ui::SearchSelection;
 use super::{
     canvas::Canvas,
     fixed_panel_rows, search_prompt,
@@ -62,6 +63,18 @@ pub(super) struct CommandPalette {
     pub(super) selected: usize,
 }
 
+impl SearchSelection for CommandPalette {
+    fn match_count(&self) -> usize {
+        self.matches.len()
+    }
+    fn selected_index(&self) -> usize {
+        self.selected
+    }
+    fn select_index(&mut self, index: usize) {
+        self.selected = index;
+    }
+}
+
 impl CommandPalette {
     /// The palette for a buffer in `mode`, listing the keys `keymap` binds
     /// there.
@@ -78,10 +91,6 @@ impl CommandPalette {
 
     pub(super) fn rows(&self, height: usize) -> usize {
         fixed_panel_rows(height, 12)
-    }
-
-    pub(super) fn match_count(&self) -> usize {
-        self.matches.len()
     }
 
     pub(super) fn selected_command(&self) -> Option<ViewCommand> {
@@ -103,14 +112,6 @@ impl CommandPalette {
             })
             .collect();
         self.selected = 0;
-    }
-
-    pub(super) fn step(&mut self, direction: isize, wrap: bool) {
-        if let Some(next) =
-            super::search_ui::stepped_index(self.selected, self.matches.len(), direction, wrap)
-        {
-            self.selected = next;
-        }
     }
 
     /// Leave room below the window for the palette in a frame `height`
@@ -174,17 +175,12 @@ impl CommandPalette {
             }
             Event::Mouse(mouse) => {
                 let panel = PanelRows::for_frame(screen_height, self.rows(screen_height));
-                if let Some(selected) = search_ui::mouse_selection(
+                changed = self.mouse(
                     mouse.kind,
                     mouse.row as usize,
                     panel.results,
                     self.rows(screen_height),
-                    self.match_count(),
-                    self.selected,
-                ) {
-                    self.selected = selected;
-                    changed = true;
-                }
+                );
             }
             Event::Resize(width, height) => {
                 if let Some(view) = source_view {
@@ -267,7 +263,7 @@ impl CommandPalette {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, CommandPalette, ViewCommand};
+    use super::{Action, CommandPalette, SearchSelection, ViewCommand};
     use crate::mode::{MARKDOWN_MODE, ORG_MODE};
     use crate::tui::keymap::Keymap;
     use crate::tui::App;

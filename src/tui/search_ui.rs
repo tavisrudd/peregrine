@@ -217,12 +217,52 @@ pub(super) fn mouse_selection(
     }
 }
 
+/// How far the page keys move a picker's selection.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum PageStep {
+    /// The list's rows on screen.
+    Whole,
+    /// Half of them, as the page keys move point in a window.
+    Half,
+}
+
+impl PageStep {
+    /// The step for a list showing `rows`.
+    pub(super) fn rows(self, rows: usize) -> usize {
+        match self {
+            Self::Whole => rows.max(1),
+            Self::Half => super::half_page(rows),
+        }
+    }
+}
+
+/// `PageDown` and `PageUp`, unmodified, as in the document view.
+pub(super) fn page_key_direction(key: KeyEvent) -> Option<isize> {
+    if !key.modifiers.is_empty() {
+        return None;
+    }
+    match key.code {
+        KeyCode::PageDown => Some(1),
+        KeyCode::PageUp => Some(-1),
+        _ => None,
+    }
+}
+
+/// Picker selection: the movement primitive of every list of matches,
+/// whose display keeps the selection centred (`first_visible_match`). A
+/// picker answers its match count and selection; stepping, wrapping,
+/// paging and the wheel and click are written here once.
 pub(super) trait SearchSelection {
     fn match_count(&self) -> usize;
     fn selected_index(&self) -> usize;
     fn select_index(&mut self, index: usize);
+    /// A key asks to move the selection, before it moves (or cannot).
+    fn selection_key(&mut self) {}
 
+    /// Moves the selection `amount` matches, wrapping at the ends when
+    /// `wrap`; returns whether it moved.
     fn step(&mut self, amount: isize, wrap: bool) -> bool {
+        self.selection_key();
         let Some(next) = stepped_index(self.selected_index(), self.match_count(), amount, wrap)
         else {
             return false;
@@ -232,6 +272,12 @@ pub(super) trait SearchSelection {
         }
         self.select_index(next);
         true
+    }
+
+    /// The page keys: `direction` pages of a list showing `rows`, clamped
+    /// at its ends.
+    fn page(&mut self, direction: isize, rows: usize, step: PageStep) -> bool {
+        self.step(direction * step.rows(rows) as isize, false)
     }
 
     fn mouse(&mut self, kind: MouseEventKind, row: usize, results_row: usize, rows: usize) -> bool {
@@ -467,6 +513,22 @@ mod tests {
         assert_eq!(selection.selected, 0);
         selection.step(-1, true);
         assert_eq!(selection.selected, 2);
+        selection.count = 20;
+        selection.selected = 0;
+        let page_down = KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE);
+        assert_eq!(page_key_direction(page_down), Some(1));
+        assert_eq!(
+            page_key_direction(KeyEvent::new(KeyCode::PageUp, KeyModifiers::SHIFT)),
+            None
+        );
+        selection.page(1, 6, PageStep::Half);
+        assert_eq!(selection.selected, 3);
+        selection.page(1, 6, PageStep::Whole);
+        assert_eq!(selection.selected, 9);
+        selection.page(1, 60, PageStep::Whole);
+        assert_eq!(selection.selected, 19);
+        selection.page(-1, 7, PageStep::Half);
+        assert_eq!(selection.selected, 15);
     }
 
     #[test]

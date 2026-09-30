@@ -6,7 +6,7 @@ use super::preview::{Landing, Preview, PreviewOptions, Target};
 use super::{
     canvas::Canvas,
     faces, fixed_panel_rows, related_map, search_prompt,
-    search_ui::{begin_result, draw_prompt, end_result, match_patch},
+    search_ui::{begin_result, draw_prompt, end_result, match_patch, SearchSelection},
     selection_counter, visible_width, App, HeadingMatcher, PanelRows, SourceView,
     SEARCH_PROMPT_STYLE,
 };
@@ -14,7 +14,7 @@ use super::{search_ui, source_view, ScreenSize, ViewCommand};
 use crate::document::project_root;
 use crate::mode::{mode_for, SessionData};
 use crate::paths::display_home_path;
-use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use std::os::unix::ffi::OsStrExt;
 use std::{
     collections::HashSet,
@@ -102,6 +102,25 @@ pub(super) struct FilePicker {
     scan_notice: Option<String>,
 }
 
+/// The candidates as a selection; the page keys move it a whole page.
+impl SearchSelection for FilePicker {
+    fn match_count(&self) -> usize {
+        self.matches.len()
+    }
+    fn selected_index(&self) -> usize {
+        self.selected
+    }
+    fn select_index(&mut self, index: usize) {
+        self.selected = index;
+    }
+    /// A moving selection drops an `Enter` waiting for the preview and the
+    /// previous preview's error.
+    fn selection_key(&mut self) {
+        self.preview.pending_accept = false;
+        self.preview.error = None;
+    }
+}
+
 impl FilePicker {
     /// Handles one input while the picker is open: a directory command,
     /// query and selection edits, previews, and accepting or cancelling.
@@ -160,9 +179,9 @@ impl FilePicker {
                     // The event loop logs the switch as an open.
                     return Action::Accepted { new_root };
                 }
-                if let Some(pages) = page_key_direction(key) {
-                    let rows = self.visible_candidate_rows(screen.height).max(1);
-                    self.step(pages * rows as isize, false);
+                if let Some(pages) = search_ui::page_key_direction(key) {
+                    let rows = self.visible_candidate_rows(screen.height);
+                    self.page(pages, rows, search_ui::PageStep::Whole);
                     changed = true;
                 } else if let Some(direction) = search_ui::selection_key_direction(key) {
                     self.step(direction, search_ui::selection_key_wrap(key));
@@ -176,17 +195,12 @@ impl FilePicker {
             }
             Event::Mouse(mouse) => {
                 let panel = PanelRows::for_frame(screen.height, self.panel_rows(screen.height));
-                if let Some(selected) = search_ui::mouse_selection(
+                changed = self.mouse(
                     mouse.kind,
                     mouse.row as usize,
                     self.candidate_row_start(panel.results),
                     self.visible_candidate_rows(screen.height),
-                    self.match_count(),
-                    self.selected,
-                ) {
-                    self.selected = selected;
-                    changed = true;
-                }
+                );
             }
             Event::Resize(width, height) => {
                 self.preview.resize(nav, width as usize, height as usize);
@@ -395,10 +409,6 @@ impl FilePicker {
         results_row
     }
 
-    pub(super) fn match_count(&self) -> usize {
-        self.matches.len()
-    }
-
     pub(super) fn selected_path(&self) -> Option<&Path> {
         self.matches
             .get(self.selected)
@@ -500,16 +510,6 @@ impl FilePicker {
                     .position(|index| self.candidates[*index] == path)
             })
             .unwrap_or(0);
-    }
-
-    pub(super) fn step(&mut self, direction: isize, wrap: bool) {
-        self.preview.pending_accept = false;
-        self.preview.error = None;
-        if let Some(next) =
-            super::search_ui::stepped_index(self.selected, self.matches.len(), direction, wrap)
-        {
-            self.selected = next;
-        }
     }
 
     /// The prompt's scope: the root directory's name at phone width, a
@@ -653,19 +653,6 @@ fn color_directory_segments(label: &str) -> String {
     styled.push_str("\x1b[0m");
     styled.push_str(basename);
     styled
-}
-
-/// PageDown and PageUp move the selection a page of candidates, clamped at
-/// the ends of the list.
-fn page_key_direction(key: KeyEvent) -> Option<isize> {
-    if !key.modifiers.is_empty() {
-        return None;
-    }
-    match key.code {
-        KeyCode::PageDown => Some(1),
-        KeyCode::PageUp => Some(-1),
-        _ => None,
-    }
 }
 
 /// The files a project scan found. `notice` says why the listing may be
@@ -814,7 +801,7 @@ fn normalize_lexically(path: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::{color_directory_segments, Action, FilePicker, SessionData};
+    use super::{color_directory_segments, Action, FilePicker, SearchSelection, SessionData};
     use crate::tui::message_log::MessageLog;
     use crate::tui::message_log::LOG_PATH;
     use crate::tui::{

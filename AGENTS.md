@@ -120,6 +120,15 @@ performance, and the workflow rules every session follows.
   its face (`CurrentLineOptions`, including the face while searching) and the row fill,
   and the tree's selected row. A view answers point's line, what the window is doing
   and whether a search is active through `CurrentLine`.
+- `src/tui/motion.rs`: the one set of movement primitives every window runs: point
+  up and down, pages and half pages, the edges, the wheel, bursts of held keys and
+  wheel ticks, `C-l` recentring, and sibling and parent motion over an outline. A
+  window answers its rows, point, top row and height through `PointMotion`
+  (`MotionOptions`: text windows keep end padding, the trees end flush, the quick
+  preview leaves point to the wheel); a mode's outline answers entry levels through
+  `OutlineLevels`, and `OutlineMotion` moves over it. Documents, `*log*`, `*help*`,
+  source views, both trees and the quick preview implement them; pickers move their
+  selection with `search_ui::SearchSelection` (step, wrap, page keys, wheel, click).
 - `src/tui/frame_timing.rs`: `FRAME_BUDGET`, `STARTUP_BUDGET` and `FrameTimer`, the
   per-frame phase marks; a frame over budget becomes a `PERF` entry in `*log*`.
 - `src/tui/navigation.rs`: what the window shows, `q` history, the global mark ring
