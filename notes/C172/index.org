@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C172
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C167 report 2026-09-29: the Org / search builds a new Orderless matcher every frame and per keystroke in the results panel
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f069-455c-7261-8aca-3c06f12ffff5
+:ADDED:    [2026-09-29 Tue 20:43]
+:END:
+#+title: C172 — Search matcher per frame
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f069-4562-71dc-8c49-156a22764265
+:ADDED:    [2026-09-29 Tue 20:43]
+:END:
+
+Since C167 every search uses one =Orderless= matcher
+(=src/tui/orderless.rs=). The Org and Markdown =/= search builds a new
+matcher every frame and per keystroke in its results panel. Building it
+compiles regexes and allocates, which =performance.org= rules out on the
+frame path (no per-frame allocation or work that depends only on the
+query). Cheap unless the query has regex characters, but it is the rule.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f069-4567-7120-96be-80f821ca4038
+:ADDED:    [2026-09-29 Tue 20:43]
+:END:
+
+- Allowed paths: the =/= search state in =src/tui.rs= and
+  =src/tui/source_view.rs=, =src/tui/orderless.rs=,
+  =src/tui/alloc_regression.rs=, tests.
+- Gate: the matcher is built once per query change and kept with the
+  search state; an allocation regression shows zero allocations per warm
+  frame while searching; =bench_ab.py= scroll harness no regression.
+
+* TODO Keep the matcher with the query
+:PROPERTIES:
+:ID:       org:01a0f069-456c-7cb3-bbc9-5e23e9ba074a
+:ADDED:    [2026-09-29 Tue 20:43]
+:END:
+
+Cache the compiled matcher on query change.

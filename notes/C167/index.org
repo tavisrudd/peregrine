@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C167
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: M-x should not match descriptions by default (a prefix or toggle enables it, as in Emacs); I want orderless behaviour in our searches
 :CREATED_BY: Claude-Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 19:55]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 20:43]
+  Note: Orderless matcher with affixes and annotations in aea8f1c
   Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:

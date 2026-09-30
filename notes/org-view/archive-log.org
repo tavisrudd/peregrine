@@ -99,6 +99,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 19:31] [[file-rev:a53d9c0:notes/C163/index.org][C163]] — core namespace in 7865283
 - [2026-09-29 Tue 19:52] [[file-rev:08415ff:notes/C157/index.org][C157]] — Theme picker, overlays, persisted stack in f5bdd55, 79dc37e
 - [2026-09-29 Tue 19:57] [[file-rev:92795a3:notes/C151/index.org][C151]] — Folds with body-only state, full STARTUP and VISIBILITY in d4608af
+- [2026-09-29 Tue 20:43] [[file-rev:87f438d:notes/C167/index.org][C167]] — Orderless matcher with affixes and annotations in aea8f1c
 * meta
 :PROPERTIES:
 :LANE:     org-view
