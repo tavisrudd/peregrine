@@ -2051,8 +2051,17 @@
       "last": 239,
       "purpose": "Directory argument opens the file picker",
       "sequence": 228
+    },
+    {
+      "count": 1,
+      "first": 240,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 240,
+      "purpose": "Plain keeps emphasis markers",
+      "sequence": 229
     }
   ],
-  "next_id": 240,
+  "next_id": 241,
   "schema": "codex-task-id-allocations-v1"
 }
