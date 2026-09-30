@@ -6,7 +6,9 @@ and the wheel (the scroll run), shows and hides drawers and folds and unfolds
 headings (the folds run), jumps far with a search typed and stepped and to
 the ends (the jumps run), narrows to a heading in the middle of the file and
 then shows and hides drawers, folds and sets fold levels inside the narrowing
-(the narrow run), and keeps the raw terminal bytes. The bytes are
+(the narrow run), gives fold, drawer and narrowing keys in bursts right
+after a resize or another fold key, while the buffer restages (the stage
+run), and keeps the raw terminal bytes. The bytes are
 split at the end of each synchronized update (DEC mode 2026), replayed into
 a virtual screen (pyte), and every frame is checked:
 
@@ -28,14 +30,18 @@ a virtual screen (pyte), and every frame is checked:
 - in the narrow run, once narrowed, no frame shows a row that only the text
   outside the narrowed subtree has (a row of `--print --plain` that
   `--print --plain --jump line:N --zoom` lacks);
-- in the folds and narrow runs, a key pressed alone moves point at most
+- no frame echoes a key turned away ("Still loading");
+- the stage run ends on the same screen as its keys given one at a time,
+  each after the one before settled, so no key given during a stage is
+  lost or runs out of order;
+- in the folds, narrow and stage runs, a key pressed alone moves point at most
   once: from the frame it lands on to the next key, the current line leaves
   its text at most once (a fold mark at the end of a heading aside), so a
   large file's preview of a staged fold change shows point where the final
   view does. The generated Org file is too small to stage; pass a file over
   64 KiB with `--org`, such as the C1 review report, to exercise it.
 
-In the folds and narrow runs only the current line (and the narrowing) is
+In the folds, narrow and stage runs only the current line (and the narrowing) is
 checked, since folds change which rows exist.
 
 Needs pyte; run it through the repository's Nix Python, for example:
@@ -78,6 +84,8 @@ MODELINE_BG = "222222"
 # SEARCH_MATCH and SEARCH_CURRENT_MATCH: a search's faces over a row's text.
 MATCH_BG = {"387aa7", "8b0000"}
 POSITION = re.compile(r"(\d+)/(\d+)")
+# The echo of a key the viewer turned away while it restaged.
+REFUSED = "Still loading"
 # The mark a folded heading's row ends with (src/render.rs): a fold change
 # redraws it without moving point.
 FOLD_MARK = re.compile(r" [⤷…↴]$")
@@ -108,7 +116,13 @@ KEYS = {
     "narrow": b"z",
     "levels-1": b"f1",
     "levels-0": b"f0",
+    "tab": b"\t",
+    "shifttab": b"\x1b[Z",
 }
+# Not keys: the terminal narrows by NARROWER columns, or is set back to its
+# width. The viewer restages the whole buffer at the new width.
+RESIZES = ("narrower", "wider")
+NARROWER = 6
 # (key, repeats, interval in seconds): held keys faster than a frame, pages
 # at a typing pace, wheel ticks in a fast burst.
 RUNS = [
@@ -162,6 +176,43 @@ NARROW_RUNS = [
     ("levels-1", 1, 0.0),
     ("levels-0", 1, 0.0),
 ]
+
+# Fold, drawer and narrowing keys given while the buffer restages: a tuple
+# of keys is a burst, written back to back, right after a resize or after
+# another fold key. Each such key waits for the stage and then runs, so the
+# run ends on the screen the same keys give one at a time (`check` compares
+# the two), and no frame is refused ("Still loading") or mixes states.
+STAGE_RUNS = [
+    ("page-down", 3, 0.05),
+    (("narrower", "levels-1"), 1, 0.0),
+    (("wider", "tab"), 1, 0.0),
+    (("narrower", "narrow"), 1, 0.0),
+    (("wider", "narrow"), 1, 0.0),
+    (("fold", "levels-0"), 1, 0.0),
+    (("drawers", "shifttab"), 1, 0.0),
+    (("narrower", "shifttab", "held-down", "fold"), 1, 0.0),
+    (("wider", "drawers", "levels-0"), 1, 0.0),
+]
+
+
+def one_at_a_time(runs: list) -> list:
+    """`runs` with each burst's keys given one at a time, each settled."""
+    return [
+        step for keys, repeats, interval in runs
+        for step in ([(key, 1, 0.0) for key in keys] if isinstance(keys, tuple) else [(keys, repeats, interval)])
+    ]
+
+
+def written(runs: list) -> list[bool]:
+    """For each key `capture` writes, whether it was written alone: one
+    repeat, not in a burst, and the run settles after it."""
+    return [
+        repeats == 1 and not isinstance(keys, tuple)
+        for keys, repeats, _ in runs
+        for _ in range(repeats)
+        for _ in (keys if isinstance(keys, tuple) else (keys,))
+    ]
+
 
 # Jumps far through a file: a search that moves point as it is typed (a name
 # not in KEYS is typed as it is) and stepped, then the ends. Each lands on
@@ -272,12 +323,21 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list,
                 last = time.monotonic()
                 reads.append((len(output), last))
 
+    def write(key: str) -> None:
+        keys.append(time.monotonic())
+        if key in RESIZES:
+            # Sets the terminal's size; the kernel signals the viewer.
+            columns = width - NARROWER if key == "narrower" else width
+            fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", height, columns, 0, 0))
+        else:
+            os.write(master, KEYS.get(key) or key.encode())
+
     try:
         drain(time.monotonic() + 30, quiet=SETTLE_S)
         for key, repeats, interval in runs:
             for _ in range(repeats):
-                keys.append(time.monotonic())
-                os.write(master, KEYS.get(key) or key.encode())
+                for burst_key in key if isinstance(key, tuple) else (key,):
+                    write(burst_key)
                 drain(time.monotonic() + interval)
             drain(time.monotonic() + 10, quiet=SETTLE_S)
     finally:
@@ -508,7 +568,7 @@ def point_moves(shown: list[Frame], runs: list, keys: list[float]) -> list[tuple
     frame of each key whose current line leaves the text it moved to, with
     that text and the new one.
     """
-    alone = [repeats == 1 for _, repeats, _ in runs for _ in range(repeats)]
+    alone = written(runs)
     moves = []
     for index, (at, single) in enumerate(zip(keys, alone)):
         if not single:
@@ -623,6 +683,21 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
     for frame, before, after in point_moves(shown, runs, captured.keys) if layout_changes else []:
         report.add(frame, "point moved twice for one key",
                    f"current line {before[:40]!r}, then {after[:40]!r}")
+    for frame in shown:
+        if REFUSED in frame.rows[-1]:
+            report.add(frame, "key refused", frame.rows[-1].strip()[:60])
+    if runs is STAGE_RUNS and shown:
+        # The keys given one at a time, each after the one before settled.
+        settled = frames(capture(binary, document, width, height, one_at_a_time(runs)), width, height,
+                         Report(f"{name}-settled"))
+        # The echo row aside, which only the burst's last key names.
+        fast, slow = shown[-1], settled[-1]
+        for y in range(height - 1):
+            if fast.rows[y] != slow.rows[y] or (fast.bg[y] != slow.bg[y]):
+                report.add(fast, "burst ends elsewhere than the keys one at a time",
+                           f"row {y}: {fast.rows[y].strip()[:50]!r}, one at a time "
+                           f"{slow.rows[y].strip()[:50]!r}")
+                break
     reasons = {frame.index: wrong(frame, state) for frame, state in placed}
     kind = "header names a symbol point has left" if source else "header does not match the top row"
     not_held = held_headers([(frame, bool(reasons[frame.index])) for frame, _ in placed], captured.keys)
@@ -650,8 +725,8 @@ def main() -> int:
     parser.add_argument("--height", type=int, default=30)
     parser.add_argument("--dump", type=Path, help="write each run's raw bytes and replayed frames here")
     parser.add_argument("--write-org", type=Path, help="write the generated Org file here and exit")
-    parser.add_argument("--runs", default="scroll,folds,jumps,narrow",
-                        help="comma-separated subset of scroll,folds,jumps,narrow")
+    parser.add_argument("--runs", default="scroll,folds,jumps,narrow,stage",
+                        help="comma-separated subset of scroll,folds,jumps,narrow,stage")
     parser.add_argument("--only", help="comma-separated subset of rust,org,markdown")
     args = parser.parse_args()
     binary = args.binary.resolve()
@@ -667,15 +742,17 @@ def main() -> int:
         if args.only:
             documents = {name: documents[name] for name in args.only.split(",")}
         failed = False
-        runs = {"scroll": RUNS, "folds": FOLD_RUNS, "jumps": JUMP_RUNS, "narrow": NARROW_RUNS}
+        runs = {"scroll": RUNS, "folds": FOLD_RUNS, "jumps": JUMP_RUNS, "narrow": NARROW_RUNS,
+                "stage": STAGE_RUNS}
         for width in (int(w) for w in args.widths.split(",")):
             for kind, (document, source) in documents.items():
                 for run in args.runs.split(","):
-                    if run == "narrow" and source:
-                        # Narrowing is an outline command of Org and Markdown.
+                    if run in ("narrow", "stage") and source:
+                        # Narrowing and fold levels are outline commands of
+                        # Org and Markdown.
                         continue
                     report = check(f"{kind}@{width}-{run}", binary, document.resolve(), width, args.height,
-                                   source, runs[run], args.dump, run in ("folds", "narrow"))
+                                   source, runs[run], args.dump, run in ("folds", "narrow", "stage"))
                     unknown = report.unknown_rows / max(1, report.content_rows)
                     print(f"{report.name}: {report.frames} frames, {len(report.findings)} findings, "
                           f"{report.held} held headers, {unknown:.0%} rows not in the reference")

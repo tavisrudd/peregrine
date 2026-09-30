@@ -13,7 +13,7 @@
 //! `[` and `]` ([`Navigation::step_buffer`]). Stepping walks that order
 //! without changing it; every other switch puts the buffer it shows first.
 
-use super::keymap::NameDisplay;
+use super::keymap::{Command, NameDisplay};
 use super::{
     async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob, WorkerPermit},
     buffer::{PickerPanel, PreviewView},
@@ -304,6 +304,10 @@ pub(super) struct Navigation {
     /// The whole document `app` shows; `None` for the startup document.
     pub(super) switched_source: Option<OutlineDocument<'static>>,
     pub(super) stage_rx: Option<mpsc::Receiver<App>>,
+    /// A command that changes folds, drawers or narrowing, given while the
+    /// document was staging ([`Navigation::staging`]); it runs once the
+    /// stage lands, and input given after it waits behind it.
+    pub(super) stage_wait: Option<Command>,
     pub(super) partial_zoom: bool,
     pub(super) fold_return: Option<FoldReturn>,
     /// Where `q` returns to.
@@ -399,6 +403,7 @@ impl Navigation {
             current_revision: None,
             switched_source: None,
             stage_rx,
+            stage_wait: None,
             partial_zoom,
             fold_return: None,
             file_history: Vec::new(),
@@ -414,6 +419,15 @@ impl Navigation {
             nav.window_buffers.push(shown);
         }
         nav
+    }
+
+    /// Whether the document on screen is still being rendered in the
+    /// background: its first load, a resize, or a staged fold or drawer
+    /// change, whose viewport preview shows meanwhile. Each stage ends,
+    /// landing or failing, so a command waiting for it always runs. A
+    /// source view does not stage.
+    pub(super) fn staging(&self) -> bool {
+        self.source_view.is_none() && self.stage_rx.is_some()
     }
 
     /// The header line of the view on screen.
