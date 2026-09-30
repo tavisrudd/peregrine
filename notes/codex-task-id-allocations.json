@@ -1241,8 +1241,17 @@
       "last": 149,
       "purpose": "Picker rows cut without an ellipsis",
       "sequence": 138
+    },
+    {
+      "count": 1,
+      "first": 150,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 150,
+      "purpose": "README link in the installed help",
+      "sequence": 139
     }
   ],
-  "next_id": 150,
+  "next_id": 151,
   "schema": "codex-task-id-allocations-v1"
 }
