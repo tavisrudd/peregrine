@@ -506,9 +506,14 @@ diagnostic figures, not a terminal frame-latency claim.
 - The general document presenter still uses =Vec<Vec<u8>>= row storage and
   constructs a frame before diffing it. Move it toward a packed row arena and
   explicit dirty ranges, with retained output parity and a measured gain.
-- Some full-document reflows and syntax paths still allocate or format on
-  visible updates. Treat those as migration work; do not claim that the global
-  allocation-free invariant is already met.
+- Paragraph and heading reflow reads each line once: one word scan
+  (=Words= in =src/render.rs=) measures every word, notes its escapes and
+  counts the line's columns, and =WrapRows= writes the rows straight into
+  the render's output as ranges of an arena reused for every paragraph. The
+  output and its row maps are reserved from the source size. Other parts of
+  a full-document render and the syntax paths still allocate or format on
+  visible updates. Treat those as migration work; do not claim that the
+  global allocation-free invariant is already met.
 - The viewer's own hash maps (Markdown heading slugs and anchor targets,
   resolved code-span targets, Org =CUSTOM_ID= labels) use =StableHashMap=
   in =src/render.rs=, whose SipHash keys are fixed. Randomly seeded keys gave

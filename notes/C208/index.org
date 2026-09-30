@@ -54,10 +54,15 @@ scanned four times for its line count.
 - Gate: output byte-identical to the control; an allocation regression for
   the reused wrap arena; =bench_ab.py= receipt.
 
-* TODO Fused reflow pass
+* DONE Fused reflow pass
 :PROPERTIES:
 :ID:       org:01a0f2b4-bb8d-773a-b01b-c491ef0ad0fe
 :ADDED:    [2026-09-30 Wed 07:25]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 07:45] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :END:
 
 One word scan measures each word's width, notes escapes and counts the
@@ -70,6 +75,17 @@ reserved from the source size, and the trailing newline is fixed in place.
 SIMD: words average a few bytes, so a vector search inside the word loop
 does not pay; the remaining whole-text scans (newline count, the tab probe
 of a short line) already compile to vector loops.
+
+Output is byte-identical to the control (README, AGENTS.md,
+=performance.org=, the C1 report; widths 100, 54, 12, 5, 2 and 1; coloured
+and plain). =bench_ab.py= against 8913775
+(=~/.cache/org-view/ab/20260930T074106-c208-fused-reflow/receipt.json=),
+per-copy instructions candidate over control: Markdown 0.90 to 0.91, Org
+0.79 to 0.87, the source-heavy file and the scroll harness unchanged;
+cycles 0.75 to 0.88. On README repeated 20 times the candidate runs 8.5
+per cent fewer instructions than HEAD, more than the code face added.
+Further passes found by an audit of the render path are
+[[file-rev:7a3f7c2:notes/C209/index.org][C209]].
 
 * DONE =retain-bin.sh= hashes a directory symlink
 :PROPERTIES:

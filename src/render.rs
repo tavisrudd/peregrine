@@ -2134,16 +2134,35 @@ fn render_drawer_line(
     )
 }
 
+/// A word of a reflowed line, measured as it is found: its byte offset in
+/// the line, its text, its width in columns and whether it holds an escape.
+#[derive(Clone, Copy)]
+struct Word<'a> {
+    start: usize,
+    text: &'a str,
+    width: usize,
+    styled: bool,
+}
+
 /// Words for reflow: split at whitespace except no-break spaces, which keep
-/// their neighbours on one row.
-/// Every reflowed word passes through here, so ASCII bytes are classified
-/// without decoding a `char`.
+/// their neighbours on one row. One pass over the line measures each word
+/// and the whole line's columns (`columns`, separators included) together,
+/// so wrapping reads every byte once. ASCII bytes are classified without
+/// decoding a `char`; a word holding other text is measured as
+/// `visible_width` measures it.
 fn words(text: &str) -> Words<'_> {
-    Words { rest: text }
+    Words {
+        line: text,
+        at: 0,
+        columns: 0,
+    }
 }
 
 struct Words<'a> {
-    rest: &'a str,
+    line: &'a str,
+    at: usize,
+    /// The columns of the line up to `at`, as `visible_width` counts them.
+    columns: usize,
 }
 
 /// The byte length of the word separator at the start of `text`, or 0.
@@ -2151,244 +2170,356 @@ fn separator_len(text: &str) -> usize {
     match text.as_bytes().first() {
         None => 0,
         Some(byte) if byte.is_ascii() => usize::from(matches!(byte, b'\t'..=b'\r' | b' ')),
-        Some(_) => text.chars().next().map_or(0, |ch| {
-            if ch.is_whitespace() && !matches!(ch, '\u{a0}' | '\u{2007}' | '\u{202f}') {
-                ch.len_utf8()
-            } else {
-                0
-            }
-        }),
+        Some(_) => text
+            .chars()
+            .next()
+            .map_or(0, |ch| if is_separator(ch) { ch.len_utf8() } else { 0 }),
     }
+}
+
+fn is_separator(ch: char) -> bool {
+    ch.is_whitespace() && !matches!(ch, '\u{a0}' | '\u{2007}' | '\u{202f}')
 }
 
 impl<'a> Iterator for Words<'a> {
-    type Item = &'a str;
+    type Item = Word<'a>;
 
-    fn next(&mut self) -> Option<&'a str> {
+    fn next(&mut self) -> Option<Word<'a>> {
+        let bytes = self.line.as_bytes();
         loop {
-            let skip = separator_len(self.rest);
-            if skip == 0 {
-                break;
+            match *bytes.get(self.at)? {
+                b' ' => self.columns += 1,
+                b'\t' => self.columns += 8 - self.columns % 8,
+                b'\n'..=b'\r' => {}
+                byte if byte.is_ascii() => break,
+                _ => {
+                    let len = separator_len(&self.line[self.at..]);
+                    if len == 0 {
+                        break;
+                    }
+                    self.columns += UnicodeWidthStr::width(&self.line[self.at..self.at + len]);
+                    self.at += len;
+                    continue;
+                }
             }
-            self.rest = &self.rest[skip..];
+            self.at += 1;
         }
-        if self.rest.is_empty() {
-            return None;
-        }
-        let bytes = self.rest.as_bytes();
-        let mut end = 0;
+        let start = self.at;
+        let mut end = start;
+        let mut width = 0;
+        let mut styled = false;
+        let mut ascii = true;
         while end < bytes.len() {
-            if bytes[end].is_ascii() {
-                if matches!(bytes[end], b'\t'..=b'\r' | b' ') {
-                    break;
+            match bytes[end] {
+                b'\t'..=b'\r' | b' ' => break,
+                0x1b => {
+                    // An SGR escape is zero wide, as `visible_width` skips it.
+                    styled = true;
+                    end += 1;
+                    if bytes.get(end) == Some(&b'[') {
+                        while end < bytes.len()
+                            && !matches!(bytes[end], b'm' | b'\t'..=b'\r' | b' ')
+                        {
+                            end += 1;
+                        }
+                        if bytes.get(end) == Some(&b'm') {
+                            end += 1;
+                        }
+                    }
                 }
-                end += 1;
-            } else {
-                let rest = &self.rest[end..];
-                if separator_len(rest) > 0 {
-                    break;
+                0x20..=0x7e => {
+                    width += 1;
+                    end += 1;
                 }
-                end += rest.chars().next().map_or(1, char::len_utf8);
+                byte if byte.is_ascii() => end += 1,
+                _ => {
+                    let rest = &self.line[end..];
+                    if separator_len(rest) > 0 {
+                        break;
+                    }
+                    ascii = false;
+                    end += rest.chars().next().map_or(1, char::len_utf8);
+                }
             }
         }
-        let (word, rest) = self.rest.split_at(end);
-        self.rest = rest;
-        Some(word)
-    }
-}
-
-pub(crate) fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
-    wrap_rows(line, width, preserve, None, None, false)
-}
-
-/// `wrap_line`, also pushing each row's word count to `row_words` when given,
-/// so a reflowed paragraph maps its rows to source lines without counting
-/// every row's words again. `hang_under` overrides the continuation indent
-/// that is otherwise read from a list marker: rows after the first indent
-/// to the width of that text (a heading passes what precedes its title).
-/// `break_words` (also implied by `hang_under`) breaks a word wider than a
-/// row at the edge instead of leaving it to be cut; a list item sets it.
-/// Its width is measured only when the line wraps.
-fn wrap_rows(
-    line: &str,
-    width: usize,
-    preserve: bool,
-    mut row_words: Option<&mut Vec<usize>>,
-    hang_under: Option<&str>,
-    break_words: bool,
-) -> Vec<String> {
-    // Display width never exceeds byte length (wide glyphs take 3 or 4 bytes
-    // for 2 columns, marks are 0 wide, SGR escapes only add bytes) except for
-    // a tab, which counts up to 8 columns: a line no longer than the row and
-    // without a tab fits without being measured.
-    let fits = line.len() <= width && !line.bytes().any(|byte| byte == b'\t');
-    if preserve || fits || visible_width(line) <= width || line.trim_start().starts_with('|') {
-        if let Some(counts) = row_words {
-            counts.push(words(line).count());
+        let text = &self.line[start..end];
+        if !ascii {
+            width = visible_width(text);
         }
-        return vec![line.to_owned()];
+        self.columns += width;
+        self.at = end;
+        Some(Word {
+            start,
+            text,
+            width,
+            styled,
+        })
     }
-    let indent = line.chars().take_while(|c| *c == ' ').count();
-    let trimmed = line.trim_start();
-    let break_words = break_words || hang_under.is_some();
-    let hanging = if let Some(text) = hang_under {
-        visible_width(text).saturating_sub(indent)
-    } else if ["– ", "➤ ", "• "]
-        .iter()
-        .any(|marker| trimmed.starts_with(marker))
-    {
-        2
-    } else {
-        let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
-        if digits > 0
-            && matches!(
-                trimmed.as_bytes().get(digits..digits + 2),
-                Some(b". " | b") ")
-            )
+}
+
+/// The first and last word of `line` by byte offset, found from its two
+/// ends without reading its middle; `None` for a line with no word.
+fn word_bounds(line: &str) -> Option<(usize, usize)> {
+    let trimmed = line.trim_end_matches(is_separator);
+    let first = trimmed.len() - trimmed.trim_start_matches(is_separator).len();
+    if first == trimmed.len() {
+        return None;
+    }
+    let last = trimmed[first..]
+        .char_indices()
+        .rev()
+        .find(|(_, ch)| is_separator(*ch))
+        .map_or(first, |(at, ch)| first + at + ch.len_utf8());
+    Some((first, last))
+}
+
+fn push_spaces(out: &mut String, count: usize) {
+    out.extend(std::iter::repeat_n(' ', count));
+}
+
+#[cfg(test)]
+fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
+    let mut rows = WrapRows::default();
+    rows.wrap(line, width, preserve, None, false);
+    rows.rows().map(str::to_owned).collect()
+}
+
+/// The rows of a wrapped line, as byte ranges of the text they were written
+/// to, each followed there by a newline, with each row's first and last word
+/// as byte offsets into the line. A render keeps one and reuses it for every
+/// paragraph, so reflowing a document allocates only when a paragraph has
+/// more rows than any before it.
+#[derive(Default)]
+struct WrapRows {
+    ranges: Vec<(usize, usize)>,
+    /// A row holding no word start continues a word broken at the edge and
+    /// names that word.
+    words: Vec<Option<(usize, usize)>>,
+    /// The SGR sequences open at the end of the row being written.
+    active_style: String,
+    /// The text `wrap` writes to, for callers that restyle each row.
+    text: String,
+}
+
+impl WrapRows {
+    /// Wraps `line` into the arena's own text; `rows` then reads the rows.
+    fn wrap(
+        &mut self,
+        line: &str,
+        width: usize,
+        preserve: bool,
+        hang_under: Option<&str>,
+        break_words: bool,
+    ) {
+        let mut text = std::mem::take(&mut self.text);
+        text.clear();
+        self.wrap_into(&mut text, line, width, preserve, hang_under, break_words);
+        self.text = text;
+    }
+
+    /// The rows of the last `wrap`.
+    fn rows(&self) -> impl ExactSizeIterator<Item = &str> + '_ {
+        self.ranges
+            .iter()
+            .map(|&(start, end)| &self.text[start..end])
+    }
+
+    /// Appends `line` to `out` wrapped to `width` columns, each row ending
+    /// in a newline. `hang_under` overrides the continuation indent that is
+    /// otherwise read from a list marker: rows after the first indent to the
+    /// width of that text (a heading passes what precedes its title).
+    /// `break_words` (also implied by `hang_under`) breaks a word wider than
+    /// a row at the edge instead of leaving it to be cut; a list item sets
+    /// it. A line that fits is written as it is, whitespace and all.
+    fn wrap_into(
+        &mut self,
+        out: &mut String,
+        line: &str,
+        width: usize,
+        preserve: bool,
+        hang_under: Option<&str>,
+        break_words: bool,
+    ) {
+        self.ranges.clear();
+        self.words.clear();
+        self.active_style.clear();
+        // Display width never exceeds byte length (wide glyphs take 3 or 4
+        // bytes for 2 columns, marks are 0 wide, SGR escapes only add bytes)
+        // except for a tab, which counts up to 8 columns: a line no longer
+        // than the row and without a tab fits without being measured.
+        let fits = line.len() <= width && !line.bytes().any(|byte| byte == b'\t');
+        if preserve || fits || line.trim_start().starts_with('|') {
+            self.push_whole(out, line);
+            return;
+        }
+        let start = out.len();
+        let indent = line.bytes().take_while(|byte| *byte == b' ').count();
+        let trimmed = &line[indent..];
+        let break_words = break_words || hang_under.is_some();
+        let hanging = if let Some(text) = hang_under {
+            visible_width(text).saturating_sub(indent)
+        } else if ["– ", "➤ ", "• "]
+            .iter()
+            .any(|marker| trimmed.starts_with(marker))
         {
-            digits + 2
+            2
         } else {
-            0
-        }
-    };
-    let prefix = " ".repeat((indent + hanging).min(width / 3));
-    let mut out = Vec::new();
-    let mut current = " ".repeat(indent);
-    // The row's width grows word by word: measuring the whole row for
-    // every word made wrapping a long paragraph quadratic in its row width.
-    // Words hold no whitespace, so their widths add up.
-    let mut current_width = indent;
-    let mut active_style = String::new();
-    // Track words, not `current.trim()`: a row continued inside a styled
-    // span starts with an escape sequence but holds no word yet.
-    let mut row_has_words = false;
-    let mut row_word_count = 0;
-    for word in words(line) {
-        let separator = usize::from(row_has_words);
-        let word_width = visible_width(word);
-        if current_width + word_width + separator > width && row_has_words {
-            if !active_style.is_empty() {
-                current.push_str("\x1b[0m");
+            let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
+            if digits > 0
+                && matches!(
+                    trimmed.as_bytes().get(digits..digits + 2),
+                    Some(b". " | b") ")
+                )
+            {
+                digits + 2
+            } else {
+                0
             }
-            out.push(current);
-            if let Some(counts) = row_words.as_deref_mut() {
-                counts.push(row_word_count);
-            }
-            row_word_count = 0;
-            // Size the row once: it fills to about `width` columns.
-            current = continuation_row(&prefix, &active_style, width.min(line.len()) + 32);
-            current_width = prefix.len();
-            row_has_words = false;
-        }
-        if break_words && !row_has_words && current_width + word_width > width {
-            // A word wider than a row (a file path) breaks at the edge.
-            let rows_before = out.len();
-            break_word(
-                word,
-                width,
-                &prefix,
-                &mut current,
-                &mut current_width,
-                &mut out,
-                &mut active_style,
-            );
-            // The word is counted on its first row; its later rows hold none.
-            if let Some(counts) = row_words.as_deref_mut() {
-                let broken = out.len() - rows_before;
-                if broken > 0 {
-                    counts.push(1);
-                    counts.extend(std::iter::repeat_n(0, broken - 1));
+        };
+        let prefix = (indent + hanging).min(width / 3);
+        out.reserve(line.len() + line.len() / width.max(1) * (prefix + 8) + 8);
+        let mut row_start = out.len();
+        push_spaces(out, indent);
+        // The row's width grows word by word; words hold no whitespace, so
+        // their widths add up.
+        let mut current_width = indent;
+        // Track words, not the row's text: a row continued inside a styled
+        // span starts with an escape sequence but holds no word yet.
+        let mut row_words: Option<(usize, usize)> = None;
+        let mut scan = words(line);
+        for word in scan.by_ref() {
+            if let Some(bounds) = row_words {
+                if current_width + word.width + 1 > width {
+                    self.end_row(out, row_start, Some(bounds));
+                    row_start = out.len();
+                    self.start_continuation(out, prefix);
+                    current_width = prefix;
+                    row_words = None;
                 }
             }
-            row_has_words = true;
-            row_word_count = usize::from(out.len() == rows_before);
-            continue;
-        }
-        if row_has_words {
-            current.push(' ');
-            current_width += 1;
-        }
-        current_width += word_width;
-        current.push_str(word);
-        row_has_words = true;
-        row_word_count += 1;
-        update_active_sgr(&mut active_style, word);
-    }
-    if row_has_words {
-        if !active_style.is_empty() {
-            current.push_str("\x1b[0m");
-        }
-        out.push(current);
-        if let Some(counts) = row_words {
-            counts.push(row_word_count);
-        }
-    }
-    out
-}
-
-/// A fresh continuation row: the hanging indent, then the style still open
-/// from the row before.
-fn continuation_row(prefix: &str, active_style: &str, capacity: usize) -> String {
-    let mut row = String::with_capacity(capacity);
-    row.push_str(prefix);
-    row.push_str(&active_style.replace(faces::LINK.ansi, faces::link_continuation()));
-    row
-}
-
-/// Appends `word` to `current`, ending a row into `out` at each `width`
-/// columns, so a word wider than a row still shows all of its characters.
-/// Every row takes at least one glyph beyond its indent.
-fn break_word(
-    word: &str,
-    width: usize,
-    prefix: &str,
-    current: &mut String,
-    current_width: &mut usize,
-    out: &mut Vec<String>,
-    active_style: &mut String,
-) {
-    let mut rest = word;
-    while let Some(ch) = rest.chars().next() {
-        if ch == '\x1b' {
-            let end = rest.find('m').map_or(rest.len(), |index| index + 1);
-            current.push_str(&rest[..end]);
-            update_active_sgr(active_style, &rest[..end]);
-            rest = &rest[end..];
-            continue;
-        }
-        let columns = UnicodeWidthChar::width(ch).unwrap_or(0);
-        if *current_width + columns > width && *current_width > prefix.len() {
-            if !active_style.is_empty() {
-                current.push_str("\x1b[0m");
+            if break_words && row_words.is_none() && current_width + word.width > width {
+                // A word wider than a row (a file path) breaks at the edge.
+                self.break_word(out, word, width, prefix, &mut row_start, &mut current_width);
+                row_words = Some((word.start, word.start));
+                continue;
             }
-            let full =
-                std::mem::replace(current, continuation_row(prefix, active_style, width + 32));
-            out.push(full);
-            *current_width = prefix.len();
+            match &mut row_words {
+                Some((_, last)) => {
+                    out.push(' ');
+                    current_width += 1;
+                    *last = word.start;
+                }
+                None => row_words = Some((word.start, word.start)),
+            }
+            current_width += word.width;
+            out.push_str(word.text);
+            if word.styled {
+                update_active_sgr(&mut self.active_style, word.text);
+            }
         }
-        current.push(ch);
-        *current_width += columns;
-        rest = &rest[ch.len_utf8()..];
+        if scan.columns <= width {
+            // The whole line fits after all (its escapes made it long): no
+            // row broke, since a row is never wider than the line.
+            out.truncate(start);
+            self.ranges.clear();
+            self.words.clear();
+            self.push_whole(out, line);
+        } else if row_words.is_some() {
+            self.end_row(out, row_start, row_words);
+        } else if self.ranges.is_empty() {
+            out.truncate(start);
+        }
+    }
+
+    /// `line` as one row, unchanged.
+    fn push_whole(&mut self, out: &mut String, line: &str) {
+        let start = out.len();
+        out.push_str(line);
+        self.ranges.push((start, out.len()));
+        self.words.push(word_bounds(line));
+        out.push('\n');
+    }
+
+    fn end_row(&mut self, out: &mut String, start: usize, words: Option<(usize, usize)>) {
+        if !self.active_style.is_empty() {
+            out.push_str("\x1b[0m");
+        }
+        self.ranges.push((start, out.len()));
+        self.words.push(words);
+        out.push('\n');
+    }
+
+    /// A continuation row's start: the hanging indent, then the style still
+    /// open from the row before, a link's in its continuation face.
+    fn start_continuation(&self, out: &mut String, prefix: usize) {
+        push_spaces(out, prefix);
+        let mut rest = self.active_style.as_str();
+        while let Some(at) = rest.find(faces::LINK.ansi) {
+            out.push_str(&rest[..at]);
+            out.push_str(faces::link_continuation());
+            rest = &rest[at + faces::LINK.ansi.len()..];
+        }
+        out.push_str(rest);
+    }
+
+    /// Appends `word` to the row, ending a row at each `width` columns, so a
+    /// word wider than a row still shows all of its characters. Every row
+    /// takes at least one glyph beyond its indent, and every row it fills
+    /// names it as its word.
+    fn break_word(
+        &mut self,
+        out: &mut String,
+        word: Word<'_>,
+        width: usize,
+        prefix: usize,
+        row_start: &mut usize,
+        current_width: &mut usize,
+    ) {
+        let bounds = Some((word.start, word.start));
+        let mut rest = word.text;
+        while let Some(ch) = rest.chars().next() {
+            if ch == '\x1b' {
+                let end = rest.find('m').map_or(rest.len(), |index| index + 1);
+                out.push_str(&rest[..end]);
+                update_active_sgr(&mut self.active_style, &rest[..end]);
+                rest = &rest[end..];
+                continue;
+            }
+            let columns = UnicodeWidthChar::width(ch).unwrap_or(0);
+            if *current_width + columns > width && *current_width > prefix {
+                self.end_row(out, *row_start, bounds);
+                *row_start = out.len();
+                self.start_continuation(out, prefix);
+                *current_width = prefix;
+            }
+            out.push(ch);
+            *current_width += columns;
+            rest = &rest[ch.len_utf8()..];
+        }
     }
 }
 
+/// Follows the SGR sequences in `text`: a reset clears `active`, any other
+/// sequence is added to it. Callers pass only text that holds an escape.
 fn update_active_sgr(active: &mut String, text: &str) {
-    // Runs once per wrapped word, and most words hold no escape: a plain
-    // byte scan settles those without building a substring searcher.
-    if !text.bytes().any(|byte| byte == 0x1b) {
-        return;
-    }
-    let mut rest = text;
-    while let Some(start) = rest.find("\x1b[") {
-        let sequence = &rest[start..];
-        let Some(end) = sequence.find('m') else { break };
-        let code = &sequence[..=end];
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    while let Some(relative) = bytes[at..].iter().position(|byte| *byte == 0x1b) {
+        let start = at + relative;
+        if bytes.get(start + 1) != Some(&b'[') {
+            at = start + 1;
+            continue;
+        }
+        let Some(len) = bytes[start..].iter().position(|byte| *byte == b'm') else {
+            break;
+        };
+        let code = &text[start..=start + len];
         if code == "\x1b[0m" || code == "\x1b[m" {
             active.clear();
         } else {
             active.push_str(code);
         }
-        rest = &sequence[end + 1..];
+        at = start + len + 1;
     }
 }
 
@@ -2561,8 +2692,10 @@ pub(crate) fn glyph_len(text: &str) -> usize {
     len
 }
 
+#[allow(clippy::too_many_arguments)] // Each is one input of the heading's rows.
 fn push_formatted(
     out: &mut String,
+    rows: &mut WrapRows,
     text: &str,
     width: usize,
     preserve: bool,
@@ -2570,10 +2703,9 @@ fn push_formatted(
     style: &str,
     hang_under: Option<&str>,
 ) -> usize {
-    let pieces = wrap_rows(text, width, preserve, None, hang_under, false);
-    let count = pieces.len();
-    for piece in pieces {
-        let piece = expand_tabs(&piece);
+    rows.wrap(text, width, preserve, hang_under, false);
+    for piece in rows.rows() {
+        let piece = expand_tabs(piece);
         if color && !style.is_empty() {
             out.push_str(style);
             out.push_str(&piece);
@@ -2583,28 +2715,28 @@ fn push_formatted(
         }
         out.push('\n');
     }
-    count
+    rows.ranges.len()
 }
 
 #[derive(Default)]
 struct Paragraph {
     text: String,
-    word_sources: Vec<usize>,
-    /// Scratch for the word count of each wrapped row, reused across flushes.
-    row_words: Vec<usize>,
+    /// Where each appended source line starts in `text`, with its number.
+    line_starts: Vec<(usize, usize)>,
+    /// The wrap arena, reused across flushes.
+    rows: WrapRows,
     list_continuation_indent: Option<usize>,
 }
 
 impl Paragraph {
     fn append(&mut self, text: &str, source_line: usize, indent: usize) {
         if self.text.is_empty() {
-            self.text.push_str(&" ".repeat(indent));
+            push_spaces(&mut self.text, indent);
         } else {
             self.text.push(' ');
         }
+        self.line_starts.push((self.text.len(), source_line));
         self.text.push_str(text.trim());
-        self.word_sources
-            .extend(std::iter::repeat_n(source_line, words(text).count()));
     }
 
     fn flush(
@@ -2620,30 +2752,31 @@ impl Paragraph {
         if self.text.is_empty() {
             return 0;
         }
-        let mut word_index: usize = 0;
-        let mut count = 0;
-        self.row_words.clear();
-        let rows = wrap_rows(
-            &self.text,
-            width,
-            false,
-            Some(&mut self.row_words),
-            None,
-            list_item,
-        );
-        for (line, row_words) in rows.into_iter().zip(&self.row_words) {
-            // A row holding no word start continues a word broken at the edge.
-            let first_word = word_index.saturating_sub(usize::from(*row_words == 0));
-            word_index += row_words;
-            source_first_lines.push(self.word_sources.get(first_word).copied());
-            source_lines.push(self.word_sources.get(word_index.saturating_sub(1)).copied());
-            out.push_str(&line);
-            out.push('\n');
-            count += 1;
+        self.rows
+            .wrap_into(out, &self.text, width, false, None, list_item);
+        // Word offsets only grow from row to row, so one cursor over the
+        // line starts maps them all to source lines.
+        let starts = &self.line_starts;
+        let mut cursor = 0;
+        let mut line_at = |offset: usize| {
+            while starts
+                .get(cursor + 1)
+                .is_some_and(|(start, _)| *start <= offset)
+            {
+                cursor += 1;
+            }
+            starts.get(cursor).map(|(_, line)| *line)
+        };
+        for words in &self.rows.words {
+            let (first, last) = words.map_or((None, None), |(first, last)| {
+                (line_at(first), line_at(last))
+            });
+            source_first_lines.push(first);
+            source_lines.push(last);
         }
         self.text.clear();
-        self.word_sources.clear();
-        count
+        self.line_starts.clear();
+        self.rows.ranges.len()
     }
 }
 
@@ -2755,10 +2888,14 @@ pub(crate) fn render_view_with_source_highlighting(
     let mut block_cursor = 0;
     let mut center_cursor = 0;
     let mut code_end_line = 0;
-    let mut out = String::new();
+    // Reserve the whole output once: growing a document-sized string by
+    // doubling copies it again at every step. Rows run close to one per
+    // source line; styling adds about half the source's bytes.
+    let source_rows = source.bytes().filter(|byte| *byte == b'\n').count() + 1;
+    let mut out = String::with_capacity(source.len() + source.len() / 2);
     let mut rendered_headings = Vec::new();
-    let mut source_first_lines = Vec::new();
-    let mut source_lines = Vec::new();
+    let mut source_first_lines = Vec::with_capacity(source_rows);
+    let mut source_lines = Vec::with_capacity(source_rows);
     let mut code_blocks: Vec<CodeBlockSpan> = Vec::new();
     let mut active_code_span: Option<usize> = None;
     let mut row = 0;
@@ -2774,6 +2911,7 @@ pub(crate) fn render_view_with_source_highlighting(
     let mut heading_cursor = 0;
     let mut code: Option<CodeBlock> = None;
     let mut paragraph = Paragraph::default();
+    let mut heading_rows = WrapRows::default();
     let mut current_level = 0;
     let mut math = DisplayMath {
         source,
@@ -3038,9 +3176,10 @@ pub(crate) fn render_view_with_source_highlighting(
                 source_lines.push(Some(source_line));
                 row += 1;
             } else {
-                for visual in wrap_line(&text, fill_width, false) {
-                    out.push_str(&" ".repeat(width.saturating_sub(visible_width(&visual)) / 2));
-                    out.push_str(&visual);
+                heading_rows.wrap(&text, fill_width, false, None, false);
+                for visual in heading_rows.rows() {
+                    push_spaces(&mut out, width.saturating_sub(visible_width(visual)) / 2);
+                    out.push_str(visual);
                     out.push('\n');
                     source_first_lines.push(Some(source_line));
                     source_lines.push(Some(source_line));
@@ -3431,6 +3570,7 @@ pub(crate) fn render_view_with_source_highlighting(
                 };
                 let count = push_formatted(
                     &mut out,
+                    &mut heading_rows,
                     &indented,
                     line_width,
                     preserve && title_offset.is_none(),
@@ -3455,13 +3595,15 @@ pub(crate) fn render_view_with_source_highlighting(
         code_blocks[index].end_row = row;
         code_blocks[index].end_byte = source.len();
     }
-    let text = out.trim_end_matches('\n').to_owned() + "\n";
-    source_first_lines.resize(text.lines().count(), None);
-    source_first_lines.truncate(text.lines().count());
-    source_lines.resize(text.lines().count(), None);
-    source_lines.truncate(text.lines().count());
+    // End with exactly one newline, in place: the text is the whole
+    // document, so a copy or a line count per use would scan it again.
+    out.truncate(out.trim_end_matches('\n').len());
+    out.push('\n');
+    let lines = out.bytes().filter(|byte| *byte == b'\n').count();
+    source_first_lines.resize(lines, None);
+    source_lines.resize(lines, None);
     RenderOutput {
-        text,
+        text: out,
         headings: rendered_headings,
         source_first_lines,
         source_lines,
@@ -4415,7 +4557,7 @@ mod tests {
     }
 
     #[test]
-    fn words_split_like_whitespace_except_no_break_spaces() {
+    fn words_split_like_whitespace_except_no_break_spaces_and_measure_as_visible_width() {
         let reference = |text: &str| -> Vec<String> {
             text.split(|ch: char| {
                 ch.is_whitespace() && !matches!(ch, '\u{a0}' | '\u{2007}' | '\u{202f}')
@@ -4425,20 +4567,84 @@ mod tests {
             .collect()
         };
         let alphabet = [
-            "a", " ", "\t", "\n", "\r", "\u{b}", "\u{c}", "\u{1c}", "\u{85}", "\u{a0}", "\u{2007}",
-            "\u{202f}", "\u{2003}", "\u{3000}", "é", "界", "\x1b[1m", "👍",
+            "a",
+            " ",
+            "\t",
+            "\n",
+            "\r",
+            "\u{b}",
+            "\u{c}",
+            "\u{1c}",
+            "\u{85}",
+            "\u{a0}",
+            "\u{2007}",
+            "\u{202f}",
+            "\u{2003}",
+            "\u{3000}",
+            "é",
+            "界",
+            "\x1b[1m",
+            "👍",
+            // Joiners, marks, selectors and keycaps, which join a glyph.
+            "\u{200d}",
+            "\u{301}",
+            "\u{fe0f}",
+            "\u{fe0e}",
+            "\u{1f3fd}",
+            "1",
+            "\u{20e3}",
+            "\x1b",
         ];
         let mut state = 51_u32;
-        for _ in 0..2000 {
+        for _ in 0..20000 {
             let mut text = String::new();
             for _ in 0..(state % 12) {
                 state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
                 text.push_str(alphabet[(state >> 16) as usize % alphabet.len()]);
             }
             state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-            let ours: Vec<String> = super::words(&text).map(str::to_owned).collect();
-            assert_eq!(ours, reference(&text), "{text:?}");
+            let mut scan = super::words(&text);
+            let ours: Vec<super::Word<'_>> = scan.by_ref().collect();
+            let texts: Vec<String> = ours.iter().map(|word| word.text.to_owned()).collect();
+            assert_eq!(texts, reference(&text), "{text:?}");
+            for word in &ours {
+                assert_eq!(&text[word.start..word.start + word.text.len()], word.text);
+                assert_eq!(word.width, super::visible_width(word.text), "{text:?}");
+                assert_eq!(word.styled, word.text.contains('\x1b'), "{text:?}");
+            }
+            // The one pass measures the whole line as `visible_width` does.
+            assert_eq!(scan.columns, super::visible_width(&text), "{text:?}");
         }
+    }
+
+    #[test]
+    fn rewrapping_into_a_warm_arena_does_not_allocate() {
+        let line = format!(
+            "  1. {}",
+            "\x1b[38;2;1;2;3mcode\x1b[0m words and a /long/path/that/breaks/at/the/edge "
+                .repeat(40)
+        );
+        let mut rows = super::WrapRows::default();
+        let mut out = String::new();
+        rows.wrap_into(&mut out, &line, 30, false, None, true);
+        let wrapped = out.clone();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..10 {
+                out.clear();
+                rows.wrap_into(&mut out, &line, 30, false, None, true);
+            }
+        });
+        assert_eq!(out, wrapped);
+        assert!(rows.ranges.len() > 40);
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn a_long_line_whose_escapes_hide_its_fit_stays_whole() {
+        // Longer than the row in bytes, not in columns: one row, as typed.
+        let line = "\x1b[1mbold\x1b[0m  and   \x1b[3mspaced\x1b[0m";
+        assert!(line.len() > 20);
+        assert_eq!(super::wrap_line(line, 20, false), vec![line.to_owned()]);
     }
 
     #[test]
