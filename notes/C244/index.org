@@ -28,19 +28,20 @@
 
 [[file-rev:62fbd10:notes/C234/index.org][C234]] added =ov - --cwd DIR --mime TYPE=: standard input becomes a
 buffer named =*stdin*= at a virtual path under =--cwd=. The user wants
-=--stdin= to take a =--title= option and asked for more options that only
+=--stdin= to take a =--name= option and asked for more options that only
 make sense with standard input (2026-09-30). The coordinator's proposal,
 for the agent to build and report on:
 
 | Option          | Meaning                                                              |
 |-----------------+----------------------------------------------------------------------|
 | =--stdin=       | Same as =-= as the FILE                                              |
-| =--title TEXT=  | The buffer's name: modeline, =x b=, marks, the header and the        |
-|                 | =--pretty= name line; plain output prints it as =#+title: TEXT=      |
-|                 | only when the text has no =#+title:= of its own                      |
+| =--name NAME=   | The pseudo file's name: modeline, =x b=, marks, the header and the   |
+|                 | =--pretty= name line. No title is added to any output; a document    |
+|                 | that wants one carries its own =#+TITLE:=                            |
 | =--as PATH=     | Treat the text as the file PATH: its directory is =--cwd=, its       |
-|                 | extension picks the mode, its base name is the title; the explicit   |
-|                 | options still win (for text from =git show HEAD:a.org=)  |
+|                 | extension picks the mode, its base name is the name (unless          |
+|                 | =--name= is given); the explicit options still win (for text from   |
+|                 | =git show HEAD:a.org=)                                               |
 | =--mime= names  | Short names beside MIME types: =org=, =markdown=/=md=, =text=, and   |
 |                 | each source mode's name, from the mode table, not a second list      |
 
@@ -56,14 +57,19 @@ All four are errors without standard input, like =--cwd= and =--mime= today.
   =src/paths.rs= (the stdin buffer's name), their tests, =README.md='s
   standard input section.
 - Gate: an integration test per option and per error; =--as= resolves a
-  relative link the way the real file would; a tmux check that =--title=
+  relative link the way the real file would; a tmux check that =--name=
   shows in the modeline and =x b=.
 
-* TODO Standard input options
+* DONE Standard input options
 :PROPERTIES:
 :ID:       org:01a0f44a-e3b3-7a50-8670-0c9f6ae42995
 :ADDED:    [2026-09-30 Wed 14:49]
 :END:
-Add =--stdin=, =--title=, =--as= and short =--mime= names; report any other stdin-only option worth adding.
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 15:01] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
+Add =--stdin=, =--name=, =--as= and short =--mime= names; report any other stdin-only option worth adding.
 
 Also (user, 2026-09-30): coloured =--help= and usage through clap's styles, like cargo's; plain when the output is not a terminal or =NO_COLOR= is set.

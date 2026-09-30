@@ -11268,8 +11268,17 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ov-stdin-link-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("sub/other.org"), "* Other\n").unwrap();
-        let path = crate::mode::stdin_path(&dir, "text/markdown").unwrap();
-        crate::paths::install_stdin_buffer(path.clone(), b"# Start\n".to_vec());
+        // As `--as DIR/real.md` would: the mode of that name, a real file of
+        // that name on disk, and the buffer's own virtual path beside it.
+        let real = dir.join("real.md");
+        std::fs::write(&real, "# On disk\n").unwrap();
+        let path = crate::mode::stdin_path(&dir, crate::mode::mode_for(&real));
+        assert_ne!(path, real);
+        assert_eq!(crate::mode::mode_for(&path), crate::mode::mode_for(&real));
+        crate::paths::install_stdin_buffer(crate::paths::StdinBuffer::new(
+            path.clone(),
+            b"# Start\n".to_vec(),
+        ));
         assert!(crate::paths::is_stdin_buffer(&path));
         assert_eq!(crate::paths::display_path(&path), "*stdin*");
         assert_eq!(
@@ -11279,6 +11288,15 @@ mod tests {
         assert_eq!(
             super::resolve_link_path(&path, "sub/other.org", None),
             Some(dir.join("sub/other.org"))
+        );
+        // A link to the real file of the same name reads the disk, not the buffer.
+        assert_eq!(
+            super::resolve_link_path(&path, "real.md", None),
+            Some(real.clone())
+        );
+        assert_eq!(
+            crate::input_safety::read_text_bytes(&real).unwrap(),
+            b"# On disk\n"
         );
         let mut info = super::file_info::FileInfo::open(path.clone(), None);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);

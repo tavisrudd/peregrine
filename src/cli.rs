@@ -8,6 +8,7 @@ use crate::paths::{display_home_path, resolve_input_path, Resolved};
 use crate::render::{install_worker_panic_hook, render, Decorations, FillColumns, FILL_COLUMNS};
 use crate::source_outline;
 use crate::tui;
+use clap::builder::styling::{AnsiColor, Effects, Styles};
 use clap::Parser;
 use std::io::{self, IsTerminal, Write};
 use std::{
@@ -26,10 +27,31 @@ fn is_view_alias(program: &str) -> bool {
     )
 }
 
+/// The help and error colours, as cargo's: bold green headings, bold cyan
+/// options and placeholders. clap's automatic colour choice writes them only
+/// to a terminal and leaves them out when `NO_COLOR` is set.
+const HELP_STYLES: Styles = Styles::styled()
+    .header(
+        AnsiColor::Green
+            .on_default()
+            .effects(Effects::BOLD.insert(Effects::UNDERLINE)),
+    )
+    .usage(
+        AnsiColor::Green
+            .on_default()
+            .effects(Effects::BOLD.insert(Effects::UNDERLINE)),
+    )
+    .literal(AnsiColor::Cyan.on_default().effects(Effects::BOLD))
+    .placeholder(AnsiColor::Cyan.on_default())
+    .error(AnsiColor::Red.on_default().effects(Effects::BOLD))
+    .valid(AnsiColor::Cyan.on_default())
+    .invalid(AnsiColor::Yellow.on_default());
+
 #[derive(Debug, Parser)]
 #[command(
     name = "org-view",
     version,
+    styles = HELP_STYLES,
     about = "Read-only Org and Markdown preview and outline explorer"
 )]
 struct Cli {
@@ -39,9 +61,18 @@ struct Cli {
     /// Directory that relative links resolve against for `-` (default: the current directory)
     #[arg(long, value_name = "DIR")]
     cwd: Option<PathBuf>,
-    /// Document type of `-`, such as text/markdown (default: text/x-org)
+    /// Document type of `-`: a MIME type such as text/markdown or a short name such as md (default: text/x-org)
     #[arg(long, value_name = "TYPE")]
     mime: Option<String>,
+    /// Read standard input; the same as `-` as the FILE
+    #[arg(long)]
+    stdin: bool,
+    /// Name of the `-` buffer wherever `*stdin*` would show (default: *stdin*, or the base name of --as)
+    #[arg(long, value_name = "NAME")]
+    name: Option<String>,
+    /// Treat `-` as this file: its extension picks the type, its directory resolves links, its base name is the name
+    #[arg(long = "as", value_name = "PATH")]
+    as_path: Option<PathBuf>,
     /// Write to stdout instead of opening the interactive explorer (the style defaults to pretty on a terminal)
     #[arg(long, conflicts_with = "tui")]
     print: bool,
@@ -84,6 +115,18 @@ struct Cli {
 }
 
 impl Cli {
+    /// The first option given that only makes sense with standard input.
+    fn stdin_only_option(&self) -> Option<&'static str> {
+        [
+            (self.cwd.is_some(), "--cwd"),
+            (self.mime.is_some(), "--mime"),
+            (self.name.is_some(), "--name"),
+            (self.as_path.is_some(), "--as"),
+        ]
+        .into_iter()
+        .find_map(|(given, name)| given.then_some(name))
+    }
+
     /// Why a directory argument cannot open the file picker, if it cannot: a
     /// flag that asks for output or a position in a document, or no terminal
     /// to show the picker on (the default without one is plain output, which a
@@ -169,27 +212,65 @@ fn parse_fill_column(value: &str) -> Result<usize, String> {
         .ok_or_else(|| "fill column must be at least 20".to_owned())
 }
 
-/// Read standard input as a buffer with no file: its virtual path is in the
-/// directory links resolve against (`cwd`, or the current directory), named
-/// for the mode `mime` picks (Org when absent).
-fn read_stdin_buffer(cwd: Option<&Path>, mime: Option<&str>) -> Result<Resolved, String> {
-    let directory = match cwd {
-        Some(directory) => std::path::absolute(directory)
+/// What the options that only make sense with standard input say about it.
+struct StdinOptions<'a> {
+    cwd: Option<&'a Path>,
+    mime: Option<&'a str>,
+    name: Option<&'a str>,
+    as_path: Option<&'a Path>,
+}
+
+/// Read standard input as a buffer with no file. `--as PATH` makes it stand
+/// for that file: the mode its name gets, the directory links resolve
+/// against and the buffer's name; `--cwd`, `--mime` and `--name` override
+/// each. The virtual path is always `*stdin*` with the mode's extension in
+/// that directory, never PATH itself, so a read of the real file (a link to
+/// it) still reaches the disk. Org without any of them.
+fn read_stdin_buffer(options: &StdinOptions) -> Result<Resolved, String> {
+    let (as_directory, as_name, as_mode) = match options.as_path {
+        Some(as_path) => {
+            let absolute = std::path::absolute(as_path)
+                .map_err(|error| format!("--as {}: {error}", display_home_path(as_path)))?;
+            let name = absolute
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .ok_or_else(|| format!("--as {}: no file name", display_home_path(as_path)))?;
+            let directory = absolute.parent().map(Path::to_path_buf);
+            (directory, Some(name), Some(mode::mode_for(&absolute)))
+        }
+        None => (None, None, None),
+    };
+    let directory = match (options.cwd, as_directory) {
+        (Some(directory), _) => std::path::absolute(directory)
             .map_err(|error| format!("{}: {error}", display_home_path(directory)))?,
-        None => env::current_dir()
+        (None, Some(directory)) => directory,
+        (None, None) => env::current_dir()
             .map_err(|error| format!("could not read current directory: {error}"))?,
     };
     if !directory.is_dir() {
         return Err(format!(
-            "--cwd {}: not a directory",
-            display_home_path(&directory)
+            "{}: not a directory (from {})",
+            display_home_path(&directory),
+            if options.cwd.is_some() {
+                "--cwd"
+            } else {
+                "--as"
+            }
         ));
     }
-    let path = mode::stdin_path(&directory, mime.unwrap_or(DEFAULT_MIME))
-        .map_err(|error| error.to_string())?;
+    let mode = match (options.mime, as_mode) {
+        (Some(mime), _) => mode::mode_for_type(mime).map_err(|error| error.to_string())?,
+        (None, Some(mode)) => mode,
+        (None, None) => mode::mode_for_type(DEFAULT_MIME).map_err(|error| error.to_string())?,
+    };
+    let path = mode::stdin_path(&directory, mode);
     let bytes = input_safety::read_text(io::stdin().lock())
         .map_err(|error| format!("standard input: {error}"))?;
-    crate::paths::install_stdin_buffer(path.clone(), bytes);
+    let mut buffer = crate::paths::StdinBuffer::new(path.clone(), bytes);
+    if let Some(name) = options.name.map(str::to_owned).or(as_name) {
+        buffer.name = name;
+    }
+    crate::paths::install_stdin_buffer(buffer);
     Ok(Resolved {
         path,
         duplicate: None,
@@ -202,7 +283,19 @@ const DEFAULT_MIME: &str = "text/x-org";
 pub(crate) fn run() {
     install_worker_panic_hook();
     let program = env::args().next().unwrap_or_default();
-    let args = Cli::parse();
+    let mut args = Cli::parse();
+    if args.stdin {
+        match args.file.as_deref() {
+            None => args.file = Some(PathBuf::from("-")),
+            Some(file) if file == Path::new("-") => {}
+            Some(_) => {
+                eprintln!(
+                    "org-view: --stdin cannot be combined with a FILE (use one or the other)"
+                );
+                process::exit(2);
+            }
+        }
+    }
     // Faces resolve once, before anything renders.
     tui::faces::load_user_faces();
     let default_fill = args.fill_column.unwrap_or(80);
@@ -211,6 +304,10 @@ pub(crate) fn run() {
         markdown: args.markdown_fill_column.unwrap_or(default_fill),
     });
     let Some(input_file) = args.file.as_ref() else {
+        if let Some(option) = args.stdin_only_option() {
+            eprintln!("org-view: {option} needs - or --stdin (standard input)");
+            process::exit(2);
+        }
         if args.print
             || args.plain
             || args.pretty
@@ -233,7 +330,7 @@ pub(crate) fn run() {
         }
         return;
     };
-    if input_file != Path::new("-") && args.cwd.is_none() && args.mime.is_none() {
+    if input_file != Path::new("-") && args.stdin_only_option().is_none() {
         let directory = std::path::absolute(input_file).unwrap_or_else(|_| input_file.clone());
         let id_lookup = matches!(
             args.jump.as_deref().map(tui::parse_jump),
@@ -296,12 +393,18 @@ pub(crate) fn run() {
         }
     }
     let resolved = if input_file == Path::new("-") {
-        read_stdin_buffer(args.cwd.as_deref(), args.mime.as_deref()).unwrap_or_else(|error| {
+        read_stdin_buffer(&StdinOptions {
+            cwd: args.cwd.as_deref(),
+            mime: args.mime.as_deref(),
+            name: args.name.as_deref(),
+            as_path: args.as_path.as_deref(),
+        })
+        .unwrap_or_else(|error| {
             eprintln!("org-view: {error}");
             process::exit(2);
         })
-    } else if args.cwd.is_some() || args.mime.is_some() {
-        eprintln!("org-view: --cwd and --mime need - (standard input) as the FILE");
+    } else if let Some(option) = args.stdin_only_option() {
+        eprintln!("org-view: {option} needs - or --stdin (standard input)");
         process::exit(2);
     } else {
         resolve_input_path(input_file, initial_target.as_ref()).unwrap_or_else(|error| {

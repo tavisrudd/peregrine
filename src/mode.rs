@@ -1144,18 +1144,27 @@ static MIME_TYPES: &[(&str, &MajorMode)] = &[
     ("application/x-elisp", &EMACS_LISP_MODE),
 ];
 
-/// A MIME type the loader has no mode for.
+/// A document type name the loader has no mode for.
 #[derive(Debug)]
 pub(crate) struct UnknownMime(String);
 
 impl std::fmt::Display for UnknownMime {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "unknown MIME type {:?}; known types: ", self.0)?;
+        write!(f, "unknown type {:?}; MIME types: ", self.0)?;
         for (index, (mime, _)) in MIME_TYPES.iter().enumerate() {
             if index > 0 {
                 f.write_str(", ")?;
             }
             f.write_str(mime)?;
+        }
+        f.write_str("; short names: ")?;
+        let mut first = true;
+        for (name, _) in short_names() {
+            if !first {
+                f.write_str(", ")?;
+            }
+            first = false;
+            f.write_str(&name)?;
         }
         Ok(())
     }
@@ -1163,26 +1172,60 @@ impl std::fmt::Display for UnknownMime {
 
 impl std::error::Error for UnknownMime {}
 
-/// The virtual path of the buffer standard input fills, in `directory`, which
-/// links and other relative paths resolve against. The file name carries the
-/// extension of a file type rule for the mode `mime` names (parameters such
-/// as `; charset=utf-8` and case are ignored), so [`mode_for`] gives the
-/// buffer that mode like any file's.
-pub(crate) fn stdin_path(directory: &Path, mime: &str) -> Result<PathBuf, UnknownMime> {
-    let essence = mime.split(';').next().unwrap_or("").trim();
-    let mode = MIME_TYPES
+/// The short names a document type can be given, each with its mode: the
+/// mode's own name without its namespace and `-mode` (`org`, `markdown`,
+/// `rust`, `emacs-lisp`), and every file extension a file type rule maps to
+/// it (`md`, `rs`, `py`). They come from the rules, so a mode the loader
+/// learns to open is named here with no second list.
+fn short_names() -> Vec<(String, &'static MajorMode)> {
+    let mut names: Vec<(String, &'static MajorMode)> = Vec::new();
+    for (pattern, mode) in RULES {
+        let Pattern::Extension(extension) = pattern else {
+            continue;
+        };
+        let local = mode.name.local;
+        let stem = local.strip_suffix("-mode").unwrap_or(local);
+        for name in [stem, extension] {
+            if !names.iter().any(|(known, _)| known == name) {
+                names.push((name.to_owned(), *mode));
+            }
+        }
+    }
+    names
+}
+
+/// The major mode a document type names: a MIME type (parameters such as
+/// `; charset=utf-8` and case are ignored) or a short name (see
+/// [`short_names`]).
+pub(crate) fn mode_for_type(name: &str) -> Result<&'static MajorMode, UnknownMime> {
+    let essence = name.split(';').next().unwrap_or("").trim();
+    MIME_TYPES
         .iter()
         .find(|(known, _)| known.eq_ignore_ascii_case(essence))
         .map(|(_, mode)| *mode)
-        .ok_or_else(|| UnknownMime(mime.to_owned()))?;
+        .or_else(|| {
+            short_names()
+                .into_iter()
+                .find(|(known, _)| known.eq_ignore_ascii_case(essence))
+                .map(|(_, mode)| mode)
+        })
+        .ok_or_else(|| UnknownMime(name.to_owned()))
+}
+
+/// The virtual path of the buffer standard input fills, in `directory`, which
+/// links and other relative paths resolve against. The file name carries the
+/// extension of a file type rule for `mode`, so [`mode_for`] gives the buffer
+/// that mode like any file's. The name is never a real file's, so reading a
+/// real file of the same directory is never answered from standard input.
+pub(crate) fn stdin_path(directory: &Path, mode: &MajorMode) -> PathBuf {
     let extension = RULES.iter().find_map(|(pattern, rule_mode)| match pattern {
-        Pattern::Extension(extension) if *rule_mode == mode => Some(*extension),
+        Pattern::Extension(extension) if std::ptr::eq(*rule_mode, mode) => Some(*extension),
         _ => None,
     });
-    Ok(directory.join(match extension {
+    directory.join(match extension {
         Some(extension) => format!("{STDIN_NAME}.{extension}"),
         None => STDIN_NAME.to_owned(),
-    }))
+    })
 }
 
 /// Extensions of files the viewer cannot show, matched case-insensitively.
@@ -1290,15 +1333,35 @@ mod tests {
     fn mime_types_give_the_mode_a_file_name_would() {
         let dir = Path::new("/work");
         for (mime, mode) in MIME_TYPES {
-            let path = stdin_path(dir, mime).unwrap();
+            let path = stdin_path(dir, mode_for_type(mime).unwrap());
             assert_eq!(path.parent(), Some(dir), "{mime}");
             assert_eq!(mode_for(&path), *mode, "{mime}");
         }
-        let path = stdin_path(dir, "Text/Markdown; charset=utf-8").unwrap();
-        assert_eq!(mode_for(&path), &MARKDOWN_MODE);
-        let error = stdin_path(dir, "image/png").unwrap_err().to_string();
+        let mode = mode_for_type("Text/Markdown; charset=utf-8").unwrap();
+        assert_eq!(mode_for(&stdin_path(dir, mode)), &MARKDOWN_MODE);
+        let error = mode_for_type("image/png").unwrap_err().to_string();
         assert!(error.contains("image/png"), "{error}");
         assert!(error.contains("text/markdown") && error.contains("text/x-org"));
+        assert!(error.contains("short names: org, ") && error.contains(" md"));
+    }
+
+    #[test]
+    fn short_names_come_from_the_mode_table() {
+        for (name, mode) in short_names() {
+            assert!(std::ptr::eq(mode_for_type(&name).unwrap(), mode), "{name}");
+        }
+        for (name, mode) in [
+            ("org", &ORG_MODE),
+            ("markdown", &MARKDOWN_MODE),
+            ("MD", &MARKDOWN_MODE),
+            ("text", &TEXT_MODE),
+            ("rust", &RUST_MODE),
+            ("rs", &RUST_MODE),
+            ("emacs-lisp", &EMACS_LISP_MODE),
+        ] {
+            assert!(std::ptr::eq(mode_for_type(name).unwrap(), mode), "{name}");
+        }
+        assert!(mode_for_type("log").is_err());
     }
 
     #[test]

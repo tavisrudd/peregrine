@@ -27,18 +27,24 @@ the editor handoff, suspend, URL opening or the CLI output modes.
   and theme generation, that each frame copies. Echo-only updates reuse that cache; SIGWINCH
   and a skin change redraw it from the records without I/O.
 
-- Standard input (=-=, =--cwd=, =--mime=): =cli::read_stdin_buffer= reads it once
-  through =input_safety::read_text= and keeps it in =paths::install_stdin_buffer=.
-  The buffer's virtual path is =<cwd>/*stdin*.<ext>= from =mode::stdin_path=, which
-  maps the MIME type to a mode in =MIME_TYPES= and takes the extension of that
-  mode's file type rule, so =mode_for= and link resolution (the parent directory)
-  need no change. =input_safety::read_text_bytes= answers that path from memory, so
-  opening, burying, =q= and previews work as for a file; =display_path= shows
-  =*stdin*=. The editor handoff and =x i= test =paths::is_stdin_buffer= and say
+- Standard input (=-= or =--stdin=, with =--cwd=, =--mime=, =--name= and =--as=):
+  =cli::read_stdin_buffer= reads it once
+  through =input_safety::read_text= and keeps it as a =paths::StdinBuffer= (text,
+  virtual path, name) in =paths::install_stdin_buffer=.
+  The buffer's virtual path is =<dir>/*stdin*.<ext>= from =mode::stdin_path=, which
+  takes the extension of the file type rule of the mode =mode::mode_for_type= gave
+  (a MIME type from =MIME_TYPES=, or a short name: a mode's name without =-mode= or
+  an extension of the rules), so =mode_for= and link resolution (the parent
+  directory) need no change. =--as PATH= takes the mode from =mode_for(PATH)=, the
+  directory from PATH's parent and the name from its base name; it never uses PATH
+  itself as the virtual path, so the real file stays readable from disk.
+  =--name= is only the name: =paths::display_path=, =file_info= and its fetch show
+  it via =paths::stdin_name=, and no output text changes.
+  =input_safety::read_text_bytes= answers that path from memory, so
+  opening, burying, =q= and previews work as for a file. The editor handoff and =x i= test =paths::is_stdin_buffer= and say
   there is no file; there is no reload command. A viewer run dup2s =/dev/tty= onto
   descriptor 0 (=key_input::use_controlling_terminal=) before the hangup watcher,
-  so the watcher and crossterm read the terminal, not the spent pipe. A real file
-  named like the virtual path in the same directory is shadowed by the buffer.
+  so the watcher and crossterm read the terminal, not the spent pipe.
 
 * Invariants this area leans on
 :PROPERTIES:

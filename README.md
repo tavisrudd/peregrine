@@ -73,6 +73,10 @@ An Org file opens interactively. These flags change what `ov` does:
 | `--tree --zoom --jump TARGET`                     | Prints only the target's subtree                             |
 | `--fill-column N`                                 | Sets the reflow width of Org and Markdown (see Reflow below) |
 | `--org-fill-column N`, `--markdown-fill-column N` | Sets it for one mode only                                    |
+| `--stdin`, `--cwd`, `--mime`, `--name`, `--as`    | Read standard input as a buffer (see Standard input)         |
+
+`--help` and usage errors are colored like cargo's on a terminal, and plain when
+the output is piped or `NO_COLOR` is set.
 
 `--print` chooses the destination (standard output) and `--plain` or `--pretty`
 chooses the style; they are independent, and `--plain` and `--pretty` conflict.
@@ -130,28 +134,47 @@ With `--jump id:ORG-ID` a directory is searched for the file holding that ID ins
 
 #### Standard input
 
-`-` as the file reads standard input as a buffer with no file, named `*stdin*`:
+`-` as the file, or `--stdin` alone, reads standard input as a buffer with no file,
+named `*stdin*`:
 
 ```sh
 some-command | ov - --cwd ~/notes --mime text/markdown
-some-command | ov - --plain
+some-command | ov --stdin --plain
+git show HEAD:notes/a.org | ov --stdin --as notes/a.org
 ```
 
-`--cwd DIR` is the directory relative links and the file pickers start from (the
-current directory when absent), and `--mime TYPE` picks the document type
-(`text/x-org` when absent). The types, each mapped by the mode loader to the
-major mode a file of that kind gets: `text/x-org`, `text/org`, `text/markdown`,
-`text/x-markdown`, `text/plain`, and the source types `text/x-rust`,
-`text/x-python`, `text/javascript`, `text/typescript`, `text/x-go`,
-`application/json`, `application/toml` and `text/x-emacs-lisp`, with a few
-aliases; parameters such as `; charset=utf-8` are ignored. An unknown type is an
-error that lists the known ones. `--cwd` and `--mime` need `-`. `--print`,
+| Option        | Meaning                                                                    |
+|---------------+----------------------------------------------------------------------------|
+| `--stdin`     | The same as `-` as the file; it cannot be combined with another file       |
+| `--cwd DIR`   | The directory relative links and the file pickers start from (default: the |
+|               | current directory)                                                         |
+| `--mime TYPE` | The document type (default: `text/x-org`): a MIME type or a short name     |
+| `--name NAME` | The buffer's name, shown wherever `*stdin*` would be: the modeline, `x b`, |
+|               | the marks, the header and the pretty style's name line                     |
+| `--as PATH`   | Treat the text as the file PATH: its name picks the type, its directory is |
+|               | where relative links resolve, its base name is the buffer's name           |
+
+`--cwd`, `--mime` and `--name` win over what `--as` gives. The buffer never takes
+PATH itself as its path, so a link to the real PATH still reads the file on disk.
+`--name` only renames the buffer: nothing is added to the text or to `--plain`
+output, so a document that wants a title carries its own `#+TITLE:`.
+
+The MIME types, each mapped by the mode loader to the major mode a file of that
+kind gets: `text/x-org`, `text/org`, `text/markdown`, `text/x-markdown`,
+`text/plain`, and the source types `text/x-rust`, `text/x-python`,
+`text/javascript`, `text/typescript`, `text/x-go`, `application/json`,
+`application/toml` and `text/x-emacs-lisp`, with a few aliases; parameters such
+as `; charset=utf-8` are ignored. The short names are each mode's name without
+`-mode` (`org`, `markdown`, `text`, `rust`, `python`, `emacs-lisp`) and every file
+extension the mode loader maps to a mode (`md`, `txt`, `rs`, `py`, `ts`), in any
+case. An unknown type is an error that lists both forms. `--cwd`, `--mime`,
+`--name` and `--as` need `-` or `--stdin`. `--print`,
 `--plain`, `--pretty`, `--tree` and the viewer all take it; in the viewer keys come from
 `/dev/tty`. `q` returns to the stdin buffer like any buffer, but `M-RET` (editor)
 and `x i` (file information) say there is no file.
 
-The pretty style starts with the buffer's name line (`*stdin*`); `--plain` leaves it and the
-blank line after it out, so its output starts with the text.
+The pretty style starts with the buffer's name line (`*stdin*`, or the name given); `--plain`
+leaves it and the blank line after it out, so its output starts with the text.
 
 #### Jump targets
 

@@ -113,7 +113,7 @@ fn an_unknown_type_is_an_error_naming_the_known_ones() {
 fn cwd_and_mime_need_standard_input() {
     let out = run("", &["README.md", "--mime", "text/markdown", "--plain"]);
     assert_eq!(out.status, Some(2));
-    assert!(out.stderr.contains("--cwd and --mime"), "{}", out.stderr);
+    assert!(out.stderr.contains("--mime needs -"), "{}", out.stderr);
     let out = run("x", &["-", "--cwd", "/nonexistent-ov-dir", "--plain"]);
     assert_eq!(out.status, Some(2));
     assert!(out.stderr.contains("not a directory"), "{}", out.stderr);
@@ -132,4 +132,137 @@ fn plain_output_starts_with_the_text_and_keeps_its_links() {
     );
     let out = run("#+title: Notes\n* Heading\n", &["-", "--plain"]);
     assert_eq!(out.stdout, "Notes\n\n* Heading\n", "{}", out.stdout);
+}
+
+#[test]
+fn stdin_is_the_same_as_a_dash() {
+    for args in [
+        &["--stdin", "--plain"][..],
+        &["-", "--stdin", "--plain"][..],
+    ] {
+        let out = run("* Heading\nbody\n", args);
+        assert_eq!(out.status, Some(0), "{args:?}: {}", out.stderr);
+        assert_eq!(out.stdout, "* Heading\nbody\n");
+    }
+    let out = run("x", &["--stdin", "README.md", "--plain"]);
+    assert_eq!(out.status, Some(2));
+    assert!(
+        out.stderr.contains("--stdin cannot be combined"),
+        "{}",
+        out.stderr
+    );
+    assert!(out.stdout.is_empty());
+}
+
+#[test]
+fn name_replaces_the_name_line_and_adds_no_title() {
+    let out = run(
+        "* Heading\n",
+        &["--stdin", "--pretty", "--name", "git show a.org"],
+    );
+    assert_eq!(out.status, Some(0), "{}", out.stderr);
+    assert!(out.stdout.contains("git show a.org"), "{}", out.stdout);
+    assert!(!out.stdout.contains("*stdin*"), "{}", out.stdout);
+    let out = run(
+        "* Heading\n",
+        &["--stdin", "--plain", "--name", "git show a.org"],
+    );
+    assert_eq!(out.stdout, "* Heading\n");
+}
+
+#[test]
+fn as_picks_the_mode_and_the_name_from_the_path() {
+    let out = run(
+        "# Title\n\nSome *emphasis*.\n",
+        &["--stdin", "--as", "notes/a.md", "--pretty"],
+    );
+    assert_eq!(out.status, Some(0), "{}", out.stderr);
+    assert!(out.stdout.contains("a.md"), "{}", out.stdout);
+    assert!(!out.stdout.contains("# Title"), "{}", out.stdout);
+    assert!(!out.stdout.contains("*stdin*"), "{}", out.stdout);
+    // --name and --mime win over what --as gives.
+    let out = run(
+        "# Title\n",
+        &[
+            "--stdin", "--as", "a.rs", "--mime", "md", "--name", "other", "--pretty",
+        ],
+    );
+    assert_eq!(out.status, Some(0), "{}", out.stderr);
+    assert!(
+        out.stdout.contains("other") && !out.stdout.contains("a.rs"),
+        "{}",
+        out.stdout
+    );
+    assert!(!out.stdout.contains("# Title"), "{}", out.stdout);
+}
+
+#[test]
+fn as_links_resolve_in_the_directory_of_the_path_and_read_the_real_file() {
+    let dir = std::env::temp_dir().join(format!("ov-stdin-as-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    std::fs::write(dir.join("sub/other.org"), "* Other\nArrived.\n").unwrap();
+    // The real file of the same name on disk holds different text.
+    std::fs::write(dir.join("a.org"), "* Disk heading\n").unwrap();
+    let as_path = dir.join("a.org");
+    let out = run(
+        "* Start\n[[file:sub/other.org::*Other][to other]]\n[[file:a.org::*Disk heading][to self]]\n",
+        &["--stdin", "--as", as_path.to_str().unwrap(), "--plain", "--jump", "heading:Start", "--zoom"],
+    );
+    assert_eq!(out.status, Some(0), "{}", out.stderr);
+    assert!(out.stdout.contains("to other"), "{}", out.stdout);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn short_mime_names_come_from_the_mode_table() {
+    let code = "fn main() {\n    println!(\"hi\");\n}\n";
+    for name in ["rust", "rs", "RUST"] {
+        let out = run(code, &["-", "--mime", name, "--plain"]);
+        assert_eq!(out.status, Some(0), "{name}: {}", out.stderr);
+        assert_eq!(out.stdout, code, "{name}");
+    }
+    let out = run("# Title\n", &["-", "--mime", "md", "--plain"]);
+    assert_eq!(out.status, Some(0), "{}", out.stderr);
+    assert!(
+        out.stdout.contains("Title") && !out.stdout.contains("# Title"),
+        "{}",
+        out.stdout
+    );
+    let out = run("x", &["-", "--mime", "nonsense", "--plain"]);
+    assert_eq!(out.status, Some(2));
+    assert!(
+        out.stderr.contains("text/markdown") && out.stderr.contains("short names: org"),
+        "{}",
+        out.stderr
+    );
+}
+
+#[test]
+fn each_stdin_option_needs_standard_input() {
+    for args in [
+        &["README.md", "--name", "x", "--plain"][..],
+        &["README.md", "--as", "a.org", "--plain"][..],
+        &["README.md", "--cwd", ".", "--plain"][..],
+        &["--name", "x"][..],
+        &["--as", "a.org"][..],
+    ] {
+        let out = run("", args);
+        assert_eq!(out.status, Some(2), "{args:?}");
+        assert!(out.stderr.contains("needs -"), "{args:?}: {}", out.stderr);
+        assert!(out.stdout.is_empty(), "{args:?}");
+    }
+    let out = run("x", &["-", "--as", "/nonexistent-ov-dir/a.org", "--plain"]);
+    assert_eq!(out.status, Some(2));
+    assert!(out.stderr.contains("not a directory"), "{}", out.stderr);
+    let out = run("x", &["-", "--as", "/", "--plain"]);
+    assert_eq!(out.status, Some(2));
+    assert!(out.stderr.contains("no file name"), "{}", out.stderr);
+}
+
+#[test]
+fn help_is_plain_when_not_a_terminal() {
+    let out = run("", &["--help"]);
+    assert_eq!(out.status, Some(0));
+    assert!(out.stdout.contains("--name"), "{}", out.stdout);
+    assert!(!out.stdout.contains('\x1b'), "{:?}", out.stdout);
 }
