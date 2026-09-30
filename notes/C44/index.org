@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C44
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   Bugs found during C6 and remediation work 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,11 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-30 Wed 11:39]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
+- Card state STARTED → DONE [2026-09-30 Wed 12:24]
+  Note: Fixed in cf7d679, 8e7f077
   Agent: opus-5.5-medium
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
   Effort: medium
@@ -46,10 +51,15 @@ declarations.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance".
 
-* TODO Rust outline memory
+* DONE Rust outline memory
 :PROPERTIES:
 :ID:       org:01a0ed1c-8684-79e4-92c5-b0199af1a22a
 :ADDED:    [2026-09-29 Tue 05:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 12:17] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 
 The Rust outline uses about 44 times the file size in memory. Opening an
@@ -63,10 +73,47 @@ is up.
 Find what holds the memory (tree-sitter tree, symbol strings, per-symbol
 paths) and cut it.
 
-* TODO TypeScript declare module outline
+** Result
+:PROPERTIES:
+:ID:       org:01a0f3bf-bb15-77f6-80dd-a7fb44cb55a3
+:ADDED:    [2026-09-30 Wed 12:17]
+:END:
+- What held it: one tree-sitter tree of the whole file. The tree cost
+  about 35 times the file (395 MB for 11 MB) and stayed resident after it
+  was dropped. The symbols (181 755 entries, about 11 MB of strings,
+  mostly the joined =qualified= text) are about 50 MB.
+- Change: a declaration outline of a source over 256 KiB is parsed a piece
+  at a time (=Grammar::by_piece=), each piece ending where a line begins and
+  used only when its own parse has no error.
+- Peak resident size of the 11 MB synthetic Rust file (20195 modules),
+  =--tui=, first frame, release: 487 MB before (486 588 kB), 107 MB after
+  (107 304 kB); 42 MB with no outline. =--print --tree=: 462 MB to 78 MB,
+  output hash identical.
+- Receipts: =~/.cache/org-view/ab/20260930T121153-c44-print=
+  (=source_outline.rs=, =README.md=, source-heavy Org: instruction ratios
+  0.9999 to 1.002, null 1.0000; =source_scroll_harness= medians equal at
+  100x30 and 54x30). =--print --tree= of the large file, five interleaved
+  rounds pinned to one core: instructions 20.058 G control against 20.466 G
+  candidate (+2.0 per cent, the piece parses), task-clock medians 1.83 s
+  against 1.82 s.
+- Tests: =a_large_source_is_parsed_in_pieces_so_its_tree_stays_small=
+  (peak of an 8 MB source in a child process: 495 MB whole, 86 MB in
+  pieces, bound 160 MB), and two tests that the outline in pieces equals
+  the whole-file outline for every repository Rust source at piece sizes
+  97, 1500 and 20000, and for Python, TypeScript and Go text.
+- Left: =qualified= repeats ancestor labels and =Symbol= is also built by
+  =src/commit_outline.rs=; dropping the field (about 30 per cent of the
+  symbol memory) needs that file and the picker's matching to change.
+
+* DONE TypeScript declare module outline
 :PROPERTIES:
 :ID:       org:01a0ed1c-868a-7924-a24f-03ff2f417134
 :ADDED:    [2026-09-29 Tue 05:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 12:20] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 
 In TypeScript, =declare module "foo"= keeps its quotes in the outline and
@@ -75,3 +122,19 @@ does not list its function signatures, so a path through it is not found.
 Repro: a =.d.ts= file with =declare module "foo" { export function
 bar(): void; }=. The outline shows ="foo"= with quotes and no =bar= child,
 and a jump to =foo.bar= fails.
+
+** Result
+:PROPERTIES:
+:ID:       org:01a0f3c3-35ac-73d3-9873-265a67bf0b2f
+:ADDED:    [2026-09-30 Wed 12:20]
+:END:
+- A string module name loses its quotes (=namespace foo=), and a function
+  signature inside a =declare= (=function_signature=) is listed as =fn=.
+  Overload signatures outside a =declare= stay unlisted, so a path to an
+  overloaded function still finds its one implementation.
+- Test: =typescript_declare_module_lists_its_signatures_under_the_bare_name=
+  (=symbol:foo/bar= resolves; before the change the outline had ="foo"=
+  and no =bar=).
+- tmux at 100 and 54 columns on a =.d.ts= with =declare module "foo"=: the
+  tree lists =namespace foo= and its =fn= children, and the header
+  breadcrumb shows =namespace foo= after scrolling.

@@ -53,6 +53,9 @@ or to source highlighting. The scroll harness that measures it is in
   stays until then and the first frame is never plain text. Link pulse
   frames also take the worker's results, so rows reached during a pulse do
   not wait for it to end.
+- A declaration outline of a source over 256 KiB is parsed a piece at a time
+  (=Grammar::by_piece=), so no tree of the whole file lives at once; the
+  symbols themselves (owned strings per entry) remain the outline's memory.
 
 * Invariants this area leans on
 :PROPERTIES:

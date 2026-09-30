@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C231
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-30: log errors and perf regressions to ~/.local/state in structured form with the build SHA, gated by a config setting
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :ID:       org:01a0f3c3-7a58-70f7-8d03-0d065552e0a7
 :ADDED:    [2026-09-30 Wed 12:21]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 12:44]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
 :END:
 #+title: C231 — Structured error and perf log on disk
 #+date: 2026-09-30

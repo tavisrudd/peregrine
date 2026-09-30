@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C234
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: ov - --cwd DIR --mime TYPE renders stdin
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f3d9-7280-74b5-9bc4-0592a4c54404
+:ADDED:    [2026-09-30 Wed 12:45]
+:END:
+#+title: C234 — Render from standard input
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f3d9-7288-7ba3-8c45-54723aaacff5
+:ADDED:    [2026-09-30 Wed 12:45]
+:END:
+
+The viewer reads only files today. The user wants it to render text piped
+in on standard input (2026-09-30):
+
+#+begin_src sh
+some-command | ov - --cwd DIR --mime TYPE
+#+end_src
+
+- =-= as the input reads standard input.
+- =--cwd DIR= is the directory links and other relative paths resolve
+  against; the current directory when absent.
+- =--mime TYPE= picks the document type; Org when absent.
+
+The type must go through the mode loader (=mode_for= in =src/mode.rs=,
+the only code that names file types): a MIME type such as =text/markdown=,
+=text/x-org= or a source language's type maps to the same major mode a file
+name would, not through a second table of types. Both =--print=/=--plain=
+and the interactive viewer take it; in the viewer, standard input is not
+the terminal, so keys must be read from =/dev/tty= (check what crossterm
+and =src/tui/key_input.rs= need). The buffer has no file: reload, the
+editor handoff and file information must say so rather than fail.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f3d9-728c-701c-9a4b-22dd133f3f0a
+:ADDED:    [2026-09-30 Wed 12:45]
+:END:
+
+- Allowed paths: =src/cli.rs=, =src/mode.rs= (the MIME rules beside the
+  file type rules), =src/paths.rs= (resolving against =--cwd=), the buffer
+  and navigation code that assumes a file, =src/tui/key_input.rs=, their
+  tests, =README.md=.
+- Gate: =--print=, =--plain= and the viewer render piped Org, Markdown and
+  a source language; a relative link resolves against =--cwd=; an unknown
+  MIME type is an error naming the known ones; a tmux check that pipes a
+  document into the viewer, follows a relative link, and quits cleanly.
+
+* TODO Standard input as a buffer
+:PROPERTIES:
+:ID:       org:01a0f3d9-9e5d-72f5-a5c0-255347ddfcf6
+:ADDED:    [2026-09-30 Wed 12:45]
+:END:
+Add =-=, =--cwd= and =--mime=; map MIME types in the mode loader; give the buffer a virtual name and a base directory.

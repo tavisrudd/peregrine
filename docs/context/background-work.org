@@ -63,6 +63,10 @@ a frame wait for a result.
   delivers only the newest (the latest request's own, else the newest
   stale one), so fast loads that finish between polls never queue up
   behind the selection.
+- Following a link to an Org or Markdown file, resolving an =id:= link and
+  returning to an unbuffered file read, parse and render in an =OpenJob= off
+  the UI thread, like a source file. Debt: a link into the document on
+  screen and =M-x= major mode switches still render on the UI thread.
 
 * Invariants this area leans on
 :PROPERTIES:

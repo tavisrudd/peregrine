@@ -28,7 +28,9 @@ to anything that adds a per-row or per-frame loop.
   pointer shape, =TerminalGuard=.
 - =src/tui/key_input.rs=: the one =poll= and =read= of terminal input, which fold an
   ESC before a key (or =ESC ESC [ C=) into the key with Alt; every wait in the
-  event loop goes through it, never =crossterm::event= directly.
+  event loop goes through it, never =crossterm::event= directly. It also ends the
+  viewer, as a quit, when input ends for good (=InputEnded=: terminal hangup or fatal
+  signal).
 - =src/tui/fatal_signal.rs=: =SIGHUP= and =SIGTERM= handlers that record the
   signal and wake the loop, which returns like a quit (terminal restored, child
   groups killed) before the process exits by the signal.
@@ -153,6 +155,8 @@ to anything that adds a per-row or per-frame loop.
   SIGWINCH, and the loop queries the size (one =TIOCGWINSZ=) only after such
   a signal, on focus gained and on =C-l=. A changed size becomes a resize
   event through the one resize path. Ordinary input costs one atomic swap.
+- Waiting on input never wakes on a timer: a hangup or fatal signal wakes
+  the wait itself (details: card C228).
 - The general document presenter still uses =Vec<Vec<u8>>= row storage and
   constructs a frame before diffing it. Move it toward a packed row arena and
   explicit dirty ranges, with retained output parity and a measured gain.
