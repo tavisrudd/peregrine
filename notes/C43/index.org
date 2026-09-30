@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C43
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   Bugs found during C6 and remediation work 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -17,6 +17,10 @@
   Effort: medium
 - Card state STARTED → WAITING [2026-09-30 Wed 12:27]
   Note: Task 1 merged (6e25402); isearch reflow needs a user choice: keep revealed headings open, stage the relayout, or partial relayout
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
+- Card state WAITING → STARTED [2026-09-30 Wed 13:20]
   Agent: opus-5.5-medium
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
   Effort: medium
@@ -174,3 +178,5 @@ previous layout until it lands (point placement for the selected match must
 then wait for the stage); (3) make the renderer re-lay out only the headings
 whose fold state changed (a larger renderer change).
 
+
+User decision 2026-09-30: option 2. Render the new fold state on the background stage (=stage_view_change=) and keep the previous layout until it lands; a new key cancels the pending stage; the selected match is placed when the stage lands. Option 3 comes later with C222 and C223.
