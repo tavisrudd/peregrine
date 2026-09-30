@@ -3565,11 +3565,11 @@ mod tests {
     fn colors_headings_states_and_link_labels_like_org_faces() {
         let source = "* TODO Open\n[[file:here.org][A link]]\n** DONE Closed\nBody.\n";
         let preview = render(source, 60, true);
-        assert!(preview.contains("\x1b[1;38;2;162;213;171m⌖\x1b[0m"));
+        assert!(preview.contains("\x1b[1;38;2;81;175;239m⌖\x1b[0m"));
         assert!(preview.contains("\x1b[2;38;2;0;95;255mTODO"));
         assert!(preview.contains("\x1b[1;4;38;2;81;175;239mA link"));
         assert!(preview.contains(
-            "\x1b[38;2;36;39;48m*\x1b[0m\x1b[38;2;124;200;180m✔\x1b[0m\x1b[2;38;2;52;55;60m₂\x1b[0m\x1b[38;2;153;153;153m "
+            "\x1b[38;2;36;39;48m*\x1b[0m\x1b[38;2;197;123;219m✔\x1b[0m\x1b[2;38;2;52;55;60m₂\x1b[0m\x1b[38;2;153;153;153m "
         ));
         assert!(preview.contains("\x1b[2;38;2;34;139;34mDONE"));
     }

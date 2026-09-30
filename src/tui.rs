@@ -15797,8 +15797,8 @@ mod tests {
     fn heading_paths_keep_outline_colors_and_line_highlight() {
         let app = App::new("* TODO Parent\n** DONE Child\n", Path::new("x.org"), 80, 24);
         let path = colored_outline_path(&app.outline[1], 40);
-        assert!(path.contains("\x1b[1;38;2;162;213;171mParent"));
-        assert!(path.contains("\x1b[38;2;124;200;180mChild"));
+        assert!(path.contains("\x1b[1;38;2;81;175;239mParent"));
+        assert!(path.contains("\x1b[38;2;197;123;219mChild"));
         assert_eq!(strip_ansi(&path), "Parent / Child");
         assert_eq!(app.outline[1].keyword.as_deref(), Some("DONE"));
         let mut line = Canvas::new(14, 1);

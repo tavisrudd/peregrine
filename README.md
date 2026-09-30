@@ -840,14 +840,14 @@ bat installed on your system may be another version than the one built into
 
 | Face                            | Default                 | Used for                                                              |
 |---------------------------------|-------------------------|-----------------------------------------------------------------------|
-| `org-level-1`                   | #a2d5ab bold            | Level 1 headings.                                                     |
-| `org-level-2`                   | #7cc8b4                 | Level 2 headings.                                                     |
-| `org-level-3`                   | #39aea9                 | Level 3 headings.                                                     |
-| `org-level-4`                   | #4a9ea0                 | Level 4 headings.                                                     |
-| `org-level-5`                   | #5b8f95                 | Level 5 headings.                                                     |
-| `org-level-6`                   | #557b83                 | Level 6 headings.                                                     |
-| `org-level-7`                   | #4d6a73                 | Level 7 headings.                                                     |
-| `org-level-8`                   | #445a63                 | Level 8 headings and deeper.                                          |
+| `org-level-1`                   | #51afef bold            | Level 1 headings.                                                     |
+| `org-level-2`                   | #c57bdb                 | Level 2 headings.                                                     |
+| `org-level-3`                   | #a991f1 bold            | Level 3 headings.                                                     |
+| `org-level-4`                   | #7cc3f3 bold            | Level 4 headings.                                                     |
+| `org-level-5`                   | #d39ce4 bold            | Level 5 headings.                                                     |
+| `org-level-6`                   | #a8d7f7 bold            | Level 6 headings.                                                     |
+| `org-level-7`                   | #e2bded bold            | Level 7 headings.                                                     |
+| `org-level-8`                   | #dceffb bold            | Level 8 headings and deeper.                                          |
 | `org-headline-done`             | #999999                 | The title of a heading marked DONE.                                   |
 | `org-hide`                      | #242730                 | The leading stars of a heading.                                       |
 | `org-todo`                      | #005fff dim             | The TODO keyword.                                                     |
