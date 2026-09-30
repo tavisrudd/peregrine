@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C217
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C210 spike 2026-09-30: migration step 2
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,11 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-30 Wed 14:51]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
+- Card state STARTED → DONE [2026-09-30 Wed 16:09]
+  Note: Done in ea0dd08, 50d8360, 9f0c999, e233c0e; relayout 0.37 of the post-C216 control
   Agent: opus-5.5-medium
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
   Effort: medium
