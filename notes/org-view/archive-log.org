@@ -101,6 +101,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 19:57] [[file-rev:92795a3:notes/C151/index.org][C151]] — Folds with body-only state, full STARTUP and VISIBILITY in d4608af
 - [2026-09-29 Tue 20:43] [[file-rev:87f438d:notes/C167/index.org][C167]] — Orderless matcher with affixes and annotations in aea8f1c
 - [2026-09-29 Tue 21:06] [[file-rev:6a111c9:notes/C170/index.org][C170]] — Examples and index in 167fba1, 6b1697d
+- [2026-09-29 Tue 21:08] [[file-rev:ba3d72d:notes/C171/index.org][C171]] — Stale c-org-preview pin, not a width bug; tests in 4bfed5d
 * meta
 :PROPERTIES:
 :LANE:     org-view

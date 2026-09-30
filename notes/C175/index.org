@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C175
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C171 agent 2026-09-29: pane-shot splits ZWJ emoji and shifts borders on emoji rows; tmux text is correct
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f07f-b473-7bdd-96c0-0d6e58bb64ad
+:ADDED:    [2026-09-29 Tue 21:08]
+:END:
+#+title: C175 — pane-shot draws emoji rows too wide
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f07f-b482-76af-8c6f-476cac951f93
+:ADDED:    [2026-09-29 Tue 21:08]
+:END:
+
+Found by the C171 agent: =scripts/pane-shot= renders a joined (ZWJ)
+family emoji as separate glyphs, and on rows with emoji it shifts the
+right border or pushes it past the edge, while tmux's own screen text is
+aligned. Screenshots then cannot confirm border alignment on emoji rows,
+which the width cards (C67, C171) need. Fixtures from that run:
+=notes/C67/index.org= opened at 54 and 100 columns.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f07f-b487-71e4-8206-89ad64420db1
+:ADDED:    [2026-09-29 Tue 21:08]
+:END:
+
+- Allowed paths: =scripts/pane-shot= and what it calls.
+- Gate: a pane with FE0F hearts, a ZWJ family, CJK and a skin-tone emoji
+  inside a framed block renders with the border in the same column on
+  every row, matching =capture-pane= text; screenshot looked at.
+
+* TODO Cell-accurate emoji rows
+:PROPERTIES:
+:ID:       org:01a0f07f-b48c-7674-ba61-34812e429438
+:ADDED:    [2026-09-29 Tue 21:08]
+:END:
+
+Find whether the font, freeze's width table or the SGR rewrite causes
+the shift, and make each terminal cell one screenshot cell.
