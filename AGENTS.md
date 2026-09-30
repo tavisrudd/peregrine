@@ -103,6 +103,10 @@ performance, and the workflow rules every session follows.
 - `src/tui/keymap.rs`: named commands and key sequences, and the global and minor-mode
   maps. Bind new keys here; a major mode's own keys are in its descriptor in
   `src/mode.rs`, and the keymap searches the maps of the mode and its parents.
+- `src/tui/orderless.rs`: `Orderless`, the one matcher of every search and picker (the
+  Emacs `orderless` styles and affix dispatch), over a `Candidate`: its text plus an
+  optional annotation that only `&` terms match. Highlight ranges come from the same
+  compiled query (`ranges`, `ranges_from`).
 - `src/tui/mark_picker.rs`: the one mark picker, over the global ring (`r`) or the
   buffer on screen's marks (`g m`, the global ring's entries for the buffer and its
   own, `buffer::BufferMarks`), and its labels.

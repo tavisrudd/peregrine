@@ -2,7 +2,7 @@
 
 use super::{
     canvas::{Canvas, Patch},
-    faces, HEADER_ROWS,
+    faces, Orderless, HEADER_ROWS,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 
@@ -372,23 +372,19 @@ pub(super) fn draw_blank_results(
 }
 
 /// A line search result row: the line indicator, then styled `text` with
-/// the matches of `query` highlighted. Tabs in `text` expand from the start
+/// the matches of `matcher` highlighted. Tabs in `text` expand from the start
 /// of the row's content, as the whole row is one piece of text.
 pub(super) fn draw_line_result(
     canvas: &mut Canvas,
     row: usize,
     indicator: &str,
     text: &str,
-    query: &str,
+    matcher: &Orderless,
     width: usize,
     selected: bool,
 ) {
     let offset = super::strip_ansi(indicator).chars().count() + 1;
-    let mut ranges = super::query_ranges(&super::strip_ansi(text), query);
-    for range in &mut ranges {
-        range.0 += offset;
-        range.1 += offset;
-    }
+    let ranges = matcher.ranges_from(&super::strip_ansi(text), offset);
     draw_result(
         canvas,
         row,

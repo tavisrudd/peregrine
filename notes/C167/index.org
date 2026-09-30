@@ -77,10 +77,32 @@ user's Emacs).
   =notes/file-picker-regression-2026-09-28.md=; =bench_ab.py= shows no
   regression on typing in a large =x f= listing and the =/= search.
 
-* TODO One orderless matcher
+* DONE One orderless matcher
 :PROPERTIES:
 :ID:       org:01a0f03c-c839-7691-ac8f-6bf18a912073
 :ADDED:    [2026-09-29 Tue 19:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 20:41] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 
 Affix dispatch and annotations in the shared matcher, used by every search.
+
+Measurement receipt (control =7ec2625=, candidate the same revision plus this
+change; instruction counts, one core, no address randomization). Typing twelve
+queries over 120000 synthetic paths, three rounds each: candidate 4.22 G
+instructions against 4.35 G for the old matcher (ratio 0.97; wall 210 to 219 ms
+against 289 to 295 ms). The same over 200000 source lines: 7.8 G against 92.6 G
+(the old `/` matcher built a lowercased copy of every line; results differ by
+design, ordered against orderless). =scripts/bench_ab.py= (6 rounds, A/A null
+1.000): every =--print= document at 100 and 54 columns has a candidate/control
+instruction ratio within the control's own layout spread, output hashes
+agree, and the =source_scroll_harness= frame times and parity are unchanged.
+Receipt: =~/.cache/org-view/ab/20260929T202802-c167/receipt.json=.
+
+Known gaps: =&= matches are not highlighted in the annotation column; a term
+that is only an affix, or an =&= term in a search with no annotation, is ignored
+as in orderless; =^= skips leading blanks so it works on document rows that
+carry a margin; the CLI =--jump heading:= query now takes affixes too.

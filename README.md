@@ -78,7 +78,7 @@ previews. `--print` output is colored on a terminal and plain when piped, unless
 or a `<<named target>>`.
 
 An ID in the file's own property drawer, before the first heading (an org-roam
-file node), names the whole file. Heading matching uses Orderless terms against
+file node), names the whole file. Heading matching uses [search terms](#searching) against
 the title the outline shows (without tags or priority) and its TODO keyword,
 including keywords the file declares on `#+TODO:` lines, with `*`, `**`, `>**`,
 or `<***` after `heading:` to constrain depth. A named target inside a source or
@@ -250,6 +250,41 @@ taken over by a client of another size).
 
 In a narrowed subtree both searches cover only that subtree.
 
+#### Searching
+
+Every search and picker filters with the same matcher, modelled on Emacs's
+`orderless` with its default affixes. The query is split at spaces into terms;
+a candidate matches when every term matches, in any order, ignoring case. A
+term matches as a literal, as a regular expression, or as word prefixes
+(`fo-ba` matches `foo-bar`). A term that starts or ends with an affix character
+has that character removed and matches by the affix's style instead:
+
+| Affix | Style                                                                 | Example                              |
+|-------|-----------------------------------------------------------------------|--------------------------------------|
+| `&`   | the rest matches the candidate's annotation (see below), not its text | `&project` in `M-x`                  |
+| `!`   | exclude candidates whose text matches the rest                        | `!tree`                              |
+| `=`   | literal only                                                          | `=fo.b` matches the text `fo.b` only |
+| `^`   | literal prefix of the text, after any leading blanks                  | `^src` in `x f`                      |
+| `,`   | initialism: the initials of words, in order                           | `,ff` matches `find-file`            |
+| `~`   | flex: the characters in order, with gaps                              | `~ffl` matches `find-file`           |
+| `%`   | character folding: case and diacritics                                | `%cafe` matches `Café`               |
+
+An affix character alone is ignored. Only `&` terms look at the annotation;
+every other term matches the text. What each search matches:
+
+| Search             | Text                               | Annotation (`&`)                  |
+|--------------------|------------------------------------|-----------------------------------|
+| `M-x`              | the command name (and `core/name`) | its doc string                    |
+| `x f`, `x b`       | the path                           | none                              |
+| `r`, `g m`         | the marked line                    | the file location and the heading |
+| `M-t`, tree search | the heading or symbol path         | none                              |
+| `M-x load-theme`   | the theme name                     | its description                   |
+| `/`, `C-s`, `C-r`  | each line                          | none                              |
+
+A term with no annotation to match (a search that has none) is ignored. A `/`
+search lists the lines matching every term; `C-s` and `C-r` step through that
+list, and the matched text is highlighted in the buffer.
+
 ### Outline and folds
 
 | Key             | Action                                                                  |
@@ -401,7 +436,7 @@ so far, and the echo area says the list is partial. Generated caches such as
 root, so a project inside a directory named `target` still lists its files;
 binary files cannot enter the preview.
 
-Type Orderless terms to filter paths. These keys work in the picker, which is
+Type [search terms](#searching) to filter paths. These keys work in the picker, which is
 `find-file-mode`; the commands of its own map are named after it:
 
 | Key                  | Action                                                                                                                        |
@@ -439,7 +474,8 @@ returns to it. `x b`, `C-x b`, and `<f7> m` switch among files in that ring.
 
 `M-x` opens a temporary command minibuffer with the same completion keys. It
 lists each command's name, its doc (the one `*help*` shows) and its key in the
-buffer you opened it from; its commands include project files, outline search,
+buffer you opened it from, and filters by name; `&` terms match the doc
+(`file &project`, see [Searching](#searching)); its commands include project files, outline search,
 text search, the tree, marks, drawers, recentering, moving and paging
 (`next-line`, `scroll-up-command`), sibling and parent headings, narrowing and
 `M-x describe-bindings`, and the theme commands (see

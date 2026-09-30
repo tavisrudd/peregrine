@@ -12,10 +12,11 @@
 
 use super::faces::{self, FacesFile, ThemeStack};
 use super::keymap::NameDisplay;
+use super::orderless::Candidate;
 use super::search_ui::{self, draw_blank_results, draw_prompt, draw_result, SearchSelection};
 use super::{
     canvas::Canvas, first_visible_match, fixed_panel_rows, search_prompt, selection_counter,
-    source_view, App, HeadingMatcher, PanelRows, ScreenSize, SourceView, ViewCommand,
+    source_view, App, Orderless, PanelRows, ScreenSize, SourceView, ViewCommand,
     SEARCH_PROMPT_STYLE,
 };
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
@@ -224,14 +225,17 @@ impl ThemePicker {
     }
 
     fn refresh(&mut self) {
-        let matcher = HeadingMatcher::new(&self.query);
+        let matcher = Orderless::new(&self.query);
         self.matches = self
             .entries
             .iter()
             .enumerate()
             .filter_map(|(index, entry)| {
                 matcher
-                    .matches(&format!("{} {}", entry.label, entry.note))
+                    .matches(Candidate {
+                        text: &entry.label,
+                        annotation: Some(&entry.note),
+                    })
                     .then_some(index)
             })
             .collect();
@@ -339,7 +343,7 @@ impl ThemePicker {
         );
         draw_prompt(canvas, panel.prompt, &prompt, width);
         let first = first_visible_match(self.matches.len(), self.selected, rows);
-        let matcher = HeadingMatcher::new(&self.query);
+        let matcher = Orderless::new(&self.query);
         let label_width = self
             .entries
             .iter()
@@ -349,7 +353,6 @@ impl ThemePicker {
         let shown = self.matches[first..].iter().take(rows);
         for (display_row, &index) in shown.enumerate() {
             let entry = &self.entries[index];
-            let plain = format!("{:<label_width$}  {}", entry.label, entry.note);
             let label = format!(
                 "{:<label_width$}  {}{}\x1b[0m",
                 entry.label,
@@ -362,7 +365,7 @@ impl ThemePicker {
                 &label,
                 width.saturating_sub(1),
                 first + display_row == self.selected,
-                &matcher.ranges(&plain).unwrap_or_default(),
+                &matcher.ranges(&entry.label),
             );
         }
         let drawn = self.matches.len().saturating_sub(first).min(rows);
@@ -424,6 +427,29 @@ org-level-1 = { italic = true }
 
     fn heading_fg() -> Option<[u8; 3]> {
         faces::ORG_LEVEL_1.fg
+    }
+
+    #[test]
+    fn notes_match_only_with_an_ampersand() {
+        let file = file();
+        let mut picker = ThemePicker::open(Purpose::Load, file, stack(None, &[])).unwrap();
+        let labels = |picker: &ThemePicker| -> Vec<String> {
+            picker
+                .matches
+                .iter()
+                .map(|index| picker.entries[*index].label.clone())
+                .collect()
+        };
+        // The note of "warm" reads "sets 1 face"; no theme is named "face".
+        picker.query = "face".to_owned();
+        picker.refresh();
+        assert!(labels(&picker).is_empty());
+        picker.query = "&1.face".to_owned();
+        picker.refresh();
+        assert_eq!(labels(&picker), ["warm"]);
+        picker.query = "!warm ^c".to_owned();
+        picker.refresh();
+        assert_eq!(labels(&picker), ["cool"]);
     }
 
     #[test]

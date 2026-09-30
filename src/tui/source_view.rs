@@ -19,16 +19,15 @@ use super::search_ui::{
 use super::{
     change_next_word_case, char_to_byte, complete_search_word, first_visible_match,
     initial_search_selection, line_search_result_rows, load_buffer_text, next_word_end,
-    previous_char_boundary, previous_word_start, query_ranges, search_line_in_bytes, search_prompt,
-    strip_ansi, CurrentLine, CurrentLineFrame, CurrentLineHighlight, CurrentLineOptions, FileLink,
-    FileMark, HeadingMatcher, LineContext, LinkHit, WordCase, SEARCH_PROMPT_STYLE,
+    previous_char_boundary, previous_word_start, search_line_in_bytes, search_prompt, strip_ansi,
+    CurrentLine, CurrentLineFrame, CurrentLineHighlight, CurrentLineOptions, FileLink, FileMark,
+    LineContext, LinkHit, Orderless, WordCase, SEARCH_PROMPT_STYLE,
 };
 use crate::mode::{mode_for, MajorMode};
 use crate::source_outline::{self, Symbol};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
-use regex::bytes::RegexBuilder;
 use std::{
     collections::{HashMap, HashSet},
     fs, io,
@@ -1618,7 +1617,7 @@ impl SourceView {
         let Some(search) = self.tree_search() else {
             return;
         };
-        let matcher = HeadingMatcher::new(&search.query);
+        let matcher = Orderless::new(&search.query);
         let matches: Vec<_> = if search.query.is_empty() {
             Vec::new()
         } else {
@@ -1994,31 +1993,17 @@ impl SourceView {
         let reverse = search.reverse;
         let mut matches = Vec::new();
         if !query.is_empty() {
-            if let Ok(regex) = RegexBuilder::new(&regex::escape(&query))
-                .case_insensitive(true)
-                .build()
-            {
-                let (from, to) = self.zoom.and_then(|index| self.outline.get(index)).map_or(
-                    (0, self.source.len()),
-                    |symbol| {
-                        let from = self.line_starts.get(symbol.line - 1).copied().unwrap_or(0);
-                        let to = self
-                            .line_starts
-                            .get(symbol.end_line)
-                            .copied()
-                            .unwrap_or(self.source.len());
-                        (from, to)
-                    },
-                );
-                for found in regex.find_iter(&self.source[from..to]) {
-                    let line = self
-                        .line_starts
-                        .partition_point(|start| *start <= from + found.start());
-                    if matches.last() != Some(&line) {
-                        matches.push(line);
-                    }
-                }
-            }
+            let matcher = Orderless::new(&query);
+            let (from, to) = self
+                .zoom
+                .and_then(|index| self.outline.get(index))
+                .map_or((1, self.total), |symbol| (symbol.line, symbol.end_line));
+            matches = (from..=to.min(self.total))
+                .filter(|line| {
+                    let text = self.source_line_bytes(line - 1);
+                    matcher.matches(text.trim_end_matches(['\r', '\n']))
+                })
+                .collect();
         }
         let selected = initial_search_selection(&matches, origin, reverse);
         let (selected, wrap_start) = rotate_line_matches(&mut matches, origin, selected, reverse);
@@ -2124,7 +2109,7 @@ impl SourceView {
         let Some(picker) = &mut self.picker else {
             return;
         };
-        let matcher = HeadingMatcher::new(&picker.query);
+        let matcher = Orderless::new(&picker.query);
         picker.matches = self
             .outline
             .iter()
@@ -2863,7 +2848,7 @@ impl SourceView {
             // One matcher per frame, not one per row.
             let matcher = tree_search
                 .filter(|search| !search.query.is_empty())
-                .map(|search| HeadingMatcher::new(&search.query));
+                .map(|search| Orderless::new(&search.query));
             let tree_line =
                 CurrentLineFrame::always(CurrentLineOptions::TREE, tree_search.is_some());
             for row in 0..rows {
@@ -2886,7 +2871,7 @@ impl SourceView {
                 let selected = self.tree_top + row == self.tree_selected;
                 canvas.text_mapped(row + 1, 0, &text, content_width);
                 if let Some(matcher) = &matcher {
-                    let ranges = matcher.ranges(&strip_ansi(&text)).unwrap_or_default();
+                    let ranges = matcher.ranges(&strip_ansi(&text));
                     canvas.patch_chars(row + 1, &ranges, match_patch(selected));
                 }
                 if selected {
@@ -2909,6 +2894,12 @@ impl SourceView {
             self.draw_footer(canvas);
             return Ok(());
         }
+        // One matcher per frame, not one per row.
+        let search_matcher = self
+            .mode
+            .search()
+            .filter(|_| self.external_picker_rows.is_none())
+            .map(|search| Orderless::new(&search.query));
         for row in 0..self.viewport() {
             let Some(line_number) = self.visible.line_at(self.top + row) else {
                 break;
@@ -2980,8 +2971,8 @@ impl SourceView {
                 }
             };
             let selected = line_number == self.point;
-            if let Some(search) = matched {
-                let ranges = query_ranges(canvas.plain(), &search.query);
+            if let (Some(_), Some(matcher)) = (matched, &search_matcher) {
+                let ranges = matcher.ranges(canvas.plain());
                 canvas.patch_chars(screen_row, &ranges, match_patch(selected));
             }
             let pulse = pulse.and_then(|pulse| Some((pulse, canvas.pulse_columns(&pulse.needle)?)));
@@ -3033,7 +3024,7 @@ impl SourceView {
             draw_prompt(canvas, panel.prompt, &prompt, self.width);
             let list_rows = self.picker_rows();
             let start = first_visible_match(picker.matches.len(), picker.selected, list_rows);
-            let matcher = HeadingMatcher::new(&picker.query);
+            let matcher = Orderless::new(&picker.query);
             for row in 0..list_rows {
                 let Some(index) = picker.matches.get(start + row) else {
                     draw_result(canvas, first_row + row, "", content_width, false, &[]);
@@ -3048,7 +3039,7 @@ impl SourceView {
                     symbol.line,
                     symbol.qualified
                 );
-                let ranges = matcher.ranges(&plain).unwrap_or_default();
+                let ranges = matcher.ranges(&plain);
                 draw_result(
                     canvas,
                     first_row + row,
@@ -3078,6 +3069,7 @@ impl SourceView {
             draw_prompt(canvas, panel.prompt, &prompt, self.width);
             let rows = self.picker_rows();
             let first = first_visible_match(count, search.selected, rows);
+            let matcher = Orderless::new(&search.query);
             for (row, &line) in search.matches[first..].iter().take(rows).enumerate() {
                 // The line indicator and its separator fill the digits plus
                 // two cells; the result marker adds two more before them.
@@ -3100,7 +3092,7 @@ impl SourceView {
                     screen_row,
                     &indicator,
                     &text,
-                    &search.query,
+                    &matcher,
                     content_width,
                     selected,
                 );
@@ -5020,6 +5012,40 @@ mod tests {
         view.switch_search_direction(true);
         assert_eq!(view.search().unwrap().matches, [2, 3, 4, 5]);
         assert_eq!(view.point, 3);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_search_lists_lines_matching_every_component_in_any_order() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-search-orderless-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(
+            &path,
+            "// root\n// needle one\n// needle two\n// two needles\n",
+        )
+        .unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 24).unwrap();
+        view.start_search(false);
+        let mut matched = |query: &str| {
+            view.search_mut().unwrap().query = query.to_owned();
+            view.refresh_search();
+            let mut lines = view.search().unwrap().matches.clone();
+            lines.sort_unstable();
+            lines
+        };
+        assert_eq!(matched("needle"), [2, 3, 4]);
+        assert_eq!(matched("two needle"), [3, 4]);
+        assert_eq!(matched("needle two"), [3, 4]);
+        assert_eq!(matched("!two needle"), [2]);
+        assert_eq!(matched("^// r"), [1]);
+        assert_eq!(matched(",nt"), [3]);
         std::fs::remove_file(path).unwrap();
     }
 

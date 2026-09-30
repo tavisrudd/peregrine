@@ -138,7 +138,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Pickers and the minibuffer",
-        intro: "These keys work in every picker, search and prompt; the query takes Orderless terms.",
+        intro: "These keys work in every picker, search and prompt; the query takes Orderless terms: any order, and & ! = ^ , ~ % affixes (see Searching in the README).",
         commands: &[
             Command::MenuNext,
             Command::MenuPrevious,

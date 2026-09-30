@@ -7,8 +7,7 @@ use super::{
     canvas::Canvas,
     faces, fixed_panel_rows, related_map, search_prompt,
     search_ui::{begin_result, draw_prompt, end_result, match_patch, SearchSelection},
-    selection_counter, visible_width, App, HeadingMatcher, PanelRows, SourceView,
-    SEARCH_PROMPT_STYLE,
+    selection_counter, visible_width, App, Orderless, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view, ScreenSize, ViewCommand};
 use crate::document::project_root;
@@ -543,7 +542,7 @@ impl FilePicker {
     /// leaves a deferred Enter alone, so background updates
     /// such as a finished scan cannot drop them.
     fn refilter(&mut self, keep: Option<&Path>) {
-        let matcher = HeadingMatcher::new(&self.query);
+        let matcher = Orderless::new(&self.query);
         self.matches = self
             .labels
             .iter()
@@ -601,7 +600,7 @@ impl FilePicker {
         draw_prompt(canvas, panel.prompt, &prompt, width);
         let candidates_start = self.candidate_row_start(panel.results);
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
-        let matcher = HeadingMatcher::new(&self.query);
+        let matcher = Orderless::new(&self.query);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             let path = &self.candidates[index];
             let crate::mode::Icon {
@@ -636,11 +635,7 @@ impl FilePicker {
                 &styled_label,
                 content_width.saturating_sub(column),
             );
-            canvas.patch_chars(
-                row,
-                &matcher.ranges(&label).unwrap_or_default(),
-                match_patch(selected),
-            );
+            canvas.patch_chars(row, &matcher.ranges(&label), match_patch(selected));
             end_result(canvas, row, content_width, selected);
         }
         search_ui::draw_blank_results(
@@ -1025,6 +1020,25 @@ mod tests {
         picker.refresh();
         assert_eq!(picker.match_count(), 1);
         assert_eq!(picker.selected_path(), Some(recent.as_path()));
+        // Affixes apply to the path; the picker has no annotation to match.
+        for (query, expected) in [
+            ("^src", Some(&recent)),
+            ("!src", Some(&current)),
+            ("^beta", None),
+            (",nb", None),
+            ("~sbr", Some(&recent)),
+        ] {
+            picker.query = query.to_owned();
+            picker.refresh();
+            assert_eq!(
+                picker.selected_path().filter(|_| picker.match_count() == 1),
+                expected.map(PathBuf::as_path),
+                "{query}"
+            );
+        }
+        picker.query = "&zzz".to_owned();
+        picker.refresh();
+        assert_eq!(picker.match_count(), 2, "no annotation to match");
         fs::remove_dir_all(root).unwrap();
     }
 
