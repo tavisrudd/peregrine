@@ -80,6 +80,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 17:12] [[file-rev:9029313:notes/C144/index.org][C144]] — Content-proportional columns in d48f776; +1.5% on a tables-only file
 - [2026-09-29 Tue 17:17] [[file-rev:09897fd:notes/C146/index.org][C146]] — Spacing::Blank in 09897fd
 - [2026-09-29 Tue 17:23] [[file-rev:078c41a:notes/C134/index.org][C134]] — One mark picker in 078c41a
+- [2026-09-29 Tue 17:39] [[file-rev:d9dc789:notes/C148/index.org][C148]] — Filter in d9dc789
 * meta
 :PROPERTIES:
 :LANE:     org-view

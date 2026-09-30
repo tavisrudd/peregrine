@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C148
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: filter *help* and *log* from mark search r
 :CREATED_BY: Claude-Code
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0efc0-554e-776e-9235-ed6e77368759
 :ADDED:    [2026-09-29 Tue 17:39]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-09-29 Tue 17:39]
+  Note: Filter in d9dc789
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C148 — Generated buffers out of r
 #+date: 2026-09-29
