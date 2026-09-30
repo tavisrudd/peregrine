@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C204
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: in tree view hide the org id display by default and make it a toggle; it is most useful for cli --print/--tree
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f156-3537-72f8-b09e-97a9aa05aff6
+:ADDED:    [2026-09-30 Wed 01:02]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 01:02]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
+#+title: C204 — Tree view hides Org IDs by default
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f156-353e-72a8-ab9e-a504b4d3f398
+:ADDED:    [2026-09-30 Wed 01:02]
+:END:
+
+User 2026-09-30: "in tree view hide the org id display by default and
+instead make that a toggle. It's most useful for cli --print". The heading
+tree (=t=) appends each heading's =[ID]= in the =outline-id= face
+(=tree_outline= in =src/tui.rs=, around the =faces::OUTLINE_ID= push).
+The command-line =--tree= output keeps IDs, since that is where they are
+useful. C201 added a session-wide heading display value
+(=HeadingDisplay= in =src/render.rs=) with toggle commands; the tree ID
+toggle belongs in that same value, not a second flag.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f156-3543-7144-b11f-0ce1c164f1b5
+:ADDED:    [2026-09-30 Wed 01:02]
+:END:
+
+- Allowed paths: the tree outline and display value in =src/tui.rs= and
+  =src/render.rs=, =src/tui/keymap.rs=, =src/tui/help.rs=, =README.md=,
+  tests.
+- Gate: the tree shows no IDs by default; an =M-x= command (named per the
+  naming rule, e.g. =core/outline-toggle-ids=) shows and hides them in the
+  open tree at once; =--tree= and =--print= keep printing IDs; the Org ID
+  tree search (if it matches on IDs) still works with IDs hidden; tests;
+  tmux check at 100 and 54 columns.
+
+* TODO IDs as a toggle
+:PROPERTIES:
+:ID:       org:01a0f156-3548-7ae4-ac9d-52d06fcc6d63
+:ADDED:    [2026-09-30 Wed 01:02]
+:END:
+
+Hide tree IDs by default; add the toggle to the heading display value.
