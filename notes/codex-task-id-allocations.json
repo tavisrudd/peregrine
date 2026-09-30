@@ -1934,8 +1934,17 @@
       "last": 226,
       "purpose": "One search prompt for Org and source views",
       "sequence": 215
+    },
+    {
+      "count": 1,
+      "first": 227,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 227,
+      "purpose": "Fallback logging cleanup",
+      "sequence": 216
     }
   ],
-  "next_id": 227,
+  "next_id": 228,
   "schema": "codex-task-id-allocations-v1"
 }
