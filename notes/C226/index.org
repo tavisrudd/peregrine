@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C226
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C39: the isearch prompt and match counter are drawn separately in src/tui.rs and src/tui/source_view.rs
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f399-ba96-7f4c-96e4-48ee1c1c63ee
+:ADDED:    [2026-09-30 Wed 11:35]
+:END:
+#+title: C226 — One search prompt for Org and source views
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f399-ba9d-7a17-b22c-d9d0215371fe
+:ADDED:    [2026-09-30 Wed 11:35]
+:END:
+
+The isearch prompt (with =Go to heading=) is drawn twice: once in
+=src/tui.rs= for Org and Markdown views and once in
+=src/tui/source_view.rs=, each with its own match counter
+(=selection_counter=, =search_prompt=). [[file-rev:d41805f:notes/C39/index.org][C39]] made the Org copy show
+=N/M= like the source view's, by hand. AGENTS.md wants one implementation
+per behaviour.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f399-baa2-7511-93d3-1a15920bb6d9
+:ADDED:    [2026-09-30 Wed 11:35]
+:END:
+
+- Allowed paths: the search prompt code in =src/tui.rs=,
+  =src/tui/source_view.rs=, =src/tui/search_ui.rs=, their tests.
+- Gate: one prompt and counter drawn by both views; prompts unchanged in
+  tmux at 100 and 54 columns.
+
+* TODO Merge the two prompts
+:PROPERTIES:
+:ID:       org:01a0f399-baa7-7748-91ec-547491b95a46
+:ADDED:    [2026-09-30 Wed 11:35]
+:END:
+
+Move the prompt and counter into =search_ui= behind a small trait each view answers.
