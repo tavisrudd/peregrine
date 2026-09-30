@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C200
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: tab on a list entry always shows EMPTY ENTRY even with indented body content; Emacs would fold it
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f123-a729-70ef-9712-155dffb869b7
+:ADDED:    [2026-09-30 Wed 00:07]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 00:07]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
+#+title: C200 — TAB on a list item with body text says EMPTY ENTRY
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f123-a730-71f0-b1c1-46d94e700ed2
+:ADDED:    [2026-09-30 Wed 00:07]
+:END:
+
+User report 2026-09-30 (deployed build with C189 and C190): =TAB= on a
+list item always echoes =EMPTY ENTRY=, even when the item has body text
+indented under it, where Emacs's =org-cycle= folds the item. Example:
+
+#+begin_example
+- Fruit
+  Apples are grown in orchards and kept in cold stores
+  over the winter.
+- Bread
+#+end_example
+
+In Org, =TAB= on =- Fruit= folds it to its first line (an item with text
+but no sub-items goes FOLDED and back, like a leaf heading with text).
+C181 added the empty-entry rule for headings (=Fold::Empty=,
+=org_scan::entry_shows_text=); C189 routed items through the same cycle
+(=Folds::cycle=, =org_scan::list_items=). Check whether the item's text
+range, the empty test or the "has children" test goes wrong for items,
+in Org and in Markdown lists.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f123-a735-7d56-9339-b79b655ae05f
+:ADDED:    [2026-09-30 Wed 00:07]
+:END:
+
+- Allowed paths: =src/folds.rs=, =src/org_scan.rs=, the =org-cycle=
+  command in =src/tui.rs=, tests.
+- Gate: =TAB= on an item with body text and no sub-items toggles FOLDED
+  and open; an item with only its first line says EMPTY ENTRY as Org
+  does; an item with sub-items still cycles three states; Org and
+  Markdown; tests that fail on main; tmux check at 100 and 54 columns.
+
+* TODO Items with body text fold
+:PROPERTIES:
+:ID:       org:01a0f123-a73a-76f6-859d-883c224e0d8a
+:ADDED:    [2026-09-30 Wed 00:07]
+:END:
+
+Reproduce, find the wrong test for items, fix it once for every element.
