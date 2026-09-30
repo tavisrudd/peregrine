@@ -1907,8 +1907,17 @@
       "last": 223,
       "purpose": "Vector structural index",
       "sequence": 212
+    },
+    {
+      "count": 1,
+      "first": 224,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 224,
+      "purpose": "Anchors in wrapped table rows",
+      "sequence": 213
     }
   ],
-  "next_id": 224,
+  "next_id": 225,
   "schema": "codex-task-id-allocations-v1"
 }
