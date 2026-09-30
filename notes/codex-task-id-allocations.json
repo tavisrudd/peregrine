@@ -1781,8 +1781,17 @@
       "last": 209,
       "purpose": "Render path passes",
       "sequence": 198
+    },
+    {
+      "count": 1,
+      "first": 210,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 210,
+      "purpose": "Fused single-pass Org render spike",
+      "sequence": 199
     }
   ],
-  "next_id": 210,
+  "next_id": 211,
   "schema": "codex-task-id-allocations-v1"
 }
