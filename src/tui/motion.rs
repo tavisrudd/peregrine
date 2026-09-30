@@ -12,6 +12,9 @@
 //! headings, the tree's rows, tree-sitter symbols, `*log*` entries) and its
 //! levels; [`OutlineMotion`] moves to a sibling or up to the enclosing entry
 //! over it, and [`entry_after`] finds the next or previous entry's row.
+//! Where a jump (a link, `M-t`, a mark, a tree search) leaves the window
+//! is one rule too, [`OutlineMotion::place_jump`]: the mode answers only
+//! where the entry at point and its subtree end.
 //!
 //! Where uses differ they set [`MotionOptions`] instead of copying the code:
 //! text windows keep blank padding below the end ([`EndRule::Padded`]),
@@ -169,6 +172,24 @@ impl WindowRows {
             .saturating_sub(row)
             .min(self.max_top(end))
             .max(self.start) as isize;
+    }
+
+    /// Places the window after a jump to point, whose outline entry and its
+    /// subtree take the rows `point..entry_end` as rendered (wrapped rows
+    /// count; a target that is no entry's heading takes its one row). When
+    /// they fit in the window the heading is centred, raised only as far as
+    /// the subtree's last row needs to show; otherwise the heading goes one
+    /// fifth of the way down, so the start of the subtree fills the window
+    /// (window plan `decision-jump-placement`). The end rule holds.
+    pub(super) fn place_jump(&mut self, entry_end: usize, end: EndRule) {
+        let rows = self.rows();
+        let span = entry_end.saturating_sub(self.point).max(1);
+        let row = if span <= rows {
+            (rows / 2).min(rows - span)
+        } else {
+            rows / 5
+        };
+        self.put_point_on(row, end);
     }
 
     /// Point in the middle of the window. `past_end` lets the top go up to
@@ -365,6 +386,15 @@ pub(super) trait OutlineLevels {
         }
     }
 
+    /// The index after `entry`'s subtree: the next entry whose level is
+    /// not deeper, or the entry count.
+    fn subtree_end(&self, entry: usize) -> usize {
+        let level = self.entry_level(entry);
+        (entry + 1..self.entry_count())
+            .find(|&index| self.entry_level(index) <= level)
+            .unwrap_or(self.entry_count())
+    }
+
     /// The nearest entry before `entry` with a lower level, within
     /// `within`.
     fn parent(&self, entry: usize, within: Range<usize>) -> Option<usize> {
@@ -426,14 +456,30 @@ pub(super) fn entry_after(
 
 /// Structural motion over a window's outline: the entry point is in, and
 /// how point reaches an entry. The mode answers where entries are; the
-/// motion is written here once.
-pub(super) trait OutlineMotion {
+/// motion, and where a jump leaves the window ([`Self::place_jump`]), are
+/// written here once.
+pub(super) trait OutlineMotion: PointMotion {
     /// The window's outline.
     fn outline_levels(&self) -> &dyn OutlineLevels;
     /// The innermost entry that holds point.
     fn entry_at_point(&self) -> Option<usize>;
     /// Whether point is on the entry's own first row.
     fn point_on_entry(&self, entry: usize) -> bool;
+    /// The row `entry`'s own first row is on, when it is shown.
+    fn entry_row(&self, entry: usize) -> Option<usize>;
+    /// The row after `entry` and its subtree as shown: the row of the next
+    /// entry not inside it, or `None` for the end of the rows. A mode whose
+    /// entries end before the next begins (a tree-sitter symbol's last
+    /// line) answers this itself.
+    fn subtree_end_row(&self, entry: usize) -> Option<usize> {
+        let outline = self.outline_levels();
+        let next = outline.subtree_end(entry);
+        if next < outline.entry_count() {
+            self.entry_row(next)
+        } else {
+            None
+        }
+    }
     /// The entries motion may reach (a narrowing, or all).
     fn entry_range(&self) -> Range<usize> {
         0..self.outline_levels().entry_count()
@@ -444,6 +490,22 @@ pub(super) trait OutlineMotion {
     /// `parent`: returns whether the window handled it by zooming out.
     fn zoom_out_from(&mut self, _entry: usize, _parent: Option<usize>) -> bool {
         false
+    }
+
+    /// Places the window after a jump put point anywhere (a link, `M-t`,
+    /// a mark, a tree search): centred when point's entry and its subtree
+    /// fit, otherwise one fifth down; see [`WindowRows::place_jump`].
+    fn place_jump(&mut self) {
+        let end = self.motion_options().end;
+        let mut rows = self.window_rows();
+        let entry_end = self
+            .entry_at_point()
+            .filter(|&entry| self.point_on_entry(entry))
+            .map_or(rows.point + 1, |entry| {
+                self.subtree_end_row(entry).unwrap_or(rows.end)
+            });
+        rows.place_jump(entry_end.min(rows.end), end);
+        self.set_window_rows(rows, Moved::Point);
     }
 
     /// To the next (or previous) entry of the same level in the parent.
@@ -604,6 +666,67 @@ mod tests {
     }
 
     #[test]
+    fn a_jump_centres_an_entry_whose_subtree_fits() {
+        // Heading on row 50, subtree to row 54, in a 20-row window.
+        let mut window = rows(50, 0, 200, 20);
+        window.place_jump(54, EndRule::Padded);
+        assert_eq!(window.point as isize - window.top, 10);
+        // A subtree 15 rows tall fits only with the heading raised.
+        window.place_jump(65, EndRule::Padded);
+        assert_eq!(window.point as isize - window.top, 5);
+        // Exactly the window's height: the heading on the top row.
+        window.place_jump(70, EndRule::Padded);
+        assert_eq!(window.top, 50);
+    }
+
+    #[test]
+    fn a_jump_puts_a_subtree_taller_than_the_window_one_fifth_down() {
+        let mut window = rows(50, 0, 200, 20);
+        window.place_jump(71, EndRule::Padded);
+        assert_eq!(window.point as isize - window.top, 4);
+        let mut list = rows(50, 0, 200, 20);
+        list.place_jump(150, EndRule::Flush);
+        assert_eq!(list.point as isize - list.top, 4);
+    }
+
+    #[test]
+    fn a_jump_near_the_end_keeps_the_end_rule() {
+        // Centring row 98 would need a top of 88; a text window stops at
+        // its padded end, a list at its last row.
+        let mut window = rows(98, 0, 100, 20);
+        window.place_jump(100, EndRule::Padded);
+        assert_eq!(window.top, 85);
+        window.place_jump(100, EndRule::Flush);
+        assert_eq!(window.top, 80);
+        // Near the start the top stays at the first row.
+        let mut start = rows(3, 10, 100, 20);
+        start.place_jump(4, EndRule::Padded);
+        assert_eq!(start.top, 0);
+    }
+
+    #[test]
+    fn a_jump_in_a_tiny_window_keeps_point_on_screen() {
+        for height in 0..5 {
+            for entry_end in [11, 12, 50] {
+                let mut window = rows(10, 0, 100, height);
+                window.place_jump(entry_end, EndRule::Padded);
+                let row = window.point as isize - window.top;
+                assert!(
+                    (0..height.max(1) as isize).contains(&row),
+                    "height {height}, entry end {entry_end}: row {row}"
+                );
+            }
+        }
+        // Too tall for a 4-row window: one fifth down is the top row.
+        let mut window = rows(10, 0, 100, 4);
+        window.place_jump(50, EndRule::Padded);
+        assert_eq!(window.top, 10);
+        // A one-row entry in 4 rows is centred.
+        window.place_jump(11, EndRule::Padded);
+        assert_eq!(window.top, 8);
+    }
+
+    #[test]
     fn scroll_keys_are_one_binding_for_every_window() {
         assert_eq!(scroll_key_move(KeyCode::Down), Some(Move::Lines(1)));
         assert_eq!(scroll_key_move(KeyCode::PageUp), Some(Move::HalfPages(-1)));
@@ -636,6 +759,11 @@ mod tests {
         assert_eq!(levels.parent(6, all.clone()), Some(4));
         assert_eq!(levels.parent(6, 5..7), None);
         assert_eq!(levels.parent(0, all), None);
+        assert_eq!(levels.subtree_end(0), 4);
+        assert_eq!(levels.subtree_end(1), 3);
+        assert_eq!(levels.subtree_end(2), 3);
+        assert_eq!(levels.subtree_end(4), 7);
+        assert_eq!(levels.subtree_end(6), 7);
     }
 
     #[test]

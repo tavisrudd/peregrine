@@ -55,10 +55,28 @@ User decisions 2026-09-29 (window plan =decision-jump-placement=):
 - Gate: each decision recorded in the window plan with an anchor and
   applied; a test per option.
 
-* TODO Ask and apply
+* DONE Jump placement
+:PROPERTIES:
+:ID:       org:01a0f095-2559-7139-bbda-3da31b9773d1
+:ADDED:    [2026-09-29 Tue 21:31]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 21:31] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
+
+Apply =decision-jump-placement= once, in the shared movement code: links,
+=M-t=, mark landings and both tree searches place the target by the one
+rule, in documents and source views alike; each view answers only the rows
+an entry and its subtree take.
+
+* TODO Page-key step per picker
 :PROPERTIES:
 :ID:       org:01a0effd-2e38-7b9b-adea-2a3a4315c3a8
 :ADDED:    [2026-09-29 Tue 18:45]
 :END:
 
-Ask the user the three questions, record the answers, set the options.
+Ask the user the one open question, the page-key step per picker (the
+whole list for =x f=, half for =r=, xref and isearch, none for =M-x=),
+record the answer and set the option.

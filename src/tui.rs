@@ -537,6 +537,9 @@ impl OutlineMotion for TreeWindow<'_> {
     fn point_on_entry(&self, _entry: usize) -> bool {
         true
     }
+    fn entry_row(&self, entry: usize) -> Option<usize> {
+        Some(entry)
+    }
     fn entry_range(&self) -> std::ops::Range<usize> {
         self.tree.range_start..self.tree.range_end
     }
@@ -547,13 +550,11 @@ impl OutlineMotion for TreeWindow<'_> {
 
 impl TreeOutline {
     fn narrow(&mut self) {
-        let Some(&level) = self.levels.get(self.cursor) else {
+        if self.cursor >= self.levels.len() {
             return;
-        };
+        }
         self.range_start = self.cursor;
-        self.range_end = (self.cursor + 1..self.levels.len())
-            .find(|index| self.levels[*index] <= level)
-            .unwrap_or(self.levels.len());
+        self.range_end = self.subtree_end(self.cursor);
         self.top = self.cursor;
     }
 }
@@ -922,6 +923,10 @@ impl OutlineMotion for App {
         self.view.headings[entry].row >= self.cursor
     }
 
+    fn entry_row(&self, entry: usize) -> Option<usize> {
+        self.view.headings.get(entry).map(|heading| heading.row)
+    }
+
     fn go_to_entry(&mut self, entry: usize) {
         let row = self.view.headings[entry].row;
         self.point_to_row(row);
@@ -997,7 +1002,7 @@ impl buffer::LandOnMark for App {
     fn land_on_mark(&mut self, mark: &FileMark) -> bool {
         self.marks.push(mark.mark);
         if self.pop_mark() {
-            self.center_cursor();
+            self.place_jump();
             true
         } else {
             // `pop_mark` keeps a mark it could not reach.
@@ -1585,7 +1590,7 @@ impl App {
         let (start, end) = self.content_range();
         if self.cursor < start || self.cursor >= end {
             self.widen_content();
-            self.center_cursor();
+            self.place_jump();
         }
     }
 
@@ -1596,12 +1601,8 @@ impl App {
                 .headings
                 .iter()
                 .position(|heading| heading.offset == offset)?;
-            let root = &self.view.headings[position];
-            let end = self.view.headings[position + 1..]
-                .iter()
-                .find(|heading| heading.level <= root.level)
-                .map_or(self.lines.len(), |heading| heading.row);
-            Some((root.row, end))
+            let end = self.subtree_end_row(position).unwrap_or(self.lines.len());
+            Some((self.view.headings[position].row, end))
         });
     }
 
@@ -1692,7 +1693,7 @@ impl App {
                 .unwrap_or(0)
         };
         if let Some(row) = search.matches.get(search.selected).copied() {
-            self.center_tree_on(row);
+            self.select_tree_match(row);
         }
     }
 
@@ -1702,15 +1703,15 @@ impl App {
         };
         search.step(amount, wrap);
         if let Some(row) = search.matches.get(search.selected).copied() {
-            self.center_tree_on(row);
+            self.select_tree_match(row);
         }
     }
 
-    /// A tree search's match: selected, in the middle of the tree.
-    fn center_tree_on(&mut self, row: usize) {
+    /// A tree search's match: selected, and placed as a jump places it.
+    fn select_tree_match(&mut self, row: usize) {
         if let Some(mut window) = self.tree_window() {
             window.tree.cursor = row;
-            window.center_point(true);
+            window.place_jump();
         }
     }
 
@@ -1949,13 +1950,13 @@ impl App {
                         self.cursor = self.view.first_row_at_or_after(*line).unwrap_or(0);
                     }
                 }
-                self.center_cursor();
+                self.place_jump();
             }
             InitialTarget::Jump(JumpTarget::Id(id)) => {
                 match self.org_id_heading_offset(id)? {
                     Some(offset) => {
                         self.jump_to_heading(offset)?;
-                        self.center_cursor();
+                        self.place_jump();
                     }
                     // A file-level ID names the whole file: show its start.
                     None => {
@@ -1989,7 +1990,7 @@ impl App {
                     .map(|item| item.offset)
                     .ok_or_else(|| invalid(format!("no heading matches {query:?}")))?;
                 self.jump_to_heading(offset)?;
-                self.center_cursor();
+                self.place_jump();
             }
             InitialTarget::Search(query) => {
                 if query.is_empty() {
@@ -2011,10 +2012,6 @@ impl App {
         self.top = self
             .cursor
             .saturating_sub(self.viewport_height().saturating_sub(1));
-    }
-
-    fn center_cursor(&mut self) {
-        self.center_point(false);
     }
 
     /// `top` kept inside the narrowed subtree and short of the padded end:
@@ -3877,7 +3874,13 @@ impl App {
                 KeyCode::Enter => {
                     if let Some(search) = self.take_search() {
                         self.push_mark_if_point_changed(search.origin_mark);
-                        self.keep_point_visible();
+                        // The window has its full height again: a heading
+                        // is placed for it as any jump is.
+                        if search.mode == SearchMode::Headings {
+                            self.place_jump();
+                        } else {
+                            self.keep_point_visible();
+                        }
                     }
                 }
                 KeyCode::Down => self.move_search_match(1, false),
@@ -4007,7 +4010,7 @@ impl App {
             self.reflow(self.width, self.height);
         }
         self.select_heading(item_offset);
-        self.center_search_match();
+        self.place_jump();
     }
 
     /// Center a search match, even near the end of the file, without
@@ -10242,6 +10245,166 @@ mod tests {
             80,
             24,
         )
+    }
+
+    /// A document with a short heading (`Short`, two rows) and a long one
+    /// (`Long`, taller than any window) between filler.
+    fn jump_document() -> String {
+        let filler = |name: &str| format!("* {name}\n{}", "filler\n\n".repeat(20));
+        format!(
+            "{}* Short\none line\n* Long\n{}{}",
+            filler("Before"),
+            "long body\n\n".repeat(30),
+            filler("After"),
+        )
+    }
+
+    fn heading_row(app: &App, title: &str) -> usize {
+        let offset = app
+            .outline
+            .iter()
+            .find(|item| item.path == title)
+            .unwrap()
+            .offset;
+        app.view
+            .headings
+            .iter()
+            .find(|heading| heading.offset == offset)
+            .unwrap()
+            .row
+    }
+
+    /// Point's screen row in the contents window.
+    fn point_screen_row(app: &App) -> usize {
+        app.cursor - app.top
+    }
+
+    /// Where the placement rule puts a heading: centred when its subtree
+    /// fits (`fits`), else one fifth down, in a window `rows` tall.
+    fn placed_row(rows: usize, fits: bool) -> usize {
+        if fits {
+            rows / 2
+        } else {
+            rows / 5
+        }
+    }
+
+    #[test]
+    fn a_link_to_a_heading_centres_it_or_puts_a_long_one_one_fifth_down() {
+        for (title, fits) in [("Short", true), ("Long", false)] {
+            let mut app = App::new(&jump_document(), Path::new("x.org"), 80, 24);
+            app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading(title.to_owned())))
+                .unwrap();
+            assert_eq!(app.cursor, heading_row(&app, title));
+            assert_eq!(
+                point_screen_row(&app),
+                placed_row(app.viewport_height(), fits),
+                "{title}"
+            );
+        }
+    }
+
+    #[test]
+    fn jump_placement_measures_wrapped_rows() {
+        // Three source lines under the heading: they fit at a wide width,
+        // but wrap past the window's height at a narrow one.
+        let body = "word ".repeat(150);
+        let source = format!(
+            "* Before\n{}* Wrapped\n{body}\n* After\n{}",
+            "filler\n\n".repeat(20),
+            "filler\n\n".repeat(20)
+        );
+        for (width, fits) in [(500, true), (30, false)] {
+            let mut app = App::new(&source, Path::new("x.org"), width, 24);
+            app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading(
+                "Wrapped".to_owned(),
+            )))
+            .unwrap();
+            assert_eq!(
+                point_screen_row(&app),
+                placed_row(app.viewport_height(), fits),
+                "width {width}"
+            );
+        }
+    }
+
+    #[test]
+    fn heading_search_places_its_match_by_the_jump_rule() {
+        for (title, fits) in [("Short", true), ("Long", false)] {
+            let mut app = App::new(&jump_document(), Path::new("x.org"), 80, 24);
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
+            for ch in title.chars() {
+                app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+            }
+            assert_eq!(app.cursor, heading_row(&app, title));
+            let searching = app.viewport_height();
+            assert_eq!(
+                point_screen_row(&app),
+                placed_row(searching, fits),
+                "{title}"
+            );
+            // Accepting gives the window its full height, placed again.
+            app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            assert!(app.search().is_none());
+            assert!(app.viewport_height() > searching);
+            assert_eq!(
+                point_screen_row(&app),
+                placed_row(app.viewport_height(), fits),
+                "{title} accepted"
+            );
+        }
+    }
+
+    #[test]
+    fn landing_on_a_mark_places_it_by_the_jump_rule() {
+        use super::buffer::LandOnMark;
+        for (title, fits) in [("Short", true), ("Long", false)] {
+            let mut app = App::new(&jump_document(), Path::new("x.org"), 80, 24);
+            app.cursor = heading_row(&app, title);
+            // Saved with the heading on the window's top row.
+            app.top = app.cursor;
+            let mark = super::FileMark {
+                path: Path::new("x.org").to_owned(),
+                revision: None,
+                mark: app.current_mark().unwrap(),
+            };
+            app.cursor = 0;
+            app.top = 0;
+            assert!(app.land_on_mark(&mark));
+            assert_eq!(app.cursor, heading_row(&app, title));
+            assert_eq!(
+                point_screen_row(&app),
+                placed_row(app.viewport_height(), fits),
+                "{title}"
+            );
+        }
+    }
+
+    #[test]
+    fn org_tree_search_places_its_match_by_the_jump_rule() {
+        // In the tree a heading's subtree is its child headings' rows.
+        let children: String = (0..40).map(|index| format!("** Child {index}\n")).collect();
+        let source = format!(
+            "{}* Leaf\n* Parent\n{children}{}",
+            (0..40)
+                .map(|index| format!("* Filler {index}\n"))
+                .collect::<String>(),
+            (0..40)
+                .map(|index| format!("* Tail {index}\n"))
+                .collect::<String>(),
+        );
+        for (query, fits) in [("Leaf", true), ("Parent", false)] {
+            let mut app = App::new(&source, Path::new("x.org"), 80, 24);
+            app.enter_tree();
+            app.tree_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+            for ch in query.chars() {
+                app.tree_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+            }
+            let height = app.viewport_height();
+            let tree = app.tree_cache.as_ref().unwrap();
+            assert!(strip_ansi(&tree.lines[tree.cursor]).contains(query));
+            assert_eq!(tree.cursor - tree.top, placed_row(height, fits), "{query}");
+        }
     }
 
     #[test]
