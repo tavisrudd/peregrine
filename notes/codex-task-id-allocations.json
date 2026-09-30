@@ -1997,8 +1997,17 @@
       "last": 233,
       "purpose": "Flaky background-cache tests",
       "sequence": 222
+    },
+    {
+      "count": 1,
+      "first": 234,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 234,
+      "purpose": "Render from standard input",
+      "sequence": 223
     }
   ],
-  "next_id": 234,
+  "next_id": 235,
   "schema": "codex-task-id-allocations-v1"
 }
