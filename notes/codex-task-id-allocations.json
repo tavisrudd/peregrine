@@ -1268,8 +1268,17 @@
       "last": 152,
       "purpose": "One picker row drawing",
       "sequence": 141
+    },
+    {
+      "count": 1,
+      "first": 153,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 153,
+      "purpose": "Link face in headings",
+      "sequence": 142
     }
   ],
-  "next_id": 153,
+  "next_id": 154,
   "schema": "codex-task-id-allocations-v1"
 }
