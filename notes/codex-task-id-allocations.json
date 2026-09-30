@@ -1457,8 +1457,17 @@
       "last": 173,
       "purpose": "Escaped pipe in a Markdown table code span",
       "sequence": 162
+    },
+    {
+      "count": 1,
+      "first": 174,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 174,
+      "purpose": "Wrapped Markdown quote lines lose their prefix",
+      "sequence": 163
     }
   ],
-  "next_id": 174,
+  "next_id": 175,
   "schema": "codex-task-id-allocations-v1"
 }
