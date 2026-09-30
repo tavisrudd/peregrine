@@ -1502,8 +1502,17 @@
       "last": 178,
       "purpose": "Fold depth shows contents",
       "sequence": 167
+    },
+    {
+      "count": 1,
+      "first": 179,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 179,
+      "purpose": "One hover update for documents and source views",
+      "sequence": 168
     }
   ],
-  "next_id": 179,
+  "next_id": 180,
   "schema": "codex-task-id-allocations-v1"
 }
