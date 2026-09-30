@@ -1637,8 +1637,17 @@
       "last": 193,
       "purpose": "Find-file preview lags again",
       "sequence": 182
+    },
+    {
+      "count": 1,
+      "first": 194,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 194,
+      "purpose": "Markdown lazy continuation lines in folded items",
+      "sequence": 183
     }
   ],
-  "next_id": 194,
+  "next_id": 195,
   "schema": "codex-task-id-allocations-v1"
 }
