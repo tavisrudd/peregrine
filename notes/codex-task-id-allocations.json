@@ -2105,8 +2105,17 @@
       "last": 245,
       "purpose": "Escaped pipe in Markdown table cells",
       "sequence": 234
+    },
+    {
+      "count": 1,
+      "first": 246,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 246,
+      "purpose": "One outline tree",
+      "sequence": 235
     }
   ],
-  "next_id": 246,
+  "next_id": 247,
   "schema": "codex-task-id-allocations-v1"
 }
