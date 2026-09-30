@@ -20,6 +20,7 @@ own status index and is outside this order.
 - [[file-rev:601e40f:notes/C59/index.org][C59]] — Typed style runs from the renderer (fused render step 7, after C217).
 - [[file-rev:ccef8f4:notes/C222/index.org][C222]] — Streamed reflow (after C216).
 - [[file-rev:ccef8f4:notes/C223/index.org][C223]] — Vector structural index (after C222).
+- [[file-rev:962289e:notes/C237/index.org][C237]] — Relayout only the folds that changed (after C223).
 - [[file-rev:b8b6ef1:notes/C34/index.org][C34]] — Large print cost.
 - [[file-rev:4ca9352:notes/C50/index.org][C50]] — Zoomed sections lose custom TODO keywords (after C46).
 - [[file-rev:7157dce:notes/C52/index.org][C52]] — Mark picker line column widths (after C46).
