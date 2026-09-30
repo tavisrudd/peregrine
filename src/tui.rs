@@ -8710,13 +8710,13 @@ fn run_core(
                 frame_timer.canvas(Instant::now());
                 // Build a complete frame before touching the terminal, then
                 // paint only changed body rows. Fixed rows remain intact.
-                let which_key = (!menu_active && which_key_visible)
-                    .then(|| keymap.which_key())
-                    .flatten();
                 let ScreenSize {
                     width: screen_width,
                     height: screen_height,
                 } = screen;
+                let which_key = (!menu_active && which_key_visible)
+                    .then(|| keymap.which_key(screen_width))
+                    .flatten();
                 frame.begin_frame(screen_width, screen_height);
                 if let Overlay::FileInfo(info) = &mut overlay {
                     frame.copy_from(info.cached_canvas(screen_width, screen_height)?);
@@ -16930,7 +16930,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                     keymap.set_modes(major, minors, &[]);
                     keymap.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
                     assert!(override_quits(&mut keymap, &meta_minus(modifiers, kind)));
-                    assert!(keymap.which_key().is_none(), "the prefix is dropped");
+                    assert!(keymap.which_key(200).is_none(), "the prefix is dropped");
                 }
             }
             let mut keymap = Keymap::document_defaults();
