@@ -3688,6 +3688,56 @@ mod tests {
     }
 
     #[test]
+    fn narrow_table_shares_width_by_content_not_equally() {
+        // A column of short keys beside a long description at 30 columns:
+        // the keys keep their words whole and the description gets the rest.
+        let source = "* Keys\n| Keys | Command |\n|------+---------|\n| C-x b | pick another buffer by its name |\n| M-x | run any named command |\n";
+        let view = render_view(source, 30, false, &HashSet::new(), false);
+        let rows: Vec<String> = view
+            .text
+            .lines()
+            .filter(|line| line.contains('│'))
+            .map(crate::tui::strip_ansi)
+            .collect();
+        assert!(rows.iter().all(|line| visible_width(line) <= 30));
+        let cells: Vec<Vec<&str>> = rows
+            .iter()
+            .map(|row| row.split('│').map(str::trim).collect())
+            .collect();
+        // No key wraps, so the keys column holds "C-x b" on one row.
+        assert!(cells.iter().any(|row| row.contains(&"C-x b")));
+        // The second column is wider than the first (it holds the long text).
+        let first = rows[0].split('│').nth(1).unwrap().chars().count();
+        let second = rows[0].split('│').nth(2).unwrap().chars().count();
+        assert!(second > first, "{rows:#?}");
+    }
+
+    #[test]
+    fn fit_table_widths_shrinks_toward_content_in_proportion() {
+        use super::table::fit_table_widths;
+        // Fits: unchanged.
+        let mut widths = [5, 10];
+        fit_table_widths(&mut widths, &[2, 4], 40);
+        assert_eq!(widths, [5, 10]);
+        // Shrinks: every column stays between its minimum and natural width,
+        // and the columns fill the budget.
+        let mut widths = [12, 40];
+        fit_table_widths(&mut widths, &[3, 8], 30);
+        assert_eq!(widths.iter().sum::<usize>(), 30 - 7);
+        assert!(widths[0] >= 3 && widths[0] <= 12);
+        assert!(widths[1] >= 8 && widths[1] <= 40);
+        assert!(widths[1] > widths[0]);
+        // Minimums alone do not fit: one shared cap.
+        let mut widths = [20, 20, 20];
+        fit_table_widths(&mut widths, &[10, 10, 10], 25);
+        assert_eq!(widths, [5, 5, 5]);
+        // A short column never exceeds its longest cell.
+        let mut widths = [6, 100];
+        fit_table_widths(&mut widths, &[6, 10], 60);
+        assert_eq!(widths, [6, 47]);
+    }
+
+    #[test]
     fn wrapped_table_preserves_inline_emphasis_on_continuation_rows() {
         let source = "* Notes\n| First | Second |\n|-------+--------|\n| A very long *bold phrase across a wrapped cell* | =code= stays styled |\n";
         let view = render_view(source, 42, true, &HashSet::new(), false);

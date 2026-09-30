@@ -37,10 +37,15 @@ one word per row. Seen at 30 columns in =*help*= (C132).
   than its longest cell while another wraps; a test at 30 columns;
   =bench_ab.py= shows no regression on tables.
 
-* TODO Shrink columns by content
+* DONE Shrink columns by content
 :PROPERTIES:
 :ID:       org:01a0ef95-3487-78da-8fd2-083824b77572
 :ADDED:    [2026-09-29 Tue 16:52]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 17:10] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Distribute the width by content when a table does not fit.

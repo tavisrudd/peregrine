@@ -22,11 +22,61 @@ fn table_cells(line: &str) -> Option<std::str::Split<'_, char>> {
     Some(inner.split('|'))
 }
 
-fn fit_table_widths(widths: &mut [usize], available: usize) {
+/// Shrinks `widths` (each column's longest cell) toward `mins` (each column's
+/// longest word) until the columns fit `available`. Once every column holds
+/// its longest word, the spare width is shared in proportion to how far each
+/// column is above that minimum, so a column of short cells never gets more
+/// than its longest cell while another column wraps. When even the minimums
+/// do not fit, every column is capped to one shared width.
+pub(super) fn fit_table_widths(widths: &mut [usize], mins: &[usize], available: usize) {
     if widths.is_empty() {
         return;
     }
     let budget = available.saturating_sub(3 * widths.len() + 1);
+    if widths.iter().sum::<usize>() > budget {
+        let floor_sum = widths
+            .iter()
+            .zip(mins)
+            .map(|(width, min)| (*min).min(*width))
+            .sum::<usize>();
+        if floor_sum >= budget {
+            for (width, min) in widths.iter_mut().zip(mins) {
+                *width = (*min).min(*width);
+            }
+            cap_table_widths(widths, budget);
+        } else {
+            let extra = budget - floor_sum;
+            let need = widths
+                .iter()
+                .zip(mins)
+                .map(|(width, min)| width - (*min).min(*width))
+                .sum::<usize>();
+            let given = widths
+                .iter()
+                .zip(mins)
+                .map(|(width, min)| extra * (width - (*min).min(*width)) / need)
+                .sum::<usize>();
+            // Integer division leaves a few cells: hand them out left to
+            // right to columns still below their longest cell.
+            let mut left = extra - given;
+            for (width, min) in widths.iter_mut().zip(mins) {
+                let min = (*min).min(*width);
+                let mut share = extra * (*width - min) / need;
+                if left > 0 && min + share < *width {
+                    share += 1;
+                    left -= 1;
+                }
+                *width = min + share;
+            }
+        }
+    }
+    for width in widths {
+        *width = (*width).max(1);
+    }
+}
+
+/// Caps every width to the largest shared value that fits `budget`.
+fn cap_table_widths(widths: &mut [usize], budget: usize) {
     let mut low = 1;
     let mut high = widths.iter().copied().max().unwrap_or(1).max(1);
     while low < high {
@@ -40,6 +90,30 @@ fn fit_table_widths(widths: &mut [usize], available: usize) {
     for width in widths {
         *width = (*width).min(low).max(1);
     }
+}
+
+/// The width of the widest word of `text`: the least a column can shrink to
+/// without breaking a word.
+fn longest_word_width(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    if bytes.is_ascii() && !bytes.contains(&0x1b) {
+        // Plain ASCII: a word's width is its byte count.
+        let mut longest = 0;
+        let mut run = 0;
+        for byte in bytes {
+            if byte.is_ascii_whitespace() {
+                longest = longest.max(run);
+                run = 0;
+            } else {
+                run += 1;
+            }
+        }
+        return longest.max(run);
+    }
+    text.split_whitespace()
+        .map(visible_width)
+        .max()
+        .unwrap_or(0)
 }
 
 #[repr(C)]
@@ -68,6 +142,7 @@ pub(super) fn table_layouts(
     let mut layouts = TableArena::default();
     let mut group = Vec::new();
     let mut widths_scratch = Vec::<usize>::new();
+    let mut mins_scratch = Vec::<usize>::new();
     let mut offset = 0;
     let excluded = &structure.excluded;
     let markup = structure.markup();
@@ -81,22 +156,27 @@ pub(super) fn table_layouts(
             return;
         }
         let widths = &mut widths_scratch;
+        let mins = &mut mins_scratch;
         widths.clear();
+        mins.clear();
         for (start, line) in group.iter() {
             if let Some(cells) = table_cells(line) {
                 let mut cell_offset = *start + line.find('|').unwrap_or(0) + 1;
                 for (index, cell) in cells.enumerate() {
                     if widths.len() <= index {
                         widths.push(0);
+                        mins.push(0);
                     }
-                    widths[index] = widths[index].max(visible_width(&inline_text(
+                    let text = inline_text(
                         &untab(cell.trim()),
                         cell_offset + cell.len() - cell.trim_start().len(),
                         markup,
                         false,
                         labels,
                         "",
-                    )));
+                    );
+                    widths[index] = widths[index].max(visible_width(&text));
+                    mins[index] = mins[index].max(longest_word_width(&text));
                     cell_offset += cell.len() + 1;
                 }
             }
@@ -110,7 +190,7 @@ pub(super) fn table_layouts(
                 .map_or(2, |heading| heading.level + 2)
         };
         let available = if centered { center_width } else { render_width };
-        fit_table_widths(widths, available.saturating_sub(indent));
+        fit_table_widths(widths, mins, available.saturating_sub(indent));
         if centered {
             let budget = available
                 .saturating_sub(indent)
