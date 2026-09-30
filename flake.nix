@@ -29,7 +29,12 @@
             # on-disk log records them.
             OV_BUILD_REV = self.shortRev or self.dirtyShortRev or "unknown";
             OV_BUILD_DIRTY = if self ? shortRev then "0" else "1";
-            # The tests run git, rg and delta.
+            # Every commit on main passes `make test` before it lands, and
+            # `make deploy` ships committed main, so the package skips its
+            # own test pass: it compiled the crate a second time in release
+            # (about 40 per cent of a deploy). With doCheck turned back on,
+            # the tests need git, rg and delta.
+            doCheck = false;
             nativeCheckInputs = [ pkgs.git pkgs.ripgrep pkgs.delta ];
             postInstall = ''
               wrapProgram "$out/bin/org-view" --prefix PATH : "${lib.makeBinPath runtimeTools}"
