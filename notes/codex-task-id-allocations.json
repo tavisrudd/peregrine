@@ -1745,8 +1745,17 @@
       "last": 205,
       "purpose": "Hide emphasis markers by default as a theme setting",
       "sequence": 194
+    },
+    {
+      "count": 1,
+      "first": 206,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 206,
+      "purpose": "Pickers hide binary files",
+      "sequence": 195
     }
   ],
-  "next_id": 206,
+  "next_id": 207,
   "schema": "codex-task-id-allocations-v1"
 }
