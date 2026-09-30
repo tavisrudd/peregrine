@@ -6,7 +6,7 @@
 
 use super::frame_timing::FrameReport;
 use crate::mode::{Generator, SessionData, Special};
-use crate::org_node::{file_link, write_document, FileSpot, OrgBlock, OrgNode, OrgText};
+use crate::org_node::{file_link, write_document, FileSpot, OrgBlock, OrgNode, OrgText, Spacing};
 use crate::paths::display_home_path;
 use chrono::{DateTime, Local};
 use std::collections::VecDeque;
@@ -187,6 +187,7 @@ impl MessageLog {
             LEVEL_KEYWORDS,
             self.entries.iter().map(OrgNode::from),
             self.entries.len() * 80,
+            Spacing::Compact,
         )
     }
 }

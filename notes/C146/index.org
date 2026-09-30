@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C146
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-09-29: in the help view add some blank lines before tables and around headings
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0efa9-0869-7628-a674-14615e0d1686
+:ADDED:    [2026-09-29 Tue 17:13]
+:END:
+#+title: C146 — Spacing in the help buffer
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0efa9-086e-73f5-b74a-07544cfab56f
+:ADDED:    [2026-09-29 Tue 17:13]
+:END:
+
+User request 2026-09-29 (with a screenshot): =*help*= runs headings,
+paragraphs and key tables together with no blank lines. The =OrgNode=
+serializer (=write_document= in =src/org_node.rs=) wrote every part back to
+back, which suits the dense =*log*= but not a document read top to bottom.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0efa9-0873-7b92-b0bf-69d6e690ae28
+:ADDED:    [2026-09-29 Tue 17:13]
+:END:
+
+- Allowed paths: =src/org_node.rs=, =src/tui/help.rs=,
+  =src/tui/message_log.rs=, tests.
+- Gate: help has a blank line after each heading, between body blocks
+  (before every table) and before each later heading; =*log*= stays
+  compact; one serializer option, not a help-specific writer; a test; tmux
+  screenshots at 100 and 54 columns.
+
+* DONE Blank-line spacing option
+:PROPERTIES:
+:ID:       org:01a0efa9-0877-7eb9-a7dd-6fe8d8a0c05c
+:ADDED:    [2026-09-29 Tue 17:13]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 17:17] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
+
+=write_document= takes a =Spacing= (=Compact= for =*log*=, =Blank= for
+=*help*=).

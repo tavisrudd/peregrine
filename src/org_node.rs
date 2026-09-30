@@ -200,22 +200,45 @@ fn write_text(out: &mut String, text: &OrgText, first_line: bool) {
     }
 }
 
+/// How [`write_document`] separates headings and blocks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Spacing {
+    /// Every line follows the last, for dense listings such as `*log*`.
+    Compact,
+    /// A blank line after each heading, between the blocks of a body and
+    /// before each later heading, for text read as a document, such as
+    /// `*help*`.
+    Blank,
+}
+
 /// The Org text for `nodes` as top-level headings after `header` (keyword
-/// lines such as `#+TODO:`).
+/// lines such as `#+TODO:`), separated as `spacing` says.
 pub(crate) fn write_document(
     header: &str,
     nodes: impl IntoIterator<Item = OrgNode>,
     capacity: usize,
+    spacing: Spacing,
 ) -> String {
     let mut out = String::with_capacity(header.len() + capacity);
     out.push_str(header);
     for node in nodes {
-        write_node(&mut out, &node, 1);
+        write_node(&mut out, &node, 1, spacing);
     }
     out
 }
 
-fn write_node(out: &mut String, node: &OrgNode, level: usize) {
+/// Ends the text so far with a blank line, unless it is empty or already
+/// ends with one.
+fn blank_line(out: &mut String) {
+    if !out.is_empty() && !out.ends_with("\n\n") {
+        out.push('\n');
+    }
+}
+
+fn write_node(out: &mut String, node: &OrgNode, level: usize, spacing: Spacing) {
+    if spacing == Spacing::Blank {
+        blank_line(out);
+    }
     for _ in 0..level {
         out.push('*');
     }
@@ -246,10 +269,13 @@ fn write_node(out: &mut String, node: &OrgNode, level: usize) {
         out.push_str(":END:\n");
     }
     for block in &node.body {
+        if spacing == Spacing::Blank {
+            blank_line(out);
+        }
         write_block(out, block);
     }
     for child in &node.children {
-        write_node(out, child, level + 1);
+        write_node(out, child, level + 1, spacing);
     }
 }
 
@@ -478,7 +504,7 @@ fn one_line(text: &str) -> String {
 mod tests {
     use super::{
         file_link, write_document, FileSpot, OrgBlock, OrgInline, OrgNode, OrgPath, OrgText,
-        ToOrgNode,
+        Spacing, ToOrgNode,
     };
     use serde::Serialize;
     use std::collections::HashSet;
@@ -543,7 +569,7 @@ mod tests {
         let mut node = report.to_org_node();
         node.title = "Report".into();
         assert_eq!(
-            write_document("", [node], 0),
+            write_document("", [node], 0, Spacing::Compact),
             "* Report\n\
              - view name: contents\n\
              - file: [[file:/srv/a.org::line:12][/srv/a.org]]\n\
@@ -594,7 +620,7 @@ mod tests {
         ]));
         node.children.push(OrgNode::new(None, "child"));
         assert_eq!(
-            write_document("#+TODO: WARN | DONE\n", [node], 0),
+            write_document("#+TODO: WARN | DONE\n", [node], 0, Spacing::Compact),
             "#+TODO: WARN | DONE\n\
              * WARN Title\n\
              :PROPERTIES:\n:a_key: v w\n:END:\n\
@@ -625,7 +651,7 @@ mod tests {
             vec!["h".into()],
             vec!["[[c][d]]".into()],
         ]));
-        let source = write_document("#+TODO: INFO | DONE\n", [node], 0);
+        let source = write_document("#+TODO: INFO | DONE\n", [node], 0, Spacing::Compact);
         assert!(
             source.contains("[[file:/srv/a.org][/srv/a.org]]"),
             "{source}"
@@ -658,7 +684,7 @@ mod tests {
             label: "[[z]]".to_owned(),
         }
         .into()]));
-        let source = write_document("", [node], 0);
+        let source = write_document("", [node], 0, Spacing::Compact);
         // Every `[[` in the source is a link written by the serializer, and
         // there is none: each is split by a zero-width space.
         assert!(!source.contains("[["), "{source:?}");
@@ -667,5 +693,19 @@ mod tests {
         assert!(text.contains("[[file:/etc/passwd][y]]"), "{text}");
         assert!(text.contains("[[b][c]][["), "{text}");
         assert!(text.contains("[[z]]"), "{text}");
+    }
+
+    #[test]
+    fn blank_spacing_separates_headings_and_blocks() {
+        let mut node = OrgNode::new(None, "Area");
+        node.body.push(OrgBlock::Paragraph(vec!["Intro.".into()]));
+        node.body
+            .push(OrgBlock::Table(vec![vec!["Keys".into()], vec!["q".into()]]));
+        node.children.push(OrgNode::new(None, "Detail"));
+        let next = OrgNode::new(None, "Next");
+        assert_eq!(
+            write_document("#+title: T\n", [node, next], 0, Spacing::Blank),
+            "#+title: T\n\n* Area\n\nIntro.\n\n| Keys |\n|-\n| q |\n\n** Detail\n\n* Next\n"
+        );
     }
 }

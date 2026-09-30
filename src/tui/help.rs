@@ -9,7 +9,7 @@
 
 use super::keymap::{key_order, Command, Keymap, Mode, Scope};
 use crate::mode::{Generator, MajorMode, SessionData, Special};
-use crate::org_node::{write_document, OrgBlock, OrgInline, OrgNode, OrgText};
+use crate::org_node::{write_document, OrgBlock, OrgInline, OrgNode, OrgText, Spacing};
 use std::path::Path;
 
 /// The `*help*` buffer's special capability: its text is generated from
@@ -326,7 +326,7 @@ pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> String {
         OTHER_INPUT.iter().map(|&line| line.into()).collect(),
     ));
     nodes.push(other);
-    write_document("#+title: Help\n", nodes, 16 * 1024)
+    write_document("#+title: Help\n", nodes, 16 * 1024, Spacing::Blank)
 }
 
 /// The first heading: what the buffer is and how to move around it.
