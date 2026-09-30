@@ -147,6 +147,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-30 Wed 12:51] [[file-rev:8bff82e:notes/C231/index.org][C231]] — Fixed in 1160bfa
 - [2026-09-30 Wed 12:56] [[file-rev:471736b:notes/C229/index.org][C229]] — Done in 4cc2660, 2af431d, 06bbbda
 - [2026-09-30 Wed 12:56] [[file-rev:471736b:notes/C230/index.org][C230]] — Done in 0d407dd; open questions for the user in the card
+- [2026-09-30 Wed 13:06] [[file-rev:62fbd10:notes/C234/index.org][C234]] — Done in 62fbd10
 * meta
 :PROPERTIES:
 :LANE:     org-view

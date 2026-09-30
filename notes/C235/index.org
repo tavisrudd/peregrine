@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C235
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30 answers to C230's open questions
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f3ec-8e44-7756-be0c-09b474b70cd3
+:ADDED:    [2026-09-30 Wed 13:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 13:06]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
+:END:
+#+title: C235 — Leaner --plain: no wrapping or depth indent
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f3ec-8e4c-77f1-824a-a68282b5583b
+:ADDED:    [2026-09-30 Wed 13:06]
+:END:
+
+[[file-rev:0d407dd:notes/C230/index.org][C230]] made =--plain= drop the terminal decorations. The user
+answered its open questions on 2026-09-30:
+
+| Question                                     | Decision                             |
+|----------------------------------------------+--------------------------------------|
+| Wrap prose at =--width=?                     | No: one output line per source line  |
+| Body text indented to its heading depth?     | Drop the indent                      |
+| Wrapped table cells read as new rows         | Never wrap tables; one line per row  |
+| Centring spaces of =#+begin_center= text     | Drop them                            |
+| LaTeX math as Unicode (=√=, =∑=)             | Keep                                 |
+
+With these, =--plain= is close to the Org source with links and markup
+resolved, which is what agents want: fewer tokens, nothing re-flowed.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f3ec-8e52-7ab5-9447-8e996f0addb1
+:ADDED:    [2026-09-30 Wed 13:06]
+:END:
+
+- Allowed paths: the renderer (=src/render.rs=, =src/render/=), =src/latex.rs=,
+  their tests, =README.md= (the print section), =docs/context/render.org=.
+- Gate: in =--plain=, no line is wrapped (a test over the repository files:
+  every output line maps to one source line), no depth indent, tables one
+  row per line with columns still aligned, centring dropped; the fused pass
+  and the reference agree (corpus parity in plain mode); coloured =--print=
+  and the viewer unchanged (hashes); bytes before and after recorded.
+- Design note: the same =Decorations::Plain= option, read where layout
+  decides width and indent; not a second renderer.
+
+* TODO Plain layout without wrapping
+:PROPERTIES:
+:ID:       org:01a0f3ec-c37c-7a6f-9f57-7038dccd9aa3
+:ADDED:    [2026-09-30 Wed 13:06]
+:END:
+In plain mode, lay text out at unbounded width with no depth indent, keep tables whole, drop centring.
