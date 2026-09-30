@@ -197,7 +197,9 @@ performance, and the workflow rules every session follows.
   a retained test executable run away from its checkout. Tests read no file through
   `CARGO_MANIFEST_DIR` or the working directory. `SOURCES` holds every `src/**/*.rs`
   file, embedded by `build.rs`, for tests that scan the production source (such as
-  the mode loader's guard).
+  the mode loader's guard); `ORG_FILES` holds a copy of every Org file of the
+  repository, taken when `build.rs` runs (a change under `src/`), for the render
+  parity test.
   `src/tui/alloc_regression.rs`: warm redraw allocation regressions.
 - `Makefile`: `build`, `release`, `test` and `deploy` over `scripts/guarded-cargo`.
 - `scripts/guarded-cargo`: runs cargo under the host-wide build lock, `choom` and a job cap.

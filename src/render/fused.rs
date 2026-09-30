@@ -3064,6 +3064,149 @@ mod tests {
         }
     }
 
+    /// Renders each of `files` through the pass and through the reference
+    /// at `width`, coloured and plain, and returns the differences (text,
+    /// row maps, heading rows, code block spans) and the refusals, each as
+    /// a line naming the file.
+    fn corpus_parity(files: &[(String, Vec<u8>)], width: usize) -> (Vec<String>, Vec<String>) {
+        let mut differences = Vec::new();
+        let mut refusals = Vec::new();
+        let mut fused = Fused::default();
+        let folds = Folds::new();
+        for (path, bytes) in files {
+            let Ok(source) = std::str::from_utf8(bytes) else {
+                continue;
+            };
+            for color in [true, false] {
+                let input = input(source, width, color, &folds);
+                if let Err(refused) = fused.render(&input) {
+                    if color {
+                        refusals.push(format!("{path}: {} at {:?}", refused.what, refused.offset));
+                    }
+                    continue;
+                }
+                let expected = render_reference(&input);
+                let mut out = RenderOutput::default();
+                fused.move_into(source, &mut out);
+                let what = if out.text != expected.text {
+                    let row = out
+                        .text
+                        .lines()
+                        .zip(expected.text.lines())
+                        .position(|(a, b)| a != b);
+                    Some(format!("text from row {row:?}"))
+                } else if out.source_first_lines != expected.source_first_lines
+                    || out.source_lines != expected.source_lines
+                {
+                    Some("row maps".to_owned())
+                } else if out.headings.len() != expected.headings.len()
+                    || out.headings.iter().zip(&expected.headings).any(|(a, b)| {
+                        (a.row, a.offset, a.level, &a.title) != (b.row, b.offset, b.level, &b.title)
+                    })
+                {
+                    Some("heading rows".to_owned())
+                } else if out.code_blocks.len() != expected.code_blocks.len()
+                    || out
+                        .code_blocks
+                        .iter()
+                        .zip(&expected.code_blocks)
+                        .any(|(a, b)| {
+                            (a.start_row, a.end_row, a.start_byte, a.end_byte, a.indent)
+                                != (b.start_row, b.end_row, b.start_byte, b.end_byte, b.indent)
+                        })
+                {
+                    Some("code block spans".to_owned())
+                } else {
+                    None
+                };
+                if let Some(what) = what {
+                    differences.push(format!("{path} at {width}, color {color}: {what}"));
+                }
+            }
+        }
+        (differences, refusals)
+    }
+
+    fn repository_org_files() -> Vec<(String, Vec<u8>)> {
+        crate::test_fixtures::ORG_FILES
+            .iter()
+            .map(|(path, bytes)| ((*path).to_owned(), bytes.to_vec()))
+            .collect()
+    }
+
+    /// Every Org file of the repository renders byte-identically through
+    /// the pass, or is refused and drawn by the reference.
+    fn assert_repository_parity(width: usize) {
+        let files = repository_org_files();
+        assert!(files.len() > 100, "{} Org files embedded", files.len());
+        let (differences, refusals) = corpus_parity(&files, width);
+        assert!(differences.is_empty(), "{differences:#?}");
+        // Most of the corpus goes through the pass, so the comparison is
+        // not vacuous.
+        assert!(refusals.len() * 10 < files.len(), "{refusals:#?}");
+    }
+
+    #[test]
+    fn repository_org_files_render_as_the_reference_does_at_100_columns() {
+        assert_repository_parity(100);
+    }
+
+    #[test]
+    fn repository_org_files_render_as_the_reference_does_at_54_columns() {
+        assert_repository_parity(54);
+    }
+
+    #[test]
+    fn repository_org_files_render_as_the_reference_does_at_30_columns() {
+        assert_repository_parity(30);
+    }
+
+    /// Parity over the Org files below `OV_PARITY_DIR` at 100, 54 and 30
+    /// columns, printing the refusals. The synthetic corpus is the output of
+    /// the C210 spike's generators (`~/.cache/org-view/c210/receipts/`:
+    /// `gen_org.py 600`, `gen_org.py 60`, `TABLES=0 gen_org.py 120` and
+    /// `gen_broken.py DIR 20000`), kept in `~/.cache/org-view/c216/corpus/`.
+    #[test]
+    #[ignore = "corpus harness: OV_PARITY_DIR=DIR, run with --ignored --nocapture"]
+    fn corpus_renders_as_the_reference_does() {
+        fn collect(directory: &Path, files: &mut Vec<(String, Vec<u8>)>) {
+            let mut entries: Vec<_> = std::fs::read_dir(directory)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect();
+            entries.sort();
+            for path in entries {
+                if path.is_dir() {
+                    collect(&path, files);
+                } else if path.extension().is_some_and(|extension| extension == "org") {
+                    let bytes = std::fs::read(&path).unwrap();
+                    files.push((path.display().to_string(), bytes));
+                }
+            }
+        }
+        let Ok(directory) = std::env::var("OV_PARITY_DIR") else {
+            return;
+        };
+        let mut files = Vec::new();
+        collect(Path::new(&directory), &mut files);
+        assert!(!files.is_empty(), "no Org files below {directory}");
+        let mut differences = Vec::new();
+        for width in [100, 54, 30] {
+            let (found, refusals) = corpus_parity(&files, width);
+            println!(
+                "width {width}: {} files, {} differ, {} refused",
+                files.len(),
+                found.len(),
+                refusals.len()
+            );
+            for refusal in refusals {
+                println!("  refused {refusal}");
+            }
+            differences.extend(found);
+        }
+        assert!(differences.is_empty(), "{differences:#?}");
+    }
+
     #[test]
     fn refused_text_falls_back_to_the_reference_and_says_why() {
         let source = "* H\n- item\n  more\n#+begin_src sh\necho x\n#+end_src\n";

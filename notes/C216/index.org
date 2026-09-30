@@ -92,9 +92,27 @@ synthetic 0.985 at 100 columns and 0.996 at 54 (its cells mostly wrap at
 and rendering the cells, not wrapping them, is most of what tables still
 cost.
 
-* TODO Corpus parity test
+* DONE Corpus parity test
 :PROPERTIES:
 :ID:       org:01a0f352-f108-7a9b-8fda-517d2627230a
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 11:25] \\
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
 A test that renders every repository Org file and the synthetic corpus both ways and compares.
+
+Result: =repository_org_files_render_as_the_reference_does_at_{100,54,30}_columns=
+compare text, row maps, heading rows and code block spans, coloured and
+plain, over every repository Org file (=test_fixtures::ORG_FILES=, copied
+by =build.rs=), and require most of the corpus to go through the pass;
+the ignored =corpus_renders_as_the_reference_does= does the same for
+=OV_PARITY_DIR=. Both byte-identical. Refused in the repository: the C1
+review report and C4 (entities), the C211 report (a link in a block), the
+archive log (inactive timestamps). Refused in the synthetic corpus
+(=~/.cache/org-view/c216/corpus/=: the 3.46 MB, 346 KB and table-free
+files and the twelve broken-Org cases): only the deep-headings case,
+emphasis nested past the cap; before that refusal it differed from the
+reference there.
