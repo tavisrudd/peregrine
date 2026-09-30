@@ -406,6 +406,8 @@ diagnostic figures, not a terminal frame-latency claim.
   SIGWINCH, and the loop queries the size (one =TIOCGWINSZ=) only after such
   a signal, on focus gained and on =C-l=. A changed size becomes a resize
   event through the one resize path. Ordinary input costs one atomic swap.
+- Waiting on input never wakes on a timer: a hangup or fatal signal wakes
+  the wait itself (details: card C228).
 - A document stage (the first load, a resize, a large file's fold or drawer
   change) replaces the whole view when it lands. A fold, drawer or
   narrowing command given meanwhile (=Command::changes_visibility=) waits

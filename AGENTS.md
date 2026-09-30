@@ -151,7 +151,9 @@ performance, and the workflow rules every session follows.
   pointer shape, `TerminalGuard`.
 - `src/tui/key_input.rs`: the one `poll` and `read` of terminal input, which fold an
   ESC before a key (or `ESC ESC [ C`) into the key with Alt; every wait in the
-  event loop goes through it, never `crossterm::event` directly.
+  event loop goes through it, never `crossterm::event` directly. It also ends the
+  viewer, as a quit, when input ends for good (`InputEnded`: terminal hangup or fatal
+  signal).
 - `src/tui/fatal_signal.rs`: `SIGHUP` and `SIGTERM` handlers that record the
   signal and wake the loop, which returns like a quit (terminal restored, child
   groups killed) before the process exits by the signal.

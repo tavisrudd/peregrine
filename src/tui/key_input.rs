@@ -17,8 +17,11 @@
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::{
     collections::VecDeque,
-    io,
-    sync::{Mutex, PoisonError},
+    fmt, io,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex, PoisonError,
+    },
     time::Duration,
 };
 
@@ -27,21 +30,151 @@ use std::{
 /// packets of one key.
 pub(super) const ESC_WINDOW: Duration = Duration::from_millis(10);
 
+/// Why input can no longer arrive. It is an `io::Error` so that every `?` in
+/// the event loop ends the loop through the normal cleanup; `run_interactive`
+/// recognizes it with [`is_input_ended`] and treats it as a quit.
+#[derive(Debug)]
+pub(super) enum InputEnded {
+    /// The terminal hung up: EOF, a hangup, or a read error that cannot heal.
+    TerminalLost,
+    /// `SIGHUP` or `SIGTERM` arrived ([`super::fatal_signal`]).
+    FatalSignal,
+}
+
+impl fmt::Display for InputEnded {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::TerminalLost => "terminal closed",
+            Self::FatalSignal => "terminated by signal",
+        })
+    }
+}
+
+impl std::error::Error for InputEnded {}
+
+impl From<InputEnded> for io::Error {
+    fn from(ended: InputEnded) -> Self {
+        io::Error::new(io::ErrorKind::ConnectionAborted, ended)
+    }
+}
+
+/// Whether `error` says input ended for good (see [`InputEnded`]): the
+/// viewer should quit, not report a failure.
+pub(super) fn is_input_ended(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.downcast_ref::<InputEnded>().is_some())
+}
+
+/// A read or poll error on a terminal that is gone (EIO on a hung-up pty, a
+/// broken pipe, end of file) is the terminal being lost, not a failure.
+fn lost_or(error: io::Error) -> io::Error {
+    let gone = HUNG_UP.load(Ordering::Acquire)
+        || matches!(
+            error.kind(),
+            io::ErrorKind::UnexpectedEof | io::ErrorKind::BrokenPipe
+        )
+        || error.raw_os_error() == Some(libc::EIO);
+    if gone {
+        InputEnded::TerminalLost.into()
+    } else {
+        error
+    }
+}
+
 /// Where events come from: crossterm, or a script in tests.
 pub(super) trait Source {
     fn poll(&mut self, timeout: Duration) -> io::Result<bool>;
     fn read(&mut self) -> io::Result<Event>;
+    /// Whether input can no longer arrive: checked before every wait.
+    fn ended(&mut self) -> Option<InputEnded> {
+        None
+    }
 }
 
 struct Terminal;
 
+/// Set by the watcher thread when the terminal on standard input hung up.
+static HUNG_UP: AtomicBool = AtomicBool::new(false);
+
+/// Watch the terminal on standard input for a hangup (tmux killed, an SSH
+/// connection dropped) and make the input functions here report it.
+///
+/// crossterm cannot do this itself: once the terminal hung up, its reader
+/// calls `read(0)` in a loop that only ends on data or an error, and `read`
+/// returns zero bytes forever, so a `poll` or `read` call never returns and
+/// the event loop never reaches its top to see a signal. The watcher waits
+/// for the hangup (`poll(2)` reports it whatever events are asked for), sets
+/// [`HUNG_UP`], and swaps standard input for an empty non-blocking pipe
+/// (whose reads fail with `WouldBlock`, the one error crossterm's loop ends
+/// on). crossterm's `poll` then returns within its timeout, the next wait
+/// here sees [`HUNG_UP`] and reports [`InputEnded::TerminalLost`], and the
+/// viewer quits through its normal cleanup. Does nothing when standard input
+/// is not a terminal.
+pub(super) fn watch_for_hangup() {
+    // SAFETY: `isatty` only inspects a file descriptor.
+    if unsafe { libc::isatty(0) } != 1 {
+        return;
+    }
+    // An empty pipe whose write end stays open (and so is never read as
+    // end of file). Made now, not in the watcher.
+    let mut ends = [-1; 2];
+    // SAFETY: `ends` has room for the two descriptors `pipe2` writes.
+    if unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC) } != 0 {
+        return;
+    }
+    let [failing, writer] = ends;
+    let spawned = std::thread::Builder::new()
+        .name("ov-terminal-watch".into())
+        .spawn(move || {
+            let mut fd = libc::pollfd {
+                fd: 0,
+                events: 0,
+                revents: 0,
+            };
+            loop {
+                // SAFETY: one valid `pollfd`; blocks until a hangup or error.
+                let ready = unsafe { libc::poll(&mut fd, 1, -1) };
+                if ready > 0 {
+                    break;
+                }
+                if ready < 0 && io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                    return;
+                }
+            }
+            HUNG_UP.store(true, Ordering::Release);
+            // SAFETY: both descriptors are open; `dup2` replaces standard input.
+            unsafe {
+                libc::dup2(failing, 0);
+            }
+            super::wake::request();
+        });
+    if spawned.is_err() {
+        // SAFETY: both ends are open and unused.
+        unsafe {
+            libc::close(failing);
+            libc::close(writer);
+        }
+    }
+}
+
 impl Source for Terminal {
     fn poll(&mut self, timeout: Duration) -> io::Result<bool> {
-        event::poll(timeout)
+        event::poll(timeout).map_err(lost_or)
     }
 
     fn read(&mut self) -> io::Result<Event> {
-        event::read()
+        event::read().map_err(lost_or)
+    }
+
+    fn ended(&mut self) -> Option<InputEnded> {
+        if super::fatal_signal::received().is_some() {
+            Some(InputEnded::FatalSignal)
+        } else if HUNG_UP.load(Ordering::Acquire) {
+            Some(InputEnded::TerminalLost)
+        } else {
+            None
+        }
     }
 }
 
@@ -96,13 +229,35 @@ fn arrow(letter: KeyEvent) -> Option<KeyCode> {
 
 impl Decoder {
     pub(super) fn poll(&mut self, source: &mut impl Source, timeout: Duration) -> io::Result<bool> {
-        Ok(!self.pending.is_empty() || source.poll(timeout)?)
+        if !self.pending.is_empty() {
+            return Ok(true);
+        }
+        // A hangup or a fatal signal during the wait wakes it (see
+        // `watch_for_hangup` and `fatal_signal`), so it checks once on each
+        // side of the wait and never wakes on a timer.
+        if let Some(ended) = source.ended() {
+            return Err(ended.into());
+        }
+        let ready = source.poll(timeout)?;
+        match source.ended() {
+            Some(ended) => Err(ended.into()),
+            None => Ok(ready),
+        }
     }
 
     pub(super) fn read(&mut self, source: &mut impl Source) -> io::Result<Event> {
         let first = match self.pending.pop_front() {
             Some(event) => event,
-            None => source.read()?,
+            None => {
+                if let Some(ended) = source.ended() {
+                    return Err(ended.into());
+                }
+                let event = source.read()?;
+                if let Some(ended) = source.ended() {
+                    return Err(ended.into());
+                }
+                event
+            }
         };
         match press(&first) {
             Some(key) if key.code == KeyCode::Esc && key.modifiers.is_empty() => {
@@ -176,6 +331,96 @@ mod tests {
         fn read(&mut self) -> io::Result<Event> {
             Ok(self.0.pop_front().expect("read with nothing ready"))
         }
+    }
+
+    /// A terminal that hangs up while a wait is blocked: the watcher wakes
+    /// the wait (a same-size resize event) and records the loss, as
+    /// `watch_for_hangup` and the fatal-signal handler do.
+    struct Waking {
+        waits: usize,
+        ended: Option<InputEnded>,
+        lost: bool,
+    }
+
+    impl Source for Waking {
+        fn poll(&mut self, _: Duration) -> io::Result<bool> {
+            self.waits += 1;
+            self.lost = true;
+            Ok(true)
+        }
+
+        fn read(&mut self) -> io::Result<Event> {
+            self.waits += 1;
+            self.lost = true;
+            Ok(Event::Resize(80, 24))
+        }
+
+        fn ended(&mut self) -> Option<InputEnded> {
+            if self.lost {
+                self.ended.take()
+            } else {
+                None
+            }
+        }
+    }
+
+    fn waking(ended: InputEnded) -> Waking {
+        Waking {
+            waits: 0,
+            ended: Some(ended),
+            lost: false,
+        }
+    }
+
+    #[test]
+    fn a_wait_woken_by_a_lost_terminal_ends_instead_of_reporting_input() {
+        let mut source = waking(InputEnded::TerminalLost);
+        let error = Decoder::default()
+            .poll(&mut source, Duration::from_secs(86_400))
+            .unwrap_err();
+        assert!(is_input_ended(&error));
+        assert_eq!(source.waits, 1);
+    }
+
+    #[test]
+    fn a_read_woken_by_a_lost_terminal_ends_instead_of_returning_the_wake() {
+        let mut source = waking(InputEnded::TerminalLost);
+        let error = Decoder::default().read(&mut source).unwrap_err();
+        assert!(is_input_ended(&error));
+        assert_eq!(source.waits, 1);
+    }
+
+    #[test]
+    fn a_fatal_signal_ends_a_wait() {
+        let mut source = waking(InputEnded::FatalSignal);
+        let error = Decoder::default()
+            .poll(&mut source, Duration::from_secs(86_400))
+            .unwrap_err();
+        assert!(is_input_ended(&error));
+        assert!(error.to_string().contains("signal"));
+    }
+
+    #[test]
+    fn a_wait_on_an_already_ended_input_does_not_start() {
+        let mut source = waking(InputEnded::TerminalLost);
+        source.lost = true;
+        assert!(Decoder::default()
+            .poll(&mut source, Duration::ZERO)
+            .is_err());
+        assert_eq!(source.waits, 0);
+    }
+
+    #[test]
+    fn eio_eof_and_broken_pipe_are_a_lost_terminal_other_errors_are_not() {
+        assert!(is_input_ended(&lost_or(io::Error::from_raw_os_error(
+            libc::EIO
+        ))));
+        for kind in [io::ErrorKind::UnexpectedEof, io::ErrorKind::BrokenPipe] {
+            assert!(is_input_ended(&lost_or(io::Error::from(kind))));
+        }
+        assert!(!is_input_ended(&lost_or(io::Error::from(
+            io::ErrorKind::PermissionDenied
+        ))));
     }
 
     fn key(code: KeyCode, modifiers: KeyModifiers) -> Event {
