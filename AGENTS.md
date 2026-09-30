@@ -63,8 +63,8 @@ performance, and the workflow rules every session follows.
   a keymap (global, a major mode's, or a minor mode's such as a picker's) to
   a command with a name and a doc string, and no view reacts to raw input
   outside a keymap. Minor modes have kebab-case `…-mode` names; a
-  command's identity is (namespace, mode, short name), all in one implicit
-  global namespace today, so names read `<mode>-<cmd>`
+  command's identity is (namespace, mode, short name), every built-in
+  command in one implicit global namespace, so names read `<mode>-<cmd>`
   (`find-file-toggle-root`) and global commands keep plain names; one
   function renders names, as `<ns>/<mode>-<cmd>` once another namespace
   exists (window plan, `decision-mode-names`). New

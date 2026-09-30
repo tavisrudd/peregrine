@@ -290,12 +290,13 @@ Zoom is per window, including when two windows display the same buffer.
   it, and related commands are easy to find, customize and document
   together; no view reacts to raw input outside a keymap. Naming, decided
   after discussion the same day: minor modes have kebab-case =…-mode= names;
-  a command's identity is data (namespace, mode, short name); today every
-  command is in one implicit global namespace that is not displayed, so
+  a command's identity is data (namespace, mode, short name); every
+  built-in command is in one implicit global namespace that is not
+  displayed, so
   names read =<mode>-<cmd>= (=find-file-toggle-root=) and global-map
   commands keep plain names (=next-line=); the code supports further
-  namespaces, which one function renders as =<ns>/<mode>-<cmd>= when one
-  exists. Status: cards C159 (names), C141 (keys and mouse input the views
+  namespaces for commands that are not built in (such as an extension's),
+  which one function renders as =<ns>/<mode>-<cmd>=. Status: cards C159 (names), C141 (keys and mouse input the views
   still read directly).
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
