@@ -106,7 +106,7 @@ use search_ui::{
     fixed_panel_rows, initial_selection as initial_search_selection, line_indicator,
     line_result_rows as line_search_result_rows, match_patch, rebase_line_matches,
     rotate_line_matches, selection_counter, switch_line_match_direction, wheel_direction,
-    PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+    MatchedRows, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
 use source_view::{SourceMark, SourceView};
 use theme_picker::Action as ThemeAction;
@@ -265,6 +265,18 @@ impl Search {
         );
     }
 }
+
+/// A background stage started for a line search's fold state: the match
+/// point goes on when it lands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SearchStage {
+    /// The selected match's source line (local, one-based).
+    landing: Option<usize>,
+}
+
+/// A buffer larger than this stages its fold changes in the background
+/// instead of reflowing on the UI thread.
+const STAGED_FOLD_BYTES: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Mark {
@@ -760,6 +772,11 @@ struct App {
     highlighted_code: Vec<Option<CodeHighlightCache>>,
     full_view: RenderOutput,
     full_plain_lines: Vec<String>,
+    /// The rows of `full_plain_lines` the last reveal's query matched.
+    full_matches: Option<MatchedRows>,
+    /// The rows of `plain_lines` the last search scan's query matched, and
+    /// the content range it scanned.
+    layout_matches: Option<((usize, usize), MatchedRows)>,
     lines: Vec<String>,
     plain_lines: Vec<String>,
     links: Vec<LinkHit>,
@@ -792,6 +809,17 @@ struct App {
     loading: Option<(usize, usize)>,
     viewport_preview: Option<ViewportPreview>,
     pending_view: Option<(bool, Folds)>,
+    /// Set while the stage in flight (`pending_view`) carries the fold state
+    /// of a line search; see [`App::refresh_search`].
+    search_stage: Option<SearchStage>,
+    /// A search key's fold change for the loop to stage in the background
+    /// once no input waits ([`run_search_stage`]).
+    stage_start: Option<(bool, Folds, Option<usize>)>,
+    /// A search key superseded or ended the stage in flight: the loop drops it.
+    stage_drop: bool,
+    /// Whole-document layouts made on this thread, for tests.
+    #[cfg(test)]
+    reflows: usize,
     tree_cache: Option<TreeOutline>,
     picker_rows: Option<usize>,
     tree_last_click: Option<(usize, Instant)>,
@@ -1386,6 +1414,8 @@ impl App {
             highlighted_code: Vec::new(),
             full_view: RenderOutput::default(),
             full_plain_lines: Vec::new(),
+            full_matches: None,
+            layout_matches: None,
             lines: Vec::new(),
             plain_lines: Vec::new(),
             links: Vec::new(),
@@ -1411,6 +1441,11 @@ impl App {
             loading: None,
             viewport_preview: None,
             pending_view: None,
+            search_stage: None,
+            stage_start: None,
+            stage_drop: false,
+            #[cfg(test)]
+            reflows: 0,
             tree_cache: None,
             picker_rows: None,
             tree_last_click: None,
@@ -2349,7 +2384,10 @@ impl App {
         folded: Folds,
         landing: FoldLanding,
     ) -> Option<(bool, Folds, Option<usize>)> {
-        if self.source.len() <= 64 * 1024 || self.search().is_some() || folded == self.folded {
+        if self.source.len() <= STAGED_FOLD_BYTES
+            || self.search().is_some()
+            || folded == self.folded
+        {
             return None;
         }
         let source_line = match landing {
@@ -2369,7 +2407,7 @@ impl App {
     }
 
     fn viewport_change(&self, key: KeyEvent) -> Option<(bool, Folds, Option<usize>)> {
-        if self.source.len() <= 64 * 1024
+        if self.source.len() <= STAGED_FOLD_BYTES
             || self.search().is_some()
             || key.kind == KeyEventKind::Release
         {
@@ -2491,12 +2529,18 @@ impl App {
                 .flatten()
                 .map(|line| line + self.source_line_base)
         };
-        let cursor_line = self
-            .viewport_preview
-            .as_ref()
-            .and_then(ViewportPreview::source_line)
-            .map(|line| line + self.source_line_base)
-            .or_else(|| source_line(self.cursor));
+        // A search stage puts point on the match it was started for.
+        let search_landing = self
+            .search_stage
+            .and_then(|stage| stage.landing)
+            .map(|line| line + self.source_line_base);
+        let cursor_line = search_landing.or_else(|| {
+            self.viewport_preview
+                .as_ref()
+                .and_then(ViewportPreview::source_line)
+                .map(|line| line + self.source_line_base)
+                .or_else(|| source_line(self.cursor))
+        });
         let origin_line = self.search().and_then(|search| source_line(search.origin));
         let anchor_line = self
             .search()
@@ -2583,6 +2627,7 @@ impl App {
                 .unwrap_or(fallback.min(next.lines.len().saturating_sub(1)))
         };
         next.cursor = cursor_mark
+            .filter(|_| search_landing.is_none())
             .and_then(|mark| next.row_for_mark(mark))
             .unwrap_or_else(|| row_for_line(cursor_line, self.cursor));
         next.top = wheel_top_line
@@ -2649,6 +2694,18 @@ impl App {
                 );
             }
             next.set_search(Some(search));
+            if search_landing.is_some() {
+                let shown = next.search().and_then(|search| {
+                    search
+                        .matches
+                        .get(search.selected)
+                        .copied()
+                        .map(|row| (search.mode, row))
+                });
+                if let Some((mode, row)) = shown {
+                    next.preview_search_candidate(mode, row);
+                }
+            }
         }
         next.update_narrow_range();
         if wheel_top_line.is_some() {
@@ -2759,6 +2816,10 @@ impl App {
         {
             self.full_plain_lines.clear();
         }
+        #[cfg(test)]
+        {
+            self.reflows += 1;
+        }
         self.paragraph_layout = layout;
         self.width = width;
         self.height = height;
@@ -2809,6 +2870,7 @@ impl App {
         self.prefetch_cursor = 0;
         self.lines = self.view.text.lines().map(str::to_owned).collect();
         self.plain_lines = self.lines.iter().map(|line| strip_ansi(line)).collect();
+        self.layout_matches = None;
         self.links = link_hits(
             &self.source,
             self.paragraph_layout.markup_rules(),
@@ -3006,9 +3068,11 @@ impl App {
         true
     }
 
-    fn reveal_line_matches(&mut self, query: &str) {
+    /// Open the headings and elements that hide a line matching `query`;
+    /// the matching source lines (local, one-based) in document order.
+    fn reveal_line_matches(&mut self, query: &str) -> Vec<usize> {
         if query.is_empty() || self.folded.is_empty() {
-            return;
+            return Vec::new();
         }
         if self.full_plain_lines.is_empty() {
             self.full_view = render_view_with_layout(
@@ -3021,12 +3085,28 @@ impl App {
                 self.literals.view(0..self.source.len()),
             );
             self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
+            self.full_matches = None;
         }
         let matcher = Orderless::new(query);
         let mut matched_lines = Vec::new();
+        let mut matched_rows = Vec::new();
         let mut headings = self.full_view.headings.iter().peekable();
         let mut ancestors: Vec<&HeadingRow> = Vec::new();
-        for (row, line) in self.full_plain_lines.iter().enumerate() {
+        // A longer query scans only the rows the last one matched.
+        let previous = self.full_matches.take();
+        let all: Vec<usize>;
+        let candidates = match previous
+            .as_ref()
+            .and_then(|rows| rows.candidates_for(query))
+        {
+            Some(rows) => rows,
+            None => {
+                all = (0..self.full_plain_lines.len()).collect();
+                &all
+            }
+        };
+        for &row in candidates {
+            let line = &self.full_plain_lines[row];
             while headings.peek().is_some_and(|heading| heading.row <= row) {
                 let heading = headings.next().unwrap();
                 while ancestors
@@ -3038,6 +3118,7 @@ impl App {
                 ancestors.push(heading);
             }
             if matcher.matches(line.as_str()) {
+                matched_rows.push(row);
                 // The match is in the innermost heading's body.
                 let innermost = ancestors.len().saturating_sub(1);
                 for (depth, heading) in ancestors.iter().enumerate() {
@@ -3050,7 +3131,9 @@ impl App {
                 }
             }
         }
+        self.full_matches = Some(MatchedRows::new(query, matched_rows));
         self.reveal_folded_elements(&matched_lines);
+        matched_lines
     }
 
     /// Open every folded list item, block or drawer that hides one of these
@@ -3984,6 +4067,35 @@ impl App {
             .collect()
     }
 
+    /// [`App::matches`] for a search key: a query that only extends the last
+    /// one scans the rows that matched it.
+    fn line_matches(&mut self, query: &str) -> Vec<usize> {
+        if query.is_empty() {
+            return Vec::new();
+        }
+        let range = self.content_range();
+        let previous = self
+            .layout_matches
+            .take()
+            .filter(|(scanned, _)| *scanned == range);
+        let rows = match previous
+            .as_ref()
+            .and_then(|(_, rows)| rows.candidates_for(query))
+        {
+            Some(candidates) => {
+                let matcher = Orderless::new(query);
+                candidates
+                    .iter()
+                    .copied()
+                    .filter(|row| matcher.matches(self.plain_lines[*row].as_str()))
+                    .collect()
+            }
+            None => self.matches(query),
+        };
+        self.layout_matches = Some((range, MatchedRows::new(query, rows.clone())));
+        rows
+    }
+
     /// Whether the outline item at `index` lies in the narrowed subtree, or
     /// the document is not narrowed.
     fn outline_item_in_narrowing(&self, index: usize) -> bool {
@@ -4174,6 +4286,7 @@ impl App {
                     self.cancel_search();
                 }
                 KeyCode::Enter => {
+                    self.land_search_stage();
                     if let Some(search) = self.take_search() {
                         self.push_mark_if_point_changed(search.origin_mark);
                         // The window has its full height again: a heading
@@ -4260,17 +4373,82 @@ impl App {
             },
             search.direction,
         );
+        let mut staged = false;
         if mode == SearchMode::Lines {
             if let Some(original_folds) = self.search().and_then(|s| s.origin_folded.clone()) {
-                let old_folds = self.folded.clone();
-                self.folded = original_folds;
-                self.reveal_line_matches(&query);
-                if self.folded != old_folds {
-                    self.reflow(self.width, self.height);
+                // A newer key supersedes the stage in flight: the layout
+                // shown is the one it started from.
+                if self.search_stage.take().is_some() {
+                    if let Some((show_drawers, displayed)) = self.pending_view.take() {
+                        self.stage_show_drawers(show_drawers);
+                        self.folded = displayed;
+                    }
+                    self.stage_drop = true;
+                }
+                self.stage_start = None;
+                let displayed = std::mem::replace(&mut self.folded, original_folds);
+                let matched_lines = self.reveal_line_matches(&query);
+                if self.folded != displayed {
+                    if self.source.len() > STAGED_FOLD_BYTES {
+                        // The new layout renders in the background; the
+                        // one shown stays until it lands.
+                        let revealed = std::mem::replace(&mut self.folded, displayed);
+                        let landing = self.landing_match_line(&matched_lines, origin, direction);
+                        self.stage_start = Some((self.show_drawers, revealed, landing));
+                        staged = true;
+                    } else {
+                        self.reflow(self.width, self.height);
+                    }
                 }
             }
         }
-        let mut matches = self.search_candidates(mode, &query);
+        self.select_search_match(staged);
+    }
+
+    /// The source line of the match a search selects first from `origin`
+    /// (a row) in `direction`, among the matching `lines` of the whole
+    /// document: what the selection is once the layout shows them.
+    fn landing_match_line(&self, lines: &[usize], origin: usize, direction: i8) -> Option<usize> {
+        let origin_line = self.view.source_lines.get(origin).copied().flatten();
+        let (Some(first), Some(last)) = (lines.first().copied(), lines.last().copied()) else {
+            return origin_line;
+        };
+        Some(match origin_line {
+            None => first,
+            Some(origin_line) if direction < 0 => lines
+                .iter()
+                .rev()
+                .copied()
+                .find(|line| *line <= origin_line)
+                .unwrap_or(last),
+            Some(origin_line) => lines
+                .iter()
+                .copied()
+                .find(|line| *line >= origin_line)
+                .unwrap_or(first),
+        })
+    }
+
+    /// List the matches of the search's query in the layout shown and select
+    /// one from the search's anchor; unless `staged` (the layout that shows
+    /// the match is still rendering), put point on it.
+    fn select_search_match(&mut self, staged: bool) {
+        let Some(search) = self.search() else { return };
+        let (mode, query, origin, direction) = (
+            search.mode,
+            search.query.clone(),
+            if search.mode == SearchMode::Lines {
+                search.line_anchor
+            } else {
+                search.origin_candidate
+            },
+            search.direction,
+        );
+        let mut matches = if mode == SearchMode::Lines {
+            self.line_matches(&query)
+        } else {
+            self.search_candidates(mode, &query)
+        };
         let selected = initial_search_selection(&matches, origin, direction < 0);
         let (selected, wrap_start) = if mode == SearchMode::Lines {
             rotate_line_matches(&mut matches, origin, selected, direction < 0)
@@ -4282,12 +4460,33 @@ impl App {
         search.selected = selected;
         search.wrap_start = wrap_start;
         search.rebase_if_wrapped();
+        if staged {
+            return;
+        }
         if let Some(candidate) = search.matches.get(search.selected).copied() {
             self.preview_search_candidate(mode, candidate);
         } else if mode == SearchMode::Lines && query.is_empty() {
             self.cursor = self.search().unwrap().origin;
             self.keep_point_visible();
         }
+    }
+
+    /// Show the layout a pending search stage renders now, on the UI
+    /// thread, and drop the stage: the keys that step through matches and
+    /// `RET` act on the match list and point of the layout that shows them.
+    fn land_search_stage(&mut self) {
+        let started = self.search_stage.take().is_some();
+        let queued = self.stage_start.take();
+        if !started && queued.is_none() {
+            return;
+        }
+        if let Some((_, revealed, _)) = queued {
+            self.folded = revealed;
+        }
+        self.pending_view = None;
+        self.stage_drop = started;
+        self.reflow(self.width, self.height);
+        self.select_search_match(false);
     }
 
     fn preview_search_candidate(&mut self, mode: SearchMode, candidate: usize) {
@@ -4322,6 +4521,7 @@ impl App {
     }
 
     fn move_search_match(&mut self, amount: isize, wrap: bool) {
+        self.land_search_stage();
         let Some(search) = self.search_mut() else {
             return;
         };
@@ -4352,6 +4552,7 @@ impl App {
     }
 
     fn search_direction(&mut self, direction: i8) {
+        self.land_search_stage();
         let Some(search) = self.search_mut() else {
             return;
         };
@@ -4381,6 +4582,15 @@ impl App {
 
     fn cancel_search(&mut self) {
         if let Some(search) = self.take_search() {
+            // The layout shown: the one a stage in flight started from.
+            if self.search_stage.take().is_some() {
+                if let Some((show_drawers, displayed)) = self.pending_view.take() {
+                    self.stage_show_drawers(show_drawers);
+                    self.folded = displayed;
+                }
+                self.stage_drop = true;
+            }
+            self.stage_start = None;
             if let Some(folded) = search.origin_folded {
                 if self.folded != folded {
                     self.folded = folded;
@@ -8373,9 +8583,14 @@ fn follow_xref(
 /// (or drawer) change.
 fn stage_view_change(nav: &mut Navigation, change: (bool, Folds, Option<usize>)) {
     let (show_drawers, folded, anchor) = change;
-    let preview = nav
-        .app
-        .prepare_viewport_preview(show_drawers, &folded, anchor);
+    // A search keeps its own keys: no quick preview takes them over.
+    let searching = nav.app.search().is_some();
+    let preview = if searching {
+        None
+    } else {
+        nav.app
+            .prepare_viewport_preview(show_drawers, &folded, anchor)
+    };
     if preview.is_none() {
         if let Some(line) = anchor {
             nav.app.select_line_for_stage(line);
@@ -8385,7 +8600,27 @@ fn stage_view_change(nav: &mut Navigation, change: (bool, Folds, Option<usize>))
     nav.app.viewport_preview = preview;
     nav.app.stage_show_drawers(show_drawers);
     nav.app.folded = folded;
+    nav.app.search_stage = searching.then_some(SearchStage { landing: anchor });
     nav.stage_rx = Some(spawn_view_update(&nav.app));
+}
+
+/// Start the stage a search key asked for, or drop the one it superseded
+/// ([`App::refresh_search`]). A key still waiting for input is handled
+/// first: a burst of keys starts one stage, for the last.
+fn run_search_stage(nav: &mut Navigation, input_waiting: bool) -> bool {
+    if std::mem::take(&mut nav.app.stage_drop) {
+        nav.stage_rx = None;
+    }
+    if input_waiting {
+        return false;
+    }
+    match nav.app.stage_start.take() {
+        Some(change) => {
+            stage_view_change(nav, change);
+            true
+        }
+        None => false,
+    }
 }
 
 /// `f <digit>` and `f <arrow>`, and their `M-x` names: set the shown
@@ -9479,6 +9714,13 @@ fn run_core(
                 if view.waiting() && !key_input::poll(Duration::from_millis(16))? {
                     continue;
                 }
+            }
+            if nav.source_view.is_none()
+                && (nav.app.stage_drop || nav.app.stage_start.is_some())
+                && run_search_stage(&mut nav, key_input::poll(Duration::ZERO)?)
+            {
+                redraw = true;
+                continue;
             }
             // Input takes priority over a completed background render.
             let input_ready = nav.stage_rx.is_some() && key_input::poll(Duration::ZERO)?;
@@ -15316,6 +15558,225 @@ mod tests {
         nav.app.adopt_stage(next);
     }
 
+    /// A folded document of many headings, each with a distinct body line
+    /// (`marker<N>`), larger than a buffer that stages its folds.
+    fn folded_search_window() -> super::navigation::Navigation {
+        let mut source = String::new();
+        for index in 0..400 {
+            source.push_str(&format!(
+                "* Heading {index}\nBody marker{index} {}\n",
+                "x".repeat(150)
+            ));
+        }
+        assert!(source.len() > 64 * 1024);
+        let path = Path::new("big.org");
+        let mut app = App::new(&source, path, 80, 24);
+        let (folded, _) = app.global_cycle_folds().unwrap();
+        app.apply_folds(folded, FoldLanding::Heading);
+        super::navigation::Navigation::new(app, None, false, path.to_owned())
+    }
+
+    fn type_query(nav: &mut super::navigation::Navigation, query: &str) {
+        for character in query.chars() {
+            nav.app
+                .edit_search(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE));
+        }
+    }
+
+    fn cursor_text(app: &App) -> String {
+        strip_ansi(&app.lines[app.cursor])
+    }
+
+    #[test]
+    fn a_narrowing_isearch_key_on_a_folded_document_does_not_reflow() {
+        let mut nav = folded_search_window();
+        let shown = nav.app.folded.clone();
+        nav.app.start_search(1);
+        let reflows = nav.app.reflows;
+        type_query(&mut nav, "marker25");
+        assert_eq!(nav.app.reflows, reflows, "no layout on the UI thread");
+        assert_eq!(nav.app.folded, shown);
+        let (_, revealed, landing) = nav.app.stage_start.clone().unwrap();
+        assert_ne!(revealed, shown);
+        assert_eq!(landing, Some(2 * 25 + 2));
+        // The prompt state is current: the query is typed.
+        assert_eq!(nav.app.search().unwrap().query, "marker25");
+        // A burst of keys starts one stage, for the last key.
+        assert!(!super::run_search_stage(&mut nav, true));
+        assert!(nav.stage_rx.is_none());
+        assert!(super::run_search_stage(&mut nav, false));
+        assert!(nav.stage_rx.is_some());
+        assert_eq!(nav.app.reflows, reflows);
+    }
+
+    #[test]
+    fn a_longer_query_scans_the_earlier_matches_and_finds_what_a_full_scan_does() {
+        let keys = |character: char| match character {
+            '<' => KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE),
+            character => KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE),
+        };
+        // Extending, deleting, extending again, and a widening punctuation.
+        let typed = "marker2<<5marker25 b0<<.";
+        let mut cached = folded_search_window();
+        let mut full = folded_search_window();
+        cached.app.start_search(1);
+        full.app.start_search(1);
+        for character in typed.chars() {
+            cached.app.edit_search(keys(character));
+            full.app.full_matches = None;
+            full.app.layout_matches = None;
+            full.app.edit_search(keys(character));
+            assert_eq!(
+                cached.app.stage_start, full.app.stage_start,
+                "after {character:?}"
+            );
+            let rows = |app: &App| {
+                app.search()
+                    .map(|search| (search.matches.clone(), search.selected))
+            };
+            assert_eq!(rows(&cached.app), rows(&full.app), "after {character:?}");
+        }
+    }
+
+    #[test]
+    fn a_newer_isearch_key_drops_the_pending_stage() {
+        let mut nav = folded_search_window();
+        let shown = nav.app.folded.clone();
+        nav.app.start_search(1);
+        type_query(&mut nav, "marker2");
+        assert!(super::run_search_stage(&mut nav, false));
+        assert!(nav.app.pending_view.is_some());
+        assert_ne!(nav.app.folded, shown);
+        type_query(&mut nav, "5");
+        // The layout shown is what the superseded stage started from.
+        assert_eq!(nav.app.folded, shown);
+        assert!(nav.app.pending_view.is_none());
+        assert!(nav.app.stage_drop);
+        assert!(nav.app.stage_start.is_some());
+        assert!(super::run_search_stage(&mut nav, false));
+        assert!(!nav.app.stage_drop);
+        assert!(nav.stage_rx.is_some());
+        land_stage(&mut nav);
+        assert_eq!(nav.app.search().unwrap().query, "marker25");
+        assert!(
+            cursor_text(&nav.app).trim() == "Body marker25",
+            "{:?}",
+            (
+                cursor_text(&nav.app),
+                nav.app.cursor,
+                nav.app.search().map(|s| s.matches.clone())
+            )
+        );
+    }
+
+    #[test]
+    fn a_query_that_leaves_the_layout_unchanged_drops_the_stage_and_stages_nothing() {
+        let mut nav = folded_search_window();
+        nav.app.start_search(1);
+        type_query(&mut nav, "marker25");
+        assert!(super::run_search_stage(&mut nav, false));
+        // Deleting back to the empty query shows the layout again.
+        for _ in 0..8 {
+            nav.app
+                .edit_search(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
+        }
+        assert!(nav.app.stage_start.is_none());
+        assert!(nav.app.stage_drop);
+        assert!(!super::run_search_stage(&mut nav, false));
+        assert!(nav.stage_rx.is_none());
+    }
+
+    #[test]
+    fn esc_during_a_pending_isearch_stage_restores_the_folds_and_point() {
+        let mut nav = folded_search_window();
+        let shown = nav.app.folded.clone();
+        let (cursor, top) = (nav.app.cursor, nav.app.top);
+        nav.app.start_search(1);
+        type_query(&mut nav, "marker250");
+        assert!(super::run_search_stage(&mut nav, false));
+        nav.app
+            .edit_search(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(nav.app.search().is_none());
+        assert_eq!(nav.app.folded, shown);
+        assert_eq!((nav.app.cursor, nav.app.top), (cursor, top));
+        assert!(nav.app.pending_view.is_none());
+        assert!(!super::run_search_stage(&mut nav, false));
+        assert!(nav.stage_rx.is_none());
+    }
+
+    #[test]
+    fn a_landed_isearch_stage_puts_point_on_the_selected_match() {
+        let mut nav = folded_search_window();
+        nav.app.start_search(1);
+        type_query(&mut nav, "marker250");
+        assert!(super::run_search_stage(&mut nav, false));
+        land_stage(&mut nav);
+        assert!(
+            cursor_text(&nav.app).trim() == "Body marker250",
+            "{:?}",
+            (
+                cursor_text(&nav.app),
+                nav.app.cursor,
+                nav.app.search().map(|s| s.matches.clone())
+            )
+        );
+        let search = nav.app.search().unwrap();
+        assert_eq!(search.matches.len(), 1);
+        assert_eq!(search.matches[search.selected], nav.app.cursor);
+        assert!(nav.app.search_stage.is_none());
+        // It is what the synchronous layout gives.
+        let mut sync = App::new(&nav.app.source, Path::new("big.org"), 80, 24);
+        sync.folded = nav.app.folded.clone();
+        sync.reflow(80, 24);
+        assert_eq!(sync.view.text, nav.app.view.text);
+    }
+
+    #[test]
+    fn enter_during_a_pending_isearch_stage_lands_the_layout_once_and_keeps_the_match() {
+        let mut nav = folded_search_window();
+        nav.app.start_search(1);
+        type_query(&mut nav, "marker250");
+        assert!(super::run_search_stage(&mut nav, false));
+        let reflows = nav.app.reflows;
+        nav.app
+            .edit_search(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(nav.app.reflows, reflows + 1);
+        assert!(nav.app.search().is_none());
+        assert!(
+            cursor_text(&nav.app).trim() == "Body marker250",
+            "{:?}",
+            (
+                cursor_text(&nav.app),
+                nav.app.cursor,
+                nav.app.search().map(|s| s.matches.clone())
+            )
+        );
+        assert!(!super::run_search_stage(&mut nav, false));
+        assert!(nav.stage_rx.is_none());
+    }
+
+    #[test]
+    fn stepping_to_the_next_match_during_a_pending_stage_lands_it_first() {
+        let mut nav = folded_search_window();
+        nav.app.start_search(1);
+        type_query(&mut nav, "marker25");
+        assert!(super::run_search_stage(&mut nav, false));
+        nav.app
+            .edit_search(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert!(nav.app.search_stage.is_none());
+        assert!(nav.app.stage_drop);
+        assert!(nav.app.search().unwrap().matches.len() > 1);
+        assert!(
+            cursor_text(&nav.app).trim() == "Body marker250",
+            "{:?}",
+            (
+                cursor_text(&nav.app),
+                nav.app.cursor,
+                nav.app.search().map(|s| s.matches.clone())
+            )
+        );
+    }
+
     #[test]
     fn visibility_commands_wait_for_the_stage_then_run() {
         use super::{run_visibility_command, run_waiting_command, spawn_view_update, ScreenSize};
@@ -18800,7 +19261,8 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 started.elapsed()
             };
             eprintln!(
-                "key {index} {character:?}: edit={edit:?} draw={draw:?} matches()={scan:?} ({matches} rows) reveal={reveal:?}"
+                "key {index} {character:?}: edit={edit:?} draw={draw:?} matches()={scan:?} ({matches} rows) reveal={reveal:?} staged={}",
+                app.stage_start.is_some()
             );
         }
         eprintln!("bytes={} total={:?}", text.len(), typed.elapsed());

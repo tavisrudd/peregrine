@@ -130,10 +130,15 @@ failure that keeps its =io::Error= (so =report_link_failure= and the
   =id:= link and typing an isearch query, at 100 and 54 columns; screens
   read and screenshots inspected.
 
-* TODO Isearch passes over the document per keystroke
+* DONE Isearch passes over the document per keystroke
 :PROPERTIES:
 :ID:       org:01a0ed1c-8580-7e3f-9723-83c1ce44bc02
 :ADDED:    [2026-09-29 Tue 05:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 14:15] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 
 Isearch makes several full-document passes per keystroke.
@@ -180,3 +185,47 @@ whose fold state changed (a larger renderer change).
 
 
 User decision 2026-09-30: option 2. Render the new fold state on the background stage (=stage_view_change=) and keep the previous layout until it lands; a new key cancels the pending stage; the selected match is placed when the stage lands. Option 3 comes later with C222 and C223.
+
+Result: option 2, in =docs/context/background-work.org= ("A line search
+(isearch) in a buffer of more than 64 KiB"). A key that changes the revealed
+headings leaves its fold state in =App::stage_start=; the loop starts it on
+the existing stage (=stage_view_change=, =spawn_view_update=) once no input
+waits, so a burst of keys stages once. The layout shown stays until the stage
+lands, then =adopt_stage= puts point on the selected match. A newer key drops
+the stage in flight; =Esc= and =C-g= drop it and restore the origin folds and
+point. =RET=, =C-s=, =C-r=, =C-n=, =C-p= and the arrows land the pending
+layout once on the UI thread first: they act on the match list and point of
+the layout that shows the matches, and =RET= must leave point on the match
+with its mark pushed. The 64 KiB threshold is the one the fold commands use
+(=STAGED_FOLD_BYTES=). Because the three document-sized passes (reveal scan,
+match scan, reflow) were all still on the key, a longer plain query also
+scans only the rows the last one matched (=search_ui::MatchedRows=).
+- Per-key =edit_search= cost (release, =isearch_keystroke_harness=, 4.5 MB
+  folded file, =heading 2999=, pinned core; control =74319a4=, after C216's
+  fused render): typical keys 5 to 6 ms before, 4 to 5 ms after. The keys that
+  change the revealed set (=2=, =9=): 244, 220, 217, 217 ms before; 11, 10, 5,
+  4 ms after. The first key: 295 ms before (one unfolded render, about 40 ms,
+  plus the reflow), 40 ms after. The two keys that reveal about 17000 and 1900
+  headings stay above the 8 ms budget by 2 to 3 ms (the reveal scan and
+  the reveal of that many headings); the rest are under it.
+- Tests: =a_narrowing_isearch_key_on_a_folded_document_does_not_reflow=
+  (relayout counter), =a_newer_isearch_key_drops_the_pending_stage=,
+  =esc_during_a_pending_isearch_stage_restores_the_folds_and_point=,
+  =a_landed_isearch_stage_puts_point_on_the_selected_match=,
+  =enter_during_a_pending_isearch_stage_lands_the_layout_once_and_keeps_the_match=,
+  =stepping_to_the_next_match_during_a_pending_stage_lands_it_first=,
+  =a_query_that_leaves_the_layout_unchanged_drops_the_stage_and_stages_nothing=,
+  =a_longer_query_scans_the_earlier_matches_and_finds_what_a_full_scan_does=,
+  and the matcher subset check in =search_ui=.
+- Bench (=scripts/bench_ab.py=, six rounds with A/A null, =--print= corpus at
+  100 and 54 columns): parity ok on every input; candidate/control
+  instruction ratios 0.9986 to 1.0015, null 1.0000. A wash, as expected: the
+  change is off the print path.
+- tmux (private socket, release candidate, 4.5 MB file with =#+STARTUP:
+  overview=, 100 and 54 columns): typed =heading 2999 link= in one burst, the
+  prompt and view landed on the match; =Esc= restored the top; =RET= kept
+  the match (=b= returned); screens read and screenshots inspected.
+- Debt: see the isearch paragraph in =docs/context/background-work.org=
+  (first key's unfolded render, cost of keys revealing tens of thousands of
+  headings, stage threads that cannot be cancelled, match count of the layout
+  shown while pending, heading search still reflows).

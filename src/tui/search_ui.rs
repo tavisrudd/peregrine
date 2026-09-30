@@ -52,6 +52,39 @@ pub(super) fn selection_counter(selected: usize, count: usize, capacity: usize) 
     format!("{counter:<width$}")
 }
 
+/// The rows of a list of lines that matched a query: typing on narrows
+/// them, so a longer query scans only these rows ([`narrows_query`]).
+#[derive(Default)]
+pub(super) struct MatchedRows {
+    query: String,
+    rows: Vec<usize>,
+}
+
+impl MatchedRows {
+    pub(super) fn new(query: &str, rows: Vec<usize>) -> Self {
+        Self {
+            query: query.to_owned(),
+            rows,
+        }
+    }
+
+    /// The rows the matches of `query` are among, when this scan's query
+    /// narrows to it.
+    pub(super) fn candidates_for(&self, query: &str) -> Option<&[usize]> {
+        narrows_query(&self.query, query).then_some(self.rows.as_slice())
+    }
+}
+
+/// Whether every line matching `query` also matches `previous`: `query`
+/// only adds letters, digits and blanks to it, which every style of the
+/// matcher (literal, regexp, word prefixes) takes as a stricter term or an
+/// added one. Affix characters and regexp syntax can widen a match.
+pub(super) fn narrows_query(previous: &str, query: &str) -> bool {
+    !previous.is_empty()
+        && query.starts_with(previous)
+        && query.chars().all(|c| c.is_alphanumeric() || c == ' ')
+}
+
 pub(super) fn initial_selection(matches: &[usize], origin: usize, reverse: bool) -> usize {
     if reverse {
         matches
@@ -391,6 +424,53 @@ pub(super) fn draw_line_result(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_longer_plain_query_matches_a_subset_of_the_lines_its_prefix_does() {
+        use crate::tui::orderless::Orderless;
+        let lines = [
+            "Heading 29 and more",
+            "  Body heading 299 text",
+            "heading 2",
+            "Another Line 99",
+            "h e a d",
+            "Cafe\u{301} menu 2999",
+            "",
+        ];
+        let queries = [
+            "h",
+            "he",
+            "head",
+            "heading",
+            "heading ",
+            "heading 2",
+            "heading 29",
+            "a b",
+            "a bc",
+            "2",
+            "29",
+        ];
+        for previous in queries {
+            for query in queries {
+                if !narrows_query(previous, query) {
+                    continue;
+                }
+                let before = Orderless::new(previous);
+                let after = Orderless::new(query);
+                for line in lines {
+                    assert!(
+                        !after.matches(line) || before.matches(line),
+                        "{query:?} matches {line:?} but {previous:?} does not"
+                    );
+                }
+            }
+        }
+        assert!(narrows_query("head", "heading 2"));
+        assert!(!narrows_query("", "a"));
+        assert!(!narrows_query("head", "hea"));
+        assert!(!narrows_query("a", "a!b"));
+        assert!(!narrows_query("a", "a.*"));
+    }
 
     #[test]
     fn layout_and_selection_wrap_consistently() {
