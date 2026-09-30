@@ -46,6 +46,12 @@ line), or keep it in frame state so a buffer rebuild cannot drop it.
   area until the next command, as elsewhere; a regression test; a tmux
   check with =g l= then =M-.=.
 
+
+Repro from the C134 report (debug build, where PERF entries are frequent):
+open =*log*= with =g l=, press =g m= with no marks; "No marks in this
+buffer" is replaced by the position indicator at once, because the new
+PERF entry rebuilds =*log*= and the rebuild drops the echo message.
+
 * TODO Keep the echo through log refreshes
 :PROPERTIES:
 :ID:       org:01a0ef20-e107-78dc-aa54-529b96171fc3

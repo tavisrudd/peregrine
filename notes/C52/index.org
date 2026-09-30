@@ -37,6 +37,14 @@ up the same way.
 - Gate: both pickers use one line column rule; a regression test; a tmux
   check at 100 and 54 columns.
 
+
+Since C134 there is one mark picker (=g m= and =r=). Still seen in its
+single-file lists: line numbers left-aligned at different widths (=39=,
+=94=, =1=), so rows do not line up. Also from the C134 report: a mark
+preview does not re-centre after the terminal shrinks (commit view, =g m=
+open, resize to 30x10: the one-row window shows line 30 while the mark is
+on line 40); a mark on a =#+title:= line shows the raw keyword in its row.
+
 * TODO One line column rule
 :PROPERTIES:
 :ID:       org:01a0edfc-e190-7395-b503-ed8c07c41151
