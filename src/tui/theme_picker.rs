@@ -102,7 +102,8 @@ impl SearchSelection for ThemePicker {
     }
 }
 
-/// A theme's note: how many faces it sets, and its syntax theme.
+/// A theme's note: how many faces it sets, its syntax theme, and whether
+/// it shows or hides emphasis markers.
 fn faces_note(file: &FacesFile, name: &str) -> String {
     let theme = file.themes.get(name);
     let count = theme.map_or(0, |theme| theme.faces.len());
@@ -110,6 +111,11 @@ fn faces_note(file: &FacesFile, name: &str) -> String {
     if let Some(syntax_theme) = theme.and_then(|theme| theme.settings.syntax_theme) {
         note.push_str(", syntax ");
         note.push_str(syntax_theme.name());
+    }
+    match theme.and_then(|theme| theme.settings.hide_emphasis_markers) {
+        Some(true) => note.push_str(", hides markers"),
+        Some(false) => note.push_str(", shows markers"),
+        None => {}
     }
     note
 }
@@ -566,6 +572,66 @@ org-level-1 = { italic = true }
             picker.handle(key(KeyCode::Enter), &mut app, &mut view, 24),
             Action::Keep
         );
+    }
+
+    #[test]
+    fn enabling_a_theme_that_shows_markers_rewraps_the_document() {
+        let (file, problems) =
+            faces::parse_faces_file("[themes.show-markers]\nhide-emphasis-markers = false\n");
+        assert!(problems.is_empty(), "{problems:?}");
+        let file: &'static FacesFile = Box::leak(Box::new(file));
+        faces::activate_stack(file, &stack(None, &[]));
+        let source = "* A *bold* head\nSome *bold* and ~code~ words, then \
+                      [[https://example.com][a link]] and =more= text.\n";
+        let mut app = App::new(source, Path::new("m.org"), 40, 24);
+        let mut view = None;
+        // The link's hits cover its label's columns in the shown text, on
+        // one row or wrapped over two.
+        let link_aligned = |app: &App| {
+            let label: Vec<String> = app
+                .links
+                .iter()
+                .map(|hit| {
+                    let row: Vec<char> = app.plain_lines[hit.row].chars().collect();
+                    row[hit.start..hit.end].iter().collect()
+                })
+                .collect();
+            label.join(" ") == "a link"
+        };
+        let hidden_rows = app.plain_lines.clone();
+        assert_eq!(hidden_rows[0].trim_end(), "● A bold head");
+        assert!(hidden_rows[1]
+            .trim_start()
+            .starts_with("Some bold and code words"));
+        assert!(link_aligned(&app), "{:?}", app.plain_lines);
+        assert!(!app.matches("bold and code").is_empty());
+        assert!(app.matches("~code~").is_empty());
+
+        // Enabling the overlay previews it: the next frame renders again,
+        // wider, and search and links follow the shown text.
+        let mut picker = ThemePicker::open(Purpose::Enable, file, faces::stack()).unwrap();
+        assert_eq!(faces::stack(), stack(None, &["show-markers"]));
+        assert!(!faces::settings().hides_emphasis_markers());
+        assert!(picker.entries[0].note.contains("shows markers"));
+        assert!(app.restyle());
+        assert_eq!(app.plain_lines[0].trim_end(), "● A *bold* head");
+        assert!(app.plain_lines[1]
+            .trim_start()
+            .starts_with("Some *bold* and ~code~ words"));
+        // The wider text wraps earlier: the link now starts a row's end.
+        assert!(hidden_rows[1].contains("a link"), "{hidden_rows:?}");
+        assert!(app.plain_lines[1].ends_with(" a"), "{:?}", app.plain_lines);
+        assert!(link_aligned(&app), "{:?}", app.plain_lines);
+        assert!(!app.matches("~code~").is_empty());
+
+        // Esc hides them again, with the rows of before.
+        assert_eq!(
+            picker.handle(key(KeyCode::Esc), &mut app, &mut view, 24),
+            Action::Cancel
+        );
+        assert!(app.restyle());
+        assert_eq!(app.plain_lines, hidden_rows);
+        assert!(link_aligned(&app));
     }
 
     #[test]

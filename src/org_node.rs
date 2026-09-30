@@ -13,6 +13,7 @@
 //! child headings, and an enum variant the heading. A type overrides
 //! `to_org_node` (or implements `From<&T> for OrgNode`) for a nicer shape.
 
+use crate::document::{LiteralKind, LiteralSpan, Projection};
 use crate::input_safety::sanitize_label;
 use crate::paths::display_home_path;
 use serde::ser::SerializeMap as _;
@@ -164,20 +165,37 @@ fn link_safe(text: &str) -> bool {
     !text.contains(['[', ']']) && !text.chars().any(char::is_control)
 }
 
-/// Writes `text` as Org source, sanitized. A `[` that would pair with the
-/// one before it gets a zero-width space between them, so the renderer does
-/// not read `[[` in free text as a link and shows both brackets. A link is
-/// written as link syntax only when it can carry its parts. Text after its
-/// first newline is dropped when `first_line` is set, and otherwise newlines
-/// become spaces.
-fn write_text(out: &mut String, text: &OrgText, first_line: bool) {
+/// Where [`write_text`] writes: the Org source, and the literal spans of
+/// the free text in it.
+struct Writer {
+    out: String,
+    literals: Vec<LiteralSpan>,
+}
+
+/// Writes `text` as Org source, sanitized. Free text is a literal span, so
+/// the renderer reads no Org syntax in it (emphasis, entities, targets,
+/// math) and shows it as typed; a bare URL in it is still a link. A `[`
+/// that would pair with the one before it also gets a zero-width space
+/// between them, so no `[[` in free text reads as a link. A link is written
+/// as link syntax only when it can carry its parts. Text after its first
+/// newline is dropped when `first_line` is set, and otherwise newlines
+/// become spaces. In a table `cell`, a `|` shows as `¦`, so it cannot split
+/// the cell.
+fn write_text(writer: &mut Writer, text: &OrgText, first_line: bool, cell: bool) {
+    let Writer { out, literals } = writer;
     for part in &text.0 {
         let shown = match part {
             OrgInline::Link { target, label } if link_safe(target) && link_safe(label) => {
                 if out.ends_with('[') {
                     out.push('\u{200B}');
                 }
-                let _ = write!(out, "[[{target}][{}]]", sanitize_label(label));
+                let label = sanitize_label(label);
+                let label = if cell {
+                    Cow::Owned(label.replace('|', "¦"))
+                } else {
+                    label
+                };
+                let _ = write!(out, "[[{target}][{label}]]");
                 continue;
             }
             OrgInline::Link { label: shown, .. } | OrgInline::Text(shown) => shown,
@@ -188,11 +206,19 @@ fn write_text(out: &mut String, text: &OrgText, first_line: bool) {
         } else {
             (Cow::Owned(shown.replace(['\n', '\r'], " ")), false)
         };
+        let start = out.len();
         for ch in sanitize_label(&kept).chars() {
             if ch == '[' && out.ends_with('[') {
                 out.push('\u{200B}');
             }
-            out.push(ch);
+            out.push(if cell && ch == '|' { '¦' } else { ch });
+        }
+        if out.len() > start {
+            literals.push(LiteralSpan {
+                start,
+                end: out.len(),
+                kind: LiteralKind::Text,
+            });
         }
         if cut {
             return;
@@ -218,13 +244,16 @@ pub(crate) fn write_document(
     nodes: impl IntoIterator<Item = OrgNode>,
     capacity: usize,
     spacing: Spacing,
-) -> String {
-    let mut out = String::with_capacity(header.len() + capacity);
-    out.push_str(header);
+) -> Projection<'static> {
+    let mut writer = Writer {
+        out: String::with_capacity(header.len() + capacity),
+        literals: Vec::new(),
+    };
+    writer.out.push_str(header);
     for node in nodes {
-        write_node(&mut out, &node, 1, spacing);
+        write_node(&mut writer, &node, 1, spacing);
     }
-    out
+    Projection::generated(writer.out, writer.literals)
 }
 
 /// Ends the text so far with a blank line, unless it is empty or already
@@ -235,7 +264,8 @@ fn blank_line(out: &mut String) {
     }
 }
 
-fn write_node(out: &mut String, node: &OrgNode, level: usize, spacing: Spacing) {
+fn write_node(writer: &mut Writer, node: &OrgNode, level: usize, spacing: Spacing) {
+    let out = &mut writer.out;
     if spacing == Spacing::Blank {
         blank_line(out);
     }
@@ -249,7 +279,8 @@ fn write_node(out: &mut String, node: &OrgNode, level: usize, spacing: Spacing) 
     }
     // A title is one line; later lines of a multi-line title are dropped
     // here, so a caller that has them puts them in the body.
-    write_text(out, &node.title, true);
+    write_text(writer, &node.title, true, false);
+    let out = &mut writer.out;
     out.push('\n');
     if !node.properties.is_empty() {
         out.push_str(":PROPERTIES:\n");
@@ -270,16 +301,16 @@ fn write_node(out: &mut String, node: &OrgNode, level: usize, spacing: Spacing) 
     }
     for block in &node.body {
         if spacing == Spacing::Blank {
-            blank_line(out);
+            blank_line(&mut writer.out);
         }
-        write_block(out, block);
+        write_block(writer, block);
     }
     for child in &node.children {
-        write_node(out, child, level + 1, spacing);
+        write_node(writer, child, level + 1, spacing);
     }
 }
 
-fn write_block(out: &mut String, block: &OrgBlock) {
+fn write_block(writer: &mut Writer, block: &OrgBlock) {
     match block {
         OrgBlock::Paragraph(lines) => {
             let mut literal = Vec::new();
@@ -290,40 +321,35 @@ fn write_block(out: &mut String, block: &OrgBlock) {
                     continue;
                 }
                 if !literal.is_empty() {
-                    write_example(out, &literal);
+                    write_example(&mut writer.out, &literal);
                     literal.clear();
                 }
-                write_text(out, line, false);
-                out.push('\n');
+                write_text(writer, line, false, false);
+                writer.out.push('\n');
             }
             if !literal.is_empty() {
-                write_example(out, &literal);
+                write_example(&mut writer.out, &literal);
             }
         }
-        OrgBlock::Example(lines) => write_example(out, lines),
+        OrgBlock::Example(lines) => write_example(&mut writer.out, lines),
         OrgBlock::List(items) => {
             for item in items {
-                out.push_str("- ");
-                write_text(out, item, false);
-                out.push('\n');
+                writer.out.push_str("- ");
+                write_text(writer, item, false, false);
+                writer.out.push('\n');
             }
         }
         OrgBlock::Table(rows) => {
             for (index, row) in rows.iter().enumerate() {
-                out.push('|');
+                writer.out.push('|');
                 for cell in row {
-                    out.push(' ');
-                    let start = out.len();
-                    write_text(out, cell, false);
-                    if out[start..].contains('|') {
-                        let cell = out.split_off(start).replace('|', "¦");
-                        out.push_str(&cell);
-                    }
-                    out.push_str(" |");
+                    writer.out.push(' ');
+                    write_text(writer, cell, false, true);
+                    writer.out.push_str(" |");
                 }
-                out.push('\n');
+                writer.out.push('\n');
                 if index == 0 && rows.len() > 1 {
-                    out.push_str("|-\n");
+                    writer.out.push_str("|-\n");
                 }
             }
         }
@@ -569,7 +595,7 @@ mod tests {
         let mut node = report.to_org_node();
         node.title = "Report".into();
         assert_eq!(
-            write_document("", [node], 0, Spacing::Compact),
+            write_document("", [node], 0, Spacing::Compact).text,
             "* Report\n\
              - view name: contents\n\
              - file: [[file:/srv/a.org::line:12][/srv/a.org]]\n\
@@ -584,9 +610,12 @@ mod tests {
     #[test]
     fn file_links_carry_the_spot_and_fall_back_to_plain_labels() {
         let link = |p: &Path, s, l| {
-            let mut out = String::new();
-            super::write_text(&mut out, &file_link(p, s, l).into(), true);
-            out
+            let mut writer = super::Writer {
+                out: String::new(),
+                literals: Vec::new(),
+            };
+            super::write_text(&mut writer, &file_link(p, s, l).into(), true, false);
+            writer.out
         };
         let path = Path::new("/srv/a b.org");
         assert_eq!(
@@ -620,7 +649,7 @@ mod tests {
         ]));
         node.children.push(OrgNode::new(None, "child"));
         assert_eq!(
-            write_document("#+TODO: WARN | DONE\n", [node], 0, Spacing::Compact),
+            write_document("#+TODO: WARN | DONE\n", [node], 0, Spacing::Compact).text,
             "#+TODO: WARN | DONE\n\
              * WARN Title\n\
              :PROPERTIES:\n:a_key: v w\n:END:\n\
@@ -654,9 +683,17 @@ mod tests {
         let source = write_document("#+TODO: INFO | DONE\n", [node], 0, Spacing::Compact);
         assert!(
             source.contains("[[file:/srv/a.org][/srv/a.org]]"),
-            "{source}"
+            "{}",
+            &*source
         );
-        let view = crate::render::render_view(&source, 80, false, &Folds::new(), false);
+        let view = crate::render::render_view_with_literals(
+            &source,
+            80,
+            false,
+            &Folds::new(),
+            false,
+            source.literal_view(),
+        );
         let text = view.text;
         for shown in [
             "not a link [[https://x][y]] /srv/a.org",
@@ -687,8 +724,15 @@ mod tests {
         let source = write_document("", [node], 0, Spacing::Compact);
         // Every `[[` in the source is a link written by the serializer, and
         // there is none: each is split by a zero-width space.
-        assert!(!source.contains("[["), "{source:?}");
-        let view = crate::render::render_view(&source, 100, false, &Folds::new(), false);
+        assert!(!source.contains("[["), "{:?}", &*source);
+        let view = crate::render::render_view_with_literals(
+            &source,
+            100,
+            false,
+            &Folds::new(),
+            false,
+            source.literal_view(),
+        );
         let text = view.text.replace('\u{200B}', "");
         assert!(text.contains("[[file:/etc/passwd][y]]"), "{text}");
         assert!(text.contains("[[b][c]][["), "{text}");
@@ -704,7 +748,7 @@ mod tests {
         node.children.push(OrgNode::new(None, "Detail"));
         let next = OrgNode::new(None, "Next");
         assert_eq!(
-            write_document("#+title: T\n", [node, next], 0, Spacing::Blank),
+            write_document("#+title: T\n", [node, next], 0, Spacing::Blank).text,
             "#+title: T\n\n* Area\n\nIntro.\n\n| Keys |\n|-\n| q |\n\n** Detail\n\n* Next\n"
         );
     }

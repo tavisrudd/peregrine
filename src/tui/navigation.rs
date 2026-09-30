@@ -25,10 +25,11 @@ use super::{
     App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget, JumpTarget, Mark,
     SourceView, ViewMode,
 };
-use crate::document::OutlineDocument;
+use crate::document::{OutlineDocument, Projection};
 use crate::folds::Folds;
 use crate::mode::{mode_for, MajorMode, SessionData};
 use std::{
+    borrow::Cow,
     collections::HashMap,
     fs, io,
     path::{Path, PathBuf},
@@ -342,12 +343,14 @@ fn is_generated(path: &Path) -> bool {
 /// prefix of the new (nothing was dropped from its start). A search, the
 /// tree, help or narrowing is left alone, and the refresh waits for it to
 /// end, without generating: returns whether the buffer was rebuilt.
-pub(super) fn refresh_generated_view(app: &mut App, generate: impl FnOnce() -> String) -> bool {
+pub(super) fn refresh_generated_view(
+    app: &mut App,
+    generate: impl FnOnce() -> Projection<'static>,
+) -> bool {
     if !matches!(app.mode, ViewMode::Contents) || app.narrowed_to.is_some() {
         return false;
     }
-    let text = generate();
-    let source = app.major_mode.prepare(&text, Some(&app.path));
+    let source = generate();
     let folded = if source.starts_with(&*app.source) {
         std::mem::take(&mut app.folded)
     } else {
@@ -355,8 +358,9 @@ pub(super) fn refresh_generated_view(app: &mut App, generate: impl FnOnce() -> S
     };
     let at_tail = app.cursor + 1 >= app.content_range().1;
     let (cursor, top) = (app.cursor, app.top);
-    let mut next = App::new_with_view(
+    let mut next = App::with_literals(
         &source,
+        source.literals.clone(),
         app.major_mode,
         &app.path,
         app.width,
@@ -859,8 +863,7 @@ impl Navigation {
             return;
         };
         let version = generator.version(session);
-        let text = generator.generate(session);
-        let contents = OutlineDocument::from_source(mode, &text, path).into_owned();
+        let contents = OutlineDocument::from_projection(mode, generator.generate(session));
         self.generated_at.insert(path.to_owned(), version);
         let mut app = App::from_document(&contents, path, width, height);
         if !mark.is_some_and(|mark| land_on_mark(&mut app, mark)) && generator.opens_at_end() {
@@ -1391,18 +1394,24 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
         view.wait_for_first_viewport(permit)?;
         return Ok(Buffer::Source(Box::new(view)));
     }
-    let read;
-    let raw = match &target.text {
-        Some(text) => text.as_str(),
+    // A newer selection cancels this request; stop between stages.
+    let contents = match &target.text {
+        // A generated buffer's text is already its mode's projection.
+        Some(text) => OutlineDocument::from_projection(
+            mode_for(path),
+            Projection {
+                text: Cow::Owned(text.text.to_string()),
+                literals: text.literals.clone(),
+            },
+        ),
         None => {
-            read = String::from_utf8(file_link_bytes(&link).map_err(|error| error.to_string())?)
-                .map_err(|error| error.to_string())?;
-            read.as_str()
+            let read =
+                String::from_utf8(file_link_bytes(&link).map_err(|error| error.to_string())?)
+                    .map_err(|error| error.to_string())?;
+            permit.check()?;
+            OutlineDocument::from_source(mode_for(path), &read, path).into_owned()
         }
     };
-    // A newer selection cancels this request; stop between stages.
-    permit.check()?;
-    let contents = OutlineDocument::from_source(mode_for(path), raw, path).into_owned();
     permit.check()?;
     let mut app = match &target.landing {
         Landing::Mark(mark) => preview_mark(mark, &contents, width, height, picker.rows),
@@ -2042,7 +2051,8 @@ mod tests {
         let mut log = crate::tui::message_log::MessageLog::default();
         log.push_opened(&files.b);
         let log_path = PathBuf::from(message_log::LOG_PATH);
-        let app = App::new(&log.org_source(), &log_path, WIDTH, HEIGHT);
+        let document = OutlineDocument::from_projection(mode_for(&log_path), log.org_source());
+        let app = App::from_document(&document, &log_path, WIDTH, HEIGHT);
         let link = app.links[0].target.clone();
         assert!(link.starts_with("file:/"), "{link}");
         nav.switch_buffer(
@@ -2470,7 +2480,7 @@ mod tests {
         const { assert!(PreviewOptions::BUFFERS.current_line) };
         let marks = crate::tui::mark_picker::MarkPicker::new(
             &nav,
-            "",
+            &crate::document::OutlineDocument::org(""),
             crate::tui::mark_picker::Ring::Global,
         );
         assert_eq!(marks.preview.options(), PreviewOptions::MARKS);
@@ -2715,7 +2725,11 @@ mod tests {
         let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
 
         // `r` lists every mark; `g m` only this buffer's, newest first.
-        let global = crate::tui::mark_picker::MarkPicker::new(&nav, "", Ring::Global);
+        let global = crate::tui::mark_picker::MarkPicker::new(
+            &nav,
+            &crate::document::OutlineDocument::org(""),
+            Ring::Global,
+        );
         assert_eq!(global.matches.len(), 3);
         let mut picker = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
         assert_eq!(picker.preview.options(), PreviewOptions::FILE_MARKS);

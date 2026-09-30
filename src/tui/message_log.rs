@@ -5,6 +5,7 @@
 //! `*log*` buffer is opened or the log changes while it is shown.
 
 use super::frame_timing::FrameReport;
+use crate::document::Projection;
 use crate::mode::{Generator, SessionData, Special};
 use crate::org_node::{file_link, write_document, FileSpot, OrgBlock, OrgNode, OrgText, Spacing};
 use crate::paths::display_home_path;
@@ -286,7 +287,7 @@ impl MessageLog {
     /// The Org text of the `*log*` buffer: the level keywords, then one
     /// heading per entry, `* LEVEL HH:MM:SS.mmm summary`, with any details
     /// as its body.
-    pub(super) fn org_source(&self) -> String {
+    pub(super) fn org_source(&self) -> Projection<'static> {
         write_document(
             LEVEL_KEYWORDS,
             self.entries.iter().map(OrgNode::from),
@@ -370,7 +371,7 @@ impl Generator for LogBuffer {
         session.log.generation()
     }
 
-    fn generate(&self, session: &SessionData) -> String {
+    fn generate(&self, session: &SessionData) -> Projection<'static> {
         session.log.org_source()
     }
 
@@ -411,6 +412,17 @@ fn guessed_level(text: &str) -> Level {
 mod tests {
     use super::{EchoKind, EntryKind, Level, MessageLog, LOG_LIMIT};
     use std::path::{Path, PathBuf};
+
+    /// `*log*` as the window shows it: its text and the literal spans of
+    /// its free text.
+    fn log_app(log: &MessageLog, width: usize, height: usize) -> super::super::App {
+        let path = Path::new(super::LOG_PATH);
+        let document = crate::document::OutlineDocument::from_projection(
+            crate::mode::mode_for(path),
+            log.org_source(),
+        );
+        super::super::App::from_document(&document, path, width, height)
+    }
 
     /// The log's Org text with each `HH:MM:SS.mmm` stamp replaced by `T`.
     fn untimed(log: &MessageLog) -> String {
@@ -548,8 +560,7 @@ mod tests {
         log.push_opened(Path::new("/srv/notes/a.org"));
         log.push_error("Worker failed: boom\nat frame one\nat frame two".to_owned());
         log.push_opened(Path::new("/tmp/claude-1000/-home-x/_y_/b*c*.org"));
-        let mut app =
-            super::super::App::new(&log.org_source(), Path::new(super::LOG_PATH), 100, 30);
+        let mut app = log_app(&log, 100, 30);
         let rows = |app: &super::super::App| -> Vec<String> {
             app.lines
                 .iter()
@@ -593,21 +604,57 @@ mod tests {
     }
 
     #[test]
-    fn log_paths_keep_every_character_and_markers_stay_visible() {
-        // Org emphasis may style text between markers, but every marker
-        // stays on screen and a path is never restyled or shortened.
+    fn log_text_shows_as_typed_and_its_urls_stay_links() {
+        // Free text is never read as Org: a path, emphasis-like pairs,
+        // code, entities, targets and math keep every character, unstyled;
+        // a bare URL in it is still a link.
         let mut log = MessageLog::default();
         let path = "/tmp/claude-1000/-home-tavis/x_y_z/-w-/a*b*.org";
-        let text = format!("Preview failed for {path}: +a+ *b* =c= ~d~ /e/");
+        let text = format!(
+            "Preview failed for {path}: +a+ *b* =c= ~d~ /e/ `f` \\alpha <<t>> $x$ x_{{1}}, see https://example.com/help"
+        );
         log.push(text.clone());
-        let app = super::super::App::new(&log.org_source(), Path::new(super::LOG_PATH), 200, 30);
+        let app = log_app(&log, 300, 30);
         let row = app
             .lines
             .iter()
-            .find(|line| line.contains("Preview"))
+            .position(|line| line.contains("Preview"))
             .unwrap();
-        assert!(super::super::strip_ansi(row).ends_with(&text), "{row:?}");
-        assert!(row.contains(path), "{row:?}");
+        let plain = super::super::strip_ansi(&app.lines[row]);
+        assert!(plain.ends_with(&text), "{plain:?}");
+        let styled = &app.lines[row];
+        for face in [
+            crate::tui::faces::BOLD,
+            crate::tui::faces::STRIKE_THROUGH,
+            crate::tui::faces::ORG_VERBATIM,
+            crate::tui::faces::ORG_CODE,
+            crate::tui::faces::ORG_TARGET,
+            crate::tui::faces::ORG_LATEX_AND_RELATED,
+        ] {
+            assert!(!styled.contains(face.ansi), "{face:?} in {styled:?}");
+        }
+        let url = app
+            .links
+            .iter()
+            .find(|hit| hit.target == "https://example.com/help")
+            .expect("the URL is a link");
+        let shown: String = plain
+            .chars()
+            .skip(url.start)
+            .take(url.end - url.start)
+            .collect();
+        assert_eq!(shown, "https://example.com/help");
+        // The tree shows the entry's text as the view does.
+        let mut app = app;
+        app.enter_tree();
+        let tree = app.tree_cache.as_ref().unwrap();
+        assert!(
+            tree.lines
+                .iter()
+                .any(|line| super::super::strip_ansi(line).contains("=c= ~d~ /e/ `f` \\alpha")),
+            "{:?}",
+            tree.lines
+        );
     }
 
     #[test]
@@ -616,8 +663,7 @@ mod tests {
         let mut log = MessageLog::default();
         log.push_error("Worker failed: boom\nat frame one".to_owned());
         log.push("Opened a.org".to_owned());
-        let mut app =
-            super::super::App::new(&log.org_source(), Path::new(super::LOG_PATH), 100, 30);
+        let mut app = log_app(&log, 100, 30);
         app.show_tail();
         // Fold the first entry, then return point to the tail.
         app.jump_to_heading(app.outline[0].offset).unwrap();
@@ -711,7 +757,7 @@ mod tests {
              - bytes written: 4096\n\
              - held: none\n"
         );
-        let app = super::super::App::new(&log.org_source(), Path::new(super::LOG_PATH), 100, 30);
+        let app = log_app(&log, 100, 30);
         assert_eq!(app.outline.len(), 3);
         assert_eq!(app.outline[1].keyword.as_deref(), Some("PERF"));
     }

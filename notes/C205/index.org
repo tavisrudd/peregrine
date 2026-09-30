@@ -62,10 +62,25 @@ builds on the same structure later.
   columns in both states; =bench_ab.py= (parity differs only by the hidden
   markers).
 
-* TODO Hidden markers as a setting
+* DONE Hidden markers as a setting
 :PROPERTIES:
 :ID:       org:01a0f158-fae3-77cc-aa8f-710e7f195c4c
 :ADDED:    [2026-09-30 Wed 01:05]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 01:58] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
 
 Add =hide-emphasis-markers= to theme settings, default on, and the overlay theme.
+
+Generated buffers' free text became literal spans first (=*help*= showed
+=*log*= as a bold =log= once markers hid). =bench_ab.py= against ba03fe6
+(=~/.cache/org-view/ab/20260930T015350-c205-single-span/receipt.json=):
+Org documents 3 to 7 per cent fewer instructions (fewer markers written),
+the source-heavy file and the scroll harness unchanged; Markdown README
++4 to +6 per cent and AGENTS.md +3 per cent, which is the new code face
+around each code span (uncoloured =--print= of README is 2 per cent below
+the control). With markers shown, Org output is byte-identical to the
+control and Markdown differs only by the code and marker colours.

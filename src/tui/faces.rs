@@ -29,8 +29,11 @@
 //! file ([`state_path`]) for the next start.
 //!
 //! Besides faces, a theme carries display settings ([`ThemeSettings`]),
-//! each a key beside its faces: today `syntax-theme`, one of bat's themes
-//! for the colours of source files and source blocks. Settings are sparse
+//! each a key beside its faces: `syntax-theme`, one of bat's themes for
+//! the colours of source files and source blocks, and
+//! `hide-emphasis-markers`, whether Org and Markdown emphasis and code
+//! markers show (a layout setting: it changes widths, so the views that
+//! restyle for a new generation render and wrap again). Settings are sparse
 //! like faces and composite through the same stack: the topmost theme that
 //! sets one decides, and with none it keeps its built-in default. They are
 //! part of the resolved table, so a change of settings is a new generation
@@ -634,6 +637,11 @@ pub(crate) struct ThemeSettings {
     /// `syntax-theme`: the colours of source files and source blocks. The
     /// default leaves each highlighter its own built-in theme.
     pub syntax_theme: Option<SyntaxTheme>,
+    /// `hide-emphasis-markers`, as Emacs's `org-hide-emphasis-markers`:
+    /// whether the markers of emphasis and code spans (`*bold*`, `~code~`,
+    /// a Markdown code span's backticks) are left out of the displayed
+    /// text. The default hides them.
+    pub hide_emphasis_markers: Option<bool>,
 }
 
 impl ThemeSettings {
@@ -641,7 +649,14 @@ impl ThemeSettings {
     fn over(self, below: Self) -> Self {
         Self {
             syntax_theme: self.syntax_theme.or(below.syntax_theme),
+            hide_emphasis_markers: self.hide_emphasis_markers.or(below.hide_emphasis_markers),
         }
+    }
+
+    /// Whether emphasis and code markers are hidden: the setting, else the
+    /// built-in default, hidden.
+    pub(crate) fn hides_emphasis_markers(self) -> bool {
+        self.hide_emphasis_markers.unwrap_or(true)
     }
 }
 
@@ -650,7 +665,19 @@ type SettingParser =
     fn(&toml::Value, &mut SettingsLoader, &mut ThemeSettings) -> Result<(), String>;
 
 /// Every theme setting: its key beside the faces, and its parser.
-const SETTINGS: &[(&str, SettingParser)] = &[("syntax-theme", parse_syntax_theme)];
+const SETTINGS: &[(&str, SettingParser)] = &[
+    ("syntax-theme", parse_syntax_theme),
+    ("hide-emphasis-markers", parse_hide_emphasis_markers),
+];
+
+fn parse_hide_emphasis_markers(
+    value: &toml::Value,
+    _: &mut SettingsLoader,
+    settings: &mut ThemeSettings,
+) -> Result<(), String> {
+    settings.hide_emphasis_markers = Some(value.as_bool().ok_or("expected true or false")?);
+    Ok(())
+}
 
 fn parse_syntax_theme(
     value: &toml::Value,
@@ -793,6 +820,20 @@ pub(crate) fn activate(overlays: &[&Theme]) -> u64 {
     #[cfg(test)]
     TEST_THEME.with(|theme| theme.set(Some(table)));
     table.generation
+}
+
+/// Makes the default theme with emphasis markers shown active on this test
+/// thread, as the user's `show-markers` overlay does; returns its generation.
+#[cfg(test)]
+pub(crate) fn show_emphasis_markers() -> u64 {
+    activate(&[&Theme {
+        name: "show-markers".to_owned(),
+        settings: ThemeSettings {
+            hide_emphasis_markers: Some(false),
+            ..ThemeSettings::default()
+        },
+        ..Theme::default()
+    }])
 }
 
 /// A faces file: named sparse themes, the stack of them active at
@@ -1230,7 +1271,10 @@ pub(crate) fn faces_file() -> &'static FacesFile {
         faces: Theme {
             name: String::new(),
             faces: Vec::new(),
-            settings: ThemeSettings { syntax_theme: None },
+            settings: ThemeSettings {
+                syntax_theme: None,
+                hide_emphasis_markers: None,
+            },
         },
     };
     LOADED.get().unwrap_or(&EMPTY)

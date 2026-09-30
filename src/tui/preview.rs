@@ -31,6 +31,7 @@ use super::{
     navigation::{load_preview, Buffer, BufferKey, Navigation, PreviewedBuffer},
     FileMark,
 };
+use crate::document::Projection;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -70,12 +71,13 @@ pub(super) enum Landing {
 }
 
 /// What a picker previews: a buffer, where to land in it and, for a
-/// generated buffer that is no file on disk (`*log*`), its text.
+/// generated buffer that is no file on disk (`*log*`), its text, already
+/// its mode's projection.
 #[derive(Clone)]
 pub(super) struct Target {
     pub(super) key: BufferKey,
     pub(super) landing: Landing,
-    pub(super) text: Option<Arc<String>>,
+    pub(super) text: Option<Arc<Projection<'static>>>,
 }
 
 impl Target {

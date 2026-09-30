@@ -585,8 +585,9 @@ pub(crate) trait Generator: Sync {
     /// loop, so it must be cheap.
     fn version(&self, session: &SessionData) -> u64;
 
-    /// The buffer's text, as its mode reads it.
-    fn generate(&self, session: &SessionData) -> String;
+    /// The buffer's text, as its mode reads it: already the mode's
+    /// projection, with the literal spans of its free text.
+    fn generate(&self, session: &SessionData) -> crate::document::Projection<'static>;
 
     /// Whether the buffer opens at its end, where the newest data is (as
     /// `*log*` does), rather than at its start.
@@ -941,8 +942,11 @@ impl Generator for TallyBuffer {
         session.log.generation()
     }
 
-    fn generate(&self, session: &SessionData) -> String {
-        format!("* Tally\n{} messages\n", session.log.entry_count())
+    fn generate(&self, session: &SessionData) -> crate::document::Projection<'static> {
+        crate::document::Projection::generated(
+            format!("* Tally\n{} messages\n", session.log.entry_count()),
+            Vec::new(),
+        )
     }
 }
 
