@@ -69,7 +69,7 @@ draws.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 21:07] \\
-  Agent: opus-5.5
+  Agent: opus-5.5-medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 

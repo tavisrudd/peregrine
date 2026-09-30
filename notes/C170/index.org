@@ -77,7 +77,7 @@ example to try by hand, each worth a small file or folder:
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 21:05] \\
-  Agent: sonnet-5.5-xhigh
+  Agent: sonnet-5.5-medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
