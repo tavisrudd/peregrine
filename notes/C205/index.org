@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C205
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: confident enough in emphasis marker handling to hide them by default; it should be a theme option; add an overlay theme to turn them on
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f158-face-7938-af34-d1a9a16869a6
+:ADDED:    [2026-09-30 Wed 01:05]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 01:05]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
+#+title: C205 — Hide emphasis markers by default as a theme setting
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f158-fad7-708b-9fb2-77c522283139
+:ADDED:    [2026-09-30 Wed 01:05]
+:END:
+
+User 2026-09-30: "I'm confident enough in the emphasis marker handling now
+to hide them by default. It should be a theme option. Add an overlay theme
+to turn them on." Emacs's =org-hide-emphasis-markers=: =*bold*= shows as
+*bold* without the stars, likewise =/italic/=, =_underline_=,
+=+strike+=, ==verbatim== and =~code~=, and Markdown's =`code`=
+backticks and =**strong**= / =*em*= markers. Today every marker draws in
+the =org-emphasis-marker= face.
+
+C196 made theme settings (=ThemeSettings= in =src/tui/faces.rs=,
+=syntax-theme= the first): a typed part of a theme that composites through
+the same stack, topmost wins, and a change is a new theme generation that
+restyles. =hide-emphasis-markers= (default =true=) is the second setting.
+Hiding markers changes widths, so a change must reflow, not only recolour,
+and link hits, search matches, the current-line column and wrapped rows
+must use the displayed columns. The user's faces file
+(=~/.config/org-view/faces.toml=) gets an overlay theme, for example
+=show-markers=, setting it to =false=. C199 (display settings in themes)
+builds on the same structure later.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f158-fadd-709c-8ad9-3ac75970d575
+:ADDED:    [2026-09-30 Wed 01:05]
+:END:
+
+- Allowed paths: =src/tui/faces.rs= (the setting), the inline markup in
+  =src/render.rs= and the Markdown projection in =src/document.rs= where
+  markers are drawn, =src/tui/theme_picker.rs=, =README.md=, the user's
+  faces file, tests.
+- Gate: markers hidden by default in Org and Markdown (TUI and
+  =--print=); =enable-theme show-markers= brings them back at once
+  (reflowing), and =load-theme= previews it live; search, links, the
+  current line and wrapping stay aligned; literal text that only looks
+  like markup keeps its characters; tests; tmux screenshots at 100 and 54
+  columns in both states; =bench_ab.py= (parity differs only by the hidden
+  markers).
+
+* TODO Hidden markers as a setting
+:PROPERTIES:
+:ID:       org:01a0f158-fae3-77cc-aa8f-710e7f195c4c
+:ADDED:    [2026-09-30 Wed 01:05]
+:END:
+
+Add =hide-emphasis-markers= to theme settings, default on, and the overlay theme.
