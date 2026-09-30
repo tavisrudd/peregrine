@@ -13,7 +13,6 @@ own status index and is outside this order.
 
 - [[file-rev:211e6f3:notes/C190/index.org][C190]] — Fold blocks and drawers one at a time (user request; ask about d).
 - [[file-rev:b8b6ef1:notes/C34/index.org][C34]] — Large print cost.
-- [[file-rev:783df6a:notes/C38/index.org][C38]] — Which-key and file info layout.
 - [[file-rev:783df6a:notes/C39/index.org][C39]] — Paging and resize polish.
 - [[file-rev:faa358e:notes/C42/index.org][C42]] — Signal and terminal edge cases.
 - [[file-rev:faa358e:notes/C43/index.org][C43]] — UI-thread loads on link follow.
