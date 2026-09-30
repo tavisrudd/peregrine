@@ -278,8 +278,10 @@ pub(super) trait SearchSelection {
 }
 
 /// Draw a minibuffer or echo row: `text` on the terminal's default
-/// background.
+/// background. The row is the frame's: it is cleared first, so nothing a
+/// window drew there shows through.
 pub(super) fn draw_prompt(canvas: &mut Canvas, row: usize, text: &str, width: usize) {
+    canvas.clear_row(row);
     // Mapped for the echo area's landing pulse. No fill: the echo area and
     // minibuffer sit on the terminal's default background.
     canvas.text_mapped(row, 0, text, width);
@@ -299,8 +301,11 @@ pub(super) fn match_patch(selected: bool) -> Patch {
 pub(super) const RESULT_INDENT: usize = 2;
 
 /// Start a picker result row with its selection marker; returns the column
-/// its content starts at.
+/// its content starts at. The row is the frame's panel row: it is cleared
+/// first (text, colours and attributes), so nothing a window drew there
+/// shows through, whether or not the result face has a background.
 pub(super) fn begin_result(canvas: &mut Canvas, row: usize, selected: bool) -> usize {
+    canvas.clear_row(row);
     if selected {
         canvas.text_face(row, 0, "»", 1, &faces::SEARCH_MARKER);
     }
@@ -454,6 +459,75 @@ mod tests {
         assert_eq!(background(2, 7), faces::SEARCH_SELECTED_RESULT.bg);
         assert!(canvas.row_text(2).starts_with("» match here"));
         assert!(canvas.row_text(1).starts_with("  match here"));
+    }
+
+    #[test]
+    fn panel_rows_show_nothing_of_the_window_drawn_beneath() {
+        const WIDTH: usize = 30;
+        // A document row with text past every result, a background, an
+        // attribute, a wide glyph and a cluster, as a source block frame or
+        // a heading leaves it.
+        let beneath = "\x1b[1;38;2;1;2;3;48;2;40;40;40mld the CLI 漢字 e\u{301} without Nix │";
+        let mut canvas = Canvas::new(WIDTH, 7);
+        for row in 0..7 {
+            canvas.text(row, 0, beneath, WIDTH);
+        }
+        draw_prompt(&mut canvas, 0, "Find file:", WIDTH);
+        draw_result(&mut canvas, 1, "README.md", WIDTH, true, &[(0, 3)]);
+        draw_result(&mut canvas, 2, "AGENTS.md", WIDTH - 1, false, &[]);
+        let column = begin_result(&mut canvas, 3, false);
+        canvas.text_mapped(3, column, "Cargo.toml", WIDTH - 1 - column);
+        end_result(&mut canvas, 3, WIDTH - 1, false);
+        draw_line_result(
+            &mut canvas,
+            4,
+            &line_indicator(12, 99, false),
+            "a line",
+            &Orderless::new("line"),
+            WIDTH,
+            false,
+        );
+        draw_blank_results(&mut canvas, 5, 0, 2, WIDTH, true);
+        let expected = [
+            "Find file:",
+            "» README.md",
+            "  AGENTS.md",
+            "  Cargo.toml",
+            "  12  a line",
+            "  No match",
+            "",
+        ];
+        for (row, text) in expected.iter().enumerate() {
+            assert_eq!(canvas.row_text(row).trim_end(), *text, "row {row}");
+            assert!(!canvas.has_cluster(row), "row {row}");
+            // Past its text a row is blank in the row's face: the result
+            // face's background where it has one, else the terminal's, and
+            // never the attributes or colours of the text beneath.
+            let face = match row {
+                0 => None,
+                1 => faces::SEARCH_SELECTED_RESULT.bg,
+                _ => faces::SEARCH_RESULT.bg,
+            };
+            let end = if row == 2 || row == 3 {
+                WIDTH - 1
+            } else {
+                WIDTH
+            };
+            for column in text.chars().count() + 1..end {
+                let cell = canvas.row(row)[column];
+                assert_eq!(
+                    canvas.palette.rgb_of(cell.bg),
+                    face,
+                    "row {row} col {column}"
+                );
+                assert_eq!(
+                    canvas.palette.rgb_of(cell.fg),
+                    None,
+                    "row {row} col {column}"
+                );
+                assert_eq!(cell.attrs, 0, "row {row} col {column}");
+            }
+        }
     }
 
     #[test]

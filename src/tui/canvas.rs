@@ -692,6 +692,20 @@ impl Canvas {
         self.char_columns(first, end)
     }
 
+    /// Blank row `y` as `begin_frame` does: no text, the terminal's
+    /// default colours and no attributes, so a row drawn over what another
+    /// view left there shows none of it.
+    pub(super) fn clear_row(&mut self, y: usize) {
+        if y >= self.height() {
+            return;
+        }
+        if self.building_at.is_some_and(|(row, _)| row == y) {
+            self.building_at = None;
+        }
+        self.row_mut(y).fill(BLANK);
+        self.cluster_rows[y] = false;
+    }
+
     /// Give columns `from..to` of row `y` exactly `style`.
     pub(super) fn set_style(&mut self, y: usize, from: usize, to: usize, style: Style) {
         if y >= self.height() {
@@ -1260,6 +1274,7 @@ mod tests {
                 canvas.text(0, 0, line, 39);
                 canvas.patch(0, 0, 4, Patch::background([64, 61, 57]));
                 canvas.fill_background(0, 0, 39, [38, 38, 38]);
+                canvas.clear_row(0);
             }
         });
         assert_eq!(count, 0);
