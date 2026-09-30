@@ -31,6 +31,7 @@ use crossterm::event::{
 use std::{
     collections::{HashMap, HashSet},
     fs, io,
+    ops::Range,
     path::{Path, PathBuf},
     sync::{mpsc, Arc},
     thread,
@@ -240,8 +241,6 @@ pub(super) enum QueryEdit {
     Ignored,
 }
 
-/// Advance a display column over one character, expanding tabs to the same
-/// eight-column stops the canvas uses.
 /// A link's line target, or the same "outside the file" failure an Org
 /// file reports when the line is past its end. An empty file has line 1.
 fn line_in_file(line: usize, total: usize) -> io::Result<usize> {
@@ -254,6 +253,8 @@ fn line_in_file(line: usize, total: usize) -> io::Result<usize> {
     Ok(line)
 }
 
+/// Advance a display column over one character, expanding tabs to the same
+/// eight-column stops the canvas uses.
 fn advance_column(column: usize, ch: char) -> usize {
     if ch == '\t' {
         column + 8 - column % 8
@@ -263,12 +264,19 @@ fn advance_column(column: usize, ch: char) -> usize {
 }
 
 /// The 1-based character column of `line` drawn at display column `screen`
-/// (0-based), with tabs expanded as the view draws them. A click past the end
-/// of the line lands just after its last character.
-fn char_column_at(line: &str, screen: usize) -> usize {
+/// (0-based), with tabs expanded as the view draws them and the `hidden`
+/// byte ranges (sorted, as `CommentLinks` gives them) not drawn at all. A
+/// click past the end of the line lands just after its last character.
+fn char_column_at(line: &str, hidden: &[Range<usize>], screen: usize) -> usize {
     let mut column = 0;
     let mut count = 0;
-    for ch in line.trim_end_matches(['\r', '\n']).chars() {
+    let mut hidden = hidden.iter().peekable();
+    for (at, ch) in line.trim_end_matches(['\r', '\n']).char_indices() {
+        while hidden.next_if(|range| range.end <= at).is_some() {}
+        if hidden.peek().is_some_and(|range| range.contains(&at)) {
+            count += 1;
+            continue;
+        }
         let next = advance_column(column, ch);
         if screen < next {
             return count + 1;
@@ -319,110 +327,166 @@ fn next_bare_url(raw: &str, from: usize) -> Option<(usize, usize)> {
     None
 }
 
-/// Links inside the comment part of one source line, as display column
-/// ranges of the literal text: Org bracket links (`[[…]]`) and bare
-/// `http(s)://` URLs. Columns start at `origin`, so tab stops match the row
-/// the line is drawn in. The line itself is never rewritten: the view
-/// styles these ranges in place.
-fn comment_link_spans(raw: &str, origin: usize) -> Vec<LinkHit> {
-    let raw = raw.trim_end_matches(['\r', '\n']);
-    let mut hits = Vec::new();
-    let Some(comment) = comment_start(raw) else {
-        return hits;
-    };
-    let mut cursor = comment;
-    let mut column = origin;
-    let mut column_at = 0;
-    let mut brackets = true;
-    loop {
-        let bracket = brackets.then(|| raw[cursor..].find("[[")).flatten();
-        let bare = next_bare_url(raw, cursor);
-        let (start, end, target) = match (bracket.map(|at| cursor + at), bare) {
-            (Some(open), bare) if bare.is_none_or(|(url, _)| open < url) => {
-                let Some(close) = crate::render::org_link_close(&raw[open + 2..]) else {
-                    brackets = false;
-                    continue;
-                };
-                let end = open + 2 + close + 2;
-                let link = &raw[open + 2..end - 2];
-                let target = link.split_once("][").map_or(link, |(target, _)| target);
-                (open, end, target)
-            }
-            (_, Some((start, end))) => (start, end, &raw[start..end]),
-            _ => break,
-        };
-        cursor = end;
-        if target.trim().is_empty() {
-            continue;
-        }
-        for ch in raw[column_at..start].chars() {
-            column = advance_column(column, ch);
-        }
-        let first = column;
-        for ch in raw[start..end].chars() {
-            column = advance_column(column, ch);
-        }
-        column_at = end;
-        hits.push(LinkHit {
-            row: 0,
-            start: first,
-            end: column,
-            target: target.to_owned(),
-        });
-    }
-    hits
+/// One link in a source comment: the source bytes the row shows for it
+/// (the label of a described Org link, else its target or the bare URL),
+/// the display columns they take, and where it goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CommentLink {
+    shown: Range<usize>,
+    columns: Range<usize>,
+    target: String,
 }
 
-/// Paint `spans` (display columns from `origin`) of an ANSI row in the link
-/// face, keeping every other cell and escape exactly as highlighted.
-fn style_link_columns(text: &str, spans: &[LinkHit], origin: usize) -> String {
-    if spans.is_empty() {
-        return text.to_owned();
-    }
-    let mut output = String::with_capacity(text.len() + spans.len() * 48);
-    let mut state = String::new();
-    let mut column = origin;
-    let mut span = 0;
-    let mut inside = false;
-    let mut chars = text.char_indices().peekable();
-    while let Some((index, ch)) = chars.next() {
-        if ch == '\x1b' && chars.peek().is_some_and(|(_, next)| *next == '[') {
-            let mut end = text.len();
-            for (at, code) in chars.by_ref() {
-                if code == 'm' {
-                    end = at + 1;
-                    break;
+/// The links inside the comment part of one source line, Org bracket links
+/// (`[[…]]`) and bare `http(s)://` URLs, and the source bytes the row hides
+/// for them: an Org link's brackets, and the target of one that has a
+/// description, as Org documents draw them. This is the one map between the
+/// line's source bytes and its display columns: the drawn text (`style`),
+/// link hits (`hits`) and click columns (`char_column_at` over `hidden`)
+/// all read it, and search and the landing pulse match the drawn text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct CommentLinks {
+    links: Vec<CommentLink>,
+    /// Source byte ranges the row does not draw, sorted and disjoint.
+    hidden: Vec<Range<usize>>,
+}
+
+impl CommentLinks {
+    /// Parse `raw`, laying the display columns out from `origin` so tab
+    /// stops match the row the line is drawn in.
+    fn parse(raw: &str, origin: usize) -> Self {
+        let raw = raw.trim_end_matches(['\r', '\n']);
+        let mut found = Self::default();
+        let Some(comment) = comment_start(raw) else {
+            return found;
+        };
+        let mut cursor = comment;
+        let mut column = origin;
+        let mut column_at = 0;
+        let mut brackets = true;
+        loop {
+            let bracket = brackets.then(|| raw[cursor..].find("[[")).flatten();
+            let bare = next_bare_url(raw, cursor);
+            let (start, end, shown, target) = match (bracket.map(|at| cursor + at), bare) {
+                (Some(open), bare) if bare.is_none_or(|(url, _)| open < url) => {
+                    let Some(close) = crate::render::org_link_close(&raw[open + 2..]) else {
+                        brackets = false;
+                        continue;
+                    };
+                    let end = open + 2 + close + 2;
+                    let link = &raw[open + 2..end - 2];
+                    let (target, shown) = match link.split_once("][") {
+                        Some((target, label)) if !label.trim().is_empty() => {
+                            let label_start = end - 2 - label.len();
+                            (target, label_start..end - 2)
+                        }
+                        Some((target, _)) => (target, open + 2..open + 2 + target.len()),
+                        None => (link, open + 2..end - 2),
+                    };
+                    (open, end, shown, target)
                 }
+                (_, Some((start, end))) => (start, end, start..end, &raw[start..end]),
+                _ => break,
+            };
+            cursor = end;
+            if target.trim().is_empty() {
+                continue;
             }
-            let sequence = &text[index..end];
-            if sequence == "\x1b[0m" || sequence == "\x1b[m" {
-                state.clear();
-            } else {
-                state.push_str(sequence);
+            for ch in raw[column_at..start].chars() {
+                column = advance_column(column, ch);
             }
-            if !inside {
-                output.push_str(sequence);
+            let first = column;
+            for ch in raw[shown.clone()].chars() {
+                column = advance_column(column, ch);
             }
-            continue;
+            column_at = end;
+            if start < shown.start {
+                found.hidden.push(start..shown.start);
+            }
+            if shown.end < end {
+                found.hidden.push(shown.end..end);
+            }
+            found.links.push(CommentLink {
+                shown,
+                columns: first..column,
+                target: target.to_owned(),
+            });
         }
-        if inside && column >= spans[span].end {
+        found
+    }
+
+    fn is_empty(&self) -> bool {
+        self.links.is_empty()
+    }
+
+    /// The links as screen hits on `row`, `shift` columns further right.
+    fn hits(&self, row: usize, shift: usize) -> impl Iterator<Item = LinkHit> + '_ {
+        self.links.iter().map(move |link| LinkHit {
+            row,
+            start: link.columns.start + shift,
+            end: link.columns.end + shift,
+            target: link.target.clone(),
+        })
+    }
+
+    /// The drawn row for `text`, the line's ANSI-styled source (or the plain
+    /// source) whose characters are the source line's: the hidden bytes are
+    /// dropped and each shown link is painted in the link face, keeping
+    /// every other cell and escape exactly as highlighted.
+    fn style(&self, text: &str) -> String {
+        if self.is_empty() {
+            return text.to_owned();
+        }
+        let mut output = String::with_capacity(text.len() + self.links.len() * 48);
+        let mut state = String::new();
+        let mut at = 0;
+        let mut hidden = self.hidden.iter().peekable();
+        let mut links = self.links.iter().peekable();
+        let mut inside = false;
+        let mut chars = text.char_indices().peekable();
+        while let Some((index, ch)) = chars.next() {
+            if ch == '\x1b' && chars.peek().is_some_and(|(_, next)| *next == '[') {
+                let mut end = text.len();
+                for (at, code) in chars.by_ref() {
+                    if code == 'm' {
+                        end = at + 1;
+                        break;
+                    }
+                }
+                let sequence = &text[index..end];
+                if sequence == "\x1b[0m" || sequence == "\x1b[m" {
+                    state.clear();
+                } else {
+                    state.push_str(sequence);
+                }
+                if !inside {
+                    output.push_str(sequence);
+                }
+                continue;
+            }
+            if inside && links.peek().is_some_and(|link| at >= link.shown.end) {
+                output.push_str("\x1b[0m");
+                output.push_str(&state);
+                inside = false;
+                links.next();
+            }
+            while hidden.next_if(|range| range.end <= at).is_some() {}
+            let visible = !hidden.peek().is_some_and(|range| range.contains(&at));
+            if visible && !inside && links.peek().is_some_and(|link| link.shown.contains(&at)) {
+                output.push_str(faces::LINK.ansi); // links inside source comments
+                inside = true;
+            }
+            if visible {
+                output.push(ch);
+            }
+            at += ch.len_utf8();
+        }
+        if inside {
             output.push_str("\x1b[0m");
             output.push_str(&state);
-            inside = false;
-            span += 1;
         }
-        if !inside && spans.get(span).is_some_and(|hit| column >= hit.start) {
-            output.push_str(faces::LINK.ansi); // links inside source comments
-            inside = true;
-        }
-        output.push(ch);
-        column = advance_column(column, ch);
+        output
     }
-    if inside {
-        output.push_str("\x1b[0m");
-        output.push_str(&state);
-    }
-    output
 }
 
 pub(super) fn edit_query(query: &mut String, cursor: &mut usize, key: KeyEvent) -> QueryEdit {
@@ -915,7 +979,7 @@ pub(super) struct SourceView {
     recenter: RecenterCycle,
     /// The window's header line over this buffer's symbol outline.
     pub(super) header: HeaderLine,
-    comment_links: HashMap<usize, Vec<LinkHit>>,
+    comment_links: HashMap<usize, CommentLinks>,
     visible_links: Vec<LinkHit>,
     hovered_link: Option<(usize, usize, usize)>,
     pending_link: Option<(String, bool)>,
@@ -1678,11 +1742,31 @@ impl SourceView {
     }
 
     /// The one hover update: the link under the pointer (or none) is
-    /// highlighted. Motion and clicks both call it.
+    /// highlighted and its target, which a labelled link hides, echoed.
+    /// Motion and clicks both call it.
     fn update_hover(&mut self, mouse: crossterm::event::MouseEvent) {
-        self.hovered_link = self
-            .link_hit_at(mouse)
-            .map(|hit| (hit.row, hit.start, hit.end));
+        let hit = self.link_hit_at(mouse);
+        let hovered = hit.map(|hit| (hit.row, hit.start, hit.end));
+        let target = hit.map(|hit| hit.target.clone());
+        if hovered.is_some() || self.hovered_link.is_some() {
+            self.echo_message = target;
+        }
+        self.hovered_link = hovered;
+    }
+
+    /// Drop the hover once the text moves under the pointer, and its echoed
+    /// target unless a later message has replaced it.
+    fn clear_hover(&mut self) {
+        let Some((row, start, end)) = self.hovered_link.take() else {
+            return;
+        };
+        let echoed = self.visible_links.iter().any(|hit| {
+            (hit.row, hit.start, hit.end) == (row, start, end)
+                && self.echo_message.as_deref() == Some(hit.target.as_str())
+        });
+        if echoed {
+            self.echo_message = None;
+        }
     }
 
     fn header_mouse(&mut self, mouse: crossterm::event::MouseEvent) -> bool {
@@ -1883,20 +1967,19 @@ impl SourceView {
         String::from_utf8_lossy(&self.source[start..end])
     }
 
-    /// Link spans of a source line at display column 0, cached per line.
-    /// Lines without `[[` or `http` never reach the parser.
-    fn comment_link_line(&mut self, line: usize) -> Option<&[LinkHit]> {
+    /// The comment links of a source line laid out from display column 0,
+    /// cached per line. Lines without `[[` or `http` never reach the parser.
+    fn comment_link_line(&mut self, line: usize) -> Option<&CommentLinks> {
         if !self.link_lines.contains(&line) {
             return None;
         }
         if !self.comment_links.contains_key(&line) {
-            let spans = comment_link_spans(&self.source_line_text(line), 0);
-            self.comment_links.insert(line, spans);
+            let links = CommentLinks::parse(&self.source_line_text(line), 0);
+            self.comment_links.insert(line, links);
         }
         self.comment_links
             .get(&line)
-            .map(Vec::as_slice)
-            .filter(|spans| !spans.is_empty())
+            .filter(|links| !links.is_empty())
     }
 
     pub(super) fn take_pending_link(&mut self) -> Option<(String, bool)> {
@@ -1940,8 +2023,8 @@ impl SourceView {
     }
 
     /// A result-list row for `line` whose text starts at display column
-    /// `origin`, with comment links styled in place, and their hits at `row`,
-    /// `marker` columns further right.
+    /// `origin`, with comment links drawn as the view draws them, and their
+    /// hits at `row`, `marker` columns further right.
     fn list_source_line(
         &self,
         line: usize,
@@ -1954,22 +2037,15 @@ impl SourceView {
         }
         let raw = self.source_line_text(line);
         let raw = raw.trim_end_matches(['\r', '\n']);
-        let mut spans = comment_link_spans(raw, origin);
+        let links = CommentLinks::parse(raw, origin);
         let index = line.saturating_sub(1);
-        let styled = style_link_columns(
+        let styled = links.style(
             self.cache
                 .get(&(index / CHUNK))
                 .and_then(|rows| rows.get(index % CHUNK))
                 .map_or(raw, String::as_str),
-            &spans,
-            origin,
         );
-        for hit in &mut spans {
-            hit.row = row;
-            hit.start += marker;
-            hit.end += marker;
-        }
-        (styled, spans)
+        (styled, links.hits(row, marker).collect())
     }
 
     fn visible_mark_chunks(&self) -> Vec<usize> {
@@ -2354,7 +2430,7 @@ impl SourceView {
                 mouse.kind,
                 MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
             ) {
-                self.hovered_link = None;
+                self.clear_hover();
             }
             if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
                 if let Some(hit) = self.link_hit_at(*mouse) {
@@ -2750,8 +2826,18 @@ impl SourceView {
                         self.point = line;
                     }
                     if line <= self.total {
-                        let column =
-                            char_column_at(&self.source_line_text(line), mouse.column as usize);
+                        // Columns hidden by comment links are skipped, so the
+                        // column is the source character under the click.
+                        self.comment_link_line(line);
+                        let hidden = self
+                            .comment_links
+                            .get(&line)
+                            .map_or(&[][..], |links| &links.hidden);
+                        let column = char_column_at(
+                            &self.source_line_text(line),
+                            hidden,
+                            mouse.column as usize,
+                        );
                         self.point_column = Some((line, column));
                     }
                 }
@@ -2913,10 +2999,7 @@ impl SourceView {
                 .search()
                 .filter(|_| self.external_picker_rows.is_none());
             if let Some(links) = links {
-                self.visible_links.extend(links.iter().map(|hit| LinkHit {
-                    row: screen_row,
-                    ..hit.clone()
-                }));
+                self.visible_links.extend(links.hits(screen_row, 0));
             }
             let chunk = index / CHUNK;
             let offset = index % CHUNK;
@@ -2945,20 +3028,14 @@ impl SourceView {
             } else {
                 Canvas::text
             };
-            // Linked rows show their link styling over bat's colours; plain
+            // Linked rows show their links, labels only, over bat's colours; plain
             // rows use the prepared syntax faces, else bat's colours, else
             // the plain source while highlighting is pending.
             let end = match (links, syntax, line) {
                 (Some(links), _, _) => {
                     let raw = self.source_line_text(line_number);
                     let text = line.map_or(raw.trim_end_matches(['\r', '\n']), String::as_str);
-                    write(
-                        canvas,
-                        screen_row,
-                        0,
-                        &style_link_columns(text, links, 0),
-                        width,
-                    )
+                    write(canvas, screen_row, 0, &links.style(text), width)
                 }
                 (None, Some(syntax), _) => {
                     let end = write(canvas, screen_row, 0, self.source_line_bytes(index), width);
@@ -3226,7 +3303,7 @@ impl PointMotion for SourceView {
     }
 
     fn set_window_rows(&mut self, rows: WindowRows, _moved: Moved) {
-        self.hovered_link = None;
+        self.clear_hover();
         self.top = rows.top.max(0) as usize;
         if rows.point != self.visible_row() {
             self.point = self.visible.line_at(rows.point).unwrap_or(1);
@@ -3415,7 +3492,6 @@ mod tests {
     use super::super::motion::half_page;
     use super::super::preview::PreviewOptions;
     use super::*;
-    use ov_render::StyledCell;
 
     #[test]
     fn a_failed_full_pass_reports_once_and_goes_quiet() {
@@ -4538,10 +4614,10 @@ mod tests {
 
     #[test]
     fn click_columns_count_characters_through_tabs() {
-        assert_eq!(char_column_at("\tlet x", 3), 1);
-        assert_eq!(char_column_at("\tlet x", 8), 2);
-        assert_eq!(char_column_at("\tlet x", 12), 6);
-        assert_eq!(char_column_at("\tlet x", 40), 7);
+        assert_eq!(char_column_at("\tlet x", &[], 3), 1);
+        assert_eq!(char_column_at("\tlet x", &[], 8), 2);
+        assert_eq!(char_column_at("\tlet x", &[], 12), 6);
+        assert_eq!(char_column_at("\tlet x", &[], 40), 7);
         let (mut view, path) =
             open_ready("tab-column", "rs", "fn a() {\n\tlet value = 1;\n}\n", None);
         view.handle(Event::Mouse(MouseEvent {
@@ -5267,8 +5343,8 @@ mod tests {
     #[test]
     fn bare_urls_in_source_comments_are_links() {
         let targets = |raw: &str| -> Vec<(usize, usize, String)> {
-            comment_link_spans(raw, 0)
-                .into_iter()
+            CommentLinks::parse(raw, 0)
+                .hits(0, 0)
                 .map(|hit| (hit.start, hit.end, hit.target))
                 .collect()
         };
@@ -5317,7 +5393,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let hits = view.comment_link_line(1).unwrap().to_vec();
+        let hits = view.comment_link_line(1).unwrap().links.clone();
         assert_eq!(hits[0].target, "https://example.com/rs");
         assert!(view.comment_link_line(2).is_none());
         assert!(view.comment_link_line(3).is_none());
@@ -5325,7 +5401,7 @@ mod tests {
     }
 
     #[test]
-    fn org_link_in_source_comment_is_styled_in_place_and_clickable() {
+    fn org_link_in_source_comment_shows_its_label_and_is_clickable() {
         let path = std::env::temp_dir()
             .join(format!("ov-source-comment-link-{}", std::process::id()))
             .with_extension("rs");
@@ -5347,65 +5423,62 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let hits = view.comment_link_line(1).unwrap().to_vec();
+        let hits: Vec<LinkHit> = view.comment_link_line(1).unwrap().hits(1, 0).collect();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].target, "file:other.org::*Target");
-        assert_eq!((hits[0].start, hits[0].end), (7, 46));
+        // Only the label is drawn: `// See the target.`
+        assert_eq!((hits[0].start, hits[0].end), (7, 17));
         // A tab before the link moves it to the same stop the canvas uses.
-        let tabbed = view.comment_link_line(2).unwrap().to_vec();
-        assert_eq!(tabbed[0].target, "file:x.org");
-        assert_eq!((tabbed[0].start, tabbed[0].end), (24, 41));
+        let tabbed = view.comment_link_line(2).unwrap().clone();
+        assert_eq!(tabbed.links[0].target, "file:x.org");
+        assert_eq!(tabbed.links[0].columns, 24..25);
         // `//` in a URL is not a comment, so `v[[1]]` stays code.
         assert!(view.comment_link_line(3).is_none());
-        assert_eq!(view.comment_link_line(4).unwrap()[0].target, "file:y.org");
+        assert_eq!(
+            view.comment_link_line(4).unwrap().links[0].target,
+            "file:y.org"
+        );
 
         let comment = "\x1b[38;2;117;113;94m";
         let bat_row = format!("{comment}// See [[file:other.org::*Target][the target]].\x1b[0m");
-        let styled = style_link_columns(&bat_row, &hits, 0);
-        assert_eq!(
-            crate::tui::strip_ansi(&styled),
-            "// See [[file:other.org::*Target][the target]]."
-        );
-        assert!(styled.starts_with(&format!("{comment}// See {}[[file:", super::faces::LINK)));
-        assert!(styled.contains(&format!("]]\x1b[0m{comment}.")));
+        let styled = view.comment_link_line(1).unwrap().style(&bat_row);
+        assert_eq!(crate::tui::strip_ansi(&styled), "// See the target.");
+        assert!(styled.starts_with(&format!("{comment}// See {}the target", super::faces::LINK)));
+        assert!(styled.contains(&format!("target\x1b[0m{comment}.")));
         let mut row = Canvas::new(80, 1);
         row.text(
             0,
             0,
-            &style_link_columns("\tx(); // tab\t[[file:x.org][x]] tail", &tabbed, 0),
+            &tabbed.style("\tx(); // tab\t[[file:x.org][x]] tail"),
             79,
         );
         let tab_row = row.row_text(0);
-        assert_eq!(
-            tab_row.trim_end(),
-            "        x(); // tab     [[file:x.org][x]] tail"
-        );
-        assert_eq!(tab_row.find("[[").unwrap(), tabbed[0].start);
+        assert_eq!(tab_row.trim_end(), "        x(); // tab     x tail");
+        assert_eq!(tab_row.rfind("x ").unwrap(), tabbed.links[0].columns.start);
 
         view.cache.insert(0, vec![bat_row.clone()]);
         let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
         let rows = frame.text_rows();
+        assert!(rows.iter().any(|row| row.starts_with("// See the target.")));
+        assert!(!rows.iter().any(|row| row.contains("[[file")));
         let row = rows
             .iter()
-            .position(|row| row.contains(" * heading-like [[file:y.org][y]] in a docstring"))
+            .position(|row| row.contains(" * heading-like y in a docstring"))
             .unwrap();
-        let start = rows[row].find("[[file:y.org").unwrap();
-        let end = start + "[[file:y.org][y]]".len();
+        let start = rows[row].find(" y ").unwrap() + 1;
         let link = frame.row(row)[start];
+        assert_eq!(link.glyph, 'y' as u32);
         assert_eq!(
             link.attrs,
             ov_render::Face::BOLD | ov_render::Face::UNDERLINE
         );
         assert_eq!(frame.palette.rgb_of(link.fg), Some([81, 175, 239]));
-        assert_eq!(
-            frame.row(row)[end - 1],
-            StyledCell {
-                glyph: ']' as u32,
-                ..link
-            }
-        );
-        assert_eq!(frame.row(row)[end].attrs, 0);
+        assert_eq!(frame.row(row)[start + 1].attrs, 0);
+        assert!(view
+            .visible_links
+            .iter()
+            .any(|hit| hit.row == row && hit.start == start && hit.end == start + 1));
         assert!(rows.iter().any(|row| row.contains("w = v[[1]];")));
         view.handle(Event::Mouse(crossterm::event::MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
@@ -5473,6 +5546,153 @@ mod tests {
             )));
         }
         assert_eq!(view.search().unwrap().matches, vec![1]);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn comment_links_hide_brackets_and_described_targets() {
+        let shown = |raw: &str| {
+            let links = CommentLinks::parse(raw, 0);
+            let text = links.style(raw);
+            let labels: Vec<(String, String)> = links
+                .links
+                .iter()
+                .map(|link| (raw[link.shown.clone()].to_owned(), link.target.clone()))
+                .collect();
+            (strip_ansi(&text), labels)
+        };
+        // A link without a description shows its target, one with an empty
+        // description too; a bare URL shows as typed.
+        assert_eq!(
+            shown("// [[file:c.org]], [[file:d.org][]] and https://b.org"),
+            (
+                "// file:c.org, file:d.org and https://b.org".to_owned(),
+                vec![
+                    ("file:c.org".to_owned(), "file:c.org".to_owned()),
+                    ("file:d.org".to_owned(), "file:d.org".to_owned()),
+                    ("https://b.org".to_owned(), "https://b.org".to_owned()),
+                ]
+            )
+        );
+        // Wide characters in a label keep display columns and source bytes apart.
+        let links = CommentLinks::parse("# 表 [[https://a.org/x][日本]] end", 0);
+        assert_eq!(links.links[0].columns, 5..9);
+        assert_eq!(
+            strip_ansi(&links.style("# 表 [[https://a.org/x][日本]] end")),
+            "# 表 日本 end"
+        );
+        // Code is not rewritten.
+        assert!(CommentLinks::parse("let v = w[[1]];", 0).is_empty());
+    }
+
+    #[test]
+    fn a_click_on_a_link_label_maps_to_its_source_column() {
+        let raw = "// See [[file:o.org][label]] then x";
+        let links = CommentLinks::parse(raw, 0);
+        // Drawn `// See label then x`: `l` at 7, the space after at 12.
+        let column = |screen| char_column_at(raw, &links.hidden, screen);
+        assert_eq!(column(7), raw.find("label").unwrap() + 1);
+        assert_eq!(column(11), raw.find("l]]").unwrap() + 1);
+        assert_eq!(column(12), raw.find("]] then").unwrap() + 3);
+        assert_eq!(column(18), raw.len());
+        assert_eq!(column(40), raw.len() + 1);
+
+        let (mut view, path) =
+            open_ready("label-click", "rs", &format!("{raw}\nfn a() {{}}\n"), None);
+        view.draw(&mut Canvas::new(80, 24)).unwrap();
+        let click = |kind, column: u16| {
+            Event::Mouse(MouseEvent {
+                kind,
+                column,
+                row: 1,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        // Hover echoes the hidden target and clicks follow it.
+        view.handle(click(MouseEventKind::Moved, 9));
+        assert_eq!(view.hovered_link, Some((1, 7, 12)));
+        assert_eq!(view.echo_message(), Some("file:o.org"));
+        view.handle(click(MouseEventKind::Moved, 14));
+        assert_eq!(view.hovered_link, None);
+        assert_eq!(view.echo_message(), None);
+        // Moving the text under the pointer drops the hover and its echo.
+        view.handle(click(MouseEventKind::Moved, 9));
+        view.handle(click(MouseEventKind::ScrollDown, 9));
+        assert_eq!(view.hovered_link, None);
+        assert_eq!(view.echo_message(), None);
+        view.draw(&mut Canvas::new(80, 24)).unwrap();
+        view.handle(click(MouseEventKind::Down(MouseButton::Left), 11));
+        assert_eq!(
+            view.take_pending_link(),
+            Some(("file:o.org".to_owned(), false))
+        );
+        // A click past the link lands on the source character drawn there.
+        view.handle(click(MouseEventKind::Down(MouseButton::Left), 13));
+        assert_eq!(view.take_pending_link(), None);
+        assert_eq!(view.editor_column(), raw.find("then").unwrap() + 1);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn search_highlights_a_link_label_and_lists_it_as_drawn() {
+        let raw = "// See [[file:o.org][the label]] here";
+        let (mut view, path) =
+            open_ready("label-search", "rs", &format!("fn a() {{}}\n{raw}\n"), None);
+        key(&mut view, KeyCode::Char('/'), KeyModifiers::NONE);
+        for ch in "label".chars() {
+            key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+        }
+        assert_eq!(view.search().unwrap().matches, vec![2]);
+        let mut frame = Canvas::new(80, 24);
+        view.draw(&mut frame).unwrap();
+        let rows = frame.text_rows();
+        assert!(rows[2].starts_with("// See the label here"));
+        // The match is painted over the drawn label, not the source columns.
+        let plain = frame.row(2)[3];
+        let label = frame.row(2)["// See the ".len()];
+        assert_ne!(label.bg, plain.bg);
+        assert_eq!(frame.row(2)["// See the label".len()].bg, plain.bg);
+        // The result list draws the row the same way, and its link hit
+        // covers the label there.
+        let listed = rows
+            .iter()
+            .position(|row| row.contains("See the label here") && !row.starts_with("//"))
+            .unwrap();
+        // Columns, not bytes: the selection marker is a wide byte sequence.
+        let start = rows[listed][..rows[listed].find("the label").unwrap()]
+            .chars()
+            .count();
+        assert!(view.visible_links.iter().any(|hit| hit.row == listed
+            && hit.start == start
+            && hit.end == start + "the label".len()));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn linked_rows_redraw_with_a_fixed_allocation_count() {
+        let source: String = (0..40)
+            .map(|i| {
+                format!(
+                    "// See [[file:t{i}.org][topic {i}]] and https://x.org/{i}\nfn f{i}() {{}}\n"
+                )
+            })
+            .collect();
+        let (mut view, path) = open_ready("label-alloc", "rs", &source, None);
+        let mut frame = Canvas::new(80, 24);
+        view.draw(&mut frame).unwrap();
+        let ((), count) = crate::alloc_count::count_allocations(|| {
+            frame.begin_frame(80, 24);
+            view.draw(&mut frame).unwrap();
+        });
+        let linked = view.visible_links.len() / 2;
+        assert!(linked >= 10, "fixture should fill the screen with links");
+        // Measured 2026-09-29 at 43 for 11 linked rows of two links: per
+        // linked row the drawn row and one target per link hit, nothing per
+        // plain row.
+        assert!(
+            count <= 4 + linked as u64 * 4,
+            "linked row redraw allocations rose: {count}"
+        );
         std::fs::remove_file(path).unwrap();
     }
 

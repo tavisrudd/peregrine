@@ -53,10 +53,51 @@ Related: C18 (hidden link targets in Org and Markdown, with
   it applies here too; regression tests; a tmux check at 100 and 54 columns
   with screenshots; a =bench_ab.py= scroll harness comparison.
 
-* TODO Show link labels in source comments
+* DONE Show link labels in source comments
 :PROPERTIES:
 :ID:       org:01a0ee2b-3a01-7175-964c-ea2e0eee5e49
 :ADDED:    [2026-09-29 Tue 10:16]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 21:39] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
 
 Draw =[[target][desc]]= in source comments as =desc= with the link face.
+
+C18 has not landed (no =links-show-targets= yet), so the source view has
+its own label display for now; when C18 adds the mode, the source view's
+=CommentLinks= should read it too. The source view has no horizontal
+scrolling; rows clip at the window edge and stay aligned.
+
+=CommentLinks= in [[file-rev:3958b8c:src/tui/source_view.rs][source_view.rs]] is the one map between a linked
+source line's bytes and its display columns: the drawn row, link hits
+(click, hover, the search result list) and click columns all read it;
+search highlights and the landing pulse match the drawn text. Hovering a
+link echoes its hidden target.
+
+Tmux check of =examples/source/comments.rs= (100 and 54 columns): the
+bracket links read =bracket link label=, =circle area= and =a bracket link=
+in the link face; hover covers exactly the label and echoes the target;
+clicks open =https://example.com/bracket= (xdg-open stub) and land on
+=Circle::area=; =/link label= highlights the drawn label in the body and the
+result list.
+
+#+begin_example
+//! Bracket link: bracket link label
+//! Local link: circle area
+
+/* A block comment link: https://example.org/block-co
+ * and a second line with a bracket link.
+#+end_example
+
+Performance (=bench_ab.py=, control 3958b8c, candidate the working tree,
+CPU 11, six rounds): =--print= instruction ratios 0.999 to 1.003 with the
+null at 1.0000, a wash (receipt =~/.cache/org-view/ab/20260929T213439-c66-tui=).
+=source_scroll_harness= on =src/tui.rs= at 100x30 and 54x30 and on a
+synthetic file with links on three of every four rows: frame p50 and p95
+within one microsecond of the control, no frames over 8 ms (receipt
+=~/.cache/org-view/ab/20260929T213819-c66-linked=); warm output parity differs there
+because hidden targets are no longer written. Allocation regression:
+=linked_rows_redraw_with_a_fixed_allocation_count=.

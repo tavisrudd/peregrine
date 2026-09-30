@@ -578,9 +578,12 @@ where you were.
 #### Web links
 
 Org links and bare `http://` or `https://` URLs in source comments (after `//`,
-or on lines starting with `#`, `/*` or `*`) keep their literal text, are styled
-as links in place, and can be clicked to follow; a bare URL ends before trailing
-punctuation such as `).` and an unmatched closing bracket. Org and Markdown
+or on lines starting with `#`, `/*` or `*`) are drawn in the link face and can
+be clicked to follow. An Org link shows only its description, as in an Org
+document (`[[https://example.com][the docs]]` reads `the docs`), or its target
+when it has none; hovering it echoes the target, and search matches the text
+as drawn. A bare URL shows as typed and ends before trailing punctuation such
+as `).` and an unmatched closing bracket. Org and Markdown
 prose link bare `http://` and `https://` URLs the same way (headings,
 paragraphs, list items, table cells, comments), and they hover and open like any
 link, with the same prompt.
