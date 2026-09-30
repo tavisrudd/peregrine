@@ -79,7 +79,9 @@ performance, and the workflow rules every session follows.
   card before writing one.
 - `src/main.rs`: module list and `main`, which calls `cli::run`.
 - `src/cli.rs`: arguments, `--print`/`--tree`/`--jump`/`--zoom` output, print or TUI choice.
-- `src/render.rs`: the Org/Markdown renderer; no terminal or input code. `Renderer` is
+- `src/render.rs`: the Org/Markdown renderer; no terminal or input code. `Decorations`,
+  in `ParagraphLayout`, is its one option for `--plain`: heading stars, unframed blocks,
+  ASCII tables and no `↳`; the fused pass and the reference both read it. `Renderer` is
   the one entry every render goes through (`render_view*` make a fresh one; a document
   window keeps its own, so its arenas are reused): it runs the fused pass and, when the
   pass refuses the text (`Unsupported`, kept in `RenderOutput::fallback` and counted by

@@ -218,8 +218,9 @@ impl MajorMode {
         path: &Path,
         width: usize,
         color: bool,
+        decorations: crate::render::Decorations,
     ) -> String {
-        let layout = crate::render::ParagraphLayout::for_mode(self);
+        let layout = crate::render::ParagraphLayout::for_mode(self).with_decorations(decorations);
         let literals = source.literals().view(0..source.len());
         crate::render::render_document(source, literals, path, layout, width, color)
     }

@@ -1845,7 +1845,7 @@ impl Fused {
         if color {
             head.push_str(heading_style(level, false));
         }
-        head.push_str(heading_bullet(level));
+        head.push_str(heading_bullet(level, layout.decorations));
         if color {
             head.push_str("\x1b[0m");
         }
@@ -2178,6 +2178,7 @@ impl Fused {
         }
         self.last_visible_was_table = true;
         self.blank_count = 0;
+        let plain = ctx.layout.decorations.is_plain();
         let border = if color {
             faces::ORG_TABLE_BORDER.ansi
         } else {
@@ -2189,14 +2190,14 @@ impl Fused {
                 push_spaces(&mut self.text, current_level);
                 self.text.push_str("  ");
                 self.text.push_str(border);
-                self.text.push('├');
+                self.text.push_str(if plain { "|" } else { "├" });
                 for (column, width) in table.widths.iter().enumerate() {
                     if column > 0 {
-                        self.text.push('┼');
+                        self.text.push_str(if plain { "+" } else { "┼" });
                     }
-                    push_repeat(&mut self.text, "─", width + 2);
+                    push_repeat(&mut self.text, if plain { "-" } else { "─" }, width + 2);
                 }
-                self.text.push('┤');
+                self.text.push_str(if plain { "|" } else { "┤" });
                 if color {
                     self.text.push_str("\x1b[0m");
                 }
@@ -2223,7 +2224,7 @@ impl Fused {
             }
             for visual in 0..height {
                 push_spaces(&mut self.text, current_level);
-                if visual == 0 {
+                if visual == 0 || plain {
                     self.text.push_str("  ");
                 } else if color {
                     self.text.push_str(WRAP_SIGIL_COLOR.ansi);
@@ -2231,7 +2232,7 @@ impl Fused {
                 } else {
                     self.text.push_str("↳ ");
                 }
-                self.push_table_border(color);
+                self.push_table_border(color, plain);
                 for column in 0..table.widths.len() {
                     let first = table.column_rows[column];
                     let last = table
@@ -2253,7 +2254,7 @@ impl Fused {
                         push_spaces(&mut self.text, padding);
                     }
                     self.text.push(' ');
-                    self.push_table_border(color);
+                    self.push_table_border(color, plain);
                 }
                 self.text.push('\n');
                 self.push_rows(number, 1);
@@ -2262,10 +2263,12 @@ impl Fused {
         Ok((at, line_no - first_line))
     }
 
-    fn push_table_border(&mut self, color: bool) {
+    fn push_table_border(&mut self, color: bool, plain: bool) {
         if color {
             self.text.push_str(faces::ORG_TABLE_BORDER.ansi);
             self.text.push_str("│\x1b[0m");
+        } else if plain {
+            self.text.push('|');
         } else {
             self.text.push('│');
         }
@@ -2294,13 +2297,22 @@ impl Fused {
         if !kind.is_ascii() {
             return unsupported(begin, "non-ASCII block kind");
         }
-        if ctx.highlight {
+        if ctx.highlight && !ctx.layout.decorations.is_plain() {
             return unsupported(begin, "block highlighted in the render");
         }
         // Blocks of elements (quote, special, center) hide the drawers and
         // keywords inside them; not covered.
         let greater = !(is("src") || is("example") || is("export") || is("comment") || is("verse"));
         let indent = current_level + 1;
+        if ctx.layout.decorations.is_plain() {
+            return self.render_plain_block(
+                ctx,
+                (begin, first_content, end_line),
+                greater,
+                indent,
+                line_no,
+            );
+        }
         let block_width = ctx.width.saturating_sub(indent).max(8);
         // Header: `╭─ label ───╮`.
         push_spaces(&mut self.text, indent);
@@ -2390,6 +2402,48 @@ impl Fused {
             }
         }
         Ok(line_no)
+    }
+
+    /// A block in plain rows, as the reference draws it: its `#+begin_`
+    /// line, its lines as typed and unwrapped, its `#+end_` line. Returns
+    /// the number of the block's last line.
+    fn render_plain_block(
+        &mut self,
+        ctx: &Ctx<'_>,
+        (begin, first_content, end_line): (usize, usize, usize),
+        greater: bool,
+        indent: usize,
+        mut line_no: usize,
+    ) -> Result<usize> {
+        let source = ctx.source;
+        let (begin_end, _) = line_bounds(source, begin);
+        self.plain_row(indent, source[begin..begin_end].trim(), line_no);
+        let mut at = first_content;
+        while at < end_line {
+            let (end, next) = line_bounds(source, at);
+            line_no += 1;
+            let line = source[at..end].trim_end();
+            if greater
+                && (drawer_begin(line)
+                    || keyword_key(line).is_some()
+                    || line.trim_start().starts_with("CLOCK:"))
+            {
+                return unsupported(at, "element inside a greater block");
+            }
+            self.plain_row(indent, line, line_no);
+            at = next;
+        }
+        line_no += 1;
+        let (end, _) = line_bounds(source, end_line);
+        self.plain_row(indent, source[end_line..end].trim(), line_no);
+        Ok(line_no)
+    }
+
+    fn plain_row(&mut self, indent: usize, text: &str, line_no: usize) {
+        push_spaces(&mut self.text, indent);
+        self.text.push_str(text);
+        self.text.push('\n');
+        self.push_rows(line_no, 1);
     }
 
     /// One content line of a block, wrapped at the frame with the wrap
@@ -2816,7 +2870,9 @@ mod tests {
     use super::Fused;
     use crate::document::LiteralView;
     use crate::folds::{Fold, Folds};
-    use crate::render::{render_reference, ParagraphLayout, RenderInput, RenderOutput, Renderer};
+    use crate::render::{
+        render_reference, Decorations, ParagraphLayout, RenderInput, RenderOutput, Renderer,
+    };
     use crate::test_fixtures::fixture;
     use std::fmt::Write;
     use std::path::Path;
@@ -2837,6 +2893,16 @@ mod tests {
             highlight_source_blocks: false,
             layout: layout(),
             literals: LiteralView::NONE,
+        }
+    }
+
+    /// The `--plain` render of `source`: no colour, plain decorations, and
+    /// source blocks rendered as they are printed.
+    fn plain_input<'a>(source: &'a str, width: usize, folded: &'a Folds) -> RenderInput<'a> {
+        RenderInput {
+            highlight_source_blocks: true,
+            layout: layout().with_decorations(Decorations::Plain),
+            ..input(source, width, false, folded)
         }
     }
 
@@ -2934,6 +3000,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn plain_render_matches_the_reference_and_has_no_decorations() {
+        let synthetic = covered(40);
+        let documents = [
+            synthetic.as_str(),
+            std::str::from_utf8(fixture!("docs/source-row-cell-migration.org").1).unwrap(),
+            std::str::from_utf8(fixture!("notes/C209/index.org").1).unwrap(),
+        ];
+        for source in documents {
+            for width in [100, 54, 30, 12] {
+                let folds = Folds::new();
+                let expected = render_reference(&plain_input(source, width, &folds));
+                let mut fused = Fused::default();
+                fused
+                    .render(&plain_input(source, width, &folds))
+                    .expect("covered");
+                assert_eq!(fused.text, expected.text, "width {width}");
+                assert_eq!(fused.first_lines, expected.source_first_lines);
+                assert_eq!(fused.last_lines, expected.source_lines);
+            }
+        }
+        let folds = Folds::new();
+        let mut fused = Fused::default();
+        fused
+            .render(&plain_input(&synthetic, 100, &folds))
+            .expect("covered");
+        assert!(fused.text.contains("#+begin_src rust\n"), "{}", fused.text);
+        assert!(fused.text.contains("|-"), "{}", fused.text);
     }
 
     #[test]
@@ -3077,8 +3173,12 @@ mod tests {
             let Ok(source) = std::str::from_utf8(bytes) else {
                 continue;
             };
-            for color in [true, false] {
-                let input = input(source, width, color, &folds);
+            for (color, plain) in [(true, false), (false, false), (false, true)] {
+                let input = if plain {
+                    plain_input(source, width, &folds)
+                } else {
+                    input(source, width, color, &folds)
+                };
                 if let Err(refused) = fused.render(&input) {
                     if color {
                         refusals.push(format!("{path}: {} at {:?}", refused.what, refused.offset));
@@ -3120,7 +3220,9 @@ mod tests {
                     None
                 };
                 if let Some(what) = what {
-                    differences.push(format!("{path} at {width}, color {color}: {what}"));
+                    differences.push(format!(
+                        "{path} at {width}, color {color}, plain {plain}: {what}"
+                    ));
                 }
             }
         }

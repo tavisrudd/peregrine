@@ -63,7 +63,7 @@ An Org file opens interactively. These flags change what `ov` does:
 | Flag                                              | Effect                                                       |
 |---------------------------------------------------|--------------------------------------------------------------|
 | `--print`                                         | Writes a preview, colored on a terminal and plain when piped |
-| `--plain`                                         | Forces uncolored output                                      |
+| `--plain`                                         | Prints a preview as plain Org text, for agents (see below)   |
 | `--tree`                                          | Prints the outline with IDs and exits                        |
 | `--jump`                                          | Opens at a target (see Jump targets)                         |
 | `--zoom --print`                                  | Renders only the matching subtree                            |
@@ -74,6 +74,13 @@ An Org file opens interactively. These flags change what `ov` does:
 `c-org-preview FILE` with neither flag stays colored on a pipe, for fzf
 previews. `--print` output is colored on a terminal and plain when piped, unless
 `CLICOLOR_FORCE` is set to anything but `0`.
+
+`--plain` is uncolored and also drops the terminal decorations, so the text
+costs fewer bytes to read: headings show Org stars (`*`, `**`, `***`), wrapped
+table rows carry no `↳` sigil, source, example, quote and other blocks keep their
+`#+begin_` and `#+end_` lines around their own unwrapped lines with no frame, and
+tables use `|`, `-` and `+` as Org does, with no box-drawing characters. Prose
+still wraps at the width. `--plain` also applies to `--zoom --print`.
 
 #### Jump targets
 

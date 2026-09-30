@@ -650,6 +650,7 @@ mod tests {
                 markdown: false,
                 keywords: None,
                 headings: Default::default(),
+                decorations: Default::default(),
             },
             crate::document::LiteralView::NONE,
         );

@@ -6496,13 +6496,15 @@ pub(super) fn print_zoomed_contents(
     width: usize,
     target: Option<InitialTarget>,
     color: bool,
+    decorations: crate::render::Decorations,
 ) -> io::Result<String> {
     let target =
         target.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "--zoom needs --jump"))?;
     let section = zoom_source_section(source, &target)?;
     // Same floor as the full `--print` preview.
     let render_width = width.max(12);
-    let layout = crate::render::ParagraphLayout::for_mode(source.mode());
+    let layout =
+        crate::render::ParagraphLayout::for_mode(source.mode()).with_decorations(decorations);
     let at = section.as_ptr() as usize - source.as_ptr() as usize;
     let literals = source.literals().view(at..at + section.len());
     let render = |show_drawers| {
@@ -12720,6 +12722,7 @@ mod tests {
             80,
             Some(InitialTarget::Jump(JumpTarget::Id("org:child".into()))),
             false,
+            Default::default(),
         )
         .unwrap();
         assert!(child.contains("Child body."));
@@ -13088,7 +13091,8 @@ mod tests {
             source,
             Path::new("x.org"),
         );
-        let printed = print_zoomed_contents(&document, 80, Some(anchor), false).unwrap();
+        let printed =
+            print_zoomed_contents(&document, 80, Some(anchor), false, Default::default()).unwrap();
         assert!(printed.contains("This 🏳"));
         assert!(!printed.contains("Fake"));
     }

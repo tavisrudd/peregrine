@@ -416,6 +416,31 @@ pub(crate) struct ParagraphLayout {
     keywords: Option<&'static dyn KeywordFaces>,
     /// The session's level numbers and keyword markers.
     headings: HeadingDisplay,
+    /// Whether the rows carry the terminal's decorations or only Org's own
+    /// characters.
+    decorations: Decorations,
+}
+
+/// How much the renderer draws besides the text: one option of the one
+/// renderer, read by the fused pass and the reference alike.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum Decorations {
+    /// Heading bullets, wrap sigils, framed blocks and box-drawing table
+    /// borders: what the viewer and `--print` show.
+    #[default]
+    Terminal,
+    /// Only Org's characters, for a reader that pays for every byte
+    /// (`--plain`): headings as stars, blocks between their `#+begin_` and
+    /// `#+end_` lines with their lines unwrapped, tables with `|`, `-` and
+    /// `+`, and no wrap sigils.
+    Plain,
+}
+
+impl Decorations {
+    /// Whether the rows are plain text.
+    pub(crate) fn is_plain(self) -> bool {
+        self == Self::Plain
+    }
 }
 
 impl ParagraphLayout {
@@ -429,6 +454,15 @@ impl ParagraphLayout {
             markdown: document.is_some_and(|document| document.markdown_dialect()),
             keywords: mode.keyword_faces(),
             headings: heading_display(),
+            decorations: Decorations::Terminal,
+        }
+    }
+
+    /// The layout drawing `decorations`.
+    pub(crate) fn with_decorations(self, decorations: Decorations) -> Self {
+        Self {
+            decorations,
+            ..self
         }
     }
 
@@ -655,8 +689,12 @@ const ORG_COMMENT_COLOR: FaceId = faces::ORG_COMMENT;
 const ORG_PRIORITY_COLOR: FaceId = faces::ORG_PRIORITY;
 const ORG_TAG_COLOR: FaceId = faces::ORG_TAG;
 
-/// A heading's bullet, one shape family that loses weight with depth.
-fn heading_bullet(level: usize) -> &'static str {
+/// A heading's bullet, one shape family that loses weight with depth; a
+/// star in plain rows, where the stars before it give the level.
+fn heading_bullet(level: usize, decorations: Decorations) -> &'static str {
+    if decorations.is_plain() {
+        return "*";
+    }
     match level {
         1 => "●",
         2 => "●",
@@ -3008,6 +3046,7 @@ pub(crate) fn render_view_with_literals(
             markdown: false,
             keywords: None,
             headings: HeadingDisplay::default(),
+            decorations: Decorations::Terminal,
         },
         literals,
     )
@@ -3130,6 +3169,8 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
     let mut table_group_cursor = 0;
     let mut heading_cursor = 0;
     let mut code: Option<CodeBlock> = None;
+    // A plain block has no `CodeBlock`: its rows are its own lines.
+    let mut plain_block = false;
     let mut paragraph = Paragraph::default();
     let mut heading_rows = WrapRows::default();
     let mut current_level = 0;
@@ -3258,12 +3299,20 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
             last_visible_was_table = true;
             blank_count = 0;
             let indent = " ".repeat(current_level);
-            for (index, visual) in render_table_row(line, offset, widths, inline, color, &labels)
-                .into_iter()
-                .enumerate()
+            for (index, visual) in render_table_row(
+                line,
+                offset,
+                widths,
+                inline,
+                color,
+                layout.decorations,
+                &labels,
+            )
+            .into_iter()
+            .enumerate()
             {
                 let mut rendered = String::new();
-                if index == 0 {
+                if index == 0 || layout.decorations.is_plain() {
                     rendered.push_str("  ");
                 } else if color {
                     rendered.push_str(WRAP_SIGIL_COLOR.ansi);
@@ -3288,12 +3337,12 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
         }
         in_table = false;
         let trimmed = line.trim_start();
-        let block_start = if code.is_none() {
+        let block_start = if code.is_none() && !plain_block {
             block_at(&blocks, &mut block_cursor, offset).filter(|block| block.begin == offset)
         } else {
             None
         };
-        if block_start.is_some() || code.is_some() {
+        if block_start.is_some() || code.is_some() || plain_block {
             last_visible_was_table = false;
             let count = paragraph.flush(
                 &mut out,
@@ -3304,11 +3353,24 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
             row += count;
             blank_count = 0;
             let indent = " ".repeat(current_level + 1);
-            let is_end = code.is_some() && offset == code_end_line;
+            let is_end = (code.is_some() || plain_block) && offset == code_end_line;
             if let Some(block) = block_start {
                 code_end_line = block.end_line;
             }
-            let lines = if let Some(block) = code.as_mut() {
+            let lines = if layout.decorations.is_plain() {
+                // Plain rows keep the block's own lines: the `#+begin_` and
+                // `#+end_` lines trimmed, the content as typed.
+                if block_start.is_some() {
+                    let folded = folded_lines.binary_search(&offset).is_ok();
+                    plain_block = !folded;
+                    let mark = if folded { Fold::Block.mark() } else { "" };
+                    vec![format!("{}{mark}", trimmed.trim_end())]
+                } else if is_end {
+                    vec![trimmed.trim_end().to_owned()]
+                } else {
+                    vec![line.trim_end().to_owned()]
+                }
+            } else if let Some(block) = code.as_mut() {
                 if is_end {
                     vec![block.border(false, color)]
                 } else {
@@ -3370,6 +3432,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                     code_blocks[index].end_byte = line_end;
                 }
                 code = None;
+                plain_block = false;
             }
             offset = line_end;
             continue;
@@ -3472,7 +3535,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
             if color {
                 headline.push_str(heading_style(level, false));
             }
-            headline.push_str(heading_bullet(level));
+            headline.push_str(heading_bullet(level, layout.decorations));
             if color {
                 headline.push_str("\x1b[0m");
             }
@@ -3603,7 +3666,10 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
             (text, false)
         } else if in_latex {
             style = ORG_LATEX_COLOR.ansi;
-            (latex::environment_line(line), true)
+            (
+                latex::environment_line(line, layout.decorations.is_plain()),
+                true,
+            )
         } else if starts_ascii_ci(trimmed, "#+results:") {
             (line.to_owned(), false)
         } else if line.starts_with("#+") {
@@ -3866,6 +3932,7 @@ pub(crate) fn plain_title_text(title: &str) -> String {
             markdown: false,
             keywords: None,
             headings: HeadingDisplay::default(),
+            decorations: Default::default(),
         },
         LiteralView::NONE,
     )
@@ -3952,6 +4019,7 @@ mod tests {
             markdown: false,
             keywords: None,
             headings: display,
+            decorations: Default::default(),
         };
         render_view_with_layout(
             source,
@@ -4051,6 +4119,7 @@ mod tests {
                 markdown: false,
                 keywords: None,
                 headings: display(KeywordMarkers::Replace),
+                decorations: Default::default(),
             },
             LiteralView::NONE,
         )
@@ -4100,6 +4169,85 @@ mod tests {
         assert!(shown.contains("● ☐ task"), "{shown}");
     }
 
+    /// `--plain` text of `source` read as the file `path`.
+    fn plain_print(source: &str, path: &str, width: usize) -> String {
+        use super::Decorations;
+        let path = Path::new(path);
+        let mode = crate::mode::mode_for(path);
+        let document = crate::document::OutlineDocument::from_source(mode, source, path);
+        mode.render_preview(&document, path, width, false, Decorations::Plain)
+    }
+
+    #[test]
+    fn plain_print_has_none_of_the_terminal_decorations() {
+        let markdown = [
+            crate::test_fixtures::fixture!("README.md"),
+            crate::test_fixtures::fixture!("AGENTS.md"),
+            crate::test_fixtures::fixture!("crates/ov-render/README.md"),
+            crate::test_fixtures::fixture!("docs/performance-review-2026-09-26.md"),
+            crate::test_fixtures::fixture!("docs/viewport-performance-2026-09-26.md"),
+            crate::test_fixtures::fixture!("examples/markdown/literals.md"),
+            crate::test_fixtures::fixture!("notes/file-picker-regression-2026-09-28.md"),
+        ];
+        let org = crate::test_fixtures::ORG_FILES.iter().copied();
+        let mut checked = 0;
+        for (path, bytes) in markdown.into_iter().chain(org) {
+            let Ok(source) = std::str::from_utf8(bytes) else {
+                continue;
+            };
+            for width in [100, 54] {
+                let shown = plain_print(source, path, width);
+                // A glyph the file itself contains is its text, not a
+                // decoration.
+                let decoration = |ch: char| {
+                    matches!(
+                        ch,
+                        '\u{2500}'..='\u{257F}' | '↳' | '○' | '●' | '◉' | '◦' | '·'
+                    ) && !source.contains(ch)
+                };
+                assert_eq!(
+                    shown.chars().find(|ch| decoration(*ch)),
+                    None,
+                    "{path} at {width}"
+                );
+            }
+            checked += 1;
+        }
+        assert!(checked > 100, "{checked}");
+    }
+
+    #[test]
+    fn plain_print_shows_stars_blocks_and_tables_as_org_writes_them() {
+        let source = "* TODO One :tag:\n** Two\nbody\n| a | b |\n|---+---|\n| 1 | 22 |\n\
+            #+begin_src sh -n\necho a [[x]] | long long long long long long long long long long \
+            long long long long long long long long\n#+end_src\n\
+            #+begin_quote\nquoted\n#+end_quote\n";
+        let shown = plain_print(source, "t.org", 40);
+        assert!(shown.contains("\n* TODO One  :tag:\n"), "{shown}");
+        assert!(shown.contains("\n** Two\n"), "{shown}");
+        assert!(shown.contains("| a | b  |\n"), "{shown}");
+        assert!(shown.contains("|---+----|\n"), "{shown}");
+        assert!(shown.contains("#+begin_src sh -n\n"), "{shown}");
+        assert!(shown.contains("#+end_src\n"), "{shown}");
+        assert!(shown.contains("#+begin_quote\n"), "{shown}");
+        // Block lines are not wrapped and not reworked.
+        assert!(
+            shown.contains("echo a [[x]] | long long long long long long long long long long long"),
+            "{shown}"
+        );
+        let agents = plain_print(
+            std::str::from_utf8(crate::test_fixtures::fixture!("AGENTS.md").1).unwrap(),
+            "AGENTS.md",
+            100,
+        );
+        assert!(
+            agents.contains(
+                "    #+begin_src sh\n    cargo fmt --check\n    scripts/guarded-cargo test"
+            ),
+            "{agents}"
+        );
+    }
+
     #[test]
     fn print_shows_the_default_heading_display() {
         let printed = ORG_MODE.render_preview(
@@ -4111,6 +4259,7 @@ mod tests {
             Path::new("a.org"),
             80,
             false,
+            Default::default(),
         );
         assert!(printed.contains("● TODO a\n"), "{printed}");
         assert!(printed.contains("*● DONE b\n"), "{printed}");
@@ -4580,6 +4729,7 @@ mod tests {
             markdown: false,
             keywords: None,
             headings: HeadingDisplay::default(),
+            decorations: Default::default(),
         };
         let render = |source| {
             render_view_with_layout(
@@ -4612,6 +4762,7 @@ mod tests {
             markdown: true,
             keywords: None,
             headings: HeadingDisplay::default(),
+            decorations: Default::default(),
         };
         let soft_source = OutlineDocument::from_source(
             &MARKDOWN_MODE,
@@ -4654,6 +4805,7 @@ mod tests {
             markdown: true,
             keywords: None,
             headings: HeadingDisplay::default(),
+            decorations: Default::default(),
         };
         let broken = "# Note\n- QEC: complete flattened memory DEM, 120 detectors, 1953 error\n  instructions, 502 native matching edges. Noise 0.001 at four circuit\nsites recorded by the module spike.\n- Recovery: actual counted repair contract.\n";
         let joined = "# Note\n- QEC: complete flattened memory DEM, 120 detectors, 1953 error instructions, 502 native matching edges. Noise 0.001 at four circuit sites recorded by the module spike.\n- Recovery: actual counted repair contract.\n";
@@ -4686,6 +4838,7 @@ mod tests {
             markdown: false,
             keywords: None,
             headings: HeadingDisplay::default(),
+            decorations: Default::default(),
         };
         render_view_with_layout(
             source,
@@ -4981,6 +5134,7 @@ mod tests {
                 markdown: true,
                 keywords: None,
                 headings: HeadingDisplay::default(),
+                decorations: Default::default(),
             },
             markdown.literal_view(),
         )
@@ -5314,6 +5468,7 @@ mod tests {
                 markdown: true,
                 keywords: None,
                 headings: HeadingDisplay::default(),
+                decorations: Default::default(),
             },
             markdown.literal_view(),
         )
@@ -5338,6 +5493,7 @@ mod tests {
                 markdown: true,
                 keywords: None,
                 headings: HeadingDisplay::default(),
+                decorations: Default::default(),
             },
             markdown.literal_view(),
         );
@@ -5390,6 +5546,7 @@ mod tests {
                 markdown: true,
                 keywords: None,
                 headings: HeadingDisplay::default(),
+                decorations: Default::default(),
             },
             markdown.literal_view(),
         )
@@ -5460,6 +5617,7 @@ mod tests {
                 markdown: true,
                 keywords: None,
                 headings: HeadingDisplay::default(),
+                decorations: Default::default(),
             },
             prepared.literal_view(),
         )
