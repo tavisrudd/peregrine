@@ -5,7 +5,7 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C95 discoveries 2026-09-29
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0eea3-e655-743f-b729-47acab6bfe21
 :ADDED:    [2026-09-29 Tue 12:28]
@@ -13,7 +13,7 @@
 :LOGBOOK:
 - Card state TODO → DONE [2026-09-29 Tue 15:50]
   Note: Subsumed by C134: the source g m picker goes away
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C107 — Colour in the g m list

@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C132 report 2026-09-29
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0ef95-3475-7c5b-9f64-4a13ec9a04f1
 :ADDED:    [2026-09-29 Tue 16:52]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 16:54]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 17:12]
   Note: Content-proportional columns in d48f776; +1.5% on a tables-only file
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C144 — Narrow table columns
@@ -52,7 +52,7 @@ one word per row. Seen at 30 columns in =*help*= (C132).
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 17:10] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

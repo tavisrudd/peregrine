@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   QA and C64 discoveries 2026-09-29
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee4a-aa5b-7ea3-b2a8-52cf5b6ee65d
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 11:09]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 - Card state STARTED → DONE [2026-09-29 Tue 11:20]
   Note: Commands clear the echo area; source line past the end fails (28f7d32).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C81 — Source link messages
@@ -60,7 +60,7 @@ Two source view link issues, from the broken-link QA pass:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 11:20] \\
   A source line: target past the end now fails like Org ("line N is outside the file") for fresh, shown and buried views. The event loop clears the shown buffer echo on any key press except C-l, wheel and click (clears_buffer_echo); take_shown clears a buried buffer message. Kept: the browser prompt (answered by the next key), timed notices (own expiry), *log*. Tests: a_new_link_never_shows_an_earlier_links_message, a_source_line_past_the_end_is_outside_the_file, commands_clear_the_buffer_echo_but_motion_and_releases_keep_it. tmux 100 and 54 cols on examples/link-test Broken links. Perf: one match per input event; no bench.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 

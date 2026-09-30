@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: add a Makefile with make build, make test, make deploy
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0ef33-8771-7292-8019-70e1f93e4900
 :ADDED:    [2026-09-29 Tue 15:05]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 15:05]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 15:09]
   Note: Makefile in f9cbc37
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C127 — Makefile for build, test and deploy
@@ -56,7 +56,7 @@ and deploy (=nix profile upgrade org-view=) under the same build lock and
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 15:08] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

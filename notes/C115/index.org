@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   User request 2026-09-29: tree-sitter grammar and outline support for .tex files in a tex mode, not an Org-style render
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :ID:       org:01a0eec7-fffe-7348-9334-052016f0f537
 :ADDED:    [2026-09-29 Tue 13:07]

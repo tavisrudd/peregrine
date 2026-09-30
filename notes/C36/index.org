@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   QA pass 2026-09-29: findings that predate the merged fixes
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ec3f-969e-7637-89cc-a271e540b8e3
 :ADDED:    [2026-09-29 Tue 01:19]

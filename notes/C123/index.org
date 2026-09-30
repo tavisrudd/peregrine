@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   Found while building C98 (2026-09-29): an echo message shown while *log* is on screen is logged, which rebuilds the buffer and drops the echo
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :ID:       org:01a0ef20-e0f6-7325-809b-0e90321baece
 :ADDED:    [2026-09-29 Tue 14:45]

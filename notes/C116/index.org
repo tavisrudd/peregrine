@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: M-left / M-right outside any top-level entry fold or unfold every top-level node
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :ID:       org:01a0eec9-90f5-78c1-b147-3c15bb7fcbd1
 :ADDED:    [2026-09-29 Tue 13:09]

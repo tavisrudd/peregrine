@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   C95 discoveries 2026-09-29
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0eea3-e86d-7fd7-b583-c83b5769b814
 :ADDED:    [2026-09-29 Tue 12:28]

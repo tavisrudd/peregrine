@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29: x f menu position jumps up going from the 2nd row back to the first
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee95-451f-72d3-8f8a-4f131188a87c
 :ADDED:    [2026-09-29 Tue 12:12]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 12:12]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 - Card state STARTED → DONE [2026-09-29 Tue 12:28]
   Note: The frame places every picker's panel (15b6828).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C104 — Find-file menu jumps at the top
@@ -69,7 +69,7 @@ with the selection.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 12:27] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 

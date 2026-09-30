@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User direction 2026-09-29: explicit major modes; only mode loading knows file types
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee7c-1053-7092-8518-b55a7fa52aa6
 :ADDED:    [2026-09-29 Tue 11:45]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 13:52]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 - Card state STARTED → DONE [2026-09-29 Tue 14:58]
   Note: Merged in 290f693
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 #+title: C98 — Major mode in the object model
@@ -121,7 +121,7 @@ the Log key mode for =ESC= and =C-g=, and =is_generated= checks in
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 13:55] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 
@@ -141,7 +141,7 @@ tool's language rather than the buffer's mode.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 13:55] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 
@@ -158,7 +158,7 @@ default methods.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 14:12] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 
@@ -184,7 +184,7 @@ overriding only its highlight syntax (TypeScript), as before.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 14:30] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 
@@ -221,7 +221,7 @@ and remembers the pretty mode it left; no second raw-view mechanism.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 14:43] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 

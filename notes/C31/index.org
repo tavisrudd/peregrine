@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   Remediation work 2026-09-28/29: --jump heading: ignores #+TODO keywords
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ec17-7001-747c-a95a-bd063d5c361d
 :ADDED:    [2026-09-29 Tue 00:35]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 08:37]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 - Card state STARTED → DONE [2026-09-29 Tue 08:42]
   Note: Heading jumps already used the file's keywords via the shared Org scanner (C10); 62fb44d adds the regression test and README wording. Zoom keyword loss filed as C50.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C31 — Heading jumps with custom TODO keywords
@@ -56,7 +56,7 @@ TODO keywords when matching =--jump heading:= targets, so headings using
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 08:41] \\
   The matching itself landed with the shared Org line scanner (f3b15d1, C10): heading_source_section reads org_scan::lines, which splits keywords with render::todo_keywords, so #+TODO and #+SEQ_TODO words, fast-access keys and done words are stripped as the renderer strips them. Verified with --print --zoom and in tmux at 100 and 54 columns. Added the regression test heading_jumps_match_custom_todo_keywords_on_both_paths (zoom fast path and viewer outline agree, depth selectors, no match on tags or on the keyword as title text) and documented keyword matching in README. Not fixed here: a zoomed section renders without the file keywords, so FIXED shows in title colour; recorded for a new card.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 

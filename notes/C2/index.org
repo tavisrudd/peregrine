@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Restore a green build
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0eba6-ba46-78c6-b5cd-14a92c2375c0
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-28 Mon 22:47]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Card state STARTED → DONE [2026-09-28 Mon 23:10]
   Note: Clippy fixed in f513078; title row fixed in 0713644 and e0adf04; panic reports fixed in a878105 and 4f01534; long-title panic fixed earlier in 0b3000e. fmt, workspace tests and clippy pass.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 #+title: C2 — Green build
@@ -81,7 +81,7 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 22:48] \\
   Removed the empty if left over from the echo_title reset; fmt, workspace tests and clippy pass. Clippy with -D warnings is the regression check.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -105,7 +105,7 @@ Fixed before this card was created; see the finding's log.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:03] \\
   Fixed in the C2 commit "give title row no source line; render and shorten title": the Title row maps to no source line, so source_lines stays monotonic and line lookups (d toggle, adopt_stage, --jump line:, reflow anchor, preview selection) skip it; unmapped leading rows stand for line 1 in the viewport preview and adopt_stage, so a preview from the top keeps the row and the cursor on it. One helper, org_title_row, decides whether the row exists from the whole-document title for both the preview and reflow; the title is rendered through the inline renderer (links show labels, markers go) and shortened with an ellipsis. Regression tests: title_row_after_body_text_keeps_source_lines_monotonic, title_row_shifts_headings_code_links_and_folds_together, title_row_renders_markup_and_shortens_at_narrow_width, title_row_preview_and_full_render_agree, title_row_preview_from_the_top_keeps_title_and_cursor, distinct_org_title_suppression_boundaries. Accepted behaviour: the synthetic Title: text stays searchable.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
   Follow-up: the C2 commit "keep marks and long titles correct on the title row" fixed three review findings on the first fix. Marks and the position indicator treat the title row as line 1, so G then b returns to it and it reads 1/N; a long title is no longer cut at the 80-column fill before shortening; and a title that renders to nothing, such as [[]], gives no title row. Regression test: title_row_keeps_marks_and_position, plus new cases in title_row_renders_markup_and_shortens_at_narrow_width.
 :END:
@@ -120,7 +120,7 @@ Finding: [[id:org:01a0eb90-b180-702e-a496-9ba9de75190f][Title row mapping and ma
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:04] \\
   Fixed in a878105 and 4f01534: a scoped hook in src/tui/panic_report.rs records session and background panics with location and trimmed backtrace; reports print after the terminal is restored; background notices go to the echo area and *log*. Tests in panic_report.rs; checked in tmux. Idle wake for notices waits for the C5 wake signal.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 

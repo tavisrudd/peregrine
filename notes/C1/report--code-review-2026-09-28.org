@@ -109,7 +109,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 22:48] \\
   Removed the empty if left over from the echo_title reset; fmt, workspace tests and clippy pass. Clippy with -D warnings is the regression check.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -140,7 +140,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 22:15] \\
   Commit 0b3000e removed header_title and header_breadcrumb_width; the title now renders as a body row.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
   Model: claude-opus-5-5
 :END:
@@ -164,7 +164,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:03] \\
   Fixed in the C2 commit "give title row no source line; render and shorten title": the Title row maps to no source line, so source_lines stays monotonic and line lookups (d toggle, adopt_stage, --jump line:, reflow anchor, preview selection) skip it; unmapped leading rows stand for line 1 in the viewport preview and adopt_stage, so a preview from the top keeps the row and the cursor on it. One helper, org_title_row, decides whether the row exists from the whole-document title for both the preview and reflow; the title is rendered through the inline renderer (links show labels, markers go) and shortened with an ellipsis. Regression tests: title_row_after_body_text_keeps_source_lines_monotonic, title_row_shifts_headings_code_links_and_folds_together, title_row_renders_markup_and_shortens_at_narrow_width, title_row_preview_and_full_render_agree, title_row_preview_from_the_top_keeps_title_and_cursor, distinct_org_title_suppression_boundaries. Accepted behaviour: the synthetic Title: text stays searchable.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
   Follow-up: the C2 commit "keep marks and long titles correct on the title row" fixed three review findings on the first fix. Marks and the position indicator treat the title row as line 1, so G then b returns to it and it reads 1/N; a long title is no longer cut at the 80-column fill before shortening; and a title that renders to nothing, such as [[]], gives no title row. Regression test: title_row_keeps_marks_and_position, plus new cases in title_row_renders_markup_and_shortens_at_narrow_width.
 :END:
@@ -207,7 +207,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:04] \\
   Fixed in a878105 and 4f01534: a scoped hook in src/tui/panic_report.rs records session and background panics with location and trimmed backtrace; reports print after the terminal is restored; background notices go to the echo area and *log*. Tests in panic_report.rs; checked in tmux. Idle wake for notices waits for the C5 wake signal.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -252,7 +252,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   Fixed: display_path and display_home_path sanitize file names with input_safety::sanitize_label (covers the picker, x i, xref paths, modeline, --print header and error messages); rg snippets, rg/git/delta/editor stderr (input_safety::external_message) and *log* lines are sanitized when built. Backstop: paint_prepared_rows passes each emitted row through input_safety::sanitize_row, keeping only SGR, cursor movement and erase-in-line; clean rows are borrowed, unchanged clean fixed rows are not rescanned. Tests: labels_replace_every_control, row_backstop_keeps_program_sequences_and_drops_the_rest, row_backstop_does_not_copy_clean_rows, presenter_backstop_drops_escapes_the_program_did_not_generate, display_paths_replace_terminal_controls_in_file_names, rg_snippets_lose_terminal_controls, log_uses_levels_and_stays_out_of_buffer_search. tmux: file named evil ESC]2;PWNED BEL .org shows as evil?]2;PWNED?.org in x f, modeline and x i; pane title unchanged. Perf (taskset core 23, release, interleaved 5 rounds, A/A control pair): source_scroll_harness on src/tui.rs frame p50 arrow 14/15/14 us (control/candidate/control2) at 100x30, 13/14/13 at 54x30; page and wheel equal within 1 us; emitted bytes identical. --print instructions equal (report 123.9M/123.3M/123.9M, README 38.78M all, 4.5 MB synthetic 19.69G all) with identical output hashes. profile_row_backstop: 305 ns per clean 640-byte SGR-heavy row.
   Follow-up: the narrow file picker prompt (Find file (NAME)) now sanitizes the root directory name via FilePicker::scope_label; a directory named ev ESC[31mRED shows as ev?[31mRED at 54 columns with no raw escape. Test: narrow_prompt_sanitizes_the_root_directory_name.
   Follow-up: the row backstop now allows only SGR (m) and erase in line (K). The program places no cursor movement inside a row (split_frame_rows turns its moves into row boundaries; a grep found no in-row C, D, G, H, f or d), so a leaked cursor move is dropped and cannot write outside its row. Test: row_backstop_keeps_program_sequences_and_drops_the_rest now checks that ESC[1;1H, ESC[3C, ESC[5;9f, ESC[2A, ESC[10G and ESC[2d are dropped.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -283,7 +283,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:14] \\
   Fixed: source_outline::parse sanitizes every Symbol label and qualified path once with input_safety::sanitize_label, so JSON keys decoded from \u001b, \u0007 or \u009b escapes (and tabs, CR, bidi) cannot reach the tree, imenu picker, breadcrumbs or ov --tree. Test: json_keys_with_escaped_controls_become_safe_labels. tmux: t on evil.json lists ?]2;PWNED-TITLE?k, ?31mred, tab key, cr?key, bidi?key; pane title unchanged; ov --tree output has no raw controls. Perf: parse runs once per open in the outline worker; clean labels are not copied (sanitize_label returns borrowed text).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -308,7 +308,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:22] \\
   Fixed at the load boundary: input_safety::sanitize_bytes and sanitize_text replace a carriage return not followed by a newline with ?, and bidi embedding, override and isolate controls (U+202A..U+202E, U+2066..U+2069) with U+FFFD; both keep byte offsets. CRLF line ends are kept. Labels replace CR and bidi with ?, and the row backstop drops them. Tabs: the TUI already expands tabs to 8-column stops in clip_ansi for every body row, and the backstop turns any tab that still reaches a row into a space; --print leaves tabs to the terminal, which expands them from column 0 the same way. The Org renderer was not changed (C8 owns it). Tests: bare_carriage_return_and_bidi_are_replaced_in_place, bare_carriage_returns_and_bidi_cannot_overwrite_rendered_text. tmux: rm -rf / is dangerous CR SAFE TEXT shows as dangerous?SAFE TEXT in Org, Markdown and isearch candidates; bidi shows as U+FFFD. Perf (taskset core 23, release, perf stat -r 10 x 5 interleaved rounds, A/A pair): --print instructions report 123.93M/123.74M/123.93M (control/candidate/control2), README 38.78M/38.81M/38.78M, 4.5 MB synthetic 19.697G/19.717G/19.693G (+0.1 percent, the extra load scan); output hashes identical.
   Follow-up: looks_binary only checks UTF-8 validity in a leading 8 KiB sample, so a source file with raw 0x9B/0x9D bytes later on passed read_text_bytes and ov --plain wrote raw 8-bit C1 bytes. input_safety::replace_invalid_utf8 now replaces every byte of each invalid UTF-8 sequence with ? (offsets kept); read_text_bytes and sanitize_bytes both call it, so every output path (--plain, --print, bat, source view, Org, git show) sees valid UTF-8, and sanitize_bytes then catches the C1 characters. Test: late_invalid_utf8_and_raw_c1_bytes_are_replaced; the review repro late.rs now prints ?2J ?0;RAWTITLE?. Perf (scripts/bench_ab.py, receipt ~/.cache/org-view/ab/20260929T000256-c3-utf8, 6 rotated rounds, A/A null 1.00000): per-copy instruction ratio candidate/control 0.998-1.012 for Org and Markdown documents, 1.060 for --print of a 570 KB Rust file (the extra validation pass, about 0.5M instructions per copy, load time only); output parity ok on every case.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -337,7 +337,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   Fixed: the commit view runs delta with --no-gitconfig, so [delta] settings (hyperlinks, side-by-side, line-numbers) no longer reach the rows. clip_ansi now ends CSI at any final byte and drops OSC, DCS, APC, PM and SOS strings whole (terminated by BEL or ST), and drops any other escape with its next character, matching the row backstop. Test: clipping_skips_osc_hyperlinks_whole. tmux with GIT_CONFIG_GLOBAL pointing at a [delta] hyperlinks/side-by-side/line-numbers config: control showed 16 OSC 8 sequences on screen and lost the file names; candidate showed 0 and printed added: evil\033]2;PWNED\a.org, at 100 and 54 columns. Perf: clip_ansi runs per body row; source_scroll_harness instruction counts (taskset core 23, 5 interleaved runs, A/A pair) were 3000-3082M candidate vs 3042-3119M control and control2, a wash; frame medians within A/A noise on a loaded machine (load average 12).
   Follow-up: --no-gitconfig still obeys DELTA_FEATURES (verified with delta 0.19.2), so delta_command now also removes DELTA_FEATURES, DELTA_NAVIGATE and DELTA_PAGER, the DELTA_* variables delta reads that change its output. With DELTA_FEATURES='+side-by-side line-numbers hyperlinks' and DELTA_NAVIGATE=1 the commit view shows the plain layout and no OSC 8. Test: delta_ignores_user_features_from_the_environment.
   Follow-up: strip_ansi (src/tui.rs) now uses input_safety::escape_end, the row backstop's sequence grammar: a CSI ends at its own final byte instead of the next m, OSC strings are removed whole, and a lone ESC is dropped. It also copies runs between escapes instead of pushing characters one at a time. Test: strip_ansi_ends_every_escape_at_its_own_end (ESC[0Kabc m x becomes abc m x). tmux: isearch highlights in README.md stay aligned.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -366,7 +366,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:52] \\
   Fixed: prepare_viewport_preview filters fold offsets to the preview window before subtracting (filter then map instead of the eager then_some), and clamps the window start to the anchor line, so a folded heading above the bounded backward heading scan starts the window at that heading instead of underflowing local_line. The window can then span from the heading to a few screens below the top, which costs one render of that range on the fold key only; nothing per frame changes. Test: folding_a_heading_far_above_the_viewport_previews_the_fold (panicked with "attempt to subtract with overflow" before the fix). Checked in tmux with a release build on a file over 64 KiB (heading plus 400 long body lines): scrolled to body line 251, Left shows the folded heading with the next heading below it, and Right restores point to line 251. Performance: one bench_ab run (receipt ~/.cache/org-view/ab/20260928T233642-c4-all, core 17, six rounds, load 4.7 to 5.9) compared base d9c8559 with the whole C4 change. The --print output hashes match on every document. Per-copy instruction ratios, candidate over control, at 100 and 54 columns: code review report 1.0013 and 1.0003, README 0.998 and 0.996, pandoc math sample 0.993 and 0.993, synthetic source-heavy 1.0034 and 1.0114, with A/A nulls between 0.999 and 1.000. The source-heavy document has no math and runs none of the changed code; a build with only the LaTeX change moves its whole-process count by +0.2 percent and the full candidate by -0.16 percent, so its ratio reflects code layout, not added work. source_scroll_harness on src/tui.rs: frame medians within 1 to 2 microseconds across arms (p50 14 to 16.5, p95 15 to 20); runs in all three arms, the control included, tripped the harness's 8 ms cold-frame assertion under shared load, and the 100x30 wheel case has no control run.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -395,7 +395,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:53] \\
   Fixed in src/latex.rs only. The local parser counts its nesting through groups and command or script arguments and stops recursing at MAX_NESTING (64): deeper braces and arguments come out as their raw text. pulldown-latex itself recurses per level (a 100,000-deep =\sqrt= chain overflows inside its parser), as do roxmltree and the MathML walk, so fragment hands a fragment to them only when nesting_bound, the count of braces, backslashes and script markers, is at most MAX_MATHML_NESTING (64); larger fragments use the local parser. 64 was chosen by probing a 2 MiB thread (the stage renderers' default stack) in a debug build: 128 chained =\frac= overflowed, 64 of every probed shape (=\sqrt=, =\frac=, braces, x^{, =\left=, matrix environments, =\overbrace=) did not. The cost is one byte scan per math fragment. Test: deep_nesting_falls_back_to_raw_text_without_overflowing (runs on a 2 MiB thread). Checked: the base release binary aborts with a stack overflow on each of seven 100,000-deep inputs (braces open and closed, =\sqrt=, =\frac=, x^{, =\left=, an equation environment line); the candidate prints them all. --print output of all repository Org and Markdown files is unchanged. Trade-off: a fragment with more than 64 of those tokens now renders through the local parser, which covers fewer constructs. Performance: one bench_ab run (receipt ~/.cache/org-view/ab/20260928T233642-c4-all, core 17, six rounds, load 4.7 to 5.9) compared base d9c8559 with the whole C4 change. The --print output hashes match on every document. Per-copy instruction ratios, candidate over control, at 100 and 54 columns: code review report 1.0013 and 1.0003, README 0.998 and 0.996, pandoc math sample 0.993 and 0.993, synthetic source-heavy 1.0034 and 1.0114, with A/A nulls between 0.999 and 1.000. The source-heavy document has no math and runs none of the changed code; a build with only the LaTeX change moves its whole-process count by +0.2 percent and the full candidate by -0.16 percent, so its ratio reflects code layout, not added work. source_scroll_harness on src/tui.rs: frame medians within 1 to 2 microseconds across arms (p50 14 to 16.5, p95 15 to 20); runs in all three arms, the control included, tripped the harness's 8 ms cold-frame assertion under shared load, and the 100x30 wheel case has no control run.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -424,7 +424,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:51] \\
   Fixed: run_core keeps one ScreenSize, updated from every resize event before dispatch (and from the coalesced size in the Org resize path). The presenter, modeline hit test, OpenJob, prepared sources, pickers, xref and x i all read it instead of app.width and app.height, which went stale while a source view was on top; file_info_size is gone. fit_active_view refits the view on screen at the top of each loop pass when it was laid out for another size, which covers views returning from the history, the source stack or behind a source view. The picker and xref resize paths no longer write app.width without a reflow. Test: hidden_views_fit_the_screen_when_they_return. Checked in tmux: src/latex.rs at 100x30 resized to 100x40 keeps the modeline on row 39 (the base binary leaves the bottom rows blank); crates/ov-render/src/surface.rs with an isearch for self resized to 54x30 draws one modeline and the search panel below it, and after Escape a resize to 30x10 draws one modeline over the code (the base binary drew the modeline three times, then twice over an empty body); a link from an Org file to a source file, a resize to 54 columns and q back reflows the Org view; x i and the file picker survive resizes. The added work is two size comparisons per loop pass. Performance: one bench_ab run (receipt ~/.cache/org-view/ab/20260928T233642-c4-all, core 17, six rounds, load 4.7 to 5.9) compared base d9c8559 with the whole C4 change. The --print output hashes match on every document. Per-copy instruction ratios, candidate over control, at 100 and 54 columns: code review report 1.0013 and 1.0003, README 0.998 and 0.996, pandoc math sample 0.993 and 0.993, synthetic source-heavy 1.0034 and 1.0114, with A/A nulls between 0.999 and 1.000. The source-heavy document has no math and runs none of the changed code; a build with only the LaTeX change moves its whole-process count by +0.2 percent and the full candidate by -0.16 percent, so its ratio reflects code layout, not added work. source_scroll_harness on src/tui.rs: frame medians within 1 to 2 microseconds across arms (p50 14 to 16.5, p95 15 to 20); runs in all three arms, the control included, tripped the harness's 8 ms cold-frame assertion under shared load, and the 100x30 wheel case has no control run.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -452,7 +452,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:52] \\
   Fixed: one browser prompt handler for Org and source views now runs before the modeline hit test and keymap dispatch, using url_prompt_answer. y opens the link; any other key cancels with "Browser link cancelled" and does nothing else, so q no longer quits; a new mouse press or wheel cancels and is then handled as usual; mouse release, drag and motion keep the prompt and are ignored; resize and focus keep it. Key releases never reach it (see the release and modifier finding). README now describes the prompt. Test: url_prompt_survives_the_click_release_and_pointer_motion. Checked in tmux with SGR mouse and CSI-u keys and a logging xdg-open stub: press, release and motion over a web link in sample.org and in a Rust comment link keep the prompt, and y logs the URL; q answers "Browser link cancelled" without quitting; the base binary cancels on the release and launches nothing. Performance: one bench_ab run (receipt ~/.cache/org-view/ab/20260928T233642-c4-all, core 17, six rounds, load 4.7 to 5.9) compared base d9c8559 with the whole C4 change. The --print output hashes match on every document. Per-copy instruction ratios, candidate over control, at 100 and 54 columns: code review report 1.0013 and 1.0003, README 0.998 and 0.996, pandoc math sample 0.993 and 0.993, synthetic source-heavy 1.0034 and 1.0114, with A/A nulls between 0.999 and 1.000. The source-heavy document has no math and runs none of the changed code; a build with only the LaTeX change moves its whole-process count by +0.2 percent and the full candidate by -0.16 percent, so its ratio reflects code layout, not added work. source_scroll_harness on src/tui.rs: frame medians within 1 to 2 microseconds across arms (p50 14 to 16.5, p95 15 to 20); runs in all three arms, the control included, tripped the harness's 8 ms cold-frame assertion under shared load, and the 100x30 wheel case has no control run.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -480,7 +480,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:51] \\
   Fixed: run_core drops key releases and bare modifier presses (ignored_input) right after reading each event, and the scroll-burst and resize coalescing loops skip them too, so a release no longer cancels the return to a source file and C-x, Ctrl release, Ctrl press, C-f resolves. App::key matches modifiers exactly: characters go through typed_char and other keys act only unmodified, so C-d, C-q and C-u no longer act as d, q and u. Tests: release_and_modifier_events_are_dropped_before_dispatch, document_keys_match_modifiers_exactly, key_releases_between_resizes_do_not_end_the_batch. Checked in tmux with CSI-u injection: C-d leaves drawers hidden, the C-x C-f chord with Ctrl released and pressed between opens the file picker, and q plus its release returns from an Org file to the source file; the base binary fails all three. The added work is one match on the event kind per event. Performance: one bench_ab run (receipt ~/.cache/org-view/ab/20260928T233642-c4-all, core 17, six rounds, load 4.7 to 5.9) compared base d9c8559 with the whole C4 change. The --print output hashes match on every document. Per-copy instruction ratios, candidate over control, at 100 and 54 columns: code review report 1.0013 and 1.0003, README 0.998 and 0.996, pandoc math sample 0.993 and 0.993, synthetic source-heavy 1.0034 and 1.0114, with A/A nulls between 0.999 and 1.000. The source-heavy document has no math and runs none of the changed code; a build with only the LaTeX change moves its whole-process count by +0.2 percent and the full candidate by -0.16 percent, so its ratio reflects code layout, not added work. source_scroll_harness on src/tui.rs: frame medians within 1 to 2 microseconds across arms (p50 14 to 16.5, p95 15 to 20); runs in all three arms, the control included, tripped the harness's 8 ms cold-frame assertion under shared load, and the 100x30 wheel case has no control run.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -514,7 +514,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:32] \\
   Fixed: r in a document now opens the mark picker through open_mark_picker. When the newest mark is in a source file, the picker starts the prepared-source job for it (MarkPicker::preview) and keeps the document it opened from on screen until the source preview is ready (MarkPicker::shown, and the run_core draw falls back to picker.origin); the Org renderer never sees the Rust file. Enter on a source mark goes through Navigation::accept_mark (the file-switch fix), which shows the prepared source view, sets the path to the source file and buries the document, so the modeline and body agree and later M-RET, links and marks use the right path. A source preview also keeps point on screen when the mark was saved in a taller view (restore_mark clamps the screen offset to the viewport). Esc and an empty Enter clear the picker rows they set on the origin. Test: a_source_mark_in_the_document_mark_picker_previews_and_opens_as_source. Checked in a private tmux server at 100x30: a.org, click the code.rs link, q, r shows code.rs syntax-highlighted with fn second on screen above the Marks prompt; Enter shows code.rs with modeline code.rs. Performance: only the r handler and the mark picker change; no per-frame work is added (one extra Option check in the draw fallback).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -542,7 +542,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:29] \\
   Fixed: a new module, src/tui/navigation.rs, owns what the window shows (app, source view, path and revision, the full document, its background stage, --zoom state and fold return), the q history, the global mark ring and a list of buried buffers. Navigation::switch_buffer is the one place the window changes file: it records the history and mark ring entries the route asks for, buries the buffer being left whole, and shows the next one; a return reuses the buried buffer exactly as it was left (folds, point, scroll, narrowing, drawers, search), unless the file changed on disk since. Every route uses it: q (close_file), b and the mark picker (visit, accept_mark), Org, id: and source links and xref results (follow_document_link, follow_id_link, follow_source_link, finish_source_open) and the file picker, whose preview shows a buried buffer as left and puts it back on cancel (accept_picked, FilePicker preview_buried). source_stack, source_returns and source_marks are gone; current_path now always names the file on screen, so x i, the mtime flash and new marks follow a source view; the revision is carried instead of being dropped when the working-tree file exists; the source-view r error path restores the stage; a same-file link or xref lands in place. Tests: history_returns_to_a_buried_document_exactly_as_left, following_a_link_back_keeps_the_buried_folds_and_drawers, mark_ring_return_keeps_folds_and_lands_on_the_mark, mark_picker_accept_reuses_the_buried_buffer, file_picker_previews_and_accepts_the_buried_buffer_as_left, xref_and_source_links_keep_source_folds, history_and_marks_return_to_a_buried_source_view_as_left, a_source_file_without_a_buried_view_opens_off_the_ui_thread, returns_keep_the_revision_of_a_historical_file, a_file_changed_on_disk_is_read_again. Checked in a private tmux server at 100x30, 54x30 and 30x10: a.org with Alpha folded and Beta narrowed, x f to b.org and q back gives an identical screen; a link to b.org and its link back keep the Alpha fold and land on Gamma; code.rs with fn first folded, a comment link to b.org and q back gives an identical screen; x f previews the folded buried code.rs; M-. in code.rs lands on fn first in place with the fold kept; r and Enter on an a.org mark keeps the Alpha fold. Performance: bench_ab (receipt ~/.cache/org-view/ab/20260929T011852-c5-nav, core 17, six rounds, load 2.2 to 2.9) compared control fa27118 with this change: --print output hashes match everywhere; per-copy instruction ratios lie between 0.993 and 1.004 (the synthetic source-heavy file 0.997 and 0.993) with A/A nulls between 0.9995 and 1.001; --print runs none of the changed code, so these reflect code layout. source_scroll_harness frame medians and p95 match across arms at 100x30 and 54x30. No per-frame or per-row work was added; a switch costs one stat of the file left.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -578,7 +578,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:33] \\
   Fixed: the --zoom widening keys (u on the zoomed root, w and t) moved into widen_partial_zoom, which run_core calls before the document keys. It takes a key only when no isearch, heading search, tree search or help is open and the tree is not shown, so /t in a zoomed view searches for t. It rebuilds from the document and path on screen (Navigation::document and current_path) instead of the run_core parameters; the --zoom target still applies because partial_zoom travels with the startup buffer and is buried with it. Test: zoom_widening_keys_leave_an_open_search_alone. Checked in a private tmux server: ov t.org --jump "heading: Sub A" --zoom, then / and t shows "Isearch →: t" with the sub text match; Esc and t open the whole tree.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -602,7 +602,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:36] \\
   Fixed: M-. no longer queues Event::FocusGained. A unique result and an accepted result go through follow_xref, which follows the file: link like any other link (Navigation::follow_source_link, or follow_document_link for an Org result), so it no longer clears the screen or runs tmux refresh-client. queue_internal_link is gone. C-l repaints the whole screen and refreshes tmux clients only when no minibuffer, picker, search, help or file info is open (refreshes_screen), so C-l in x f is only the parent directory. A dedicated wake signal (src/tui/wake.rs) now also wakes the idle event loop for a background panic: the panic hook records the request and raises SIGWINCH on the process, the only interrupt crossterm event::poll and event::read listen to; the resulting same-size resize is recognized as the wake and skipped before any repaint, so the notice drained at the loop top shows at once. The failure notices of detached programs (external::push_notice, from the editor and opener work) use the same wake. A real resize is never taken for a wake. libc is now a direct dependency for kill and getpid. README describes C-l. Tests: only_a_same_size_resize_after_a_request_is_a_wake, control_l_repaints_only_outside_a_minibuffer, xref_results_follow_without_a_synthetic_terminal_event. Checked in a private tmux server: M-. on first() in code.rs jumps to fn first; C-l in x f moves the picker root to the parent directory; a real SIGWINCH at the same size still redraws normally. No UI path triggers a background panic on demand, so the wake itself is covered by the unit test and by reading crossterm 0.29 (the mio source turns SIGWINCH into a resize at the current size). No per-frame work is added: one relaxed atomic check per resize event.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -629,7 +629,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:41] \\
   Fixed: the mark picker edits its query with source_view::edit_query like the file picker, palette and xref, so C-a, C-e, C-b, C-f, C-k, C-u, C-w, C-d, Delete, M-b, M-f, M-d and the word case keys all work; selection keys match modifiers exactly (search_ui::selection_key_direction takes plain or Alt arrows and exactly C-p and C-n, shared by every picker; mark_picker_page_step takes plain PageUp and PageDown and Tab), and SourceView::handle no longer treats Shift with an arrow, PageUp, PageDown or Enter as the plain key (Shift still types characters such as G). MarkPicker::new labels marks in the Org document on screen from memory and hands every other file to a Mark labels worker (load_mark_sources), which reads the file, git show and delta output and prepares bat colors for source-file marks off the UI thread; labels show "…" until the worker delivers, and poll_labels keeps the selected mark selected. Draw no longer runs bat. Enter while the selected source mark preview is still loading sets pending_accept and accepts when the preview arrives. colored_mark_line starts a label at the block that contains it, from MarkSource::blocks: source_block_ranges for Org (case-insensitive #+begin_) and markdown_fence_ranges for Markdown, so a closing fence is no longer taken for an opener and a longer fence holds a shorter one. Tests: mark_picker_keys_match_modifiers_exactly, mark_labels_for_other_files_load_off_the_ui_thread, mark_rows_start_at_their_own_block_only, shifted_arrows_are_not_plain_arrows_in_the_source_view, mark_picker_uses_raw_markdown_line_instead_of_projected_heading (now waits for the worker). Checked in a private tmux server at 100x30 and 54x30: in r, typing alpha then C-a x, C-k, C-w and C-u edit the query; a click on the third result selects it and a click on the prompt row changes nothing (also closes the backlog item on mark menu mouse rows); Enter opens the selected mark. No per-frame work is added; the picker draw loses its bat call.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -659,7 +659,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:03] \\
   Fixed in src/tui/external.rs: terminal editors run with inherited stdio while the TUI releases the terminal (enter_terminal/leave_terminal/with_terminal_released), then the screen repaints fully and a resize made meanwhile is applied; C-z (Suspend, also M-x suspend-frame) uses the same path and raises SIGTSTP. Blank OV_EDITOR, FZFX_EDITOR, EDITOR and FZFX_EDITOR_HANDLE_POS_ARGS_LIKE count as unset; editor commands split with shell_words. resolve_input_path makes the input absolute and link_directory maps an empty parent to the working directory. URL openers are reaped on a thread (spawn_reaped) and use open on macOS. A missing delta falls back to plain git show rows (colorize_with_delta). README documents every runtime tool. Tests: external::tests (shell_words_follow_quoting_rules, blank_editor_variables_count_as_unset, quoted_editor_arguments_survive, only_detached_editors_keep_the_screen, spawned_openers_are_reaped), keymap control_z_suspends_the_session, relative_input_paths_become_absolute, bare_relative_paths_resolve_links_from_the_working_directory, missing_delta_falls_back_to_plain_rows; tmux-checked with a stub editor at 100 and 54 columns, C-z and fg, a stub xdg-open and a PATH without delta.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -709,7 +709,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:42] \\
   Fixed: App::mouse takes the first result row from PanelRows::after_viewport, the same helper draw paints the results with, for both clicks and the wheel, and a click must land at or below that row, so the prompt row selects nothing and the last painted row is clickable. The test mouse_wheel_scrolls_and_candidate_click_selects asserted the off-by-one value; it now checks that the prompt row is inert, that the first and second result rows select the first and second visible matches, and that the drawn row at that position shows the selected match. Checked in a private tmux server at 100x30 and 54x30: /paragraph 1 in a.org, a click on the first result keeps beta paragraph 1 selected, the second selects beta paragraph 10, the third at phone width selects beta paragraph 11, and a click on the prompt changes nothing.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -734,7 +734,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:43] \\
   Fixed: under narrowing, isearch matches only rows inside the narrowed subtree (App::matches filters to content_range) and heading search offers only headings in that subtree (outline_item_in_narrowing), so neither preview nor RET can leave it. Both previews clamp top inside the narrowed range (center_search_match; a match near the end of the file still centers). center_cursor now uses one clamp_top helper that keeps top inside the narrowed range and short of the padded end. Test: search_stays_inside_the_narrowed_subtree. Checked in a private tmux server: a.org narrowed to Beta, /delta finds nothing, /paragraph 39 and RET lands on beta paragraph 39 inside Beta.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -758,7 +758,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:45] \\
   Fixed: one App::set_show_drawers helper shows or hides drawers, recomputes the outline, drops the whole-document render that search reveals matches from, and renders again; jump_to_heading, reveal_link_target, pop_mark and the d key use it. The staged paths in run_core (a d or fold change rendered in the background, and the fallback when that render fails) use stage_show_drawers, which drops the same cache before the background render. The d key also places top through the shared clamp_top. Test: drawer_reveals_drop_the_search_cache_rendered_without_drawers, which fails without the cache drop: it fills the cache with a search under a folded heading, then follows a link and pops a mark into a drawer line, folds the heading again and finds the drawer word. Checked in a private tmux server: a.org with Alpha folded, /body, C-g, d, /alpha-id finds the :ID: line and RET reveals the drawer.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -795,7 +795,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:49] \\
   Fixed each sub-item except the isearch passes. Editor position on reflowed rows: a click walks the row words through the source lines the row joins (source_first_lines to the mark line), and M-RET opens the clicked line and column (App::editor_position); test editor_location_on_a_reflowed_row_names_the_clicked_source_line. Link pulse and hover during a viewport preview: draw takes each row source line from the preview rows and paints no stale main-view hover; test preview_rows_carry_the_link_pulse. One clamp: center_cursor, pop_mark, the d key and restore_fold_point all place top through App::clamp_top, which keeps it inside the narrowed range and short of the padded end (search previews use center_search_match, which may center a match near the end). adopt_stage rebases search.origin_folded and search.origin_candidate (row for text search, outline item for heading search); test stage_adoption_rebases_the_search_origin. enter_tree takes the heading from selected_outline_index, which follows a viewport preview; test tree_opens_on_the_viewport_preview_heading. Tree search picks its first match in its direction (C-r backward from the selection, wrapping), and its Up and Down keys match modifiers exactly; test reverse_tree_search_selects_backward_from_the_selection. Tree search draw builds its matcher once per frame instead of per visible row. The breadcrumb hover path leaves the echo area when the pointer leaves the breadcrumb, in the tree and preview modes too; test breadcrumb_hover_text_leaves_with_the_pointer. modeline_file_label strips .md and .markdown like .org; test modeline_label_drops_the_markdown_extension_like_org. Not fixed: isearch still makes a reveal pass over the whole-document cache and a match pass over the view per keystroke, plus a reflow when the revealed folds change. The review marked the cost likely, not measured; changing it needs a measured keystroke profile on a large folded document first, per performance.org, so it is left for a separate card. Checked in a private tmux server: reverse tree search in a.org from Delta selects the nearest match at or above it.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -833,7 +833,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:04] \\
   Display math now comes from orgize LaTeX fragment nodes, which are bounded by their paragraph and never start inside code or verbatim, instead of a raw text scan that never reset. A multi-line fragment is converted whole on the line where it starts; display math (\[ or $$) gets its own row. Markdown foo\[0] no longer opens math (the backslash itself is handled under the Markdown finding). Tests: stray_math_delimiters_do_not_swallow_later_paragraphs, display_math_over_several_lines_is_converted_whole. Checked in tmux at 100, 54 and 30 columns; the C1 report itself had stripped spaces from its summary onward and now renders normally. perf stat instructions, --plain --width 100, median of 3x5 interleaved runs, A/A 1.000: synthetic 3.5 MB Org 3494M to 3273M (0.937), 7 MB Org 0.934, 1.3 MB Markdown 0.981, C1 report 121M to 33M, README 0.980. Follow-up: text after a multi-line fragment on its last line now goes straight to the paragraph body, so a tail such as - x, | x |, * x or #+x is not read as a list item, table row, heading bullet or hidden keyword. Test: text_after_multiline_math_stays_paragraph_text.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -860,7 +860,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:09] \\
   Block boundaries now come from orgize block nodes (BLOCK_BEGIN to BLOCK_END), stored as BlockRange lists in OrgStructure; the renderer, table layout and centered blocks use them. A #+begin_ line with no end before the next headline is plain text, as in Org. The line scanners in tui.rs (heading and ID sections, zoom, source_block_ranges) end any open block or drawer at a headline and drop unterminated blocks; the mark-row preview closes the Org block its fragment starts in. Tests using headings inside blocks now use Org comma escaping. Test: unterminated_block_ends_at_next_heading_everywhere. tmux at 100 and 54 columns: B and C render as headings, fold and narrow work, --zoom --jump heading:B prints B and C. perf stat instructions against the previous commit: synthetic 3.5 MB Org 3273M to 3268M, 1.3 MB Markdown 1804M to 1800M (a wash); repo docs render the same as before this change.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -884,7 +884,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:16] \\
   The Markdown projection now marks each line as prose, heading, table or literal. Fence and front-matter content is comma-quoted the way Org quotes block lines (,* and ,#+), and the renderer removes the comma, so an Org snippet in a fence stays inside its box. Prose lines Org would read as a keyword, fixed-width line or drawer get a zero-width space prefix (Org own escape), which the renderer drops. YAML and TOML front matter becomes a yaml or toml block. Only a real closing fence line is rewritten; an unterminated fence ends at the following blank line or at the end of the file, and one closed by the end of a list item (no free line) stays as literal text rather than losing a content line. Top-level indented code between blank lines becomes an example block; otherwise its lines are escaped. Pipeless GitHub tables are enabled and get leading and trailing pipes. Backslash-escaped brackets and parentheses lose the backslash, so foo\[0] shows as foo[0] and cannot open math. Tests: markdown_literals_are_not_parsed_as_org, unterminated_fences_keep_their_content, markdown_fenced_org_and_prose_keywords_render_literally. tmux at 100, 54 and 30 columns; README.md renders the same as before. perf stat instructions against the previous commit: 1.3 MB Markdown 1800M to 1825M (+1.4 percent), 2.7 MB 3616M to 3679M (+1.7 percent), README +0.2 percent; the cost is parsing tables and front matter, which is the fix, and still below the base (1838M). Follow-up: an escaped Markdown line (indented code that could not become a block) no longer gets a list bullet, and such lines starting with - or + are escaped as well as * | : and #. Test: escaped_markdown_code_lines_get_no_bullets. Follow-up: a table inside a Markdown block quote (> | a | b |) keeps its quote markers and shows as quote text instead of a table with > as a column. Test: quoted_markdown_tables_stay_quote_text. Follow-up: backslash escapes follow Markdown's parity rule, so the second backslash of \\[0] is literal and stays; an escaped backslash shows as one backslash, with a zero-width space when a bracket or parenthesis follows so it cannot open math. Test: markdown_backslash_escapes_keep_literal_backslashes. Follow-up: README now states what stays literal (fences, indented code, front matter, keyword, drawer and fixed-width prose lines, quoted tables) and what is still read as Org (links, emphasis and math in prose and inline code, and a lone | x | line).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -915,7 +915,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:19] \\
   The ad-hoc dollar scan in inline_text now applies Org border rules: the opening $ is not escaped or next to another $, the body does not start with whitespace or ,;. nor end with whitespace or ,. and the closing $ is followed by whitespace, punctuation or the end of the line. Set $HOME/$USER paths and $5-$10 stay literal; $E=mc^2$. still renders (orgize alone rejects math before punctuation, so the supplement stays). Markdown uses the same rules instead of turning math off, so GitHub-style $x^2$ still renders while prices and shell variables stay text. Test: dollar_math_follows_org_border_rules. Repo docs and examples/latex.org render the same as before; tmux at 54 columns checked. perf stat instructions against the previous commit: 3.5 MB Org 3269M to 3251M, Markdown 1825M to 1823M.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -935,7 +935,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:21] \\
   A table row is a rule when it starts with |- as in Org, so |---|---| renders as a rule. The Markdown projection rewrites the GitHub delimiter row (| --- | :---: |) as an Org rule line, so it no longer shows as a data row of right-aligned dashes; a data row such as | - | -- | in an Org file stays data. Right alignment now needs a digit. Test: table_rules_render_as_rules_for_org_and_markdown. tmux at 54 columns with a wrapping Markdown table: the rule spans each column. AGENTS.md link-forms table now renders with a proper rule. perf stat instructions against the previous commit: Org 3251M to 3233M, Markdown 1823M to 1721M (fewer delimiter cells to lay out).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -956,7 +956,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:22] \\
   The plain --print path now colours only when stdout is a terminal, like --tree and --zoom --print, through preview_color. The flagless c-org-preview form, which fzf runs with stdout on a pipe, stays coloured unless --plain; README states both. Test: print_is_coloured_only_on_a_terminal. Checked by hand: --print piped has no escapes, --print under script(1) is coloured, c-org-preview piped is coloured. Not a rendering change, so no perf run. Follow-up: --print, --tree --print and --zoom --print are also coloured on a pipe when CLICOLOR_FORCE is set to anything but 0, so benchmarks can measure the coloured renderer; README documents it. The matching bench_ab.py change (set CLICOLOR_FORCE=1 by default, --uncolored for plain) and the performance.org note that comparisons spanning e06b8e7 are not like-for-like landed on main with the merge. Test: print_is_coloured_only_on_a_terminal.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -977,7 +977,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 08:25] \\
   Fixed with one shared scanner, src/org_scan.rs, that yields heading, property drawer and block events with the renderer's rules (a block opens only when its own #+end_KIND comes before the next heading; :PROPERTIES: and :END: ignore surrounding blanks; heading titles drop the keyword, including the file's own #+TODO words, the priority cookie and tags). Every caller reads it: zoom_source_section, the ID and CUSTOM_ID section lookup (also the rg directory lookup through org_id_in_file), heading_source_section, anchor_source_line, coderef_source_line, document_title and source_block_ranges. Each confirmed problem: (1) :END: with trailing blanks closes the drawer; (2) a file-level :ID: drawer names the whole file, for --zoom, the directory lookup and the interactive jump (which opens the file at its start); (3) --jump '<<t1>>' skips src/example/export/comment blocks and <<<radio>>> targets; (4) heading: queries match the outline's title, so tags no longer match and the fast path and the viewer select the same heading; (5) table_layouts already took block ranges from orgize (C8), and document_title no longer closes a block on a mismatched #+end_. Tests: text_scanners_agree_with_the_renderer_on_drawers_blocks_and_titles, a_file_level_id_opens_the_file_at_its_start, document_title_skips_keywords_inside_a_block_until_its_own_end, a_table_row_inside_a_block_stays_literal_until_the_blocks_own_end, and the org_scan unit tests. Checked with the control binary: --zoom --plain on each case (file-level ID and <<t1>> now resolve; heading:tag now fails like the viewer) and interactively in tmux at 54 columns. --print hashes identical against 5f8863e and 7309bfb; instruction ratios per document average within 0.1% across the two widths (the per-width ratios flip sign, which is code layout, not the title scan).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1011,7 +1011,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:23] \\
   rg now runs with --no-config --no-ignore --hidden --glob-case-insensitive (and skips .git), so IDs in ignored, hidden or .ORG files are found and duplicates there are caught. Exit code 2 with matches is accepted; candidates are decoded lossily and a read error names the file; the duplicate error lists every file. Test: directory_lookup_searches_hidden_ignored_and_uppercase_files (ignored, hidden, uppercase with Latin-1 bytes, an unreadable subdirectory, duplicates). CLI only, so no tmux or perf run.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1035,7 +1035,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:24] \\
   math_ranges is gone. The link scan (visible_link_occurrences) now takes math from the orgize parse it already runs: single-line LaTeX fragments from the inline spans and multi-line ones from OrgStructure.display_math, the same ranges the renderer draws as math. No extra pass over the text remains. Test: link_scan_skips_math_in_linear_time (a link inside multi-line display math is not a target; 40,000 lines of \(x\) with no \[ finish in 0.3 s in a debug build, where the old scan rescanned to the end at every step). The link scan is not on the --print path, so perf stat on --print does not apply; the hover path now does one parse instead of a parse plus a quadratic scan.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1056,7 +1056,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:26] \\
   wrap_line now tracks whether the current row holds a word instead of testing current.trim(), which was non-empty after a wrap inside a styled span because of the re-opened escape sequence. The continuation row no longer gets a leading space, and the escape no longer becomes an extra whitespace-separated token, so Paragraph::flush maps later rows to the right source line. Test: wrapping_inside_a_styled_span_adds_no_space_or_word. Coloured output of the repo docs differs from before only by that removed space (for example docs/pandoc-tex-spike.org at 54 columns); checked in tmux at 30 columns. perf stat instructions against the previous commit: Org 3233M to 3185M, Markdown 1721M to 1697M.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1078,7 +1078,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:32] \\
   Fixed: Markdown slugs follow GitHub (underscores and every dash kept, each space a dash, repeats numbered -1, -2) in both the projection and markdown_anchor_line, which now counts newlines incrementally. Backticked commit links need 7 to 40 lowercase hex characters with a digit and a letter, so dates and words stay text; existence is still only checked when the link is followed, to keep Git off the load path. Tabs in plain rows expand from the row start and table cells treat them as spaces. No-break spaces no longer break rows. --tree --zoom --jump prints only the target subtree, and the unreachable search branch of print_tree is replaced by an error. [[#custom-id]] without a description shows the heading title. visible_width measures text runs as strings, and table-cell wrapping keeps ZWJ, variation-selector and skin-tone sequences as one glyph (width 2, as in kitty and other grapheme-aware terminals; a terminal that draws each part separately still shows them wider). README now mentions the hidden meta heading and COMMENT subtrees. --jump line:, id: and heading: trim spaces after the colon. #+TODO, #+SEQ_TODO and #+TYP_TODO keywords are recognized, and headings show priority cookies and tags. --zoom --print uses the same width floor (12) as --print. read_text_bytes checks the full text only when the first read came back short. Not fixed: line breaking for CJK text and single tokens wider than the row, because breaking inside a word needs the word-to-source-line mapping in Paragraph::flush to count pieces, which belongs with the cell renderer work; emphasis spanning a line break, because orgize spans that cross lines need per-line pieces in render_range. Tests: minor_rendering_fixes, markdown_slugs_match_github, markdown_backtick_commit_resolves_once_to_embedded_target, jump_prefixes_ignore_spaces_after_the_colon, and a zoomed print_tree check. tmux at 54 columns. The first string-based visible_width cost 22 percent more instructions on docs/adr-0001-render-system.org (9.40M to 11.51M, --plain --width 100); an ASCII fast path, measuring only non-ASCII runs as strings, brings it to 9.23M, below the previous commit. Follow-up: heading keyword, priority, title and tags now come from one pass over the headline's children as source slices (no per-headline rowan walks or String allocations); todo_keywords finds # with memchr and checks only line starts; wrap_table_cell computes each glyph width once (char width, string width only for joined emoji) and keeps styles by index instead of cloning a String per character. bench_ab receipt ~/.cache/org-view/ab/20260929T002315-c8-perf2 (control fc03fe3, output identical on every document, A/A null 0.998 to 1.0003): source-heavy-400 0.960 at 100 and 0.957 at 54 columns, other documents 0.93 to 0.98. Follow-up: visible_width measured a keycap such as 1 + U+FE0F as one column where the string width is two. It now measures text between controls as a string, with ASCII-only stretches and ASCII bytes away from non-ASCII text still counted a byte per column; ASCII controls are zero columns. Test: visible_width_fast_path_matches_string_width, a property test over random strings against unicode-width on the text between controls. bench_ab receipt ~/.cache/org-view/ab/20260929T002649-c8-keycap3 (control 56d9399, output identical, A/A null 0.9997 to 1.0009): 0.99 to 1.03, the most on AGENTS.md (1.031) and the C1 report at 54 columns (1.029), whose rows mix ASCII with box-drawing and emoji.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1122,7 +1122,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:53] \\
   Fixed: SourceView::handle ignores a left click on a body row that has no source line (line_at returns None) instead of treating it as line 0, so no mark is pushed and point stays put. The change is local to that match arm. Test: click_below_the_end_of_file_keeps_point_and_marks. Checked in tmux: in a three-line Rust file, a click on row 12 leaves the modeline at 1/3 (the base binary shows 0/3). Performance: one bench_ab run (receipt ~/.cache/org-view/ab/20260928T233642-c4-all, core 17, six rounds, load 4.7 to 5.9) compared base d9c8559 with the whole C4 change. The --print output hashes match on every document. Per-copy instruction ratios, candidate over control, at 100 and 54 columns: code review report 1.0013 and 1.0003, README 0.998 and 0.996, pandoc math sample 0.993 and 0.993, synthetic source-heavy 1.0034 and 1.0114, with A/A nulls between 0.999 and 1.000. The source-heavy document has no math and runs none of the changed code; a build with only the LaTeX change moves its whole-process count by +0.2 percent and the full candidate by -0.16 percent, so its ratio reflects code layout, not added work. source_scroll_harness on src/tui.rs: frame medians within 1 to 2 microseconds across arms (p50 14 to 16.5, p95 15 to 20); runs in all three arms, the control included, tripped the harness's 8 ms cold-frame assertion under shared load, and the 100x30 wheel case has no control run.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1142,7 +1142,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:26] \\
   Comment links are now found with the Org link closer on the comment part of the line only (after a // that is not a URL scheme, or a line starting with #, /* or *) and styled in place over bat colours; the line text, tabs and columns are unchanged, isearch sees the literal text, and hits use the same tab stops as clip_ansi. Test: org_link_in_source_comment_is_styled_in_place_and_clickable. Checked in tmux at 100 and 54 columns (hover, click, isearch rows). Perf, release source_scroll_harness sweep pinned to one core, 5 interleaved rounds with an A/A control: frame p50 and settle times match control within the A/A spread on src/tui.rs and a 2.6 MB generated file at 100x30 and 54x30 (a wash, not a gain).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1169,7 +1169,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:30] \\
   Symbols carry a bare name, aliases and an optional scope for matching. Rust trait impls are labelled impl<T> Trait for Type<T> and matched as Trait for Type (alias Type); inherent impls match the type without generics, so Foo/new resolves. Go methods are labelled method (A) String with receiver scope A, so A/String resolves. The whole query is tried as one name before splitting on /, so my/open and a JSON key src/lib resolve. Segments compare whole bare names, so the JSON key user name no longer matches name, and TOML array tables answer to their entry name. Ancestors come from the outline depth stack. Tests: rust_trait_impls_keep_the_trait_and_strip_generics_for_lookup, go_methods_are_addressed_through_their_receiver, names_containing_a_slash_resolve_as_one_segment, data_keys_match_whole_names_and_array_table_entries. Checked in tmux by following Org links into Rust, Go, Elisp and JSON files (each landed on the right line) and the imenu at 54 columns. Perf: release --tree on a 2.6 MB Rust file, 5 interleaved rounds of perf stat -r 5 on one core: instructions 3.8996e9 against 3.9044e9 for control (-0.1 percent, a wash); output differs only in trait impl labels.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1204,7 +1204,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 00:02] \\
   One highlight worker per view now loads bat assets once and keeps syntect parse and highlight state at every chunk boundary it has passed, so the file is parsed from the top at most once; it reads new requests between chunks, the view keeps every chunk result it receives (no epoch or width filter), the full-cache pass is the same worker idle work, and typed runs come from the same regions for every Rust row. Rows are written the way bat prints them. Tests: chunked_rows_match_bat_in_any_request_order (whole files in several languages, CRLF, BOM, 16 KiB lines, shebang), earlier_chunks_restart_from_checkpoints_without_reparsing, worker_serves_requests_then_completes_the_full_pass, chunk_results_from_superseded_requests_are_kept. Perf, release scroll harness sweep on core 16, 6 interleaved rounds with an A/A control, control fa71be4: cold settle on src/tui.rs 1097 to 336 ms (arrow, 100x30; 54x30 alike), on a 2.6 MB generated Rust file 5388 to 1648 ms, on a 437 KiB full-cache file 512 to 272 ms; A/A within a few percent; cold frame p50 and p95 equal within 1 us. Warm frames: the control sweep aborts on its 8 ms budget assert in every warm run, so there is no full warm pair; candidate warm p50 27 to 36 us, and the one control warm sample (54x30 arrow) was 30/33 us against 27/29. bench_ab receipt ~/.cache/org-view/ab/20260928T235132-c9-highlight-warm: --print instruction ratios 0.992 to 1.004, A/A 1.000, output hashes equal. In tmux, 30 PageUps near the end of the 2.6 MB file coloured the view in 62 ms against 5410 ms for the control.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1250,7 +1250,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 00:03] \\
   A TOML table now records its parent table, and placing a table extends only that enclosing chain, so a sibling array element that shares the key prefix keeps its own range. Test: toml_subtable_extends_only_its_own_array_element. Checked in tmux: folding the first [[items]] element hides only its own keys, not the second element and its [items.sub]. Perf: the outline pass walks the parent chain instead of every earlier table, which is less work per table; no benchmark was run for this outline-only change.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1270,7 +1270,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 00:06] \\
   Rows are highlighted without wrapping, so resize no longer clears the syntax cache or restarts the full pass, and the worker request carries no width. Leaving the tree view now requests the visible chunks, whatever key closed it. Tests: resize_keeps_the_syntax_cache_and_leaving_the_tree_requests_syntax, and elisp_shows_plain_rows_then_installs_one_background_full_cache now asserts the cache survives a resize. Checked in tmux: resize in tree view to 54 columns and Esc leaves the contents coloured. Perf: no benchmark was run; the change only removes work (a whole-file re-highlight per width change for full-cache files) and adds one visible-chunk request when the tree closes, and no draw-path code changed.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1293,7 +1293,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 00:10] \\
   Each item: (1) folding an ancestor of the zoomed symbol no longer hides the zoom (VisibleLines::rebuild skips a fold that covers the zoom root); (2) a click stores the character column under the pointer, counting tabs to the eight-column stops the view draws, so the editor column and the xref identifier are right in tab-indented files; (3) tree clicks only select within the tree rows, not on the modeline; (4) outlines now cover TypeScript enums, abstract classes and their abstract methods, namespaces and modules and anonymous default exports, Rust trait method signatures, macro_rules! and unions, Go type aliases, and Elisp defalias with a quoted name and cl-defstruct; (5) t selects the innermost enclosing symbol, the one the header shows; (6) cancelling imenu, isearch or the mark picker restores the folds and zoom its preview opened, then point, so imenu Esc no longer restores a stale row index; (7) a structural link into a file type without an outline, or to a symbol the outline lacks, opens at the first line naming the symbol (or the top) with the reason in the echo area instead of failing; (8) long lines: typed and ANSI rows now come from the same syntect regions (highlight worker commit), so they cannot diverge; (9) the kinds that never produced a label (lexical and variable declarations, Go type_declaration, async_function_definition) are gone from the declaration list, and impl_item has its own labeller; (10) the scroll harness asks the view for full-cache eligibility. Tests: folding_an_ancestor_of_the_zoom_keeps_the_zoomed_lines, click_columns_count_characters_through_tabs, tree_click_on_the_modeline_row_selects_nothing, tree_selects_the_symbol_the_header_shows, cancelled_previews_restore_folds_and_zoom, symbol_links_fall_back_to_text_and_still_open, outlines_cover_enums_namespaces_signatures_macros_aliases_and_elisp_forms, structural_names_are_the_last_path_segment. Checked in tmux: zoom then fold of the parent from the tree keeps the zoomed body; isearch into a fold then Esc refolds at 54 columns; links to a .txt symbol and a missing Rust symbol open with the notice. Perf: no draw-path or per-frame code changed (fold rebuilds, clicks, outline parsing and link opening only), so no benchmark was run.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1350,7 +1350,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:32] \\
   Fixed: known_junk now judges the path relative to the picker root (initial candidates, marked buffers and the scan), so a root inside a junk-named directory such as target/proj lists its files. Test: root_inside_a_junk_named_directory_still_lists_its_files. Checked in tmux at 100 and 54 columns.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1372,7 +1372,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:37] \\
   Fixed: WorkerJob now owns a cancellation token and a deadline and runs on a named ov- thread; dropping the job cancels it. run_command (async_open.rs) starts each child in its own process group, drains its pipes on named threads, and kills and reaps it at cancellation, at its deadline or on drop, so GNU timeout is no longer used (removed from the Nix runtime path and README). The picker scan, x i git log, git show, delta and the xref search all run through it; xref is now a WorkerJob with a deadline, and the scan has one deadline for both rg runs. Tests: dropping_a_job_kills_and_reaps_its_child, deadlines_are_enforced_in_process_and_keep_partial_output, stopping_a_stream_kills_the_child_and_input_is_fed_concurrently, a_missing_program_is_a_spawn_error, worker_threads_are_named. tmux: C-l to / then ESC; the full-filesystem rg child was gone within about 100 ms. Fermi: no per-frame or per-row work added; workers poll children every 5 ms off the UI thread.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1404,7 +1404,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:41] \\
   Fixed: rg_files keeps the output of a run killed at its deadline, dropping only an unterminated last entry (listed_paths), and scan_project returns the listing with a notice instead of an error; an include-scan failure or timeout keeps the main listing and reports why in the echo area. Tests: a_cut_short_listing_drops_only_its_unterminated_last_entry, a_timed_out_scan_is_a_partial_listing_not_an_error, a_failed_include_scan_keeps_the_main_listing. tmux: launcher mode in a root whose include directory is unreadable listed src/main.rs and showed 'Include scan failed: rg: locked: Permission denied'.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1426,7 +1426,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:49] \\
   Fixed: the picker previews through one LatestWorker (async_open.rs, named ov-file-preview): each request cancels the previous one, the worker waits 30 ms for the selection to settle and skips superseded requests, results carry a generation and stale ones are dropped, and load_preview checks cancellation between read, prepare and render. The rendered preview stays capped at 64 KiB (PREVIEW_BYTES); the whole file is still read because accepting keeps it, recorded as the remaining limit. Candidate labels are cached per candidate and recomputed only when the root changes. Tests: latest_worker_runs_only_the_request_that_settles, a_superseded_result_is_never_delivered, rapid_selection_moves_preview_only_the_final_file. tmux on a 50,000-file synthetic listing: 20 fast C-n presses left one ov-file-preview thread and previewed the final selection; typing, Backspace, C-u, Esc and C-g behaved and the cursor stayed on its file. Keystroke-to-prompt latency on that listing (release, core 15, 6 rotating rounds with an A/A null): control median 15.9 ms p95 18.2, null 15.8/18.3, candidate 7.0/10.3; receipt ~/.cache/org-view/ab/20260929T014853-c6-picker-keylat/.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1450,7 +1450,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:51] \\
   Fixed: refresh is split. refresh (query edits) resets the status and a deferred Enter and filters from the top; refilter (a landing scan, a root change) keeps the selected file, the pending Enter and the status. Scan notices moved to their own scan_notice field shown by FilePicker::echo, so a preview no longer hides them. run_core previews the selection after a scan lands, so launcher mode (plain ov) previews the first file. Test: a_landing_scan_keeps_a_pending_enter_the_selection_and_the_status. tmux: plain ov in a directory previewed .fzfxinclude as soon as the listing arrived, kept the include-scan notice, and RET opened it.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1473,7 +1473,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:58] \\
   Fixed every sub-item. The xref prompt now takes the shared minibuffer editing keys through edit_query and C-n/C-p through the shared selection keys (the_prompt_takes_the_shared_minibuffer_editing_keys). x i reads the first 64 KiB as bytes and decodes lossily, so a split character no longer loses the file ID (the_file_id_survives_a_character_split_at_the_read_limit); the Recent Git commits header appears only with commits, field labels share one column, the modified time prints its UTC offset (%:z, as chrono has no local zone names), and the header band spans the last column (fields_align_and_no_commit_header_without_commits, cached_facts_reflow_and_reskin_without_refetching). Picker names are built from rg's bytes, and xref decodes rg's base64 bytes paths (a_non_utf8_file_name_is_kept_as_bytes; opening such an xref result still goes through a lossy file: link, left as is). .fzfxinclude entries and included results are normalized lexically and deduplicated (non_utf8_names_and_include_aliases_list_real_files_once). *log* is now a MessageLog: bounded to 1000 entries, levels from push_error for panic and tool notices and otherwise read only from the lead before the first colon, so Opened error-handling.org is INFO, and it is copied only when *log* itself is previewed instead of joined on every keystroke (log_uses_levels_and_stays_out_of_buffer_search). The palette log entry shows no binding, and palette_bindings_name_keys_that_run_their_command checks every palette binding against the keymap. which_key now merges the children of every scope feed falls through to (which_key_lists_every_key_that_feed_accepts_after_a_prefix). FaceSpec: ansi_strings_match_their_face_fields parses each ANSI string against its fields; MODELINE_BAR, SELECTED_LINE and SEARCH_SELECTED_LINE are declared background-only. tmux: x i outside a repository shows aligned fields and no commit header; M-x log shows no binding; the xref prompt honours C-a, C-e and C-w.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1514,7 +1514,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 22:59] \\
   Benchmarks detect a frame by the end of synchronized output (ESC [ ? 2026 l) and a ready view by 150 ms of quiet after a frame; bench_scroll uses the current keys (TAB then Left to fold each heading, g s for the top). Regression test: bench_test.py (python3 -m unittest bench_test) drives the built binary: first and ready frames, one complete frame per key, fold setup.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1538,7 +1538,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:01] \\
   flake.nix filters its system list by nixpkgs.lib.systems.flakeExposed, so the locked nixpkgs (which dropped x86_64-darwin) no longer throws. Regression check: nix flake check --no-build --all-systems now passes (x86_64-linux, aarch64-linux, aarch64-darwin); README Develop lists it.
   Follow-up: nix flake update now follows nixos-unstable instead of the registry entry, and flake.lock's narHash changed (github tarball instead of the channel tarball) although the revision did not.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1558,7 +1558,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:03] \\
   StyledCell gains WIDE_LEAD, WIDE_CONTINUATION and ERASED flags (RESERVED_FLAGS). blit_window and fill mark one extra column on each side dirty and erase any wide-glyph half the write orphans, at either rectangle edge or the frame edge; DiffRuns widens each run to whole glyphs. FrameComposer is still not wired into the TUI. Tests in surface.rs: overwriting_right_half_of_cjk_erases_its_lead, overwriting_left_half_of_emoji_at_row_edge_erases_its_continuation, continuation_only_change_at_row_edge_emits_whole_glyph, lead_only_change_at_row_edge_emits_whole_glyph, blit_cutting_wide_glyphs_at_both_edges_erases_the_cut_halves, blit_next_to_wide_glyphs_erases_orphaned_neighbours, wide_lead_in_last_frame_column_is_erased, discarded_cut_restores_the_whole_glyph.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1582,7 +1582,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:13] \\
   Fixed: a full dirty set merges the new rectangle with the one whose union grows least (full_dirty_set_merges_instead_of_failing, full_dirty_set_merges_the_closest_rectangles); PaintPlan::new rejects a missing face before painting (missing_face_is_rejected_before_any_output_is_written); Face::DEFAULT_COLOR is a terminal-default channel ThemePalette accepts, and the live adapter uses it for unset colours (terminal_default_colour_is_a_valid_channel); Face::BOLD, UNDERLINE and OVERLINE define the attribute bits and the cell path now emits overline (overline_attribute_reaches_the_terminal); blit_window and fill clip to the frame (blit_and_fill_clip_to_the_frame); diff runs are row-major (diff_runs_come_out_in_row_major_order); OverlayLayer.priority is removed because slice order is the priority; the source view sizes the cell-row scratch on resize and render no longer reserves (render_reuses_prepared_scratch_and_declines_wider_rows). Partly open: the cell path now takes its selected-line colours from named faces in src/tui/faces.rs, but HL_LINE_BACKGROUND in src/tui.rs still repeats the selected-line colour, and the search-match and selection colour IDs stay adapter-local roles until the source view resolves faces through ThemePalette; both left because src/tui.rs was being changed by parallel cards. Perf (release, taskset -c 20, 11 interleaved rounds, rustc 1.93.1 both arms): source_scroll_harness instructions 11.2888e9 candidate vs 11.2877e9 control and 11.2887e9 control A/A; cycles +2.4 percent pinned to one core, frame percentiles identical unpinned; --print output and instructions identical.
   Follow-up: diff() starts at row 0 on a first frame or forced full repaint (row-major start had skipped rows above the first dirty rectangle); tests full_repaint_repro and the randomized fuzz::random_ops_match_terminal_model (2,000 seeds by default, OV_RENDER_FUZZ_SEEDS to raise; 300,000 pass).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1610,7 +1610,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:20] \\
   Fixed: workspace default-members covers ov-render, so plain cargo test and the Nix check phase test it (checked: plain cargo test runs the ov-render unit tests). bench.py parses perf stat with parse_perf_stat, which sums hybrid cpu_core/cpu_atom counts and reports <not supported> counters as null (bench_test.PerfStatParsing). bench.py, bench_tui.py, bench_scroll.py and bench_bursts.py take --warmup (default 1 discarded round) and resolve paths from the script directory (ran all four from /tmp); paint.rs discards one warm-up sample and reports median, min and max of OV_PAINT_SAMPLES samples. Release profile: thin LTO and codegen-units 1; perf stat on one pinned core, 7 interleaved rounds, rustc 1.93.1 both arms, identical output: instructions -3.7 percent (--print ADR), -13.2 percent (--print README), -3.0 percent (source_scroll_harness); cycles -4.7, -10.0, -4.6 percent; A/A under 0.6 percent; clean release build about twice as long. New profiling profile with line tables. rust-version 1.90 (highest among locked dependencies; clippy incompatible_msrv passes). Flake: nixpkgs input is github:NixOS/nixpkgs/nixos-unstable locked to the same revision, test tools moved to nativeCheckInputs, version read from Cargo.toml, xdg-utils wrapped only on Linux; nix flake check --no-build --all-systems passes; a full nix build was not run. clap and pulldown-cmark pins relaxed to caret (Cargo.lock still pins); bat and syntect pins kept with the parity reason in Cargo.toml. .gitignore ignores /result and /result-*. Left open: the code still calls xdg-open on macOS (src/main.rs and src/tui.rs, owned by other cards now).
   The exact pins on clap and pulldown-cmark were relaxed to caret ranges.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1710,7 +1710,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 07:58] \\
   Done in C10 without changing behaviour. main.rs now only lists modules; the CLI is cli.rs, the renderer render.rs with render/code.rs and render/table.rs, display paths and the rg ID lookup paths.rs. ScreenPresenter moved to tui/presenter.rs, the mark ring picker to tui/mark_picker.rs, and the five overlay Options in run_core became one Overlay enum (tui/overlay.rs); each picker's input handler (CommandPalette, FilePicker, MarkPicker, FileInfo) moved next to the picker and returns an Action that run_core applies. App's help/search/tree_only/tree_search flags are one ViewMode, SourceView's are one SourceMode. The window's single-letter keys resolve to named commands in the major-mode keymaps (Keymap::where_is lists them) and pass through unchanged to the window handlers. Duplicates folded: command_overlay opens find file/marked buffers/file info for keys, clicks and M-x; RenderOutput::first_row_at_or_after replaces five ad hoc scans; SourceView::max_top replaces seven clamps. Left open: region context scopes need character-level point (the source-position model), so set_modes still passes no contexts; viewport_preview is a render cache, not a mode. Tests: overlay_take_keeps_a_different_overlay_open, handle_edits_the_query_and_returns_the_chosen_command, handle_cancels_to_the_origin_or_quits_the_launcher, cancelling_the_mark_picker_restores_the_origin_window, handle_cycles_the_skin_and_closes_on_escape_q_and_c_g, view_modes_exclude_each_other, leaving_the_symbol_tree_drops_its_search, every_document_window_key_resolves_to_a_named_command, a_hidden_line_maps_to_the_next_visible_row. Measured with scripts/bench_ab.py against 5f8863e on core 13: --print hashes identical, instruction ratios within 0.998-1.002 except source-heavy-400 at 54 columns (0.989, fewer instructions; codegen shift, the print path is unchanged), scroll harness p50/p95 equal at 100x30 and 54x30. A tmux key-script of Org, Markdown, source and directory sessions gave identical screens to the control.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1737,7 +1737,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 08:01] \\
   The two paths stay until the next render milestone, by user decision of 2026-09-29 (window plan, decision-ansi-retirement): the ANSI source-row path retires, the cell-diff presenter for every row is the milestone right after C10, and typed syntax does not widen to more languages first. C10 puts the ANSI row helpers behind one marked boundary, src/tui/ansi_rows.rs (current-line and hover backgrounds, landing pulse, match highlights, clipping), documented as retiring so the milestone deletes it whole. Its two colour constants now come from faces (SELECTED_LINE and a new LINK_HOVER face), so no UI colour is copied between the paths; the face-field disagreement was already fixed and ansi_strings_match_their_face_fields now also covers LINK_HOVER. The ADR, window plan decision, ov-render README, the source-row migration log and AGENTS.md name the boundary and the milestone; the frame composer, surfaces and theme palette get their first callers in that milestone. No behaviour change: the tmux key script gave identical screens.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1758,7 +1758,7 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 08:08] \\
   Each item: (1) the raw Alt-Enter follow-link branch in run_core is gone; M-RET resolves to the editor in every document, tree and source map, so the branch only ran with the ? help open, where it followed a link instead of closing help; (2) the bare g arms of App::key and the tree key handler are gone (g is a prefix; g s and g e reach the windows as Home and End); (3) interactive tree narrowing: TreeOutline::zoom_root was only ever set by print_tree, so the field and the reflow and re-entry code that restored it are gone, and narrow() only sets the range --tree --zoom prints; (4) print_tree takes a JumpTarget, so its --search branch cannot exist (clap already rejects --tree with --search); (5) the outline kinds that never produced labels were already removed by C9; (6) header_rows() became the HEADER_ROWS constant. Tests: m_ret_and_g_never_reach_the_window_handlers; the mark and tree tests that pressed g now press Home. --tree output for plain, zoomed, id, heading and out-of-range line targets hashes the same as the control, and the tmux key script gave identical screens.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1943,7 +1943,7 @@ finding's state and its step's state can be tracked together.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:08] \\
   C2 closed; see the archive log.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1969,7 +1969,7 @@ still fails.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:08] \\
   C3 closed; see the archive log.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -1995,7 +1995,7 @@ still fails.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:08] \\
   C4 closed; see the archive log.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -2021,7 +2021,7 @@ still fails.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 05:03] \\
   C5 closed; see the archive log.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -2053,7 +2053,7 @@ still fails.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 05:19] \\
   C6 closed; see the archive log.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -2084,7 +2084,7 @@ This is the order the rolled-back picker experiment skipped.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:27] \\
   C7 closed; see the archive log.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -2104,7 +2104,7 @@ This is the order the rolled-back picker experiment skipped.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:08] \\
   C8 closed; see the archive log.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -2132,7 +2132,7 @@ This is the order the rolled-back picker experiment skipped.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:08] \\
   C9 closed; see the archive log.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -2158,7 +2158,7 @@ This is the order the rolled-back picker experiment skipped.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 08:27] \\
   C10 closed; see the archive log.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -2206,7 +2206,7 @@ fixes are the exception.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:08] \\
   C12 closed; see the archive log.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 

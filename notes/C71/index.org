@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29: scrolling mixes row states from different moments
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee3b-fb3c-7de6-b543-6ca540217094
 :ADDED:    [2026-09-29 Tue 10:35]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 13:00]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 - Card state STARTED → DONE [2026-09-29 Tue 13:14]
   Note: Checker and header fix in 7e87b2c
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 #+title: C71 — Consistent frames while scrolling
@@ -73,7 +73,7 @@ mix rows from different states. Recorded as a frame invariant in
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 13:14] \\
   Fixed in 7e87b2c.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 

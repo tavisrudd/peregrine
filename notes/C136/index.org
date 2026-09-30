@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C117 review 2026-09-29: in x b, a query with no matches keeps previewing the last candidate; Enter does nothing
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0ef65-0080-7a6b-a1e9-c595188d9add
 :ADDED:    [2026-09-29 Tue 15:59]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 16:06]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 16:15]
   Note: Preview clear in 19386a2
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C136 — Buffer picker previews with no match
@@ -55,7 +55,7 @@ name gives 0/0. Repro: open an Org file, =M-x messages=, =x b=, type
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 16:11] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

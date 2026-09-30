@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   User request 2026-09-28: after the remediation plan, another complete review and an architectural plan (domain model and API from Emacs and data-oriented design, extension language, startup budget)
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0edc7-9d0c-77ad-b3ee-5c4fc2bdd2b0
 :ADDED:    [2026-09-29 Tue 08:27]

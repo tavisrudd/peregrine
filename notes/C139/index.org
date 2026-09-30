@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C30 report 2026-09-29: source comments now link bare http(s) URLs through render::bare_url_len; Org and Markdown prose does not
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0ef84-4096-7eb4-b360-1e2dc60932f4
 :ADDED:    [2026-09-29 Tue 16:33]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 17:58]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 18:22]
   Note: Bare URLs in prose, 39bd609; +0.3-0.6% on URL-free docs
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C139 — Bare URLs in Org and Markdown
@@ -54,7 +54,7 @@ Org itself (and Markdown autolinks) treat it as a link.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 18:21] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

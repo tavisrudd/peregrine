@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User request 2026-09-29: log perf budget outliers with context to *log* without echoing
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee63-eb2c-79f2-908c-499840868fdf
 :ADDED:    [2026-09-29 Tue 11:18]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 11:18]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 - Card state STARTED → DONE [2026-09-29 Tue 12:06]
   Note: Over-budget frames and slow startup log PERF entries with phases (5e6cf6b).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C90 — Log frame budget outliers
@@ -69,7 +69,7 @@ way. Needs C29's one-entry-per-line log first.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 12:04] \\
   bench_ab 738b9f1 vs 5e6cf6b (receipt ~/.cache/org-view/ab/20260929T120100-c90): print instr ratios 0.997-1.002, null 1.000, parity ok; scroll harness p50/p95 unchanged. C29 bench 8b6a720 vs 3fffc62: instr 0.999-1.003, scroll p50 unchanged.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 

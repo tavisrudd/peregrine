@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   User request 2026-09-28: make ov render mermaid
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0ebae-9667-7a94-ac42-a019d747dc7d
 :ADDED:    [2026-09-28 Mon 22:41]

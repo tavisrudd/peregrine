@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   Remediation work 2026-09-28/29: warm App::draw allocates per frame
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ec17-7342-7d7d-ad76-a4c4db77f26f
 :ADDED:    [2026-09-29 Tue 00:35]
@@ -96,7 +96,7 @@ zero.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:27] \\
   Done in C7 commit 0f9cf64: the test scrolls a generated fixture with a fixed label.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 

@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-09-29: pressing d d (show, then hide drawers) can leave the current-line highlight invisible until point moves
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :ID:       org:01a0eec2-249b-7fbe-81c5-85cfbc15ec90
 :ADDED:    [2026-09-29 Tue 13:01]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 13:15]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 - Card state STARTED → DONE [2026-09-29 Tue 13:42]
   Note: Fixed in da0a278
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 #+title: C113 — Current line lost after drawer or fold changes
@@ -78,7 +78,7 @@ re-renders. Coordinate with C96 (one current-line highlight).
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 13:42] \\
   Fixed in da0a278.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 

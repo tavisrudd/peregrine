@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User request 2026-09-29: M-- in the global keymap so it quits even in a completion menu
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee43-7d6b-741f-9cfc-3c2d28cc63dc
 :ADDED:    [2026-09-29 Tue 10:43]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 10:43]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 - Card state STARTED → DONE [2026-09-29 Tue 10:50]
   Note: M-- quits from every state (0e18a21).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C78 — M-- quits from anywhere
@@ -56,7 +56,7 @@ key that closes ov from any state.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 10:50] \\
   New keymap Scope::Override (single keys ahead of every scope, even a pending prefix) holds M--; run_core asks it right after dropping releases, before startup, file info, the y/N prompt, overlays, pickers and searches, and returns like x q. Tests: tui::tests::meta_minus_quits::* (per state, legacy Alt/Meta, kitty press and repeat, release ignored) and keymap override_scope_wins_over_text_input_and_pending_prefixes. tmux at 100 and 54 cols: M-x, x f, r, g m, isearch, source C-s, M-t, help, x i, y/N prompt, tree, x prefix all exit to a clean shell (no alt screen, mouse or keypad mode; long line wraps). Performance: one hash lookup per key event, off the draw path; no benchmark.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 

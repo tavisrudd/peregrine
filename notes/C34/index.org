@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   Remediation work 2026-09-28/29: --print of a large Org file is slow
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ec17-74fd-72bd-8645-0c629e2a869e
 :ADDED:    [2026-09-29 Tue 00:35]

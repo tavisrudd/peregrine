@@ -5,7 +5,7 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User request: full code review, bug search, docs and plans audit
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0eba3-cd3e-73f5-b8f4-97b8b05c875a
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -13,7 +13,7 @@
 :LOGBOOK:
 - Card state TODO → DONE [2026-09-28 Mon 22:33]
   Note: Review report notes/C1/report--code-review-2026-09-28.org; remediation queued as C2-C13
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
   Model: claude-opus-5-5
 :END:
@@ -51,7 +51,7 @@ link to their plan step and each step links back.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 22:33] \\
   C2 to C13 created and ranked in notes/org-view/sequence.org.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
   Model: claude-opus-5-5
 :END:

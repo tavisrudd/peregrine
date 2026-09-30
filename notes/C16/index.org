@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Move point before scrolling on arrow keys
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-6280-7d7c-b5d6-01a1ea775b58
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 11:09]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 - Card state STARTED → DONE [2026-09-29 Tue 11:32]
   Note: Source view keys move point within the viewport (cd4ce16).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C16 — Point movement before scrolling
@@ -82,7 +82,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 11:31] \\
   Source view arrows, j/k, PageUp/PageDown and Space move point and scroll only at the edges; the wheel scrolls and keeps point on screen. Tests: arrow_keys_move_point_within_the_viewport_and_scroll_at_the_edges, source_page_keys_move_point_and_wheel_keeps_it_on_screen.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
@@ -173,7 +173,7 @@ control 35f97f7 clean, candidate 35f97f7 with this diff, rustc 1.93.1, core
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 11:31] \\
   Menus keep Up/Down selection; source mark picker test extended; M-x palette checked in tmux.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 

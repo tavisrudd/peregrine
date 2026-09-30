@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29: with two tmux clients the old larger size stays after focus, modeline hidden
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee93-d2fc-7f2f-8adc-8cc9ae8838fc
 :ADDED:    [2026-09-29 Tue 12:11]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 12:11]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 - Card state STARTED → DONE [2026-09-29 Tue 12:34]
   Note: Resize after a dropped SIGWINCH or a focus size change (ddba978).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C103 — Size check on focus
@@ -60,7 +60,7 @@ event, through the same code path.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 12:33] \\
   Cause: crossterm 0.29 drops a SIGWINCH ready in the same poll as input; own SIGWINCH flag plus focus/C-l size checks feed the resize path.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 

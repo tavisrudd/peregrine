@@ -5,7 +5,7 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User direction 2026-09-29: guarded-cargo should count free memory plus caches; MemAvailable misses the ZFS ARC
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :ID:       org:01a0eee2-4fb0-70ed-a20a-682765865e4b
 :ADDED:    [2026-09-29 Tue 13:36]
@@ -13,7 +13,7 @@
 :LOGBOOK:
 - Card state TODO → DONE [2026-09-29 Tue 13:36]
   Note: Fixed in e012abd
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 #+title: C119 — Build guard counts the ZFS cache
@@ -50,7 +50,7 @@ guard to count free memory plus caches.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 13:36] \\
   Fixed in e012abd.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :END:
 

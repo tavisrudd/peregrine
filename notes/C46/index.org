@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User decision 2026-09-29: retire the ANSI source-row path today; cell-diff presenter for all rows is the next render milestone
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ed8a-472f-7cf9-a805-b803b2a08e8b
 :ADDED:    [2026-09-29 Tue 07:20]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 08:37]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 - Card state STARTED → DONE [2026-09-29 Tue 11:06]
   Note: Every row drawn as canvas cells; ANSI row path retired (811c7cd..65d0c24).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C46 — Retire the ANSI row path
@@ -65,7 +65,7 @@ behind one boundary so that this card can remove it.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 09:50] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
@@ -79,7 +79,7 @@ modeline, echo area, pickers and overlays as cell rows through one presenter.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 09:50] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
@@ -93,7 +93,7 @@ duplicated colour constants; faces come from one table.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 09:55] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 

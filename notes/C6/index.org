@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Make background work cancellable
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0eba6-bf14-7b07-9050-b54fb7d35185
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 01:27]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Card state STARTED → DONE [2026-09-29 Tue 05:19]
   Note: Commits on main: 4bdeb01 5adba19 320456e a524fc6 2bc7e8a 864f689 9452810 26a12b5 4f5a4fd b2ec859 70a42fa d33b082 03c784a dda4449 c1c30b6 3bef9c3 67bfb7c 08a7da8 . Ported onto main after C5; reviewed; review fixes (group kill on exit, exit labelling, child registry on quit and panic, cancel wiring for git and delta, debounce, thread-name and palette tests, log levels) included. Open: a viewer killed by a signal still leaves child groups. Checks pass.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 #+title: C6 — Cancellable jobs
@@ -84,7 +84,7 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:32] \\
   Fixed: known_junk now judges the path relative to the picker root (initial candidates, marked buffers and the scan), so a root inside a junk-named directory such as target/proj lists its files. Test: root_inside_a_junk_named_directory_still_lists_its_files. Checked in tmux at 100 and 54 columns.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -98,7 +98,7 @@ Finding: [[id:org:01a0eb90-b1a1-7f77-93da-f6090884419e][Junk-named ancestors]]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:37] \\
   Fixed: WorkerJob now owns a cancellation token and a deadline and runs on a named ov- thread; dropping the job cancels it. run_command (async_open.rs) starts each child in its own process group, drains its pipes on named threads, and kills and reaps it at cancellation, at its deadline or on drop, so GNU timeout is no longer used (removed from the Nix runtime path and README). The picker scan, x i git log, git show, delta and the xref search all run through it; xref is now a WorkerJob with a deadline, and the scan has one deadline for both rg runs. Tests: dropping_a_job_kills_and_reaps_its_child, deadlines_are_enforced_in_process_and_keep_partial_output, stopping_a_stream_kills_the_child_and_input_is_fed_concurrently, a_missing_program_is_a_spawn_error, worker_threads_are_named. tmux: C-l to / then ESC; the full-filesystem rg child was gone within about 100 ms. Fermi: no per-frame or per-row work added; workers poll children every 5 ms off the UI thread.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -152,7 +152,7 @@ candidate 8.1 (11.1), =~/.cache/org-view/ab/20260929T051820-c6-port-keylat/=.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:41] \\
   Fixed: rg_files keeps the output of a run killed at its deadline, dropping only an unterminated last entry (listed_paths), and scan_project returns the listing with a notice instead of an error; an include-scan failure or timeout keeps the main listing and reports why in the echo area. Tests: a_cut_short_listing_drops_only_its_unterminated_last_entry, a_timed_out_scan_is_a_partial_listing_not_an_error, a_failed_include_scan_keeps_the_main_listing. tmux: launcher mode in a root whose include directory is unreadable listed src/main.rs and showed 'Include scan failed: rg: locked: Permission denied'.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -166,7 +166,7 @@ Finding: [[id:org:01a0eb90-b1a2-7bfc-b5c5-7a16f586beb6][Timeout drops results]]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:49] \\
   Fixed: the picker previews through one LatestWorker (async_open.rs, named ov-file-preview): each request cancels the previous one, the worker waits 30 ms for the selection to settle and skips superseded requests, results carry a generation and stale ones are dropped, and load_preview checks cancellation between read, prepare and render. The rendered preview stays capped at 64 KiB (PREVIEW_BYTES); the whole file is still read because accepting keeps it, recorded as the remaining limit. Candidate labels are cached per candidate and recomputed only when the root changes. Tests: latest_worker_runs_only_the_request_that_settles, a_superseded_result_is_never_delivered, rapid_selection_moves_preview_only_the_final_file. tmux on a 50,000-file synthetic listing: 20 fast C-n presses left one ov-file-preview thread and previewed the final selection; typing, Backspace, C-u, Esc and C-g behaved and the cursor stayed on its file. Keystroke-to-prompt latency on that listing (release, core 15, 6 rotating rounds with an A/A null): control median 15.9 ms p95 18.2, null 15.8/18.3, candidate 7.0/10.3; receipt ~/.cache/org-view/ab/20260929T014853-c6-picker-keylat/.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -181,7 +181,7 @@ Finding: [[id:org:01a0eb90-b1a3-78fa-b230-6c16c836b54b][Preview thread per move]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:51] \\
   Fixed: refresh is split. refresh (query edits) resets the status and a deferred Enter and filters from the top; refilter (a landing scan, a root change) keeps the selected file, the pending Enter and the status. Scan notices moved to their own scan_notice field shown by FilePicker::echo, so a preview no longer hides them. run_core previews the selection after a scan lands, so launcher mode (plain ov) previews the first file. Test: a_landing_scan_keeps_a_pending_enter_the_selection_and_the_status. tmux: plain ov in a directory previewed .fzfxinclude as soon as the listing arrived, kept the include-scan notice, and RET opened it.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -195,7 +195,7 @@ Finding: [[id:org:01a0eb90-b1a4-75f5-925c-a42eb2bbfb1d][Lost Enter]]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:58] \\
   Fixed every sub-item. The xref prompt now takes the shared minibuffer editing keys through edit_query and C-n/C-p through the shared selection keys (the_prompt_takes_the_shared_minibuffer_editing_keys). x i reads the first 64 KiB as bytes and decodes lossily, so a split character no longer loses the file ID (the_file_id_survives_a_character_split_at_the_read_limit); the Recent Git commits header appears only with commits, field labels share one column, the modified time prints its UTC offset (%:z, as chrono has no local zone names), and the header band spans the last column (fields_align_and_no_commit_header_without_commits, cached_facts_reflow_and_reskin_without_refetching). Picker names are built from rg's bytes, and xref decodes rg's base64 bytes paths (a_non_utf8_file_name_is_kept_as_bytes; opening such an xref result still goes through a lossy file: link, left as is). .fzfxinclude entries and included results are normalized lexically and deduplicated (non_utf8_names_and_include_aliases_list_real_files_once). *log* is now a MessageLog: bounded to 1000 entries, levels from push_error for panic and tool notices and otherwise read only from the lead before the first colon, so Opened error-handling.org is INFO, and it is copied only when *log* itself is previewed instead of joined on every keystroke (log_uses_levels_and_stays_out_of_buffer_search). The palette log entry shows no binding, and palette_bindings_name_keys_that_run_their_command checks every palette binding against the keymap. which_key now merges the children of every scope feed falls through to (which_key_lists_every_key_that_feed_accepts_after_a_prefix). FaceSpec: ansi_strings_match_their_face_fields parses each ANSI string against its fields; MODELINE_BAR, SELECTED_LINE and SEARCH_SELECTED_LINE are declared background-only. tmux: x i outside a repository shows aligned fields and no commit header; M-x log shows no binding; the xref prompt honours C-a, C-e and C-w.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 

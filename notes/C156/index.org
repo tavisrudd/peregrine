@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: do we have all colors defined via themeable face defs now? I want to experiment with alt color graduations for my org headlines
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0effd-3046-7a52-835c-d6578b746e69
 :ADDED:    [2026-09-29 Tue 18:45]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 18:45]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 19:23]
   Note: Faces, faces file, theme generations in 120395b..060bd61
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C156 — Themeable faces
@@ -75,7 +75,7 @@ snapshot type with named IDs; build on it if it fits.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 19:20] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Allow buffer-local paragraph fill overrides
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-6f50-730f-be2f-f5787c0cfdcb
 :ADDED:    [2026-09-28 Mon 22:58]

@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User request 2026-09-29: follow the emphasis and sub/superscript settings in ~/.emacs.d/lisp/dss-org-mode.el
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee31-87a5-710f-99d8-b5ecd073d05b
 :ADDED:    [2026-09-29 Tue 10:23]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 10:36]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 - Card state STARTED → DONE [2026-09-29 Tue 11:01]
   Note: Org markup follows the Emacs settings (c18f6e8).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C69 — Org markup follows the user's Emacs settings
@@ -76,7 +76,7 @@ consistent with the view.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 11:00] \\
   bench_ab 20260929T105706-c69-markup: Markdown parity ok; synthetic Org +0.2%/+1.1% instr (100/54, extra wrapped rows from markers).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 

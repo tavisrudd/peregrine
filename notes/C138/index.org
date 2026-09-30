@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C125 report 2026-09-29: *log* PERF entries show a stray dim * before the Context bullet, and the file: list link is cut at 54 columns
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0ef80-c3aa-7aec-909d-3a0b96f1d205
 :ADDED:    [2026-09-29 Tue 16:29]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 17:27]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 17:44]
   Note: List items break long words in a6a6dc1; the dim star is org-hide-leading-stars, intended
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C138 — Log PERF entry rendering
@@ -70,7 +70,7 @@ no current-line highlight was visible; compare with a plain =file:= link.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 17:37] \\
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

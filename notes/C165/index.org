@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C157 report 2026-09-29: a theme swap re-renders the whole shown buffer synchronously; 273 ms on a 4.7 MB file, so holding an arrow in load-theme lags
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f039-fb56-7e50-a8be-6754bb2d99f2
 :ADDED:    [2026-09-29 Tue 19:52]

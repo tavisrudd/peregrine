@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Repair tooling and build hygiene
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0eba6-c653-7307-badd-27132c70b66b
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-28 Mon 22:50]
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Card state STARTED → DONE [2026-09-28 Mon 23:34]
   Note: Benchmarks 4d10d25, flake f033ed1, wide glyphs b781368, render crate e487ac0 and 7a2ce89, build hygiene a9ae1da; reviewed and merged. Open: HL_LINE_BACKGROUND duplicate in src/tui.rs and xdg-open on macOS (route to C7).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 #+title: C12 — Tooling and build
@@ -77,7 +77,7 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 22:59] \\
   Benchmarks detect a frame by the end of synchronized output (ESC [ ? 2026 l) and a ready view by 150 ms of quiet after a frame; bench_scroll uses the current keys (TAB then Left to fold each heading, g s for the top). Regression test: bench_test.py (python3 -m unittest bench_test) drives the built binary: first and ready frames, one complete frame per key, fold setup.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -92,7 +92,7 @@ Finding: [[id:org:01a0eb90-b1a6-7e82-92c6-722d481d4782][Broken PTY benchmarks]]
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:01] \\
   flake.nix filters its system list by nixpkgs.lib.systems.flakeExposed, so the locked nixpkgs (which dropped x86_64-darwin) no longer throws. Regression check: nix flake check --no-build --all-systems now passes (x86_64-linux, aarch64-linux, aarch64-darwin); README Develop lists it.
   Follow-up: nix flake update now follows nixos-unstable instead of the registry entry, and flake.lock's narHash changed (github tarball instead of the channel tarball) although the revision did not.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -106,7 +106,7 @@ Finding: [[id:org:01a0eb90-b1a6-7f3b-b744-afa3c95c46d6][Flake darwin failure]]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:03] \\
   StyledCell gains WIDE_LEAD, WIDE_CONTINUATION and ERASED flags (RESERVED_FLAGS). blit_window and fill mark one extra column on each side dirty and erase any wide-glyph half the write orphans, at either rectangle edge or the frame edge; DiffRuns widens each run to whole glyphs. FrameComposer is still not wired into the TUI. Tests in surface.rs: overwriting_right_half_of_cjk_erases_its_lead, overwriting_left_half_of_emoji_at_row_edge_erases_its_continuation, continuation_only_change_at_row_edge_emits_whole_glyph, lead_only_change_at_row_edge_emits_whole_glyph, blit_cutting_wide_glyphs_at_both_edges_erases_the_cut_halves, blit_next_to_wide_glyphs_erases_orphaned_neighbours, wide_lead_in_last_frame_column_is_erased, discarded_cut_restores_the_whole_glyph.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -121,7 +121,7 @@ Finding: [[id:org:01a0eb90-b1a7-7ecc-9334-a5ef8032a1d0][Wide glyphs in composer]
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:13] \\
   Fixed: a full dirty set merges the new rectangle with the one whose union grows least (full_dirty_set_merges_instead_of_failing, full_dirty_set_merges_the_closest_rectangles); PaintPlan::new rejects a missing face before painting (missing_face_is_rejected_before_any_output_is_written); Face::DEFAULT_COLOR is a terminal-default channel ThemePalette accepts, and the live adapter uses it for unset colours (terminal_default_colour_is_a_valid_channel); Face::BOLD, UNDERLINE and OVERLINE define the attribute bits and the cell path now emits overline (overline_attribute_reaches_the_terminal); blit_window and fill clip to the frame (blit_and_fill_clip_to_the_frame); diff runs are row-major (diff_runs_come_out_in_row_major_order); OverlayLayer.priority is removed because slice order is the priority; the source view sizes the cell-row scratch on resize and render no longer reserves (render_reuses_prepared_scratch_and_declines_wider_rows). Partly open: the cell path now takes its selected-line colours from named faces in src/tui/faces.rs, but HL_LINE_BACKGROUND in src/tui.rs still repeats the selected-line colour, and the search-match and selection colour IDs stay adapter-local roles until the source view resolves faces through ThemePalette; both left because src/tui.rs was being changed by parallel cards. Perf (release, taskset -c 20, 11 interleaved rounds, rustc 1.93.1 both arms): source_scroll_harness instructions 11.2888e9 candidate vs 11.2877e9 control and 11.2887e9 control A/A; cycles +2.4 percent pinned to one core, frame percentiles identical unpinned; --print output and instructions identical.
   Follow-up: diff() starts at row 0 on a first frame or forced full repaint (row-major start had skipped rows above the first dirty rectangle); tests full_repaint_repro and the randomized fuzz::random_ops_match_terminal_model (2,000 seeds by default, OV_RENDER_FUZZ_SEEDS to raise; 300,000 pass).
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -136,7 +136,7 @@ Finding: [[id:org:01a0eb90-b1a8-7f47-a88f-02ce2c093104][Minor render crate issue
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:20] \\
   Fixed: workspace default-members covers ov-render, so plain cargo test and the Nix check phase test it (checked: plain cargo test runs the ov-render unit tests). bench.py parses perf stat with parse_perf_stat, which sums hybrid cpu_core/cpu_atom counts and reports <not supported> counters as null (bench_test.PerfStatParsing). bench.py, bench_tui.py, bench_scroll.py and bench_bursts.py take --warmup (default 1 discarded round) and resolve paths from the script directory (ran all four from /tmp); paint.rs discards one warm-up sample and reports median, min and max of OV_PAINT_SAMPLES samples. Release profile: thin LTO and codegen-units 1; perf stat on one pinned core, 7 interleaved rounds, rustc 1.93.1 both arms, identical output: instructions -3.7 percent (--print ADR), -13.2 percent (--print README), -3.0 percent (source_scroll_harness); cycles -4.7, -10.0, -4.6 percent; A/A under 0.6 percent; clean release build about twice as long. New profiling profile with line tables. rust-version 1.90 (highest among locked dependencies; clippy incompatible_msrv passes). Flake: nixpkgs input is github:NixOS/nixpkgs/nixos-unstable locked to the same revision, test tools moved to nativeCheckInputs, version read from Cargo.toml, xdg-utils wrapped only on Linux; nix flake check --no-build --all-systems passes; a full nix build was not run. clap and pulldown-cmark pins relaxed to caret (Cargo.lock still pins); bat and syntect pins kept with the parity reason in Cargo.toml. .gitignore ignores /result and /result-*. Left open: the code still calls xdg-open on macOS (src/main.rs and src/tui.rs, owned by other cards now).
   The exact pins on clap and pulldown-cmark were relaxed to caret ranges.
-  Agent: opus-5.5, effort medium
+  Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 

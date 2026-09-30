@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Hide Org and Markdown link targets until requested
-:CREATED_BY: opus-5.5, effort medium
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-66f6-77a2-a20c-7cac98d7ef65
 :ADDED:    [2026-09-28 Mon 22:58]
