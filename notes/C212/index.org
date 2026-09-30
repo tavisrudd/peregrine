@@ -114,3 +114,55 @@ document at 100 and 54 columns, inside the control's own layout spread;
 the A/A null is 1.0000; output parity ok everywhere. A 500 KB backtick line
 took 5 s at the control and 0.02 s now. Regression test:
 =org_line_of_many_backtick_spans_renders_in_linear_time=.
+
+** Results: pre-masking unclosed markers
+
+=mask_unclosed_markers= runs once per Org document before the first parse
+and replaces with =x= each emphasis marker orgize cannot close: it follows
+whitespace or starts the text, has a non-space after it, and no later
+occurrence of it up to the second newline follows a non-space (orgize's own
+closer search, =emphasis()= in orgize's =syntax/emphasis.rs=, without its
+post-character check, so the mask is never wider than orgize's scope). Such
+a marker neither opens nor closes anything. Left alone: a =*= in column 0, a
+line that starts with =|= or =+= (table rows, table.el rows), and a =+=
+followed by a digit or =+= (timestamp repeaters); a random-text test found
+the last two by comparing parse trees. The other pass that hid work,
+=italic_hides_markup=, searched to the next blank line once per italic span;
+it remembers its last search. Instructions per byte, =--print --width 100=:
+
+| Case              | Bytes | Before instr/byte | After instr/byte | Two-point 2N-N |
+|-------------------+-------+-------------------+------------------+----------------|
+| openers-one-line  | 5000  | 383311            | 1071             |                |
+| openers-one-line  | 10000 | 1447114           | 614              |                |
+| openers-one-line  | 20000 | 5618146           | 381              | 154            |
+| slash-masking     | 5000  | 46319             | 1643             |                |
+| slash-masking     | 10000 | 165980            | 1186             |                |
+| slash-masking     | 20000 | 633252            | 952              | 724            |
+| backticks         | 20000 | 10564             | 640              | 407            |
+| openers-paragraph | 20000 | 1157              | 1190             |                |
+
+Still super-linear, both inside orgize and not fixable by masking because
+their markers do close: deep-nesting (=*(*(…x)*)*=, 137384, 464876 and
+1695759 instr/byte at 5000, 10000 and 20000 bytes, 95% in
+=bytecount::count= of =emphasis()=: each of the n openers counts newlines
+from itself to each of its later candidate closers) and unclosed-links
+(14563, 27232 and 53250; 95% in =orgize::syntax::object::standard_object_nodes=,
+each unclosed =[[= re-parsing the rest of the line). Both need a change in
+orgize or a cap on behaviour; not done.
+
+Parity: =--print --width 100= output, plain and with =CLICOLOR_FORCE=1=,
+equal to the control for every tracked =.org= and =.md= file and every
+generated input at 5000, 10000 and 20000 bytes. Tests:
+=masking_unclosed_markers_keeps_the_parse_tree= (parse trees of 40000
+random texts and four repository documents, masked and unmasked, have equal
+node kinds and ranges),
+=masking_unclosed_markers_masks_only_what_cannot_close=,
+=org_line_of_unclosed_markers_renders_in_linear_time=,
+=org_paragraph_of_italics_hiding_markup_renders_in_linear_time=.
+
+Cost on normal documents (=bench_ab.py=, control d8d030b, receipt
+=~/.cache/org-view/ab/*-c212-premask3/=, cpu 5, six rounds, A/A null 1.0000,
+output parity ok): instructions candidate over control 1.023 to 1.040 on the
+Org documents (about 10 instructions per byte for the one backward pass),
+1.001 to 1.005 on README.md, AGENTS.md (Markdown) and the source-heavy
+document. That is above noise; see the report for options.
