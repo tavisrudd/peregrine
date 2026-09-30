@@ -384,6 +384,12 @@ Zoom is per window, including when two windows display the same buffer.
   =M-x=. Status: done in card C182; the one rule is =narrowing::run= in
   =src/tui/narrowing.rs=, over the =Narrowing= trait each window
   implements.
+- <<decision-drawer-folds>> =TAB= on a drawer's =:NAME:= line folds or
+  opens that drawer alone, as =org-cycle= does, and on a block's
+  =#+begin_= line folds or opens that block. =d= stays the buffer-wide
+  switch and resets every per-drawer toggle: with drawers shown it hides
+  them all, with drawers hidden it shows them all (decided 2026-09-29,
+  card C190).
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
   movement, cannot scroll, and leaves the header showing the outline of the

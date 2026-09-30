@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C190
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: and blocks? (TAB org-cycle on blocks and drawers, C181)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f0e0-56bd-7e11-aac3-5f3cb8866399
 :ADDED:    [2026-09-29 Tue 22:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 23:28]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 #+title: C190 — Fold blocks and drawers one at a time
 #+date: 2026-09-29
@@ -27,9 +32,10 @@ org-view cannot fold them one at a time: blocks never fold, and drawers
 are all shown or all hidden by =d=. Org folds a block to its
 =#+begin_= line and a drawer to its =:NAME:= line, with an ellipsis.
 
-Decide with the user how the per-drawer fold combines with =d= (for
-example, =d= sets every drawer and clears per-drawer toggles, as Org's
-=org-fold-hide-drawer-all= does).
+User decision 2026-09-29 (window plan =decision-drawer-folds=): =TAB= on
+a drawer toggles that drawer, as =org-cycle= does; =d= resets every
+per-drawer toggle — with drawers shown it hides them all, with drawers
+hidden it shows them all.
 
 * Scope and gate
 :PROPERTIES:
@@ -43,7 +49,7 @@ example, =d= sets every drawer and clears per-drawer toggles, as Org's
   tests.
 - Gate: =TAB= on a block's first line or a drawer's name line toggles it
   (folded to one line with a fold mark); =d= and per-element folds
-  combine as the user decides; search reveals a match inside; tests;
+  combine as =decision-drawer-folds= says; search reveals a match inside; tests;
   tmux check at 100 and 54 columns; =bench_ab.py= no render regression.
 
 * TODO Toggle blocks and drawers
@@ -52,4 +58,4 @@ example, =d= sets every drawer and clears per-drawer toggles, as Org's
 :ADDED:    [2026-09-29 Tue 22:53]
 :END:
 
-Ask how =d= combines with per-drawer folds; then add block and drawer folds.
+Add block and drawer folds per =decision-drawer-folds=.
