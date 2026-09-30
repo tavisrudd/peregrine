@@ -1177,6 +1177,7 @@ fn build_tree_outline(
     width: usize,
     origin_cursor: usize,
     origin_top: usize,
+    show_ids: bool,
 ) -> TreeOutline {
     let mut headings_only = String::new();
     for item in outline {
@@ -1200,7 +1201,7 @@ fn build_tree_outline(
     for (item, heading) in outline.iter().zip(rendered.headings.iter()) {
         if let Some(line) = rendered_lines.get(heading.row) {
             let mut line = (*line).to_owned();
-            if let Some(id) = &item.id {
+            if let Some(id) = item.id.as_ref().filter(|_| show_ids) {
                 line.push_str("  ");
                 line.push_str(faces::OUTLINE_ID.ansi);
                 line.push('[');
@@ -1530,6 +1531,7 @@ impl App {
             self.width,
             self.cursor,
             self.top,
+            self.paragraph_layout.headings().tree_ids,
         )
     }
 
@@ -6317,7 +6319,7 @@ pub(super) fn print_tree(
     if target_offset.is_some_and(|offset| !outline.iter().any(|item| item.offset == offset)) {
         outline = outline_items(source, true);
     }
-    let mut tree = build_tree_outline(source, &outline, width, 0, 0);
+    let mut tree = build_tree_outline(source, &outline, width, 0, 0, true);
     if let Some(offset) = target_offset {
         tree.cursor = tree
             .offsets
@@ -8325,7 +8327,8 @@ fn run_waiting_command(
     }
 }
 
-/// `core/org-toggle-level-numbers` and `core/org-cycle-keyword-markers`:
+/// `core/org-toggle-level-numbers`, `core/org-cycle-keyword-markers` and
+/// `core/outline-toggle-ids`:
 /// change the session's heading display and say so. The buffer on screen
 /// restyles on the next frame (`fit_active_view`), every other one when it
 /// is fitted to a window again.
@@ -8342,6 +8345,10 @@ fn run_heading_display_command(nav: &mut Navigation, command: ViewCommand) {
         ViewCommand::OrgCycleKeywordMarkers => {
             display.keyword_markers = display.keyword_markers.next();
             format!("Keyword markers: {}", display.keyword_markers.label())
+        }
+        ViewCommand::OutlineToggleIds => {
+            display.tree_ids = !display.tree_ids;
+            format!("Tree IDs {}", if display.tree_ids { "on" } else { "off" })
         }
         _ => return,
     };
@@ -12437,7 +12444,7 @@ mod tests {
         app.enter_tree();
         let tree = app.tree_cache.as_ref().unwrap();
         assert_eq!(tree.lines.len(), 5);
-        assert!(tree.lines.iter().any(|line| line.contains("[org:child]")));
+        assert!(tree.lines.iter().all(|line| !line.contains("[org:")));
         assert!(tree.lines.iter().all(|line| !line.contains("body.")));
 
         app.tree_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
@@ -18029,6 +18036,69 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         run_heading_display_command(&mut nav, ViewCommand::OrgToggleLevelNumbers);
         assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
         assert_eq!(strip_ansi(&nav.app.lines[0]), "● TODO One");
+    }
+
+    #[test]
+    fn tree_ids_are_hidden_until_toggled_and_the_search_matches_shown_text() {
+        use super::{fit_active_view, run_heading_display_command, ScreenSize, TreeSearch};
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let source = "* Root\n:PROPERTIES:\n:ID: org:root\n:END:\n** Child\n:PROPERTIES:\n:ID: org:child\n:END:\n";
+        let path = Path::new("ids.org");
+        let mut app = App::new(source, path, 80, 24);
+        app.enter_tree();
+        let shown = |app: &App| -> Vec<String> {
+            app.tree_cache
+                .as_ref()
+                .unwrap()
+                .lines
+                .iter()
+                .map(|line| strip_ansi(line))
+                .collect()
+        };
+        assert!(shown(&app)[0].ends_with("Root"), "{:?}", shown(&app));
+        assert!(shown(&app)[1].ends_with("Child"));
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned());
+        let mut stage_rx = None;
+
+        run_heading_display_command(&mut nav, ViewCommand::OutlineToggleIds);
+        assert_eq!(nav.app.echo_message.as_deref(), Some("Tree IDs on"));
+        assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
+        assert!(nav.app.tree_only(), "the tree stays open");
+        let rows = shown(&nav.app);
+        assert!(rows[0].ends_with("Root  [org:root]"), "{rows:?}");
+        assert!(rows[1].ends_with("Child  [org:child]"), "{rows:?}");
+        assert!(
+            nav.app.tree_cache.as_ref().unwrap().lines[0]
+                .contains(crate::tui::faces::OUTLINE_ID.ansi),
+            "IDs use the outline-id face"
+        );
+
+        run_heading_display_command(&mut nav, ViewCommand::OutlineToggleIds);
+        assert_eq!(nav.app.echo_message.as_deref(), Some("Tree IDs off"));
+        assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
+        assert!(shown(&nav.app).iter().all(|row| !row.contains("org:")));
+
+        // The tree search matches the rows as drawn: hidden IDs are not
+        // searched, shown ones are.
+        let matches = |app: &mut App| {
+            app.set_tree_search(Some(TreeSearch {
+                query: "org:child".to_owned(),
+                matches: Vec::new(),
+                selected: 0,
+                origin_cursor: 0,
+                origin_top: 0,
+                direction: 1,
+            }));
+            app.refresh_tree_search();
+            app.tree_search().unwrap().matches.clone()
+        };
+        assert!(matches(&mut nav.app).is_empty());
+        run_heading_display_command(&mut nav, ViewCommand::OutlineToggleIds);
+        assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
+        assert_eq!(matches(&mut nav.app), [1]);
     }
 
     #[test]

@@ -201,8 +201,9 @@ recognized alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED. A
 level-1 heading titled `meta` is always hidden, and `COMMENT` subtrees are
 hidden until drawers are shown (`d`).
 
-Two `M-x` commands change how every buffer of the session shows its headings;
-both start off, and `--print` always shows them off:
+Three `M-x` commands change how every buffer of the session shows its headings;
+all start off, and `--print` always shows the headings that way. `--tree`
+always prints the IDs:
 
 - `M-x org-toggle-level-numbers` shows the level in faint subscript digits
   after the bullet (`●₁`, `●₂`), or hides it again.
@@ -211,6 +212,11 @@ both start off, and `--print` always shows them off:
   The markers are `☐` TODO, `◧` STARTED, `⧗` WAITING, `☑` DONE and `☒`
   CANCELLED; a `#+TODO:` word takes `☐` or `☑` by its side of the `|`. A
   keyword a buffer colours itself, such as a `*log*` level, has no marker.
+- `M-x outline-toggle-ids` shows each heading's Org ID after its title in the
+  heading tree (`t`), in the `outline-id` face, or hides it again. The tree
+  starts without IDs; `--tree` always prints them. The tree search (`C-s`
+  in the tree) matches the rows as drawn, so it finds an ID only while IDs
+  are shown.
 
 #### Title row
 
