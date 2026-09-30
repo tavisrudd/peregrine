@@ -49,10 +49,15 @@ sentence to it.
   at 100 and 54 columns and on GitHub; the AGENTS.md rule that README lists
   the keys =*help*= generates still holds.
 
-* TODO Restructure the Use section
+* DONE Restructure the Use section
 :PROPERTIES:
 :ID:       org:01a0eff2-9acf-7dd6-a0f3-9d1748ae61ae
 :ADDED:    [2026-09-29 Tue 18:34]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 18:37] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Split Use into subsections, tables and short paragraphs without losing a

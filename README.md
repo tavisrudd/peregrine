@@ -41,6 +41,8 @@ such as the `x f` scan after `C-l` or `ESC`.
 
 ## Use
 
+### Command line
+
 ```sh
 ov                         # open the project file picker
 ov document.org
@@ -53,54 +55,86 @@ ov README.md
 ov src/main.rs --tree
 ```
 
-An Org file opens interactively. `--print` writes a colored preview when stdout
-is a terminal and plain text when piped, unless `CLICOLOR_FORCE` is set to
-anything but `0`; `--plain` forces uncolored output.
+An Org file opens interactively. These flags change what `ov` does:
+
+| Flag                                              | Effect                                                       |
+|---------------------------------------------------|--------------------------------------------------------------|
+| `--print`                                         | Writes a preview, colored on a terminal and plain when piped |
+| `--plain`                                         | Forces uncolored output                                      |
+| `--tree`                                          | Prints the outline with IDs and exits                        |
+| `--jump`                                          | Opens at a target (see Jump targets)                         |
+| `--zoom --print`                                  | Renders only the matching subtree                            |
+| `--tree --zoom --jump TARGET`                     | Prints only the target's subtree                             |
+| `--fill-column N`                                 | Sets the reflow width of Org and Markdown (see Reflow below) |
+| `--org-fill-column N`, `--markdown-fill-column N` | Sets it for one mode only                                    |
+
 `c-org-preview FILE` with neither flag stays colored on a pipe, for fzf
-previews. `--tree` prints the outline
-with IDs and exits. `--jump` accepts a raw source line, `line:`, `id:`, an
-`org:...` ID, `heading:`, or a `<<named target>>`. An ID in the file's own
-property drawer, before the first heading (an org-roam file node), names the
-whole file. Heading matching uses Orderless terms against the title the
-outline shows (without tags or priority) and its TODO keyword, including
-keywords the file declares on `#+TODO:` lines, with `*`, `**`, `>**`, or `<***`
-after `heading:` to constrain depth. A named target inside a source or example
-block, or a `<<<radio>>>` target, does not match. `--zoom --print` renders only
-the matching subtree. When given a
-directory and an ID target, the CLI uses `rg` to find the owning `.org` file,
-including hidden and ignored files and any case of the extension, and verifies
-the ID. `id:` links to another file use the same lookup below the linking
-file's repository root. When several files hold the ID, a file tracked by
-Git in the repository holding the search directory is canonical: if exactly
-one copy is tracked, it opens with no warning, so ignored and untracked
-copies and copies in other worktrees never get in the way. Otherwise the
-preferred copy among the tracked ones (or among all, when none is tracked)
-opens: first a path with no hidden directory below the search directory,
-then the one with the fewest directories, then path order. A warning
-naming the opened file and the number of files holding the ID goes to stderr for
-`--print` (the exit status stays 0), and to the echo area on the first frame
-for `--jump` in the viewer and for a followed link, with the full list in
-`*log*`. An ID that no file holds is an error.
+previews. `--print` output is colored on a terminal and plain when piped, unless
+`CLICOLOR_FORCE` is set to anything but `0`.
+
+#### Jump targets
+
+`--jump` accepts a raw source line, `line:`, `id:`, an `org:...` ID, `heading:`,
+or a `<<named target>>`.
+
+An ID in the file's own property drawer, before the first heading (an org-roam
+file node), names the whole file. Heading matching uses Orderless terms against
+the title the outline shows (without tags or priority) and its TODO keyword,
+including keywords the file declares on `#+TODO:` lines, with `*`, `**`, `>**`,
+or `<***` after `heading:` to constrain depth. A named target inside a source or
+example block, or a `<<<radio>>>` target, does not match.
+
+#### Org ID lookup
+
+When given a directory and an ID target, the CLI uses `rg` to find the owning
+`.org` file, including hidden and ignored files and any case of the extension,
+and verifies the ID. `id:` links to another file use the same lookup below the
+linking file's repository root.
+
+When several files hold the ID, a file tracked by Git in the repository holding
+the search directory is canonical: if exactly one copy is tracked, it opens with
+no warning, so ignored and untracked copies and copies in other worktrees never
+get in the way. Otherwise the preferred copy among the tracked ones (or among
+all, when none is tracked) opens: first a path with no hidden directory below
+the search directory, then the one with the fewest directories, then path order.
+
+A warning naming the opened file and the number of files holding the ID goes to
+stderr for `--print` (the exit status stays 0), and to the echo area on the
+first frame for `--jump` in the viewer and for a followed link, with the full
+list in `*log*`. An ID that no file holds is an error.
+
+### Displaying file contents
 
 Terminal control characters and invalid UTF-8 bytes in file contents, file
-names, outline labels and tool messages are shown as `?` and never reach the terminal as escape
-sequences. That includes a carriage return that does not end a line, so later
-text cannot overwrite earlier text. Bidi override and isolate characters show
-as `�` in file contents and as `?` in labels. A file is refused as binary only when its first 8 KiB
-holds a NUL byte or a UTF-16 byte order mark, is more than a tenth invalid
-UTF-8, or is more than half control characters; any other file opens with its
-stray bytes shown as `?`. A tab in a file name or label
-shows as a space; tabs in file contents expand to the next 8-column stop.
+names, outline labels and tool messages are shown as `?` and never reach the
+terminal as escape sequences. That includes a carriage return that does not end
+a line, so later text cannot overwrite earlier text. Bidi override and isolate
+characters show as `�` in file contents and as `?` in labels.
+
+A file is refused as binary only when its first 8 KiB holds a NUL byte or a
+UTF-16 byte order mark, is more than a tenth invalid UTF-8, or is more than half
+control characters; any other file opens with its stray bytes shown as `?`. A
+tab in a file name or label shows as a space; tabs in file contents expand to
+the next 8-column stop.
+
+#### Reflow
 
 Org and Markdown paragraphs and list items reflow to 80 columns by default,
 capped at the available screen width. A list item's lines join into one
 paragraph that wraps under the item's text; in Org, a line indented less than
-the item's text ends the item, and a `\\` line break starts a new row. `--fill-column N` changes both modes;
-`--org-fill-column N` and `--markdown-fill-column N` override one mode. Source
-blocks and tables keep their own viewport-based layout. As in Org, a
-headline line always starts a heading, even inside a `#+begin_` block, and a
-block with no `#+end_` line before the next heading shows as plain text.
-Inside a block, the comma Org uses to quote a `*` or `#+` line is not shown.
+the item's text ends the item, and a `\\` line break starts a new row.
+`--fill-column N` changes both modes; `--org-fill-column N` and
+`--markdown-fill-column N` override one mode. Source blocks and tables keep
+their own viewport-based layout.
+
+As in Org, a headline line always starts a heading, even inside a `#+begin_`
+block, and a block with no `#+end_` line before the next heading shows as plain
+text. Inside a block, the comma Org uses to quote a `*` or `#+` line is not
+shown.
+
+### Org and Markdown rendering
+
+#### Org inline markup
 
 Org inline markup follows these Emacs settings (`org-hide-emphasis-markers
 nil`, `/` removed from `org-emphasis-alist`, backtick fontification,
@@ -120,35 +154,52 @@ nil`, `/` removed from `org-emphasis-alist`, backtick fontification,
 - Entities such as `\alpha`, `\to` or `\alpha{}` show as their glyphs (`α`,
   `→`).
 
+#### Markdown
+
 Markdown keeps its own rendering: hidden markers and none of the rules above.
 Markdown is shown through an Org projection. Code fences, indented code and
 YAML or TOML front matter are shown as boxes, and their contents stay literal
-even when they look like Org. GitHub tables are shown as tables; a table in
-a block quote stays quote text; a table needs its delimiter row. Prose lines
-that Org would read as a keyword, drawer, fixed-width line or table row
-(`#+...`, `:NAME:`, `: text`, a lone `| x |` line) stay literal. Inline code
-shows as typed, with no links, targets, math or emphasis inside it: with its
-backticks in prose, list items and table cells, without them in headings. A backslash escape
-(`\*`, `\$`, `\[`) shows the character without the backslash and without any
-Org meaning. Other Org markup in prose is still interpreted: `[[...]]` links,
-`*bold*`-style emphasis and `$...$` math. Markdown heading links use GitHub's
-anchors, including `-1`, `-2` for repeated headings.
+even when they look like Org.
+
+GitHub tables are shown as tables; a table in a block quote stays quote text; a
+table needs its delimiter row. Prose lines that Org would read as a keyword,
+drawer, fixed-width line or table row (`#+...`, `:NAME:`, `: text`, a lone
+`| x |` line) stay literal.
+
+Inline code shows as typed, with no links, targets, math or emphasis inside it:
+with its backticks in prose, list items and table cells, without them in
+headings. A backslash escape (`\*`, `\$`, `\[`) shows the character without the
+backslash and without any Org meaning. Other Org markup in prose is still
+interpreted: `[[...]]` links, `*bold*`-style emphasis and `$...$` math.
+Markdown heading links use GitHub's anchors, including `-1`, `-2` for repeated
+headings.
+
+Markdown headings and fenced blocks retain their raw source line numbers;
+Markdown links to local headings, other files, and source files use the same
+in-app navigation. A Markdown link or backticked path made only of dots (`.`,
+`..`, `...`, with or without a trailing `/`) is plain text, not a link.
+
+#### Headings
 
 Headings show their TODO keyword, `[#A]` priority and `:tags:`. A heading wider
 than the window wraps with a hanging indent under its title (at most a third of
 the width), the tags stay after the title text, and a word wider than a row,
-such as a long file path, breaks at the row edge (in a list item too). Keywords
-declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are recognized
-alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED. A level-1
-heading titled `meta` is always hidden, and `COMMENT` subtrees are hidden
-until drawers are shown (`d`). `--tree --zoom --jump TARGET` prints only the
-target's subtree.
+such as a long file path, breaks at the row edge (in a list item too).
+
+Keywords declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are
+recognized alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED. A
+level-1 heading titled `meta` is always hidden, and `COMMENT` subtrees are
+hidden until drawers are shown (`d`).
+
+#### Title row
 
 An interactive Org view shows the document's `#+TITLE` as a `Title:` row above
-the contents, with links shown by their labels and inline markup rendered as in the body.
-A title wider than the screen ends in `…`. The row is left out when the first
-heading already contains the title, ignoring case, and when the view starts
-partway into the file.
+the contents, with links shown by their labels and inline markup rendered as in
+the body. A title wider than the screen ends in `…`. The row is left out when
+the first heading already contains the title, ignoring case, and when the view
+starts partway into the file.
+
+### Help
 
 `?` opens `*help*` from any buffer (Org, Markdown, source, a commit view or
 `*log*`): every key binding with its command and what it does, generated from
@@ -157,218 +208,299 @@ buffer it was opened from (its major mode and the modes that mode derives
 from) come first, then a heading per area (movement, search, outline and
 folds, links, buffers and files, marks, pickers and the minibuffer) with a key
 table under each, and the mouse and the few keys the views read directly.
+
 `*help*` is an Org buffer: it scrolls, searches, folds and shows its tree and
 header like any other, and `q`, `ESC` or `C-g` goes back to the buffer it was
-opened from; `?` on `*help*` stays there. In Org and Markdown, `TAB` and
-`S-TAB` move to the next and previous heading, `l` or `n` and `h` or `p` to the
-next and previous sibling, and `u` to the current heading, then its parent;
-`M-/` goes back as `q` does. In a text search, `TAB` completes the word at the
-selected match. Common keys are `j`/`k` and
-Space for movement, `t` for the full heading tree, `z` to narrow the contents
-to a subtree, `w` to widen, `M-t` for heading search, and `/`, `C-s`, or `C-r`
-for text search; in a narrowed subtree both searches cover only that subtree. `r` searches the global mark ring with rendered Org or Markdown
-lines, listing each marked line once and leaving out marks in generated buffers such as `*log*`
-and `*help*` (`g m` there still lists them); its query takes the same editing keys as the other minibuffers
-(`C-a`, `C-e`, `C-k`, `C-u`, `C-w`, `M-d` and so on), and the lines of marks in
-other files fill in as they are read. Enter on a source mark whose preview is
-still loading opens it once the preview is ready. `g m` opens the same picker
-over the marks of the buffer on screen only, in every buffer (Org, Markdown,
-source, a commit view, `*log*`): the marks set since it was shown and those it
-left in the global ring on earlier visits. With none, it says "No marks in
-this buffer" in the echo area. From the tree, `z` opens the selected subtree in contents.
-`RET` toggles the fold of the heading at point, and `Left`/`Right` fold and
-unfold it. `M-<right>` (`fold-children` in `M-x`) folds every heading below the
-heading at point, so it shows only its direct children, each collapsed;
-`M-<left>` (`unfold-children`) unfolds every heading below it, at every depth.
-On a top-level heading with no children, or above the first heading, both
-apply to every heading in the document (in the narrowed subtree when narrowed).
-In source files they do the same with the nested symbols of the tree-sitter
-outline.
-An Org file opens with folds as Emacs would set them: `#+STARTUP: overview`
-(or `fold`) folds every heading, and `showall`, `showeverything` or `nofold`
-folds none. A `:VISIBILITY:` property on a heading overrides that:
-`folded` folds it, `children` opens it and folds every heading below it, and
-`all` opens it and everything below it. These apply when a buffer is first
-shown, so a fold you make stays. `content` (headings only, no body text) is
-not supported, because a fold hides a whole subtree; it changes nothing.
-Markdown has no such keywords.
+opened from; `?` on `*help*` stays there. `M-x describe-bindings` opens
+`*help*` as `?` does.
+
+### Keys and modifiers
+
 Keys match their modifiers exactly, as in Emacs: Shift, Ctrl or Alt with an
 arrow, PageUp/PageDown, Home/End or Enter is a different key from the plain
 one and does nothing in the document view unless it is bound, and `C-d` or
 `C-q` is not `d` or `q`. Key releases and bare modifier presses from terminals
 with the kitty keyboard protocol are ignored.
-`q` goes back to the file you left by a link, an `M-.` result, `x f`, `b` or
-the `r` mark picker, in the original file too, and quits when there is no
-file left to go back to; `x q` quits from any file. `M--` (Alt and minus)
-quits from anywhere, even inside `M-x`, a picker, a search, the file
-info panel or a prompt. The files you left most recently stay loaded, as Emacs buffers do,
-without their syntax highlighting, which returns with the file:
-returning to it by `q`, `b`, a link, an `M-.` result, the `r` mark picker or
-`x f` shows it exactly as you left it, with the same folds, point, scroll
-position, narrowing, drawer visibility and search. `b` and the mark picker
-then move point to the mark, and a link to its target. A file changed on disk
-since ov read it, such as one saved from `M-RET`, is read again, and so is
-one left longer ago than the last sixteen files. `g s` and `g e` jump to the start and end.
-`[` (`previous-buffer`) and `]` (`next-buffer`) step through the buffers the
-window has shown, most recent first, as in Emacs: Org, Markdown and source
-files and `*log*` alike, wrapping at either end. Stepping does not reorder
-them, so `[ [ ]` goes back two buffers and forward one; any other switch (a
-link, `q`, `b`, a picker) puts the buffer it shows first. Each buffer comes
-back as it was left, with its folds and point; `*log*` also takes in any
-newer messages. Stepping adds nothing to the `q` history and puts
-no mark on the ring, so `q` still goes back along the links you followed and
-`b` still returns to the last mark. In Org and Markdown `k` and `j` move by
-list item.
-`C-l` cycles the current line through the center, top and bottom and repaints
-the whole screen, which also refreshes every tmux client showing the pane; in
-a minibuffer or picker it keeps that menu's meaning. `C-l`, focus returning to
-the terminal and any input after a size-change signal also ask the terminal
-for its size, and redraw at that size when it changed (a tmux window taken
-over by a client of another size). `M-RET` opens the current
-location in an editor. Set `OV_EDITOR` to a command and optional arguments;
-it falls back to `FZFX_EDITOR`, then `EDITOR`, then `emacsclient --no-wait`.
-A variable that is empty or blank counts as unset. The command is split into
-words with shell quoting rules, so `emacsclient -a '' -c` and quoted paths with
-spaces work; nothing else of the shell (variables, globs) applies. The line
-and column argument follows fzfx's editor conventions, chosen by the program
-name, with Emacs syntax by default for `emacsclient`;
-`FZFX_EDITOR_HANDLE_POS_ARGS_LIKE` sets the style explicitly, for example
-`vim` for a wrapper script. A terminal editor such as `vim` or `nano` takes
-over the terminal: `ov` leaves its screen, waits for the editor to exit, then
-redraws. Editors that return at once and draw elsewhere (`emacsclient` with
-`-n` or `--no-wait`, the VS Code family, and `gvim` or `mvim` without `-f`)
-run in the background with `ov` still on screen; if one exits with an
-error, the echo area and `*log*` say so.
-In the document and source views, `C-z` suspends `ov` to the shell, restoring
-the terminal first, and `fg` resumes it with a full redraw.
+
+### Movement
+
+| Key                    | Action                                                                 |
+|------------------------|------------------------------------------------------------------------|
+| `j`, `k`, Space        | Move; in Org and Markdown `k` and `j` move by list item                |
+| `TAB`, `S-TAB`         | Next and previous heading (Org and Markdown)                           |
+| `l` or `n`, `h` or `p` | Next and previous sibling heading (Org and Markdown)                   |
+| `u`                    | The current heading, then its parent (Org and Markdown)                |
+| `g s`, `g e`           | Jump to the start and end                                              |
+| `C-l`                  | Cycle the current line through the center, top and bottom, and repaint |
+
+`C-l` repaints the whole screen, which also refreshes every tmux client showing
+the pane; in a minibuffer or picker it keeps that menu's meaning. `C-l`, focus
+returning to the terminal and any input after a size-change signal also ask the
+terminal for its size, and redraw at that size when it changed (a tmux window
+taken over by a client of another size).
+
+### Search
+
+| Key                    | Action                                         |
+|------------------------|------------------------------------------------|
+| `/`, `C-s`, `C-r`      | Text search                                    |
+| `M-t`                  | Heading search (symbol search in source files) |
+| `TAB` in a text search | Completes the word at the selected match       |
+
+In a narrowed subtree both searches cover only that subtree.
+
+### Outline and folds
+
+| Key             | Action                                                                  |
+|-----------------|-------------------------------------------------------------------------|
+| `t`             | Show the full heading tree                                              |
+| `z`             | Narrow the contents to a subtree (from the tree: open the selected one) |
+| `w`             | Widen                                                                   |
+| `RET`           | Toggle the fold of the heading at point                                 |
+| `Left`, `Right` | Fold and unfold the heading at point                                    |
+| `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                |
+| `M-<left>`      | `unfold-children`: unfold every heading below point                     |
+
+`M-<right>` folds every heading below the heading at point, so it shows only
+its direct children, each collapsed; `M-<left>` unfolds every heading below it,
+at every depth. On a top-level heading with no children, or above the first
+heading, both apply to every heading in the document (in the
+narrowed subtree when narrowed). In source files they do the same with the
+nested symbols of the tree-sitter outline.
+
+#### Startup visibility
+
+An Org file opens with folds as Emacs would set them: `#+STARTUP: overview`
+(or `fold`) folds every heading, and `showall`, `showeverything` or `nofold`
+folds none. A `:VISIBILITY:` property on a heading overrides that: `folded`
+folds it, `children` opens it and folds every heading below it, and `all` opens
+it and everything below it.
+
+These apply when a buffer is first shown, so a fold you make stays. `content`
+(headings only, no body text) is not supported, because a fold hides a whole
+subtree; it changes nothing. Markdown has no such keywords.
+
+### Buffers and files
+
+| Key                                          | Action                                                      |
+|----------------------------------------------|-------------------------------------------------------------|
+| `q`                                          | Go back to the file you left; quit when there is none       |
+| `M-/`                                        | Goes back as `q` does (Org and Markdown)                    |
+| `x q`                                        | Quit from any file                                          |
+| `M--`                                        | Quit from anywhere (Alt and minus)                          |
+| `b`                                          | Return to the last mark                                     |
+| `[` (`previous-buffer`)                      | Step back through the buffers the window has shown          |
+| `]` (`next-buffer`)                          | Step forward through them                                   |
+| `M-RET`                                      | Open the current location in an editor                      |
+| `C-z`                                        | In the document and source views, suspend `ov` to the shell |
+
+`q` goes back to the file you left by a link, an `M-.` result, `x f`, `b` or the
+`r` mark picker, in the original file too, and quits when there is no file left
+to go back to. `M--` quits from anywhere, even inside `M-x`, a picker, a search,
+the file info panel or a prompt. `[` (`previous-buffer`) and `]` (`next-buffer`)
+step through the buffers the window has shown, most recent first.
+
+`C-z` restores the terminal first; `fg` resumes a suspended `ov` with a full
+redraw.
+
+#### Retained buffers
+
+The files you left most recently stay loaded, as Emacs buffers do, without their
+syntax highlighting, which returns with the file: returning to it by `q`, `b`, a
+link, an `M-.` result, the `r` mark picker or `x f` shows it exactly as you left
+it, with the same folds, point, scroll position, narrowing, drawer visibility
+and search. `b` and the mark picker then move point to the mark, and a link to
+its target. A file changed on disk since ov read it, such as one saved from
+`M-RET`, is read again, and so is one left longer ago than the last sixteen
+files.
+
+#### Stepping through buffers
+
+`[` and `]` step through Org, Markdown and source files and `*log*` alike,
+wrapping at either end, as in Emacs. Stepping does not reorder them, so `[ [ ]`
+goes back two buffers and forward one; any other switch (a link, `q`, `b`, a
+picker) puts the buffer it shows first. Each buffer comes back as it was left,
+with its folds and point; `*log*` also takes in any newer messages.
+
+Stepping adds nothing to the `q` history and puts no mark on the ring, so `q`
+still goes back along the links you followed and `b` still returns to the last
+mark.
+
+#### Editor
+
+`M-RET` opens the current location in an editor. Set `OV_EDITOR` to a command
+and optional arguments; it falls back to `FZFX_EDITOR`, then `EDITOR`, then
+`emacsclient --no-wait`. A variable that is empty or blank counts as unset. The
+command is split into words with shell quoting rules, so
+`emacsclient -a '' -c` and quoted paths with spaces work; nothing else of the
+shell (variables, globs) applies.
+
+The line and column argument follows fzfx's editor conventions, chosen by the
+program name, with Emacs syntax by default for `emacsclient`;
+`FZFX_EDITOR_HANDLE_POS_ARGS_LIKE` sets the style explicitly, for example `vim`
+for a wrapper script. A terminal editor such as `vim` or `nano` takes over the
+terminal: `ov` leaves its screen, waits for the editor to exit, then redraws.
+Editors that return at once and draw elsewhere (`emacsclient` with `-n` or
+`--no-wait`, the VS Code family, and `gvim` or `mvim` without `-f`) run in the
+background with `ov` still on screen; if one exits with an error, the echo area
+and `*log*` say so.
+
+### Marks
+
+| Key   | Action                                        |
+|-------|-----------------------------------------------|
+| `r`   | Search the global mark ring                   |
+| `g m` | Search the marks of the buffer on screen only |
+| `b`   | Return to the last mark                       |
+
+`r` searches the global mark ring with rendered Org or Markdown lines, listing
+each marked line once and leaving out marks in generated buffers such as `*log*`
+and `*help*` (`g m` there still lists them). Its query takes the same editing
+keys as the other minibuffers (`C-a`, `C-e`, `C-k`, `C-u`, `C-w`, `M-d` and so
+on), and the lines of marks in other files fill in as they are read. Enter on a
+source mark whose preview is still loading opens it once the preview is ready.
+
+`g m` opens the same picker over the marks of the buffer on screen only, in
+every buffer (Org, Markdown, source, a commit view, `*log*`): the marks set
+since it was shown and those it left in the global ring on earlier visits. With
+none, it says "No marks in this buffer" in the echo area.
+
+### Pickers and the minibuffer
+
+#### Project files
+
 `x f` opens a project file picker. Recently viewed files appear first; `rg`
 fills in the other project files in the background, honoring Git ignore rules.
+
 A project-root `.fzfxinclude` can list additional ignored files or directories
-to include, one path per line; blank lines and `#` comments are skipped.
-A scan that reaches its deadline, or an include scan that fails, keeps the
-files found so far, and the echo area says the list is partial.
-Generated caches such as `__pycache__` and `.pyc` are excluded, judged by the
-path below the picker's root, so a project inside a directory named `target`
-still lists its files; binary files cannot enter the preview. Type Orderless terms to
-filter paths, move with arrows or `C-n`/`C-p` (`M-<down>` and `M-<up>` wrap
-around; PageUp and PageDown move a page, stopping at the ends), and press `RET` to keep the
-previewed file. The preview follows the selection, also while a key is held
-or the wheel turns; `RET` pressed while a preview is still loading opens the file
-once it is ready, even if the background listing lands in between. The
-selection is previewed as soon as there is one, so plain `ov` shows the first
-file when the listing arrives. Within `x f`, `C-l` moves to the parent directory, `M-o` moves
-one directory toward the selected file, and `C-o` starts a new search in the
-selected file's directory. Opening a file saves the previous location in the
-global mark ring, so `b` returns to it. `x b`, `C-x b`, and `<f7> m` switch
-among files in that ring.
-A preview appears only once its rows are coloured, keeping the previous one
-until then, and once a held key stops only the file it stopped on is shown.
-Previews of a location (`x b`, `r`, `g m`) highlight the previewed line;
-`x f` previews a file in general and does not.
-When a query matches nothing, the picker says "No match", the window shows its own
-buffer again, and `Enter` does nothing.
-`g l` or `M-x messages` shows `*log*`, the in-memory message log; `q`, `ESC` or
-`C-g` goes back to the buffer before it, and `g l` on `*log*` stays there. `M-x` opens a
-temporary command minibuffer with the same completion keys. It lists each
-command's name, its doc (the one `*help*` shows) and its key in the buffer
-you opened it from; its commands include project files, outline search, text
-search, the tree, marks, drawers, recentering and `M-x describe-bindings`,
-which opens `*help*` as `?` does. Each major mode is an `M-x` command too
-(`org-mode`, `markdown-mode`, `text-mode`, `fundamental-mode`, `prog-mode`
-and the languages, such as `rust-mode`): it shows the buffer again in that
-mode, keeping point, so `M-x text-mode` shows an Org file's raw text and
-`M-x org-mode` renders it again. A file opens in the mode its type picks;
-`*log*`, `*help*`, `*files*` and commit views keep theirs. The modeline shows the
-buffer's mode at its right end, as `(Org)`.
-`x i` opens temporary file information with the path, permissions, modified
-time (with its UTC offset), available Org ID, and recent Git commits (outside
-a Git repository that section is left out). `q`, `ESC`, or `C-g` closes it.
-The file facts are fetched once; its layout adapts to terminal resizes.
+to include, one path per line; blank lines and `#` comments are skipped. A scan
+that reaches its deadline, or an include scan that fails, keeps the files found
+so far, and the echo area says the list is partial. Generated caches such as
+`__pycache__` and `.pyc` are excluded, judged by the path below the picker's
+root, so a project inside a directory named `target` still lists its files;
+binary files cannot enter the preview.
+
+Type Orderless terms to filter paths. These keys work in the picker:
+
+| Key                  | Action                                              |
+|----------------------|-----------------------------------------------------|
+| Arrows, `C-n`, `C-p` | Move the selection                                  |
+| `M-<down>`, `M-<up>` | Move, wrapping around                               |
+| PageUp, PageDown     | Move a page, stopping at the ends                   |
+| `RET`                | Keep the previewed file                             |
+| `C-l` (within `x f`) | Move to the parent directory                        |
+| `M-o`                | Move one directory toward the selected file         |
+| `C-o`                | Start a new search in the selected file's directory |
+
+#### Preview
+
+The preview follows the selection, also while a key is held or the wheel turns;
+`RET` pressed while a preview is still loading opens the file once it is ready,
+even if the background listing lands in between. The selection is previewed as
+soon as there is one, so plain `ov` shows the first file when the listing
+arrives. A preview appears only once its rows are coloured, keeping the
+previous one until then, and once a held key stops only the file it stopped on
+is shown.
+
+Previews of a location (`x b`, `r`, `g m`) highlight the previewed line; `x f`
+previews a file in general and does not. When a query matches nothing, the
+picker says "No match", the window shows its own buffer again, and `Enter` does
+nothing.
+
+#### Switching files
+
+Opening a file saves the previous location in the global mark ring, so `b`
+returns to it. `x b`, `C-x b`, and `<f7> m` switch among files in that ring.
+
+#### Commands and modes
+
+`M-x` opens a temporary command minibuffer with the same completion keys. It
+lists each command's name, its doc (the one `*help*` shows) and its key in the
+buffer you opened it from; its commands include project files, outline search,
+text search, the tree, marks, drawers, recentering and `M-x describe-bindings`.
+
+Each major mode is an `M-x` command too (`org-mode`, `markdown-mode`,
+`text-mode`, `fundamental-mode`, `prog-mode` and the languages, such as
+`rust-mode`): it shows the buffer again in that mode, keeping point, so
+`M-x text-mode` shows an Org file's raw text and `M-x org-mode` renders it
+again. A file opens in the mode its type picks; `*log*`, `*help*`, `*files*` and
+commit views keep theirs. The modeline shows the buffer's mode at its right end,
+as `(Org)`.
+
+#### File information
+
+`x i` opens temporary file information with the path, permissions, modified time
+(with its UTC offset), available Org ID, and recent Git commits (outside a Git
+repository that section is left out). `q`, `ESC`, or `C-g` closes it. The file
+facts are fetched once; its layout adapts to terminal resizes.
+
+### Source files
+
 Clicking a source file link opens a syntax-highlighted source view inside `ov`;
-as in Org and Markdown, arrows, PageUp/PageDown and Space move point, and the view
-scrolls only when point would leave it; the mouse wheel scrolls the view and
-keeps point on screen. `C-s`, `C-r`, or `/`
-searches source text; `M-t` searches symbols; `r` searches every mark in the
-global ring, this file's included; `g m` searches only this file's marks;
-and `b` returns to the last mark. Source marks remain available when the same file
-is reopened. `t` shows the full symbol tree; arrows or `j`/`k` select a symbol,
-`/`, `C-s`, or `C-r` searches that tree, and Enter opens a symbol in the source
-view. The header shows the current symbol
-hierarchy (in Org and Markdown, the current heading's ancestors) whose own
-lines are off screen; while you scroll fast, a header that would shrink keeps
-its names for up to 250 ms, so it does not flicker empty. The modeline shows
-the filename. The modified time flashes at
-the far right of the echo area when a file opens. The position appears briefly
-in the echo area when it changes, then fades;
-messages take its place. A message lasts until the next command: a key other
-than `C-l` (movement, `b`, `q` and the rest), a wheel scroll or a click clears
-it, and a buffer left for another file keeps none, so no message outlives the
-action it reported, and accepting a picker result clears one too; `*log*`
-keeps them all. A message wider than the row (one column short of the
-screen, as the modeline is) loses the middle of its longest path, or the
-middle of the message, so the reason stays visible. A prompt such as the browser
-question stays until it is answered. File opens are recorded in `*log*` without appearing
-in the echo area; errors still appear there. An internal error in a background
-thread appears in the echo area and `*log*`, and a background job that
-panics reports the same detail. `*log*` keeps the most recent 1000 entries.
-Each entry is its own Org heading: a level keyword (`INFO`, `WARN` for a partial
-project scan or a duplicate Org ID, `PERF` for a frame over the 8 ms budget or a
-start over 16 ms to the first frame, `ERROR`), the time to the millisecond, and a
-one-line summary; details such as the files that share an Org ID or the rest of a
-multi-line error are the heading's body; a `PERF` entry lists the frame's phases
-(input, update, code hold, canvas, terminal write) and what was on screen, and never
-shows in the echo area. File names are links to the file. Heading
-movement, `t`, `M-t` and folding work on entries as on any Org file. While
-`*log*` is shown it follows new entries: with point on the last entry, point
-moves to each new one, as in Emacs's `*Messages*`. A file opened from a `*log*`
-link returns to `*log*` with `q`. Crash reports, with file, line and
-any backtrace, print after the terminal is restored. Org links and bare `http://` or
-`https://` URLs in source comments (after `//`, or on lines starting with
-`#`, `/*` or `*`) keep their literal text, are styled as links in place, and
-can be clicked to follow; a bare URL ends before trailing punctuation such as
-`).` and an unmatched closing bracket. Org and Markdown prose link bare
-`http://` and `https://` URLs the same way (headings, paragraphs, list items,
-table cells, comments), and they hover and open like any link, with the same
-prompt. A URL is not linked inside code, verbatim or math, a Markdown code
-span, a source, example or quote block, a drawer, another link (bracket or
-Markdown link text), or right after a letter or digit; it ends at whitespace,
-`<`, `>`, `"`, `|` or a backtick.
-Esc or `q` returns to the Org file. In Org view, Alt-click opens a link
-externally.
-Clicking an `http` or `https` link asks `Open link in browser? y/N`; `y` opens
-it with `xdg-open` (`open` on macOS), and any other key or a new click cancels. Releasing the
-button or moving the pointer keeps the question open.
-Markdown headings and fenced blocks retain their raw source line numbers;
-Markdown links to local headings, other files, and source files use the same
-in-app navigation. A Markdown link or backticked path made only of dots
-(`.`, `..`, `...`, with or without a trailing `/`) is plain text, not a link.
-In source files, `M-t` opens a hierarchical, searchable imenu
-picker. Rust, Python, JavaScript, TypeScript/TSX, Go, Elisp, JSON and TOML
-have tree-sitter outlines; other source files still open with bat
-highlighting. Source links can
-target declarations by hierarchy, for example
+Esc or `q` returns to the Org file. As in Org and Markdown, arrows,
+PageUp/PageDown and Space move point, and the view scrolls only when point would
+leave it; the mouse wheel scrolls the view and keeps point on screen. The source
+view hides line numbers and highlights the selected line.
+
+| Key               | Action                                                     |
+|-------------------|------------------------------------------------------------|
+| `C-s`, `C-r`, `/` | Search source text                                         |
+| `M-t`             | Open a hierarchical, searchable imenu picker of symbols    |
+| `r`               | Search every mark in the global ring, this file's included |
+| `g m`             | Search only this file's marks                              |
+| `b`               | Return to the last mark                                    |
+| `t`               | Show the full symbol tree                                  |
+
+Source marks remain available when the same file is reopened. In the symbol
+tree, arrows or `j`/`k` select a symbol, `/`, `C-s`, or `C-r` searches that
+tree, and Enter opens a symbol in the source view.
+
+Rust, Python, JavaScript, TypeScript/TSX, Go, Elisp, JSON and TOML have
+tree-sitter outlines; other source files still open with bat highlighting.
+
+#### Header and modeline
+
+The header shows the current symbol hierarchy (in Org and Markdown, the current
+heading's ancestors) whose own lines are off screen; while you scroll fast, a
+header that would shrink keeps its names for up to 250 ms, so it does not
+flicker empty. The modeline shows the filename.
+
+### Links and definitions
+
+#### Source links
+
+Source links can target declarations by hierarchy, for example
 `[[file:source.rs::symbol:graph/algorithms/shortest_route][route]]`. A unique
 name also works as `::*shortest_route`; ambiguous names require their parent
-path. Path segments match bare names without generics: `Foo/new` finds `new`
-in `impl<T> Foo<T>`, a trait impl answers to `Display for Foo`, and `Foo`
-alone means the type's definition rather than its impl blocks. Go methods sit
-under their receiver type, as in `A/String`. A name that itself contains `/`, such as Elisp `my/open` or a JSON
-key `"src/lib"`, matches as a whole before the target is split into a path.
+path. Path segments match bare names without generics: `Foo/new` finds `new` in
+`impl<T> Foo<T>`, a trait impl answers to `Display for Foo`, and `Foo` alone
+means the type's definition rather than its impl blocks. Go methods sit under
+their receiver type, as in `A/String`. A name that itself contains `/`, such as
+Elisp `my/open` or a JSON key `"src/lib"`, matches as a whole before the target
+is split into a path.
+
 When a file type has no outline, or the outline has no such symbol, the link
-still opens: at the first line containing the symbol's name, or at the top,
-with the reason in the echo area. A `line:` target past the end of a source
-file fails like one in an Org file ("line N is outside the file") and leaves
-you where you were. The source view hides line numbers and
-highlights the selected line.
-A commit hash in Markdown backticks links to a commit view: `git show` output
-colored by `delta`, which runs with `--no-gitconfig` and without
-`DELTA_FEATURES`, `DELTA_NAVIGATE` and `DELTA_PAGER`, so personal delta
-settings such as hyperlinks or side-by-side cannot break the layout. Without
-`delta` on `PATH`, the commit view shows plain `git show` output.
-A commit view has an outline: Summary (subject, author and dates), Stats (the
-diffstat) and Files, with a heading per changed file (`old → new` for a rename)
-and per hunk, labelled as `delta` labels it (`1254: struct Cli {`). `t`, `M-t`
-and the header use it as they do a source file's symbols.
+still opens: at the first line containing the symbol's name, or at the top, with
+the reason in the echo area. A `line:` target past the end of a source file
+fails like one in an Org file ("line N is outside the file") and leaves you
+where you were.
+
+#### Web links
+
+Org links and bare `http://` or `https://` URLs in source comments (after `//`,
+or on lines starting with `#`, `/*` or `*`) keep their literal text, are styled
+as links in place, and can be clicked to follow; a bare URL ends before trailing
+punctuation such as `).` and an unmatched closing bracket. Org and Markdown
+prose link bare `http://` and `https://` URLs the same way (headings,
+paragraphs, list items, table cells, comments), and they hover and open like any
+link, with the same prompt.
+
+A URL is not linked inside code, verbatim or math, a Markdown code span, a
+source, example or quote block, a drawer, another link (bracket or Markdown link
+text), or right after a letter or digit; it ends at whitespace, `<`, `>`, `"`,
+`|` or a backtick.
+
+#### file-rev links
 
 For `file-rev:` links, `ov` tries the document's repository and enclosing Git
 repositories before reporting a missing revision. A `.ov-related-map` file next
@@ -385,6 +517,70 @@ alt-root: ../../main-project
 The original path is tried first; each mapping is a path-prefix rewrite.
 `alt-root:` sets the initial `x f` search root for files under the map file's
 directory. `C-l` then moves upward from that root.
+
+#### Commit views
+
+A commit hash in Markdown backticks links to a commit view: `git show` output
+colored by `delta`, which runs with `--no-gitconfig` and without
+`DELTA_FEATURES`, `DELTA_NAVIGATE` and `DELTA_PAGER`, so personal delta settings
+such as hyperlinks or side-by-side cannot break the layout. Without `delta` on
+`PATH`, the commit view shows plain `git show` output.
+
+A commit view has an outline: Summary (subject, author and dates), Stats (the
+diffstat) and Files, with a heading per changed file (`old → new` for a rename)
+and per hunk, labelled as `delta` labels it (`1254: struct Cli {`). `t`, `M-t`
+and the header use it as they do a source file's symbols.
+
+### Mouse
+
+Clicking an Org, Markdown or source link follows it. In Org view, Alt-click
+opens a link externally. Clicking an `http` or `https` link asks
+`Open link in browser? y/N`; `y` opens it with `xdg-open` (`open` on macOS), and
+any other key or a new click cancels. Releasing the button or moving the pointer
+keeps the question open.
+
+In source files the mouse wheel scrolls the view and keeps point on screen; a
+picker's preview follows the selection while the wheel turns.
+
+### Echo area and log
+
+#### Echo area
+
+The modified time flashes at the far right of the echo area when a file opens.
+The position appears briefly in the echo area when it changes, then fades;
+messages take its place. A message lasts until the next command: a key other
+than `C-l` (movement, `b`, `q` and the rest), a wheel scroll or a click clears
+it, and a buffer left for another file keeps none, so no message outlives the
+action it reported, and accepting a picker result clears one too; `*log*` keeps
+them all.
+
+A message wider than the row (one column short of the screen, as the modeline
+is) loses the middle of its longest path, or the middle of the message, so the
+reason stays visible. A prompt such as the browser question stays until it is
+answered.
+
+#### The log buffer
+
+`g l` or `M-x messages` shows `*log*`, the in-memory message log; `q`, `ESC` or
+`C-g` goes back to the buffer before it, and `g l` on `*log*` stays there. File
+opens are recorded in `*log*` without appearing in the echo area; errors still
+appear there. An internal error in a background thread appears in the echo area
+and `*log*`, and a background job that panics reports the same detail. `*log*`
+keeps the most recent 1000 entries.
+
+Each entry is its own Org heading: a level keyword (`INFO`, `WARN` for a partial
+project scan or a duplicate Org ID, `PERF` for a frame over the 8 ms budget or a
+start over 16 ms to the first frame, `ERROR`), the time to the millisecond, and
+a one-line summary; details such as the files that share an Org ID or the rest
+of a multi-line error are the heading's body; a `PERF` entry lists the frame's
+phases (input, update, code hold, canvas, terminal write) and what was on
+screen, and never shows in the echo area. File names are links to the file.
+
+Heading movement, `t`, `M-t` and folding work on entries as on any Org file.
+While `*log*` is shown it follows new entries: with point on the last entry,
+point moves to each new one, as in Emacs's `*Messages*`. A file opened from a
+`*log*` link returns to `*log*` with `q`. Crash reports, with file, line and any
+backtrace, print after the terminal is restored.
 
 ## Develop
 
