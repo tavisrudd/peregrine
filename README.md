@@ -231,7 +231,6 @@ with the kitty keyboard protocol are ignored.
 | Key                    | Action                                                                 |
 |------------------------|------------------------------------------------------------------------|
 | `j`, `k`, Space        | Move; in Org and Markdown `k` and `j` move by list item                |
-| `TAB`, `S-TAB`         | Next and previous heading (Org and Markdown)                           |
 | `l` or `n`, `h` or `p` | Next and previous sibling heading (Org and Markdown)                   |
 | `u`                    | The current heading, then its parent (Org and Markdown)                |
 | `g s`, `g e`           | Jump to the start and end                                              |
@@ -303,7 +302,9 @@ list, and the matched text is highlighted in the buffer.
 | `t`             | Show the full heading tree                                              |
 | `z`             | Narrow the contents to a subtree (from the tree: open the selected one) |
 | `w`             | Widen                                                                   |
-| `RET`           | Toggle the fold of the heading at point (a hidden body opens)           |
+| `TAB`           | `org-cycle`: cycle the heading at point, as Org does                    |
+| `S-TAB`         | `org-shifttab`: cycle the whole buffer, overview, contents, show all    |
+| `RET`           | `toggle-fold`: toggle the fold of the heading at point                  |
 | `Left`, `Right` | Fold and unfold the heading at point                                    |
 | `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                |
 | `M-<left>`      | `unfold-children`: unfold every heading below point                     |
@@ -311,6 +312,25 @@ list, and the matched text is highlighted in the buffer.
 | `f 0`           | Show everything: open every heading and body (as does a deeper digit)   |
 | `f <right>`     | `outline-show-more-levels`: one more level (also `f <up>`)              |
 | `f <left>`      | `outline-show-fewer-levels`: one level less (also `f <down>`)           |
+
+`TAB` (`org-cycle`) acts on the element at point as Org's `TAB` does. On a
+heading line it rotates the heading through three states: FOLDED (the heading
+only), CHILDREN (its text and its child headings, each folded) and SUBTREE
+(everything below it). A heading without child headings goes between FOLDED
+and open, and one with neither text nor children says EMPTY ENTRY. The next
+state follows from what is hidden now, so a heading folded some other way
+(by `RET`, `f` or the startup settings) starts again at FOLDED or, when
+nothing under it shows, at CHILDREN. In other text `TAB` moves point to the
+heading above, as in a read-only Org buffer. List items, blocks and drawers
+do not fold one by one yet, so on those `TAB` says so and changes nothing
+(`d` shows or hides every drawer). The echo area names the state reached.
+
+`S-TAB` (`org-shifttab`) cycles the whole buffer as Org's `org-global-cycle`
+does: OVERVIEW (the top-level headings), CONTENTS (every heading, no text),
+SHOW ALL (everything but drawers), then OVERVIEW again. Folds of any other
+shape start at OVERVIEW. In a narrowed subtree it cycles the subtree, whose
+top heading is the top level, and headings outside it keep their folds. In
+the heading tree both keys work on the document behind it, as `f` does.
 
 `M-<right>` folds every heading below the heading at point, so it shows only
 its direct children, each collapsed; `M-<left>` unfolds every heading below it,
@@ -517,7 +537,7 @@ text search, the tree, marks, drawers, recentering, moving and paging
 (`next-line`, `scroll-up-command`), sibling and parent headings, narrowing and
 `M-x describe-bindings`, and the theme commands (see
 [Choosing themes](#choosing-themes)). Every command has a name, Emacs's where one exists
-(`outline-next-visible-heading`, `org-cycle`, `kill-buffer` for `q`,
+(`org-cycle` for `TAB`, `next-line`, `kill-buffer` for `q`,
 `save-buffers-kill-terminal` for `x q`); `*help*` shows the name of each
 command in its row. Every name is qualified by a namespace, and the built-in
 ones are in `core`: `*help*` and the frame reports write `core/next-line` and

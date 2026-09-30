@@ -365,7 +365,11 @@ Zoom is per window, including when two windows display the same buffer.
   cycling as =org-global-cycle=: OVERVIEW (top-level headings) → CONTENTS
   (every heading, no body text) → SHOW ALL. The old =TAB= and =S-TAB=
   heading motion is dropped, not moved to other keys (the user did not
-  use it).
+  use it). Status: done in card C181 for headings and global cycling. The
+  mode answers what element is at point (=Elements=); in other text =TAB=
+  moves point to the heading above, as Org does in a read-only buffer.
+  List items, blocks and drawers do not fold one by one yet, so =TAB=
+  says so on them.
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
   movement, cannot scroll, and leaves the header showing the outline of the

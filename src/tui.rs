@@ -1,8 +1,9 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use crate::document::{LiteralView, OutlineDocument};
-use crate::folds::{DepthText, Folds};
-use crate::mode::{mode_for, MajorMode};
+use crate::folds::{CycleEntry, DepthText, Folds, GlobalCycle};
+use crate::mode::{mode_for, Element, MajorMode};
+use crate::org_scan::list_item_indent;
 use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
 use crate::render::{
@@ -452,7 +453,6 @@ struct LinkHit {
 struct ViewportPreview {
     lines: Vec<String>,
     source_lines: Vec<Option<usize>>,
-    headings: Vec<usize>,
     code_blocks: Vec<crate::render::CodeBlockSpan>,
     highlighted_code: Vec<Option<CodeHighlightCache>>,
     source_start: usize,
@@ -1076,32 +1076,6 @@ fn format_modified_label(modified: DateTime<Local>, now: DateTime<Local>) -> Str
         (false, false) => "%Y-%m-%d",
     };
     modified.format(format).to_string()
-}
-
-fn list_item_indent(line: &str) -> Option<usize> {
-    let indent = line
-        .bytes()
-        .take_while(|byte| *byte == b' ' || *byte == b'\t')
-        .count();
-    let body = &line[indent..];
-    if indent > 0
-        && ["- ", "+ ", "* "]
-            .iter()
-            .any(|marker| body.starts_with(marker))
-    {
-        return Some(indent);
-    }
-    if ["- ", "+ "].iter().any(|marker| body.starts_with(marker)) {
-        return Some(indent);
-    }
-    let digits = body
-        .bytes()
-        .take_while(|byte| byte.is_ascii_digit())
-        .count();
-    (digits > 0
-        && matches!(body.as_bytes().get(digits), Some(b'.' | b')'))
-        && body.as_bytes().get(digits + 1) == Some(&b' '))
-    .then_some(indent)
 }
 
 fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
@@ -1854,16 +1828,15 @@ impl App {
             return false;
         }
         if !(key.modifiers.is_empty()
-            || key.code == KeyCode::Char('G') && key.modifiers == KeyModifiers::SHIFT
-            || key.code == KeyCode::BackTab && key.modifiers == KeyModifiers::SHIFT)
+            || key.code == KeyCode::Char('G') && key.modifiers == KeyModifiers::SHIFT)
         {
             return false;
         }
         tree.recenter.reset();
         let motion = match key.code {
             KeyCode::Char('q') => return true,
-            KeyCode::Char('k') | KeyCode::Tab => Move::Lines(1),
-            KeyCode::Char('j') | KeyCode::BackTab => Move::Lines(-1),
+            KeyCode::Char('k') => Move::Lines(1),
+            KeyCode::Char('j') => Move::Lines(-1),
             KeyCode::Char('l') | KeyCode::Char('n') => {
                 tree.sibling_entry(true);
                 return false;
@@ -2253,11 +2226,6 @@ impl App {
                 .into_iter()
                 .map(|line| line.map(|line| line + first_line - 1))
                 .collect(),
-            headings: rendered
-                .headings
-                .into_iter()
-                .map(|heading| heading.row)
-                .collect(),
             highlighted_code: std::iter::repeat_with(|| None)
                 .take(rendered.code_blocks.len())
                 .collect(),
@@ -2376,9 +2344,6 @@ impl App {
         if key.kind == KeyEventKind::Release {
             return false;
         }
-        let jump_mark = matches!(key.code, KeyCode::Tab | KeyCode::BackTab)
-            .then(|| self.current_mark())
-            .flatten();
         let Some(mut preview) = self.preview_window() else {
             return false;
         };
@@ -2386,33 +2351,18 @@ impl App {
             preview.recenter();
             return true;
         }
-        if !(key.modifiers.is_empty()
-            || key.code == KeyCode::BackTab && key.modifiers == KeyModifiers::SHIFT)
-        {
+        if !key.modifiers.is_empty() {
             return false;
         }
         preview.recenter.reset();
         match key.code {
             KeyCode::Char('k') => preview.move_point(1),
             KeyCode::Char('j') => preview.move_point(-1),
-            KeyCode::Tab | KeyCode::BackTab => {
-                let headings = &preview.preview.headings;
-                if let Some(index) = entry_after(
-                    headings.len(),
-                    |index| headings[index],
-                    preview.preview.cursor,
-                    key.code == KeyCode::Tab,
-                ) {
-                    let row = headings[index];
-                    preview.point_to_row(row);
-                }
-            }
             code => match scroll_key_move(code) {
                 Some(motion) => preview.apply_move(motion),
                 None => return false,
             },
         }
-        self.push_mark_if_point_changed(jump_mark);
         true
     }
 
@@ -3441,12 +3391,12 @@ impl App {
         }
     }
 
-    /// `TAB`: the next heading.
+    /// The next heading, where `k` finds no next list item.
     fn next_heading(&mut self) {
         self.step_heading(true);
     }
 
-    /// `S-TAB`: the previous heading.
+    /// The previous heading, where `j` finds no previous list item.
     fn previous_heading(&mut self) {
         self.step_heading(false);
     }
@@ -3619,6 +3569,26 @@ impl App {
     /// level shown ([`Folds::shown_depth`]); one less stops at the top
     /// level. Other commands leave the folds alone.
     fn depth_folds(&self, command: ViewCommand) -> Result<Folds, &'static str> {
+        let headings = self.narrowed_levels()?;
+        let now = self.folded.shown_depth(headings.iter().copied());
+        let shown = match command {
+            ViewCommand::FoldLevel(level) => usize::from(level),
+            ViewCommand::FoldMoreLevels => now + 1,
+            ViewCommand::FoldFewerLevels => now.saturating_sub(1).max(1),
+            _ => return Ok(self.folded.clone()),
+        };
+        let folds = if shown > 0 {
+            Folds::to_depth(headings.iter().copied(), shown, DepthText::Shown)
+        } else {
+            Folds::new()
+        };
+        Ok(self.with_folds_of(&headings, &folds))
+    }
+
+    /// The offsets and levels of the outline's headings, in order: of the
+    /// whole buffer, or of the narrowed subtree, whose top heading is level
+    /// 1. What the buffer-wide fold commands (`f`, `S-TAB`) act on.
+    fn narrowed_levels(&self) -> Result<Vec<(usize, usize)>, &'static str> {
         let items: Vec<(usize, usize)> = self
             .outline
             .iter()
@@ -3629,27 +3599,114 @@ impl App {
         let Some(top) = items.iter().map(|(_, level)| *level).min() else {
             return Err("No outline for this buffer");
         };
-        let relative: Vec<(usize, usize)> = items
-            .iter()
-            .map(|(offset, level)| (*offset, level - top + 1))
-            .collect();
-        let now = self.folded.shown_depth(relative.iter().copied());
-        let shown = match command {
-            ViewCommand::FoldLevel(level) => usize::from(level),
-            ViewCommand::FoldMoreLevels => now + 1,
-            ViewCommand::FoldFewerLevels => now.saturating_sub(1).max(1),
-            _ => return Ok(self.folded.clone()),
-        };
+        Ok(items
+            .into_iter()
+            .map(|(offset, level)| (offset, level - top + 1))
+            .collect())
+    }
+
+    /// The buffer's folds with those of `headings` (from
+    /// [`App::narrowed_levels`]) replaced by `folds`; headings outside
+    /// them keep theirs.
+    fn with_folds_of(&self, headings: &[(usize, usize)], folds: &Folds) -> Folds {
         let mut folded = self.folded.clone();
-        for (offset, _) in &items {
+        for (offset, _) in headings {
             folded.remove(offset);
         }
-        if shown > 0 {
-            folded.merge(&Folds::to_depth(relative, shown, DepthText::Shown), |_| {
-                true
-            });
+        folded.merge(folds, |_| true);
+        folded
+    }
+
+    /// `S-TAB` (`org-shifttab`): the buffer's folds for the next view of
+    /// [`Folds::global_cycle`] over the whole buffer, or the narrowed
+    /// subtree, and that view.
+    fn global_cycle_folds(&self) -> Result<(Folds, GlobalCycle), &'static str> {
+        let headings = self.narrowed_levels()?;
+        let now = self.folded.rebased(|offset| {
+            headings
+                .binary_search_by_key(&offset, |(heading, _)| *heading)
+                .is_ok()
+                .then_some(offset)
+        });
+        let (folds, view) = now.global_cycle(&headings);
+        Ok((self.with_folds_of(&headings, &folds), view))
+    }
+
+    /// `TAB` (`org-cycle`): what it does at point, by the element the
+    /// buffer's mode finds on point's line ([`crate::mode::Elements`]), as
+    /// Org's `org-cycle` dispatches in a read-only buffer. On a heading
+    /// line it cycles that heading ([`Folds::cycle`]); in other text it
+    /// moves point to the heading above, as Org's `org-back-to-heading`.
+    /// List items, blocks and drawers do not fold one by one here yet, so
+    /// on those it says so.
+    fn cycle_at_point(&self) -> CycleAt {
+        let Some(elements) = self.major_mode.elements() else {
+            return CycleAt::Message("No outline for this buffer");
+        };
+        let line = self
+            .view
+            .source_lines
+            .get(self.cursor)
+            .copied()
+            .flatten()
+            .and_then(|line| self.source_line_offsets.get(line.checked_sub(1)?).copied());
+        let heading = line.map_or_else(
+            || self.outline_index_at_cursor(),
+            |line| {
+                self.outline
+                    .partition_point(|item| item.offset <= line)
+                    .checked_sub(1)
+            },
+        );
+        let start = heading.map_or(0, |index| self.outline[index].offset);
+        let end = self
+            .outline
+            .get(heading.map_or(0, |index| index + 1))
+            .map_or(self.source.len(), |item| item.offset);
+        let element = line.map_or(Element::Text, |line| {
+            elements.element_at(&self.source[start..end], line - start)
+        });
+        match (element, heading) {
+            (Element::Heading, Some(index)) if line == Some(start) => {
+                let mut folded = self.folded.clone();
+                let state = folded.cycle(&self.cycle_entries(index));
+                CycleAt::Folds(folded, state.message())
+            }
+            (Element::Item, _) => CycleAt::Message("List items do not fold yet"),
+            (Element::Block, _) => CycleAt::Message("Blocks do not fold yet"),
+            (Element::Drawer, _) => {
+                CycleAt::Message("Drawers show and hide all together (toggle-drawers)")
+            }
+            (_, Some(index)) => CycleAt::Heading(self.outline[index].offset),
+            (_, None) => CycleAt::Message("Before first heading"),
         }
-        Ok(folded)
+    }
+
+    /// The outline item at `index` and every item below it, as
+    /// [`Folds::cycle`] reads them.
+    fn cycle_entries(&self, index: usize) -> Vec<CycleEntry> {
+        let level = self.outline[index].level;
+        let end = self.outline[index + 1..]
+            .iter()
+            .position(|item| item.level <= level)
+            .map_or(self.outline.len(), |count| index + 1 + count);
+        (index..end)
+            .map(|at| {
+                let item = &self.outline[at];
+                let next = self
+                    .outline
+                    .get(at + 1)
+                    .map_or(self.source.len(), |next| next.offset);
+                CycleEntry {
+                    offset: item.offset,
+                    level: item.level,
+                    body: crate::org_scan::entry_shows_text(
+                        &self.source[item.offset..next],
+                        self.show_drawers,
+                    ),
+                }
+            })
+            .collect()
     }
 
     fn outline_index_at_cursor(&self) -> Option<usize> {
@@ -4206,9 +4263,7 @@ impl App {
         }
         let code = if let Some(ch) = typed_char(key) {
             KeyCode::Char(ch)
-        } else if key.modifiers.is_empty()
-            || key.modifiers == KeyModifiers::SHIFT && key.code == KeyCode::BackTab
-        {
+        } else if key.modifiers.is_empty() {
             key.code
         } else {
             return false;
@@ -4248,8 +4303,6 @@ impl App {
                     self.pulse_current_line();
                 }
             }
-            KeyCode::Tab => self.jump_with_mark(Self::next_heading),
-            KeyCode::BackTab => self.jump_with_mark(Self::previous_heading),
             KeyCode::Char('k') => {
                 self.jump_with_mark(|app| {
                     if !app.list_item(true) {
@@ -7713,6 +7766,52 @@ fn run_fold_depth(nav: &mut Navigation, command: ViewCommand) {
     }
 }
 
+/// What `TAB` does at point; see [`App::cycle_at_point`].
+enum CycleAt {
+    /// Show the buffer with these folds, and echo the state reached.
+    Folds(Folds, &'static str),
+    /// Move point to the heading at this offset.
+    Heading(usize),
+    /// Change nothing; say why.
+    Message(&'static str),
+}
+
+/// `TAB` (`org-cycle`) and `S-TAB` (`org-shifttab`), and their `M-x`
+/// names: cycle the element at point ([`App::cycle_at_point`]) or the
+/// whole buffer ([`App::global_cycle_folds`]). A large buffer stages the
+/// fold change like the other fold commands, and the echo area names the
+/// state reached, as Org's does.
+fn run_org_cycle(nav: &mut Navigation, command: ViewCommand) {
+    if nav.source_view.is_some() {
+        nav.echo("Cycling needs an Org or Markdown outline".to_owned());
+        return;
+    }
+    if nav.stage_rx.is_some() || nav.app.viewport_preview.is_some() {
+        // Headings the stage has not reached yet would keep their folds.
+        nav.echo("Still loading; try again".to_owned());
+        return;
+    }
+    let at = if command == ViewCommand::OrgShifttab {
+        match nav.app.global_cycle_folds() {
+            Ok((folded, view)) => CycleAt::Folds(folded, view.message()),
+            Err(message) => CycleAt::Message(message),
+        }
+    } else {
+        nav.app.cycle_at_point()
+    };
+    match at {
+        CycleAt::Folds(folded, state) => {
+            match nav.app.staged_fold_change(folded.clone()) {
+                Some(change) => stage_view_change(nav, change),
+                None => nav.app.apply_folds(folded),
+            }
+            nav.echo(state.to_owned());
+        }
+        CycleAt::Heading(offset) => nav.app.select_heading(offset),
+        CycleAt::Message(message) => nav.echo(message.to_owned()),
+    }
+}
+
 fn palette_event(command: ViewCommand) -> Option<Event> {
     let (code, modifiers) = match command {
         ViewCommand::SearchHeadings => (KeyCode::Char('t'), KeyModifiers::ALT),
@@ -8980,6 +9079,13 @@ fn run_core(
                         redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(
+                        command @ (ViewCommand::OrgCycle | ViewCommand::OrgShifttab),
+                    ) => {
+                        run_org_cycle(&mut nav, command);
+                        redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(ViewCommand::ShowFileMarks) => {
                         // `g m`: the mark picker over this buffer's marks;
                         // `r` opens it over the global ring.
@@ -9383,6 +9489,9 @@ fn run_core(
                 PaletteAction::Run(
                     command @ (ViewCommand::FoldMoreLevels | ViewCommand::FoldFewerLevels),
                 ) => run_fold_depth(&mut nav, command),
+                PaletteAction::Run(
+                    command @ (ViewCommand::OrgCycle | ViewCommand::OrgShifttab),
+                ) => run_org_cycle(&mut nav, command),
                 PaletteAction::Run(ViewCommand::SetMajorMode(mode)) => {
                     let visit = nav.set_major_mode(mode, screen.width, screen.height);
                     nav.settle(visit, Return::ModeSwitch, &mut pending_visit);
@@ -9809,10 +9918,11 @@ mod tests {
         canvas, change_next_word_case, clip_outline_path, colored_outline_path, elisp_string,
         first_visible_match, frame_interval, frame_wait, half_page, initial_search_selection,
         line_search_result_rows, link_target_needle, parse_jump, print_tree, print_zoomed_contents,
-        stage_ends, strip_ansi, App, Canvas, InitialTarget, JumpTarget, LinkPulse, Orderless,
-        PageRamp, ScrollBurst, SearchMode, ViewportPreview, WheelRamp, WordCase, HEADER_ROWS,
+        run_org_cycle, stage_ends, strip_ansi, App, Canvas, CycleAt, InitialTarget, JumpTarget,
+        LinkPulse, Orderless, PageRamp, ScrollBurst, SearchMode, ViewportPreview, WheelRamp,
+        WordCase, HEADER_ROWS,
     };
-    use crate::folds::Folds;
+    use crate::folds::{Fold, Folds, GlobalCycle};
     use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
     use crate::tui::keymap::Command as ViewCommand;
     use crate::tui::motion::{OutlineMotion, PointMotion};
@@ -12623,7 +12733,6 @@ mod tests {
         app.viewport_preview = Some(ViewportPreview {
             lines: (0..100).map(|index| format!("row {index}")).collect(),
             source_lines: (0..100).map(|index| Some(index + 1)).collect(),
-            headings: vec![10, 40],
             code_blocks: Vec::new(),
             highlighted_code: Vec::new(),
             source_start: 0,
@@ -12641,19 +12750,19 @@ mod tests {
         // Point keeps its screen row: the top above the first row stays.
         app.preview_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         assert_eq!(at(&app), (4, -2, false));
-        app.preview_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
-        assert_eq!(at(&app).0, 10);
-        app.preview_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
-        assert_eq!(at(&app).0, 40);
-        app.preview_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
-        assert_eq!(at(&app).0, 10);
+        // TAB is org-cycle, which waits for the stage: it moves nothing.
+        assert!(!app.preview_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)));
+        assert_eq!(at(&app), (4, -2, false));
+        let preview = app.viewport_preview.as_mut().unwrap();
+        preview.cursor = 10;
+        preview.top = 10;
         app.preview_mouse(MouseEvent {
             kind: MouseEventKind::ScrollDown,
             column: 0,
             row: 3,
             modifiers: KeyModifiers::NONE,
         });
-        // `S-TAB` scrolled the top to row 10; the wheel drags point along.
+        // With the top at row 10, the wheel drags point along.
         assert_eq!(at(&app), (11, 11, true));
         app.preview_key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
         assert_eq!(at(&app).0, 11 + height);
@@ -13519,6 +13628,191 @@ mod tests {
             .viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::ALT))
             .unwrap();
         assert!(folded.is_empty());
+    }
+
+    /// `TAB` on point's row, as the window runs it for a small buffer:
+    /// the echo, or `"moved"` when point went to a heading.
+    fn org_cycle(app: &mut App) -> &'static str {
+        match app.cycle_at_point() {
+            CycleAt::Folds(folded, state) => {
+                app.apply_folds(folded);
+                state
+            }
+            CycleAt::Heading(offset) => {
+                app.select_heading(offset);
+                "moved"
+            }
+            CycleAt::Message(message) => message,
+        }
+    }
+
+    fn point_to_text(app: &mut App, text: &str) {
+        app.cursor = plain_rows(app)
+            .iter()
+            .position(|row| row.contains(text))
+            .unwrap_or_else(|| panic!("{text} not shown:\n{}", plain_rows(app).join("\n")));
+    }
+
+    const CYCLE_ORG: &str = "* Top\ntop body\n** Child\nchild body\n*** Grand\ngrand body\n\
+                             ** Empty child\n:PROPERTIES:\n:ID: e\n:END:\n* Leaf\nleaf body\n\
+                             - item\n  - sub\n#+begin_src sh\necho block\n#+end_src\n\
+                             :LOGBOOK:\n- logged\n:END:\n* Bare\n";
+
+    #[test]
+    fn org_cycle_rotates_a_heading_with_children() {
+        let mut app = App::new(CYCLE_ORG, Path::new("cycle.org"), 80, 40);
+        let rows = |app: &App| plain_rows(app).join("\n");
+        point_to_text(&mut app, "Top");
+        // Everything shows, so the first TAB folds.
+        assert_eq!(org_cycle(&mut app), "FOLDED");
+        let text = rows(&app);
+        assert!(text.contains("Top ⤷"), "{text}");
+        assert!(
+            !text.contains("top body") && !text.contains("Child"),
+            "{text}"
+        );
+        assert_eq!(org_cycle(&mut app), "CHILDREN");
+        let text = rows(&app);
+        assert!(text.contains("top body"), "{text}");
+        assert!(text.contains("Child ⤷"), "{text}");
+        // Its only text is a hidden drawer: nothing to fold, no mark.
+        assert!(text.contains("Empty child") && !text.contains("Empty child ⤷"));
+        assert!(
+            !text.contains("child body") && !text.contains("Grand"),
+            "{text}"
+        );
+        assert_eq!(org_cycle(&mut app), "SUBTREE");
+        let text = rows(&app);
+        for shown in ["top body", "child body", "Grand", "grand body"] {
+            assert!(text.contains(shown), "{shown}:\n{text}");
+        }
+        assert!(!text.contains('⤷'), "{text}");
+        assert_eq!(org_cycle(&mut app), "FOLDED");
+        // Point stays on the heading throughout.
+        assert!(plain_rows(&app)[app.cursor].contains("Top"));
+    }
+
+    #[test]
+    fn org_cycle_toggles_a_leaf_and_leaves_an_empty_heading() {
+        let mut app = App::new(CYCLE_ORG, Path::new("cycle.org"), 80, 40);
+        point_to_text(&mut app, "Leaf");
+        assert_eq!(org_cycle(&mut app), "FOLDED");
+        assert!(!plain_rows(&app).join("\n").contains("leaf body"));
+        assert_eq!(org_cycle(&mut app), "SUBTREE");
+        assert!(plain_rows(&app).join("\n").contains("leaf body"));
+        point_to_text(&mut app, "Bare");
+        let before = app.folded.clone();
+        assert_eq!(org_cycle(&mut app), "EMPTY ENTRY");
+        assert_eq!(app.folded, before);
+    }
+
+    #[test]
+    fn org_cycle_acts_on_the_element_at_point() {
+        let mut app = App::new(CYCLE_ORG, Path::new("cycle.org"), 80, 40);
+        let before = app.folded.clone();
+        // Body text: point goes back to its heading, as in a read-only Org
+        // buffer.
+        point_to_text(&mut app, "child body");
+        assert_eq!(org_cycle(&mut app), "moved");
+        assert!(plain_rows(&app)[app.cursor].contains("Child"));
+        // Elements that do not fold one by one say so and change nothing.
+        point_to_text(&mut app, "item");
+        assert_eq!(org_cycle(&mut app), "List items do not fold yet");
+        point_to_text(&mut app, "echo block");
+        assert_eq!(org_cycle(&mut app), "Blocks do not fold yet");
+        app.set_show_drawers(true);
+        point_to_text(&mut app, ":LOGBOOK:");
+        assert!(org_cycle(&mut app).starts_with("Drawers show and hide all together"));
+        assert_eq!(app.folded, before);
+        // Before the first heading there is no heading to go back to.
+        let mut app = App::new("Intro.\n* A\nbody\n", Path::new("intro.org"), 80, 20);
+        point_to_text(&mut app, "Intro");
+        assert_eq!(org_cycle(&mut app), "Before first heading");
+    }
+
+    #[test]
+    fn org_cycle_works_on_markdown_headings() {
+        let source = "# Top\n\ntext\n\n## Child\n\nchild text\n";
+        let mut app = App::new(source, Path::new("cycle.md"), 80, 20);
+        point_to_text(&mut app, "Top");
+        assert_eq!(org_cycle(&mut app), "FOLDED");
+        assert_eq!(org_cycle(&mut app), "CHILDREN");
+        let text = plain_rows(&app).join("\n");
+        assert!(
+            text.contains("text") && !text.contains("child text"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn org_shifttab_cycles_overview_contents_show_all() {
+        let mut app = App::new(FOUR_LEVELS_ORG, Path::new("levels.org"), 80, 24);
+        let rows = |app: &App| plain_rows(app).join("\n");
+        let shifttab = |app: &mut App| {
+            let (folded, view) = app.global_cycle_folds().unwrap();
+            app.apply_folds(folded);
+            view
+        };
+        assert_eq!(shifttab(&mut app), GlobalCycle::Overview);
+        let text = rows(&app);
+        assert!(text.contains("One ⤷") && text.contains("Other ⤷"), "{text}");
+        assert!(
+            !text.contains("Two") && !text.contains("one body"),
+            "{text}"
+        );
+        assert_eq!(shifttab(&mut app), GlobalCycle::Contents);
+        let text = rows(&app);
+        for heading in ["One", "Two", "Three", "Four", "Other"] {
+            assert!(text.contains(heading), "{heading}:\n{text}");
+        }
+        assert!(!text.contains("body"), "{text}");
+        assert_eq!(shifttab(&mut app), GlobalCycle::ShowAll);
+        assert!(rows(&app).contains("four body"));
+        assert!(app.folded.is_empty());
+        assert_eq!(shifttab(&mut app), GlobalCycle::Overview);
+    }
+
+    #[test]
+    fn org_shifttab_in_a_narrowed_subtree_keeps_other_folds() {
+        let mut app = App::new(FOUR_LEVELS_ORG, Path::new("levels.org"), 80, 24);
+        let other = outline_offset(&app, "Other");
+        app.folded.insert(other);
+        point_to_text(&mut app, "One");
+        app.zoom_content().unwrap();
+        let (folded, view) = app.global_cycle_folds().unwrap();
+        assert_eq!(view, GlobalCycle::Overview);
+        // The subtree's top heading is its level 1.
+        assert_eq!(folded.get(outline_offset(&app, "One")), Some(Fold::Subtree));
+        assert_eq!(folded.get(other), Some(Fold::Subtree));
+        app.apply_folds(folded);
+        let (folded, view) = app.global_cycle_folds().unwrap();
+        assert_eq!(view, GlobalCycle::Contents);
+        assert_eq!(folded.get(other), Some(Fold::Subtree));
+    }
+
+    #[test]
+    fn large_file_org_cycle_goes_through_the_staged_fold_path() {
+        let mut source = String::from("* Big\n** Inner\n");
+        for line in 0..400 {
+            source.push_str(&format!("Body line {line} {}\n", "x".repeat(200)));
+        }
+        source.push_str("* Second\nTail\n");
+        assert!(source.len() > 64 * 1024);
+        let app = App::new(&source, Path::new("big.org"), 80, 24);
+        let [big, inner, second] = ["Big", "Inner", "Second"].map(|t| outline_offset(&app, t));
+        let mut nav =
+            super::navigation::Navigation::new(app, None, false, Path::new("big.org").to_owned());
+        run_org_cycle(&mut nav, ViewCommand::OrgShifttab);
+        assert!(nav.stage_rx.is_some());
+        assert_eq!(nav.app.folded, Folds::from([big, inner, second]));
+        assert_eq!(nav.app.echo_message.as_deref(), Some("OVERVIEW"));
+        // A second cycle waits for the stage.
+        run_org_cycle(&mut nav, ViewCommand::OrgCycle);
+        assert_eq!(nav.app.folded, Folds::from([big, inner, second]));
+        assert_eq!(
+            nav.app.echo_message.as_deref(),
+            Some("Still loading; try again")
+        );
     }
 
     #[test]

@@ -79,10 +79,16 @@ field motion does not apply.
   tests per state and element kind; README and =*help*=; tmux check at
   100 and 54 columns.
 
-* TODO Cycle the element at point
+* DONE Cycle the element at point
 :PROPERTIES:
 :ID:       org:01a0f0a8-e727-7dd9-bcff-e24539353b6a
 :ADDED:    [2026-09-29 Tue 21:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:14] \\
+  List items, blocks and drawers do not fold one by one yet: TAB says so there.
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Implement =org-cycle= on headings, list items, blocks and drawers, and

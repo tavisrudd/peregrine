@@ -46,6 +46,7 @@ pub(crate) struct MajorMode {
     pub(crate) keys: &'static [KeyBinding],
     icon: Option<Icon>,
     document: Option<&'static dyn Document>,
+    elements: Option<&'static dyn Elements>,
     symbols: Option<&'static dyn Symbols>,
     highlight: Option<&'static dyn Highlight>,
     definitions: Option<&'static dyn Definitions>,
@@ -70,6 +71,7 @@ impl MajorMode {
         keys: &[],
         icon: None,
         document: None,
+        elements: None,
         symbols: None,
         highlight: None,
         definitions: None,
@@ -119,6 +121,12 @@ impl MajorMode {
         self.lineage()
             .find_map(|mode| mode.icon)
             .expect("fundamental-mode has an icon")
+    }
+
+    /// What element is at a line of the buffer's prepared text, for modes
+    /// whose documents `org-cycle` works on.
+    pub(crate) fn elements(&'static self) -> Option<&'static dyn Elements> {
+        self.lineage().find_map(|mode| mode.elements)
     }
 
     /// The symbol outline of the buffer's text, for modes that have one.
@@ -325,9 +333,9 @@ static WINDOW_KEYS: &[KeyBinding] = &[
 
 /// The outline keys of a document mode: headings, items and folds.
 static OUTLINE_KEYS: &[KeyBinding] = &[
-    ("TAB", Command::NextHeading),
-    ("<backtab>", Command::PreviousHeading),
-    ("S-<backtab>", Command::PreviousHeading),
+    ("TAB", Command::OrgCycle),
+    ("<backtab>", Command::OrgShifttab),
+    ("S-<backtab>", Command::OrgShifttab),
     ("k", Command::NextItem),
     ("j", Command::PreviousItem),
     ("RET", Command::ToggleFold),
@@ -348,6 +356,40 @@ static OUTLINE_KEYS: &[KeyBinding] = &[
 
 /// `*log*` and `*help*` close like a menu, besides `q`.
 static CLOSE_KEYS: &[KeyBinding] = &[("ESC", Command::CloseFile), ("C-g", Command::CloseFile)];
+
+/// The kind of element at a line of a document, as far as `org-cycle`
+/// (`TAB`) asks Emacs's `org-element-at-point`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Element {
+    /// A heading line.
+    Heading,
+    /// The first line of a plain list item.
+    Item,
+    /// Any line of a block (`#+begin_src` to `#+end_src`).
+    Block,
+    /// The opening line of a drawer (`:PROPERTIES:`, `:LOGBOOK:`).
+    Drawer,
+    /// Anything else: paragraphs, tables, keywords, the rest of an item
+    /// or a drawer.
+    Text,
+}
+
+/// A mode whose documents say what element a line belongs to, for commands
+/// that act on the element at point, as Org's `org-cycle` does.
+pub(crate) trait Elements: Sync {
+    /// The element at the line starting at byte `line` of `section`, the
+    /// prepared text from a heading line (or the start of the buffer) to
+    /// the next heading. Org's rules by default, which Markdown's
+    /// projection to Org follows too.
+    fn element_at(&self, section: &str, line: usize) -> Element {
+        crate::org_scan::element_at(section, line)
+    }
+}
+
+/// Org's elements, of Org text and of Markdown's projection to it.
+struct OrgElements;
+
+impl Elements for OrgElements {}
 
 /// A mode whose text has a symbol outline, as imenu's index.
 pub(crate) trait Symbols: Sync {
@@ -611,6 +653,7 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
     parent: Some(&TEXT_MODE),
     keys: OUTLINE_KEYS,
     document: Some(&crate::document::OrgDocument),
+    elements: Some(&OrgElements),
     ..MajorMode::BASE
 };
 
@@ -625,6 +668,7 @@ pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
     parent: Some(&TEXT_MODE),
     keys: OUTLINE_KEYS,
     document: Some(&crate::document::MarkdownDocument),
+    elements: Some(&OrgElements),
     ..MajorMode::BASE
 };
 

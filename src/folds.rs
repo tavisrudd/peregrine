@@ -37,6 +37,63 @@ pub(crate) enum DepthText {
     Shown,
 }
 
+/// A heading as `org-cycle` reads it: its offset, its level (1 is the top)
+/// and whether it has text of its own, anything but blank lines between
+/// its heading line and the next heading.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CycleEntry {
+    pub(crate) offset: usize,
+    pub(crate) level: usize,
+    pub(crate) body: bool,
+}
+
+/// The state `org-cycle` (`TAB`) leaves a heading in, named as Org's echo
+/// area names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Cycle {
+    /// Only the heading line shows.
+    Folded,
+    /// The heading, its text and its direct child headings, each folded.
+    Children,
+    /// The whole subtree with all its text.
+    Subtree,
+    /// Nothing to fold: no text and no child headings. Nothing changes.
+    Empty,
+}
+
+impl Cycle {
+    pub(crate) fn message(self) -> &'static str {
+        match self {
+            Self::Folded => "FOLDED",
+            Self::Children => "CHILDREN",
+            Self::Subtree => "SUBTREE",
+            Self::Empty => "EMPTY ENTRY",
+        }
+    }
+}
+
+/// The views `org-shifttab` (`S-TAB`, Org's `org-global-cycle`) rotates the
+/// buffer through, named as Org's echo area names them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GlobalCycle {
+    /// The top-level headings only.
+    Overview,
+    /// Every heading, no text.
+    Contents,
+    /// Everything.
+    ShowAll,
+}
+
+impl GlobalCycle {
+    pub(crate) fn message(self) -> &'static str {
+        match self {
+            Self::Overview => "OVERVIEW",
+            Self::Contents => "CONTENTS",
+            Self::ShowAll => "SHOW ALL",
+        }
+    }
+}
+
 impl Fold {
     /// The fold a heading of `level` (1 is the top) gets when levels 1 to
     /// `shown` show, `text` saying whether their text shows too;
@@ -155,6 +212,119 @@ impl Folds {
         self.set(offset, fold.then_some(Fold::Subtree))
     }
 
+    /// Whether nothing under `entry`'s heading line shows, whatever its
+    /// fold: a subtree fold, a children fold over no text, or a body fold
+    /// over no child headings (`children`). Org's test for FOLDED: the
+    /// whole subtree is hidden in the heading's line.
+    fn hides_all(&self, entry: &CycleEntry, children: bool) -> bool {
+        match self.get(entry.offset) {
+            Some(Fold::Subtree) => true,
+            Some(Fold::Children) => !entry.body,
+            Some(Fold::Body) => !children,
+            None => false,
+        }
+    }
+
+    /// `TAB` on a heading, as Org's `org-cycle` (`org-cycle-internal-local`):
+    /// `subtree` is the heading, then every heading below it, in order. A
+    /// heading with children rotates FOLDED → CHILDREN → SUBTREE → FOLDED;
+    /// one without goes FOLDED → SUBTREE → FOLDED; one with neither text
+    /// nor children stays as it is. The state now is read from the folds,
+    /// where Org remembers its last command: a heading whose subtree is all
+    /// hidden is FOLDED, one open with every direct child that has text or
+    /// children all hidden (and at least one such child) is CHILDREN, and
+    /// any other state counts as SUBTREE, so it folds next.
+    /// CHILDREN opens the heading, folds each direct child that has
+    /// anything to hide and opens every deeper heading; SUBTREE opens the
+    /// heading and every heading below it; FOLDED folds the heading's
+    /// subtree and keeps the folds below it. Returns the state reached.
+    pub(crate) fn cycle(&mut self, subtree: &[CycleEntry]) -> Cycle {
+        let Some((head, below)) = subtree.split_first() else {
+            return Cycle::Empty;
+        };
+        let children = !below.is_empty();
+        if !children && !head.body {
+            return Cycle::Empty;
+        }
+        // Each heading below `head` with whether headings sit below it and
+        // whether it is a direct child: no shallower heading comes between.
+        let mut shallowest = usize::MAX;
+        let entries: Vec<(&CycleEntry, bool, bool)> = below
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| {
+                let has_children = below
+                    .get(index + 1)
+                    .is_some_and(|next| next.level > entry.level);
+                let direct = entry.level <= shallowest;
+                shallowest = shallowest.min(entry.level);
+                (entry, has_children, direct)
+            })
+            .collect();
+        let state = if self.hides_all(head, children) {
+            if children {
+                Cycle::Children
+            } else {
+                Cycle::Subtree
+            }
+        } else if !self.contains(&head.offset) && {
+            // The direct children with anything to hide: when none has,
+            // CHILDREN shows what SUBTREE shows, and the heading folds next.
+            let mut hideable = entries
+                .iter()
+                .filter(|(entry, has_children, direct)| *direct && (entry.body || *has_children))
+                .peekable();
+            hideable.peek().is_some()
+                && hideable.all(|(entry, has_children, _)| self.hides_all(entry, *has_children))
+        } {
+            Cycle::Subtree
+        } else {
+            Cycle::Folded
+        };
+        match state {
+            Cycle::Folded => {
+                self.insert(head.offset);
+            }
+            Cycle::Children => {
+                self.remove(&head.offset);
+                for (entry, has_children, direct) in entries {
+                    let hide = direct && (entry.body || has_children);
+                    self.set(entry.offset, hide.then_some(Fold::Subtree));
+                }
+            }
+            Cycle::Subtree => {
+                for entry in subtree {
+                    self.remove(&entry.offset);
+                }
+            }
+            Cycle::Empty => {}
+        }
+        state
+    }
+
+    /// `S-TAB`, as Org's `org-global-cycle`, over `headings` (offsets and
+    /// levels, 1 the top, in order), with `self` their folds: the folds of
+    /// the view after the one `self` shows, and that view. OVERVIEW (the
+    /// top level, [`Folds::to_depth`] 1 without text) goes to CONTENTS
+    /// (every heading without text: the deepest level without text), and
+    /// CONTENTS to SHOW ALL (no folds). Any other folds, SHOW ALL included,
+    /// go to OVERVIEW, as Org starts there when its last command was not
+    /// this one. Where OVERVIEW and CONTENTS are the same (one level of
+    /// headings), it goes to SHOW ALL.
+    pub(crate) fn global_cycle(&self, headings: &[(usize, usize)]) -> (Self, GlobalCycle) {
+        let deepest = headings.iter().map(|(_, level)| *level).max().unwrap_or(1);
+        let contents = Self::to_depth(headings.iter().copied(), deepest, DepthText::Hidden);
+        if *self == contents {
+            return (Self::new(), GlobalCycle::ShowAll);
+        }
+        let overview = Self::to_depth(headings.iter().copied(), 1, DepthText::Hidden);
+        if *self == overview {
+            (contents, GlobalCycle::Contents)
+        } else {
+            (overview, GlobalCycle::Overview)
+        }
+    }
+
     /// Show a heading line and, when `own_body`, the heading's own body:
     /// what it takes to reveal a match in the heading's body (`own_body`)
     /// or in a heading below it. A subtree fold hides both, a children fold
@@ -242,7 +412,7 @@ impl Extend<usize> for Folds {
 
 #[cfg(test)]
 mod tests {
-    use super::{DepthText, Fold, Folds};
+    use super::{Cycle, CycleEntry, DepthText, Fold, Folds, GlobalCycle};
 
     #[test]
     fn toggle_treats_a_body_fold_as_folded() {
@@ -327,6 +497,126 @@ mod tests {
         assert!(!folds.reveal(4, true));
         assert!(folds.reveal(4, false));
         assert!(folds.is_empty());
+    }
+
+    fn entry(offset: usize, level: usize, body: bool) -> CycleEntry {
+        CycleEntry {
+            offset,
+            level,
+            body,
+        }
+    }
+
+    #[test]
+    fn cycle_rotates_folded_children_subtree() {
+        // Top with text; Child with text and Grand below; Empty child with
+        // neither.
+        let subtree = [
+            entry(0, 1, true),
+            entry(10, 2, true),
+            entry(20, 3, true),
+            entry(30, 2, false),
+        ];
+        let mut folds = Folds::new();
+        // Everything open is SUBTREE, so FOLDED comes next.
+        assert_eq!(folds.cycle(&subtree), Cycle::Folded);
+        assert_eq!(folds, Folds::from([0]));
+        assert_eq!(folds.cycle(&subtree), Cycle::Children);
+        // Each direct child with anything to hide folds; deeper opens.
+        assert_eq!(folds, Folds::from([10]));
+        assert_eq!(folds.cycle(&subtree), Cycle::Subtree);
+        assert!(folds.is_empty());
+        assert_eq!(folds.cycle(&subtree), Cycle::Folded);
+        // Deeper folds stay under FOLDED; CHILDREN opens them.
+        folds.insert(20);
+        assert_eq!(folds.cycle(&subtree), Cycle::Children);
+        assert_eq!(folds, Folds::from([10]));
+    }
+
+    #[test]
+    fn cycle_reads_the_state_from_the_folds() {
+        let subtree = [entry(0, 1, true), entry(10, 2, true), entry(20, 2, true)];
+        // One child open is not CHILDREN: it folds.
+        let mut folds = Folds::from([10]);
+        assert_eq!(folds.cycle(&subtree), Cycle::Folded);
+        // A body fold with children shows something: it folds too.
+        let mut folds = Folds::new();
+        folds.set(0, Some(Fold::Body));
+        assert_eq!(folds.cycle(&subtree), Cycle::Folded);
+        // A children fold over no text hides everything: FOLDED.
+        let bare = [entry(0, 1, false), entry(10, 2, true)];
+        let mut folds = Folds::new();
+        folds.set(0, Some(Fold::Children));
+        assert_eq!(folds.cycle(&bare), Cycle::Children);
+        assert_eq!(folds, Folds::from([10]));
+        // A body fold with no children hides everything: it opens.
+        let leaf = [entry(0, 1, true)];
+        let mut folds = Folds::new();
+        folds.set(0, Some(Fold::Body));
+        assert_eq!(folds.cycle(&leaf), Cycle::Subtree);
+        assert!(folds.is_empty());
+    }
+
+    #[test]
+    fn cycle_without_children_toggles_and_without_text_does_nothing() {
+        let leaf = [entry(4, 2, true)];
+        let mut folds = Folds::new();
+        assert_eq!(folds.cycle(&leaf), Cycle::Folded);
+        assert_eq!(folds.cycle(&leaf), Cycle::Subtree);
+        assert!(folds.is_empty());
+        let bare = [entry(4, 2, false)];
+        assert_eq!(folds.cycle(&bare), Cycle::Empty);
+        assert!(folds.is_empty());
+        // Children with nothing to hide: CHILDREN shows all, so it toggles.
+        let empty_children = [entry(0, 1, true), entry(10, 2, false)];
+        assert_eq!(folds.cycle(&empty_children), Cycle::Folded);
+        assert_eq!(folds.cycle(&empty_children), Cycle::Children);
+        assert!(folds.is_empty());
+        assert_eq!(folds.cycle(&empty_children), Cycle::Folded);
+    }
+
+    #[test]
+    fn cycle_counts_a_skipped_level_heading_as_a_direct_child() {
+        // `***` B right under `*` A is a direct child, as is `**` C; the
+        // `***` D under C is not.
+        let subtree = [
+            entry(0, 1, true),
+            entry(10, 3, true),
+            entry(20, 2, true),
+            entry(30, 3, true),
+        ];
+        let mut folds = Folds::from([0]);
+        assert_eq!(folds.cycle(&subtree), Cycle::Children);
+        assert_eq!(folds, Folds::from([10, 20]));
+    }
+
+    #[test]
+    fn global_cycle_rotates_overview_contents_show_all() {
+        let headings = [(0, 1), (10, 2), (20, 3), (30, 1)];
+        let (overview, view) = Folds::new().global_cycle(&headings);
+        assert_eq!(view, GlobalCycle::Overview);
+        assert_eq!(overview, Folds::from([0, 10, 20, 30]));
+        let (contents, view) = overview.global_cycle(&headings);
+        assert_eq!(view, GlobalCycle::Contents);
+        assert_eq!(
+            contents,
+            Folds::to_depth(headings, 3, DepthText::Hidden),
+            "every heading shows, no text"
+        );
+        assert_eq!(contents.get(0), Some(Fold::Body));
+        assert_eq!(contents.get(20), Some(Fold::Subtree));
+        let (all, view) = contents.global_cycle(&headings);
+        assert_eq!(view, GlobalCycle::ShowAll);
+        assert!(all.is_empty());
+        // Any other folds start again at OVERVIEW.
+        assert_eq!(
+            Folds::from([10]).global_cycle(&headings).1,
+            GlobalCycle::Overview
+        );
+        // One level of headings: OVERVIEW is CONTENTS, so it goes to SHOW ALL.
+        let flat = [(0, 1), (10, 1)];
+        let (overview, _) = Folds::new().global_cycle(&flat);
+        assert_eq!(overview.global_cycle(&flat).1, GlobalCycle::ShowAll);
     }
 
     #[test]

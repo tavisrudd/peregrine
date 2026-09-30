@@ -124,8 +124,10 @@ pub(crate) enum Command {
     FindFileChildDirectory,
     FindFileAnchorDirectory,
     FindFileToggleRoot,
-    NextHeading,
-    PreviousHeading,
+    /// `TAB`: cycle the visibility of the element at point, as Org does.
+    OrgCycle,
+    /// `S-TAB`: cycle the whole buffer through OVERVIEW, CONTENTS and SHOW ALL.
+    OrgShifttab,
     NextItem,
     PreviousItem,
     NextSibling,
@@ -811,8 +813,8 @@ impl Command {
             Self::FindFileChildDirectory => "selected child directory",
             Self::FindFileAnchorDirectory => "selected file directory",
             Self::FindFileToggleRoot => "toggle root",
-            Self::NextHeading => "next heading",
-            Self::PreviousHeading => "previous heading",
+            Self::OrgCycle => "cycle visibility",
+            Self::OrgShifttab => "cycle all",
             Self::NextItem => "next list item, then heading",
             Self::PreviousItem => "previous list item, then heading",
             Self::NextSibling => "next sibling",
@@ -897,8 +899,8 @@ impl Command {
             Self::FindFileChildDirectory => "Search one directory down, toward the selected file.",
             Self::FindFileAnchorDirectory => "Search again from the selected file's directory.",
             Self::FindFileToggleRoot => "Search from the directory this picker was opened in (or the start directory), or from the project root when already there.",
-            Self::NextHeading => "Move to the next heading.",
-            Self::PreviousHeading => "Move to the previous heading.",
+            Self::OrgCycle => "Cycle the heading at point, as Org does: folded (heading only), then children (its text and its child headings, each folded), then subtree (everything); a heading without children toggles between folded and open. In other text, move to the heading above; list items, blocks and drawers do not fold one by one yet.",
+            Self::OrgShifttab => "Cycle the whole buffer (or the narrowed subtree), as Org does: overview (top-level headings), then contents (every heading, no text), then everything.",
             Self::NextItem => "Move to the next list item, or else the next heading.",
             Self::PreviousItem => "Move to the previous list item, or else the previous heading.",
             Self::NextSibling => "Move to the next heading at the same level.",
@@ -949,6 +951,8 @@ impl Command {
         Self::UnfoldChildren,
         Self::FoldMoreLevels,
         Self::FoldFewerLevels,
+        Self::OrgCycle,
+        Self::OrgShifttab,
         Self::Recenter,
         Self::LoadTheme,
         Self::EnableTheme,
@@ -979,8 +983,6 @@ impl Command {
         Self::EditInEditor,
         Self::ShowFileMarks,
         Self::Execute,
-        Self::NextHeading,
-        Self::PreviousHeading,
         Self::NextItem,
         Self::PreviousItem,
         Self::ToggleFold,
@@ -1076,14 +1078,14 @@ impl Command {
             Self::PageDown => Id::global("scroll-up-command"),
             Self::HalfPageDown => Id::global("scroll-up-half-command"),
             Self::HalfPageUp => Id::global("scroll-down-half-command"),
-            Self::NextHeading => Id::global("outline-next-visible-heading"),
-            Self::PreviousHeading => Id::global("outline-previous-visible-heading"),
+            Self::OrgCycle => Id::global("org-cycle"),
+            Self::OrgShifttab => Id::global("org-shifttab"),
             Self::NextItem => Id::global("next-item-or-heading"),
             Self::PreviousItem => Id::global("previous-item-or-heading"),
             Self::NextSibling => Id::global("outline-forward-same-level"),
             Self::PreviousSibling => Id::global("outline-backward-same-level"),
             Self::UpHeading => Id::global("outline-up-heading"),
-            Self::ToggleFold => Id::global("org-cycle"),
+            Self::ToggleFold => Id::global("toggle-fold"),
             Self::FoldEntry => Id::global("outline-hide-entry"),
             Self::UnfoldEntry => Id::global("outline-show-entry"),
             Self::FoldLevel(_) => Id::global("outline-show-levels"),
@@ -1139,8 +1141,6 @@ impl Command {
                 | Self::SearchHeadings
                 | Self::FoldChildren
                 | Self::UnfoldChildren
-                | Self::NextHeading
-                | Self::PreviousHeading
                 | Self::NextItem
                 | Self::PreviousItem
                 | Self::NextSibling
@@ -1914,8 +1914,6 @@ mod tests {
         let press = |code, modifiers| KeyEvent::new(code, modifiers);
         let none = KeyModifiers::NONE;
         let keys = [
-            press(KeyCode::Tab, none),
-            press(KeyCode::BackTab, KeyModifiers::SHIFT),
             press(KeyCode::Enter, none),
             press(KeyCode::Left, none),
             press(KeyCode::Right, none),
@@ -2060,6 +2058,37 @@ mod tests {
         // Every digit shares one name and one doc.
         assert!(Command::FoldLevel(2).is_same_command(Command::FoldLevel(5)));
         assert!(!Command::FoldLevel(2).is_same_command(Command::FoldMoreLevels));
+    }
+
+    #[test]
+    fn tab_is_org_cycle_and_shift_tab_org_shifttab_in_outline_modes() {
+        let tab = KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE);
+        let backtabs = [
+            KeyEvent::new(KeyCode::BackTab, KeyModifiers::NONE),
+            KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT),
+        ];
+        let mut map = Keymap::document_defaults();
+        for mode in [&ORG_MODE, &MARKDOWN_MODE] {
+            map.set_modes(mode, &[], &[]);
+            assert_eq!(map.feed(tab), Resolution::Command(Command::OrgCycle));
+            for backtab in backtabs {
+                assert_eq!(map.feed(backtab), Resolution::Command(Command::OrgShifttab));
+            }
+        }
+        assert_eq!(
+            Command::OrgCycle.identity(),
+            CommandName::global("org-cycle")
+        );
+        assert_eq!(
+            Command::OrgShifttab.identity(),
+            CommandName::global("org-shifttab")
+        );
+        // A text search keeps TAB for its word completion.
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Isearch], &[]);
+        assert_eq!(map.feed(tab), Resolution::Unbound);
+        // Source modes leave TAB to the source view.
+        map.set_modes(&RUST_MODE, &[], &[]);
+        assert_eq!(map.feed(tab), Resolution::Unbound);
     }
 
     #[test]

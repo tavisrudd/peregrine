@@ -88,13 +88,13 @@ const AREAS: &[Area] = &[
         title: "Outline and folds",
         intro: "The outline is the headings of Org and Markdown, the symbols of source files and the entries of the log.",
         commands: &[
-            Command::NextHeading,
-            Command::PreviousHeading,
             Command::NextItem,
             Command::PreviousItem,
             Command::NextSibling,
             Command::PreviousSibling,
             Command::UpHeading,
+            Command::OrgCycle,
+            Command::OrgShifttab,
             Command::ToggleFold,
             Command::FoldEntry,
             Command::UnfoldEntry,
@@ -388,9 +388,9 @@ fn about(keymap: &Keymap, mode: &'static MajorMode) -> OrgNode {
         mode.label
     );
     let how = format!(
-        "This buffer is Org text: {} moves to the next heading, {} folds one, {} shows the heading tree, {} searches the headings and {} searches the text. {} goes back to the buffer you came from.",
-        key(Command::NextHeading),
-        key(Command::ToggleFold),
+        "This buffer is Org text: {} moves to the next sibling heading, {} cycles the folds of one, {} shows the heading tree, {} searches the headings and {} searches the text. {} goes back to the buffer you came from.",
+        key(Command::NextSibling),
+        key(Command::OrgCycle),
         key(Command::ToggleTree),
         key(Command::SearchHeadings),
         key(Command::IsearchForward),
@@ -548,7 +548,7 @@ mod tests {
         for command in [
             Command::LineDown,
             Command::PageDown,
-            Command::NextHeading,
+            Command::OrgCycle,
             Command::ToggleFold,
             Command::CloseFile,
             Command::Quit,
@@ -604,10 +604,7 @@ mod tests {
     fn the_mode_section_lists_the_buffers_own_keys() {
         let org = help_for("a.org");
         assert!(org.contains("* Org mode\n"), "{org}");
-        assert!(
-            org.contains("| TAB | core/outline-next-visible-heading — "),
-            "{org}"
-        );
+        assert!(org.contains("| TAB | core/org-cycle — "), "{org}");
         assert!(org.contains("| ? | core/describe-bindings — "), "{org}");
         // `k` is Org's next item, so the movement row keeps only the arrow.
         assert!(org.contains("| <down> | core/next-line — "), "{org}");
