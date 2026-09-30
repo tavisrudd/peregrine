@@ -10,6 +10,7 @@ use super::motion::{
     half_page, scroll_key_move, MotionOptions, Move, Moved, OutlineLevels, OutlineMotion,
     PointMotion, RecenterCycle, WindowRows,
 };
+use super::narrowing::Narrowing;
 use super::search_ui::{
     contains_rotated_match, draw_line_result, draw_prompt, draw_result, line_indicator,
     match_patch, page_key_direction, rebase_line_matches, rotate_line_matches, selection_counter,
@@ -1627,7 +1628,7 @@ impl SourceView {
         }
     }
 
-    fn widen(&mut self) {
+    fn widen_zoom(&mut self) {
         if self.zoom.take().is_some() {
             let offset = self.visible_row().saturating_sub(self.top);
             self.rebuild_visibility(offset);
@@ -2545,15 +2546,6 @@ impl SourceView {
                     }
                     match key.code {
                         KeyCode::Enter => self.accept_tree(),
-                        KeyCode::Char('z') => {
-                            let index = self.tree_selected;
-                            self.set_tree_only(false);
-                            self.zoom_to(index);
-                        }
-                        KeyCode::Char('w') => {
-                            self.set_tree_only(false);
-                            self.widen();
-                        }
                         KeyCode::Tab => self.set_fold(self.tree_selected, None),
                         KeyCode::Right => self.set_fold(self.tree_selected, Some(false)),
                         KeyCode::BackTab | KeyCode::Left => {
@@ -2805,12 +2797,6 @@ impl SourceView {
                     return false;
                 }
                 match key.code {
-                    KeyCode::Char('z') => {
-                        if let Some(index) = self.current_symbol_index() {
-                            self.zoom_to(index);
-                        }
-                    }
-                    KeyCode::Char('w') => self.widen(),
                     KeyCode::Enter => {
                         if let Some(index) = self.current_symbol_index() {
                             self.set_fold(index, None);
@@ -3398,9 +3384,35 @@ impl OutlineMotion for SourceView {
         }
         match parent {
             Some(parent) => self.zoom_to(parent),
-            None => self.widen(),
+            None => self.widen_zoom(),
         }
         true
+    }
+}
+
+/// A source view narrows to a symbol (its zoom): the symbol at point, or
+/// the symbol tree's selected entry while the tree shows.
+impl Narrowing for SourceView {
+    fn narrowed(&self) -> bool {
+        self.zoom.is_some()
+    }
+
+    fn narrow_to_subtree(&mut self) -> Result<(), String> {
+        let index = if self.tree_only() {
+            self.set_tree_only(false);
+            Some(self.tree_selected)
+        } else {
+            self.current_symbol_index()
+        };
+        let index = index.ok_or_else(|| "No symbol at point".to_owned())?;
+        self.zoom_to(index);
+        Ok(())
+    }
+
+    fn widen(&mut self) -> Result<(), String> {
+        self.set_tree_only(false);
+        self.widen_zoom();
+        Ok(())
     }
 }
 
@@ -3546,6 +3558,7 @@ mod tests {
     use super::super::motion::half_page;
     use super::super::preview::PreviewOptions;
     use super::*;
+    use crate::tui::{keymap::Command, narrowing};
 
     #[test]
     fn a_failed_full_pass_reports_once_and_goes_quiet() {
@@ -4331,7 +4344,7 @@ mod tests {
             view.zoom_to(first);
             assert_eq!(view.visible.line_at(0), Some(symbol.line), "{extension}");
             assert!(view.visible.len < full, "{extension}");
-            view.widen();
+            view.widen_zoom();
             assert_eq!(view.visible.len, full, "{extension}");
             std::fs::remove_file(path).unwrap();
         }
@@ -4369,20 +4382,41 @@ mod tests {
         );
         view.handle(key(KeyCode::Enter));
         assert!(view.folded.is_empty());
-        view.handle(key(KeyCode::Char('z')));
+        let toggle = Command::NarrowToSubtreeToggle;
+        narrowing::run(&mut view, toggle).unwrap();
         assert_eq!(view.zoom, Some(0));
         assert_eq!(view.visible.line_at(view.visible.len - 1), Some(302));
         view.handle(key(KeyCode::Char('G')));
         assert_eq!(view.point, 302);
         view.handle(key(KeyCode::Char('g')));
         assert_eq!(view.point, 1);
-        view.handle(key(KeyCode::Char('w')));
+        // Narrowed, the toggle widens.
+        narrowing::run(&mut view, toggle).unwrap();
         assert_eq!(view.zoom, None);
         assert_eq!(view.visible.line_at(view.visible.len - 1), Some(303));
+        // From the symbol tree: the selected symbol, then widen.
         view.handle(key(KeyCode::Char('t')));
-        view.handle(key(KeyCode::Char('z')));
+        narrowing::run(&mut view, toggle).unwrap();
         assert!(!view.tree_only());
         assert_eq!(view.zoom, Some(0));
+        view.handle(key(KeyCode::Char('t')));
+        assert!(view.tree_only());
+        narrowing::run(&mut view, toggle).unwrap();
+        assert!(!view.tree_only());
+        assert_eq!(view.zoom, None);
+        narrowing::run(&mut view, Command::NarrowToSubtree).unwrap();
+        assert_eq!(view.zoom, Some(0));
+        narrowing::run(&mut view, Command::Widen).unwrap();
+        assert_eq!(view.zoom, None);
+        // `w` from the symbol tree widens and leaves it.
+        narrowing::run(&mut view, toggle).unwrap();
+        view.handle(key(KeyCode::Char('t')));
+        narrowing::run(&mut view, Command::Widen).unwrap();
+        assert!(!view.tree_only());
+        assert_eq!(view.zoom, None);
+        // `z` and `w` are commands now: the view does not read the keys.
+        view.handle(key(KeyCode::Char('z')));
+        assert_eq!(view.zoom, None);
         std::fs::remove_file(path).unwrap();
     }
 

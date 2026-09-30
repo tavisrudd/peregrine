@@ -308,7 +308,7 @@ static WINDOW_KEYS: &[KeyBinding] = &[
     ("b", Command::PopMark),
     ("[", Command::PreviousBuffer),
     ("]", Command::NextBuffer),
-    ("z", Command::NarrowToSubtree),
+    ("z", Command::NarrowToSubtreeToggle),
     ("w", Command::Widen),
     ("l", Command::NextSibling),
     ("n", Command::NextSibling),

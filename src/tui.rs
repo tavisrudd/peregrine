@@ -50,6 +50,7 @@ pub(crate) mod keymap;
 mod mark_picker;
 pub(crate) mod message_log;
 mod motion;
+mod narrowing;
 mod navigation;
 mod orderless;
 mod overlay;
@@ -89,6 +90,7 @@ use motion::{
     entry_after, half_page, scroll_key_move, MotionOptions, Move, Moved, OutlineLevels,
     OutlineMotion, PointMotion, RecenterCycle, WindowRows,
 };
+use narrowing::Narrowing;
 use navigation::{Navigation, PendingVisit, Return, SourceLink};
 use orderless::Orderless;
 use overlay::{command_overlay, Overlay};
@@ -1808,16 +1810,6 @@ impl App {
         }
         if key.modifiers.is_empty() && matches!(key.code, KeyCode::Char('t') | KeyCode::Enter) {
             self.exit_tree();
-            return false;
-        }
-        if key.modifiers.is_empty() && key.code == KeyCode::Char('z') {
-            self.exit_tree();
-            let _ = self.zoom_content();
-            return false;
-        }
-        if key.modifiers.is_empty() && key.code == KeyCode::Char('w') {
-            self.exit_tree();
-            self.widen_content();
             return false;
         }
         let Some(mut tree) = self.tree_window() else {
@@ -4274,10 +4266,6 @@ impl App {
             KeyCode::Char('q') => return true,
             KeyCode::Esc => return false,
             KeyCode::Char('t') => self.enter_tree(),
-            KeyCode::Char('z') => {
-                let _ = self.zoom_content();
-            }
-            KeyCode::Char('w') => self.widen_content(),
             KeyCode::Char('d') => {
                 let source_line = self.view.source_lines.get(self.cursor).copied().flatten();
                 let screen_offset = self.cursor.saturating_sub(self.top);
@@ -7632,9 +7620,22 @@ fn open_org_file_link(
     Ok((app, source, link.revision.clone()))
 }
 
-/// `u` on the root, `w` and `t` in a `--zoom` view that holds only the zoomed
+/// What a `--zoom` view that holds only the zoomed section does once it
+/// shows the whole document ([`widen_from_partial_zoom`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AfterPartialZoom {
+    /// Nothing more: `w` and the narrowing toggle.
+    Widen,
+    /// Show the heading tree: `t`.
+    Tree,
+    /// Narrow to the zoomed section's parent: `u` on its root.
+    Up,
+}
+
+/// `u` on the root and `t` in a `--zoom` view that holds only the zoomed
 /// section: render the whole document and act on it. Returns whether the key
-/// was taken. A minibuffer or the tree keeps its keys.
+/// was taken. A minibuffer or the tree keeps its keys. `w` and `z` widen
+/// through [`DocumentNarrowing`].
 fn widen_partial_zoom(
     nav: &mut Navigation,
     startup: &OutlineDocument<'_>,
@@ -7658,29 +7659,126 @@ fn widen_partial_zoom(
             .headings
             .first()
             .is_some_and(|root| root.row == app.cursor && root.level > 1);
-    if !up && !matches!(key.code, KeyCode::Char('w') | KeyCode::Char('t')) {
+    let after = if up {
+        AfterPartialZoom::Up
+    } else if key.code == KeyCode::Char('t') {
+        AfterPartialZoom::Tree
+    } else {
         return Ok(false);
-    }
+    };
+    widen_from_partial_zoom(nav, startup, target, after, width, height)?;
+    Ok(true)
+}
+
+/// Replace a `--zoom` view that holds only the zoomed section with the
+/// whole document, keeping the marks, then do `after`.
+fn widen_from_partial_zoom(
+    nav: &mut Navigation,
+    startup: &OutlineDocument<'_>,
+    target: Option<&InitialTarget>,
+    after: AfterPartialZoom,
+    width: usize,
+    height: usize,
+) -> io::Result<()> {
     // `--zoom` opens only the startup document, so its target applies.
     let mut full = App::from_document(nav.document(startup), &nav.current_path, width, height);
     full.marks = nav.app.marks.clone();
     if let Some(target) = target {
         full.apply_initial_target(target)?;
     }
-    if up {
-        let before = nav.app.current_mark();
-        full.zoom_content()?;
-        if let Some(root) = full.narrowed_to {
-            full.select_heading(root);
+    match after {
+        AfterPartialZoom::Up => {
+            let before = nav.app.current_mark();
+            full.zoom_content()?;
+            if let Some(root) = full.narrowed_to {
+                full.select_heading(root);
+            }
+            full.up_entry();
+            full.push_mark_if_point_changed(before);
         }
-        full.up_entry();
-        full.push_mark_if_point_changed(before);
-    } else if key.code == KeyCode::Char('t') {
-        full.enter_tree();
+        AfterPartialZoom::Tree => full.enter_tree(),
+        AfterPartialZoom::Widen => {}
     }
     nav.app = full;
     nav.partial_zoom = false;
-    Ok(true)
+    Ok(())
+}
+
+/// The document window's narrowing: the subtree `z` narrowed to, or the
+/// section a `--zoom` view holds, which widens by rendering the whole
+/// startup document. While the heading tree shows, its selected entry is
+/// the one to narrow to.
+struct DocumentNarrowing<'a, 'd> {
+    nav: &'a mut Navigation,
+    startup: &'a OutlineDocument<'d>,
+    target: Option<&'a InitialTarget>,
+    screen: ScreenSize,
+}
+
+impl Narrowing for DocumentNarrowing<'_, '_> {
+    fn narrowed(&self) -> bool {
+        self.nav.partial_zoom || self.nav.app.narrowed_to.is_some()
+    }
+
+    fn narrow_to_subtree(&mut self) -> Result<(), String> {
+        let app = &mut self.nav.app;
+        if app.tree_only() {
+            app.exit_tree();
+        }
+        app.zoom_content()
+            .map_err(|_| "No heading at point".to_owned())
+    }
+
+    fn widen(&mut self) -> Result<(), String> {
+        if self.nav.partial_zoom {
+            return widen_from_partial_zoom(
+                self.nav,
+                self.startup,
+                self.target,
+                AfterPartialZoom::Widen,
+                self.screen.width,
+                self.screen.height,
+            )
+            .map_err(|error| format!("Widen failed: {error}"));
+        }
+        let app = &mut self.nav.app;
+        if app.tree_only() {
+            app.exit_tree();
+        }
+        app.widen_content();
+        Ok(())
+    }
+}
+
+/// `z` (the narrowing toggle), `w` and their `M-x` names: run a narrowing
+/// command ([`narrowing::run`]) in the window on screen, a source view or
+/// the document, from the buffer or its tree. A large document still
+/// showing its staged preview asks to wait, as the fold commands do.
+fn run_narrowing(
+    nav: &mut Navigation,
+    startup: &OutlineDocument<'_>,
+    target: Option<&InitialTarget>,
+    command: ViewCommand,
+    screen: ScreenSize,
+) {
+    let result = if let Some(view) = nav.source_view.as_mut() {
+        narrowing::run(view, command)
+    } else if nav.app.viewport_preview.is_some() {
+        Err("Still loading; try again".to_owned())
+    } else {
+        narrowing::run(
+            &mut DocumentNarrowing {
+                nav,
+                startup,
+                target,
+                screen,
+            },
+            command,
+        )
+    };
+    if let Err(message) = result {
+        nav.echo(message);
+    }
 }
 
 /// Whether `input` asks for a full repaint: `C-l` outside a minibuffer or
@@ -7870,8 +7968,6 @@ fn palette_event(command: ViewCommand) -> Option<Event> {
         ViewCommand::NextSibling => (KeyCode::Char('n'), KeyModifiers::NONE),
         ViewCommand::PreviousSibling => (KeyCode::Char('p'), KeyModifiers::NONE),
         ViewCommand::UpHeading => (KeyCode::Char('u'), KeyModifiers::NONE),
-        ViewCommand::NarrowToSubtree => (KeyCode::Char('z'), KeyModifiers::NONE),
-        ViewCommand::Widen => (KeyCode::Char('w'), KeyModifiers::NONE),
         ViewCommand::PopMark => (KeyCode::Char('b'), KeyModifiers::NONE),
         _ => return None,
     };
@@ -9099,6 +9195,15 @@ fn run_core(
                         redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(
+                        command @ (ViewCommand::NarrowToSubtreeToggle
+                        | ViewCommand::NarrowToSubtree
+                        | ViewCommand::Widen),
+                    ) => {
+                        run_narrowing(&mut nav, source, target.as_ref(), command, screen);
+                        redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(ViewCommand::ShowFileMarks) => {
                         // `g m`: the mark picker over this buffer's marks;
                         // `r` opens it over the global ring.
@@ -9505,6 +9610,11 @@ fn run_core(
                 PaletteAction::Run(
                     command @ (ViewCommand::OrgCycle | ViewCommand::OrgShifttab),
                 ) => run_org_cycle(&mut nav, command),
+                PaletteAction::Run(
+                    command @ (ViewCommand::NarrowToSubtreeToggle
+                    | ViewCommand::NarrowToSubtree
+                    | ViewCommand::Widen),
+                ) => run_narrowing(&mut nav, source, target.as_ref(), command, screen),
                 PaletteAction::Run(ViewCommand::SetMajorMode(mode)) => {
                     let visit = nav.set_major_mode(mode, screen.width, screen.height);
                     nav.settle(visit, Return::ModeSwitch, &mut pending_visit);
@@ -10376,6 +10486,84 @@ mod tests {
             80,
             24,
         )
+    }
+
+    /// Run a narrowing command (`z`, `w`, `M-x`) in `app`'s window, as the
+    /// loop does: through the document window's [`super::Narrowing`].
+    fn narrowing_command(app: &mut App, command: ViewCommand) {
+        let path = Path::new("x.org");
+        let startup =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "", path);
+        let shown = std::mem::replace(app, App::new("", path, 80, 24));
+        let mut nav = super::navigation::Navigation::new(shown, None, false, path.to_owned());
+        let screen = super::ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        super::run_narrowing(&mut nav, &startup, None, command, screen);
+        *app = nav.app;
+    }
+
+    #[test]
+    fn narrowing_toggle_narrows_then_widens_a_document() {
+        let mut app = app();
+        app.next_heading();
+        assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
+        let toggle = ViewCommand::NarrowToSubtreeToggle;
+        narrowing_command(&mut app, toggle);
+        let child = outline_offset(&app, "Child");
+        assert_eq!(app.narrowed_to, Some(child));
+        let (start, end) = app.content_range();
+        let shown = app.plain_lines[start..end].join("\n");
+        assert!(
+            shown.contains("Child") && shown.contains("A berry."),
+            "{shown}"
+        );
+        assert!(
+            !shown.contains("First") && !shown.contains("Second"),
+            "{shown}"
+        );
+        // Narrowed, the toggle widens whatever point is on.
+        narrowing_command(&mut app, toggle);
+        assert_eq!(app.narrowed_to, None);
+        assert_eq!(app.content_range(), (0, app.lines.len()));
+        // `M-x outline-narrow-to-subtree` narrows even when narrowed, and
+        // `widen` widens.
+        narrowing_command(&mut app, ViewCommand::NarrowToSubtree);
+        narrowing_command(&mut app, ViewCommand::NarrowToSubtree);
+        assert_eq!(app.narrowed_to, Some(child));
+        narrowing_command(&mut app, ViewCommand::Widen);
+        assert_eq!(app.narrowed_to, None);
+        // Above the first heading there is nothing to narrow to.
+        let mut app = App::new("Preamble.\n* Heading\n", Path::new("x.org"), 80, 24);
+        narrowing_command(&mut app, toggle);
+        assert_eq!(app.narrowed_to, None);
+        assert_eq!(app.echo_message.as_deref(), Some("No heading at point"));
+    }
+
+    #[test]
+    fn narrowing_toggle_from_the_tree_narrows_to_the_selection_and_widens() {
+        let mut app = app();
+        app.enter_tree();
+        app.tree_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        let toggle = ViewCommand::NarrowToSubtreeToggle;
+        narrowing_command(&mut app, toggle);
+        assert!(!app.tree_only());
+        assert_eq!(app.narrowed_to, Some(outline_offset(&app, "Child")));
+        // From the tree while narrowed, the toggle widens and leaves it.
+        app.enter_tree();
+        narrowing_command(&mut app, toggle);
+        assert!(!app.tree_only());
+        assert_eq!(app.narrowed_to, None);
+        assert_eq!(app.content_range(), (0, app.lines.len()));
+        // `w` from the tree widens too.
+        narrowing_command(&mut app, toggle);
+        assert!(app.narrowed_to.is_some());
+        app.enter_tree();
+        narrowing_command(&mut app, ViewCommand::Widen);
+        assert!(!app.tree_only());
+        assert_eq!(app.narrowed_to, None);
+        assert_eq!(app.content_range(), (0, app.lines.len()));
     }
 
     /// A document with a short heading (`Short`, two rows) and a long one
@@ -11813,7 +12001,7 @@ mod tests {
         assert!(tree.lines.iter().all(|line| !line.contains("body.")));
 
         app.tree_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
-        app.tree_key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
+        narrowing_command(&mut app, ViewCommand::NarrowToSubtreeToggle);
         assert!(!app.tree_only());
         assert!(!app.folded.contains(&root_offset));
         let (start, end) = app.content_range();
@@ -11822,7 +12010,7 @@ mod tests {
         assert!(zoomed.contains("Leaf body."));
         assert!(!zoomed.contains("Sibling body."));
         assert!(!zoomed.contains("Root body."));
-        app.key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE));
+        narrowing_command(&mut app, ViewCommand::Widen);
         assert_eq!(app.content_range(), (0, app.lines.len()));
 
         let document =
@@ -11892,7 +12080,7 @@ mod tests {
         app.tree_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert!(app.tree_search().is_none());
         assert!(app.tree_only());
-        app.tree_key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
+        narrowing_command(&mut app, ViewCommand::NarrowToSubtreeToggle);
         assert!(!app.tree_only());
         assert_eq!(app.view.source_lines[app.content_range().0], Some(4));
     }
@@ -12535,7 +12723,7 @@ mod tests {
         assert!(!app.view.text.contains("Child"));
         app.set_fold(Some(false));
         assert!(app.view.text.contains("Child"));
-        app.key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE));
+        narrowing_command(&mut app, ViewCommand::NarrowToSubtreeToggle);
         app.key(KeyEvent::new(KeyCode::Char('M'), KeyModifiers::SHIFT));
         assert_eq!(app.view.headings.len(), 3);
     }
@@ -16626,6 +16814,39 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert!(!nav.partial_zoom);
         assert!(nav.app.tree_only());
         assert_eq!(nav.app.source.len(), raw.len());
+    }
+
+    /// A `--zoom` view counts as narrowed: the narrowing toggle and `w`
+    /// widen it to the whole document.
+    #[test]
+    fn narrowing_toggle_widens_a_zoom_section() {
+        use super::{navigation::Navigation, run_narrowing, zoom_source_section, ScreenSize};
+        let path = Path::new("t.org");
+        let raw = "* Top\ntop text\n** Sub A\nsub text\n* Other\nother text\n";
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);
+        let target = InitialTarget::Jump(JumpTarget::Heading("Sub A".to_owned()));
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        for command in [ViewCommand::NarrowToSubtreeToggle, ViewCommand::Widen] {
+            let section = zoom_source_section(&document, &target).unwrap();
+            let start = section.as_ptr() as usize - document.as_ptr() as usize;
+            let mut app = App::from_document(
+                &document.section(start..start + section.len()),
+                path,
+                80,
+                24,
+            );
+            app.source_byte_base = start;
+            let mut nav = Navigation::new(app, None, true, path.to_owned());
+            run_narrowing(&mut nav, &document, Some(&target), command, screen);
+            assert!(!nav.partial_zoom, "{command:?}");
+            assert_eq!(nav.app.source.len(), raw.len(), "{command:?}");
+            assert_eq!(nav.app.narrowed_to, None, "{command:?}");
+            assert!(nav.app.plain_lines.join("\n").contains("other text"));
+        }
     }
 
     #[test]

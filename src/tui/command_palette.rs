@@ -507,4 +507,33 @@ mod tests {
             crate::mode::HELP_PATH
         );
     }
+
+    /// `M-x` runs the narrowing toggle and keeps narrowing and widening by
+    /// name, in documents and source views.
+    #[test]
+    fn m_x_runs_the_narrowing_commands_by_name() {
+        let mut app = App::new("* Root\n", Path::new("x.org"), 80, 24);
+        let mut view = None;
+        for (mode, name) in [(&ORG_MODE, "a.org"), (&crate::mode::RUST_MODE, "a.rs")] {
+            for (query, command) in [
+                (
+                    "outline-narrow-to-subtree-toggle",
+                    ViewCommand::NarrowToSubtreeToggle,
+                ),
+                ("outline-narrow-to-subtree$", ViewCommand::NarrowToSubtree),
+                ("widen$", ViewCommand::Widen),
+            ] {
+                let mut palette = palette_for(mode);
+                for ch in query.chars() {
+                    palette.handle(key(KeyCode::Char(ch)), &mut app, &mut view, 24);
+                }
+                assert_eq!(palette.match_count(), 1, "{name}: {query}");
+                assert_eq!(
+                    palette.handle(key(KeyCode::Enter), &mut app, &mut view, 24),
+                    Action::Run(command),
+                    "{name}: {query}"
+                );
+            }
+        }
+    }
 }

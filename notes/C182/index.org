@@ -55,10 +55,15 @@ views run, not a third raw-key branch per view.
   the views run commands instead of matching raw =z= / =w=; tests; README
   and =*help*=; tmux check.
 
-* TODO Toggle on z
+* DONE Toggle on z
 :PROPERTIES:
 :ID:       org:01a0f0b4-785b-7f1c-93bf-a8afa86eeeca
 :ADDED:    [2026-09-29 Tue 22:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Add the toggle command and route =z= and =w= through commands.

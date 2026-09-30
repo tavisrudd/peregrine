@@ -370,6 +370,16 @@ Zoom is per window, including when two windows display the same buffer.
   moves point to the heading above, as Org does in a read-only buffer.
   List items, blocks and drawers do not fold one by one yet, so =TAB=
   says so on them.
+- <<decision-narrow-toggle>> =z= is =outline-narrow-to-subtree-toggle=
+  in every outline window, both trees included: narrowed, it widens;
+  otherwise it narrows to the subtree at point, or the tree's selected
+  entry (decided 2026-09-29, card C182). Narrowing is the window's zoom
+  (=decision-folds=), so a =--zoom= section and a source view's symbol
+  zoom count as narrowed, and the toggle widens to the whole buffer, not
+  one level. =w= stays =widen=, and =outline-narrow-to-subtree= stays in
+  =M-x=. Status: done in card C182; the one rule is =narrowing::run= in
+  =src/tui/narrowing.rs=, over the =Narrowing= trait each window
+  implements.
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
   movement, cannot scroll, and leaves the header showing the outline of the

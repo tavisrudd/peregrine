@@ -142,6 +142,8 @@ pub(crate) enum Command {
     FoldFewerLevels,
     NarrowToSubtree,
     Widen,
+    /// `z`: widen when narrowed, else narrow to the subtree at point.
+    NarrowToSubtreeToggle,
     /// Show `*help*`, the keys of the buffer on screen and every buffer.
     Help,
     PopMark,
@@ -828,6 +830,7 @@ impl Command {
             Self::FoldFewerLevels => "fewer levels",
             Self::NarrowToSubtree => "narrow to subtree",
             Self::Widen => "widen",
+            Self::NarrowToSubtreeToggle => "narrow to subtree, or widen",
             Self::Help => "help",
             Self::PopMark => "undo fold or pop mark",
             Self::PreviousBuffer => "previous buffer",
@@ -912,8 +915,9 @@ impl Command {
             Self::FoldLevel(_) => "Show the headings of levels 1 to the key's digit (1 to 5) with their text, and nothing deeper: a heading of that level shows its own text and hides its child headings (marked ↴); 1 shows the top level only. 0, or the deepest level or past it, shows everything: every heading and body open.",
             Self::FoldMoreLevels => "Show one more headline level than now, with its text; the depth is the deepest level shown, so a deeper heading under a fold does not count. Reaching the deepest heading's level shows everything, every body open.",
             Self::FoldFewerLevels => "Show one headline level less than now, with the text of the levels still shown, down to the top level only (see core/outline-show-more-levels).",
-            Self::NarrowToSubtree => "Narrow the contents to the subtree at point.",
-            Self::Widen => "Show the whole buffer again after narrowing.",
+            Self::NarrowToSubtree => "Narrow the window to the subtree at point: the heading or symbol and everything under it. From the tree, narrow to the selected entry.",
+            Self::Widen => "Show the whole buffer again after narrowing, whatever narrowed it (core/outline-narrow-to-subtree, a --zoom section or a symbol).",
+            Self::NarrowToSubtreeToggle => "Widen when the window is narrowed, and otherwise narrow to the subtree at point (from the tree, the selected entry). Narrowing is the window's zoom: a subtree narrowed here, a --zoom section and a source view's symbol all count as narrowed, and the toggle widens to the whole buffer rather than one level; use core/outline-narrow-to-subtree to narrow to another subtree directly.",
             Self::Help => "Show *help*: every key, with the keys of the buffer it was opened from.",
             Self::PopMark => "Undo the last fold jump, or go back to the last mark.",
             Self::PreviousBuffer => "Step back through the buffers this window showed.",
@@ -966,6 +970,7 @@ impl Command {
         Self::NextSibling,
         Self::PreviousSibling,
         Self::UpHeading,
+        Self::NarrowToSubtreeToggle,
         Self::NarrowToSubtree,
         Self::Widen,
         Self::PopMark,
@@ -1093,6 +1098,7 @@ impl Command {
             Self::FoldFewerLevels => Id::global("outline-show-fewer-levels"),
             Self::NarrowToSubtree => Id::global("outline-narrow-to-subtree"),
             Self::Widen => Id::global("widen"),
+            Self::NarrowToSubtreeToggle => Id::global("outline-narrow-to-subtree-toggle"),
             Self::PopMark => Id::global("pop-to-mark-command"),
             Self::MenuNext => Id::global("menu-next"),
             Self::MenuPrevious => Id::global("menu-previous"),
@@ -1149,8 +1155,6 @@ impl Command {
                 | Self::ToggleFold
                 | Self::FoldEntry
                 | Self::UnfoldEntry
-                | Self::NarrowToSubtree
-                | Self::Widen
                 | Self::PopMark
                 | Self::LineDown
                 | Self::LineUp
@@ -1928,7 +1932,7 @@ mod tests {
         ]
         .into_iter()
         .chain(
-            "kjlnhpuztwdbr/"
+            "kjlnhputdbr/"
                 .chars()
                 .map(|ch| press(KeyCode::Char(ch), none)),
         );
@@ -1954,7 +1958,44 @@ mod tests {
         map.set_modes(&ORG_MODE, &[Mode::Tree], &[]);
         assert_eq!(
             map.feed(press(KeyCode::Char('z'), none)),
-            Resolution::Command(Command::NarrowToSubtree)
+            Resolution::Command(Command::NarrowToSubtreeToggle)
+        );
+    }
+
+    /// `z` toggles narrowing and `w` widens in every buffer and both
+    /// trees, as commands the loop runs rather than keys a view reads.
+    #[test]
+    fn z_toggles_narrowing_in_every_buffer_and_tree() {
+        let mut map = Keymap::document_defaults();
+        let press = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
+        for mode in crate::mode::MODES {
+            for minors in [&[][..], &[Mode::Tree][..]] {
+                map.set_modes(mode, minors, &[]);
+                assert_eq!(
+                    map.feed(press('z')),
+                    Resolution::Command(Command::NarrowToSubtreeToggle),
+                    "{mode:?} {minors:?}"
+                );
+                assert_eq!(
+                    map.feed(press('w')),
+                    Resolution::Command(Command::Widen),
+                    "{mode:?} {minors:?}"
+                );
+            }
+        }
+        for command in [
+            Command::NarrowToSubtreeToggle,
+            Command::NarrowToSubtree,
+            Command::Widen,
+        ] {
+            assert!(!command.passes_key_through(), "{command:?}");
+            assert!(Command::EXECUTABLE.contains(&command), "{command:?}");
+        }
+        assert_eq!(
+            Command::NarrowToSubtreeToggle
+                .identity()
+                .render(NameDisplay::Qualified),
+            "core/outline-narrow-to-subtree-toggle"
         );
     }
 
