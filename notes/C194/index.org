@@ -24,7 +24,11 @@ Found by the C189 agent. CommonMark lets a paragraph continuation line in
 a list item start at any indent (a lazy continuation line). The item
 scanner (=org_scan::list_items=, used through the Markdown projection)
 only counts lines indented more than the bullet, so an unindented
-continuation stays visible when its item folds.
+continuation stays visible when its item folds. The C200 agent found the
+same line also splits the item in the Markdown projection (it is written
+at column 0, so Org ends the item there and =TAB= says EMPTY ENTRY); the
+fix is to indent such lines in the conversion (=src/document.rs=), as
+C200 did for fenced blocks in items.
 
 * Scope and gate
 :PROPERTIES:
