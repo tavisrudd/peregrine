@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C201
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: subscripts are a test, toggle at runtime; drop the TODO-state bullets for standard ones and show the markers as replacements for or complements to the TODO keywords
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f136-cd37-7435-9308-50ee6ca6b568
+:ADDED:    [2026-09-30 Wed 00:28]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 00:28]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
+#+title: C201 — Runtime toggles for level numbers and keyword markers
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f136-cd3f-73b7-8b1c-cee47a51e28b
+:ADDED:    [2026-09-30 Wed 00:28]
+:END:
+
+User 2026-09-30, while tuning the default heading look (commits ef61f28
+and the bullet swap after it):
+
+- "we're not locking in the subscripts yet. This is just a test"; "I'd
+  like to be able to toggle them at runtime". The faint level numbers
+  after heading bullets (=push_subscript_number= in =src/render.rs=, face
+  =org-level-number=) become a runtime toggle, off by default.
+- "get rid of the special todo state bullets. It's better to have standard
+  bullets and show those markers as replacements for or complements to the
+  TODO kws". =heading_bullet= in =src/render.rs= gives TODO headings =⌖=
+  and DONE headings =✔= instead of the level bullet; every heading gets
+  its level bullet instead, and the markers become a keyword display
+  mode: off, complement (=⌖ TODO=, =✔ DONE=, beside the keyword) or
+  replace (the marker instead of the keyword). Markers for the other
+  keywords (STARTED, WAITING, custom =#+TODO:= words) follow the same
+  table.
+
+Both are display settings that C199 will later let themes set; build them
+now as named commands with runtime state so the user can try them, in a
+shape C199 can adopt (one display-settings value the renderer reads, not
+flags threaded ad hoc).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f136-cd45-7f31-ae77-2958d36484c2
+:ADDED:    [2026-09-30 Wed 00:28]
+:END:
+
+- Allowed paths: =src/render.rs= (bullets, level numbers, keyword
+  markers), the display state and restyle in =src/tui.rs=,
+  =src/tui/keymap.rs= and =src/tui/help.rs= (commands and doc strings),
+  =README.md=, tests.
+- Gate: standard level bullets on every heading; =M-x= commands (named
+  per the naming rule, e.g. =core/org-toggle-level-numbers= and
+  =core/org-cycle-keyword-markers=) that change the display at once in
+  the shown buffer, re-rendering through the existing restyle or reflow
+  path (widths change); level numbers off and markers off by default
+  until the user picks defaults; =--print= uses the defaults; tests;
+  tmux screenshots of each mode at 100 and 54 columns.
+
+* TODO Toggles for numbers and markers
+:PROPERTIES:
+:ID:       org:01a0f136-cd49-7989-85dd-969454de0f10
+:ADDED:    [2026-09-30 Wed 00:28]
+:END:
+
+Standard bullets everywhere; level numbers and keyword markers as runtime display modes.
