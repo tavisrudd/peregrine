@@ -60,10 +60,43 @@ no longer hides anything).
   drawn beneath; the frame checker or a tmux capture over README.md and a
   source file at 100 and 54 columns shows no text from beneath.
 
-* TODO Rows own their width
+* DONE Rows own their width
 :PROPERTIES:
 :ID:       org:01a0f151-62cf-70cc-a461-026554209216
 :ADDED:    [2026-09-30 Wed 00:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 01:22] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
 
 Find why the rows keep the cells beneath, clear them, and pin it with a test.
+
+The rows kept the cells beneath for two reasons. The window drew under the
+panel: =App::adopt_stage= built the next stage without the window's
+=picker_rows=, so a picker opened while a large buffer was still loading
+(=x f= within a second of start on =README.md=) lost its panel at the next
+stage, and the window's rows and modeline filled the frame again. That
+is the timing the builds showed. And the panel rows never cleared: text
+was written over the window's cells, and only a result face with a
+background hid the rest, which =search-result= no longer has.
+
+Fix: =adopt_stage= carries =picker_rows=; =Canvas::clear_row= blanks a row
+(text, colours, attributes, cluster flag), and =search_ui::draw_prompt= and
+=search_ui::begin_result= clear their row first, so every picker's prompt,
+result and blank row (=draw_result=, =draw_line_result=,
+=draw_blank_results=, the file picker's own rows) owns the frame's width.
+Tests: =panel_rows_show_nothing_of_the_window_drawn_beneath=,
+=a_picker_keeps_its_panel_when_the_loading_buffer_renders_again=; the warm
+canvas allocation test covers =clear_row=.
+
+Checked in tmux at 90x26, 100x30 and 54x30: =x f= opened at once and after
+loading, =x b=, =r=, =g m=, =M-x=, =M-.= and isearch over =README.md=, and
+=x f=, isearch and =M-.= in a Rust file; no text from beneath.
+
+Performance: =bench_ab.py= 078e0e0 against the working tree with the scroll
+harness (receipt =~/.cache/org-view/bench-c203/receipt.json=, cpu 5, 6
+rounds): =--print= instruction ratios 0.997–1.003, inside the control's
+own spread over layouts; A/A null 1.0000; parity ok; scroll harness p50 and
+p95 equal at 100x30 and 54x30.

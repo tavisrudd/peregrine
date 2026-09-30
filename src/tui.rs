@@ -2428,6 +2428,9 @@ impl App {
         next.marks = self.marks.clone();
         next.link_landing = self.link_landing;
         next.link_flash = self.link_flash.clone();
+        // A picker opened while the buffer was still loading keeps its
+        // panel: the window stays above it.
+        next.picker_rows = self.picker_rows;
         let cursor_mark = self.current_mark();
         let source_line = |row: usize| {
             self.view
@@ -12735,6 +12738,27 @@ mod tests {
         app.start_outline_search();
         app.picker_rows = Some(5);
         assert_eq!(app.viewport_height(), 24 - HEADER_ROWS - 2 - 5 - 1);
+    }
+
+    #[test]
+    fn a_picker_keeps_its_panel_when_the_loading_buffer_renders_again() {
+        // `x f` pressed while a large buffer still loads: the next stage
+        // (`adopt_stage`) replaces the view, and the window must stay above
+        // the picker panel rather than draw its rows and modeline under it.
+        let source = "* Root\nBody.\n".repeat(40);
+        let path = Path::new("x.org");
+        let mut app = App::new(&source, path, 80, 24);
+        app.picker_rows = Some(8);
+        let viewport = app.viewport_height();
+        app.adopt_stage(App::new(&source, path, 80, 24));
+        assert_eq!(app.picker_rows, Some(8));
+        assert_eq!(app.viewport_height(), viewport);
+        let mut canvas = Canvas::new(80, 24);
+        app.draw(&mut canvas).unwrap();
+        let panel = super::search_ui::PanelRows::for_frame(24, 8);
+        for row in panel.prompt..24 {
+            assert_eq!(canvas.row_text(row).trim_end(), "", "row {row}");
+        }
     }
 
     #[test]
