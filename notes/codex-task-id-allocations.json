@@ -1844,8 +1844,17 @@
       "last": 216,
       "purpose": "Fused render with fallback",
       "sequence": 205
+    },
+    {
+      "count": 1,
+      "first": 217,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 217,
+      "purpose": "Rows and link hits from the pass",
+      "sequence": 206
     }
   ],
-  "next_id": 217,
+  "next_id": 218,
   "schema": "codex-task-id-allocations-v1"
 }
