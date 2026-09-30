@@ -83,6 +83,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 17:39] [[file-rev:d9dc789:notes/C148/index.org][C148]] — Filter in d9dc789
 - [2026-09-29 Tue 17:44] [[file-rev:fee60cd:notes/C138/index.org][C138]] — List items break long words in a6a6dc1; the dim star is org-hide-leading-stars, intended
 - [2026-09-29 Tue 17:44] [[file-rev:fee60cd:notes/C142/index.org][C142]] — M-x from Command in 26313c6; describe-bindings
+- [2026-09-29 Tue 17:55] [[file-rev:ed2a36b:notes/C149/index.org][C149]] — Ellipsis in draw_result, 5ed0840
+- [2026-09-29 Tue 17:55] [[file-rev:ed2a36b:notes/C143/index.org][C143]] — STARTUP and VISIBILITY in 3fa7a52; content moved to C151
 * meta
 :PROPERTIES:
 :LANE:     org-view

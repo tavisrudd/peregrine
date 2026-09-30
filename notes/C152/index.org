@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C152
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C149 report 2026-09-29: the file picker draws its rows with its own begin_result/text_mapped/patch_chars sequence instead of draw_result
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0efcf-34d0-7072-9be0-efdab8bf0d99
+:ADDED:    [2026-09-29 Tue 17:55]
+:END:
+#+title: C152 — One picker row drawing
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0efcf-34d7-7070-91e8-23573a4a4188
+:ADDED:    [2026-09-29 Tue 17:55]
+:END:
+
+The file picker (=src/tui/file_picker.rs=) draws its result rows with its
+own =begin_result= / =text_mapped= / =patch_chars= sequence instead of the
+shared =search_ui::draw_result=, so fixes to picker rows (such as C149's
+ellipsis) do not reach it. Found in the C149 report.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0efcf-34dc-77ae-bf98-9481a4b59e14
+:ADDED:    [2026-09-29 Tue 17:55]
+:END:
+
+- Allowed paths: =src/tui/file_picker.rs=, =src/tui/search_ui.rs=,
+  =src/tui/canvas.rs=, tests.
+- Gate: every picker draws its rows through =draw_result= (with options for
+  the file picker's path shortening and highlights); picker checks per
+  =notes/file-picker-regression-2026-09-28.md=; a tmux check of =x f= at
+  100 and 54 columns.
+
+* TODO File picker rows through draw_result
+:PROPERTIES:
+:ID:       org:01a0efcf-34e1-7bb5-a763-4d25b9d8a7ce
+:ADDED:    [2026-09-29 Tue 17:55]
+:END:
+
+Move the file picker's row drawing onto the shared function.

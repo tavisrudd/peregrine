@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C149
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C142 report 2026-09-29: M-x rows cut long command docs at the right edge with no ellipsis
 :CREATED_BY: Claude-Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 17:46]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 17:55]
+  Note: Ellipsis in draw_result, 5ed0840
   Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:

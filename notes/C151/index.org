@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C151
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C143 report 2026-09-29: #+STARTUP: content and :VISIBILITY: content need a fold that hides a heading's body but not its subheadings
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0efcf-3301-7477-a42c-05e1b9de48e0
+:ADDED:    [2026-09-29 Tue 17:55]
+:END:
+#+title: C151 — Content visibility
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0efcf-3309-7654-bbe1-24ca19b360a8
+:ADDED:    [2026-09-29 Tue 17:55]
+:END:
+
+Since C143, =#+STARTUP:= (=overview=, =showall= and their aliases) and
+=:VISIBILITY:= (=folded=, =children=, =all=) set a file's initial folds.
+=content= (every heading visible, no body text) is a no-op: a fold here
+hides a heading's whole subtree, so "show the children, hide my own body"
+cannot be expressed. The same would serve Emacs's =S-TAB= content view
+later.
+
+Also from the C143 report: a =:PROPERTIES:= drawer counts as a heading's
+properties wherever it sits under the heading, not only directly after the
+heading line as Org requires.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0efcf-330e-79cd-bb97-dc0cf45fb641
+:ADDED:    [2026-09-29 Tue 17:55]
+:END:
+
+- Allowed paths: the fold state (=folded: &HashSet<usize>=) in
+  =src/render.rs=, =src/tui.rs= and the outline code, =src/org_scan.rs=,
+  =README.md=, tests.
+- Gate: a buffer-owned "body hidden" fold beside the subtree fold, shown
+  with its own marker; =content= in both places uses it; the property
+  drawer counts only directly after the heading; =bench_ab.py= shows no
+  regression; tmux check.
+
+* TODO Body-only folds
+:PROPERTIES:
+:ID:       org:01a0efcf-3313-77f1-9252-8d9375714de4
+:ADDED:    [2026-09-29 Tue 17:55]
+:END:
+
+Add a body-only fold and wire content to it.
