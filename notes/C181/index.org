@@ -43,8 +43,19 @@ for fold depth (text shown, children hidden). CHILDREN is the heading
 open with each direct child subtree-folded, so it needs no new kind.
 Starts after C178 merges (both change =Folds= users).
 
-Open for the user: =S-TAB= (Org: =org-global-cycle=, OVERVIEW → CONTENTS
-→ SHOW ALL), and which keys keep next/previous heading motion.
+User 2026-09-29: "shift-tab = org-shifttab behaviour" and "ignore the
+existing binding of Tab in ov. I didn't use it". =org-shifttab= outside a
+table is =org-global-cycle=:
+
+#+begin_example
+,-> OVERVIEW -> CONTENTS -> SHOW ALL --.
+'--------------------------------------'
+#+end_example
+
+OVERVIEW shows the top-level headings, CONTENTS every heading without body
+text (=org-content=), SHOW ALL everything. The old =TAB= / =S-TAB= heading
+motion is dropped, not rebound. Tables are read-only here, so the table
+field motion does not apply.
 
 * Scope and gate
 :PROPERTIES:
@@ -56,8 +67,9 @@ Open for the user: =S-TAB= (Org: =org-global-cycle=, OVERVIEW → CONTENTS
   =src/tui/keymap.rs=, =src/mode.rs= (the outline keymap), list item and
   block lookups the mode answers, =README.md=, =*help*= areas, tests.
 - Starts after C178.
-- Gate: a named =core/org-cycle= command bound to =TAB= in the outline
-  modes, cycling through =Folds= as the rule says, written once over the
+- Gate: named =core/org-cycle= and =core/org-shifttab= commands bound
+  to =TAB= and =S-TAB= in the outline modes (=org-shifttab= reusing the
+  C178 depth computation for OVERVIEW and CONTENTS), cycling through =Folds= as the rule says, written once over the
   outline interface (the mode answers where the element at point is);
   tests per state and element kind; README and =*help*=; tmux check at
   100 and 54 columns.
@@ -68,4 +80,5 @@ Open for the user: =S-TAB= (Org: =org-global-cycle=, OVERVIEW → CONTENTS
 :ADDED:    [2026-09-29 Tue 21:53]
 :END:
 
-Implement =org-cycle= on headings, list items, blocks and drawers.
+Implement =org-cycle= on headings, list items, blocks and drawers, and
+=org-shifttab= global cycling; drop the old =TAB= / =S-TAB= motion.
