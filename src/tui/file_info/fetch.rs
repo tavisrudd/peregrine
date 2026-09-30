@@ -19,11 +19,8 @@ pub(super) fn load(
     path: &Path,
     selected_id: Option<String>,
 ) -> Result<FileFacts, String> {
-    if crate::paths::is_stdin_buffer(path) {
-        return Err(format!(
-            "{}: a buffer with no file",
-            crate::mode::STDIN_NAME
-        ));
+    if let Some(name) = crate::paths::stdin_name(path) {
+        return Err(format!("{name}: a buffer with no file"));
     }
     let meta =
         fs::metadata(path).map_err(|error| format!("{}: {error}", display_home_path(path)))?;

@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use std::{env, fs};
 
 pub(crate) fn display_path(path: &Path) -> String {
-    if is_stdin_buffer(path) {
-        return crate::mode::STDIN_NAME.to_owned();
+    if let Some(name) = stdin_name(path) {
+        return name;
     }
     let absolute = path.canonicalize().unwrap_or_else(|_| {
         env::current_dir()
@@ -32,29 +32,57 @@ pub(crate) fn display_path(path: &Path) -> String {
     display_home_path(&absolute)
 }
 
-/// The text standard input held and the virtual path of the buffer it fills
-/// (see [`crate::mode::stdin_path`]). Standard input is read once, so the
-/// process holds at most one; every file read goes through
+/// The buffer standard input fills: its text, the virtual path (see
+/// [`crate::mode::stdin_path`]) and the name shown for it. Standard input is
+/// read once, so the process holds at most one; every file read goes through
 /// [`input_safety::read_text_bytes`], which answers that path from here, so
 /// a stdin buffer is opened, buried and visited again like a file.
-static STDIN_BUFFER: std::sync::OnceLock<(PathBuf, Vec<u8>)> = std::sync::OnceLock::new();
+pub(crate) struct StdinBuffer {
+    pub(crate) path: PathBuf,
+    pub(crate) bytes: Vec<u8>,
+    /// The buffer's name, which every place that names a buffer shows:
+    /// `*stdin*` unless `--name` or `--as` gave one.
+    pub(crate) name: String,
+}
 
-/// Keep `bytes` as the text of the buffer at `path`.
-pub(crate) fn install_stdin_buffer(path: PathBuf, bytes: Vec<u8>) {
-    let _ = STDIN_BUFFER.set((path, bytes));
+impl StdinBuffer {
+    pub(crate) fn new(path: PathBuf, bytes: Vec<u8>) -> Self {
+        Self {
+            path,
+            bytes,
+            name: crate::mode::STDIN_NAME.to_owned(),
+        }
+    }
+}
+
+static STDIN_BUFFER: std::sync::OnceLock<StdinBuffer> = std::sync::OnceLock::new();
+
+/// Keep `buffer` as the stdin buffer. Its name is shown in the UI, so
+/// terminal controls in it are replaced.
+pub(crate) fn install_stdin_buffer(mut buffer: StdinBuffer) {
+    buffer.name = input_safety::sanitize_label_owned(buffer.name);
+    let _ = STDIN_BUFFER.set(buffer);
 }
 
 /// The text of the stdin buffer at `path`; `None` for any other path.
 pub(crate) fn stdin_bytes(path: &Path) -> Option<Vec<u8>> {
     STDIN_BUFFER
         .get()
-        .filter(|(buffer, _)| buffer == path)
-        .map(|(_, bytes)| bytes.clone())
+        .filter(|buffer| buffer.path == path)
+        .map(|buffer| buffer.bytes.clone())
+}
+
+/// The name of the stdin buffer at `path`; `None` for any other path.
+pub(crate) fn stdin_name(path: &Path) -> Option<String> {
+    STDIN_BUFFER
+        .get()
+        .filter(|buffer| buffer.path == path)
+        .map(|buffer| buffer.name.clone())
 }
 
 /// Whether `path` is the buffer standard input fills, which has no file.
 pub(crate) fn is_stdin_buffer(path: &Path) -> bool {
-    STDIN_BUFFER.get().is_some_and(|(buffer, _)| buffer == path)
+    STDIN_BUFFER.get().is_some_and(|buffer| buffer.path == path)
 }
 
 /// Abbreviate only absolute paths. This is for display; keep the original

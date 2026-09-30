@@ -347,7 +347,7 @@ impl FilePicker {
         let mut candidates = Vec::new();
         let mut seen = HashSet::new();
         for path in marks {
-            if path.is_file()
+            if (path.is_file() || crate::paths::is_stdin_buffer(path))
                 && !known_junk(path.strip_prefix(&root).unwrap_or(path))
                 && seen.insert(path.clone())
             {
@@ -660,6 +660,9 @@ impl FilePicker {
 }
 
 fn candidate_label(root: &Path, path: &Path) -> String {
+    if let Some(name) = crate::paths::stdin_name(path) {
+        return name;
+    }
     if let Some(name) = mode_for(path).buffer_name(path) {
         return name;
     }
