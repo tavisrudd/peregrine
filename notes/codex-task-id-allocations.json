@@ -1709,8 +1709,17 @@
       "last": 201,
       "purpose": "Runtime toggles for level numbers and keyword markers",
       "sequence": 190
+    },
+    {
+      "count": 1,
+      "first": 202,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 202,
+      "purpose": "Tests pin the default palette",
+      "sequence": 191
     }
   ],
-  "next_id": 202,
+  "next_id": 203,
   "schema": "codex-task-id-allocations-v1"
 }
