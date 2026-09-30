@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C199
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: themes could control other visual settings beyond faces, such as org bullet symbols and other display config settings
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f123-00e4-7744-9a22-7e90d828e1a9
+:ADDED:    [2026-09-30 Wed 00:06]
+:END:
+#+title: C199 — Themes set display settings
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f123-00eb-758b-afbc-c32a749c433b
+:ADDED:    [2026-09-30 Wed 00:06]
+:END:
+
+User 2026-09-30: themes could control visual settings beyond faces, such
+as Org bullet symbols and other display settings. C196 makes the first
+one, =syntax-theme=; this card generalizes it: a theme is a sparse set of
+faces plus display settings, composited through the same stack (base,
+overlays, the file's own section), so =load-theme= previews bullets and
+glyphs live like colours.
+
+Candidates, named after their Emacs counterparts where one exists:
+
+- Heading bullets per level (=org-superstar-headline-bullets-list=;
+  today =heading_bullet= in =src/render.rs=: =◉ ◈ ○ ▷=), the TODO and
+  DONE bullets (=⌖=, =✔=), and plain list bullets
+  (=org-superstar-item-bullet-alist=; =prettify_list_bullet=).
+- Leading stars shown or hidden (=org-hide-leading-stars=,
+  =org-superstar-leading-bullet=).
+- Emphasis markers shown or hidden (=org-hide-emphasis-markers=), entity
+  and sub/superscript prettifying (=org-pretty-entities=).
+- Fold marks (=org-ellipsis=: =⤷ … ↴=), the wrap sigil (=↳=), checkbox
+  glyphs, the block frame style (rounded, square, none), the target and
+  link sigils.
+- Mode line and header separators and icons (Nerd Font or plain).
+
+Every glyph must go through one settings table the way colours go
+through the face table (a guard test like
+=only_the_face_table_names_colours=), widths through =unicode-width=
+(a two-cell glyph changes layout, so settings that change widths
+restyle and reflow, not only recolour).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f123-00f1-77b5-a445-67ba1c9f1f6e
+:ADDED:    [2026-09-30 Wed 00:06]
+:END:
+
+- Allowed paths: =src/tui/faces.rs= (or a new settings module beside
+  it), =src/render.rs= glyph sites, =src/tui/theme_picker.rs=,
+  =README.md=, tests.
+- Starts after C196 (which adds the first theme setting).
+- Gate: a design note first for the user (the setting list, the file
+  syntax, how a setting that changes widths reflows); then themes set
+  them through the one stack with live preview; a guard test that no
+  glyph is named outside the settings table; the default theme looks as
+  today; =--print= honours them; =bench_ab.py= no regression.
+
+* TODO Design, then settings in themes
+:PROPERTIES:
+:ID:       org:01a0f123-00f5-772e-847d-ca3a18fc0bed
+:ADDED:    [2026-09-30 Wed 00:06]
+:END:
+
+Write the design note for review, then move glyphs into theme settings.
