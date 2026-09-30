@@ -273,6 +273,16 @@ Zoom is per window, including when two windows display the same buffer.
   body, so heading movement, the tree, =M-t= and folding work on entries.
   File references are Org links, followed like any other link. Other
   generated buffers may reuse =OrgNode=. Status: done in card C29.
+- <<decision-themes>> Colours are themeable faces, switched live
+  (decided 2026-09-29). Every colour is a named face, as in Emacs. A theme
+  is a sparse map of faces; sparse overlays stack on the current theme. The
+  active stack is composited once into a flat resolved table with a
+  generation number, so after a choice the render and draw paths only read
+  that table: no runtime cost over a fixed theme. Styled caches are keyed
+  by the generation, so a swap recolours the UI and the visible buffer on
+  the next frame. A theme picker previews each theme live while the user
+  scrolls through it (Esc restores the previous stack). Status: model in
+  card C156, picker and overlays in card C157.
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
   movement, cannot scroll, and leaves the header showing the outline of the
