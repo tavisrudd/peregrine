@@ -76,6 +76,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 16:33] [[file-rev:33da1f6:notes/C137/index.org][C137]] — Channel-driven test in 5c47504
 - [2026-09-29 Tue 16:33] [[file-rev:33da1f6:notes/C30/index.org][C30]] — Bare URLs in 3124d97; bench_ab wash
 - [2026-09-29 Tue 16:52] [[file-rev:bdcef9a:notes/C132/index.org][C132]] — *help* buffer in 224b658
+- [2026-09-29 Tue 17:12] [[file-rev:9029313:notes/C140/index.org][C140]] — Hover on click in 4ed9462
+- [2026-09-29 Tue 17:12] [[file-rev:9029313:notes/C144/index.org][C144]] — Content-proportional columns in d48f776; +1.5% on a tables-only file
 * meta
 :PROPERTIES:
 :LANE:     org-view

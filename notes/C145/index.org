@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C145
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C140 report 2026-09-29: App::update_hover and SourceView::update_hover each keep hover state and update code
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0efa8-3e37-7c9e-99c0-0397b1089065
+:ADDED:    [2026-09-29 Tue 17:12]
+:END:
+#+title: C145 — One hover state
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0efa8-3e3f-7d20-8bab-ba3b373a2c1c
+:ADDED:    [2026-09-29 Tue 17:12]
+:END:
+
+Document and source views each keep their own hover state and hover update
+(=App::update_hover= in =src/tui.rs=, =SourceView::update_hover= in
+=src/tui/source_view.rs=), found while C140 routed clicks through them.
+AGENTS.md wants one implementation per behaviour: hover is a window
+behaviour over the buffer's link positions.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0efa8-3e44-7f86-a6f0-374030de59f2
+:ADDED:    [2026-09-29 Tue 17:12]
+:END:
+
+- Allowed paths: the hover code in =src/tui.rs= and
+  =src/tui/source_view.rs=, =src/tui/buffer.rs= (the view interfaces),
+  tests.
+- Gate: one hover state and one update function, written against the
+  buffer's link positions, used by every view; C140's click tests still
+  pass; tmux check in an Org and a Rust file.
+
+* TODO Merge the hover copies
+:PROPERTIES:
+:ID:       org:01a0efa8-3e49-7437-a8e4-f978751ade1a
+:ADDED:    [2026-09-29 Tue 17:12]
+:END:
+
+Move hover to the window over a buffer link interface.
