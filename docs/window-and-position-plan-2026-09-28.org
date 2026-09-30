@@ -299,9 +299,10 @@ Zoom is per window, including when two windows display the same buffer.
   =core/next-line=), and values that name them (=major-mode= is
   ='core/org-mode=). A command bound in one mode's map is named
   =<ns>/<mode>-<cmd>=; a global one =<ns>/<cmd>=. There is no implicit
-  namespace. Namespaces nest: a namespace is a path of segments
-  (=core=, =core/org=, =core/org/babel=), so a name is its path, then
-  =<mode>-<cmd>=, and everything before the last =/= is the path. Key
+  namespace. Namespaces can nest (a namespace is a path of
+  short segments, so everything before a name's last =/= is its path), but
+  that is support only: every built-in lives in plain =core/= for now, and
+  namespace names stay short, never Java-style long dotted names. Key
   bindings name commands fully qualified, in the keymap
   tables and in any future user config (="M-."= binds
   =core/find-file-toggle-root=). The model is always explicit: every
