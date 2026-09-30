@@ -1232,8 +1232,17 @@
       "last": 148,
       "purpose": "Generated buffers out of r",
       "sequence": 137
+    },
+    {
+      "count": 1,
+      "first": 149,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 149,
+      "purpose": "Picker rows cut without an ellipsis",
+      "sequence": 138
     }
   ],
-  "next_id": 149,
+  "next_id": 150,
   "schema": "codex-task-id-allocations-v1"
 }
