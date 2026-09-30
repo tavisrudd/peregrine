@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C174
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C170 examples agent 2026-09-29: examples/markdown/literals.md at 54 columns
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f07e-5b82-7d0f-beac-ba4b241c2cf5
+:ADDED:    [2026-09-29 Tue 21:06]
+:END:
+#+title: C174 — Wrapped Markdown quote lines lose their prefix
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f07e-5b88-74c5-b459-3919eb586f27
+:ADDED:    [2026-09-29 Tue 21:06]
+:END:
+
+Found while writing the Markdown example for C170. Open
+=examples/markdown/literals.md= at 54 columns: the block quote under
+"Front matter and quotes" wraps, and its continuation rows lose the quote
+prefix (=>= or the quote bar), so they read as plain paragraph text.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f07e-5b8d-78d3-832f-4eff33c8e234
+:ADDED:    [2026-09-29 Tue 21:06]
+:END:
+
+- Allowed paths: quote rendering and wrapping in =src/render.rs= and the
+  Markdown projection in =src/document.rs=, tests.
+- Gate: every wrapped row of a Markdown (and Org) quote keeps the quote
+  prefix; a test at a narrow width; tmux screenshot at 54 columns, looked
+  at.
+
+* TODO Quote prefix on wrapped rows
+:PROPERTIES:
+:ID:       org:01a0f07e-5b92-7220-959e-177f8dd83c94
+:ADDED:    [2026-09-29 Tue 21:06]
+:END:
+
+Find where the quote prefix is dropped on continuation rows and keep it.
