@@ -151,6 +151,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-30 Wed 13:46] [[file-rev:a434b28:notes/C235/index.org][C235]] — Done in ed05173
 - [2026-09-30 Wed 14:11] [[file-rev:d8fd5f1:notes/C238/index.org][C238]] — Done in 2dac2ac
 - [2026-09-30 Wed 14:14] [[file-rev:b61400d:notes/C233/index.org][C233]] — Done in f08a5b8; self-test flake fixed in a follow-up commit
+- [2026-09-30 Wed 14:15] [[file-rev:554043d:notes/C236/index.org][C236]] — Done in 8ac0a12, 1575f43; c preview in agentic-workflow c22a38e
 * meta
 :PROPERTIES:
 :LANE:     org-view
