@@ -95,10 +95,16 @@ Repro: open =notes/C1/report--code-review-2026-09-28.org=, press =M-t=,
 type =build=. Look at the keyword column of the matches. QA screenshot:
 =qa-headsearch-54.png=.
 
-* TODO Very deep nesting
+* DONE Very deep nesting
 :PROPERTIES:
 :ID:       org:01a0ec40-f398-7c73-8a05-be91eaa23aea
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:07] \\
+  bench_ab receipt ~/.cache/org-view/ab/20260929T220325-c36: instructions 0.9987-1.0020, parity ok, scroll harness equal.
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 With 59 nested levels, three things go wrong:

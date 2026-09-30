@@ -189,6 +189,10 @@ Headings show their TODO keyword, `[#A]` priority and `:tags:`. A heading wider
 than the window wraps with a hanging indent under its title (at most a third of
 the width), the tags stay after the title text, and a word wider than a row,
 such as a long file path, breaks at the row edge (in a list item too).
+Nesting indents a heading and its body one column per level, up to a third of
+the width; deeper levels keep their bullet but no more indent. The header
+breadcrumb drops middle ancestors before it shortens the first or the current
+heading's name.
 
 Keywords declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are
 recognized alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED. A

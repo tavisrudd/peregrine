@@ -294,6 +294,11 @@ fn layout(
             entry.2 = shorten_label(&entry.2, 1);
         }
     }
+    // Squeezed to a character each, the middle entries say nothing: drop
+    // them, so the first and the current entry keep their names.
+    while width(&shown) > max_width && shown.len() > 2 {
+        shown.remove(1);
+    }
     if width(&shown) > max_width && shown.len() > 1 {
         shown[0].2 = shorten_label(&shown[0].2, (max_width / 3).max(4));
         let last = shown.len() - 1;
@@ -420,6 +425,21 @@ mod tests {
         assert!(header.refresh(&outline, start));
         assert_eq!(labels(&header), ["alpha"]);
         assert!(!header.refresh(&outline, start), "unchanged");
+    }
+
+    #[test]
+    fn a_very_deep_breadcrumb_keeps_the_first_and_the_current_names() {
+        let segments: Vec<Segment> = (1..=59)
+            .map(|level| (level, level, format!("Level {level}")))
+            .collect();
+        for width in [100, 54, 30] {
+            let (text, hits) = layout(&segments, width, None);
+            let plain = crate::tui::strip_ansi(&text);
+            assert_eq!(label_width(&plain), width, "{plain:?}");
+            assert!(plain.starts_with("Level 1"), "{width}: {plain:?}");
+            assert!(plain.trim_end().ends_with("Level 59"), "{width}: {plain:?}");
+            assert_eq!(hits.last().map(|hit| hit.offset), Some(59));
+        }
     }
 
     #[test]
