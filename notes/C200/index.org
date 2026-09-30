@@ -57,10 +57,16 @@ in Org and in Markdown lists.
   does; an item with sub-items still cycles three states; Org and
   Markdown; tests that fail on main; tmux check at 100 and 54 columns.
 
-* TODO Items with body text fold
+* DONE Items with body text fold
 :PROPERTIES:
 :ID:       org:01a0f123-a73a-76f6-859d-883c224e0d8a
 :ADDED:    [2026-09-30 Wed 00:07]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 00:27] \\
+  Org items with indented text already fold on main; the Markdown projection dropped a fenced block's indentation inside an item, ending the item.
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Reproduce, find the wrong test for items, fix it once for every element.

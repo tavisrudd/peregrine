@@ -14710,6 +14710,53 @@ mod tests {
     }
 
     #[test]
+    fn org_cycle_folds_an_item_with_indented_body_text() {
+        let body = "  Apples are grown in orchards and kept in cold stores\n  over the winter.\n";
+        for (name, head, bullet) in [
+            ("a.org", "", "- Fruit"),
+            ("b.org", "* Food\n", "- Fruit"),
+            ("c.md", "", "- Fruit"),
+            ("d.md", "# Food\n\n", "- Fruit"),
+            ("e.org", "* Food\n", "1. Fruit"),
+            ("f.org", "* Food\nIntro text.\n\n", "+ Fruit"),
+            (
+                "g.org",
+                "* Food\n:PROPERTIES:\n:ID: x\n:END:\nIntro.\n",
+                "- [ ] Fruit",
+            ),
+            ("h.org", "* Food\n", "- Fruit :: tasty"),
+            ("i.md", "# Food\n\nIntro.\n\n", "* Fruit"),
+            ("j.md", "# Food\n\n", "1. Fruit"),
+            ("k.org", "* TODO Food :tag:\n", "- Fruit"),
+        ] {
+            let source = format!("{head}{bullet}\n{body}- Bread\n");
+            let mut app = App::new(&source, Path::new(name), 100, 20);
+            let rows = |app: &App| plain_rows(app).join("\n");
+            point_to_text(&mut app, "Fruit");
+            assert_eq!(org_cycle(&mut app), "FOLDED", "{name}:\n{}", rows(&app));
+            assert!(!rows(&app).contains("Apples"), "{name}");
+            assert_eq!(org_cycle(&mut app), "SUBTREE", "{name}");
+            assert!(rows(&app).contains("winter."), "{name}\n{}", rows(&app));
+            point_to_text(&mut app, "Bread");
+            assert_eq!(org_cycle(&mut app), "EMPTY ENTRY", "{name}");
+        }
+    }
+
+    #[test]
+    fn org_cycle_folds_a_markdown_item_holding_a_fenced_block() {
+        let source = "# Food\n\n- Fruit\n  ```sh\n  ls\n  ```\n- Bread\n";
+        let mut app = App::new(source, Path::new("food.md"), 100, 20);
+        let rows = |app: &App| plain_rows(app).join("\n");
+        point_to_text(&mut app, "Fruit");
+        assert_eq!(org_cycle(&mut app), "FOLDED", "{}", rows(&app));
+        assert!(!rows(&app).contains("ls"), "{}", rows(&app));
+        assert_eq!(org_cycle(&mut app), "SUBTREE");
+        assert!(rows(&app).contains("ls"), "{}", rows(&app));
+        point_to_text(&mut app, "Bread");
+        assert_eq!(org_cycle(&mut app), "EMPTY ENTRY");
+    }
+
+    #[test]
     fn org_cycle_folds_markdown_list_items() {
         let source = "# List\n\n- first\n  first text\n  - sub\n    sub text\n- second\n";
         let mut app = App::new(source, Path::new("list.md"), 80, 20);

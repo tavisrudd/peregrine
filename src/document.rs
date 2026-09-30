@@ -588,7 +588,11 @@ fn markdown_outline_source_with_path(
                     kinds[line] = LineKind::Literal;
                 }
                 if let (Some((open_line, begin)), Some(close)) = (open, close) {
-                    lines[open_line] = begin;
+                    // The marker keeps the fence's indentation, so a block in
+                    // a list item stays inside the item.
+                    let indent = lines[open_line].len() - lines[open_line].trim_start().len();
+                    let indent = lines[open_line][..indent].to_owned();
+                    lines[open_line] = format!("{indent}{begin}");
                     kinds[open_line] = LineKind::Literal;
                     let end_marker = if language.is_some() {
                         "#+end_src"
@@ -596,7 +600,9 @@ fn markdown_outline_source_with_path(
                         "#+end_example"
                     };
                     if close < lines.len() {
-                        lines[close] = end_marker.to_owned();
+                        let indent = lines[close].len() - lines[close].trim_start().len();
+                        let indent = lines[close][..indent].to_owned();
+                        lines[close] = format!("{indent}{end_marker}");
                         kinds[close] = LineKind::Literal;
                     }
                     for line in content {
@@ -1225,6 +1231,12 @@ mod tests {
         assert_eq!(lines[17], "#+begin_example");
         assert_eq!(lines[18], ",* literal");
         assert_eq!(lines[19], "#+end_example");
+    }
+
+    #[test]
+    fn a_fence_in_a_list_item_keeps_its_indentation() {
+        let view = markdown_outline_source("- a\n  ```sh\n  ls\n  ```\n- b\n");
+        assert_eq!(view, "- a\n  #+begin_src sh\n  ls\n  #+end_src\n- b\n");
     }
 
     #[test]
