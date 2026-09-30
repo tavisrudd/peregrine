@@ -104,10 +104,6 @@ pub(super) struct FilePicker {
     /// Kept apart from the preview's error, which the next preview replaces,
     /// so it stays visible until the next scan.
     scan_notice: Option<String>,
-    /// The picker only carries an accepting Enter to its one candidate (a
-    /// generated buffer opened by `?` or `g l`): it draws nothing, leaves
-    /// the window its rows, and takes no keys but Enter and Esc.
-    silent: bool,
 }
 
 /// The candidates as a selection; the page keys move it a whole page.
@@ -173,9 +169,6 @@ impl FilePicker {
                     }
                     self.preview.restore(nav);
                     return Action::Closed;
-                }
-                if self.silent && key.code != KeyCode::Enter {
-                    return Action::Keep;
                 }
                 if key.code == KeyCode::Enter {
                     let Some(path) = self.selected_path().map(Path::to_owned) else {
@@ -317,7 +310,6 @@ impl FilePicker {
             scan_job: Some(scan_job),
             preview: Preview::new(PreviewOptions::FIND_FILE, origin),
             scan_notice: None,
-            silent: false,
         }
     }
 
@@ -363,18 +355,7 @@ impl FilePicker {
             scan_job: None,
             preview: Preview::new(PreviewOptions::BUFFERS, origin),
             scan_notice: None,
-            silent: false,
         }
-    }
-
-    /// A picker with the one generated buffer at `path`, such as `*log*`,
-    /// which the caller accepts at once.
-    pub(super) fn generated(current: &Path, path: &Path, origin: BufferKey) -> Self {
-        let mut picker = Self::marked_buffers(current, &[], origin);
-        picker.push_candidate(path.to_owned());
-        picker.matches.push(0);
-        picker.silent = true;
-        picker
     }
 
     /// Why the last scan may be incomplete, for the `*log*`.
@@ -432,9 +413,6 @@ impl FilePicker {
     }
 
     pub(super) fn panel_rows(&self, height: usize) -> usize {
-        if self.silent {
-            return 0;
-        }
         fixed_panel_rows(height, height / 2)
     }
 
@@ -593,9 +571,6 @@ impl FilePicker {
     }
 
     pub(super) fn draw(&self, canvas: &mut Canvas, screen: ScreenSize) -> io::Result<()> {
-        if self.silent {
-            return Ok(());
-        }
         let ScreenSize { width, height } = screen;
         let rows = self.visible_candidate_rows(height);
         let panel = PanelRows::for_frame(height, self.panel_rows(height));
@@ -861,7 +836,6 @@ fn normalize_lexically(path: &Path) -> PathBuf {
 mod tests {
     use super::{color_directory_segments, Action, FilePicker, SearchSelection, SessionData};
     use crate::tui::message_log::MessageLog;
-    use crate::tui::message_log::LOG_PATH;
     use crate::tui::{
         canvas::Canvas,
         navigation::{Buffer, Navigation},
@@ -1273,9 +1247,6 @@ mod tests {
     fn log_stays_out_of_buffer_search() {
         let picker = FilePicker::marked_buffers(Path::new("note.org"), &[], test_origin());
         assert_eq!(picker.match_count(), 0);
-        let log = FilePicker::generated(Path::new("note.org"), Path::new(LOG_PATH), test_origin());
-        assert_eq!(log.match_count(), 1);
-        assert_eq!(log.labels, ["*log*"]);
     }
 
     /// Any generated buffer, not only `*log*`, previews the text its mode's
@@ -1305,7 +1276,7 @@ mod tests {
         assert!(document.app.source.contains("2 messages"));
     }
 
-    /// A generated buffer shown again through a picker is made afresh, not
+    /// A generated buffer opened by `?` or `g l` is made afresh, not
     /// taken from its buried copy: `*help*` opened from another buffer lists
     /// that buffer's keys. Its data version is recorded, so the refresh once
     /// it is shown does not make it a second time.
@@ -1327,13 +1298,10 @@ mod tests {
                 fold_return: None,
             })),
         );
-        let mut picker = FilePicker::generated(&origin, &tally, test_origin());
         let session = SessionData::with_log(&messages);
-        picker.show_selection(&mut nav, &session, 24);
-        picker.preview.settle(&mut nav);
+        nav.open_generated(&tally, &session, 80, 24);
+        assert_eq!(nav.current_path, tally);
         assert!(nav.app.source.contains("1 messages"), "{}", nav.app.source);
-        let (key, buffer) = picker.preview.accept(&mut nav).unwrap();
-        nav.accept_picked(key, buffer);
         assert!(!nav.refresh_generated(&session));
         assert!(nav.buffers.take(&(tally, None)).is_none());
     }

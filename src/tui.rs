@@ -7341,28 +7341,6 @@ fn generated_path(command: ViewCommand) -> &'static str {
     }
 }
 
-/// Shows the generated buffer at `path`, such as `*log*` (`g l`, `M-x
-/// messages`) or `*help*` (`?`), through the buffer picker, which accepts
-/// it at once; already on it, the window stays, as Emacs's
-/// `view-echo-area-messages` does.
-fn open_generated(
-    nav: &mut Navigation,
-    path: &str,
-    deferred_event: &mut Option<Event>,
-    height: usize,
-) -> Option<Overlay> {
-    if nav.current_path == Path::new(path) {
-        return None;
-    }
-    let mut picker = FilePicker::generated(&nav.current_path, Path::new(path), nav.key());
-    picker.adjust_viewport(nav, height);
-    *deferred_event = Some(Event::Key(KeyEvent::new(
-        KeyCode::Enter,
-        KeyModifiers::NONE,
-    )));
-    Some(Overlay::FilePicker(Box::new(picker)))
-}
-
 /// Whether the window's switch to `path` is logged as an open: the first
 /// time the session shows a file, never for the first buffer (logged when
 /// it is read), a generated buffer such as `*log*`, a file shown before, or
@@ -9279,14 +9257,13 @@ fn run_core(
                     KeyResolution::Command(
                         command @ (ViewCommand::ShowLog | ViewCommand::Help),
                     ) => {
-                        if let Some(opened) = open_generated(
-                            &mut nav,
-                            generated_path(command),
-                            &mut deferred_event,
+                        let session = session_data(&messages, &keymap, nav.major_mode());
+                        nav.open_generated(
+                            Path::new(generated_path(command)),
+                            &session,
+                            screen.width,
                             screen.height,
-                        ) {
-                            overlay = opened;
-                        }
+                        );
                         redraw = true;
                         continue;
                     }
@@ -9583,14 +9560,13 @@ fn run_core(
                 PaletteAction::Keep => overlay = Overlay::CommandPalette(palette),
                 PaletteAction::Cancel => {}
                 PaletteAction::Run(command @ (ViewCommand::ShowLog | ViewCommand::Help)) => {
-                    if let Some(opened) = open_generated(
-                        &mut nav,
-                        generated_path(command),
-                        &mut deferred_event,
+                    let session = session_data(&messages, &keymap, nav.major_mode());
+                    nav.open_generated(
+                        Path::new(generated_path(command)),
+                        &session,
+                        screen.width,
                         screen.height,
-                    ) {
-                        overlay = opened;
-                    }
+                    );
                 }
                 PaletteAction::Run(
                     command @ (ViewCommand::FoldMoreLevels | ViewCommand::FoldFewerLevels),
@@ -17034,58 +17010,36 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert_eq!(messages.entries().count(), 1);
     }
 
-    /// `?` and `M-x help` open `*help*` through `open_generated`. Until the
-    /// preview is ready the buffer picker that carries the accepting Enter
-    /// must draw nothing and leave the window its rows, or a frame shows a
-    /// "Buffers:" picker; the Enter then shows `*help*`.
+    /// `?`, `M-x describe-bindings` and `g l` switch the window to the
+    /// generated buffer in the one step, through the buffer switch every
+    /// open goes through: no picker or pending state stands between, and
+    /// `q` returns to the buffer they were used from.
     #[test]
-    fn help_from_a_document_never_draws_the_buffer_picker() {
+    fn generated_buffers_open_directly_and_q_returns() {
         let messages = super::message_log::MessageLog::default();
         let keymap = super::keymap::Keymap::document_defaults();
-        let (width, height) = (80, 24);
-        let screen = super::ScreenSize { width, height };
         for (path, source) in [
             ("/srv/notes/a.org", "* One\nBody.\n"),
             ("/srv/notes/a.md", "# One\n\nBody.\n"),
         ] {
             let path = Path::new(path);
-            let app = App::new(source, path, width, height);
+            let app = App::new(source, path, 80, 24);
             let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned());
-            let mut deferred = None;
-            let mut overlay = super::open_generated(
-                &mut nav,
-                super::generated_path(super::keymap::Command::Help),
-                &mut deferred,
-                height,
-            )
-            .expect("the picker waits for the preview");
-            let mut plain = Canvas::new(width, height);
-            nav.app.draw(&mut plain).unwrap();
-            let mut with_overlay = Canvas::new(width, height);
-            nav.app.draw(&mut with_overlay).unwrap();
-            overlay.draw(&mut with_overlay, screen).unwrap();
-            for row in 0..height {
-                assert_eq!(
-                    with_overlay.row_text(row),
-                    plain.row_text(row),
-                    "{path:?} row {row}"
-                );
+            for command in [
+                super::keymap::Command::Help,
+                super::keymap::Command::ShowLog,
+            ] {
+                let generated = Path::new(super::generated_path(command));
+                let session = super::session_data(&messages, &keymap, nav.major_mode());
+                nav.open_generated(generated, &session, 80, 24);
+                assert_eq!(nav.current_path, generated, "{path:?}");
+                assert!(nav.shows_generated());
+                let Some(visit) = nav.close_file(80, 24) else {
+                    panic!("q has a buffer to return to");
+                };
+                assert!(matches!(visit, super::navigation::Visit::Shown));
+                assert_eq!(nav.current_path, path);
             }
-            assert!(!with_overlay.row_text(height - 2).contains("Buffers"));
-            // The queued Enter starts the preview; once it is ready the
-            // loop sends Enter again, which shows `*help*`.
-            let mut picker = overlay.take_file_picker().unwrap();
-            let session = super::session_data(&messages, &keymap, nav.major_mode());
-            let enter = deferred.take().expect("Enter is queued");
-            picker.handle(enter, None, &mut nav, &session, screen);
-            picker.preview.settle(&mut nav);
-            let enter = super::Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-            picker.handle(enter, None, &mut nav, &session, screen);
-            assert_eq!(
-                nav.current_path,
-                Path::new(crate::mode::HELP_PATH),
-                "{path:?}"
-            );
         }
     }
 }

@@ -794,29 +794,70 @@ impl Navigation {
         }
         // A buried generated buffer comes back like a file, and
         // `refresh_generated` rebuilds it only if its data changed.
-        let mode = mode_for(&saved.path);
-        let generator = mode
-            .generator()
-            .filter(|_| !self.buffers.contains(&mark_key(&saved)));
-        if let Some(generator) = generator {
-            let version = generator.version(session);
-            let text = generator.generate(session);
-            let contents = OutlineDocument::from_source(mode, &text, &saved.path).into_owned();
-            self.generated_at.insert(saved.path.clone(), version);
-            let mut app = App::from_document(&contents, &saved.path, width, height);
-            if !land_on_mark(&mut app, saved.mark) && generator.opens_at_end() {
-                app.cursor = app.content_range().1.saturating_sub(1);
-                app.keep_point_visible();
-            }
-            let key = mark_key(&saved);
-            self.switch_buffer(
-                key,
-                Buffer::Document(Box::new(DocumentBuffer::new(app, contents))),
+        if mode_for(&saved.path).generator().is_some() && !self.buffers.contains(&mark_key(&saved))
+        {
+            self.show_generated(
+                &saved.path,
+                Some(saved.mark),
                 Leave::STEP,
+                session,
+                width,
+                height,
             );
             return Some(Visit::Shown);
         }
         Some(self.visit(saved, Return::Step, width, height))
+    }
+
+    /// Show the generated buffer at `path` (`*log*`, `*help*`), which its
+    /// mode's generator makes from `session` now, replacing any buried copy:
+    /// point on `mark` if it lands, else at the end for a buffer that opens
+    /// there. The text is in memory, so the window switches at once, with no
+    /// pending visit and no intermediate frame. Already on it, the window
+    /// stays, as Emacs's `view-echo-area-messages` does.
+    pub(super) fn open_generated(
+        &mut self,
+        path: &Path,
+        session: &SessionData,
+        width: usize,
+        height: usize,
+    ) {
+        if self.current_path == path {
+            return;
+        }
+        drop(self.buffers.take(&(path.to_owned(), None)));
+        self.show_generated(path, None, Leave::FORWARD, session, width, height);
+    }
+
+    /// The one place a generated buffer is made and shown: `open_generated`
+    /// and `step_buffer` both switch through it.
+    fn show_generated(
+        &mut self,
+        path: &Path,
+        mark: Option<Mark>,
+        leave: Leave,
+        session: &SessionData,
+        width: usize,
+        height: usize,
+    ) {
+        let mode = mode_for(path);
+        let Some(generator) = mode.generator() else {
+            return;
+        };
+        let version = generator.version(session);
+        let text = generator.generate(session);
+        let contents = OutlineDocument::from_source(mode, &text, path).into_owned();
+        self.generated_at.insert(path.to_owned(), version);
+        let mut app = App::from_document(&contents, path, width, height);
+        if !mark.is_some_and(|mark| land_on_mark(&mut app, mark)) && generator.opens_at_end() {
+            app.cursor = app.content_range().1.saturating_sub(1);
+            app.keep_point_visible();
+        }
+        self.switch_buffer(
+            (path.to_owned(), None),
+            Buffer::Document(Box::new(DocumentBuffer::new(app, contents))),
+            leave,
+        );
     }
 
     /// Drop a buffer that could not be shown again from the window's order.
