@@ -7,6 +7,10 @@
 :ADDED:    [2026-09-30 Wed 15:14]
 :END:
 
+The tree implementation described here is superseded by
+[[id:org:01a0f46b-08bd-73d8-aeb7-84589cfc139f][the shared outline tree implementation]]. The remaining migration steps
+still apply.
+
 C25 needs a thin slice of three migration steps, not the whole window
 model. The tree is another projection of the buffer (its headings or
 symbols), not a second view of its rendered text, so side by side never

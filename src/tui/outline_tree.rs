@@ -1,0 +1,348 @@
+//! One outline tree controller, over the entries a buffer exposes.
+use super::current_line::{CurrentLineFrame, CurrentLineOptions};
+use super::motion::{
+    MotionOptions, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle, WindowRows,
+};
+use super::search_ui::{match_patch, SearchSelection};
+use super::{strip_ansi, Canvas, Orderless};
+use std::{
+    borrow::Cow,
+    ops::Range,
+    time::{Duration, Instant},
+};
+
+pub(super) trait TreeEntries: OutlineLevels {
+    /// Cached styled row, including the mode's fold marker; the canvas clips to width.
+    fn styled_row(&self, entry: usize) -> &str;
+    /// Anchor in the buffer's existing coordinate system (byte offset or source line).
+    fn source_anchor(&self, entry: usize) -> Option<usize>;
+    fn search_text(&self, entry: usize) -> Cow<'_, str> {
+        strip_ansi(self.styled_row(entry)).into()
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct TreeViewport {
+    pub body_start: usize,
+    pub height: usize,
+    pub width: usize,
+}
+
+pub(super) struct OutlineTree {
+    pub cursor: usize,
+    pub top: usize,
+    pub range_start: usize,
+    pub range_end: usize,
+    pub recenter: RecenterCycle,
+    pub last_click: Option<(usize, Instant)>,
+}
+impl OutlineTree {
+    pub fn new(count: usize) -> Self {
+        Self {
+            cursor: 0,
+            top: 0,
+            range_start: 0,
+            range_end: count,
+            recenter: RecenterCycle::default(),
+            last_click: None,
+        }
+    }
+    /// Select a visible row; report a second click within the double-click interval.
+    pub fn click(
+        &mut self,
+        screen_row: usize,
+        viewport: TreeViewport,
+        end: usize,
+        now: Instant,
+        consume_double: bool,
+    ) -> bool {
+        let TreeViewport {
+            body_start, height, ..
+        } = viewport;
+        if !(body_start..body_start + height).contains(&screen_row) {
+            self.last_click = None;
+            return false;
+        }
+        let row = self.top + screen_row - body_start;
+        if row >= end {
+            self.last_click = None;
+            return false;
+        }
+        self.cursor = row;
+        let double = self.last_click.is_some_and(|(previous, at)| {
+            previous == row && now.duration_since(at) <= Duration::from_millis(400)
+        });
+        self.last_click = if double && consume_double {
+            None
+        } else {
+            Some((row, now))
+        };
+        double
+    }
+    pub fn draw<E: TreeEntries>(
+        &self,
+        entries: &E,
+        canvas: &mut Canvas,
+        viewport: TreeViewport,
+        search: Option<&TreeSearch>,
+    ) {
+        let TreeViewport {
+            body_start,
+            height,
+            width,
+        } = viewport;
+        let matcher = search
+            .filter(|s| !s.query.is_empty())
+            .map(|s| Orderless::new(&s.query));
+        let line = CurrentLineFrame::always(CurrentLineOptions::TREE, search.is_some());
+        let end = self.range_end.min(entries.entry_count());
+        for row in self.top..(self.top + height).min(end) {
+            let y = body_start + row - self.top;
+            let text = entries.styled_row(row);
+            canvas.text_mapped(y, 0, text, width);
+            let selected = row == self.cursor;
+            if let Some(matcher) = &matcher {
+                canvas.patch_chars(y, &matcher.ranges(&strip_ansi(text)), match_patch(selected));
+            }
+            if selected {
+                line.draw(canvas, y, width);
+            }
+        }
+    }
+}
+
+pub(super) struct TreeSearch {
+    pub query: String,
+    pub input_cursor: usize,
+    pub matches: Vec<usize>,
+    pub selected: usize,
+    pub origin_cursor: usize,
+    pub origin_top: usize,
+    pub direction: isize,
+}
+impl SearchSelection for TreeSearch {
+    fn match_count(&self) -> usize {
+        self.matches.len()
+    }
+    fn selected_index(&self) -> usize {
+        self.selected
+    }
+    fn select_index(&mut self, index: usize) {
+        self.selected = index;
+    }
+}
+impl TreeSearch {
+    /// Documents search shown headings from point, wrapping at an edge. Source
+    /// searches qualified symbols from its opening point and clamps at an edge.
+    pub fn refresh<E: TreeEntries>(
+        &mut self,
+        entries: &E,
+        range: Range<usize>,
+        origin: usize,
+        clamp: bool,
+    ) {
+        let matcher = Orderless::new(&self.query);
+        self.matches.clear();
+        if !clamp || !self.query.is_empty() {
+            self.matches
+                .extend(range.filter(|&row| matcher.matches(&*entries.search_text(row))));
+        }
+        self.selected = if self.direction < 0 {
+            self.matches
+                .iter()
+                .rposition(|&row| row <= origin)
+                .unwrap_or(if clamp {
+                    0
+                } else {
+                    self.matches.len().saturating_sub(1)
+                })
+        } else {
+            self.matches
+                .iter()
+                .position(|&row| row >= origin)
+                .unwrap_or(if clamp {
+                    self.matches.len().saturating_sub(1)
+                } else {
+                    0
+                })
+        };
+    }
+}
+
+pub(super) struct TreeWindow<'a> {
+    pub tree: &'a mut OutlineTree,
+    pub entries: &'a dyn OutlineLevels,
+    pub height: usize,
+}
+impl PointMotion for TreeWindow<'_> {
+    fn motion_options(&self) -> MotionOptions {
+        MotionOptions::LIST
+    }
+    fn window_rows(&self) -> WindowRows {
+        WindowRows {
+            point: self.tree.cursor,
+            top: self.tree.top as isize,
+            start: self.tree.range_start,
+            end: self.tree.range_end,
+            height: self.height,
+        }
+    }
+    fn set_window_rows(&mut self, rows: WindowRows, _moved: Moved) {
+        self.tree.cursor = rows.point;
+        self.tree.top = rows.top.max(0) as usize;
+    }
+    fn recenter_cycle(&mut self) -> &mut RecenterCycle {
+        &mut self.tree.recenter
+    }
+}
+impl OutlineMotion for TreeWindow<'_> {
+    fn outline_levels(&self) -> &dyn OutlineLevels {
+        self.entries
+    }
+    fn entry_at_point(&self) -> Option<usize> {
+        (self.tree.cursor < self.entries.entry_count()).then_some(self.tree.cursor)
+    }
+    fn point_on_entry(&self, _entry: usize) -> bool {
+        true
+    }
+    fn entry_row(&self, entry: usize) -> Option<usize> {
+        Some(entry)
+    }
+    fn entry_range(&self) -> Range<usize> {
+        self.tree.range_start..self.tree.range_end
+    }
+    fn go_to_entry(&mut self, entry: usize) {
+        self.point_to_row(entry);
+    }
+}
+
+impl OutlineLevels for Vec<usize> {
+    fn entry_count(&self) -> usize {
+        self.len()
+    }
+    fn entry_level(&self, entry: usize) -> usize {
+        self[entry]
+    }
+}
+impl TreeEntries for Vec<crate::source_outline::Symbol> {
+    fn source_anchor(&self, entry: usize) -> Option<usize> {
+        self.get(entry).map(|s| s.line)
+    }
+    fn styled_row(&self, entry: usize) -> &str {
+        &self[entry].label
+    }
+    fn search_text(&self, entry: usize) -> Cow<'_, str> {
+        (&self[entry].qualified).into()
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum SearchAction {
+    Cancel,
+    Accept,
+    Step(isize, bool),
+    Changed,
+    Recenter,
+    None,
+}
+impl TreeSearch {
+    /// The same search commands, with the existing query editor selected explicitly.
+    pub fn key(&mut self, key: crossterm::event::KeyEvent, editable: bool) -> SearchAction {
+        use super::{
+            keymap::typed_char,
+            search_ui::{selection_key_direction, selection_key_wrap},
+        };
+        use crossterm::event::{KeyCode, KeyModifiers};
+        if key.code == KeyCode::Esc
+            || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
+        {
+            return SearchAction::Cancel;
+        }
+        if key.code == KeyCode::Enter {
+            return SearchAction::Accept;
+        }
+        if editable && key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
+            return SearchAction::Recenter;
+        }
+        if key.modifiers == KeyModifiers::CONTROL && matches!(key.code, KeyCode::Char('s' | 'r')) {
+            self.direction = if key.code == KeyCode::Char('r') {
+                -1
+            } else {
+                1
+            };
+            return SearchAction::Step(self.direction, false);
+        }
+        if let Some(direction) = selection_key_direction(key) {
+            return SearchAction::Step(direction, selection_key_wrap(key));
+        }
+        if editable {
+            if super::source_view::edit_query(&mut self.query, &mut self.input_cursor, key)
+                == super::source_view::QueryEdit::Changed
+            {
+                return SearchAction::Changed;
+            }
+        } else if key.code == KeyCode::Backspace {
+            self.query.pop();
+            return SearchAction::Changed;
+        } else if matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
+            if let Some(ch) = typed_char(key) {
+                self.query.push(ch);
+                return SearchAction::Changed;
+            }
+        }
+        SearchAction::None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{App, ScreenPresenter};
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn warm_document_tree_redraw_does_not_allocate() {
+        for width in [100, 54] {
+            for (path, text) in [
+                ("tree.org", "* Parent\n** Child\n* Other\n"),
+                ("tree.md", "# Parent\n## Child\n# Other\n"),
+            ] {
+                let mut app = App::new(text, Path::new(path), width, 30);
+                app.enter_tree();
+                let mut canvas = Canvas::default();
+                let mut presenter = ScreenPresenter::default();
+                let mut output = Vec::with_capacity(65536);
+                let mut sweep = || {
+                    for _ in 0..20 {
+                        app.tree_window().unwrap().move_point(1);
+                        canvas.begin_frame(width, 30);
+                        app.draw(&mut canvas).unwrap();
+                        output.clear();
+                        presenter.present(&mut output, &mut canvas).unwrap();
+                    }
+                };
+                sweep();
+                let (_, count) = crate::alloc_count::count_allocations(sweep);
+                assert_eq!(count, 0, "warm tree redraw allocated for {path} at {width}");
+            }
+        }
+    }
+
+    #[test]
+    fn tree_click_ignores_chrome_and_consumes_a_document_double_click() {
+        let mut tree = OutlineTree::new(5);
+        let view = TreeViewport {
+            body_start: 1,
+            height: 3,
+            width: 54,
+        };
+        let now = Instant::now();
+        assert!(!tree.click(2, view, 5, now, true));
+        assert_eq!(tree.cursor, 1);
+        assert!(tree.click(2, view, 5, now + Duration::from_millis(100), true));
+        assert!(!tree.click(2, view, 5, now + Duration::from_millis(200), true));
+        assert!(!tree.click(4, view, 5, now, true));
+        assert_eq!(tree.cursor, 1);
+        assert!(tree.last_click.is_none());
+    }
+}

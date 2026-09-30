@@ -55,6 +55,7 @@ mod motion;
 mod narrowing;
 mod navigation;
 mod orderless;
+mod outline_tree;
 mod overlay;
 mod panic_report;
 mod presenter;
@@ -75,9 +76,7 @@ use async_open::{
 use canvas::{Canvas, Patch};
 use command_palette::{Action as PaletteAction, CommandPalette};
 use confirm::{Answer, ConfirmAction, Confirmation, Response as ConfirmResponse, Tick};
-use current_line::{
-    CurrentLine, CurrentLineFrame, CurrentLineHighlight, CurrentLineOptions, LineContext,
-};
+use current_line::{CurrentLine, CurrentLineHighlight, CurrentLineOptions, LineContext};
 use file_info::Action as FileInfoAction;
 use file_picker::{Action as FilePickerAction, FilePicker};
 pub(crate) use frame_timing::LAUNCHED;
@@ -97,6 +96,7 @@ use motion::{
 use narrowing::Narrowing;
 use navigation::{Finished, Follow, Navigation, Opened, PendingVisit, Return};
 use orderless::Orderless;
+use outline_tree::{OutlineTree, SearchAction, TreeEntries, TreeSearch, TreeViewport, TreeWindow};
 use overlay::{command_overlay, Overlay};
 use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, TerminalGuard};
 use resize_events::{coalesce_ready_resizes, missed_resize, resize_on_size_change, WinchFlag};
@@ -350,18 +350,6 @@ struct GlobalMarkRing {
     earlier_files: Vec<FileMark>,
 }
 
-impl SearchSelection for TreeSearch {
-    fn match_count(&self) -> usize {
-        self.matches.len()
-    }
-    fn selected_index(&self) -> usize {
-        self.selected
-    }
-    fn select_index(&mut self, index: usize) {
-        self.selected = index;
-    }
-}
-
 impl SearchSelection for Search {
     fn match_count(&self) -> usize {
         self.matches.len()
@@ -485,54 +473,21 @@ struct TreeOutline {
     lines: Vec<String>,
     offsets: Vec<usize>,
     levels: Vec<usize>,
-    cursor: usize,
-    top: usize,
-    range_start: usize,
-    range_end: usize,
+    state: OutlineTree,
     origin_cursor: usize,
     origin_top: usize,
     origin_heading: Option<usize>,
 }
 
-struct TreeSearch {
-    query: String,
-    matches: Vec<usize>,
-    selected: usize,
-    origin_cursor: usize,
-    origin_top: usize,
-    direction: isize,
+impl std::ops::Deref for TreeOutline {
+    type Target = OutlineTree;
+    fn deref(&self) -> &OutlineTree {
+        &self.state
+    }
 }
-
-/// The tree in its window, `height` rows tall, for movement: a list that
-/// ends flush, whose entries are its rows.
-struct TreeWindow<'a> {
-    tree: &'a mut TreeOutline,
-    height: usize,
-    recenter: &'a mut RecenterCycle,
-}
-
-impl PointMotion for TreeWindow<'_> {
-    fn motion_options(&self) -> MotionOptions {
-        MotionOptions::LIST
-    }
-
-    fn window_rows(&self) -> WindowRows {
-        WindowRows {
-            point: self.tree.cursor,
-            top: self.tree.top as isize,
-            start: self.tree.range_start,
-            end: self.tree.range_end,
-            height: self.height,
-        }
-    }
-
-    fn set_window_rows(&mut self, rows: WindowRows, _moved: Moved) {
-        self.tree.cursor = rows.point;
-        self.tree.top = rows.top.max(0) as usize;
-    }
-
-    fn recenter_cycle(&mut self) -> &mut RecenterCycle {
-        self.recenter
+impl std::ops::DerefMut for TreeOutline {
+    fn deref_mut(&mut self) -> &mut OutlineTree {
+        &mut self.state
     }
 }
 
@@ -544,7 +499,6 @@ impl OutlineLevels for Vec<OutlineItem> {
         self[entry].level
     }
 }
-
 impl OutlineLevels for TreeOutline {
     fn entry_count(&self) -> usize {
         self.levels.len()
@@ -553,28 +507,17 @@ impl OutlineLevels for TreeOutline {
         self.levels[entry]
     }
 }
-
-impl OutlineMotion for TreeWindow<'_> {
-    fn outline_levels(&self) -> &dyn OutlineLevels {
-        &*self.tree
+impl TreeEntries for TreeOutline {
+    fn source_anchor(&self, entry: usize) -> Option<usize> {
+        self.offsets.get(entry).copied()
     }
-    fn entry_at_point(&self) -> Option<usize> {
-        (self.tree.cursor < self.tree.levels.len()).then_some(self.tree.cursor)
+    fn styled_row(&self, entry: usize) -> &str {
+        &self.lines[entry]
     }
-    fn point_on_entry(&self, _entry: usize) -> bool {
-        true
-    }
-    fn entry_row(&self, entry: usize) -> Option<usize> {
-        Some(entry)
-    }
-    fn entry_range(&self) -> std::ops::Range<usize> {
-        self.tree.range_start..self.tree.range_end
-    }
-    fn go_to_entry(&mut self, entry: usize) {
-        self.point_to_row(entry);
+    fn search_text(&self, entry: usize) -> std::borrow::Cow<'_, str> {
+        strip_ansi(&self.lines[entry]).into()
     }
 }
-
 impl TreeOutline {
     fn narrow(&mut self) {
         if self.cursor >= self.levels.len() {
@@ -818,7 +761,6 @@ struct App {
     reflows: usize,
     tree_cache: Option<TreeOutline>,
     picker_rows: Option<usize>,
-    tree_last_click: Option<(usize, Instant)>,
     narrowed_to: Option<usize>,
     narrow_range: Option<(usize, usize)>,
     prefetch_top: usize,
@@ -1303,10 +1245,7 @@ fn build_tree_outline(
         lines,
         offsets,
         levels,
-        cursor: 0,
-        top: 0,
-        range_start: 0,
-        range_end,
+        state: OutlineTree::new(range_end),
         origin_cursor,
         origin_top,
         origin_heading: None,
@@ -1443,7 +1382,6 @@ impl App {
             reflows: 0,
             tree_cache: None,
             picker_rows: None,
-            tree_last_click: None,
             narrowed_to: None,
             narrow_range: None,
             prefetch_top: usize::MAX,
@@ -1553,8 +1491,7 @@ impl App {
                 self.header.set_hover(Some(offset));
                 self.echo_message = None;
                 if self.tree_only() {
-                    if let Some(mut window) = self.tree_window() {
-                        let tree = &mut *window.tree;
+                    if let Some(tree) = self.tree_cache.as_mut() {
                         if let Some(index) = tree
                             .offsets
                             .iter()
@@ -1564,7 +1501,9 @@ impl App {
                                 tree.range_start = 0;
                                 tree.range_end = tree.lines.len();
                             }
-                            window.point_to_row(index);
+                            if let Some(mut window) = self.tree_window() {
+                                window.point_to_row(index);
+                            }
                         }
                     }
                 } else if let Some(index) =
@@ -1587,10 +1526,11 @@ impl App {
     /// The tree in this window, for movement, while the tree is shown.
     fn tree_window(&mut self) -> Option<TreeWindow<'_>> {
         let height = self.viewport_height();
+        let tree = self.tree_cache.as_mut()?;
         Some(TreeWindow {
-            tree: self.tree_cache.as_mut()?,
+            tree: &mut tree.state,
+            entries: &tree.levels,
             height,
-            recenter: &mut self.recenter,
         })
     }
 
@@ -1622,7 +1562,9 @@ impl App {
             return;
         }
         self.set_tree_search(None);
-        self.tree_last_click = None;
+        if let Some(tree) = self.tree_cache.as_mut() {
+            tree.last_click = None;
+        }
         self.header.set_hover(None);
         // The heading on screen: a viewport preview's, whose rows are newer
         // than the main view's cursor.
@@ -1654,7 +1596,9 @@ impl App {
             self.top = tree.origin_top;
         }
         self.set_tree_search(None);
-        self.tree_last_click = None;
+        if let Some(tree) = self.tree_cache.as_mut() {
+            tree.last_click = None;
+        }
         self.set_tree_only(false);
     }
 
@@ -1759,12 +1703,14 @@ impl App {
 
     fn exit_tree_with_selection(&mut self, open_heading: bool) {
         self.set_tree_search(None);
-        self.tree_last_click = None;
+        if let Some(tree) = self.tree_cache.as_mut() {
+            tree.last_click = None;
+        }
         let Some(tree) = self.tree_cache.as_ref() else {
             self.set_tree_only(false);
             return;
         };
-        let selected = tree.offsets.get(tree.cursor).copied();
+        let selected = tree.source_anchor(tree.cursor);
         let origin = tree.origin_heading;
         let origin_cursor = tree.origin_cursor;
         let origin_top = tree.origin_top;
@@ -1791,24 +1737,7 @@ impl App {
         let Some(tree) = self.tree_cache.as_mut() else {
             return;
         };
-        let matcher = Orderless::new(&search.query);
-        search.matches = (tree.range_start..tree.range_end)
-            .filter(|index| matcher.matches(&strip_ansi(&tree.lines[*index])))
-            .collect();
-        // The first match in the search direction from the selection.
-        search.selected = if search.direction < 0 {
-            search
-                .matches
-                .iter()
-                .rposition(|index| *index <= tree.cursor)
-                .unwrap_or(search.matches.len().saturating_sub(1))
-        } else {
-            search
-                .matches
-                .iter()
-                .position(|index| *index >= tree.cursor)
-                .unwrap_or(0)
-        };
+        search.refresh(tree, tree.range_start..tree.range_end, tree.cursor, false);
         if let Some(row) = search.matches.get(search.selected).copied() {
             self.select_tree_match(row);
         }
@@ -1833,47 +1762,18 @@ impl App {
     }
 
     fn tree_search_key(&mut self, key: KeyEvent) -> bool {
-        if search_ui::selection_key_wrap(key) {
-            self.tree_search_step(search_ui::selection_key_direction(key).unwrap(), true);
-            return false;
-        }
-        match (key.modifiers, key.code) {
-            (_, KeyCode::Esc) | (KeyModifiers::CONTROL, KeyCode::Char('g')) => {
+        match self.tree_search_mut().unwrap().key(key, false) {
+            SearchAction::Cancel => {
                 if let Some(search) = self.take_tree_search() {
                     let tree = self.tree_cache.as_mut().unwrap();
                     tree.cursor = search.origin_cursor;
                     tree.top = search.origin_top;
                 }
             }
-            (_, KeyCode::Enter) => {
-                self.set_tree_search(None);
-            }
-            (KeyModifiers::CONTROL, KeyCode::Char('s')) => {
-                self.tree_search_mut().unwrap().direction = 1;
-                self.tree_search_step(1, false);
-            }
-            (KeyModifiers::CONTROL, KeyCode::Char('r')) => {
-                self.tree_search_mut().unwrap().direction = -1;
-                self.tree_search_step(-1, false);
-            }
-            (KeyModifiers::NONE, KeyCode::Down) | (KeyModifiers::CONTROL, KeyCode::Char('n')) => {
-                self.tree_search_step(1, false)
-            }
-            (KeyModifiers::NONE, KeyCode::Up) | (KeyModifiers::CONTROL, KeyCode::Char('p')) => {
-                self.tree_search_step(-1, false)
-            }
-            (_, KeyCode::Backspace) => {
-                self.tree_search_mut().unwrap().query.pop();
-                self.refresh_tree_search();
-            }
-            (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(_)) => {
-                self.tree_search_mut()
-                    .unwrap()
-                    .query
-                    .push(typed_char(key).unwrap());
-                self.refresh_tree_search();
-            }
-            _ => {}
+            SearchAction::Accept => self.set_tree_search(None),
+            SearchAction::Step(amount, wrap) => self.tree_search_step(amount, wrap),
+            SearchAction::Changed => self.refresh_tree_search(),
+            SearchAction::Recenter | SearchAction::None => {}
         }
         false
     }
@@ -1882,7 +1782,9 @@ impl App {
         if key.kind == KeyEventKind::Release {
             return false;
         }
-        self.tree_last_click = None;
+        if let Some(tree) = self.tree_cache.as_mut() {
+            tree.last_click = None;
+        }
         if self.tree_search().is_some() {
             return self.tree_search_key(key);
         }
@@ -1900,6 +1802,7 @@ impl App {
         {
             let tree = self.tree_cache.as_ref().unwrap();
             self.set_tree_search(Some(TreeSearch {
+                input_cursor: 0,
                 query: String::new(),
                 matches: Vec::new(),
                 selected: 0,
@@ -1940,7 +1843,7 @@ impl App {
         {
             return false;
         }
-        tree.recenter.reset();
+        tree.tree.recenter.reset();
         let motion = match key.code {
             KeyCode::Char('q') => return true,
             KeyCode::Char('k') => Move::Lines(1),
@@ -1972,7 +1875,9 @@ impl App {
         let height = self.viewport_height();
         let body_start = HEADER_ROWS;
         if let Some(direction) = wheel_direction(mouse.kind) {
-            self.tree_last_click = None;
+            if let Some(tree) = self.tree_cache.as_mut() {
+                tree.last_click = None;
+            }
             return match self.tree_window() {
                 Some(mut tree) => {
                     tree.scroll(direction);
@@ -1988,23 +1893,25 @@ impl App {
             MouseEventKind::Down(MouseButton::Left)
                 if (body_start..body_start + height).contains(&(mouse.row as usize)) =>
             {
-                let row = tree.top + mouse.row as usize - body_start;
-                if row < tree.range_end {
-                    tree.cursor = row;
-                    let now = Instant::now();
-                    let double_click = self.tree_last_click.is_some_and(|(previous, at)| {
-                        previous == row && now.duration_since(at) <= Duration::from_millis(400)
-                    });
-                    self.tree_last_click = (!double_click).then_some((row, now));
-                    if double_click {
-                        self.exit_tree_with_selection(true);
-                    }
-                } else {
-                    self.tree_last_click = None;
+                let end = tree.range_end;
+                if tree.click(
+                    mouse.row as usize,
+                    TreeViewport {
+                        body_start,
+                        height,
+                        width: self.width,
+                    },
+                    end,
+                    Instant::now(),
+                    true,
+                ) {
+                    self.exit_tree_with_selection(true);
                 }
             }
             MouseEventKind::Down(MouseButton::Left) => {
-                self.tree_last_click = None;
+                if let Some(tree) = self.tree_cache.as_mut() {
+                    tree.last_click = None;
+                }
                 return false;
             }
             _ => return false,
@@ -2608,7 +2515,6 @@ impl App {
             || next.height != self.height;
         next.folded = folded;
         next.narrowed_to = self.narrowed_to.and_then(rebase_offset);
-        next.tree_last_click = self.tree_last_click;
         next.show_drawers = self.show_drawers;
         next.paragraph_layout = self.paragraph_layout;
         next.echo_message = self.echo_message.clone();
@@ -2727,6 +2633,7 @@ impl App {
             next.enter_tree();
             if let Some(search) = self.tree_search() {
                 next.set_tree_search(Some(TreeSearch {
+                    input_cursor: 0,
                     query: search.query.clone(),
                     matches: Vec::new(),
                     selected: 0,
@@ -5032,30 +4939,16 @@ impl App {
         if self.tree_only() {
             let tree = self.tree_cache.as_ref().unwrap();
             let tree_search = self.tree_search().filter(|_| !external_menu);
-            // One matcher per frame, not one per row.
-            let matcher = tree_search
-                .filter(|search| !search.query.is_empty())
-                .map(|search| Orderless::new(&search.query));
-            let tree_line =
-                CurrentLineFrame::always(CurrentLineOptions::TREE, tree_search.is_some());
-            for screen_row in 0..viewport {
-                let row = tree.top + screen_row;
-                if row >= tree.range_end {
-                    break;
-                }
-                let Some(content) = tree.lines.get(row) else {
-                    break;
-                };
-                let y = screen_row + body_start;
-                canvas.text_mapped(y, 0, content, content_width);
-                if let Some(matcher) = &matcher {
-                    let ranges = matcher.ranges(&strip_ansi(content));
-                    canvas.patch_chars(y, &ranges, match_patch(row == tree.cursor));
-                }
-                if row == tree.cursor {
-                    tree_line.draw(canvas, y, content_width);
-                }
-            }
+            tree.draw(
+                tree,
+                canvas,
+                TreeViewport {
+                    body_start,
+                    height: viewport,
+                    width: content_width,
+                },
+                tree_search,
+            );
         } else {
             let hovered = self
                 .hovered_link
@@ -18741,6 +18634,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         // searched, shown ones are.
         let matches = |app: &mut App| {
             app.set_tree_search(Some(TreeSearch {
+                input_cursor: 0,
                 query: "org:child".to_owned(),
                 matches: Vec::new(),
                 selected: 0,

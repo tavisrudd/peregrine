@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/header_line.rs src/tui/current_line.rs src/tui/motion.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window_model_spike.rs crates/ov-render/*
+#+routes: src/tui.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/header_line.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window_model_spike.rs crates/ov-render/*
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -57,8 +57,14 @@ to anything that adds a per-row or per-frame loop.
   preview leaves point to the wheel); a mode's outline answers entry levels through
   =OutlineLevels=, and =OutlineMotion= moves over it, asking the window which rows
   an entry and its subtree take. Documents, =*log*=, =*help*=,
-  source views, both trees and the quick preview implement them; pickers move their
+  source views, =TreeWindow= and the quick preview implement them; pickers move their
   selection with =search_ui::SearchSelection= (step, wrap, page keys, wheel, click).
+- =src/tui/outline_tree.rs=: =OutlineTree= owns selection, display start,
+  recentring and click timing for document and source trees. =TreeWindow=
+  implements the shared movement traits once; =TreeEntries= supplies levels,
+  styled rows with fold markers, source anchors and search labels.
+  =TreeSearch= owns match selection. Source rows are cached until the outline, folds or theme changes; resizing clips
+  those rows at the window width.
 - =src/tui/narrowing.rs=: the narrowing commands (=z= toggle, =w= widen,
   =M-x outline-narrow-to-subtree=) and their one rule (=narrowing::run=): a
   window answers whether it is narrowed, how to narrow to the subtree at point
@@ -191,6 +197,10 @@ to anything that adds a per-row or per-frame loop.
     asks for nothing while
     every chunk near the screen is highlighted, and the source view keeps
     its modeline the same way.
+  - Trees: =warm_document_tree_redraw_does_not_allocate= and
+    =warm_source_tree_redraw_does_not_allocate= cover the shared tree draw
+    and presenter at 100×30 and 54×30, including selection movement. Source
+    tree rows are rebuilt only after outline, fold or theme invalidation.
   - Movement: =movement_primitives_do_not_allocate= runs every primitive of
     =src/tui/motion.rs= (point, pages, wheel, bursts, recentring, edges) on
     a warm document and source view.

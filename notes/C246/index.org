@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C246
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C25 plan (notes/C25/report--side-by-side-plan.org), user OK 2026-09-30
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :ID:       org:01a0f46a-b8d3-79d4-9d8a-1d5bb2290abd
 :ADDED:    [2026-09-30 Wed 15:23]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 16:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f496-bc3d-7c10-ba94-cf4a92bd8428
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C246 — One outline tree
 #+date: 2026-09-30
@@ -44,9 +51,86 @@ change.
   kinds of buffer; =--tree= output hashes unchanged; a warm tree redraw
   allocation regression (zero); =bench_ab.py= parity on the tree scenario.
 
-* TODO One outline tree
+* DONE One outline tree
 :PROPERTIES:
 :ID:       org:01a0f46b-08bd-73d8-aeb7-84589cfc139f
 :ADDED:    [2026-09-30 Wed 15:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 16:29] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f496-bc3d-7c10-ba94-cf4a92bd8428
+:END:
 Do the step as the context describes; meet the gate.
+
+The document and source trees use =OutlineTree= for selection, display start,
+recentering, click timing and drawing, with one =TreeWindow= movement
+implementation and one =TreeSearch= controller. =TreeEntries= supplies
+levels, cached styled rows with fold markers, source anchors and search
+labels. Query editing and search anchoring retain their existing options.
+Source rows are invalidated by outline, fold and theme changes, and clipped
+at the window width.
+
+The cost estimate is to remove one formatted row and one
+indentation allocation per visible source symbol: about 54 allocations per
+27-row redraw. At an assumed 0.5 microseconds per allocation, the allocation
+work alone would be about 27 microseconds per frame. This is an estimate,
+not a latency claim. The new warm redraw regressions observe zero allocations
+for Org, Markdown and source trees at 100×30 and 54×30. Search frames retain
+the existing matcher and prompt allocation debt.
+
+The workspace tests, formatting and warning-free clippy pass. Real-terminal
+checks on a private tmux server covered Org, Markdown and Rust trees at
+100×30, 54×30 and 12×6: selection, recentring, search and cancellation,
+source folds, double-click landing and resizing. Desktop, phone and search
+screenshots were opened and inspected. The server was stopped.
+
+An existing source-tree edge-key gap surfaced during terminal testing:
+Home and End are ignored by the source tree's handler, while document
+trees handle them. The old handler has the same gap. This remains outside
+this card's behavior-preserving scope.
+
+The frame consistency sweep passed for Org, Markdown and Rust at both
+widths, covering scrolling, folds, jumps, narrowing and staged input.
+Its log is =~/.cache/org-view/c246-frame-check.log= and its raw frames are
+under =~/.cache/org-view/c246-frames/=. Org and Markdown scroll/jump runs
+have many rows outside the print reference; those row-continuity checks
+are therefore partial, while the reported frame invariants found no errors.
+
+Release comparison on 2026-09-30: control =5e6edcf4e973=, candidate
+=5e6edcf4e973-dirty-a351b0d1=, rustc 1.93.1, release with thin LTO.
+The candidate manifest records the working changes and the pre-existing
+untracked =c-test.org=; that file was left untouched. The receipt and
+corpus hashes are in
+=~/.cache/org-view/ab/20260930T162838-c246-tree-final/receipt.json=.
+The replay adapter =~/.cache/org-view/c246-bench-tree.py= imports
+=bench_ab.py= and substitutes =--tree --pretty= for =--print=, preserving
+its interleaved A/A, N/2N, path layouts and counters. Plain and decorated
+output hashes also match for Org, Markdown and Rust at both widths;
+the hash receipt is =~/.cache/org-view/c246-tree-hashes.json=.
+
+#+begin_src sh
+# Retain the control before editing, and the candidate from the working tree.
+scripts/retain-bin.sh --tests
+scripts/retain-bin.sh --tree --tests
+# Replay the tree comparison and the source draw-path comparison on core 18.
+choom -n 1000 -- python3 ~/.cache/org-view/c246-bench-tree.py \
+  ~/.cache/org-view/bin/org-view-5e6edcf4e973 \
+  ~/.cache/org-view/bin/org-view-5e6edcf4e973-dirty-a351b0d1 \
+  --doc README.md --doc tests/corpus/performance.org --doc src/source_outline.rs \
+  --synthetic-blocks 0 \
+  --control-tests ~/.cache/org-view/bin/org-view-tests-5e6edcf4e973 \
+  --candidate-tests ~/.cache/org-view/bin/org-view-tests-5e6edcf4e973-dirty-a351b0d1 \
+  --scroll-file src/source_outline.rs --label c246-tree-final
+#+end_src
+
+All measured tree outputs and scroll cases have parity. Counters were
+100 percent enabled, pinned to core 18 with ASLR off; six interleaved
+rounds covered six path layouts, with load average 6.68. Org and Markdown
+instruction medians are 0.99992 to 1.00024 of control, with null near
+1.00000. The source tree median is 1.02104, equal to the control's own
+1.00000 to 1.02104 path-layout band. This is accepted as a wash, not a
+speed improvement. Cycle ratios vary with load and decide nothing alone.
+Source warm-frame p95 medians are 14–22 microseconds for control and
+candidate, with no warm frames over 8 ms. Cold-page outliers occur on
+control, candidate and null; every scroll arm completed without failure.

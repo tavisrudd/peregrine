@@ -12,6 +12,10 @@ use super::motion::{
     PointMotion, RecenterCycle, WindowRows,
 };
 use super::narrowing::Narrowing;
+use super::outline_tree::{
+    OutlineTree, SearchAction, TreeEntries, TreeSearch as SourceTreeSearch, TreeViewport,
+    TreeWindow,
+};
 use super::search_ui::{
     contains_rotated_match, draw_line_result, draw_prompt, draw_result, line_indicator,
     match_patch, page_key_direction, rebase_line_matches, rotate_line_matches, selection_counter,
@@ -21,9 +25,9 @@ use super::search_ui::{
 use super::{
     change_next_word_case, char_to_byte, complete_search_word, first_visible_match,
     initial_search_selection, line_search_result_rows, load_buffer_text, next_word_end,
-    previous_char_boundary, previous_word_start, search_line_in_bytes, search_prompt, strip_ansi,
-    CurrentLine, CurrentLineFrame, CurrentLineHighlight, CurrentLineOptions, FileLink, FileMark,
-    LineContext, LinkHit, Orderless, WordCase, SEARCH_PROMPT_STYLE,
+    previous_char_boundary, previous_word_start, search_line_in_bytes, search_prompt, CurrentLine,
+    CurrentLineHighlight, CurrentLineOptions, FileLink, FileMark, LineContext, LinkHit, Orderless,
+    WordCase, SEARCH_PROMPT_STYLE,
 };
 use crate::mode::{mode_for, MajorMode};
 use crate::source_outline::{self, Symbol};
@@ -190,16 +194,6 @@ impl SourceSearch {
     }
 }
 
-struct SourceTreeSearch {
-    query: String,
-    input_cursor: usize,
-    matches: Vec<usize>,
-    selected: usize,
-    origin_selected: usize,
-    origin_top: usize,
-    reverse: bool,
-}
-
 impl SearchSelection for SymbolPicker {
     fn match_count(&self) -> usize {
         self.matches.len()
@@ -213,18 +207,6 @@ impl SearchSelection for SymbolPicker {
 }
 
 impl SearchSelection for SourceSearch {
-    fn match_count(&self) -> usize {
-        self.matches.len()
-    }
-    fn selected_index(&self) -> usize {
-        self.selected
-    }
-    fn select_index(&mut self, index: usize) {
-        self.selected = index;
-    }
-}
-
-impl SearchSelection for SourceTreeSearch {
     fn match_count(&self) -> usize {
         self.matches.len()
     }
@@ -1014,9 +996,9 @@ pub(super) struct SourceView {
     zoom: Option<usize>,
     visible: VisibleLines,
     picker: Option<SymbolPicker>,
-    tree_selected: usize,
-    tree_top: usize,
-    last_tree_click: Option<(Instant, usize)>,
+    tree: OutlineTree,
+    tree_lines: Vec<String>,
+    tree_lines_dirty: bool,
     recenter: RecenterCycle,
     /// The window's header line over this buffer's symbol outline.
     pub(super) header: HeaderLine,
@@ -1040,9 +1022,7 @@ impl WithHeader for SourceView {
 impl HeaderOutline for SourceView {
     fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
         if self.tree_only() {
-            self.outline
-                .get(self.tree_selected)
-                .map(|_| self.tree_selected)
+            self.outline.get(self.tree.cursor).map(|_| self.tree.cursor)
         } else {
             self.current_symbol_index()
         }
@@ -1057,7 +1037,7 @@ impl HeaderOutline for SourceView {
 
     fn entry_on_screen(&self, entry: usize) -> bool {
         if self.tree_only() {
-            (self.tree_top..self.tree_top + self.tree_rows()).contains(&entry)
+            (self.tree.top..self.tree.top + self.tree_rows()).contains(&entry)
         } else {
             self.visible
                 .row_of(self.outline[entry].line)
@@ -1237,6 +1217,7 @@ impl SourceView {
             return false;
         }
         self.theme_generation = generation;
+        self.tree_lines_dirty = true;
         let syntax_theme = faces::settings().syntax_theme;
         if self.worker_setup.syntax_theme == syntax_theme {
             return false;
@@ -1517,9 +1498,9 @@ impl SourceView {
             zoom: None,
             visible: VisibleLines::rebuild(total, &[], &HashSet::new(), None),
             picker: None,
-            tree_selected: 0,
-            tree_top: 0,
-            last_tree_click: None,
+            tree: OutlineTree::new(0),
+            tree_lines: Vec::new(),
+            tree_lines_dirty: true,
             recenter: RecenterCycle::default(),
             header: HeaderLine::default(),
             modeline: super::ModelineCache::default(),
@@ -1623,6 +1604,7 @@ impl SourceView {
     }
 
     fn rebuild_visibility(&mut self, screen_offset: usize) {
+        self.tree_lines_dirty = true;
         self.fold_markers = self
             .folded
             .iter()
@@ -1748,14 +1730,20 @@ impl SourceView {
     }
 
     /// The symbol tree, for movement.
-    fn symbol_tree(&mut self) -> SymbolTree<'_> {
-        SymbolTree(self)
+    fn symbol_tree(&mut self) -> TreeWindow<'_> {
+        let height = self.tree_rows();
+        self.tree.range_end = self.outline.len();
+        TreeWindow {
+            tree: &mut self.tree,
+            entries: &self.outline,
+            height,
+        }
     }
 
     fn select_current_symbol(&mut self) {
         // The innermost symbol enclosing point, as the header shows it; the
         // last symbol starting above point only when none encloses it.
-        self.tree_selected = self.current_symbol_index().unwrap_or_else(|| {
+        self.tree.cursor = self.current_symbol_index().unwrap_or_else(|| {
             self.outline
                 .partition_point(|symbol| symbol.line <= self.point)
                 .saturating_sub(1)
@@ -1780,9 +1768,9 @@ impl SourceView {
             input_cursor: 0,
             matches: Vec::new(),
             selected: 0,
-            origin_selected: self.tree_selected,
-            origin_top: self.tree_top,
-            reverse,
+            origin_cursor: self.tree.cursor,
+            origin_top: self.tree.top,
+            direction: if reverse { -1 } else { 1 },
         }));
         self.symbol_tree().keep_point_visible();
     }
@@ -1791,30 +1779,13 @@ impl SourceView {
         let Some(search) = self.tree_search() else {
             return;
         };
-        let matcher = Orderless::new(&search.query);
-        let matches: Vec<_> = if search.query.is_empty() {
-            Vec::new()
-        } else {
-            self.outline
-                .iter()
-                .enumerate()
-                .filter(|(_, symbol)| matcher.matches(&symbol.qualified))
-                .map(|(index, _)| index)
-                .collect()
+        let origin = search.origin_cursor;
+        let range = 0..self.outline.len();
+        let SourceMode::Tree(Some(search)) = &mut self.mode else {
+            return;
         };
-        let selected = if search.reverse {
-            matches
-                .partition_point(|index| *index <= search.origin_selected)
-                .saturating_sub(1)
-        } else {
-            matches
-                .partition_point(|index| *index < search.origin_selected)
-                .min(matches.len().saturating_sub(1))
-        };
-        let search = self.tree_search_mut().unwrap();
-        search.matches = matches;
-        search.selected = selected;
-        if let Some(&index) = search.matches.get(selected) {
+        search.refresh(&self.outline, range, origin, true);
+        if let Some(&index) = search.matches.get(search.selected) {
             self.select_tree_match(index);
         }
     }
@@ -1830,7 +1801,7 @@ impl SourceView {
 
     /// A tree search's match: selected, and placed as a jump places it.
     fn select_tree_match(&mut self, index: usize) {
-        self.tree_selected = index;
+        self.tree.cursor = index;
         self.symbol_tree().place_jump();
     }
 
@@ -1911,8 +1882,7 @@ impl SourceView {
     }
 
     fn accept_tree(&mut self) {
-        if let Some(symbol) = self.outline.get(self.tree_selected) {
-            let line = symbol.line;
+        if let Some(line) = self.outline.source_anchor(self.tree.cursor) {
             self.set_tree_only(false);
             self.jump_to(line);
         }
@@ -2608,41 +2578,17 @@ impl SourceView {
             if self.tree_search().is_some() {
                 match input {
                     Event::Key(key) if key.kind != KeyEventKind::Release => {
-                        if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l')
-                        {
-                            self.symbol_tree().recenter();
-                            return false;
-                        }
-                        if key.code == KeyCode::Esc
-                            || key.modifiers.contains(KeyModifiers::CONTROL)
-                                && key.code == KeyCode::Char('g')
-                        {
-                            let search = self.take_tree_search().unwrap();
-                            self.tree_selected = search.origin_selected;
-                            self.tree_top = search.origin_top;
-                            return false;
-                        }
-                        if key.code == KeyCode::Enter {
-                            self.set_tree_search(None);
-                            return false;
-                        }
-                        if key.modifiers == KeyModifiers::CONTROL
-                            && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('r'))
-                        {
-                            let reverse = key.code == KeyCode::Char('r');
-                            self.tree_search_mut().unwrap().reverse = reverse;
-                            self.step_tree_search(if reverse { -1 } else { 1 }, false);
-                            return false;
-                        }
-                        if let Some(direction) = selection_key_direction(key) {
-                            self.step_tree_search(direction, selection_key_wrap(key));
-                        } else {
-                            let search = self.tree_search_mut().unwrap();
-                            if edit_query(&mut search.query, &mut search.input_cursor, key)
-                                == QueryEdit::Changed
-                            {
-                                self.refresh_tree_search();
+                        match self.tree_search_mut().unwrap().key(key, true) {
+                            SearchAction::Cancel => {
+                                let search = self.take_tree_search().unwrap();
+                                self.tree.cursor = search.origin_cursor;
+                                self.tree.top = search.origin_top;
                             }
+                            SearchAction::Accept => self.set_tree_search(None),
+                            SearchAction::Step(amount, wrap) => self.step_tree_search(amount, wrap),
+                            SearchAction::Changed => self.refresh_tree_search(),
+                            SearchAction::Recenter => self.symbol_tree().recenter(),
+                            SearchAction::None => {}
                         }
                     }
                     Event::Mouse(mouse) => {
@@ -2661,7 +2607,7 @@ impl SourceView {
                         self.symbol_tree().recenter();
                         return false;
                     }
-                    self.recenter.reset();
+                    self.tree.recenter.reset();
                     if key.modifiers == KeyModifiers::CONTROL
                         && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('r'))
                         || key.modifiers.is_empty() && key.code == KeyCode::Char('/')
@@ -2688,10 +2634,10 @@ impl SourceView {
                     }
                     match key.code {
                         KeyCode::Enter => self.accept_tree(),
-                        KeyCode::Tab => self.set_fold(self.tree_selected, None),
-                        KeyCode::Right => self.set_fold(self.tree_selected, Some(false)),
+                        KeyCode::Tab => self.set_fold(self.tree.cursor, None),
+                        KeyCode::Right => self.set_fold(self.tree.cursor, Some(false)),
                         KeyCode::BackTab | KeyCode::Left => {
-                            self.set_fold(self.tree_selected, Some(true))
+                            self.set_fold(self.tree.cursor, Some(true))
                         }
                         KeyCode::Char('j') => self.symbol_tree().move_point(-1),
                         KeyCode::Char('k') => self.symbol_tree().move_point(1),
@@ -2718,18 +2664,18 @@ impl SourceView {
                     MouseEventKind::Down(MouseButton::Left)
                         if (1..=self.tree_rows()).contains(&(mouse.row as usize)) =>
                     {
-                        let selected = self.tree_top + mouse.row as usize - 1;
-                        if selected < self.outline.len() {
-                            self.tree_selected = selected;
-                            let now = Instant::now();
-                            let double_click = self.last_tree_click.is_some_and(|(when, index)| {
-                                index == selected
-                                    && now.duration_since(when) < Duration::from_millis(400)
-                            });
-                            self.last_tree_click = Some((now, selected));
-                            if double_click {
-                                self.accept_tree();
-                            }
+                        if self.tree.click(
+                            mouse.row as usize,
+                            TreeViewport {
+                                body_start: 1,
+                                height: self.tree_rows(),
+                                width: self.width,
+                            },
+                            self.outline.len(),
+                            Instant::now(),
+                            false,
+                        ) {
+                            self.accept_tree();
                         }
                     }
                     _ => {}
@@ -3098,48 +3044,56 @@ impl SourceView {
                 };
                 canvas.text(1, 0, status, self.width);
             }
+            if self.tree_lines_dirty {
+                use std::fmt::Write;
+                self.tree_lines.resize_with(self.outline.len(), String::new);
+                self.tree_lines.truncate(self.outline.len());
+                let line_style = faces::SEARCH_LINE.ansi;
+                let symbol_style = SYMBOL_STYLE.ansi;
+                let indentation = "                                                ";
+                for (index, (symbol, text)) in
+                    self.outline.iter().zip(&mut self.tree_lines).enumerate()
+                {
+                    text.clear();
+                    write!(
+                        text,
+                        "{line_style}{:>5}\x1b[0m  {}{symbol_style}{}{}\x1b[0m",
+                        symbol.line,
+                        &indentation[..2 * symbol.depth.min(24)],
+                        if self.folded.contains(&index) {
+                            "▸ "
+                        } else {
+                            ""
+                        },
+                        symbol.label
+                    )
+                    .unwrap();
+                }
+                self.tree_lines_dirty = false;
+            }
+            self.tree.range_end = self.outline.len();
             let tree_search = self
                 .tree_search()
                 .filter(|_| self.external_picker_rows.is_none());
-            // One matcher per frame, not one per row.
-            let matcher = tree_search
-                .filter(|search| !search.query.is_empty())
-                .map(|search| Orderless::new(&search.query));
-            let tree_line =
-                CurrentLineFrame::always(CurrentLineOptions::TREE, tree_search.is_some());
-            for row in 0..rows {
-                let Some(symbol) = self.outline.get(self.tree_top + row) else {
-                    break;
-                };
-                let text = format!(
-                    "{}{:>5}\x1b[0m  {}{}{}{}\x1b[0m",
-                    faces::SEARCH_LINE.ansi,
-                    symbol.line,
-                    "  ".repeat(symbol.depth.min(24)),
-                    SYMBOL_STYLE,
-                    if self.folded.contains(&(self.tree_top + row)) {
-                        "▸ "
-                    } else {
-                        ""
-                    },
-                    symbol.label
-                );
-                let selected = self.tree_top + row == self.tree_selected;
-                canvas.text_mapped(row + 1, 0, &text, content_width);
-                if let Some(matcher) = &matcher {
-                    let ranges = matcher.ranges(&strip_ansi(&text));
-                    canvas.patch_chars(row + 1, &ranges, match_patch(selected));
-                }
-                if selected {
-                    tree_line.draw(canvas, row + 1, content_width);
-                }
-            }
+            self.tree.draw(
+                &SourceTreeEntries {
+                    symbols: &self.outline,
+                    lines: &self.tree_lines,
+                },
+                canvas,
+                TreeViewport {
+                    body_start: 1,
+                    height: rows,
+                    width: content_width,
+                },
+                tree_search,
+            );
             if let Some(search) = tree_search {
                 let panel = PanelRows::after_viewport(1, rows, self.height);
                 let prompt = format!(
                     "{SEARCH_PROMPT_STYLE}{} Tree search {}: \x1b[0m{}",
                     selection_counter(search.selected, search.matches.len(), self.outline.len()),
-                    if search.reverse { "←" } else { "→" },
+                    if search.direction < 0 { "←" } else { "→" },
                     search_prompt(
                         &search.query,
                         search.query[..search.input_cursor].chars().count(),
@@ -3421,7 +3375,7 @@ impl super::PositionData for SourceView {
 
     fn position_key(&self) -> (bool, usize) {
         if self.tree_only() {
-            (true, self.tree_selected)
+            (true, self.tree.cursor)
         } else {
             (false, self.point)
         }
@@ -3434,7 +3388,7 @@ impl super::PositionData for SourceView {
                 if self.outline.is_empty() {
                     0
                 } else {
-                    self.tree_selected + 1
+                    self.tree.cursor + 1
                 },
                 self.outline.len()
             )
@@ -3548,7 +3502,7 @@ impl Narrowing for SourceView {
     fn narrow_to_subtree(&mut self) -> Result<(), String> {
         let index = if self.tree_only() {
             self.set_tree_only(false);
-            Some(self.tree_selected)
+            Some(self.tree.cursor)
         } else {
             self.current_symbol_index()
         };
@@ -3566,55 +3520,6 @@ impl Narrowing for SourceView {
 
 /// The symbol tree in its window, for movement: a list that ends flush,
 /// whose entries are its rows.
-pub(super) struct SymbolTree<'a>(&'a mut SourceView);
-
-impl PointMotion for SymbolTree<'_> {
-    fn motion_options(&self) -> MotionOptions {
-        MotionOptions::LIST
-    }
-
-    fn window_rows(&self) -> WindowRows {
-        WindowRows {
-            point: self.0.tree_selected,
-            top: self.0.tree_top as isize,
-            start: 0,
-            end: self.0.outline.len(),
-            height: self.0.tree_rows(),
-        }
-    }
-
-    fn set_window_rows(&mut self, rows: WindowRows, _moved: Moved) {
-        self.0.tree_selected = rows.point;
-        self.0.tree_top = rows.top.max(0) as usize;
-    }
-
-    fn recenter_cycle(&mut self) -> &mut RecenterCycle {
-        &mut self.0.recenter
-    }
-}
-
-impl OutlineMotion for SymbolTree<'_> {
-    fn outline_levels(&self) -> &dyn OutlineLevels {
-        &self.0.outline
-    }
-
-    fn entry_at_point(&self) -> Option<usize> {
-        (self.0.tree_selected < self.0.outline.len()).then_some(self.0.tree_selected)
-    }
-
-    fn point_on_entry(&self, _entry: usize) -> bool {
-        true
-    }
-
-    fn entry_row(&self, entry: usize) -> Option<usize> {
-        Some(entry)
-    }
-
-    fn go_to_entry(&mut self, entry: usize) {
-        self.point_to_row(entry);
-    }
-}
-
 impl buffer::StyledRows for SourceView {
     fn visible_rows_styled(&mut self) -> bool {
         self.poll();
@@ -3702,15 +3607,93 @@ impl buffer::Highlighting for SourceView {
 #[cfg(test)]
 mod scroll_harness;
 
+struct SourceTreeEntries<'a> {
+    symbols: &'a Vec<Symbol>,
+    lines: &'a [String],
+}
+impl OutlineLevels for SourceTreeEntries<'_> {
+    fn entry_count(&self) -> usize {
+        self.symbols.len()
+    }
+    fn entry_level(&self, entry: usize) -> usize {
+        self.symbols.entry_level(entry)
+    }
+}
+impl TreeEntries for SourceTreeEntries<'_> {
+    fn source_anchor(&self, entry: usize) -> Option<usize> {
+        self.symbols.source_anchor(entry)
+    }
+    fn styled_row(&self, entry: usize) -> &str {
+        &self.lines[entry]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::motion::half_page;
     use super::super::preview::PreviewOptions;
+    use super::super::strip_ansi;
     use super::*;
     use crate::tui::{keymap::Command, narrowing};
 
     /// Hovering a link in a source buffer echoes its target as a transient
     /// echo that the echo logger skips.
+    #[test]
+    fn warm_source_tree_redraw_does_not_allocate() {
+        use super::super::ScreenPresenter;
+        let source: String = (0..60).map(|i| format!("fn case_{i}() {{}}\n")).collect();
+        for width in [100, 54] {
+            let (mut view, path) = open_ready("tree-alloc", "rs", &source, None);
+            view.resize(width, 30);
+            view.set_tree_only(true);
+            let mut frame = Canvas::default();
+            let mut presenter = ScreenPresenter::default();
+            let mut output = Vec::with_capacity(65536);
+            let mut sweep = |view: &mut SourceView| {
+                for step in 0..40 {
+                    view.symbol_tree()
+                        .move_point(if step < 20 { 1 } else { -1 });
+                    frame.begin_frame(width, 30);
+                    view.draw(&mut frame).unwrap();
+                    output.clear();
+                    presenter.present(&mut output, &mut frame).unwrap();
+                }
+            };
+            sweep(&mut view);
+            let (_, count) = crate::alloc_count::count_allocations(|| sweep(&mut view));
+            assert_eq!(count, 0, "warm source tree redraw allocated at {width}");
+            fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn source_tree_rows_follow_folds_theme_and_outline() {
+        let (mut view, path) = open_ready(
+            "tree-cache",
+            "rs",
+            "fn outer() {\n fn inner() {}\n}\n",
+            None,
+        );
+        view.set_tree_only(true);
+        view.draw(&mut Canvas::new(80, 24)).unwrap();
+        assert!(!view.tree_lines[0].contains("▸"));
+        view.set_fold(0, Some(true));
+        view.draw(&mut Canvas::new(80, 24)).unwrap();
+        assert!(view.tree_lines[0].contains("▸"));
+        view.set_fold(0, Some(false));
+        view.draw(&mut Canvas::new(80, 24)).unwrap();
+        assert!(!view.tree_lines[0].contains("▸"));
+        view.theme_generation = faces::generation().wrapping_sub(1);
+        view.restyle();
+        assert!(view.tree_lines_dirty);
+        view.draw(&mut Canvas::new(80, 24)).unwrap();
+        view.outline.clear();
+        view.rebuild_visibility(0);
+        view.draw(&mut Canvas::new(80, 24)).unwrap();
+        assert!(view.tree_lines.is_empty());
+        fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn a_hover_echo_in_a_rust_buffer_is_transient_and_stays_out_of_the_log() {
         let (mut view, _path) = open_ready(
@@ -5053,9 +5036,9 @@ mod tests {
             for ch in query.chars() {
                 key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
             }
-            assert_eq!(view.outline[view.tree_selected].label, label);
+            assert_eq!(view.outline[view.tree.cursor].label, label);
             assert_eq!(
-                view.tree_selected - view.tree_top,
+                view.tree.cursor - view.tree.top,
                 placed_row(view.tree_rows(), fits),
                 "{query}"
             );
@@ -5121,7 +5104,7 @@ mod tests {
         view.set_tree_only(true);
         let mut frame = Canvas::new(80, 24);
         view.draw(&mut frame).unwrap();
-        let row = 1 + view.tree_selected - view.tree_top;
+        let row = 1 + view.tree.cursor - view.tree.top;
         assert_eq!(cell_background(&frame, row, 0), faces::SELECTED_LINE.bg);
         std::fs::remove_file(path).unwrap();
     }
@@ -5209,7 +5192,7 @@ mod tests {
         let (mut view, path) = open_ready("tree-modeline-click", "rs", &source, None);
         key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
         assert!(view.tree_only());
-        let selected = view.tree_selected;
+        let selected = view.tree.cursor;
         let modeline = view.tree_rows() + 1;
         view.handle(Event::Mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
@@ -5217,14 +5200,14 @@ mod tests {
             row: modeline as u16,
             modifiers: KeyModifiers::NONE,
         }));
-        assert_eq!(view.tree_selected, selected);
+        assert_eq!(view.tree.cursor, selected);
         view.handle(Event::Mouse(MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 4,
             row: 3,
             modifiers: KeyModifiers::NONE,
         }));
-        assert_eq!(view.tree_selected, view.tree_top + 2);
+        assert_eq!(view.tree.cursor, view.tree.top + 2);
         std::fs::remove_file(path).unwrap();
     }
 
@@ -5237,7 +5220,7 @@ mod tests {
             "fn outer"
         );
         key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-        assert_eq!(view.outline[view.tree_selected].label, "fn outer");
+        assert_eq!(view.outline[view.tree.cursor].label, "fn outer");
         std::fs::remove_file(path).unwrap();
     }
 
@@ -5848,12 +5831,12 @@ mod tests {
         assert!(view.outline_ready);
         let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
         view.handle(key(KeyCode::Char('t')));
-        assert_eq!(view.tree_selected, 0);
+        assert_eq!(view.tree.cursor, 0);
         let rows = view.tree_rows();
         let last = view.outline.len() - 1;
         let mut press = |code| {
             view.handle(key(code));
-            (view.tree_selected, view.tree_top)
+            (view.tree.cursor, view.tree.top)
         };
         assert_eq!(press(KeyCode::Char('k')).0, 1);
         assert_eq!(press(KeyCode::Char('l')).0, 2, "sibling");
@@ -6290,16 +6273,16 @@ mod tests {
         view.wait_for_outline();
         let key = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
         view.handle(key(KeyCode::Char('t'), KeyModifiers::NONE));
-        let origin = view.tree_selected;
+        let origin = view.tree.cursor;
         view.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));
         assert!(view.tree_only() && view.tree_search().is_some());
         for ch in "second".chars() {
             view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
         }
-        assert_eq!(view.outline[view.tree_selected].line, 3);
+        assert_eq!(view.outline[view.tree.cursor].line, 3);
         view.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
         assert!(view.tree_only() && view.tree_search().is_none());
-        assert_eq!(view.tree_selected, origin);
+        assert_eq!(view.tree.cursor, origin);
         std::fs::remove_file(path).unwrap();
     }
 

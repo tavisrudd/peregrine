@@ -82,7 +82,8 @@ context docs to read for the area you change.
 ## Code layout
 
 One crate: `src/main.rs` calls `cli::run` in `src/cli.rs`; `src/mode.rs` holds the major
-modes and the mode loader; `src/tui.rs` and `src/tui/` are the viewer; `src/render.rs` and
+modes and the mode loader; `src/tui.rs` and `src/tui/` are the viewer, with
+`src/tui/outline_tree.rs` owning the shared document and source tree controller; `src/render.rs` and
 `src/render/` are the Org and Markdown renderer; `crates/ov-render` holds the cell types.
 Design documents are in `docs/` and cards and reports in `notes/`. Each area's module map,
 implementation notes and recorded debt are in its context doc, routed below.
