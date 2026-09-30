@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C213
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C210 spike 2026-09-30: found comparing the fused pass with the viewer
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:ID:       org:01a0f352-e765-7a66-9bfb-2345f1a70c54
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+#+title: C213 — Wrapped table row link hits
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f352-e76c-7697-af10-29ad038284cd
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+In a wrapped table row a link hit can open another link's target. The
+viewer lists a line's bracket links before its bare URLs and matches them to
+link faces in the order the rows show them, but a wrapped row shows the
+cells' continuations interleaved. On the spike's synthetic file at 99
+columns, row 163 shows =https://example.com/into?q=53= and its hit opens
+=https://example.org/and/943=. A link's continuation face also takes the
+last link opened, which is another cell's in a wrapped row. Found by
+[[file-rev:a7a60bd:notes/C210/index.org][C210]].
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f352-e771-7405-866e-8809060cfcd9
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+- Allowed paths: link hits in =src/tui.rs=, table rows in
+  =src/render/table.rs=, their tests.
+- Gate: every link in a wrapped table row opens its own target; a
+  regression test; a tmux click check at 100 and 54 columns.
+
+* TODO Hits follow the drawn link
+:PROPERTIES:
+:ID:       org:01a0f352-e898-71e7-ad6c-f89a601fef04
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+Match each hit to the link that drew it, not to the order of a line's links; carry the continuation face per cell.

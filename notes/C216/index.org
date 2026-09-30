@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C216
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C210 spike 2026-09-30: migration step 1
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:ID:       org:01a0f352-efe8-7d43-be12-1acc68fec792
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+#+title: C216 — Fused render with fallback
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f352-efef-717a-b59c-e048c051f51e
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+First step of [[id:org:01a0f309-fc16-7776-a833-b5586de92add][the spike's card sequence]]. [[file-rev:a7a60bd:notes/C210/index.org][C210]] prototyped a single forward pass from Org
+source to rows on branch =c210= (=src/render/fused.rs=): no parse tree, no
+allocation on a warm re-render, 0.37 of today's render instructions and
+0.28 of its cycles on a 3.46 MB file, byte-identical on the Org it covers.
+This card moves it into the renderer: Org views render through it and fall
+back to the reference renderer on =Unsupported=.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f352-eff5-76c8-8c75-ad912dd6c583
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+- Allowed paths: =src/render.rs=, =src/render/=, the render call sites,
+  their tests, =performance.org=, =AGENTS.md='s architecture list.
+- Gate: Output byte-identical to the reference renderer (text, row maps, heading rows, code block spans) over every repository Org file and the synthetic corpus at 100, 54 and 30 columns, coloured and plain; a =bench_ab.py= receipt. A warm re-render allocates nothing
+  (=count_allocations=). The fallback is counted and logged, never silent.
+
+* TODO Pass behind the renderer
+:PROPERTIES:
+:ID:       org:01a0f352-f0fb-7940-8a76-d541fc685f0e
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+Start from branch =c210=; replace the =--c210= harness with the real call path; keep the reference for =Unsupported=.
+
+* TODO Fitting table cells taken whole
+:PROPERTIES:
+:ID:       org:01a0f352-f103-7e7e-a814-db1cf5955d61
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+A cell whose measured width (=cell_recs=) fits its column is copied whole, without glyph records; drop the linear style search per escape in =wrap_cell=. Tables are 22 per cent of what the pass still spends.
+
+* TODO Corpus parity test
+:PROPERTIES:
+:ID:       org:01a0f352-f108-7a9b-8fda-517d2627230a
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+A test that renders every repository Org file and the synthetic corpus both ways and compares.

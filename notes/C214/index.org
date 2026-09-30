@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C214
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C210 spike 2026-09-30: found comparing the fused outline with the viewer
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:ID:       org:01a0f352-ea56-7c98-aaab-606a6b113a9e
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+#+title: C214 — Outline ID from a hidden heading
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f352-ea5c-7093-bf89-4c14d7710ae3
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+The outline gives a heading the =:ID:= of the property drawer of a hidden
+=* COMMENT meta= (or =COMMENT=) heading that follows it: =outline_items=
+looks the drawer's heading up among the headings it keeps, and the hidden
+one is not among them. =notes/org-view/sequence.org= shows it. Found by
+[[file-rev:a7a60bd:notes/C210/index.org][C210]].
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f352-ea62-79b8-8a2b-ffb70a2b08de
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+- Allowed paths: =outline_items= in =src/tui.rs=, its tests.
+- Gate: a drawer's ID belongs to its own heading, hidden or not; a
+  regression test; the tree checked in tmux on =notes/org-view/sequence.org=.
+
+* TODO Drawer IDs by their own heading
+:PROPERTIES:
+:ID:       org:01a0f352-eb7f-718c-9026-d48dd0af0a70
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+Resolve a property drawer to the heading that owns it before filtering hidden headings.

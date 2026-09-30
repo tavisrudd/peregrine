@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C219
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C210 spike 2026-09-30: migration step 4 (widened from buffer facts per a Codex review)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:ID:       org:01a0f352-f834-7392-bcbf-1130f8066bb6
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+#+title: C219 — Revision cache
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f352-f83b-7c39-83b7-15cd79dc1dc4
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+Fourth step of [[id:org:01a0f309-fc16-7776-a833-b5586de92add][the spike's card sequence]]. Once the pass owns the outline, keep what it learns
+about the text with the buffer by revision: element boundaries, inline
+spans, TODO keywords, IDs, custom-ID labels, the outline and the fallback
+decision. A resize then lays out from them without scanning, and a theme
+change that only alters colours reuses the layout and restyles. Those are
+most of the relayouts a user makes.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f352-f840-704c-a5ca-65a94951256b
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+- Allowed paths: the pass, the buffer's cached state, =App::restyle=, their
+  tests, =performance.org=.
+- Gate: a resize does no scan of the source; a colour-only theme change
+  does no layout (counted in a test); output unchanged; a receipt for
+  resize and theme change. After C218.
+
+* TODO Text facts by revision
+:PROPERTIES:
+:ID:       org:01a0f352-f95b-7e8a-bcde-ae1996b35242
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+Split the pass into a text scan kept by revision and a layout over it; key the layout by width and layout settings, the styling by theme generation.

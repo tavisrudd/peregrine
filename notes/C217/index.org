@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C217
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C210 spike 2026-09-30: migration step 2
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:ID:       org:01a0f352-f295-7e0a-aaeb-1f18bff16764
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+#+title: C217 — Rows and link hits from the pass
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f352-f29c-7022-a612-88ca600ced5f
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+Second step of [[id:org:01a0f309-fc16-7776-a833-b5586de92add][the spike's card sequence]]. Today a relayout splits the rendered text into rows,
+strips escapes for search, parses the file again for link hits and scans
+every row one character at a time ([[id:org:01a0f309-fb82-7061-b130-857dc029a22e][consumers of the render]]). The fused pass already produces
+row starts, plain rows and the drawn links.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f352-f2a1-7601-ac23-57049f6cef62
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+- Allowed paths: =App::lines=, =plain_lines= and link hits in =src/tui.rs=,
+  the pass, their tests.
+- Gate: relayout instructions per the spike (about 0.25 of today's); link
+  hits identical to the viewer's except where C213 fixed them; tmux
+  checks of search and link clicks at 100 and 54 columns. After C216.
+
+* TODO Row index from the pass
+:PROPERTIES:
+:ID:       org:01a0f352-f3b1-7a2b-8321-f0b8ec3c0b0b
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+Row starts and the plain arena replace the split and strip; link hits come from the drawn links.

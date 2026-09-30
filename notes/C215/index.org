@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C215
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C210 spike 2026-09-30: found by the fused pass refusing it
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:ID:       org:01a0f352-ed2f-7bb7-89a9-9f7e4197df6e
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+#+title: C215 — Fenced block highlighted on the UI thread
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f352-ed36-7d3f-969f-bfd370d3030b
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+A fenced block inside a Markdown source block is highlighted with syntect as
+it renders, on the UI thread, although every other block's colour comes
+from the background worker: =CodeBlock::content= creates the fence's
+highlighter whenever the render is coloured, not only when it highlights.
+performance.org forbids syntax work on the UI thread. Found by [[file-rev:a7a60bd:notes/C210/index.org][C210]],
+whose prototype refuses such blocks until this is settled.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f352-ed3b-7848-98ad-dc1f173ecb7b
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+- Allowed paths: =src/render/code.rs=, the highlight worker, their tests.
+- Gate: no syntect call on the UI thread for any block (a test that counts
+  them); the fence's colour arrives with the other blocks'; tmux check.
+
+* TODO Fences highlight in the worker
+:PROPERTIES:
+:ID:       org:01a0f352-ee44-76b9-b6da-c4d920cf7f25
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+Create the fence highlighter only on the highlighting path; the UI-thread render draws the fence plain until the worker's result lands.

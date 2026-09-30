@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C223
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C210 spike 2026-09-30: migration step 9
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:ID:       org:01a0f353-0335-713a-89c2-f743df4b35d5
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+#+title: C223 — Vector structural index
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f353-033c-7730-9289-6d76f677cf21
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+Last step of [[id:org:01a0f309-fc16-7776-a833-b5586de92add][the spike's card sequence]]: a simdjson-style classifier of 64-byte blocks of the
+source into bitmaps (newlines, markers, brackets, escapes), so the scanner
+and the wrapper walk set bits instead of every byte. The spike found that a
+per-run vector search over the styled output is slower than a byte loop
+(stops every 19 bytes); the index has to be over the source, and branch
+misses per byte are its gate.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f353-0341-7141-8695-a0102928e379
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+- Allowed paths: the pass, a new index module, their tests.
+- Gate: output unchanged; instructions and branch misses per byte down on
+  the synthetic file with a receipt; a scalar fallback. After C222.
+
+* TODO Bitmap index of the source
+:PROPERTIES:
+:ID:       org:01a0f353-0464-7780-9a6f-2f40a9ce7ba2
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+Classify blocks into bitmaps and drive the scanner from them; keep the scalar path as the reference.

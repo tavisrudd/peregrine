@@ -1,0 +1,43 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C222
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C210 spike 2026-09-30: migration step 8
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:ID:       org:01a0f353-006a-7af1-a147-7ef3054621aa
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+#+title: C222 — Streamed reflow
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f353-0071-751a-940d-5d8787274895
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+Eighth step of [[id:org:01a0f309-fc16-7776-a833-b5586de92add][the spike's card sequence]]. The pass still writes styled text and reflows it,
+reading escapes again and copying lines and paragraphs ([[id:org:01a0f309-fc05-714a-8c8f-fc34beab583e][where the pass still spends]]: paragraph
+reflow 13 per cent). The inline writer should feed the wrapper words and the
+open style directly.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f353-0076-76e4-99b1-19be58812735
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+- Allowed paths: the pass and its wrapper, their tests.
+- Gate: output unchanged; no escape re-read in the wrapper; a receipt.
+  After C216.
+
+* TODO Words straight to the wrapper
+:PROPERTIES:
+:ID:       org:01a0f353-0192-7428-ba59-d0f2009a4da0
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+The inline writer hands the wrapper each word with its width and the open style.

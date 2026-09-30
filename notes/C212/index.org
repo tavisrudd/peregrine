@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C212
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C210 spike 2026-09-30: the reference renderer is quadratic on broken inline markup
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:ID:       org:01a0f352-9204-7541-897f-a4764862173a
+:ADDED:    [2026-09-30 Wed 10:17]
+:END:
+#+title: C212 — Quadratic time on unclosed emphasis
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f352-920e-76d6-8276-c18c9c2a9f27
+:ADDED:    [2026-09-30 Wed 10:17]
+:END:
+
+The current renderer takes quadratic time on unclosed emphasis markers on
+one line, on nested emphasis and on backtick spans: =render_range= walks
+every span of the line for each span, and each opener searches to the end of
+its input. One pasted 20 KB line of unclosed =*a= costs 112 billion
+instructions, about 40 seconds with the viewer frozen. Any file or pasted
+text can do this today. [[file-rev:a7a60bd:notes/C210/index.org][C210]] measured it; its fused pass stays linear on
+the same inputs ([[id:org:01a0f337-d290-7ad2-bb33-3491079e1022][Broken Org]] in the spike report).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f352-9213-7054-8c5b-9bf25839143e
+:ADDED:    [2026-09-30 Wed 10:17]
+:END:
+
+- Allowed paths: the inline pass of =src/render.rs= and its tests.
+- Gate: every broken-input case in the spike's =Broken Org= section renders
+  in linear time (instruction counts at N and 2N), output unchanged on the
+  repository corpus, a regression test that fails on the quadratic version
+  within its time budget, a =bench_ab.py= receipt.
+
+* TODO Linear inline pass
+:PROPERTIES:
+:ID:       org:01a0f352-e562-7c25-a001-3974cca955d5
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+Bound each opener's look-ahead to its paragraph with forward cursors and a
+miss cache per marker, and index a line's spans once instead of per span, as
+the fused pass does. Reproduce first with the spike's broken-input
+generators (in =~/.cache/org-view/c210/receipts/=).

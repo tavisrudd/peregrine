@@ -1,0 +1,43 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C220
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C210 spike 2026-09-30: migration step 5
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:ID:       org:01a0f352-fb0a-7e3f-b023-3ae88750f2a7
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+#+title: C220 — Remaining Org objects in the pass
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f352-fb11-7a64-821f-14cf8ff43c81
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+Fifth step of [[id:org:01a0f309-fc16-7776-a833-b5586de92add][the spike's card sequence]]. The prototype refuses six repository files for
+LaTeX, entities, timestamps and scripts ([[id:org:01a0f309-fbef-7f25-a4f9-cec108b5ccdc][parity]]); planning lines,
+=#+results:=, center blocks, footnotes, item, block and drawer folds and
+shown drawers are also uncovered. This card covers them so the fallback
+takes nothing.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f352-fb16-704d-89c7-d1465b47c3e7
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+
+- Allowed paths: the pass, its tests.
+- Gate: no fallback on the repository corpus; output byte-identical to the reference renderer (text, row maps, heading rows, code block spans) over every repository Org file and the synthetic corpus at 100, 54 and 30 columns, coloured and plain; a =bench_ab.py= receipt. After C216.
+
+* TODO Cover the rest of Org
+:PROPERTIES:
+:ID:       org:01a0f352-fc29-747b-a6c8-42e30dc91911
+:ADDED:    [2026-09-30 Wed 10:18]
+:END:
+Timestamps, entities, LaTeX with a fragment cache, scripts, planning lines, results, center blocks, footnotes, folds of items, blocks and drawers, drawers shown.
