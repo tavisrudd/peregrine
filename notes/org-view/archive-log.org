@@ -92,6 +92,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 18:57] [[file-rev:1499c60:notes/C153/index.org][C153]] — Heading colour resumes after links in 45a7455; Markdown bracket links in headings moved to C158
 - [2026-09-29 Tue 18:57] [[file-rev:1499c60:notes/C88/index.org][C88]] — Masked re-parse in a0e544b
 - [2026-09-29 Tue 18:57] [[file-rev:1499c60:notes/C67/index.org][C67]] — Glyph clusters in 7670429
+- [2026-09-29 Tue 19:11] [[file-rev:0f52bee:notes/C159/index.org][C159]] — Mode names, CommandName identity and find-file-toggle-root in db56f91
 * meta
 :PROPERTIES:
 :LANE:     org-view

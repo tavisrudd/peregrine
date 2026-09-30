@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C159
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: M-. in the file picker alternates between the project root and the current buffer's directory (or the start cwd), as in ~/.emacs.d/init.el vterm M-.; pickers need mode names and their commands are named <picker-mode>-<cmd-name>
 :CREATED_BY: Claude-Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 19:00]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 19:11]
+  Note: Mode names, CommandName identity and find-file-toggle-root in db56f91
   Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
