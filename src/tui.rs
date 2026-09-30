@@ -8585,6 +8585,7 @@ fn run_interactive(
     duplicate: Option<&crate::paths::DuplicateId>,
 ) -> io::Result<()> {
     let _fatal = fatal_signal::FatalSignals::register();
+    key_input::watch_for_hangup();
     let result = panic_report::run_capturing(|| {
         run_core(
             source,
@@ -8599,6 +8600,12 @@ fn run_interactive(
     // Workers may still wait on children (a project scan, git, delta);
     // they must not outlive the viewer, whether it quit or panicked.
     async_open::kill_child_groups();
+    // Input ending (the terminal closed, or a fatal signal noticed while the
+    // loop waited) is a quit, not a failure to report to a dead terminal.
+    let result = match result {
+        Err(error) if key_input::is_input_ended(&error) => Ok(()),
+        other => other,
+    };
     // A fatal signal ended the loop as a quit; now end as the signal would.
     fatal_signal::die();
     result

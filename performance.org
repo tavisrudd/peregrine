@@ -402,6 +402,14 @@ diagnostic figures, not a terminal frame-latency claim.
   SIGWINCH, and the loop queries the size (one =TIOCGWINSZ=) only after such
   a signal, on focus gained and on =C-l=. A changed size becomes a resize
   event through the one resize path. Ordinary input costs one atomic swap.
+- A terminal that hung up must not keep the viewer spinning. crossterm's
+  reader loops on =read(0)= returning zero bytes and never returns, so
+  =src/tui/key_input.rs= runs one thread, =ov-terminal-watch=, blocked in
+  =poll(2)= on the terminal; on the hangup it swaps standard input for an
+  empty non-blocking pipe, which ends crossterm's loop. Every wait on input
+  is sliced to 50 ms and checks the hangup and the fatal-signal record
+  first (two clock reads and two atomic loads per wait), so a busy loop
+  that only polls still quits within a slice.
 - A document stage (the first load, a resize, a large file's fold or drawer
   change) replaces the whole view when it lands. A fold, drawer or
   narrowing command given meanwhile (=Command::changes_visibility=) waits

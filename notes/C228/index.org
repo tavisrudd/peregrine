@@ -41,23 +41,40 @@ ended them. A user closing an SSH session leaves the same process behind.
   while busy; a test that reproduces the spin (EOF or EIO on input);
   checked with =ps= after killing a private tmux server.
 
-* TODO Reproduce and find the loop
+* DONE Reproduce and find the loop
 :PROPERTIES:
 :ID:       org:01a0f3b6-438b-7071-b6f1-90cd9f0b41dc
 :ADDED:    [2026-09-30 Wed 12:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 12:18] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
 Start a viewer in a private tmux server, kill the server, and find which loop spins (perf or gdb); likely a read that returns EOF or EIO forever.
 
-* TODO Exit on terminal loss
+Found with =strace= (ptrace of the orphan is blocked by yama; run the viewer under strace from the start): after the hangup =epoll_wait= reports =EPOLLIN|EPOLLERR|EPOLLHUP= and =read(0)= returns 0 forever. The loop is inside crossterm 0.29's =UnixInternalEventSource::try_read=: its inner read loop ignores a zero-byte read and every error except =WouldBlock= and =Interrupted=, so one =poll= or =read= call never returns, and the event loop never reaches its top to see SIGTERM. The three tasks are one fix in =src/tui/key_input.rs=: a watcher thread notices the hangup and makes crossterm's loop return; every wait is sliced and checks the hangup and fatal signal.
+
+* DONE Exit on terminal loss
 :PROPERTIES:
 :ID:       org:01a0f3b6-4392-782e-814c-94f4e2786400
 :ADDED:    [2026-09-30 Wed 12:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 12:18] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
 Treat EOF, EIO or a hangup on input as a quit through the normal cleanup.
 
-* TODO Signals reach a busy loop
+* DONE Signals reach a busy loop
 :PROPERTIES:
 :ID:       org:01a0f3b6-4397-755e-9cf1-ac41192e5cab
 :ADDED:    [2026-09-30 Wed 12:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 12:18] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 Make SIGTERM and SIGHUP end a viewer whose loop is not at its top.
