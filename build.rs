@@ -8,7 +8,52 @@
 use std::{
     env, fs,
     path::{Path, PathBuf},
+    process::Command,
 };
+
+/// Runs git in `root`; `None` when git is absent, this is no checkout or
+/// the command fails (the Nix build has no `.git`).
+fn git(root: &str, args: &[&str]) -> Option<String> {
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+/// Embeds the build identity the on-disk log records (`OV_BUILD_REV`,
+/// `OV_BUILD_DIRTY`, `OV_BUILD_PROFILE`). A builder without a checkout sets
+/// `OV_BUILD_REV` (and `OV_BUILD_DIRTY`) itself, as flake.nix does; else git
+/// supplies them, and `unknown` stands when neither can.
+fn build_identity(root: &str) {
+    println!("cargo:rerun-if-env-changed=OV_BUILD_REV");
+    println!("cargo:rerun-if-env-changed=OV_BUILD_DIRTY");
+    for name in ["HEAD", "logs/HEAD"] {
+        if let Some(path) = git(root, &["rev-parse", "--git-path", name]) {
+            println!(
+                "cargo:rerun-if-changed={}",
+                Path::new(root).join(path).display()
+            );
+        }
+    }
+    let given = env::var("OV_BUILD_REV").ok().filter(|rev| !rev.is_empty());
+    let (rev, dirty) = match given {
+        Some(rev) => (rev, env::var("OV_BUILD_DIRTY").is_ok_and(|d| d == "1")),
+        None => (
+            git(root, &["rev-parse", "--short=12", "HEAD"]).unwrap_or_else(|| "unknown".into()),
+            git(root, &["status", "--porcelain", "--untracked-files=no"])
+                .is_some_and(|status| !status.is_empty()),
+        ),
+    };
+    println!("cargo:rustc-env=OV_BUILD_REV={rev}");
+    println!("cargo:rustc-env=OV_BUILD_DIRTY={}", u8::from(dirty));
+    let profile = env::var("PROFILE").unwrap_or_else(|_| "unknown".into());
+    println!("cargo:rustc-env=OV_BUILD_PROFILE={profile}");
+}
 
 fn sources(directory: &Path, found: &mut Vec<String>) {
     for entry in fs::read_dir(directory).expect("read src") {
@@ -72,6 +117,7 @@ fn main() {
     println!("cargo:rerun-if-changed=src");
     println!("cargo:rerun-if-changed=build.rs");
     let root = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
+    build_identity(&root);
     let mut found = Vec::new();
     sources(&Path::new(&root).join("src"), &mut found);
     found.sort();

@@ -63,9 +63,14 @@ config directory.
 - Design note: the records come from the one =MessageLog= entry type, so
   every entry kind is logged by one writer, not by each producer.
 
-* TODO Settings file and writer
+* DONE Settings file and writer
 :PROPERTIES:
 :ID:       org:01a0f3c3-a8d3-77fc-a5a0-09bc323faa47
 :ADDED:    [2026-09-30 Wed 12:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 12:50] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 Pick the config file and key, embed the build identity, and write each qualifying =*log*= entry as a record.

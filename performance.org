@@ -469,6 +469,7 @@ diagnostic figures, not a terminal frame-latency claim.
   stays until then and the first frame is never plain text. Link pulse
   frames also take the worker's results, so rows reached during a pulse do
   not wait for it to end.
+- The optional disk log (=src/tui/disk_log.rs=) never does I/O on the UI thread: it enqueues one JSON line on a bounded channel (dropping and counting when full) to the =ov-disk-log= thread, and with the setting off the forward is one =None= test.
 - Background jobs (=WorkerJob=, =LatestWorker= in =src/tui/async_open.rs=)
   run on named threads, carry a cancellation token, a generation and a
   deadline, and kill and reap the child processes they start when cancelled,

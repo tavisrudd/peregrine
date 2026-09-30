@@ -4,6 +4,7 @@
 //! Org, one heading per entry with its details as the body, when the
 //! `*log*` buffer is opened or the log changes while it is shown.
 
+use super::disk_log::DiskLog;
 use super::frame_timing::FrameReport;
 use crate::document::Projection;
 use crate::mode::{Generator, SessionData, Special};
@@ -34,7 +35,7 @@ pub(super) enum Level {
 }
 
 impl Level {
-    fn keyword(self) -> &'static str {
+    pub(super) fn keyword(self) -> &'static str {
         match self {
             Self::Info => "INFO",
             Self::Warn => "WARN",
@@ -104,7 +105,7 @@ impl LinkEvent {
         }
     }
 
-    fn summary(&self, target: &str) -> String {
+    pub(super) fn summary(&self, target: &str) -> String {
         match self {
             Self::Follow => format!("Following {target}"),
             Self::Editor => format!("Opening {target} externally"),
@@ -189,6 +190,8 @@ pub(crate) struct MessageLog {
     last_notice: String,
     /// The files and constructs a render fallback was recorded for.
     fallbacks: Vec<(PathBuf, &'static str)>,
+    /// The structured log on disk, when the user turned it on.
+    pub(super) disk: Option<DiskLog>,
 }
 
 impl MessageLog {
@@ -301,12 +304,50 @@ impl MessageLog {
         if self.entries.len() == LOG_LIMIT {
             self.entries.pop_front();
         }
-        self.entries.push_back(LogEntry {
+        let entry = LogEntry {
             at: Local::now(),
             level,
             kind,
-        });
+        };
+        self.forward_to_disk(&entry);
+        self.entries.push_back(entry);
         self.generation += 1;
+    }
+
+    /// Turns the structured log on disk on: from now on every error and
+    /// performance entry is also a record there.
+    pub(super) fn enable_disk_log(&mut self, disk: DiskLog) {
+        self.disk = Some(disk);
+    }
+
+    /// Hands an entry to the disk log, which keeps errors and `PERF`
+    /// entries. Costs one `None` test with the log off.
+    pub(super) fn forward_to_disk(&self, entry: &LogEntry) {
+        if let Some(disk) = &self.disk {
+            disk.log(entry);
+        }
+    }
+
+    /// Tells the disk log where the viewer is, for the records it writes.
+    pub(super) fn set_disk_context(
+        &mut self,
+        file: &Path,
+        mode: &'static crate::mode::MajorMode,
+        size: (usize, usize),
+    ) {
+        if let Some(disk) = &mut self.disk {
+            disk.set_context(file, mode, size);
+        }
+    }
+
+    /// Reports a failed disk log once, as a warning (which the disk log
+    /// does not record). True when it did.
+    pub(super) fn poll_disk_log(&mut self) -> bool {
+        let Some(error) = self.disk.as_ref().and_then(DiskLog::take_failure) else {
+            return false;
+        };
+        self.push_warning(format!("Disk log stopped: {error}"));
+        true
     }
 
     /// Changes whenever an entry is added or evicted.
