@@ -51,9 +51,14 @@ typed; the user wants escapes kept the same way (2026-09-30): plain prints
   viewer and coloured =--print= unchanged (hashes); the fused pass and the
   reference agree.
 
-* TODO Escapes as typed in plain
+* DONE Escapes as typed in plain
 :PROPERTIES:
 :ID:       org:01a0f43d-0dae-79d2-8530-927d88be7a02
 :ADDED:    [2026-09-30 Wed 14:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 14:45] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 Carry the escape's backslash through the projection so plain mode can print it.

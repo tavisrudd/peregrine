@@ -27,11 +27,26 @@ pub(crate) enum LiteralKind {
     /// space that pads the text when both ends have one; they show as
     /// emphasis markers do, hidden with `hide-emphasis-markers`.
     Code { open: u16, close: u16 },
-    /// A character a Markdown backslash escaped; the backslash is gone.
+    /// A character a Markdown backslash escaped. The backslash is gone
+    /// from the text, unless the projection was made with
+    /// `Escapes::Typed`, where the span covers the backslash and its
+    /// character.
     Escaped,
     /// Free text of a generated buffer (`OrgText` in `org_node`): it shows
     /// as typed, except that a bare URL in it is still a link.
     Text,
+}
+
+/// How a projection treats Markdown backslash escapes (`\*`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Escapes {
+    /// The backslash is dropped and the character shows as typed: the
+    /// viewer and coloured output.
+    #[default]
+    Dropped,
+    /// The backslash stays in the text, inside the literal span: plain
+    /// output prints the escape as typed.
+    Typed,
 }
 
 /// A byte range of projected text that shows as typed: the renderer reads
@@ -202,7 +217,18 @@ pub(crate) struct OutlineDocument<'a> {
 
 impl<'a> OutlineDocument<'a> {
     pub(crate) fn from_source(mode: &'static MajorMode, source: &'a str, path: &Path) -> Self {
-        let Projection { text, literals } = mode.prepare(source, Some(path));
+        Self::from_source_with(mode, source, path, Escapes::Dropped)
+    }
+
+    /// [`Self::from_source`] with `escapes` deciding what a Markdown
+    /// backslash escape leaves in the text.
+    pub(crate) fn from_source_with(
+        mode: &'static MajorMode,
+        source: &'a str,
+        path: &Path,
+        escapes: Escapes,
+    ) -> Self {
+        let Projection { text, literals } = mode.prepare_with(source, Some(path), escapes);
         // Sanitizing replaces bytes in place, so the spans still fit.
         Self {
             text: crate::input_safety::sanitize_text(text),
@@ -285,8 +311,13 @@ impl Document for OrgDocument {
 }
 
 impl Document for MarkdownDocument {
-    fn prepare<'a>(&self, source: &'a str, path: Option<&Path>) -> Projection<'a> {
-        let (text, literals) = markdown_outline_source_with_path(source, path);
+    fn prepare_with<'a>(
+        &self,
+        source: &'a str,
+        path: Option<&Path>,
+        escapes: Escapes,
+    ) -> Projection<'a> {
+        let (text, literals) = markdown_projection(source, path, escapes);
         Projection {
             text: Cow::Owned(text),
             literals: Literals::new(literals),
@@ -323,7 +354,7 @@ impl Document for MarkdownDocument {
 
 #[cfg(test)]
 fn markdown_outline_source(source: &str) -> String {
-    markdown_outline_source_with_path(source, None).0
+    markdown_projection(source, None, Escapes::Dropped).0
 }
 
 /// Markdown extensions the projection understands. `markdown_anchor_line`
@@ -458,9 +489,20 @@ fn after_escape(source: &str, at: usize) -> bool {
 
 /// The Org projection of Markdown `source`, with its literal spans: code
 /// spans and backslash-escaped characters, which show as typed.
+#[cfg(test)]
 fn markdown_outline_source_with_path(
     source: &str,
     path: Option<&Path>,
+) -> (String, Vec<LiteralSpan>) {
+    markdown_projection(source, path, Escapes::Dropped)
+}
+
+/// [`markdown_outline_source_with_path`], where `style` says whether an
+/// escaping backslash stays in the text.
+fn markdown_projection(
+    source: &str,
+    path: Option<&Path>,
+    style: Escapes,
 ) -> (String, Vec<LiteralSpan>) {
     let raw_lines: Vec<_> = source.split_inclusive('\n').collect();
     let mut lines: Vec<String> = raw_lines
@@ -533,7 +575,14 @@ fn markdown_outline_source_with_path(
                         .4
                         .push((at, at + text.len(), LiteralKind::Code { open: 0, close: 0 }));
                 } else if after_escape(source, range.start) {
-                    heading.4.push((at, at + 1, LiteralKind::Escaped));
+                    if style == Escapes::Typed {
+                        heading.2.push('\\');
+                        heading
+                            .4
+                            .push((at, at + 1 + text.len(), LiteralKind::Escaped));
+                    } else {
+                        heading.4.push((at, at + 1, LiteralKind::Escaped));
+                    }
                 }
                 heading.2.push_str(text);
                 if let Some(link) = &mut link {
@@ -552,7 +601,7 @@ fn markdown_outline_source_with_path(
                     line: line_at(at),
                     start: at - 1,
                     end: at + 1,
-                    text: Some(Cow::Borrowed(&source[at..at + 1])),
+                    text: (style == Escapes::Dropped).then(|| Cow::Borrowed(&source[at..at + 1])),
                     literal: Some(LiteralKind::Escaped),
                 });
             }
@@ -969,10 +1018,13 @@ fn markdown_outline_source_with_path(
                     .bytes()
                     .take_while(u8::is_ascii_digit)
                     .count();
-                let escaped_first = spans.iter().any(|span| {
-                    span.3 == LiteralKind::Escaped
-                        && (span.1 == indent || span.1 == indent + digits)
-                });
+                // With the backslash kept the line starts with it, which
+                // Org reads as no marker.
+                let escaped_first = style == Escapes::Dropped
+                    && spans.iter().any(|span| {
+                        span.3 == LiteralKind::Escaped
+                            && (span.1 == indent || span.1 == indent + digits)
+                    });
                 if !escaped_first && line[indent..].starts_with("* ") {
                     line.replace_range(indent..indent + 1, "-");
                 }

@@ -4433,6 +4433,103 @@ mod tests {
         }
     }
 
+    /// The plain rows of Markdown `source` projected with `escapes`.
+    fn plain_markdown_rows(source: &str, escapes: crate::document::Escapes) -> String {
+        let document = crate::document::OutlineDocument::from_source_with(
+            &MARKDOWN_MODE,
+            source,
+            std::path::Path::new("n.md"),
+            escapes,
+        );
+        render_view_with_layout(
+            &document,
+            100,
+            false,
+            &Folds::new(),
+            false,
+            super::ParagraphLayout::for_mode(&MARKDOWN_MODE)
+                .with_decorations(super::Decorations::Plain),
+            document.literals().view(0..document.len()),
+        )
+        .text
+    }
+
+    #[test]
+    fn plain_prints_markdown_escapes_as_typed() {
+        use crate::document::Escapes;
+        let source = "a \\*lit\\* b \\\\ c\n\n\\* x\n\n1\\. y\n\n# H \\*t\\*\n";
+        let typed = plain_markdown_rows(source, Escapes::Typed);
+        for line in ["a \\*lit\\* b \\\\ c", "\\* x", "1\\. y", "* H \\*t\\*"] {
+            assert!(typed.lines().any(|row| row == line), "{line}: {typed}");
+        }
+        // The viewer and coloured output still drop the backslash.
+        let dropped = plain_markdown_rows(source, Escapes::Dropped);
+        assert!(dropped.contains("a *lit* b \\ c"), "{dropped}");
+    }
+
+    /// The backslash escapes of Markdown `source` outside code: a
+    /// backslash before ASCII punctuation, after an even run of backslashes.
+    fn markdown_escapes(source: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut fence = false;
+        for line in source.lines() {
+            if line.trim_start().starts_with("```") || line.trim_start().starts_with("~~~") {
+                fence = !fence;
+                continue;
+            }
+            if fence {
+                continue;
+            }
+            let bytes = line.as_bytes();
+            let (mut at, mut code) = (0, false);
+            while at < bytes.len() {
+                match bytes[at] {
+                    b'`' => code = !code,
+                    b'\\' if !code && bytes.get(at + 1).is_some_and(u8::is_ascii_punctuation) => {
+                        found.push(line[at..at + 2].to_owned());
+                        at += 1;
+                    }
+                    _ => {}
+                }
+                at += 1;
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn plain_keeps_every_markdown_escape_of_the_corpus() {
+        use crate::document::Escapes;
+        let markdown = [
+            crate::test_fixtures::fixture!("README.md"),
+            crate::test_fixtures::fixture!("AGENTS.md"),
+            crate::test_fixtures::fixture!("crates/ov-render/README.md"),
+            crate::test_fixtures::fixture!("docs/performance-review-2026-09-26.md"),
+            crate::test_fixtures::fixture!("docs/viewport-performance-2026-09-26.md"),
+            crate::test_fixtures::fixture!("examples/commits/commits.md"),
+            crate::test_fixtures::fixture!("examples/markdown/literals.md"),
+            crate::test_fixtures::fixture!("notes/file-picker-regression-2026-09-28.md"),
+            crate::test_fixtures::fixture!("tests/corpus/agents-guide.md"),
+        ];
+        let mut total = 0;
+        for (path, bytes) in markdown {
+            let source = std::str::from_utf8(bytes).unwrap();
+            let plain = plain_markdown_rows(source, Escapes::Typed);
+            let mut escapes = markdown_escapes(source);
+            escapes.sort();
+            for escape in escapes.chunk_by(|a, b| a == b) {
+                let count = escape.len();
+                total += count;
+                assert!(
+                    plain.matches(escape[0].as_str()).count() >= count,
+                    "{path}: {} lost in plain",
+                    escape[0]
+                );
+            }
+        }
+        assert!(total > 0, "the corpus holds no escape to check");
+    }
+
     #[test]
     fn plain_rows_are_single_source_lines_without_depth_indent() {
         let mut tables = 0;

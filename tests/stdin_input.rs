@@ -133,3 +133,13 @@ fn plain_output_starts_with_the_text_and_keeps_its_links() {
     let out = run("#+title: Notes\n* Heading\n", &["-", "--plain"]);
     assert_eq!(out.stdout, "Notes\n\n* Heading\n", "{}", out.stdout);
 }
+
+#[test]
+fn plain_markdown_keeps_its_backslash_escapes_and_pretty_drops_them() {
+    let input = "a \\*lit\\* b\n";
+    let plain = run(input, &["-", "--plain", "--mime", "text/markdown"]);
+    assert_eq!(plain.status, Some(0), "{}", plain.stderr);
+    assert!(plain.stdout.contains("a \\*lit\\* b"), "{}", plain.stdout);
+    let pretty = run(input, &["-", "--pretty", "--mime", "text/markdown"]);
+    assert!(pretty.stdout.contains("a *lit* b"), "{}", pretty.stdout);
+}

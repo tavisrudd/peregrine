@@ -110,9 +110,20 @@ impl MajorMode {
         source: &'a str,
         path: Option<&Path>,
     ) -> crate::document::Projection<'a> {
+        self.prepare_with(source, path, crate::document::Escapes::Dropped)
+    }
+
+    /// [`Self::prepare`], with `escapes` deciding what a Markdown backslash
+    /// escape leaves in the text.
+    pub(crate) fn prepare_with<'a>(
+        &'static self,
+        source: &'a str,
+        path: Option<&Path>,
+        escapes: crate::document::Escapes,
+    ) -> crate::document::Projection<'a> {
         self.document().map_or_else(
             || crate::document::Projection::plain(Cow::Borrowed(source)),
-            |document| document.prepare(source, path),
+            |document| document.prepare_with(source, path, escapes),
         )
     }
 
@@ -244,11 +255,12 @@ impl fmt::Debug for MajorMode {
 /// into the Org text the shared renderer reads.
 pub(crate) trait Document: Sync {
     /// The projected text and its literal spans. `path`, when known,
-    /// resolves relative links.
-    fn prepare<'a>(
+    /// resolves relative links; `escapes` is for Markdown.
+    fn prepare_with<'a>(
         &self,
         source: &'a str,
         _path: Option<&Path>,
+        _escapes: crate::document::Escapes,
     ) -> crate::document::Projection<'a> {
         crate::document::Projection::plain(Cow::Borrowed(source))
     }
