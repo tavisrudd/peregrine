@@ -1970,8 +1970,17 @@
       "last": 230,
       "purpose": "Token-lean --plain output for agents",
       "sequence": 219
+    },
+    {
+      "count": 1,
+      "first": 231,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 231,
+      "purpose": "Structured error and perf log on disk",
+      "sequence": 220
     }
   ],
-  "next_id": 231,
+  "next_id": 232,
   "schema": "codex-task-id-allocations-v1"
 }
