@@ -549,7 +549,7 @@ mod tests {
                 ..Phases::default()
             },
             context: FrameContext {
-                view: "org",
+                view: "core/org-mode".to_owned(),
                 file: report_path(PathBuf::from("/srv/a.org"), Some(40)),
                 window: "100x30".to_owned(),
                 rows_written: 28,
@@ -563,10 +563,10 @@ mod tests {
             untimed(&log),
             "#+TODO: INFO WARN PERF ERROR | DONE\n\
              * INFO T Opened a.org\n\
-             * PERF T 12.3 ms over 8.0 ms: key j in org a.org\n\
+             * PERF T 12.3 ms over 8.0 ms: key j in core/org-mode a.org\n\
              | phase | time |\n|-\n| input | 2.0 ms |\n| canvas | 10.3 ms |\n\
              ** Context\n\
-             - view: org\n\
+             - view: core/org-mode\n\
              - file: [[file:/srv/a.org::line:40][/srv/a.org]]\n\
              - window: 100x30\n\
              - rows written: 28\n\

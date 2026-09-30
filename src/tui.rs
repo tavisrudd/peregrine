@@ -76,7 +76,8 @@ use frame_timing::{FrameTimer, Trigger};
 use header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
 use input_pace::{InputPace, Motion};
 use keymap::{
-    typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
+    typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, NameDisplay,
+    Resolution as KeyResolution,
 };
 use mark_picker::{open_mark_picker, Action as MarkPickerAction, Ring as MarkRing};
 use message_log::MessageLog;
@@ -7166,7 +7167,10 @@ fn frame_report(
         phases,
         context: frame_timing::FrameContext {
             // Before the first input no mode is set yet.
-            view: keymap.innermost_mode().unwrap_or("first frame"),
+            view: keymap.innermost_mode().map_or_else(
+                || "first frame".to_owned(),
+                |name| name.render(NameDisplay::Qualified),
+            ),
             file: frame_timing::report_path(location.path, Some(location.mark.source_line)),
             window: format!("{}x{}", screen.width, screen.height),
             rows_written: written.rows,
@@ -7752,6 +7756,18 @@ fn palette_event(command: ViewCommand) -> Option<Event> {
         ViewCommand::InputKillBackwardWord => (KeyCode::Char('w'), KeyModifiers::CONTROL),
         ViewCommand::InputDeleteBackward => (KeyCode::Backspace, KeyModifiers::NONE),
         ViewCommand::InputDeleteForward => (KeyCode::Delete, KeyModifiers::NONE),
+        // The window's own keys, the same in every major mode.
+        ViewCommand::LineDown => (KeyCode::Down, KeyModifiers::NONE),
+        ViewCommand::LineUp => (KeyCode::Up, KeyModifiers::NONE),
+        ViewCommand::PageDown => (KeyCode::Char(' '), KeyModifiers::NONE),
+        ViewCommand::HalfPageDown => (KeyCode::PageDown, KeyModifiers::NONE),
+        ViewCommand::HalfPageUp => (KeyCode::PageUp, KeyModifiers::NONE),
+        ViewCommand::NextSibling => (KeyCode::Char('n'), KeyModifiers::NONE),
+        ViewCommand::PreviousSibling => (KeyCode::Char('p'), KeyModifiers::NONE),
+        ViewCommand::UpHeading => (KeyCode::Char('u'), KeyModifiers::NONE),
+        ViewCommand::NarrowToSubtree => (KeyCode::Char('z'), KeyModifiers::NONE),
+        ViewCommand::Widen => (KeyCode::Char('w'), KeyModifiers::NONE),
+        ViewCommand::PopMark => (KeyCode::Char('b'), KeyModifiers::NONE),
         _ => return None,
     };
     Some(Event::Key(KeyEvent::new(code, modifiers)))
@@ -9373,16 +9389,14 @@ fn run_core(
                     let visit = nav.set_major_mode(mode, screen.width, screen.height);
                     nav.settle(visit, Return::ModeSwitch, &mut pending_visit);
                 }
-                PaletteAction::Run(command)
-                    if command.identity().is_some_and(|id| id.mode.is_some()) =>
-                {
+                PaletteAction::Run(command) if command.identity().mode.is_some() => {
                     // A mode's own command, run from M-x outside the mode.
-                    let name = command.full_name().unwrap_or_default();
-                    let mode = command.identity().and_then(|id| id.mode);
-                    nav.echo(format!(
-                        "{name} works only in {}",
-                        mode.map_or("its mode", |mode| mode.name())
-                    ));
+                    let name = command.identity().render(NameDisplay::Qualified);
+                    let mode = command.identity().mode.map_or_else(
+                        || "its mode".to_owned(),
+                        |mode| mode.name().render(NameDisplay::Qualified),
+                    );
+                    nav.echo(format!("{name} works only in {mode}"));
                 }
                 PaletteAction::Run(command) => {
                     if let Some(opened) =

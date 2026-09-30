@@ -420,7 +420,17 @@ returns to it. `x b`, `C-x b`, and `<f7> m` switch among files in that ring.
 `M-x` opens a temporary command minibuffer with the same completion keys. It
 lists each command's name, its doc (the one `*help*` shows) and its key in the
 buffer you opened it from; its commands include project files, outline search,
-text search, the tree, marks, drawers, recentering and `M-x describe-bindings`.
+text search, the tree, marks, drawers, recentering, moving and paging
+(`next-line`, `scroll-up-command`), sibling and parent headings, narrowing and
+`M-x describe-bindings`. Every command has a name, Emacs's where one exists
+(`outline-next-visible-heading`, `org-cycle`, `kill-buffer` for `q`,
+`save-buffers-kill-terminal` for `x q`); `*help*` shows the name of each
+command in its row. Every name is qualified by a namespace, and the built-in
+ones are in `core`: `*help*` and the frame reports write `core/next-line` and
+`core/org-mode`, while `M-x` leaves the `core/` prefix out of what it shows
+(for now); typing `core/` in `M-x` still matches. The names elsewhere in this
+README are written without the prefix. `M-x` lists only the commands it can start from a prompt,
+which excludes those that need a key sequence or a picker's own keys.
 
 Each major mode is an `M-x` command too (`org-mode`, `markdown-mode`,
 `text-mode`, `fundamental-mode`, `prog-mode` and the languages, such as
