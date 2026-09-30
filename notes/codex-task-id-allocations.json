@@ -1295,8 +1295,17 @@
       "last": 155,
       "purpose": "Movement decisions",
       "sequence": 144
+    },
+    {
+      "count": 1,
+      "first": 156,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 156,
+      "purpose": "Themeable faces",
+      "sequence": 145
     }
   ],
-  "next_id": 156,
+  "next_id": 157,
   "schema": "codex-task-id-allocations-v1"
 }
