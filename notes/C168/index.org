@@ -15,7 +15,7 @@
   Agent: Claude Code
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
-#+title: C168 — Three-step org-cycle
+#+title: C168 — Fold depth commands
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -26,20 +26,16 @@
 :END:
 
 Since C151 a heading can be open, body-hidden (=…=) or subtree-folded
-(=⤷=). =RET= toggles two ways: it shows a hidden body, and folds an open
-heading's subtree. Emacs's =org-cycle= cycles three states on a heading:
-folded, children (headings shown, bodies hidden), subtree (all shown). The
-user wants Emacs-style behaviour; this card needs the user's choice of
-which key cycles (=RET= today; =TAB= moves to the next heading here).
+(=⤷=). =RET= toggles two ways and stays so: there is no three-step
+=org-cycle=.
 
-User decision 2026-09-29 (window plan =decision-fold-levels=): not a
-three-step cycle on =RET=. A new =f= prefix sets the buffer's fold depth:
-=f <n>= (a digit) shows exactly headline levels 1 to =n= (as
-=#+STARTUP: shownlevels= does, bodies hidden above level =n=, level =n=
-folded; =f 0= or =f 1= shows top-level headings only); =f <arrow>= shows one
-level more or less than now (=<right>= / =<up>= more, =<left>= / =<down>=
-less; confirm the mapping with the user if unsure). Named commands per the
-naming rule, doc strings, in =*help*=.
+User decision 2026-09-29 (window plan =decision-fold-levels=): a new =f=
+prefix sets the buffer's fold depth. =f <n>= (a digit) shows exactly headline
+levels 1 to =n= (as =#+STARTUP: shownlevels= does: bodies hidden above level
+=n=, level =n= folded; =f 0= or =f 1= shows top-level headings only).
+=f <arrow>= shows one level more or less than now (=<right>= / =<up>= more,
+=<left>= / =<down>= less). Named commands per the naming rule, doc strings, in
+=*help*=.
 
 * Scope and gate
 :PROPERTIES:
@@ -49,13 +45,18 @@ naming rule, doc strings, in =*help*=.
 
 - Allowed paths: fold commands in =src/tui.rs=, =src/folds.rs=,
   =src/tui/keymap.rs=, =README.md=, tests.
-- Gate: the user's choice recorded; a named =org-cycle= command cycling
-  the three states through =Folds=; tests; tmux check.
+- Gate: the =f= commands in the outline modes' keymap, built on the startup
+  =shownlevels= rule in =Folds=; tests; tmux check.
 
-* TODO Cycle three states
+* DONE Fold depth commands
 :PROPERTIES:
 :ID:       org:01a0f03f-15d5-700a-ac6d-a4bf15e8fbb8
 :ADDED:    [2026-09-29 Tue 19:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 21:10] \\
+  Agent: sonnet-5.5-xhigh
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
 
-Ask which key cycles; implement org-cycle's three states.
+Implement =f <digit>=, =f <arrow>= and their named commands.

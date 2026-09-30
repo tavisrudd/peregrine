@@ -134,6 +134,10 @@ pub(crate) enum Command {
     ToggleFold,
     FoldEntry,
     UnfoldEntry,
+    /// Show exactly headline levels 1 to the number (`f 3`).
+    FoldLevel(u8),
+    FoldMoreLevels,
+    FoldFewerLevels,
     NarrowToSubtree,
     Widen,
     /// Show `*help*`, the keys of the buffer on screen and every buffer.
@@ -664,9 +668,27 @@ impl Keymap {
                 break;
             }
         }
-        let mut choices: Vec<_> = choices
+        // Keys that run one command share an entry: `0/1/2 levels`.
+        let mut grouped: Vec<(Vec<String>, Option<Command>)> = Vec::new();
+        for (key, command) in choices {
+            let same = grouped.iter_mut().find(|(_, other)| {
+                command.is_some_and(|command| other.is_some_and(|o| o.is_same_command(command)))
+            });
+            match same {
+                Some((keys, _)) => keys.push(key),
+                None => grouped.push((vec![key], command)),
+            }
+        }
+        let mut choices: Vec<_> = grouped
             .into_iter()
-            .map(|(key, command)| format!("{key} {}", command.map_or("prefix", Command::label)))
+            .map(|(mut keys, command)| {
+                keys.sort();
+                format!(
+                    "{} {}",
+                    keys.join("/"),
+                    command.map_or("prefix", Command::label)
+                )
+            })
             .collect();
         choices.sort();
         Some(format!("{prefix} →  {}", choices.join("   ·   ")))
@@ -732,6 +754,12 @@ impl Mode {
 }
 
 impl Command {
+    /// Whether both are the one command: `f 2` and `f 3` are the same
+    /// command with a different digit, so they share a name and a doc.
+    pub(super) fn is_same_command(self, other: Self) -> bool {
+        self.identity() == other.identity()
+    }
+
     /// The command's short name, as which-key and `*help*` show it.
     pub(super) fn label(self) -> &'static str {
         match self {
@@ -793,6 +821,9 @@ impl Command {
             Self::ToggleFold => "fold or expand entry",
             Self::FoldEntry => "fold entry",
             Self::UnfoldEntry => "expand entry",
+            Self::FoldLevel(_) => "levels",
+            Self::FoldMoreLevels => "more levels",
+            Self::FoldFewerLevels => "fewer levels",
             Self::NarrowToSubtree => "narrow to subtree",
             Self::Widen => "widen",
             Self::Help => "help",
@@ -876,6 +907,9 @@ impl Command {
             Self::ToggleFold => "Fold or expand the entry at point.",
             Self::FoldEntry => "Fold the entry at point.",
             Self::UnfoldEntry => "Expand the entry at point.",
+            Self::FoldLevel(_) => "Show exactly the headline levels 1 to the key's digit, as #+STARTUP: shownlevels does: bodies above that level are hidden and its headings are folded; 0 and 1 show the top level only.",
+            Self::FoldMoreLevels => "Show one more headline level than now; the depth is the deepest level shown, so a deeper heading under a fold does not count.",
+            Self::FoldFewerLevels => "Show one headline level less than now, down to the top level only (see core/outline-show-more-levels).",
             Self::NarrowToSubtree => "Narrow the contents to the subtree at point.",
             Self::Widen => "Show the whole buffer again after narrowing.",
             Self::Help => "Show *help*: every key, with the keys of the buffer it was opened from.",
@@ -913,6 +947,8 @@ impl Command {
         Self::ToggleDrawers,
         Self::FoldChildren,
         Self::UnfoldChildren,
+        Self::FoldMoreLevels,
+        Self::FoldFewerLevels,
         Self::Recenter,
         Self::LoadTheme,
         Self::EnableTheme,
@@ -950,6 +986,7 @@ impl Command {
         Self::ToggleFold,
         Self::FoldEntry,
         Self::UnfoldEntry,
+        Self::FoldLevel(1),
         Self::MenuNext,
         Self::MenuPrevious,
         Self::MenuNextWrap,
@@ -1049,6 +1086,9 @@ impl Command {
             Self::ToggleFold => Id::global("org-cycle"),
             Self::FoldEntry => Id::global("outline-hide-entry"),
             Self::UnfoldEntry => Id::global("outline-show-entry"),
+            Self::FoldLevel(_) => Id::global("outline-show-levels"),
+            Self::FoldMoreLevels => Id::global("outline-show-more-levels"),
+            Self::FoldFewerLevels => Id::global("outline-show-fewer-levels"),
             Self::NarrowToSubtree => Id::global("org-narrow-to-subtree"),
             Self::Widen => Id::global("widen"),
             Self::PopMark => Id::global("pop-to-mark-command"),
@@ -1569,7 +1609,7 @@ mod tests {
             for (keys, command) in map.bindings(scope) {
                 bound += 1;
                 assert!(
-                    Command::all().any(|listed| listed == command),
+                    Command::all().any(|listed| listed.is_same_command(command)),
                     "{keys} runs {command:?}, which the list of all commands lacks"
                 );
             }
@@ -1976,6 +2016,42 @@ mod tests {
         assert_eq!(kbd("SPC").unwrap()[0].label(), "SPC");
         assert_eq!(kbd("<prior>").unwrap()[0].label(), "<prior>");
         assert_eq!(kbd("<f7>").unwrap()[0].label(), "<f7>");
+    }
+
+    #[test]
+    fn f_is_a_prefix_for_fold_depth_in_outline_modes() {
+        let feed = |map: &mut Keymap, code| map.feed(KeyEvent::new(code, KeyModifiers::NONE));
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&ORG_MODE, &[], &[]);
+        for digit in 0..=9u8 {
+            assert_eq!(
+                feed(&mut map, KeyCode::Char('f')),
+                Resolution::Prefix,
+                "f {digit}"
+            );
+            assert_eq!(
+                feed(&mut map, KeyCode::Char(char::from(b'0' + digit))),
+                Resolution::Command(Command::FoldLevel(digit))
+            );
+        }
+        for (code, command) in [
+            (KeyCode::Right, Command::FoldMoreLevels),
+            (KeyCode::Up, Command::FoldMoreLevels),
+            (KeyCode::Left, Command::FoldFewerLevels),
+            (KeyCode::Down, Command::FoldFewerLevels),
+        ] {
+            assert_eq!(feed(&mut map, KeyCode::Char('f')), Resolution::Prefix);
+            assert_eq!(feed(&mut map, code), Resolution::Command(command));
+        }
+        // The prefix names its choices.
+        feed(&mut map, KeyCode::Char('f'));
+        let hint = map.which_key().unwrap();
+        assert!(hint.contains("0/1/2/3/4/5/6/7/8/9 levels"), "{hint}");
+        assert!(hint.contains("more levels"), "{hint}");
+        assert!(hint.contains("<down>/<left> fewer levels"), "{hint}");
+        // Every digit shares one name and one doc.
+        assert!(Command::FoldLevel(2).is_same_command(Command::FoldLevel(7)));
+        assert!(!Command::FoldLevel(2).is_same_command(Command::FoldMoreLevels));
     }
 
     #[test]

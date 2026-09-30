@@ -2249,6 +2249,20 @@ impl App {
         })
     }
 
+    /// A fold command's `folded` as the change a large buffer stages in the
+    /// background, anchored at the heading at point; `None` when it changes
+    /// no fold, or the buffer is small enough to fold at once.
+    fn staged_fold_change(&self, folded: Folds) -> Option<(bool, Folds, Option<usize>)> {
+        if self.source.len() <= 64 * 1024 || self.search().is_some() || folded == self.folded {
+            return None;
+        }
+        let row = self
+            .heading_at_cursor()
+            .map_or(self.cursor, |heading| heading.row);
+        let source_line = self.view.source_lines.get(row).copied().flatten();
+        Some((self.show_drawers, folded, source_line))
+    }
+
     fn viewport_change(&self, key: KeyEvent) -> Option<(bool, Folds, Option<usize>)> {
         if self.source.len() <= 64 * 1024
             || self.search().is_some()
@@ -2264,14 +2278,7 @@ impl App {
             // which says so.
             let folded =
                 self.child_folds(self.outline_index_at_cursor(), key.code == KeyCode::Right)?;
-            if folded == self.folded {
-                return None;
-            }
-            let row = self
-                .heading_at_cursor()
-                .map_or(self.cursor, |heading| heading.row);
-            let source_line = self.view.source_lines.get(row).copied().flatten();
-            return Some((self.show_drawers, folded, source_line));
+            return self.staged_fold_change(folded);
         }
         if !key.modifiers.is_empty() {
             return None;
@@ -3580,6 +3587,41 @@ impl App {
         Some(folded)
     }
 
+    /// The buffer's folds after a fold depth command (`f <digit>`,
+    /// `f <arrow>`): [`Folds::to_depth`] over the headings of the whole
+    /// buffer, or of the narrowed subtree, whose top heading is level 1.
+    /// `FoldLevel(n)` shows levels 1 to `n`. `FoldMoreLevels` and
+    /// `FoldFewerLevels` move one level from the depth now, the deepest
+    /// level shown ([`Folds::shown_depth`]), staying between the top level
+    /// and the deepest heading. Other commands leave the folds alone.
+    fn depth_folds(&self, command: ViewCommand) -> Result<Folds, &'static str> {
+        let items: Vec<(usize, usize)> = self
+            .outline
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| self.outline_item_in_narrowing(*index))
+            .map(|(_, item)| (item.offset, item.level))
+            .collect();
+        let Some(top) = items.iter().map(|(_, level)| *level).min() else {
+            return Err("No outline for this buffer");
+        };
+        let relative: Vec<(usize, usize)> = items
+            .iter()
+            .map(|(offset, level)| (*offset, level - top + 1))
+            .collect();
+        let deepest = relative.iter().map(|(_, level)| *level).max().unwrap_or(1);
+        let now = self.folded.shown_depth(relative.iter().copied());
+        let shown = match command {
+            ViewCommand::FoldLevel(level) => usize::from(level),
+            ViewCommand::FoldMoreLevels => (now + 1).min(deepest),
+            ViewCommand::FoldFewerLevels => now.saturating_sub(1).max(1),
+            _ => return Ok(self.folded.clone()),
+        };
+        let mut folded = self.folded.clone();
+        folded.merge(&Folds::to_depth(relative, shown), |_| true);
+        Ok(folded)
+    }
+
     fn outline_index_at_cursor(&self) -> Option<usize> {
         let offset = self.heading_at_cursor()?.offset;
         self.outline.iter().position(|item| item.offset == offset)
@@ -3588,17 +3630,33 @@ impl App {
     /// `M-<right>` and `M-<left>`: fold or unfold every child heading of
     /// the heading at point; see [`App::child_folds`].
     fn set_child_folds(&mut self, fold: bool) {
-        let heading = self.heading_at_cursor().map(|heading| heading.offset);
         let Some(folded) = self.child_folds(self.outline_index_at_cursor(), fold) else {
             self.echo_message = Some("No child headings".to_owned());
             return;
         };
+        self.apply_folds(folded);
+    }
+
+    /// Show the buffer with `folded`. Point goes to the heading it was in,
+    /// or to the nearest heading above it that still shows.
+    fn apply_folds(&mut self, folded: Folds) {
+        let mut heading = self.outline_index_at_cursor();
         if folded != self.folded {
             self.folded = folded;
             self.reflow(self.width, self.height);
         }
-        if let Some(offset) = heading {
-            self.select_heading(offset);
+        while let Some(index) = heading {
+            let offset = self.outline[index].offset;
+            if self
+                .view
+                .headings
+                .iter()
+                .any(|shown| shown.offset == offset)
+            {
+                self.select_heading(offset);
+                break;
+            }
+            heading = self.outline[index].parent;
         }
     }
 
@@ -7579,6 +7637,46 @@ fn follow_xref(
     }
 }
 
+/// Start the background update that shows a large buffer's staged fold
+/// (or drawer) change.
+fn stage_view_change(nav: &mut Navigation, change: (bool, Folds, Option<usize>)) {
+    let (show_drawers, folded, anchor) = change;
+    let preview = nav
+        .app
+        .prepare_viewport_preview(show_drawers, &folded, anchor);
+    if preview.is_none() {
+        if let Some(line) = anchor {
+            nav.app.select_line_for_stage(line);
+        }
+    }
+    nav.app.pending_view = Some((nav.app.show_drawers, nav.app.folded.clone()));
+    nav.app.viewport_preview = preview;
+    nav.app.stage_show_drawers(show_drawers);
+    nav.app.folded = folded;
+    nav.stage_rx = Some(spawn_view_update(&nav.app));
+}
+
+/// `f <digit>` and `f <arrow>`, and their `M-x` names: set the shown
+/// buffer's fold depth (see [`App::depth_folds`]). A large buffer stages
+/// the change like the other fold commands. A source view keeps its own
+/// symbol folds, which have no levels.
+fn run_fold_depth(nav: &mut Navigation, command: ViewCommand) {
+    if nav.source_view.is_some() {
+        nav.echo("Fold levels need an Org or Markdown outline".to_owned());
+    } else if nav.stage_rx.is_some() || nav.app.viewport_preview.is_some() {
+        // Headings the stage has not reached yet would keep their folds.
+        nav.echo("Still loading; try again".to_owned());
+    } else {
+        match nav.app.depth_folds(command) {
+            Ok(folded) => match nav.app.staged_fold_change(folded.clone()) {
+                Some(change) => stage_view_change(nav, change),
+                None => nav.app.apply_folds(folded),
+            },
+            Err(message) => nav.echo(message.to_owned()),
+        }
+    }
+}
+
 fn palette_event(command: ViewCommand) -> Option<Event> {
     let (code, modifiers) = match command {
         ViewCommand::SearchHeadings => (KeyCode::Char('t'), KeyModifiers::ALT),
@@ -8854,6 +8952,15 @@ fn run_core(
                         redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(
+                        command @ (ViewCommand::FoldLevel(_)
+                        | ViewCommand::FoldMoreLevels
+                        | ViewCommand::FoldFewerLevels),
+                    ) => {
+                        run_fold_depth(&mut nav, command);
+                        redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(ViewCommand::ShowFileMarks) => {
                         // `g m`: the mark picker over this buffer's marks;
                         // `r` opens it over the global ring.
@@ -9254,6 +9361,9 @@ fn run_core(
                         overlay = opened;
                     }
                 }
+                PaletteAction::Run(
+                    command @ (ViewCommand::FoldMoreLevels | ViewCommand::FoldFewerLevels),
+                ) => run_fold_depth(&mut nav, command),
                 PaletteAction::Run(ViewCommand::SetMajorMode(mode)) => {
                     let visit = nav.set_major_mode(mode, screen.width, screen.height);
                     nav.settle(visit, Return::ModeSwitch, &mut pending_visit);
@@ -9457,20 +9567,8 @@ fn run_core(
                         redraw = nav.app.preview_key(key);
                     }
                 } else if nav.stage_rx.is_none() {
-                    if let Some((show_drawers, folded, anchor)) = nav.app.viewport_change(key) {
-                        let preview =
-                            nav.app
-                                .prepare_viewport_preview(show_drawers, &folded, anchor);
-                        if preview.is_none() {
-                            if let Some(line) = anchor {
-                                nav.app.select_line_for_stage(line);
-                            }
-                        }
-                        nav.app.pending_view = Some((nav.app.show_drawers, nav.app.folded.clone()));
-                        nav.app.viewport_preview = preview;
-                        nav.app.stage_show_drawers(show_drawers);
-                        nav.app.folded = folded.clone();
-                        nav.stage_rx = Some(spawn_view_update(&nav.app));
+                    if let Some(change) = nav.app.viewport_change(key) {
+                        stage_view_change(&mut nav, change);
                         input_burst = 0;
                         redraw = true;
                     } else if nav.app.key(key) {
@@ -9697,6 +9795,7 @@ mod tests {
     };
     use crate::folds::Folds;
     use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
+    use crate::tui::keymap::Command as ViewCommand;
     use crate::tui::motion::{OutlineMotion, PointMotion};
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -12767,6 +12866,110 @@ mod tests {
         assert_eq!(app.folded.get(two), Some(crate::folds::Fold::Subtree));
         app.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
         assert_eq!(app.folded.get(two), None);
+    }
+
+    /// Show the depth command's folds, as the window does for a small buffer.
+    fn fold_depth(app: &mut App, command: ViewCommand) {
+        let folded = app.depth_folds(command).unwrap();
+        app.apply_folds(folded);
+    }
+
+    #[test]
+    fn fold_depth_commands_show_exactly_the_levels_asked_for() {
+        let mut app = App::new(LEVELS_ORG, Path::new("levels.org"), 80, 24);
+        let rows = |app: &App| plain_rows(app).join("\n");
+        fold_depth(&mut app, ViewCommand::FoldLevel(1));
+        let text = rows(&app);
+        assert!(
+            text.contains("One") && text.contains("Other") && !text.contains("Two"),
+            "{text}"
+        );
+        // 0 is the same as 1.
+        let level_one = app.folded.clone();
+        fold_depth(&mut app, ViewCommand::FoldLevel(3));
+        fold_depth(&mut app, ViewCommand::FoldLevel(0));
+        assert_eq!(app.folded, level_one);
+        fold_depth(&mut app, ViewCommand::FoldLevel(2));
+        let text = rows(&app);
+        assert!(
+            text.contains("Two") && !text.contains("Three") && !text.contains("one body"),
+            "{text}"
+        );
+        fold_depth(&mut app, ViewCommand::FoldLevel(3));
+        let text = rows(&app);
+        assert!(
+            text.contains("Three") && !text.contains("one body") && !text.contains("three body"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn fold_depth_arrows_step_from_the_deepest_level_shown() {
+        let mut app = App::new(LEVELS_ORG, Path::new("levels.org"), 80, 24);
+        let (one, two, three) = (
+            outline_offset(&app, "One"),
+            outline_offset(&app, "Two"),
+            outline_offset(&app, "Three"),
+        );
+        let depth = |app: &App| {
+            app.folded
+                .shown_depth(app.outline.iter().map(|item| (item.offset, item.level)))
+        };
+        // Nothing folded: every level shows, so one less is level 2.
+        assert_eq!(depth(&app), 3);
+        fold_depth(&mut app, ViewCommand::FoldFewerLevels);
+        assert_eq!(depth(&app), 2);
+        fold_depth(&mut app, ViewCommand::FoldFewerLevels);
+        assert_eq!(depth(&app), 1);
+        fold_depth(&mut app, ViewCommand::FoldFewerLevels);
+        assert_eq!(depth(&app), 1);
+        fold_depth(&mut app, ViewCommand::FoldMoreLevels);
+        assert_eq!(depth(&app), 2);
+        fold_depth(&mut app, ViewCommand::FoldMoreLevels);
+        assert_eq!(depth(&app), 3);
+        // The deepest heading is level 3: one more stays there.
+        let before = app.folded.clone();
+        fold_depth(&mut app, ViewCommand::FoldMoreLevels);
+        assert_eq!(app.folded, before);
+        // Mixed folds: a subtree folded by hand hides what is below it.
+        fold_depth(&mut app, ViewCommand::FoldLevel(3));
+        app.folded.set(two, Some(crate::folds::Fold::Subtree));
+        assert_eq!(depth(&app), 2);
+        assert_eq!(app.folded.get(three), Some(crate::folds::Fold::Subtree));
+        assert_eq!(app.folded.get(one), Some(crate::folds::Fold::Body));
+    }
+
+    #[test]
+    fn fold_depth_puts_point_on_the_nearest_heading_still_shown() {
+        let mut app = App::new(LEVELS_ORG, Path::new("levels.org"), 80, 24);
+        let three = outline_offset(&app, "Three");
+        app.select_heading(three);
+        fold_depth(&mut app, ViewCommand::FoldLevel(1));
+        let one = outline_offset(&app, "One");
+        assert_eq!(app.heading_at_cursor().unwrap().offset, one);
+    }
+
+    #[test]
+    fn fold_depth_in_a_narrowed_subtree_counts_from_its_top_heading() {
+        let mut app = App::new(LEVELS_ORG, Path::new("levels.org"), 80, 24);
+        let (one, two, other) = (
+            outline_offset(&app, "One"),
+            outline_offset(&app, "Two"),
+            outline_offset(&app, "Other"),
+        );
+        app.select_heading(two);
+        app.zoom_content().unwrap();
+        fold_depth(&mut app, ViewCommand::FoldLevel(1));
+        assert_eq!(app.folded.get(two), Some(crate::folds::Fold::Subtree));
+        // Headings outside the narrowing keep their folds.
+        assert_eq!(app.folded.get(one), None);
+        assert_eq!(app.folded.get(other), None);
+    }
+
+    #[test]
+    fn fold_depth_without_an_outline_says_so() {
+        let app = App::new("just text\n", Path::new("plain.org"), 80, 24);
+        assert!(app.depth_folds(ViewCommand::FoldLevel(2)).is_err());
     }
 
     #[test]
