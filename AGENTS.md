@@ -333,6 +333,11 @@ scripts/pane-shot ov-check "$PANE" "$SCRATCH/phone.png"
 $T kill-server                             # always stop the private server
 ```
 
+- A retained binary (`~/.cache/org-view/bin/org-view-<rev>`) is not named
+  `ov` or `org-view`, so the CLI does not pick the viewer by program name:
+  pass `--tui` (for example `org-view-<rev> --tui README.md`). Its `*help*`
+  links the README only while the build checkout still exists; the Nix
+  package installs the README beside the binary.
 - Find UI bugs before the user does. Beyond the fixed case, exercise the
   features around the change (Org, Markdown and source files; scrolling,
   resizing down to tiny sizes, folds, search, links, narrowing, pickers) and

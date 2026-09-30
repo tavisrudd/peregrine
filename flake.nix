@@ -29,6 +29,7 @@
             nativeCheckInputs = [ pkgs.git pkgs.ripgrep pkgs.delta ];
             postInstall = ''
               wrapProgram "$out/bin/org-view" --prefix PATH : "${lib.makeBinPath runtimeTools}"
+              install -Dm644 README.md "$out/share/doc/org-view/README.md"
               ln -s org-view "$out/bin/ov"
               ln -s org-view "$out/bin/c-org-preview"
             '';

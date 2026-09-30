@@ -10,7 +10,7 @@
 use super::keymap::{key_order, Command, Keymap, Mode, Scope};
 use crate::mode::{Generator, MajorMode, SessionData, Special};
 use crate::org_node::{write_document, OrgBlock, OrgInline, OrgNode, OrgText, Spacing};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The `*help*` buffer's special capability: its text is generated from
 /// the session's key bindings.
@@ -431,13 +431,33 @@ fn mode_section(
     node
 }
 
-/// A link to the README's usage section, when the checkout the viewer was
-/// built from still has it.
+/// Where the README is installed, relative to the directory of the
+/// executable: the Nix package puts it at `$out/share/doc/org-view/`.
+const INSTALLED_README: &str = "../share/doc/org-view/README.md";
+
+/// The README to link: the copy installed beside the executable, else the
+/// one in the checkout the executable was built from. `exe_dir` is the
+/// directory holding the running executable.
+fn find_readme(exe_dir: Option<&Path>, checkout: &Path) -> Option<PathBuf> {
+    exe_dir
+        .map(|dir| dir.join(INSTALLED_README))
+        .into_iter()
+        .chain(std::iter::once(checkout.join("README.md")))
+        .find(|path| path.is_file())
+}
+
+/// A link to the README's usage section, when the package installed it or
+/// the checkout the viewer was built from still has it.
 fn readme_link() -> Option<OrgInline> {
-    let readme = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md"));
-    let target = readme.to_str()?;
-    readme.is_file().then(|| OrgInline::Link {
-        target: format!("file:{target}::#use"),
+    let exe = std::env::current_exe().ok();
+    let readme = find_readme(
+        exe.as_deref().and_then(Path::parent),
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+    )?;
+    // Resolve `..` so the link shows and opens a plain path.
+    let readme = readme.canonicalize().unwrap_or(readme);
+    Some(OrgInline::Link {
+        target: format!("file:{}::#use", readme.to_str()?),
         label: "README, Use".to_owned(),
     })
 }
@@ -566,5 +586,33 @@ mod tests {
                 assert!(plain.contains("Move point down a"), "{width}");
             }
         }
+    }
+
+    #[test]
+    fn readme_is_found_beside_the_executable_before_the_checkout() {
+        let root = std::env::temp_dir().join(format!("ov-readme-{}", std::process::id()));
+        let bin = root.join("pkg/bin");
+        let doc = root.join("pkg/share/doc/org-view");
+        let checkout = root.join("checkout");
+        for dir in [&bin, &doc, &checkout] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        // Only the checkout has one: it is the fallback.
+        std::fs::write(checkout.join("README.md"), "checkout").unwrap();
+        let found = find_readme(Some(&bin), &checkout).unwrap();
+        assert_eq!(found, checkout.join("README.md"));
+        // Once installed, the installed copy wins.
+        std::fs::write(doc.join("README.md"), "installed").unwrap();
+        let found = find_readme(Some(&bin), &checkout).unwrap();
+        assert_eq!(std::fs::read_to_string(found).unwrap(), "installed");
+        // No executable directory: the checkout again; neither: nothing.
+        assert_eq!(
+            find_readme(None, &checkout).unwrap(),
+            checkout.join("README.md")
+        );
+        assert!(find_readme(Some(&bin), &root.join("gone")).is_some());
+        std::fs::remove_file(doc.join("README.md")).unwrap();
+        assert!(find_readme(Some(&bin), &root.join("gone")).is_none());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

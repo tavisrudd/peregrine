@@ -44,10 +44,15 @@ Org itself (and Markdown autolinks) treat it as a link.
   existing bracket links; a test; a =bench_ab.py= comparison (the
   renderer is hot); tmux at 100 and 54 columns.
 
-* TODO Link bare URLs in prose
+* DONE Link bare URLs in prose
 :PROPERTIES:
 :ID:       org:01a0ef84-40a8-7b1e-b702-488921b7b4d8
 :ADDED:    [2026-09-29 Tue 16:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 18:21] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Recognise bare URLs in the renderer's inline pass with the shared recogniser.
