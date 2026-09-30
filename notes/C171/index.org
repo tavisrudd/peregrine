@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C171
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29 (screenshot): C67 needs reopening; the emoji row in an example block still breaks the frame
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f048-ad49-731b-9905-5bec7d1d0482
+:ADDED:    [2026-09-29 Tue 20:08]
+:END:
+#+title: C171 — Emoji width in example blocks
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f048-ad50-77bb-b48e-74e4aba22e1c
+:ADDED:    [2026-09-29 Tue 20:08]
+:END:
+
+Follow-up to C67 (which the =c= tool will not reopen). User screenshot
+2026-09-29 (=~/screenshots/2026-09-29-20-07-20.grover.reg.png=): viewing
+C67's own card in =ov=, its repro inside a =#+begin_example= block,
+
+#+begin_example
+,#+begin_src rust
+let x = "❤️❤️❤️❤️❤️❤️❤️❤️❤️❤️"; // ok
+,#+end_src
+#+end_example
+
+renders the emoji row without its right border: the row's background runs
+past the frame's right edge, and a stray piece of the frame (a =│= and
+background) lands on the row below. C67 made source blocks walk glyph
+clusters (=glyph_len=, =continues_glyph=) and made the canvas fold joiner
+sequences; example blocks (and possibly other framed blocks: quotes,
+verse, drawers, tables) still measure or pad per character somewhere, or
+the frame's right border is placed from a different width than the canvas
+draws.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f048-ad55-76f6-8c8a-90bff985ae59
+:ADDED:    [2026-09-29 Tue 20:08]
+:END:
+
+- Allowed paths: block framing and width measurement in =src/render.rs=,
+  =src/render/code.rs=, =src/render/table.rs=, =src/tui/canvas.rs=, tests.
+- Gate: every framed block (src, example, quote, verse, center, drawers,
+  tables) keeps its right border on rows with FE0F emoji, ZWJ sequences
+  and CJK, through the one glyph measurement; a test per block kind; tmux
+  screenshot of C67's card and of a fixture at 100 and 54 columns, looked
+  at; =bench_ab.py= no regression.
+
+* TODO One glyph width for every framed block
+:PROPERTIES:
+:ID:       org:01a0f048-ad5b-7f6d-a415-847f3c4e2682
+:ADDED:    [2026-09-29 Tue 20:08]
+:END:
+
+Find where example blocks measure differently and route every framed
+block through the shared glyph width.
