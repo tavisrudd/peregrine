@@ -602,3 +602,6 @@ diagnostic figures, not a terminal frame-latency claim.
 - The Elisp scroll and TSV rendering diagnosis is recorded in
   =docs/source-scroll-profile-2026-09-27.org=, including the limits of its
   exploratory profile.
+- A declaration outline of a source over 256 KiB is parsed a piece at a time
+  (=Grammar::by_piece=), so no tree of the whole file lives at once; the
+  symbols themselves (owned strings per entry) remain the outline's memory.
