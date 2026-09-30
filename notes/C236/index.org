@@ -63,3 +63,18 @@ turns plain, that call must pass =--pretty= (or =--print=) in the same
 change; fix it in =~/src/agentic-workflow= with a test, as AGENTS.md
 section 5 allows, and =nix profile upgrade c=. Check =c='s other
 =org-view= calls for agent-facing text that should use =--plain=.
+
+User decision 2026-09-30: the flags are two independent axes.
+
+| Flag       | Axis        | Meaning                                              |
+|------------+-------------+------------------------------------------------------|
+| =--print=  | destination | write to standard output instead of the viewer       |
+| =--plain=  | style       | token-lean render, no colour                         |
+| =--pretty= | style       | decorated render (colour by the =CLICOLOR= rules)    |
+
+- =--plain= and =--pretty= conflict.
+- Without a terminal the destination is standard output; the style
+  defaults to plain unless =--pretty= is given.
+- With a terminal and =--print=, the style defaults to pretty.
+- With a terminal, =--plain= or =--pretty= alone also means standard
+  output (today =--plain= already does).
