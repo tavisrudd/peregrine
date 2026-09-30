@@ -440,6 +440,107 @@ pub(crate) fn list_item_indent(line: &str) -> Option<usize> {
     .then_some(indent)
 }
 
+/// A plain list item as `org-cycle` folds it, found by [`list_items`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ListItem {
+    /// Byte offset of the item's first line.
+    pub(crate) offset: usize,
+    /// Nesting depth: 1 for the item scanned from, 2 for its sub-items.
+    pub(crate) depth: usize,
+    /// Where the item ends, before the blank lines after it (Org's
+    /// `org-list-get-item-end-before-blank`): its sub-items included.
+    pub(crate) end: usize,
+    /// Whether the item has text of its own below its first line, outside
+    /// its sub-items.
+    pub(crate) body: bool,
+}
+
+impl ListItem {
+    /// What a fold on the item hides: from the line after its first to its
+    /// end, empty when it is one line.
+    pub(crate) fn hidden(&self, text: &str) -> std::ops::Range<usize> {
+        let first_end = text[self.offset..]
+            .find('\n')
+            .map_or(text.len(), |newline| self.offset + newline + 1);
+        first_end.min(self.end)..self.end
+    }
+}
+
+/// The plain list item whose first line starts at byte `line` of `text`,
+/// then each of its sub-items at any depth, in order; empty when that line
+/// is no item. Org's rules: a line belongs to an item while it is indented
+/// more than the item's bullet (lines inside a block go with the block's
+/// first line), and a heading or two blank lines in a row end the list.
+pub(crate) fn list_items(text: &str, line: usize) -> Vec<ListItem> {
+    let Some(rest) = text.get(line..) else {
+        return Vec::new();
+    };
+    if line > 0 && !text[..line].ends_with('\n') {
+        return Vec::new();
+    }
+    let mut items: Vec<ListItem> = Vec::new();
+    // The open items: index into `items` and bullet indent, innermost last.
+    let mut open: Vec<(usize, usize)> = Vec::new();
+    // The end of the last line with text, which ends every item it closes.
+    let mut last_text_end = line;
+    let mut blank_run = 0;
+    for scanned in structure(rest) {
+        let offset = line + scanned.offset;
+        let line_end = text[offset..]
+            .find('\n')
+            .map_or(text.len(), |newline| offset + newline + 1);
+        let in_block = matches!(
+            scanned.kind,
+            LineKind::BlockLine { .. } | LineKind::BlockEnd { .. }
+        );
+        if matches!(scanned.kind, LineKind::Heading(_)) {
+            break;
+        }
+        if scanned.text.trim().is_empty() && !in_block {
+            blank_run += 1;
+            if blank_run >= 2 {
+                break;
+            }
+            continue;
+        }
+        blank_run = 0;
+        if !in_block {
+            let indent = scanned
+                .text
+                .bytes()
+                .take_while(|byte| *byte == b' ' || *byte == b'\t')
+                .count();
+            while open.last().is_some_and(|(_, bullet)| *bullet >= indent) {
+                let (index, _) = open.pop().unwrap();
+                items[index].end = last_text_end;
+            }
+            let item = (scanned.kind == LineKind::Text)
+                .then(|| list_item_indent(scanned.text))
+                .flatten();
+            match (item, open.last()) {
+                (Some(bullet), _) if items.is_empty() || !open.is_empty() => {
+                    items.push(ListItem {
+                        offset,
+                        depth: open.len() + 1,
+                        end: line_end,
+                        body: false,
+                    });
+                    open.push((items.len() - 1, bullet));
+                }
+                (None, Some((index, _))) => items[*index].body = true,
+                _ => break,
+            }
+        } else if let Some((index, _)) = open.last() {
+            items[*index].body = true;
+        }
+        last_text_end = line_end;
+    }
+    for (index, _) in open {
+        items[index].end = last_text_end;
+    }
+    items
+}
+
 /// Whether `line` opens a drawer other than the property drawer: a
 /// `:NAME:` line (letters, digits, `-` and `_`) whose `:END:` line comes
 /// later in `rest`, the section after it, as Org's drawer rule reads it.
@@ -542,7 +643,10 @@ pub(crate) fn block_ranges(source: &str) -> Vec<(usize, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{element_at, entry_shows_text, lines, startup_visibility, Heading, LineKind};
+    use super::{
+        element_at, entry_shows_text, lines, list_items, startup_visibility, Heading, LineKind,
+        ListItem,
+    };
     use crate::folds::Fold;
     use crate::mode::Element;
 
@@ -777,6 +881,44 @@ mod tests {
         assert_eq!(at("| a"), Element::Text);
         // A block with no end is text.
         assert_eq!(at("#+begin_unclosed"), Element::Text);
+    }
+
+    #[test]
+    fn list_items_follow_orgs_list_rules() {
+        let text = "- a\n  a text\n  - b\n    #+begin_src sh\necho\n    #+end_src\n\n\
+                    \x20 - c\n\n  after c\n- d\n";
+        let at = |needle: &str| text.find(needle).unwrap();
+        let items = list_items(text, 0);
+        let offsets: Vec<(usize, usize, bool)> = items
+            .iter()
+            .map(|item| (item.offset, item.depth, item.body))
+            .collect();
+        // `- a` has text of its own before and after its sub-items; `- b`
+        // holds a block whose lines sit at column 0; `- c` is one line.
+        assert_eq!(
+            offsets,
+            [
+                (0, 1, true),
+                (at("  - b"), 2, true),
+                (at("  - c"), 2, false)
+            ]
+        );
+        // Each ends before the blank lines after it; `- a` at `- d`.
+        let end_of = |needle: &str| at(needle) + needle.len() + 1;
+        assert_eq!(items[0].end, end_of("  after c"));
+        assert_eq!(items[1].end, end_of("    #+end_src"));
+        assert_eq!(items[2].end, end_of("  - c"));
+        assert_eq!(items[0].hidden(text), at("  a text")..end_of("  after c"));
+        assert!(items[2].hidden(text).is_empty());
+        // A heading or two blank lines end the list.
+        let ends = |text: &str| list_items(text, 0)[0].end;
+        assert_eq!(ends("- a\n  more\n* H\n  more\n"), 11);
+        assert_eq!(ends("- a\n\n\n  more\n"), 4);
+        // Not an item: a paragraph, a heading, the middle of a line.
+        assert_eq!(list_items("text\n- a\n", 0), Vec::<ListItem>::new());
+        assert!(list_items("* H\n", 0).is_empty());
+        assert!(list_items("- a\n", 1).is_empty());
+        assert!(list_items("- a\n", 9).is_empty());
     }
 
     #[test]

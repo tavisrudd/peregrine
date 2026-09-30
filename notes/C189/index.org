@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C189
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: do we have list item folding queued? (TAB org-cycle on list items, C181)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 22:54]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+- Card state STARTED → DONE [2026-09-29 Tue 23:21]
+  Note: fd44160
   Agent: opus-5.5-medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
@@ -54,10 +58,15 @@ Markdown projection.
   a folded item; the folds survive reflow and staged changes; tests; tmux
   check at 100 and 54 columns; =bench_ab.py= no render regression.
 
-* TODO Cycle list items
+* DONE Cycle list items
 :PROPERTIES:
 :ID:       org:01a0f0e0-54fe-7577-b0ec-72c4a176f88b
 :ADDED:    [2026-09-29 Tue 22:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 23:15] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Let =Folds= hold item folds, render them, and route =org-cycle= on an item to them.

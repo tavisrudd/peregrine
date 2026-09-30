@@ -466,7 +466,10 @@ diagnostic figures, not a terminal frame-latency claim.
   by a panic, every group still running is killed. A =LatestWorker=
   runs one request at a time and takes the newest one waiting; a newer
   request cancels the one running, which stops at its next cancellation
-  check, with no grace period.
+  check, with no grace period. A poll takes every result ready and
+  delivers only the newest (the latest request's own, else the newest
+  stale one), so fast loads that finish between polls never queue up
+  behind the selection.
 - Every picker that previews a buffer in the window (=x f=, =x b=, the
   =*log*=, =r= and =g m=) goes through the one pipeline in =src/tui/preview.rs=,
   with per-picker knobs (=PreviewOptions=; today only the current-line
@@ -480,7 +483,8 @@ diagnostic figures, not a terminal frame-latency claim.
   stays whole. A candidate whose selection the picker moved past is shown
   only when the next selection arrives, if it is ready by then, so the
   preview follows a held key; once input stops, only the landed selection
-  is published. Point moved in place (the next mark in the file =r= or
+  is published. The event loop polls the pipeline every millisecond while
+  a load or a candidate is pending. Point moved in place (the next mark in the file =r= or
   =g m= previews) holds the frame the same way until its rows are coloured. Both
   holds give up after one second. The document render of a load (the
   first 64 KiB, or a mark's section) is one batch between cancellation
@@ -526,34 +530,36 @@ diagnostic figures, not a terminal frame-latency claim.
   =MANIFEST.tsv= and have no manifest row; retain a fresh control instead of
   citing them.
 - The allocation regressions in =src/tui/alloc_regression.rs= count UI-thread
-  allocations after warm-up. =ScreenPresenter::present= repainting a warm
-  frame allocates nothing, and the test asserts zero; so does the
-  current-line highlight (=src/tui/current_line.rs=), decided once per frame
-  and filled on point's row. The draw calls above it
-  still allocate, and their tests assert the measured count as a ceiling;
-  the constants in =src/tui/alloc_regression.rs= are the current figures.
-  Both warm-ups wait for background highlighting (source block highlight
-  threads for =App=, the full-file cache for =SourceView=), so the counts
-  repeat exactly from run to run.
+  allocations after warm-up. Both warm-ups wait for background highlighting
+  (source block highlight threads for =App=, the full-file cache for
+  =SourceView=), so the counts repeat exactly from run to run. These assert
+  zero:
+  - =ScreenPresenter::present= repainting a warm frame, and the frame
+    timing around it.
+  - The current-line highlight (=src/tui/current_line.rs=), decided once per
+    frame and filled on point's row.
   - =App::draw= plus =present= on an Org document with tables and source
-    blocks, for unchanged frames and for half-page frames, at 100×30 and
-    54×30.
-  - =SourceView::draw= plus =present= on warm arrow scrolling in
-    =src/tui/keymap.rs= at 100×30.
-  - The allocating call sites: the labels still built as strings each frame,
-    =modeline=, =modeline_parts= and =modeline_file_label= (the mode's icon
-    and name are static strings);
-    the active query copy in =App::draw=; the header row, laid out again
-    only when its breadcrumb, width or hover changes (=HeaderLine= in
-    =src/tui/header_line.rs= keeps its segments' strings and its row between
-    frames). Row painting itself no longer allocates once the canvas is
-    warm.
-  - Movement allocates nothing: =movement_primitives_do_not_allocate= runs
-    every primitive of =src/tui/motion.rs= (point, pages, wheel, bursts,
-    recentring, edges) on a warm document and source view and asserts zero;
-    =SourceView::request_visible= allocates only when a chunk near the
-    screen is not highlighted yet. Lower a ceiling in the same commit that removes
-    allocations; never raise one to let a change pass.
+    blocks, for unchanged frames and for half-page frames at 100×30 and
+    54×30: rows are decoded into the warm canvas; the modeline
+    (=ModelineCache= in =src/tui.rs=) is written again only when the path
+    label, major mode, width or theme changes; and the header
+    (=HeaderLine= in =src/tui/header_line.rs=) lays out a changed breadcrumb
+    in storage it keeps, its labels fitted with =LabelFit= rather than
+    shortened copies.
+  - =SourceView::draw= plus =present= on warm arrow and page scrolling in a
+    fixed Rust fixture at 100×30 and 54×30: =SourceView::request_visible=
+    asks for nothing while
+    every chunk near the screen is highlighted, and the source view keeps
+    its modeline the same way.
+  - Movement: =movement_primitives_do_not_allocate= runs every primitive of
+    =src/tui/motion.rs= (point, pages, wheel, bursts, recentring, edges) on
+    a warm document and source view.
+  Paths the regressions do not enter are not held to zero: a frame with an
+  active search or tree search builds its prompt with =format!=, compiles
+  its matcher and collects each matching row's ranges, and picker panels
+  are not measured. A path brought under a regression asserts zero, or its
+  measured count as a ceiling recorded here as debt; never raise a ceiling
+  to let a change pass.
 - Prior measurements and corpora are in =docs/viewport-performance-2026-09-26.md=
   and =docs/performance-review-2026-09-26.md=. Extend those with new retained
   controls rather than replacing old observations.

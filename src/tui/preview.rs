@@ -377,13 +377,12 @@ impl Preview {
         Some(std::mem::take(&mut self.pending_accept))
     }
 
-    /// How long to wait for input before polling again while waiting.
+    /// How long to wait for input before polling again while waiting: a
+    /// load or a candidate being styled is taken within a millisecond of
+    /// being ready, so the landed selection is not held back to the next
+    /// 16 ms tick after a run stops.
     pub(super) fn poll_interval(&self) -> Duration {
-        if self.pending.is_some() {
-            Duration::from_millis(1)
-        } else {
-            Duration::from_millis(16)
-        }
+        Duration::from_millis(1)
     }
 
     /// Whether a candidate may be published now: at most one per terminal
@@ -561,6 +560,15 @@ impl Preview {
             buffer = buffer.completed(&key.0, width, height);
         }
         Some((key, buffer))
+    }
+
+    /// Wait, without polling, until the worker has sent the latest load's
+    /// result.
+    #[cfg(test)]
+    pub(super) fn wait_loaded(&self) {
+        if let Some(worker) = &self.worker {
+            worker.wait_finished();
+        }
     }
 
     /// Poll until nothing is loading or being readied.

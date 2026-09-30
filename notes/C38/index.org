@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C38
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   QA pass 2026-09-29: findings that predate the merged fixes
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ec3f-9a2c-77b8-ac39-dce8bd11a533
 :ADDED:    [2026-09-29 Tue 01:19]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 23:09]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+- Card state STARTED → DONE [2026-09-29 Tue 23:13]
+  Note: 13afa1f, 053e399; bench waived: no draw-path change
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 #+title: C38 — Which-key and file info layout
 #+date: 2026-09-29
@@ -44,10 +53,16 @@ directory and may be gone; each repro is complete without them.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
 
-* TODO Which-key key names
+* DONE Which-key key names
 :PROPERTIES:
 :ID:       org:01a0ec40-f627-7049-95b8-dc578071e817
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 23:12] \\
+  F keys already named on main; regression test added; which-key elides whole entries
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Which-key shows =F(7)= instead of =<f7>=. The key name falls back to the
@@ -59,10 +74,16 @@ or elide it so each shown entry is whole.
 Repro: press a prefix key whose bindings include a function key, and read
 the which-key line at 100 and at 30 columns.
 
-* TODO File info alignment and narrow layout
+* DONE File info alignment and narrow layout
 :PROPERTIES:
 :ID:       org:01a0ec40-f62c-72e6-b841-1786249b8007
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 23:12] \\
+  Path alignment and empty heading already fixed on main; own rows now win at narrow sizes
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Three layout bugs in the file info screen (=x i=):

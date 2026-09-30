@@ -841,6 +841,7 @@ mod tests {
         navigation::{Buffer, Navigation},
         strip_ansi, App, PanelRows, ScreenSize,
     };
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use std::{
         fs,
         path::{Path, PathBuf},
@@ -1742,6 +1743,67 @@ mod tests {
         }
         assert_eq!(published, [landed]);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Runs `moves` inputs over the preview of small Org notes as a held key
+    /// or wheel faster than the event loop polls: every load finishes
+    /// before the next input and nothing is polled until the run stops.
+    /// Returns what the first poll after the run publishes.
+    fn run_without_polls(moves: usize, input: impl Fn(&FilePicker, usize) -> Event) -> String {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-preview-pile-{unique}"));
+        fs::create_dir_all(&root).unwrap();
+        let origin = root.join("origin.org");
+        fs::write(&origin, "* Origin\n").unwrap();
+        let files = notes(&root, moves + 1, 1);
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let messages = MessageLog::default();
+        let session = SessionData::with_log(&messages);
+        let mut picker = FilePicker::marked_buffers(&origin, &files, test_origin());
+        let mut nav = window(&origin, screen.height);
+        picker.show_selection(&mut nav, &session, screen.height);
+        for _ in 0..moves {
+            picker.preview.wait_loaded();
+            let event = input(&picker, screen.height);
+            assert_eq!(
+                picker.handle(event, None, &mut nav, &session, screen),
+                Action::Keep
+            );
+        }
+        picker.preview.wait_loaded();
+        // One poll: the landed file's own load is there, behind the loads
+        // of every file the run passed.
+        assert!(picker.preview.poll(&mut nav).is_some(), "nothing published");
+        let shown = nav.app.outline[0].path.clone();
+        fs::remove_dir_all(root).unwrap();
+        shown
+    }
+
+    #[test]
+    fn a_held_key_that_outruns_the_polls_lands_on_its_selection_at_once() {
+        let down =
+            |_: &FilePicker, _: usize| Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        assert_eq!(run_without_polls(8, down), "Note 8");
+    }
+
+    #[test]
+    fn a_wheel_run_that_outruns_the_polls_lands_on_its_selection_at_once() {
+        let wheel = |picker: &FilePicker, height: usize| {
+            let panel = PanelRows::for_frame(height, picker.panel_rows(height));
+            Event::Mouse(crossterm::event::MouseEvent {
+                kind: crossterm::event::MouseEventKind::ScrollDown,
+                column: 4,
+                row: picker.candidate_row_start(panel.results) as u16,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        assert_eq!(run_without_polls(8, wheel), "Note 8");
     }
 
     #[test]

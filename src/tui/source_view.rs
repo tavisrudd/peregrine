@@ -985,6 +985,8 @@ pub(super) struct SourceView {
     recenter: RecenterCycle,
     /// The window's header line over this buffer's symbol outline.
     pub(super) header: HeaderLine,
+    /// The window's modeline, kept between frames.
+    modeline: super::ModelineCache,
     comment_links: HashMap<usize, CommentLinks>,
     visible_links: Vec<LinkHit>,
     hovered_link: Option<(usize, usize, usize)>,
@@ -1221,11 +1223,16 @@ impl SourceView {
     pub(super) fn tree_unavailable_message(&self) -> Option<&'static str> {
         if !self.outline_ready {
             Some("Outline is still loading")
-        } else if self.outline.is_empty() {
-            Some("No outline for this file")
         } else {
-            None
+            self.no_outline_message()
         }
+    }
+
+    /// Why no outline command can open: the parse finished and found no
+    /// symbols. Imenu may still open while the parse runs, since its picker
+    /// fills when the outline arrives.
+    fn no_outline_message(&self) -> Option<&'static str> {
+        (self.outline_ready && self.outline.is_empty()).then_some("No outline for this file")
     }
 
     pub(super) fn take_marks(&mut self) -> Vec<SourceMark> {
@@ -1412,6 +1419,7 @@ impl SourceView {
             last_tree_click: None,
             recenter: RecenterCycle::default(),
             header: HeaderLine::default(),
+            modeline: super::ModelineCache::default(),
             comment_links: HashMap::new(),
             visible_links: Vec::new(),
             hovered_link: None,
@@ -2741,6 +2749,10 @@ impl SourceView {
                     return false;
                 }
                 if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('t') {
+                    if let Some(message) = self.no_outline_message() {
+                        self.echo_message = Some(message.to_owned().into());
+                        return false;
+                    }
                     self.picker = Some(SymbolPicker {
                         query: String::new(),
                         input_cursor: 0,
@@ -3216,10 +3228,12 @@ impl SourceView {
         Ok(())
     }
 
-    fn draw_footer(&self, canvas: &mut Canvas) {
-        let footer = super::modeline(self, self.width);
+    fn draw_footer(&mut self, canvas: &mut Canvas) {
         let (_, _, body_start, viewport) = self.panel_geometry();
-        canvas.text(body_start + viewport, 0, &footer, self.width);
+        let footer = self
+            .modeline
+            .text(&self.path_label, self.major_mode, self.width);
+        canvas.text(body_start + viewport, 0, footer, self.width);
     }
 
     /// Line `index` of the source, without its line ending.
@@ -4176,6 +4190,75 @@ mod tests {
         );
         view.go_to(1);
         assert!(view.header_segments(Instant::now()).is_empty());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn cancelled_search_returns_the_header_to_the_start_line() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-header-cancel-{}", std::process::id()))
+            .with_extension("rs");
+        let mut contents = String::from("fn long_function() {\n");
+        for index in 0..40 {
+            contents.push_str(&format!("    let value_{index} = {index};\n"));
+        }
+        contents.push_str("}\n");
+        std::fs::write(&path, contents).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !view.outline_ready && Instant::now() < deadline {
+            view.poll();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(view.outline_ready);
+        assert!(view.header_segments(Instant::now()).is_empty());
+        key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
+        for ch in "value_35".chars() {
+            key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+        }
+        assert_eq!(view.point, 37);
+        assert_eq!(
+            view.header_segments(Instant::now())[0].2,
+            "fn long_function",
+            "the search moved into the function"
+        );
+        key(&mut view, KeyCode::Char('g'), KeyModifiers::CONTROL);
+        assert_eq!(view.point, 1);
+        assert!(
+            view.header_segments(Instant::now()).is_empty(),
+            "the header follows point back to line 1"
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn imenu_on_a_file_without_an_outline_echoes_instead_of_opening() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-no-outline-imenu-{}", std::process::id()))
+            .with_extension("txt");
+        std::fs::write(&path, "a: 1\nb: 2\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 24).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !view.outline_ready && Instant::now() < deadline {
+            view.poll();
+            std::thread::yield_now();
+        }
+        assert!(view.outline_ready);
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
+        assert!(view.picker.is_none());
+        assert_eq!(view.echo_message(), Some("No outline for this file"));
         std::fs::remove_file(path).unwrap();
     }
 

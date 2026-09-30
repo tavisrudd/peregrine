@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C37
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   QA pass 2026-09-29: findings that predate the merged fixes
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ec3f-9883-7475-9638-0871fad7750f
 :ADDED:    [2026-09-29 Tue 01:19]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 23:00]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+- Card state STARTED → DONE [2026-09-29 Tue 23:08]
+  Note: f4e7d01, 0d161f3
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 #+title: C37 — Source view header and outline pickers
 #+date: 2026-09-29
@@ -46,10 +55,16 @@ directory and may be gone; each repro is complete without them.
     =performance.org= "Measurement and acceptance", including the
     =source_scroll_harness=, cited in the commit.
 
-* TODO Header after cancelled search
+* DONE Header after cancelled search
 :PROPERTIES:
 :ID:       org:01a0ec40-f514-7daf-b0aa-6d3afa0c6823
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 23:07] \\
+  Already fixed on main; regression test added
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 After a search is cancelled, the source view returns to its starting line
@@ -60,10 +75,15 @@ Repro: open =src/tui.rs= at 100x30, press =C-s=, type =zzzqqqnotfound=,
 press =C-g=. The view is back at line 1, but the header still names a test
 function. QA screenshot: =qa-structapp.png=.
 
-* TODO Empty outline picker
+* DONE Empty outline picker
 :PROPERTIES:
 :ID:       org:01a0ec40-f51a-7f4b-b6b7-0c5c8973a15e
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 23:06] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 =M-t= on a file with no outline, such as a YAML file, opens an empty

@@ -53,6 +53,9 @@ pub(crate) struct OrgStructure {
     /// Single-line inline objects, sorted by start then by descending end.
     pub(crate) inline: Vec<InlineSpan>,
     pub(crate) drawers: Vec<DrawerRange>,
+    /// The first-line offsets of the plain list items whose fold hides
+    /// text, sorted: each draws its fold's mark after its first line.
+    folded_items: Vec<usize>,
     latex_environments: Vec<Range>,
     /// Blocks drawn as a box, from `#+begin_` to `#+end_`, that are not
     /// inside another such block. A `#+begin_` line without its end line
@@ -745,6 +748,13 @@ fn scan_org(
             }
         }
     }
+    let folded_items: Vec<usize> = folded_list_items(source, folded)
+        .into_iter()
+        .map(|(offset, hidden)| {
+            excluded.push((hidden.start, hidden.end));
+            offset
+        })
+        .collect();
     excluded.sort_unstable();
     let mut kept = 0;
     for index in 0..excluded.len() {
@@ -780,11 +790,42 @@ fn scan_org(
         headings,
         inline,
         drawers,
+        folded_items,
         latex_environments,
         display_math,
         entities,
         rules,
     }
+}
+
+/// The plain list items `folded` folds that hide text, sorted, each with
+/// what it hides: everything below its first line, as
+/// [`crate::org_scan::ListItem::hidden`] reads it. A fold whose offset
+/// starts no item's line in `source` (a heading's, which the parse hides)
+/// is skipped, and so is an item of one line. The renderer hides these
+/// ranges, and search reveals a match inside one by opening its item.
+pub(crate) fn folded_list_items(
+    source: &str,
+    folded: &Folds,
+) -> Vec<(usize, std::ops::Range<usize>)> {
+    let mut items = Vec::new();
+    if folded.is_empty() {
+        return items;
+    }
+    for (offset, _) in folded.iter() {
+        let Some(item) = crate::org_scan::list_items(source, offset)
+            .into_iter()
+            .next()
+        else {
+            continue;
+        };
+        let hidden = item.hidden(source);
+        if !hidden.is_empty() {
+            items.push((offset, hidden));
+        }
+    }
+    items.sort_unstable_by_key(|(offset, _)| *offset);
+    items
 }
 
 /// The glyph `org-pretty-entities` shows for an entity, from its UTF-8
@@ -2448,6 +2489,7 @@ pub(crate) fn render_view_with_source_highlighting(
         headings,
         inline,
         drawers,
+        folded_items,
         latex_environments,
         blocks,
         centers,
@@ -2789,7 +2831,7 @@ pub(crate) fn render_view_with_source_highlighting(
         let break_marker = explicit_paragraph_break(line, layout.markdown);
         // Where a heading's title text starts: its rows wrap under it.
         let mut title_offset = None;
-        let (text, preserve) = if let Some(heading) = heading {
+        let (mut text, preserve) = if let Some(heading) = heading {
             let level = heading.level;
             let title = headings.title(heading);
             let keyword = headings.keyword(heading, source);
@@ -2902,11 +2944,8 @@ pub(crate) fn render_view_with_source_highlighting(
                     headline.push_str("\x1b[0m");
                 }
             }
-            match heading.fold {
-                Some(Fold::Subtree) => headline.push_str(" ⤷"),
-                Some(Fold::Body) => headline.push_str(" …"),
-                Some(Fold::Children) => headline.push_str(" ↴"),
-                None => {}
+            if let Some(fold) = heading.fold {
+                headline.push_str(fold.mark());
             }
             (headline, true)
         } else if let Some(drawer) = drawer {
@@ -3028,6 +3067,9 @@ pub(crate) fn render_view_with_source_highlighting(
                     &mut source_lines,
                     fill_width,
                 );
+                if folded_items.binary_search(&offset).is_ok() {
+                    text.push_str(Fold::Subtree.mark());
+                }
                 paragraph.append(&text, source_line, current_level + 1 + source_indent);
                 paragraph.list_continuation_indent = Some(continuation_indent);
                 if hard_break {
@@ -3606,6 +3648,28 @@ mod tests {
         assert_eq!(view.headings.len(), 2);
         assert_eq!(view.headings[0].offset, 0);
         assert_eq!(view.headings[1].title, "Second");
+    }
+
+    #[test]
+    fn a_folded_list_item_shows_its_first_line_with_a_mark() {
+        let source = "* H\n- a\n  a text\n  - b\n    b text\n- c\n- d\n";
+        let fold = |needle: &str| Folds::from([source.find(needle).unwrap()]);
+        let text = render_view(source, 60, false, &fold("- a"), false).text;
+        assert!(text.contains("– a ⤷"), "{text}");
+        for hidden in ["a text", "b", "b text"] {
+            assert!(
+                !text.lines().any(|line| line.trim_start().ends_with(hidden)),
+                "{hidden}:\n{text}"
+            );
+        }
+        assert!(text.contains("– c") && text.contains("– d"), "{text}");
+        // A nested item folds on its own.
+        let text = render_view(source, 60, false, &fold("  - b"), false).text;
+        assert!(text.contains("a text") && text.contains("– b ⤷"), "{text}");
+        assert!(!text.contains("b text"), "{text}");
+        // An item of one line has nothing to hide: no mark.
+        let text = render_view(source, 60, false, &fold("- c"), false).text;
+        assert!(!text.contains('⤷'), "{text}");
     }
 
     #[test]

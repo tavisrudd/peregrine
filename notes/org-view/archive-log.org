@@ -116,6 +116,10 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 22:46] [[file-rev:5fc6fd3:notes/C185/index.org][C185]] — 5fc6fd3
 - [2026-09-29 Tue 22:53] [[file-rev:2237a2f:notes/C186/index.org][C186]] — dd61146
 - [2026-09-29 Tue 22:53] [[file-rev:2237a2f:notes/C187/index.org][C187]] — b8f7bc3
+- [2026-09-29 Tue 23:00] [[file-rev:0bae121:notes/C33/index.org][C33]] — 58806cb, efafb0f, 57582f4
+- [2026-09-29 Tue 23:08] [[file-rev:0d161f3:notes/C37/index.org][C37]] — f4e7d01, 0d161f3
+- [2026-09-29 Tue 23:13] [[file-rev:515d6d5:notes/C38/index.org][C38]] — 13afa1f, 053e399; bench waived: no draw-path change
+- [2026-09-29 Tue 23:21] [[file-rev:027309a:notes/C189/index.org][C189]] — fd44160
 * meta
 :PROPERTIES:
 :LANE:     org-view

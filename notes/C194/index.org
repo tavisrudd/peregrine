@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C194
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C189 agent 2026-09-29: an unindented Markdown continuation line stays visible when its item folds
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f0f9-670e-7d56-b4c8-4a6a1b5557f5
+:ADDED:    [2026-09-29 Tue 23:21]
+:END:
+#+title: C194 — Markdown lazy continuation lines in folded items
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f0f9-6716-7802-a0d8-db8029dd125c
+:ADDED:    [2026-09-29 Tue 23:21]
+:END:
+
+Found by the C189 agent. CommonMark lets a paragraph continuation line in
+a list item start at any indent (a lazy continuation line). The item
+scanner (=org_scan::list_items=, used through the Markdown projection)
+only counts lines indented more than the bullet, so an unindented
+continuation stays visible when its item folds.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f0f9-671b-788a-86d8-05b3fa5980a6
+:ADDED:    [2026-09-29 Tue 23:21]
+:END:
+
+- Allowed paths: the Markdown list item rules in =src/org_scan.rs= or
+  =src/document.rs=, tests.
+- Gate: a lazy continuation line folds with its item in Markdown (Org
+  keeps its own indentation rule); a test.
+
+* TODO Lazy continuation
+:PROPERTIES:
+:ID:       org:01a0f0f9-6720-7570-aa2e-78dbd9efd6d0
+:ADDED:    [2026-09-29 Tue 23:21]
+:END:
+
+Treat Markdown lazy continuation lines as part of the item.

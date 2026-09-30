@@ -133,9 +133,20 @@ impl FileInfo {
                 lines.extend(wrapped_field("Org ID", id, content_width));
             }
             let space = modeline_row.saturating_sub(1);
-            let log_count = facts.git.len().min(5).min(space.saturating_sub(1));
+            // The file's own rows come first; the commits (and their
+            // heading) take only the rows left below them.
+            let log_count = facts
+                .git
+                .len()
+                .min(5)
+                .min(space.saturating_sub(lines.len() + 1));
             let log_start = modeline_row.saturating_sub(log_count + 1);
-            for (row, line) in lines.iter().enumerate().take(log_start.saturating_sub(1)) {
+            let field_rows = if log_count > 0 {
+                log_start.saturating_sub(1)
+            } else {
+                space
+            };
+            for (row, line) in lines.iter().enumerate().take(field_rows) {
                 canvas.text(row + 1, 0, line, content_width);
             }
             // Outside a repository there are no commits and no header.
@@ -282,5 +293,20 @@ mod tests {
         info.render_dirty = true;
         let text = info.cached_canvas(80, 16).unwrap().text_rows().join("\n");
         assert!(!text.contains("Recent Git commits"), "{text}");
+    }
+
+    #[test]
+    fn own_rows_win_over_commits_on_a_short_narrow_screen() {
+        let mut info = fixture();
+        let rows = info.cached_canvas(30, 10).unwrap().text_rows();
+        let text = rows.join("\n");
+        assert!(text.contains("Permissions"), "{text}");
+        assert!(text.contains("Modified"), "{text}");
+        assert!(text.contains("Org ID"), "{text}");
+        // With no room left for the heading and a commit, neither shows.
+        let rows = info.cached_canvas(30, 9).unwrap().text_rows();
+        let text = rows.join("\n");
+        assert!(text.contains("Modified"), "{text}");
+        assert!(!text.contains("abc1234"), "{text}");
     }
 }

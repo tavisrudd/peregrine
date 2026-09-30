@@ -1,10 +1,10 @@
 //! Allocation regressions for the warm redraw path.
 //!
 //! Each test warms its caches first, then counts the allocations the UI
-//! thread makes over repeated frames with `count_allocations`. A zero
-//! assertion is the invariant; a nonzero ceiling is recorded debt, listed in
-//! performance.org under "Current implementation and debt". Lower a ceiling
-//! when a change removes allocations; never raise one to make a change pass.
+//! thread makes over repeated frames with `count_allocations`, and asserts
+//! zero, the invariant. A path that still allocates would assert its
+//! measured count as a ceiling, recorded as debt in performance.org under
+//! "Current implementation and debt"; never raise one to make a change pass.
 
 use super::*;
 use crate::alloc_count::count_allocations;
@@ -152,16 +152,12 @@ fn current_line_highlight_does_not_allocate() {
 }
 
 #[test]
-fn warm_document_redraw_allocation_ceiling() {
-    // Measured 2026-09-29 after the header line kept its breadcrumb and row
-    // between frames: (width, unchanged frames, paging frames), FRAMES each,
-    // identical over repeated runs once the warm-up waits for the source
-    // block highlight threads. What remains is the modeline and prompt
-    // labels built as strings each frame, and a header row laid out again
-    // when its breadcrumb changes.
-    // The path is absolute, so its header label and the counts are the same
-    // from every working directory.
-    for (width, unchanged_ceiling, paging_ceiling) in [(100, 220, 303), (54, 200, 266)] {
+fn warm_document_redraw_does_not_allocate() {
+    // Unchanged frames and half-page frames, FRAMES each, once the warm-up
+    // has waited for the source block highlight threads: rows are decoded
+    // into the warm canvas, the modeline is kept between frames, and the
+    // header lays out a changed breadcrumb in its kept storage.
+    for width in [100, 54] {
         let mut app = App::new(
             &document(),
             Path::new("/ov-alloc-fixture/alloc.org"),
@@ -182,9 +178,10 @@ fn warm_document_redraw_allocation_ceiling() {
         let ((), paging) = count_allocations(|| {
             page_sweep(&mut app, &mut presenter, &mut frame, &mut painted, false);
         });
-        assert!(
-            unchanged <= unchanged_ceiling && paging <= paging_ceiling,
-            "App::draw allocations rose at width {width}: unchanged {unchanged}, paging {paging}"
+        assert_eq!(
+            (unchanged, paging),
+            (0, 0),
+            "App::draw allocated at width {width}: (unchanged, paging)"
         );
     }
 }
@@ -227,48 +224,50 @@ fn rust_fixture() -> PathBuf {
 }
 
 #[test]
-fn warm_source_scroll_allocation_ceiling() {
+fn warm_source_scroll_does_not_allocate() {
     let link = FileLink {
         path: rust_fixture(),
         revision: None,
         line: None,
         search: None,
     };
-    let (width, height) = (100, 30);
-    let mut view = SourceView::open(&link, width, height).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while !view.is_fully_cached() && Instant::now() < deadline {
-        view.poll();
-        thread::sleep(Duration::from_millis(1));
-    }
-    assert!(view.is_fully_cached(), "full source cache did not arrive");
-    view.go_to(300);
-    let mut presenter = ScreenPresenter::default();
-    let mut frame = Canvas::default();
-    let mut painted = Vec::with_capacity(64 * 1024);
-    let mut sweep = |view: &mut SourceView| {
-        for step in 0..FRAMES {
-            let code = if step < FRAMES / 2 {
-                KeyCode::Down
-            } else {
-                KeyCode::Up
-            };
-            view.handle(Event::Key(KeyEvent::new(code, KeyModifiers::NONE)));
+    for (width, height) in [(100, 30), (54, 30)] {
+        let mut view = SourceView::open(&link, width, height).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !view.is_fully_cached() && Instant::now() < deadline {
             view.poll();
-            frame.begin_frame(width, height);
-            view.draw(&mut frame).unwrap();
-            super::draw_echo_area(&mut frame, None, None, None);
-            painted.clear();
-            presenter.present(&mut painted, &mut frame).unwrap();
+            thread::sleep(Duration::from_millis(1));
         }
-    };
-    sweep(&mut view);
-    let ((), count) = count_allocations(|| sweep(&mut view));
-    // Measured 2026-09-29, after `SourceView::request_visible` stopped
-    // allocating while every chunk near the screen is cached, over FRAMES
-    // arrow frames at 100x30 on the fixed fixture, the same for any checkout
-    // or temporary directory.
-    assert!(count <= 200, "warm source scroll allocations rose: {count}");
+        assert!(view.is_fully_cached(), "full source cache did not arrive");
+        view.go_to(300);
+        let mut presenter = ScreenPresenter::default();
+        let mut frame = Canvas::default();
+        let mut painted = Vec::with_capacity(64 * 1024);
+        // Arrow frames, then page frames, which change the header's
+        // breadcrumb of nested symbols.
+        for (down, up) in [
+            (KeyCode::Down, KeyCode::Up),
+            (KeyCode::PageDown, KeyCode::PageUp),
+        ] {
+            let mut sweep = |view: &mut SourceView| {
+                for step in 0..FRAMES {
+                    let code = if step < FRAMES / 2 { down } else { up };
+                    view.handle(Event::Key(KeyEvent::new(code, KeyModifiers::NONE)));
+                    view.poll();
+                    frame.begin_frame(width, height);
+                    view.draw(&mut frame).unwrap();
+                    super::draw_echo_area(&mut frame, None, None, None);
+                    painted.clear();
+                    presenter.present(&mut painted, &mut frame).unwrap();
+                }
+            };
+            sweep(&mut view);
+            let ((), count) = count_allocations(|| sweep(&mut view));
+            // Every chunk near the screen is cached, so `request_visible`
+            // asks for nothing, and the modeline is kept between frames.
+            assert_eq!(count, 0, "warm source {down:?} frames allocated at {width}");
+        }
+    }
 }
 
 /// Every movement primitive a key, page, wheel tick or burst runs, on a

@@ -384,6 +384,15 @@ pub(crate) trait Elements: Sync {
     fn element_at(&self, section: &str, line: usize) -> Element {
         crate::org_scan::element_at(section, line)
     }
+
+    /// The plain list item whose first line starts at byte `line` of
+    /// `section`, then its sub-items at every depth, in order: what
+    /// `org-cycle` folds on an [`Element::Item`]. Org's list rules by
+    /// default ([`crate::org_scan::list_items`]), which the renderer's item
+    /// folds follow too.
+    fn list_items(&self, section: &str, line: usize) -> Vec<crate::org_scan::ListItem> {
+        crate::org_scan::list_items(section, line)
+    }
 }
 
 /// Org's elements, of Org text and of Markdown's projection to it.

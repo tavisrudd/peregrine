@@ -32,6 +32,10 @@ top row. Also: near the end of a buffer, the preview keeps the old screen
 offset while the final view clamps its top so the window is full, so the
 rows differ between the two frames.
 
+From C189: a quick preview whose slice starts partway into a folded list
+item shows that item unfolded until the full render lands; the preview
+should apply item folds the way the final view does.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f0e0-5894-7068-a5ae-3d95cf7680a5

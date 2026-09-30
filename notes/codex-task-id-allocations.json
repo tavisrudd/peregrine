@@ -1628,8 +1628,26 @@
       "last": 192,
       "purpose": "Flaky far mark preview test",
       "sequence": 181
+    },
+    {
+      "count": 1,
+      "first": 193,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 193,
+      "purpose": "Find-file preview lags again",
+      "sequence": 182
+    },
+    {
+      "count": 1,
+      "first": 194,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 194,
+      "purpose": "Markdown lazy continuation lines in folded items",
+      "sequence": 183
     }
   ],
-  "next_id": 193,
+  "next_id": 195,
   "schema": "codex-task-id-allocations-v1"
 }
