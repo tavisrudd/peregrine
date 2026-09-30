@@ -28,7 +28,7 @@ updated only after the run stopped; tests
 =a_held_key_gets_results_while_it_is_held=). Those tests still pass, so
 the regression is in a path they do not cover.
 
-The user held (or repeated) the arrow keys, not the wheel. The symptom, in the user's words: "once I stop scrolling the preview is
+It happens with a held arrow key and with the mouse wheel alike, so the cause is after input handling (the preview queue or the frame loop), not in one input path. The symptom, in the user's words: "once I stop scrolling the preview is
 still iterating through previews and catching up". So superseded
 previews are shown one after another after the run ends, instead of the
 latest-wins worker (864f689, C6) dropping them and showing only the
