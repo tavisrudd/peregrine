@@ -67,10 +67,14 @@ from bench import source_heavy_fixture  # noqa: E402
 
 CACHE = Path(os.environ.get("OV_PERF_CACHE", Path.home() / ".cache/org-view"))
 EVENTS = "instructions,cycles,branches,branch-misses,page-faults,minor-faults"
+# AGENTS.md and performance.org are frozen copies (tests/corpus/): the live
+# files shrink as their detail moves to docs/context/, which must not change
+# the corpus hash or the instruction baselines. The copies keep the file names,
+# which the corpus digest includes.
 DEFAULT_DOCS = [
     "README.md",
-    "AGENTS.md",
-    "performance.org",
+    "tests/corpus/AGENTS.md",
+    "tests/corpus/performance.org",
     "notes/C1/report--code-review-2026-09-28.org",
     "docs/window-and-position-plan-2026-09-28.org",
     "docs/adr-0001-render-system.org",

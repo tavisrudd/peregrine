@@ -454,7 +454,7 @@ mod tests {
             fixture!("src/source_outline/elisp.rs"),
             fixture!("Cargo.toml"),
             fixture!("README.md"),
-            fixture!("AGENTS.md"),
+            fixture!("tests/corpus/AGENTS.md"),
         ]
         .iter()
         .map(|(name, source)| (name.into(), source.to_vec()))
