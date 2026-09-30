@@ -63,10 +63,16 @@ scrolls a full page. The first press should scroll a page like the others.
 Repro: open =README.md= at 100x30, press =Space= twice, and note the first
 visible line after each press. QA screenshot: =qa-space1.png=.
 
-* TODO Line highlight after resize
+* DONE Line highlight after resize
 :PROPERTIES:
 :ID:       org:01a0ec40-f798-7d17-9a26-45e080e6ee03
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 11:15] \\
+  Already fixed on main (C113 carries the line through background renders); checked in tmux at 100 and 54 columns.
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 
 After any resize, the line highlight on a body line (not a heading)
