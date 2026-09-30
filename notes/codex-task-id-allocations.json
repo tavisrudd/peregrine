@@ -1529,8 +1529,17 @@
       "last": 181,
       "purpose": "TAB is org-cycle",
       "sequence": 170
+    },
+    {
+      "count": 1,
+      "first": 182,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 182,
+      "purpose": "z toggles narrowing",
+      "sequence": 171
     }
   ],
-  "next_id": 182,
+  "next_id": 183,
   "schema": "codex-task-id-allocations-v1"
 }
