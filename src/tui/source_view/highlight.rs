@@ -18,6 +18,7 @@ use syntect::{
 };
 
 use super::typed_syntax::{SyntaxChunk, TypedChunkBuilder};
+use crate::tui::faces::SyntaxTheme;
 
 /// bat skips syntax highlighting on lines longer than this.
 const LONG_LINE: usize = 16 * 1024;
@@ -42,17 +43,24 @@ impl Assets {
         }
     }
 
+    /// The colours of `syntax`, else bat's default theme.
+    pub(super) fn theme(&self, syntax: Option<SyntaxTheme>) -> &Theme {
+        syntax.map_or_else(|| self.assets.get_theme(""), |syntax| syntax.theme())
+    }
+
     /// Choose the syntax the way bat does for a named input: path mappings,
     /// file name and extension, then the first line, then plain text. A
     /// `language` token overrides detection, as bat's `--language` does.
+    /// Colours come from `syntax` (see [`Self::theme`]).
     pub(super) fn highlighter<'a>(
         &'a self,
         source: &'a [u8],
         path: &Path,
         language: Option<&str>,
+        syntax: Option<SyntaxTheme>,
     ) -> Result<ChunkHighlighter<'a>, String> {
         let syntax_set = self.assets.get_syntax_set().map_err(|e| e.to_string())?;
-        let syntax = if let Some(language) = language {
+        let found = if let Some(language) = language {
             syntax_set.find_syntax_by_token(language)
         } else {
             let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
@@ -79,8 +87,8 @@ impl Assets {
         Ok(ChunkHighlighter::new(
             source,
             syntax_set,
-            syntax,
-            self.assets.get_theme(""),
+            found,
+            self.theme(syntax),
         ))
     }
 }
@@ -156,6 +164,24 @@ impl<'a> ChunkHighlighter<'a> {
             parsed: 0,
             cursor: None,
             parsed_lines: 0,
+        }
+    }
+
+    /// Highlights with `theme` from now on. The parse so far stands: each
+    /// checkpoint keeps its parse state and scope stack, and only its
+    /// highlight state is rebuilt for the new colours, so no line is parsed
+    /// again.
+    pub(super) fn retheme(&mut self, theme: &'a Theme) {
+        self.highlighter = Highlighter::new(theme);
+        let highlighter = &self.highlighter;
+        let rebuild = |state: &mut HighlightState| {
+            *state = HighlightState::new(highlighter, state.path.clone());
+        };
+        for (_, state) in &mut self.checkpoints {
+            rebuild(state);
+        }
+        if let Some((_, _, state)) = &mut self.cursor {
+            rebuild(state);
         }
     }
 
@@ -349,7 +375,7 @@ pub(super) fn highlight_lines(
     typed: bool,
 ) -> Option<HighlightedChunk> {
     let assets = Assets::load();
-    let mut highlighter = assets.highlighter(source, path, None).ok()?;
+    let mut highlighter = assets.highlighter(source, path, None, None).ok()?;
     let mut rows = Vec::new();
     let mut typed_chunks = Vec::new();
     for chunk in 0..highlighter.chunk_count() {
@@ -389,7 +415,7 @@ mod tests {
 
     fn chunked_rows(source: &[u8], path: &Path, order: &[usize]) -> Vec<String> {
         let assets = Assets::load();
-        let mut highlighter = assets.highlighter(source, path, None).unwrap();
+        let mut highlighter = assets.highlighter(source, path, None, None).unwrap();
         let count = highlighter.chunk_count();
         let mut chunks = vec![None; count];
         for &chunk in order.iter().filter(|chunk| **chunk < count) {
@@ -480,7 +506,7 @@ mod tests {
             .collect();
         let assets = Assets::load();
         let mut highlighter = assets
-            .highlighter(source.as_bytes(), Path::new("x.rs"), None)
+            .highlighter(source.as_bytes(), Path::new("x.rs"), None, None)
             .unwrap();
         while highlighter.reachable() <= 8 {
             let next = highlighter.reachable() - 1;
@@ -510,13 +536,15 @@ mod tests {
             .collect();
         let path = Path::new("x.rs");
         let assets = Assets::load();
-        let mut dense = assets.highlighter(source.as_bytes(), path, None).unwrap();
+        let mut dense = assets
+            .highlighter(source.as_bytes(), path, None, None)
+            .unwrap();
         let count = dense.chunk_count();
         let expected: Vec<_> = (0..count)
             .map(|chunk| dense.highlight(chunk, true, false).unwrap().unwrap().rows)
             .collect();
         let mut sparse = assets
-            .highlighter(source.as_bytes(), path, None)
+            .highlighter(source.as_bytes(), path, None, None)
             .unwrap()
             .with_max_checkpoints(4);
         for chunk in [20, 3, 17, 0, 23, 11, 12, 5] {
@@ -540,7 +568,7 @@ mod tests {
         let source = b"export const x = 1;\nfunction hello(name) { return `Hi ${name}`; }\n";
         let assets = Assets::load();
         let mut highlighter = assets
-            .highlighter(source, Path::new("x.mjs"), Some("TypeScript"))
+            .highlighter(source, Path::new("x.mjs"), Some("TypeScript"), None)
             .unwrap();
         let rows = highlighter.highlight(0, true, false).unwrap().unwrap().rows;
         assert!(rows[0].contains("\x1b["));

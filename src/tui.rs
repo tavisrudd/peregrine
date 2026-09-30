@@ -8431,9 +8431,11 @@ fn fit_active_view(
     stage_rx: &mut Option<mpsc::Receiver<App>>,
 ) -> bool {
     if let Some(view) = source_view {
+        // After a change of syntax theme the rows are highlighted again.
+        let restyled = view.restyle();
         let (width, height, _, _) = view.panel_geometry();
         if (width, height) == (screen.width, screen.height) {
-            return false;
+            return restyled;
         }
         view.resize(screen.width, screen.height);
         return true;
@@ -17917,6 +17919,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                     ..FaceAttributes::default()
                 },
             )],
+            ..Theme::default()
         };
         let generation = faces::activate(&[&alternative]);
         assert_ne!(shown.theme_generation, generation);
