@@ -9,6 +9,7 @@
 
 use super::*;
 use crate::alloc_count::count_allocations;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 const FRAMES: usize = 20;
@@ -48,14 +49,14 @@ fn settle_highlighting(
     frame: &mut Canvas,
     painted: &mut Vec<u8>,
 ) {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    // No deadline: a worker that finishes or exits ends the wait, so load
+    // only makes it longer.
     loop {
         app.poll_code_highlighting();
         document_frame(app, presenter, frame, painted);
         if !app.waiting_for_code_highlighting() {
             return;
         }
-        assert!(Instant::now() < deadline, "code highlighting never arrived");
         thread::sleep(Duration::from_millis(1));
     }
 }
@@ -218,10 +219,37 @@ fn rust_fixture() -> PathBuf {
     let root = std::env::temp_dir().join("ov-alloc-source-scroll");
     std::fs::create_dir_all(root.join(".git")).unwrap();
     let path = root.join("fixture.rs");
-    let staged = root.join(format!("fixture.rs.{}", std::process::id()));
+    // Tests run in parallel threads of one process: each stages under its
+    // own name, and the rename is atomic, so no test sees a half-written
+    // fixture or renames another's staged file.
+    static STAGED: AtomicUsize = AtomicUsize::new(0);
+    let staged = root.join(format!(
+        "fixture.rs.{}.{}",
+        std::process::id(),
+        STAGED.fetch_add(1, Ordering::Relaxed)
+    ));
     std::fs::write(&staged, rust_source()).unwrap();
     std::fs::rename(&staged, &path).unwrap();
     path
+}
+
+#[test]
+fn the_fixture_is_whole_when_tests_stage_it_at_once() {
+    let expected = rust_source();
+    let threads: Vec<_> = (0..16)
+        .map(|_| {
+            thread::spawn(|| {
+                for _ in 0..20 {
+                    let path = rust_fixture();
+                    assert_eq!(std::fs::read_to_string(path).unwrap(), rust_source());
+                }
+            })
+        })
+        .collect();
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(rust_fixture()).unwrap(), expected);
 }
 
 #[test]
@@ -234,12 +262,7 @@ fn warm_source_scroll_does_not_allocate() {
     };
     for (width, height) in [(100, 30), (54, 30)] {
         let mut view = SourceView::open(&link, width, height).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(30);
-        while !view.is_fully_cached() && Instant::now() < deadline {
-            view.poll();
-            thread::sleep(Duration::from_millis(1));
-        }
-        assert!(view.is_fully_cached(), "full source cache did not arrive");
+        view.wait_until("full source cache", |view| view.is_fully_cached());
         view.go_to(300);
         let mut presenter = ScreenPresenter::default();
         let mut frame = Canvas::default();
@@ -284,12 +307,7 @@ fn movement_primitives_do_not_allocate() {
         search: None,
     };
     let mut view = SourceView::open(&link, 100, 30).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while !view.is_fully_cached() && Instant::now() < deadline {
-        view.poll();
-        thread::sleep(Duration::from_millis(1));
-    }
-    assert!(view.is_fully_cached(), "full source cache did not arrive");
+    view.wait_until("full source cache", |view| view.is_fully_cached());
     fn sweep(window: &mut dyn PointMotion) {
         for step in 0..FRAMES {
             let direction = if step < FRAMES / 2 { 1 } else { -1 };

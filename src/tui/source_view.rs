@@ -982,6 +982,10 @@ pub(super) struct SourceView {
     pending: HashSet<usize>,
     request: mpsc::Sender<Request>,
     result: mpsc::Receiver<HighlightResult>,
+    /// Results a test's blocking wait took off the channel before `poll`
+    /// handles them.
+    #[cfg(test)]
+    held_results: std::collections::VecDeque<HighlightResult>,
     /// What a highlight worker needs, kept to start a new one when a buried
     /// view is shown again.
     worker_setup: Box<WorkerSetup>,
@@ -1310,14 +1314,47 @@ impl SourceView {
         (self.point, self.top, folded, self.zoom)
     }
 
+    /// Block, with no deadline, until the outline worker's result is
+    /// installed. The wait ends when the worker sends or exits, so a loaded
+    /// machine only makes it slower.
     #[cfg(test)]
     pub(super) fn wait_for_outline(&mut self) {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !self.outline_ready && Instant::now() < deadline {
+        self.wait_until("source outline", |view| view.outline_ready);
+    }
+
+    /// Block, with no deadline, until `done` holds, taking each worker
+    /// result as it arrives: the outline first, then highlight results. The
+    /// wait ends when a worker sends or exits, so a loaded machine only
+    /// makes it slower; it fails when a worker has exited or nothing is
+    /// pending.
+    #[cfg(test)]
+    pub(super) fn wait_until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
+        loop {
             self.poll();
-            std::thread::yield_now();
+            if done(self) {
+                return;
+            }
+            if !self.outline_ready {
+                let outline = self
+                    .outline_result
+                    .recv()
+                    .unwrap_or_else(|_| panic!("{what}: the outline worker ended"));
+                self.install_outline(outline);
+            } else if self.results_backlog {
+                continue;
+            } else if self.waiting() {
+                match self.result.recv() {
+                    Ok(result) => self.held_results.push_back(result),
+                    Err(_) => {
+                        self.poll();
+                        assert!(done(self), "{what}: the highlight worker ended");
+                        return;
+                    }
+                }
+            } else {
+                panic!("{what}: no worker result is pending");
+            }
         }
-        assert!(self.outline_ready, "source outline did not load");
     }
 
     /// Open `link` in the major mode the loader picks for it.
@@ -1458,6 +1495,8 @@ impl SourceView {
             pending: HashSet::new(),
             request: request_tx,
             result: result_rx,
+            #[cfg(test)]
+            held_results: std::collections::VecDeque::new(),
             worker_setup,
             theme_generation: faces::generation(),
             highlighting: true,
@@ -2397,6 +2436,15 @@ impl SourceView {
         }
     }
 
+    /// The next worker result already waiting.
+    fn next_result(&mut self) -> Result<HighlightResult, mpsc::TryRecvError> {
+        #[cfg(test)]
+        if let Some(held) = self.held_results.pop_front() {
+            return Ok(held);
+        }
+        self.result.try_recv()
+    }
+
     pub(super) fn poll(&mut self) -> bool {
         let mut changed = false;
         if let Ok(outline) = self.outline_result.try_recv() {
@@ -2412,7 +2460,7 @@ impl SourceView {
                 self.results_backlog = true;
                 break;
             }
-            let result = match self.result.try_recv() {
+            let result = match self.next_result() {
                 Ok(result) => result,
                 Err(mpsc::TryRecvError::Empty) => break,
                 Err(mpsc::TryRecvError::Disconnected) => {
@@ -3718,7 +3766,7 @@ mod tests {
         let mut messages = 0;
         let mut complete = None;
         while complete.is_none() {
-            match result_rx.recv_timeout(Duration::from_secs(20)).unwrap() {
+            match result_rx.recv().unwrap() {
                 HighlightResult::Chunk { .. } => messages += 1,
                 HighlightResult::FullComplete(result, _) => complete = Some(result),
             }
@@ -3735,9 +3783,7 @@ mod tests {
             .unwrap();
         let mut answered = Vec::new();
         while answered.len() < 2 {
-            if let HighlightResult::Chunk { chunk, .. } =
-                result_rx.recv_timeout(Duration::from_secs(20)).unwrap()
-            {
+            if let HighlightResult::Chunk { chunk, .. } = result_rx.recv().unwrap() {
                 answered.push(chunk);
             }
         }
@@ -3834,7 +3880,7 @@ mod tests {
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx));
         let mut rows = HashMap::new();
         loop {
-            match result_rx.recv_timeout(Duration::from_secs(20)).unwrap() {
+            match result_rx.recv().unwrap() {
                 HighlightResult::Chunk {
                     chunk,
                     rows: got,
@@ -3873,13 +3919,8 @@ mod tests {
     }
 
     fn wait_until_styled(view: &mut SourceView) {
-        let deadline = Instant::now() + Duration::from_secs(60);
-        while !buffer::StyledRows::visible_rows_styled(view) {
-            assert!(
-                Instant::now() < deadline,
-                "the rows on screen never arrived"
-            );
-            thread::yield_now();
+        if !buffer::StyledRows::visible_rows_styled(view) {
+            view.wait_until("the rows on screen", SourceView::first_viewport_ready);
         }
     }
 
@@ -4116,11 +4157,9 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 40, 12).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(3);
-        while !view.typed_cache.contains_key(&0) && Instant::now() < deadline {
-            view.poll();
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        view.wait_until("typed syntax chunk", |view| {
+            view.typed_cache.contains_key(&0)
+        });
         let row = view
             .typed_cache
             .get(&0)
@@ -4187,12 +4226,7 @@ mod tests {
         let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
         assert!(frame.ansi().contains("sample-0"));
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !view.fully_cached && Instant::now() < deadline {
-            view.poll();
-            std::thread::yield_now();
-        }
-        assert!(view.fully_cached, "full Elisp syntax cache did not arrive");
+        view.wait_until("full Elisp syntax cache", |view| view.fully_cached);
         assert_eq!(view.cache.len(), 300usize.div_ceil(CHUNK));
         view.resize(60, 20);
         assert!(view.fully_cached, "a resize keeps the full cache");
@@ -4220,12 +4254,7 @@ mod tests {
         let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
         assert!(frame.ansi().contains("sample_"));
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !view.fully_cached && Instant::now() < deadline {
-            view.poll();
-            std::thread::yield_now();
-        }
-        assert!(view.fully_cached, "full Rust syntax cache did not arrive");
+        view.wait_until("full Rust syntax cache", |view| view.fully_cached);
         assert_eq!(view.cache.len(), 300usize.div_ceil(CHUNK));
         assert!(view.colored_source_line(290).contains("\x1b["));
         std::fs::remove_file(path).unwrap();
@@ -4247,11 +4276,9 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 20).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !(view.fully_cached && view.outline_ready) && Instant::now() < deadline {
-            view.poll();
-            std::thread::yield_now();
-        }
+        view.wait_until("full syntax cache and outline", |view| {
+            view.fully_cached && view.outline_ready
+        });
         assert!(view.fully_cached);
         view.handle(Event::Resize(54, 20));
         view.handle(Event::Resize(120, 30));
@@ -4300,11 +4327,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while !view.outline_ready && Instant::now() < deadline {
-            view.poll();
-            std::thread::yield_now();
-        }
+        view.wait_for_outline();
         assert!(view.outline_ready);
         let now = Instant::now();
         let at = |millis| now + Duration::from_millis(millis);
@@ -4360,11 +4383,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while !view.cache.contains_key(&0) && Instant::now() < deadline {
-            view.poll();
-            std::thread::yield_now();
-        }
+        view.wait_until("first chunk", |view| view.cache.contains_key(&0));
         assert_eq!(view.cache.get(&0).map(Vec::len), Some(3));
         let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
@@ -4392,11 +4411,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !view.outline_ready && Instant::now() < deadline {
-            view.poll();
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        view.wait_for_outline();
         assert!(view.outline_ready);
         assert!(view.header_segments(Instant::now()).is_empty());
         view.go_to(30);
@@ -4427,11 +4442,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !view.outline_ready && Instant::now() < deadline {
-            view.poll();
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        view.wait_for_outline();
         assert!(view.outline_ready);
         assert!(view.header_segments(Instant::now()).is_empty());
         key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
@@ -4466,11 +4477,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while !view.outline_ready && Instant::now() < deadline {
-            view.poll();
-            std::thread::yield_now();
-        }
+        view.wait_for_outline();
         assert!(view.outline_ready);
         key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
         assert!(view.picker.is_none());
@@ -4529,15 +4536,10 @@ mod tests {
             .map(|line| format!("fn item_{line}() -> usize {{ {line} }}\n"))
             .collect::<String>();
         let (mut view, path) = open_ready("file-marks-far", "rs", &contents, Some(1));
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while !view.first_viewport_ready() {
-            assert!(
-                Instant::now() < deadline,
-                "the first rows were not highlighted"
-            );
-            view.poll();
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        view.wait_until(
+            "the first rows highlighted",
+            SourceView::first_viewport_ready,
+        );
         view.push_mark(SourceMark {
             line: 1,
             screen_offset: 0,
@@ -4569,9 +4571,8 @@ mod tests {
         let mut since = None;
         let now = Instant::now();
         assert!(hold_for_styling(&mut view, &mut since, now));
-        while !view.visible_rows_styled() {
-            assert!(Instant::now() < deadline + Duration::from_secs(10));
-            std::thread::sleep(Duration::from_millis(1));
+        if !view.visible_rows_styled() {
+            view.wait_until("the rows on screen", SourceView::first_viewport_ready);
         }
         assert!(!hold_for_styling(&mut view, &mut since, Instant::now()));
         assert!(view.first_viewport_has_syntax_color());
@@ -4655,11 +4656,7 @@ mod tests {
                 search: None,
             };
             let mut view = SourceView::open(&link, 80, 10).unwrap();
-            let deadline = Instant::now() + Duration::from_secs(2);
-            while !view.outline_ready && Instant::now() < deadline {
-                view.poll();
-                std::thread::yield_now();
-            }
+            view.wait_for_outline();
             assert!(view.outline_ready, "{extension}");
             let first = view
                 .outline
@@ -4704,11 +4701,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 10).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while !view.outline_ready && Instant::now() < deadline {
-            view.poll();
-            std::thread::yield_now();
-        }
+        view.wait_for_outline();
         assert!(view.outline_ready);
         let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
         view.handle(key(KeyCode::Enter));
@@ -4810,11 +4803,7 @@ mod tests {
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
         assert_eq!(view.point, 200);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while view.waiting() && std::time::Instant::now() < deadline {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-            view.poll();
-        }
+        view.wait_until("the worker's results", |view| !view.waiting());
         assert!(!view.waiting());
         let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
@@ -4906,11 +4895,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !view.outline_ready && Instant::now() < deadline {
-            view.poll();
-            std::thread::yield_now();
-        }
+        view.wait_for_outline();
         assert!(view.outline_ready);
         (view, path)
     }
@@ -5330,11 +5315,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while view.outline.is_empty() && std::time::Instant::now() < deadline {
-            view.poll();
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        view.wait_for_outline();
         assert!(view
             .outline
             .iter()
@@ -5445,11 +5426,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while view.outline.is_empty() && std::time::Instant::now() < deadline {
-            view.poll();
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        view.wait_for_outline();
         view.handle(Event::Key(crossterm::event::KeyEvent::new(
             KeyCode::Char('t'),
             KeyModifiers::ALT,
@@ -5484,11 +5461,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !view.outline_ready && Instant::now() < deadline {
-            view.poll();
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        view.wait_for_outline();
         view.handle(Event::Key(crossterm::event::KeyEvent::new(
             KeyCode::Char('t'),
             KeyModifiers::ALT,
@@ -5530,11 +5503,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !view.outline_ready && Instant::now() < deadline {
-            view.poll();
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        view.wait_for_outline();
         assert!(view.outline_ready);
         let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
         view.handle(key(KeyCode::Char('t')));
@@ -5875,11 +5844,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 16).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !view.outline_ready && Instant::now() < deadline {
-            view.poll();
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        view.wait_for_outline();
         assert!(view.outline_ready);
         let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
         view.handle(key(KeyCode::Char('t')));
@@ -6322,11 +6287,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !view.outline_ready && Instant::now() < deadline {
-            view.poll();
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        view.wait_for_outline();
         let key = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
         view.handle(key(KeyCode::Char('t'), KeyModifiers::NONE));
         let origin = view.tree_selected;
@@ -6417,11 +6378,7 @@ mod tests {
             search: None,
         };
         let mut view = SourceView::open(&link, 80, 24).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while !view.outline_ready && Instant::now() < deadline {
-            view.poll();
-            std::thread::yield_now();
-        }
+        view.wait_for_outline();
         assert!(view.outline_ready);
         assert!(!view.handle(Event::Key(KeyEvent::new(
             KeyCode::Char('t'),

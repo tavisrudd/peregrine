@@ -3969,7 +3969,7 @@ pub(crate) fn render_document(
 #[cfg(test)]
 mod tests {
     use super::bare_url_len;
-    use super::HeadingDisplay;
+    use super::{render_reference, Decorations, HeadingDisplay, RenderInput};
 
     #[test]
     fn bare_url_len_stops_before_trailing_punctuation() {
@@ -5593,6 +5593,28 @@ mod tests {
         (colored, rows)
     }
 
+    /// Plain text of the reference renderer, which draws whatever the fused
+    /// pass refuses and is the code the linear-time tests below guard.
+    fn reference_text(source: &str, width: usize) -> String {
+        render_reference(&RenderInput {
+            source,
+            width,
+            color: false,
+            folded: &Folds::new(),
+            show_drawers: false,
+            highlight_source_blocks: true,
+            layout: ParagraphLayout {
+                fill_column: 80,
+                markdown: false,
+                keywords: None,
+                headings: HeadingDisplay::default(),
+                decorations: Decorations::Terminal,
+            },
+            literals: LiteralView::NONE,
+        })
+        .text
+    }
+
     fn markdown_view(source: &str, width: usize) -> String {
         let prepared = MARKDOWN_MODE.prepare(source, None);
         render_view_with_layout(
@@ -6025,16 +6047,16 @@ mod tests {
         // line's spans for each one takes minutes here; the indexed one takes
         // a fraction of a second.
         faces::show_emphasis_markers();
-        let source = format!("{}\n", "` `x ".repeat(100_000));
-        let started = std::time::Instant::now();
-        let (_, rows) = org_rows(&source, 100);
-        let elapsed = started.elapsed();
+        crate::alloc_count::assert_linear_time("backtick spans", 50_000, |spans| {
+            let source = format!("{}\n", "` `x ".repeat(spans));
+            let (_, rows) = org_rows(&source, 100);
+            assert!(rows.iter().any(|row| row.contains("` `x ` `x")), "{rows:?}");
+        });
+        crate::alloc_count::assert_linear_time("backtick spans, reference", 12_500, |spans| {
+            let source = format!("{}\n", "` `x ".repeat(spans));
+            assert!(reference_text(&source, 100).contains("` `x ` `x"));
+        });
         faces::activate(&[]);
-        assert!(rows.iter().any(|row| row.contains("` `x ` `x")), "{rows:?}");
-        assert!(
-            elapsed < std::time::Duration::from_secs(5),
-            "took {elapsed:?}"
-        );
     }
 
     /// Every node's kind and range in a parse, tokens included.
@@ -6168,15 +6190,15 @@ mod tests {
 
     #[test]
     fn org_line_of_unclosed_markers_renders_in_linear_time() {
-        let source = format!("{}\n", "*a /b +c =d ~e _f ".repeat(60_000));
-        let started = std::time::Instant::now();
-        let (_, rows) = org_rows(&source, 100);
-        let elapsed = started.elapsed();
-        assert!(rows.iter().any(|row| row.contains("*a /b +c =d ~e _f")));
-        assert!(
-            elapsed < std::time::Duration::from_secs(5),
-            "took {elapsed:?}"
-        );
+        crate::alloc_count::assert_linear_time("unclosed markers", 30_000, |repeats| {
+            let source = format!("{}\n", "*a /b +c =d ~e _f ".repeat(repeats));
+            let (_, rows) = org_rows(&source, 100);
+            assert!(rows.iter().any(|row| row.contains("*a /b +c =d ~e _f")));
+        });
+        crate::alloc_count::assert_linear_time("unclosed markers, reference", 800, |repeats| {
+            let source = format!("{}\n", "*a /b +c =d ~e _f ".repeat(repeats));
+            assert!(reference_text(&source, 100).contains("*a /b +c =d ~e _f"));
+        });
     }
 
     #[test]
@@ -6184,18 +6206,18 @@ mod tests {
         // Each italic span holds an opener that its paragraph never closes
         // and the paragraph has no blank line, so a search for the
         // paragraph's end from every span takes quadratic time.
-        let source = format!("{}\n", "/a *b/ c ".repeat(20_000));
-        let started = std::time::Instant::now();
-        let (_, rows) = org_rows(&source, 100);
-        let elapsed = started.elapsed();
-        assert!(
-            rows.iter().any(|row| row.contains("/a *b/ c /a *b/ c")),
-            "{rows:?}"
-        );
-        assert!(
-            elapsed < std::time::Duration::from_secs(5),
-            "took {elapsed:?}"
-        );
+        crate::alloc_count::assert_linear_time("italic spans", 20_000, |spans| {
+            let source = format!("{}\n", "/a *b/ c ".repeat(spans));
+            let (_, rows) = org_rows(&source, 100);
+            assert!(
+                rows.iter().any(|row| row.contains("/a *b/ c /a *b/ c")),
+                "{rows:?}"
+            );
+        });
+        crate::alloc_count::assert_linear_time("italic spans, reference", 1_000, |spans| {
+            let source = format!("{}\n", "/a *b/ c ".repeat(spans));
+            assert!(reference_text(&source, 100).contains("/a *b/ c /a *b/ c"));
+        });
     }
 
     #[test]
