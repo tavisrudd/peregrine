@@ -1592,8 +1592,17 @@
       "last": 188,
       "purpose": "Study Emacs interactive options",
       "sequence": 177
+    },
+    {
+      "count": 1,
+      "first": 189,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 189,
+      "purpose": "Fold plain list items",
+      "sequence": 178
     }
   ],
-  "next_id": 189,
+  "next_id": 190,
   "schema": "codex-task-id-allocations-v1"
 }
