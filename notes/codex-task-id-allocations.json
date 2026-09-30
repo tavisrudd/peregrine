@@ -1259,8 +1259,17 @@
       "last": 151,
       "purpose": "Content visibility",
       "sequence": 140
+    },
+    {
+      "count": 1,
+      "first": 152,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 152,
+      "purpose": "One picker row drawing",
+      "sequence": 141
     }
   ],
-  "next_id": 152,
+  "next_id": 153,
   "schema": "codex-task-id-allocations-v1"
 }
