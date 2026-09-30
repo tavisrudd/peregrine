@@ -4681,7 +4681,7 @@ impl App {
                 if search.mode == SearchMode::Headings {
                     let item = &self.outline[candidate];
                     let badge = item.keyword.as_deref().unwrap_or("");
-                    let available = content_width;
+                    let available = content_width.saturating_sub(search_ui::RESULT_INDENT);
                     let path_width = available.saturating_sub(badge.len() + 2);
                     let path = colored_outline_path(item, path_width);
                     let padding = available.saturating_sub(visible_width(&path) + badge.len());
@@ -13806,6 +13806,28 @@ mod tests {
         assert_eq!(app.cursor, origin);
         assert_eq!(app.folded, folded);
         assert!(app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::ALT)));
+    }
+
+    #[test]
+    fn heading_search_shows_the_whole_keyword_at_any_width() {
+        let source = "* TODO A rather long heading title that fills the whole picker row width\n\
+                      * DONE Another long heading title that fills the whole picker row width\n";
+        for width in [100, 54, 30] {
+            let mut app = App::new(source, Path::new("x.org"), width, 20);
+            app.start_outline_search();
+            for ch in "heading".chars() {
+                app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+            }
+            let mut canvas = Canvas::new(width, 20);
+            app.draw(&mut canvas).unwrap();
+            let rows = canvas.text_rows();
+            for keyword in ["TODO", "DONE"] {
+                assert!(
+                    rows.iter().any(|row| row.trim_end().ends_with(keyword)),
+                    "{keyword} at {width}: {rows:#?}"
+                );
+            }
+        }
     }
 
     #[test]

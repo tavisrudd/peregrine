@@ -77,10 +77,15 @@ line 34, and on a later line the text =[dup](#second-heading-1)=. Open it,
 press =g e=, then follow the =dup= link (keyboard or click). Expected: point
 on line 34. Actual: line 27.
 
-* TODO Heading search keyword width
+* DONE Heading search keyword width
 :PROPERTIES:
 :ID:       org:01a0ec40-f392-7215-aab8-f9247f2beed6
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 21:54] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Heading search (=M-t=) cuts the TODO keyword to two letters, showing =DO=
