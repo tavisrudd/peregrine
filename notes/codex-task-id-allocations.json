@@ -1916,8 +1916,17 @@
       "last": 224,
       "purpose": "Anchors in wrapped table rows",
       "sequence": 213
+    },
+    {
+      "count": 1,
+      "first": 225,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 225,
+      "purpose": "Tree IDs toggle shows nothing",
+      "sequence": 214
     }
   ],
-  "next_id": 225,
+  "next_id": 226,
   "schema": "codex-task-id-allocations-v1"
 }
