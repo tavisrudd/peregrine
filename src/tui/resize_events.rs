@@ -3,7 +3,7 @@
 //! that turn a terminal size the loop missed into a resize event.
 
 use super::ScreenSize;
-use crossterm::event::{self, Event};
+use crossterm::event::Event;
 use std::{
     io,
     sync::{
@@ -124,8 +124,8 @@ pub(super) struct ResizeBatch {
 
 pub(super) fn coalesce_ready_resizes(width: u16, height: u16) -> io::Result<ResizeBatch> {
     coalesce_with(width, height, || {
-        if event::poll(Duration::ZERO)? {
-            event::read().map(Some)
+        if super::key_input::poll(Duration::ZERO)? {
+            super::key_input::read().map(Some)
         } else {
             Ok(None)
         }
