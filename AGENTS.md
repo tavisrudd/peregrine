@@ -141,7 +141,8 @@ performance, and the workflow rules every session follows.
   canvas in `ov_render::FrameComposer`, encodes changed cells, synchronized update,
   pointer shape, `TerminalGuard`.
 - `src/tui/input_pace.rs`: `InputPace`, the window's one input pace tracker: motions
-  (kind, direction, time) that frame pacing, resize coalescing, the page and
+  (kind, direction, time) that frame pacing (including a previewing picker's
+  30 frames a second during a fast run), resize coalescing, the page and
   wheel ramps and the header's hold ask about, each with its own threshold.
 - `src/tui/header_line.rs`: `HeaderLine`, the header minor mode every window runs:
   the breadcrumb, the fast-scroll hold, the header row's layout, drawing and hit
