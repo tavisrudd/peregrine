@@ -1961,8 +1961,17 @@
       "last": 229,
       "purpose": "Global rules and routed context docs",
       "sequence": 218
+    },
+    {
+      "count": 1,
+      "first": 230,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 230,
+      "purpose": "Token-lean --plain output for agents",
+      "sequence": 219
     }
   ],
-  "next_id": 230,
+  "next_id": 231,
   "schema": "codex-task-id-allocations-v1"
 }
