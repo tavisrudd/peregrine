@@ -1304,8 +1304,71 @@
       "last": 156,
       "purpose": "Themeable faces",
       "sequence": 145
+    },
+    {
+      "count": 1,
+      "first": 157,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 157,
+      "purpose": "Theme picker and overlays",
+      "sequence": 146
+    },
+    {
+      "count": 1,
+      "first": 158,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 158,
+      "purpose": "Markdown links in headings",
+      "sequence": 147
+    },
+    {
+      "count": 1,
+      "first": 159,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 159,
+      "purpose": "Picker mode names and M-. root toggle",
+      "sequence": 148
+    },
+    {
+      "count": 1,
+      "first": 160,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 160,
+      "purpose": "Command groups for help",
+      "sequence": 149
+    },
+    {
+      "count": 1,
+      "first": 161,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 161,
+      "purpose": "Every command named",
+      "sequence": 150
+    },
+    {
+      "count": 1,
+      "first": 162,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 162,
+      "purpose": "Echo hidden under pickers",
+      "sequence": 151
+    },
+    {
+      "count": 1,
+      "first": 163,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 163,
+      "purpose": "The core namespace",
+      "sequence": 152
     }
   ],
-  "next_id": 157,
+  "next_id": 164,
   "schema": "codex-task-id-allocations-v1"
 }

@@ -58,6 +58,20 @@ performance, and the workflow rules every session follows.
   source modes their tree-sitter symbols, `*log*` its entries; the generic
   primitive owns the behaviour, the mode only answers questions about its
   text.
+- Every interaction is a named interactive command that belongs to a mode, as
+  in Emacs: a key, a mouse click, the wheel or a hover action is bound in a
+  keymap (global, a major mode's, or a minor mode's such as a picker's) to a
+  command with a name and a doc string, and no view reacts to raw input
+  outside a keymap. Every name is qualified by a namespace, as data: built-ins
+  are in `core` (`core/org-mode`, `core/find-file-mode`,
+  `core/find-file-toggle-root`), extensions name theirs explicitly; a mode's
+  command is `<ns>/<mode>-<cmd>`; key bindings name commands fully qualified;
+  the model is always qualified, and dropping `core/` is an explicit per-UI
+  choice passed to the one function that renders names (only `M-x` makes it,
+  for now) (window plan, `decision-mode-names`). New behaviour arrives as a
+  new command in the right map, so `M-x` and `*help*` list it. The point: a
+  mode's related commands are then easy to find, customize (rebind) and
+  document together.
 - Custom, per-view implementations are a last resort and need the user's
   explicit OK first: extend the shared interface or add an option instead.
   If neither works, stop, ask with the reason, and record the answer on the

@@ -2,7 +2,7 @@
 //! and row painting.
 
 use super::{
-    block_at, excluded_overlaps, inline_text, joins_previous, untab, visible_width, Markup,
+    block_at, continues_glyph, excluded_overlaps, inline_text, untab, visible_width, Markup,
     OrgStructure, StableHashMap,
 };
 use crate::tui::faces;
@@ -239,7 +239,7 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
     // active SGR style changes, so no string is copied per character.
     let mut styles: Vec<String> = vec![String::new()];
     let mut glyphs: Vec<(&str, usize, usize)> = Vec::new();
-    let mut after_zwj = false;
+    let mut previous_char = '\0';
     let mut previous_end = usize::MAX;
     let mut rest = content;
     let mut style = String::new();
@@ -271,7 +271,7 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
         let end = at + ch.len_utf8();
         // Keep an emoji sequence together as one glyph when its parts are
         // adjacent in `content`; only joined sequences pay for string width.
-        if (joins_previous(ch) || after_zwj) && previous_end == at && !glyphs.is_empty() {
+        if continues_glyph(previous_char, ch) && previous_end == at && !glyphs.is_empty() {
             let (previous, _, width) = glyphs.last_mut().unwrap();
             let start = previous.as_ptr() as usize - content.as_ptr() as usize;
             *previous = &content[start..end];
@@ -279,7 +279,7 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
         } else {
             glyphs.push((&content[at..end], style_index, ch.width().unwrap_or(0)));
         }
-        after_zwj = ch == '\u{200d}';
+        previous_char = ch;
         previous_end = end;
         rest = &content[end..];
     }

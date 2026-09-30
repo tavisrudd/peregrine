@@ -166,7 +166,10 @@ Zoom is per window, including when two windows display the same buffer.
 - <<decision-commands>> Extensions add commands the Emacs way: a named
   function with a docstring and an interactive spec, which appears in =M-x=
   with completion and help, and can be bound to keys. =M-:= evaluates an
-  expression in the sandbox.
+  expression in the sandbox. Every extension must name its namespace
+  explicitly (user, 2026-09-29); its modes, commands and variables are
+  qualified by it as built-ins are by =core=, and =M-x= shows its prefix
+  (=decision-mode-names=).
 - <<decision-immutable>> Prefer immutable data in the Clojure style
   (persistent values, one owner that swaps in new state), without a JVM.
   Extensions receive read-only snapshots and return effects instead of
@@ -273,6 +276,40 @@ Zoom is per window, including when two windows display the same buffer.
   body, so heading movement, the tree, =M-t= and folding work on entries.
   File references are Org links, followed like any other link. Other
   generated buffers may reuse =OrgNode=. Status: done in card C29.
+- <<decision-themes>> Colours are themeable faces, switched live
+  (decided 2026-09-29). Every colour is a named face, as in Emacs. A theme
+  is a sparse map of faces; sparse overlays stack on the current theme. The
+  active stack is composited once into a flat resolved table with a
+  generation number, so after a choice the render and draw paths only read
+  that table: no runtime cost over a fixed theme. Styled caches are keyed
+  by the generation, so a swap recolours the UI and the visible buffer on
+  the next frame. A theme picker previews each theme live while the user
+  scrolls through it (Esc restores the previous stack). Status: model in
+  card C156, picker and overlays in card C157.
+- <<decision-mode-names>> Every interaction is a named interactive command
+  that belongs to a mode, as in Emacs (decided 2026-09-29): every key and
+  mouse interaction (click, wheel, hover action) is bound in a mode's
+  keymap to a named command with a doc string, so =M-x= and =*help*= list
+  it, and related commands are easy to find, customize and document
+  together; no view reacts to raw input outside a keymap. Naming, decided
+  after discussion the same day and revised the same evening for
+  consistency: every name is qualified by a namespace, as data. Built-ins
+  live in the =core= namespace: major modes (=core/org-mode=), minor modes
+  (=core/find-file-mode=), commands (=core/find-file-toggle-root=,
+  =core/next-line=), and values that name them (=major-mode= is
+  ='core/org-mode=). A command bound in one mode's map is named
+  =<ns>/<mode>-<cmd>=; a global one =<ns>/<cmd>=. There is no implicit
+  namespace. Key bindings name commands fully qualified, in the keymap
+  tables and in any future user config (="M-."= binds
+  =core/find-file-toggle-root=). The model is always explicit: every
+  stored, compared or bound name is qualified. Dropping =core/= is a UI
+  decision made explicitly where a name is shown (the rendering function
+  takes the display choice as a required argument, no silent default); for
+  now only =M-x= drops it (completion still matches it). One function
+  renders names. Groups (user, same day) are a separate, orthogonal
+  tag: collections of commands that never change a name, many to many,
+  used by =*help*= to lay out its sections (card C160). Status: cards C159 (names), C141 (keys and mouse input the views
+  still read directly).
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
   movement, cannot scroll, and leaves the header showing the outline of the

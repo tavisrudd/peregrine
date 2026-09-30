@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C160
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: group commands by namespaces optionally orthogonal to their names; groups/tags are worth having for help
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f010-543b-70ec-8c4f-6a81f238d72f
+:ADDED:    [2026-09-29 Tue 19:06]
+:END:
+#+title: C160 — Command groups for help
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f010-5445-734c-83c7-72b121bd5a48
+:ADDED:    [2026-09-29 Tue 19:06]
+:END:
+
+User 2026-09-29, after the naming decision (window plan
+=decision-mode-names=): "we could also group things by namespaces in a way
+that is optionally orthogonal to the command naming", then "groups/tags are
+worth having for help".
+
+Three concepts, each with one job: the mode (where a command is bound;
+forms its name), the owning namespace (identity; built-ins are the
+implicit global one), and groups: collections that never touch the name,
+many to many, so one command can be in several and regrouping never breaks
+a name. =*help*= today lays out commands by a hard-coded area per command
+(=src/tui/help.rs=, test =every_bound_command_has_an_area=); those areas
+become the first groups, as data. Membership is declared with each command,
+beside its doc string. User-defined groups are not in scope.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f010-544b-731a-aa74-95f06ab7c78e
+:ADDED:    [2026-09-29 Tue 19:06]
+:END:
+
+- Starts after C159 (the naming work touches the same command tables).
+- Allowed paths: =src/tui/keymap.rs= (command metadata), =src/tui/help.rs=,
+  =src/tui/command_palette.rs= (filtering by group, if it fits),
+  =README.md=, tests.
+- Gate: every built-in command declares its groups; =*help*= sections come
+  from the groups, a command in several groups listed in each; the old
+  area layout reproduced or improved; a test that every bound command is in
+  at least one group; tmux check of =*help*=.
+
+* TODO Groups as command data
+:PROPERTIES:
+:ID:       org:01a0f010-5450-75c0-af77-c11f46cf0ca1
+:ADDED:    [2026-09-29 Tue 19:06]
+:END:
+
+Replace help's hard-coded areas with per-command groups.

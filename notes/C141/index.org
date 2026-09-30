@@ -27,6 +27,15 @@ lists them in hand-written prose that can drift from the code. The README
 also says "=j=/=k= for movement", but in Org and Markdown those keys move by
 list item (the mode's keys shadow the window's).
 
+
+User rule 2026-09-29 (window plan =decision-mode-names=, AGENTS.md
+Architecture): every key and mouse interaction is a named interactive
+command in a mode's keymap. So this card also covers mouse input: clicks
+(follow link, select row, header segment), the wheel and Alt-click are
+still handled by the views' mouse code, not bound in keymaps; bind them as
+named commands (Emacs: =mouse-1=, =wheel-down=, =M-mouse-1=) in the right
+maps.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ef95-2f8f-7b48-938e-90bf94f86ad9
@@ -36,7 +45,7 @@ list item (the mode's keys shadow the window's).
 - Allowed paths: =src/tui/keymap.rs=, the view key handlers in
   =src/tui.rs= and =src/tui/source_view.rs=, =src/tui/help.rs=,
   =README.md=, tests.
-- Gate: every key the views act on is a named command in a keymap (global,
+- Gate: every key and mouse event the views act on is a named command in a keymap (global,
   minor or mode map), so =*help*= generates all of them and its prose
   section shrinks to the mouse; README's movement sentence is right; a
   test that help lists =M-/= and search =TAB= from the keymap.

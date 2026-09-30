@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C88
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C69 discovery 2026-09-29
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 18:25]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 18:57]
+  Note: Masked re-parse in a0e544b
   Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
@@ -41,10 +45,15 @@ There is no orgize option to stop parsing =/= as emphasis.
 - Gate: overlapping markup renders as Emacs does with the user's settings;
   a regression test.
 
-* TODO Overlapping markup across slashes
+* DONE Overlapping markup across slashes
 :PROPERTIES:
 :ID:       org:01a0ee54-042c-7652-aa02-7263c097527d
 :ADDED:    [2026-09-29 Tue 11:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 18:40] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Re-parse the text of a dropped italic span so markup overlapping it survives.

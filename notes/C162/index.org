@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C162
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C159 report 2026-09-29: nav.echo is not drawn while a picker is open, so echo messages such as No match from C136 may be invisible
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f014-836b-7b75-8f60-9dda89a3e1a9
+:ADDED:    [2026-09-29 Tue 19:11]
+:END:
+#+title: C162 — Echo hidden under pickers
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f014-8371-736e-9890-4525456fc79d
+:ADDED:    [2026-09-29 Tue 19:11]
+:END:
+
+While a picker is open, echo messages set with =nav.echo= are not drawn,
+so messages such as C136's "No match" on Enter may never show. C159 used
+the picker's own notice line for its =M-.= messages for this reason. Two
+places for one kind of message.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f014-8376-77e6-8969-633a12a9b7d1
+:ADDED:    [2026-09-29 Tue 19:11]
+:END:
+
+- Allowed paths: the echo area drawing in =src/tui.rs=, the picker notice
+  line in =src/tui/search_ui.rs= and the pickers, tests.
+- Gate: one place for messages while a picker is open (either the echo
+  area stays visible under the panel, or every =nav.echo= call routes to
+  the picker's notice line), used by every picker; "No match" visible in
+  =x f=, =x b= and =r=; a test; tmux check.
+
+* TODO One message line under pickers
+:PROPERTIES:
+:ID:       org:01a0f014-837b-7757-bc80-ed072497f7f7
+:ADDED:    [2026-09-29 Tue 19:11]
+:END:
+
+Show echo messages while a picker is open, in one place.

@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C161
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C159 report 2026-09-29: only some commands have M-x names; menu, window, outline, quit and close-file commands have none
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f014-81a9-7642-bd8a-caf23e17372c
+:ADDED:    [2026-09-29 Tue 19:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 19:16]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
+#+title: C161 — Every command named
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f014-81b0-7403-b72e-6d7347bf3fb8
+:ADDED:    [2026-09-29 Tue 19:11]
+:END:
+
+The rule in AGENTS.md "Architecture" (window plan =decision-mode-names=)
+says every interaction is a named interactive command. Since C159 a
+command's name is data (=CommandName=: namespace, mode, short name), but
+only some commands have one: the =Menu*= commands, the window and outline
+commands (movement, paging, folds, siblings), =Quit= and =CloseFile= have
+labels for =*help*= and which-key but no =M-x= name, so =M-x= cannot run
+them and =*help*= shows labels instead of names for global rows.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f014-81b5-72ba-8b2c-73e80f72ec13
+:ADDED:    [2026-09-29 Tue 19:11]
+:END:
+
+- Allowed paths: =src/tui/keymap.rs=, =src/tui/help.rs=,
+  =src/tui/command_palette.rs=, =README.md=, tests.
+- Gate: every =Command= has a name (Emacs names where one exists:
+  =next-line=, =scroll-up-command=, =outline-next-visible-heading=,
+  =org-cycle=, =kill-buffer=, =save-buffers-kill-terminal=, …); a test that
+  no command lacks one; =*help*= shows names consistently; the old-to-new
+  list in the card note.
+
+* TODO Name the rest
+:PROPERTIES:
+:ID:       org:01a0f014-81ba-70bf-beff-7c4da67a3290
+:ADDED:    [2026-09-29 Tue 19:11]
+:END:
+
+Give every command a name and show names in help.

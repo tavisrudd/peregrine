@@ -1,7 +1,7 @@
 //! Orderless command completion in the minibuffer panel.
 
 use super::help::keys_of;
-use super::keymap::Keymap;
+use super::keymap::{Keymap, Namespace};
 use super::search_ui::SearchSelection;
 use super::{
     canvas::Canvas,
@@ -19,7 +19,7 @@ use std::io;
 /// doc and, from the keymap, the first key bound to it in the buffer `M-x`
 /// was opened from (as `*help*` names keys).
 struct Entry {
-    name: &'static str,
+    name: String,
     binding: String,
     detail: &'static str,
     command: ViewCommand,
@@ -29,13 +29,12 @@ struct Entry {
 /// a command, which sets the buffer's mode.
 fn entries(keymap: &Keymap, mode: &'static MajorMode) -> Vec<Entry> {
     let modes = crate::mode::commands().map(ViewCommand::SetMajorMode);
-    ViewCommand::EXECUTABLE
-        .iter()
-        .copied()
+    Namespace::GLOBAL
+        .commands()
         .chain(modes)
         .filter_map(|command| {
             Some(Entry {
-                name: command.x_name()?,
+                name: command.full_name()?,
                 binding: keys_of(keymap, mode, command),
                 detail: command.doc(),
                 command,
@@ -312,7 +311,7 @@ mod tests {
     #[test]
     fn orderless_command_completion() {
         let mut palette = palette_for(&ORG_MODE);
-        palette.query = "file project".to_owned();
+        palette.query = "project-file".to_owned();
         palette.refresh();
         assert_eq!(palette.match_count(), 1);
         assert_eq!(
@@ -326,7 +325,7 @@ mod tests {
         let keymap = Keymap::document_defaults();
         let palette = palette_for(&ORG_MODE);
         for command in ViewCommand::EXECUTABLE {
-            let name = command.x_name().unwrap_or_else(|| panic!("{command:?}"));
+            let name = command.full_name().unwrap_or_else(|| panic!("{command:?}"));
             let entry = palette
                 .entries
                 .iter()

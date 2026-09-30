@@ -417,6 +417,8 @@ impl Canvas {
         let mut style = Style::PLAIN;
         let mut column = x;
         let mut last_glyph: Option<usize> = None;
+        // The last character that was not part of an ASCII run.
+        let mut previous = ' ';
         let mut index = 0;
         while index < bytes.len() {
             let byte = bytes[index];
@@ -449,6 +451,7 @@ impl Canvas {
                 column += run;
                 index += run;
                 last_glyph = Some(column - 1);
+                previous = ' ';
                 continue;
             }
             let ch = if byte < 0x80 {
@@ -489,6 +492,17 @@ impl Canvas {
                 continue;
             }
             let size = ch.width().unwrap_or(0);
+            let joined = crate::render::continues_glyph(previous, ch);
+            previous = ch;
+            if size > 0 && joined {
+                // A character after a zero-width joiner, or an emoji skin
+                // tone, is part of the glyph before it: no column of its own,
+                // as the renderer and terminals count it.
+                if let Some(at) = last_glyph {
+                    self.append_to_cluster(y, at, ch);
+                    continue;
+                }
+            }
             if size == 0 {
                 let Some(at) = last_glyph else {
                     continue;
@@ -1119,6 +1133,21 @@ mod tests {
         assert_eq!(canvas.row_text(1), "ab        ");
         // A selector that asks for text presentation keeps one column.
         assert_eq!(canvas.text(1, 0, "a\u{fe0f}b", 10), 2);
+    }
+
+    #[test]
+    fn joined_emoji_sequences_take_the_two_columns_a_terminal_draws() {
+        let mut canvas = canvas(12);
+        let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
+        let end = canvas.text_mapped(0, 0, &format!("{family}x"), 12);
+        assert_eq!(end, 3);
+        let row = canvas.row(0);
+        assert!(row[0].is_wide_lead() && row[1].is_wide_continuation());
+        assert_eq!(row[2].glyph, u32::from(b'x'));
+        // A skin tone modifier joins its base the same way.
+        assert_eq!(canvas.text_mapped(1, 0, "\u{1f44d}\u{1f3fd}x", 12), 3);
+        // One width function: the renderer counts the same columns.
+        assert_eq!(crate::render::visible_width(family), 2);
     }
 
     #[test]

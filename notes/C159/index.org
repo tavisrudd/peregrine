@@ -1,0 +1,88 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C159
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: M-. in the file picker alternates between the project root and the current buffer's directory (or the start cwd), as in ~/.emacs.d/init.el vterm M-.; pickers need mode names and their commands are named <picker-mode>-<cmd-name>
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f00b-20ec-7788-9ca5-2a52e33844d1
+:ADDED:    [2026-09-29 Tue 19:00]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 19:00]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 19:11]
+  Note: Mode names, CommandName identity and find-file-toggle-root in db56f91
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
+#+title: C159 — Picker mode names and M-. root toggle
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f00b-20f4-7c6a-901e-cb9036f0364f
+:ADDED:    [2026-09-29 Tue 19:00]
+:END:
+
+User requests 2026-09-29:
+
+- "add M-. in the file picker to alternate between the project root dir and
+  the dir of the current file/buffer (or the cwd ov was started in if it was
+  opened with no file arg)". It mirrors =M-.= in the user's
+  =~/.emacs.d/init.el= for vterm: go to the launch directory, or to the
+  project root when already there.
+- "we need a mode-name for the file picker and its interactive commands
+  like this should be <picker-mode>-<cmd-name>".
+
+Today the pickers are minor modes in the keymap (=Mode= in
+=src/tui/keymap.rs=: =FindFile=, =MarkSearch=, =Xref=, =CommandPalette=,
+...) named by display strings ("find file"), and the file picker's
+commands (=C-l= parent directory, =M-o= selected child directory, =C-o=
+selected file's directory) have no =M-x= names. Emacs convention: a mode
+is =foo-mode=, and the commands of its map are =foo-bar=.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f00b-20f9-7f05-a662-7d74b2045893
+:ADDED:    [2026-09-29 Tue 19:00]
+:END:
+
+- Allowed paths: =src/tui/keymap.rs=, =src/tui/file_picker.rs=,
+  =src/tui/help.rs= (area names if they use mode names), =src/cli.rs= (the
+  start directory), =README.md=, the window plan's user decisions, tests.
+- Gate: every minor mode has a kebab-case =…-mode= name (the file picker
+  =find-file-mode=, and so on), shown by =*help*= and frame reports; every
+  command bound only in a minor mode's map is named =<mode>-<cmd>= (such as
+  =find-file-parent-directory=, =find-file-toggle-root=); =M-.= in the file
+  picker alternates between the project root and the current buffer's
+  directory, or the start directory with no file argument; the decision
+  recorded; tests; tmux check of =M-.= from a file in a subdirectory and
+  from a directory start.
+
+* DONE Mode names and the root toggle
+:PROPERTIES:
+:ID:       org:01a0f00b-20ff-7073-a033-77da8d17dfe7
+:ADDED:    [2026-09-29 Tue 19:00]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 19:09] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
+
+Name the minor modes and their commands; add =find-file-toggle-root= on
+=M-.=.
+
+Names are data: a command's identity is (namespace, mode, short name),
+rendered by one function (CommandName::render in src/tui/keymap.rs).
+The one namespace today is the global one, which holds every built-in
+command and shows nothing; a command that belongs to a minor mode renders
+as =<mode>-<cmd>= (=find-file-toggle-root=), and a namespace other than the
+global one renders in front as =<ns>/<mode>-<cmd>=. Minor modes are named
+=…-mode=. Commands of the keymap's own shared menu maps have no name.

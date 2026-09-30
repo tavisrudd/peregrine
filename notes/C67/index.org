@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C67
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C46 review 2026-09-29: pre-existing
 :CREATED_BY: Claude Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 18:25]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 18:57]
+  Note: Glyph clusters in 7670429
   Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
@@ -54,10 +58,15 @@ row is cut short at the right edge rather than wiping the next row.
 - Gate: the border stays on its row; a regression test; a tmux check at 100
   and 54 columns.
 
-* TODO Measure emoji clusters like the terminal
+* DONE Measure emoji clusters like the terminal
 :PROPERTIES:
 :ID:       org:01a0ee2c-d12c-727c-8766-864b72935bfa
 :ADDED:    [2026-09-29 Tue 10:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 18:56] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Measure grapheme clusters with a selector as the terminal draws them.
