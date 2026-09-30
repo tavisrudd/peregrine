@@ -31,7 +31,7 @@ support code.
   (search, =g e=, =g s=), toggles drawers and folds, and narrows (=z=) then toggles
   drawers and folds inside the narrowing in a pseudo-terminal, and replays every synchronized update with pyte (run
   it through =nix shell= with a Python that has pyte; the script's docstring has the command).
-- =src/context_routes.rs= (test only): the routing test. It reads the =#+routes:= line of every =docs/context/*.org= and fails when a =src/**/*.rs= path matches no route or when a directory's =CLAUDE.md= pointer names no context doc.
+- =src/context_routes.rs= (test only): the routing test. It reads the =#+routes:= line of every =docs/context/*.org= and fails when a =src/**/*.rs= path matches no route.
 
 * Tools
 :PROPERTIES:

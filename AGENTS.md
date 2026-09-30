@@ -86,8 +86,6 @@ modes and the mode loader; `src/tui.rs` and `src/tui/` are the viewer; `src/rend
 `src/render/` are the Org and Markdown renderer; `crates/ov-render` holds the cell types.
 Design documents are in `docs/` and cards and reports in `notes/`. Each area's module map,
 implementation notes and recorded debt are in its context doc, routed at the end of this file.
-A directory that holds one area's code has a `CLAUDE.md` (also linked as `AGENTS.md`) that imports
-its context doc, so the doc loads when you work there; add one when a new area directory appears.
 
 - Design: `docs/adr-0001-render-system.org`, `docs/window-and-position-plan-2026-09-28.org`,
   `docs/architecture-review-2026-09-26.org`. Backlog: `docs/backlog.org`.

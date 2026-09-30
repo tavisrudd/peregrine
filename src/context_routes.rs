@@ -22,16 +22,6 @@ const CONTEXT_DOCS: &[(&str, &[u8])] = &[
     fixture!("docs/context/ui-testing.org"),
 ];
 
-/// The `CLAUDE.md` of each directory that holds one area's code, each the
-/// single line `@<relative path of the context doc>`.
-const DIRECTORY_POINTERS: &[(&str, &[u8])] = &[
-    fixture!("src/render/CLAUDE.md"),
-    fixture!("src/source_outline/CLAUDE.md"),
-    fixture!("src/tui/source_view/CLAUDE.md"),
-    fixture!("src/tui/file_info/CLAUDE.md"),
-    fixture!("crates/ov-render/CLAUDE.md"),
-];
-
 /// The routes of one doc: the words after `#+routes:`.
 fn routes_of(doc: &str) -> Vec<&str> {
     doc.lines()
@@ -102,32 +92,4 @@ fn the_route_check_reports_an_unrouted_path() {
         unrouted(paths.into_iter(), &routes),
         ["src/d.rs", "src/ab.rs"]
     );
-}
-
-#[test]
-fn every_directory_pointer_names_a_context_doc() {
-    for (path, bytes) in DIRECTORY_POINTERS {
-        let directory = path.strip_suffix("CLAUDE.md").unwrap();
-        let text = std::str::from_utf8(bytes).unwrap();
-        let target = text
-            .trim()
-            .strip_prefix('@')
-            .unwrap_or_else(|| panic!("{path}: {text:?}"));
-        let mut parts: Vec<&str> = directory
-            .split('/')
-            .filter(|part| !part.is_empty())
-            .collect();
-        for step in target.split('/') {
-            if step == ".." {
-                parts.pop();
-            } else {
-                parts.push(step);
-            }
-        }
-        let resolved = parts.join("/");
-        assert!(
-            CONTEXT_DOCS.iter().any(|(doc, _)| *doc == resolved),
-            "{path} points at {resolved}, which is no context doc"
-        );
-    }
 }
