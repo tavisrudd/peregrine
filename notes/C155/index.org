@@ -31,6 +31,14 @@ options, and which way to unify them is the user's call:
 - The page-key step differs per picker: the whole list for =x f=, half for
   =r=, xref and isearch, none for =M-x=.
 
+User decisions 2026-09-29 (window plan =decision-jump-placement=):
+- Jump to a heading or symbol, in documents and source views alike: centre
+  it when the heading and its subtree fit in the viewport; otherwise place
+  the heading one fifth of the way down from the top.
+- Tree search (Org tree and symbol tree): the same rule.
+- Still open: the page-key step per picker (whole list for =x f=, half for
+  =r=, xref and isearch, none for =M-x=).
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0effd-2e33-7824-a221-c837613536f9

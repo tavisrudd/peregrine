@@ -27,6 +27,15 @@ folded, children (headings shown, bodies hidden), subtree (all shown). The
 user wants Emacs-style behaviour; this card needs the user's choice of
 which key cycles (=RET= today; =TAB= moves to the next heading here).
 
+User decision 2026-09-29 (window plan =decision-fold-levels=): not a
+three-step cycle on =RET=. A new =f= prefix sets the buffer's fold depth:
+=f <n>= (a digit) shows exactly headline levels 1 to =n= (as
+=#+STARTUP: shownlevels= does, bodies hidden above level =n=, level =n=
+folded; =f 0= or =f 1= shows top-level headings only); =f <arrow>= shows one
+level more or less than now (=<right>= / =<up>= more, =<left>= / =<down>=
+less; confirm the mapping with the user if unsure). Named commands per the
+naming rule, doc strings, in =*help*=.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f03f-15d0-7b67-a893-67c2d1aaf9fb
