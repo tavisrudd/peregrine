@@ -166,7 +166,11 @@ Zoom is per window, including when two windows display the same buffer.
 - <<decision-commands>> Extensions add commands the Emacs way: a named
   function with a docstring and an interactive spec, which appears in =M-x=
   with completion and help, and can be bound to keys. =M-:= evaluates an
-  expression in the sandbox.
+  expression in the sandbox. Each extension package gets its own command
+  namespace, so its commands render as =<ns>/<mode>-<cmd>= and never
+  collide with built-ins, which live in the implicit global namespace
+  (=decision-mode-names=; namespaces matter once the extension language
+  exists).
 - <<decision-immutable>> Prefer immutable data in the Clojure style
   (persistent values, one owner that swaps in new state), without a JVM.
   Extensions receive read-only snapshots and return effects instead of
