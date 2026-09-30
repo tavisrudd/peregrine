@@ -1574,8 +1574,17 @@
       "last": 186,
       "purpose": "f 1 preview keeps point on a hidden heading",
       "sequence": 175
+    },
+    {
+      "count": 1,
+      "first": 187,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 187,
+      "purpose": "Flaky buried source view highlight test",
+      "sequence": 176
     }
   ],
-  "next_id": 187,
+  "next_id": 188,
   "schema": "codex-task-id-allocations-v1"
 }
