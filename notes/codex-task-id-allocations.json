@@ -1700,8 +1700,17 @@
       "last": 200,
       "purpose": "TAB on a list item with body text says EMPTY ENTRY",
       "sequence": 189
+    },
+    {
+      "count": 1,
+      "first": 201,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 201,
+      "purpose": "Runtime toggles for level numbers and keyword markers",
+      "sequence": 190
     }
   ],
-  "next_id": 201,
+  "next_id": 202,
   "schema": "codex-task-id-allocations-v1"
 }
