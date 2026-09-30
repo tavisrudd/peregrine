@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C185
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C47 agent 2026-09-29: hovering a link logs its target as an INFO entry
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f0c3-f9a9-7ba8-89e9-0943035bdc90
+:ADDED:    [2026-09-29 Tue 22:22]
+:END:
+#+title: C185 — Hover echoes fill the message log
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f0c3-f9af-7f96-94b7-bf49ec17dfbb
+:ADDED:    [2026-09-29 Tue 22:22]
+:END:
+
+Since hovering a link echoes its target (documents; source views since
+C66), the echo logger records every hover as an =INFO= notice in
+=*log*=, so following =[[*Far target]]= leaves a bare =*Far target= entry
+and ordinary mouse movement fills the log. Found by the C47 agent. Hover
+echoes are transient and should not be logged; link opens are logged on
+their own since C47.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f0c3-f9b4-7074-94c5-a13f70164fdc
+:ADDED:    [2026-09-29 Tue 22:22]
+:END:
+
+- Allowed paths: the echo logger and hover echo in =src/tui.rs=,
+  =src/tui/source_view.rs=, =src/tui/message_log.rs=, tests.
+- Gate: hovering links adds nothing to =*log*=; other echo messages still
+  log; a test.
+
+* TODO Keep hover echoes out of the log
+:PROPERTIES:
+:ID:       org:01a0f0c3-f9b9-7a9b-8084-ea8802a0789c
+:ADDED:    [2026-09-29 Tue 22:22]
+:END:
+
+Mark hover echoes as transient in the echo type and skip them when logging.

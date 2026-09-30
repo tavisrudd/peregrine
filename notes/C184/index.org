@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C184
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C47 agent and coordinator check 2026-09-29: ? in README.md shows 'Buffers:' with *help* listed
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f0c3-f7be-779c-aa31-639613116d01
+:ADDED:    [2026-09-29 Tue 22:22]
+:END:
+#+title: C184 — ? opens a buffer picker instead of help
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f0c3-f7c7-7d98-9552-07278ff74dd9
+:ADDED:    [2026-09-29 Tue 22:22]
+:END:
+
+=?= is bound globally to =core/help= (=src/tui/keymap.rs=), and README
+says it shows =*help*=. On main at 6d397b7, in a private tmux session on
+=README.md=, typing =?= shows a picker with the prompt =Buffers:= and one
+row, =*help*=, instead of switching to the =*help*= buffer. Found by the
+C47 agent and confirmed by the coordinator. The help command's path in
+=src/tui.rs= (around the =ViewCommand::Help= arms and
+=generated_path=) may be opening the marked-buffers picker over the
+generated buffer.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f0c3-f7cd-7736-a3e5-dca347be061a
+:ADDED:    [2026-09-29 Tue 22:22]
+:END:
+
+- Allowed paths: the help and generated-buffer opening in =src/tui.rs=
+  and =src/tui/navigation.rs=, tests.
+- Gate: =?= and =M-x help= show =*help*= directly from Org, Markdown and
+  source buffers; a test on the event path, not just the keymap; tmux
+  check.
+
+* TODO ? shows *help*
+:PROPERTIES:
+:ID:       org:01a0f0c3-f7d2-7d41-8888-d719245a2f53
+:ADDED:    [2026-09-29 Tue 22:22]
+:END:
+
+Find where =?= turns into the buffer picker and fix it; bisect if it is a regression.

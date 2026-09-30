@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C186
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C183 agent 2026-09-29: staged_fold_change anchors on the heading at point even when the new folds hide it
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f0c3-fb71-72b7-ba3e-9cfe452b196c
+:ADDED:    [2026-09-29 Tue 22:22]
+:END:
+#+title: C186 — f 1 preview keeps point on a hidden heading
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f0c3-fb78-7ec7-9358-e0173a2926e3
+:ADDED:    [2026-09-29 Tue 22:22]
+:END:
+
+Found by the C183 agent. On a large file (over 64 KiB), if point is on a
+child heading that =f 1= hides, the staged preview keeps point on that
+heading at its old screen row with blank rows above, and the final view
+then moves point to the parent at the top: two states across frames
+(frame invariant 2). =staged_fold_change= in =src/tui.rs= anchors on the
+heading at point even when the new folds hide it. Repro: open
+=notes/C1/report--code-review-2026-09-28.org= with =--jump line:1779=,
+press =z=, =g e=, then =f 1=; the frame checker's replay shows the preview
+frame but does not flag it.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f0c3-fb7e-771f-b41c-b3d4cb457927
+:ADDED:    [2026-09-29 Tue 22:22]
+:END:
+
+- Allowed paths: =staged_fold_change= and the preview anchor in
+  =src/tui.rs=, =scripts/frame_check.py=, tests.
+- Gate: the staged preview anchors where the final view puts point (the
+  nearest shown ancestor), so preview and final frames agree; the frame
+  checker flags a point that moves between the preview and the final
+  frame; a regression test.
+
+* TODO Anchor the preview where point lands
+:PROPERTIES:
+:ID:       org:01a0f0c3-fb82-7548-b6c1-bd749b2bb6dc
+:ADDED:    [2026-09-29 Tue 22:22]
+:END:
+
+Anchor staged fold changes on the nearest heading the new folds still show.
