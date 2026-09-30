@@ -18,7 +18,7 @@
 //! at once.
 
 use super::canvas::Canvas;
-use super::{faces, label_width, shorten_label};
+use super::{faces, label_width, LabelFit};
 use crate::render::heading_style;
 use std::time::{Duration, Instant};
 
@@ -87,13 +87,57 @@ pub(super) struct HeaderHit {
     pub(super) offset: usize,
 }
 
+/// A breadcrumb's segments, in storage kept between refreshes: clearing
+/// keeps every segment's label string, so a breadcrumb that shrinks and
+/// grows again, or changes its labels, reuses them.
+#[derive(Default)]
+struct Breadcrumb {
+    slots: Vec<Segment>,
+    len: usize,
+}
+
+impl Breadcrumb {
+    fn clear(&mut self) {
+        self.len = 0;
+    }
+
+    /// Appends a segment and returns it, its label empty.
+    fn push(&mut self) -> &mut Segment {
+        if self.len == self.slots.len() {
+            self.slots.push((0, 0, String::new()));
+        }
+        let segment = &mut self.slots[self.len];
+        self.len += 1;
+        segment.2.clear();
+        segment
+    }
+
+    /// Makes this breadcrumb a copy of `other`, in its own storage.
+    fn copy_from(&mut self, other: &Self) {
+        self.clear();
+        for (target, depth, label) in other.iter() {
+            let segment = self.push();
+            (segment.0, segment.1) = (*target, *depth);
+            segment.2.push_str(label);
+        }
+    }
+}
+
+impl std::ops::Deref for Breadcrumb {
+    type Target = [Segment];
+
+    fn deref(&self) -> &[Segment] {
+        &self.slots[..self.len]
+    }
+}
+
 /// One window's header line.
 #[derive(Default)]
 pub(super) struct HeaderLine {
     /// The segments on screen.
-    shown: Vec<Segment>,
-    /// The segments the buffer answers now; kept to reuse their strings.
-    next: Vec<Segment>,
+    shown: Breadcrumb,
+    /// The segments the buffer answers now.
+    next: Breadcrumb,
     /// The enclosing entries, innermost first; kept to reuse its storage.
     chain: Vec<usize>,
     ready: bool,
@@ -109,6 +153,9 @@ pub(super) struct HeaderLine {
     /// hover and theme generation.
     text: String,
     hits: Vec<HeaderHit>,
+    /// The shown segments and their fits while laying out; kept to reuse
+    /// its storage.
+    fits: Vec<(usize, LabelFit)>,
     laid_out: Option<(usize, Option<usize>, u64)>,
 }
 
@@ -153,21 +200,15 @@ impl HeaderLine {
             self.chain.push(current);
             entry = outline.outline_parent(current);
         }
-        let mut count = 0;
+        self.next.clear();
         for &entry in self.chain.iter().rev() {
             if outline.entry_on_screen(entry) {
                 continue;
             }
-            if count == self.next.len() {
-                self.next.push((0, 0, String::new()));
-            }
-            let segment = &mut self.next[count];
-            segment.2.clear();
+            let segment = self.next.push();
             (segment.0, segment.1) = outline.entry_segment(entry, &mut segment.2);
-            count += 1;
         }
-        self.next.truncate(count);
-        if self.ready && self.next == self.shown {
+        if self.ready && *self.next == *self.shown {
             self.hold_until = None;
             self.hold_expired = false;
             return false;
@@ -180,7 +221,7 @@ impl HeaderLine {
                 return false;
             }
         }
-        std::mem::swap(&mut self.shown, &mut self.next);
+        self.shown.copy_from(&self.next);
         self.ready = true;
         self.hold_until = None;
         self.hold_expired = false;
@@ -212,7 +253,14 @@ impl HeaderLine {
     fn lay_out(&mut self, width: usize) {
         let key = Some((width, self.hover, faces::generation()));
         if self.laid_out != key {
-            (self.text, self.hits) = layout(&self.shown, width, self.hover);
+            layout(
+                &self.shown,
+                width,
+                self.hover,
+                &mut self.fits,
+                &mut self.text,
+                &mut self.hits,
+            );
             self.laid_out = key;
         }
     }
@@ -262,67 +310,76 @@ impl HeaderLine {
 }
 
 /// The breadcrumb row for `segments` at `max_width` columns: labels shorten,
-/// middle ones first, then middle segments drop, so the row fits.
+/// middle ones first, then middle segments drop, so the row fits. Written
+/// to `out` with each segment's columns in `hits`; `fits` holds the shown
+/// segments' indices and fits while laying out. All three keep their
+/// storage between calls.
 fn layout(
     segments: &[Segment],
     max_width: usize,
     hover: Option<usize>,
-) -> (String, Vec<HeaderHit>) {
-    let mut shown = segments.to_vec();
-    let width = |entries: &[Segment]| {
-        entries
-            .iter()
-            .map(|entry| label_width(&entry.2))
-            .sum::<usize>()
-            + entries.len().saturating_sub(1) * 3
-    };
-    if width(&shown) > max_width {
-        for entry in shown
-            .iter_mut()
-            .skip(1)
-            .take(segments.len().saturating_sub(2))
-        {
-            entry.2 = shorten_label(&entry.2, 8);
+    fits: &mut Vec<(usize, LabelFit)>,
+    out: &mut String,
+    hits: &mut Vec<HeaderHit>,
+) {
+    let label = |index: usize| segments[index].2.as_str();
+    // Narrows a shown segment to `limit` columns; a fit never widens.
+    let narrow = |entry: &mut (usize, LabelFit), limit: usize| {
+        if entry.1.width() > limit {
+            entry.1 = LabelFit::of(label(entry.0), limit);
         }
-    }
-    if width(&shown) > max_width {
-        for entry in shown
-            .iter_mut()
-            .skip(1)
-            .take(segments.len().saturating_sub(2))
-        {
-            entry.2 = shorten_label(&entry.2, 1);
+    };
+    let width = |fits: &[(usize, LabelFit)]| {
+        fits.iter().map(|(_, fit)| fit.width()).sum::<usize>() + fits.len().saturating_sub(1) * 3
+    };
+    fits.clear();
+    fits.extend(segments.iter().enumerate().map(|(index, segment)| {
+        (
+            index,
+            LabelFit::Whole {
+                width: label_width(&segment.2),
+            },
+        )
+    }));
+    let middle = segments.len().saturating_sub(2);
+    for limit in [8, 1] {
+        if width(fits) > max_width {
+            for entry in fits.iter_mut().skip(1).take(middle) {
+                narrow(entry, limit);
+            }
         }
     }
     // Squeezed to a character each, the middle entries say nothing: drop
     // them, so the first and the current entry keep their names.
-    while width(&shown) > max_width && shown.len() > 2 {
-        shown.remove(1);
+    while width(fits) > max_width && fits.len() > 2 {
+        fits.remove(1);
     }
-    if width(&shown) > max_width && shown.len() > 1 {
-        shown[0].2 = shorten_label(&shown[0].2, (max_width / 3).max(4));
-        let last = shown.len() - 1;
-        shown[last].2 = shorten_label(&shown[last].2, (max_width / 2).max(4));
+    if width(fits) > max_width && fits.len() > 1 {
+        narrow(&mut fits[0], (max_width / 3).max(4));
+        let last = fits.len() - 1;
+        narrow(&mut fits[last], (max_width / 2).max(4));
     }
-    while width(&shown) > max_width {
-        let candidate = (0..shown.len())
-            .filter(|index| label_width(&shown[*index].2) > 1)
-            .max_by_key(|index| label_width(&shown[*index].2));
+    while width(fits) > max_width {
+        let candidate = (0..fits.len())
+            .filter(|index| fits[*index].1.width() > 1)
+            .max_by_key(|index| fits[*index].1.width());
         if let Some(index) = candidate {
-            let current = label_width(&shown[index].2);
-            let excess = width(&shown) - max_width;
-            shown[index].2 = shorten_label(&shown[index].2, current.saturating_sub(excess).max(1));
-        } else if shown.len() > 1 {
-            shown.remove(1);
+            let current = fits[index].1.width();
+            let excess = width(fits) - max_width;
+            narrow(&mut fits[index], current.saturating_sub(excess).max(1));
+        } else if fits.len() > 1 {
+            fits.remove(1);
         } else {
             break;
         }
     }
-    let mut out = String::from(faces::HEADER.ansi);
-    let mut hits = Vec::with_capacity(shown.len());
+    out.clear();
+    out.push_str(faces::HEADER.ansi);
+    hits.clear();
     let mut column = 0;
-    for (index, (offset, level, label)) in shown.iter().enumerate() {
-        if index > 0 {
+    for (position, &(index, fit)) in fits.iter().enumerate() {
+        let (offset, level, _) = &segments[index];
+        if position > 0 {
             out.push_str(faces::HEADER_SEPARATOR.ansi);
             out.push_str(" › \x1b[0m");
             out.push_str(faces::HEADER.ansi);
@@ -333,19 +390,39 @@ fn layout(
         if hover == Some(*offset) {
             out.push_str("\x1b[4m");
         }
-        out.push_str(label);
+        fit.push(out, label(index));
         out.push_str("\x1b[0m");
         out.push_str(faces::HEADER.ansi);
-        column += label_width(label);
+        column += fit.width();
         hits.push(HeaderHit {
             start,
             end: column,
             offset: *offset,
         });
     }
-    out.push_str(&" ".repeat(max_width.saturating_sub(column)));
+    for _ in column..max_width {
+        out.push(' ');
+    }
     out.push_str("\x1b[0m");
-    (out, hits)
+}
+
+/// The breadcrumb row for `segments`, laid out with fresh storage.
+#[cfg(test)]
+fn laid_out(
+    segments: &[Segment],
+    max_width: usize,
+    hover: Option<usize>,
+) -> (String, Vec<HeaderHit>) {
+    let (mut text, mut hits) = (String::new(), Vec::new());
+    layout(
+        segments,
+        max_width,
+        hover,
+        &mut Vec::new(),
+        &mut text,
+        &mut hits,
+    );
+    (text, hits)
 }
 
 #[cfg(test)]
@@ -428,12 +505,37 @@ mod tests {
     }
 
     #[test]
+    fn a_changing_breadcrumb_draws_without_allocating_once_warm() {
+        use crate::alloc_count::count_allocations;
+        let start = Instant::now();
+        let mut outline = Outline::new();
+        let mut header = HeaderLine::default();
+        let mut canvas = Canvas::new(80, 3);
+        // (point, top): alpha > inner, then alpha, nothing, beta, and back;
+        // at 80 columns and at 12, where the labels shorten.
+        let states = [(25, 22), (25, 15), (45, 40), (65, 70), (25, 22)];
+        let mut sweep = |header: &mut HeaderLine, canvas: &mut Canvas| {
+            for width in [80, 12] {
+                for (point, top) in states {
+                    outline.point = point;
+                    outline.top = top;
+                    header.draw(&outline, canvas, width, start);
+                }
+            }
+        };
+        sweep(&mut header, &mut canvas);
+        let ((), count) = count_allocations(|| sweep(&mut header, &mut canvas));
+        assert_eq!(count, 0, "a warm header allocated");
+        assert_eq!(labels(&header), ["alpha", "inner"]);
+    }
+
+    #[test]
     fn a_very_deep_breadcrumb_keeps_the_first_and_the_current_names() {
         let segments: Vec<Segment> = (1..=59)
             .map(|level| (level, level, format!("Level {level}")))
             .collect();
         for width in [100, 54, 30] {
-            let (text, hits) = layout(&segments, width, None);
+            let (text, hits) = laid_out(&segments, width, None);
             let plain = crate::tui::strip_ansi(&text);
             assert_eq!(label_width(&plain), width, "{plain:?}");
             assert!(plain.starts_with("Level 1"), "{width}: {plain:?}");

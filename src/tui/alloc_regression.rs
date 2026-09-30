@@ -1,10 +1,10 @@
 //! Allocation regressions for the warm redraw path.
 //!
 //! Each test warms its caches first, then counts the allocations the UI
-//! thread makes over repeated frames with `count_allocations`. A zero
-//! assertion is the invariant; a nonzero ceiling is recorded debt, listed in
-//! performance.org under "Current implementation and debt". Lower a ceiling
-//! when a change removes allocations; never raise one to make a change pass.
+//! thread makes over repeated frames with `count_allocations`, and asserts
+//! zero, the invariant. A path that still allocates would assert its
+//! measured count as a ceiling, recorded as debt in performance.org under
+//! "Current implementation and debt"; never raise one to make a change pass.
 
 use super::*;
 use crate::alloc_count::count_allocations;
@@ -152,15 +152,12 @@ fn current_line_highlight_does_not_allocate() {
 }
 
 #[test]
-fn warm_document_redraw_allocation_ceiling() {
-    // Measured 2026-09-29 after the modeline was kept between frames:
-    // (width, paging frames), FRAMES each, identical over repeated runs
-    // once the warm-up waits for the source block highlight threads. An
-    // unchanged frame allocates nothing. What paging still allocates is the
-    // header row laid out again when its breadcrumb changes.
-    // The path is absolute, so its labels and the counts are the same from
-    // every working directory.
-    for (width, paging_ceiling) in [(100, 83), (54, 66)] {
+fn warm_document_redraw_does_not_allocate() {
+    // Unchanged frames and half-page frames, FRAMES each, once the warm-up
+    // has waited for the source block highlight threads: rows are decoded
+    // into the warm canvas, the modeline is kept between frames, and the
+    // header lays out a changed breadcrumb in its kept storage.
+    for width in [100, 54] {
         let mut app = App::new(
             &document(),
             Path::new("/ov-alloc-fixture/alloc.org"),
@@ -182,12 +179,9 @@ fn warm_document_redraw_allocation_ceiling() {
             page_sweep(&mut app, &mut presenter, &mut frame, &mut painted, false);
         });
         assert_eq!(
-            unchanged, 0,
-            "an unchanged App::draw allocated at width {width}"
-        );
-        assert!(
-            paging <= paging_ceiling,
-            "App::draw allocations rose at width {width}: paging {paging}"
+            (unchanged, paging),
+            (0, 0),
+            "App::draw allocated at width {width}: (unchanged, paging)"
         );
     }
 }

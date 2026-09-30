@@ -4856,27 +4856,73 @@ fn label_width(text: &str) -> usize {
 }
 
 fn shorten_label(text: &str, max_width: usize) -> String {
-    if label_width(text) <= max_width {
-        return text.to_owned();
-    }
-    if max_width == 0 {
-        return String::new();
-    }
-    if max_width == 1 {
-        return "…".to_owned();
-    }
     let mut out = String::new();
-    let mut used = 0;
-    for ch in text.chars() {
-        let width = ch.width().unwrap_or(0);
-        if used + width + 1 > max_width {
-            break;
-        }
-        out.push(ch);
-        used += width;
-    }
-    out.push('…');
+    LabelFit::of(text, max_width).push(&mut out, text);
     out
+}
+
+/// How a label fits in a number of columns: whole, or cut to its first
+/// bytes followed by `…`. The one shortening rule of `shorten_label`; a
+/// caller that lays out several labels measures fits without building the
+/// shortened strings.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum LabelFit {
+    Whole {
+        width: usize,
+    },
+    /// The first `end` bytes, then `…` unless the fit is zero columns wide.
+    Cut {
+        end: usize,
+        width: usize,
+    },
+}
+
+impl LabelFit {
+    /// How `text` fits in `max_width` columns.
+    fn of(text: &str, max_width: usize) -> Self {
+        let whole = label_width(text);
+        if whole <= max_width {
+            return Self::Whole { width: whole };
+        }
+        if max_width <= 1 {
+            return Self::Cut {
+                end: 0,
+                width: max_width,
+            };
+        }
+        let mut used = 0;
+        let mut end = 0;
+        for (index, ch) in text.char_indices() {
+            let width = ch.width().unwrap_or(0);
+            if used + width + 1 > max_width {
+                break;
+            }
+            used += width;
+            end = index + ch.len_utf8();
+        }
+        Self::Cut {
+            end,
+            width: used + 1,
+        }
+    }
+
+    fn width(self) -> usize {
+        match self {
+            Self::Whole { width } | Self::Cut { width, .. } => width,
+        }
+    }
+
+    /// Appends `text` shortened to this fit.
+    fn push(self, out: &mut String, text: &str) {
+        match self {
+            Self::Whole { .. } => out.push_str(text),
+            Self::Cut { width: 0, .. } => {}
+            Self::Cut { end, .. } => {
+                out.push_str(&text[..end]);
+                out.push('…');
+            }
+        }
+    }
 }
 
 /// The narrowest a path-like word is elided to; a shorter result would hide

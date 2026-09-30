@@ -100,10 +100,15 @@ for example by writing into a presized frame buffer. Lower the ceiling.
 Remove the allocations in the =App::draw= closure and the modeline
 helpers. Lower the ceiling.
 
-* TODO Breadcrumb allocations
+* DONE Breadcrumb allocations
 :PROPERTIES:
 :ID:       org:01a0ec18-608c-7107-b41d-a308968ff7d0
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:53] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Remove the allocations in =breadcrumb_layout= and
@@ -113,6 +118,12 @@ ceiling.
 Also found by C45: with an absolute file path, the header label allocates
 once more per frame at width 100 than with a project-relative path (3,720
 against 3,700 over 20 frames). Cache the label so both cost the same.
+
+The label C45 measured is the modeline's path label: =ModelineCache= keeps
+the whole modeline, so an absolute and a project-relative path both cost
+nothing on a warm frame. The breadcrumb's segments are no longer copied per
+layout: =LabelFit= measures a shortened label without building it, and the
+header keeps its segments' storage (=Breadcrumb=) across refreshes.
 
 * TODO Source view allocations
 :PROPERTIES:

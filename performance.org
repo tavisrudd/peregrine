@@ -521,10 +521,13 @@ diagnostic figures, not a terminal frame-latency claim.
   - The current-line highlight (=src/tui/current_line.rs=), decided once per
     frame and filled on point's row.
   - =App::draw= plus =present= on an Org document with tables and source
-    blocks, for unchanged frames at 100×30 and 54×30: rows are decoded into
-    the warm canvas, and the modeline (=ModelineCache= in =src/tui.rs=) is
-    written again only when the path label, major mode, width or theme
-    changes.
+    blocks, for unchanged frames and for half-page frames at 100×30 and
+    54×30: rows are decoded into the warm canvas; the modeline
+    (=ModelineCache= in =src/tui.rs=) is written again only when the path
+    label, major mode, width or theme changes; and the header
+    (=HeaderLine= in =src/tui/header_line.rs=) lays out a changed breadcrumb
+    in storage it keeps, its labels fitted with =LabelFit= rather than
+    shortened copies.
   - =SourceView::draw= plus =present= on warm arrow scrolling in a fixed Rust
     fixture at 100×30: =SourceView::request_visible= asks for nothing while
     every chunk near the screen is highlighted, and the source view keeps
@@ -532,14 +535,12 @@ diagnostic figures, not a terminal frame-latency claim.
   - Movement: =movement_primitives_do_not_allocate= runs every primitive of
     =src/tui/motion.rs= (point, pages, wheel, bursts, recentring, edges) on
     a warm document and source view.
-  Recorded debt, asserted as a ceiling in the test's constants:
-  - =App::draw= on half-page frames: the header row (=HeaderLine= in
-    =src/tui/header_line.rs=) is laid out again when its breadcrumb changes.
   Paths the regressions do not enter are not held to zero: a frame with an
   active search or tree search builds its prompt with =format!=, compiles
   its matcher and collects each matching row's ranges, and picker panels
-  are not measured. Lower a ceiling in the same commit that removes
-  allocations; never raise one to let a change pass.
+  are not measured. A path brought under a regression asserts zero, or its
+  measured count as a ceiling recorded here as debt; never raise a ceiling
+  to let a change pass.
 - Prior measurements and corpora are in =docs/viewport-performance-2026-09-26.md=
   and =docs/performance-review-2026-09-26.md=. Extend those with new retained
   controls rather than replacing old observations.
