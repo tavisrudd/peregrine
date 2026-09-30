@@ -128,6 +128,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-30 Wed 00:57] [[file-rev:6b1aee3:notes/C201/index.org][C201]] — c69c2a2
 - [2026-09-30 Wed 01:06] [[file-rev:ec7c896:notes/C204/index.org][C204]] — 66b3519
 - [2026-09-30 Wed 01:20] [[file-rev:d81e49f:notes/C206/index.org][C206]] — d81e49f; rg junk globs still overlap is_binary
+- [2026-09-30 Wed 01:26] [[file-rev:ba937c4:notes/C203/index.org][C203]] — c7b95f1
 * meta
 :PROPERTIES:
 :LANE:     org-view

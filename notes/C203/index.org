@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C203
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Coordinator check 2026-09-30: x f over README.md at 90x26 shows document text after each result row (README.mdld the CLI without Nix); intermittent across builds (1316 and 1330+ bad, 1325 good)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-30 Wed 00:57]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+- Card state STARTED → DONE [2026-09-30 Wed 01:26]
+  Note: c7b95f1
   Agent: opus-5.5-medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
