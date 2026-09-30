@@ -1799,8 +1799,17 @@
       "last": 211,
       "purpose": "Performance and bug review",
       "sequence": 200
+    },
+    {
+      "count": 1,
+      "first": 212,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 212,
+      "purpose": "Quadratic time on unclosed emphasis",
+      "sequence": 201
     }
   ],
-  "next_id": 212,
+  "next_id": 213,
   "schema": "codex-task-id-allocations-v1"
 }
