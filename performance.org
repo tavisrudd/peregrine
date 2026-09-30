@@ -509,8 +509,13 @@ diagnostic figures, not a terminal frame-latency claim.
     the active query copy in =App::draw=; the header row, laid out again
     only when its breadcrumb, width or hover changes (=HeaderLine= in
     =src/tui/header_line.rs= keeps its segments' strings and its row between
-    frames); and, in the source view, =SourceView::request_visible=. Row painting itself
-    no longer allocates once the canvas is warm. Lower a ceiling in the same commit that removes
+    frames). Row painting itself no longer allocates once the canvas is
+    warm.
+  - Movement allocates nothing: =movement_primitives_do_not_allocate= runs
+    every primitive of =src/tui/motion.rs= (point, pages, wheel, bursts,
+    recentring, edges) on a warm document and source view and asserts zero;
+    =SourceView::request_visible= allocates only when a chunk near the
+    screen is not highlighted yet. Lower a ceiling in the same commit that removes
     allocations; never raise one to let a change pass.
 - Prior measurements and corpora are in =docs/viewport-performance-2026-09-26.md=
   and =docs/performance-review-2026-09-26.md=. Extend those with new retained

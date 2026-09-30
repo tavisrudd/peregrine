@@ -18,6 +18,7 @@ use super::{
     buffer::{PickerPanel, PreviewView},
     file_link_bytes, file_location,
     mark_picker::{file_mark_source, preview_mark, spawn_full_mark_view},
+    motion::PointMotion,
     org_file_search_target,
     preview::{Landing, Request},
     App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget, JumpTarget, Mark,
@@ -799,7 +800,7 @@ impl Navigation {
             let mut app = App::from_document(&contents, &saved.path, width, height);
             if !land_on_mark(&mut app, saved.mark) && generator.opens_at_end() {
                 app.cursor = app.content_range().1.saturating_sub(1);
-                app.ensure_visible();
+                app.keep_point_visible();
             }
             let key = mark_key(&saved);
             self.switch_buffer(
@@ -1564,7 +1565,7 @@ mod tests {
             .offset;
         app.select_heading(beta);
         app.zoom_content().unwrap();
-        app.move_by(30);
+        app.move_point(30);
         app.top = app.cursor - 5;
     }
 
@@ -1635,7 +1636,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
             .unwrap();
-        nav.app.move_by(12);
+        nav.app.move_point(12);
         let line = nav.location().mark.source_line;
         assert!(line > 1);
         let order = window_order(&nav);

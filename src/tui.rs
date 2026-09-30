@@ -47,6 +47,7 @@ mod input_pace;
 pub(crate) mod keymap;
 mod mark_picker;
 pub(crate) mod message_log;
+mod motion;
 mod navigation;
 mod overlay;
 mod panic_report;
@@ -79,6 +80,10 @@ use keymap::{
 };
 use mark_picker::{open_mark_picker, Action as MarkPickerAction, Ring as MarkRing};
 use message_log::MessageLog;
+use motion::{
+    entry_after, half_page, scroll_key_move, MotionOptions, Move, Moved, OutlineLevels,
+    OutlineMotion, PointMotion, RecenterCycle, WindowRows,
+};
 use navigation::{Navigation, PendingVisit, Return, SourceLink};
 use overlay::{command_overlay, Overlay};
 use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, TerminalGuard};
@@ -87,8 +92,8 @@ use search_ui::{
     contains_rotated_match, draw_line_result, draw_prompt, draw_result, first_visible_match,
     fixed_panel_rows, initial_selection as initial_search_selection, line_indicator,
     line_result_rows as line_search_result_rows, match_patch, rebase_line_matches,
-    rotate_line_matches, selection_counter, stepped_index, switch_line_match_direction,
-    wheel_direction, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+    rotate_line_matches, selection_counter, switch_line_match_direction, wheel_direction,
+    PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
 use source_view::{SourceMark, SourceView};
 use xref::{Action as XrefAction, XrefPicker};
@@ -320,6 +325,18 @@ struct GlobalMarkRing {
     earlier_files: Vec<FileMark>,
 }
 
+impl SearchSelection for TreeSearch {
+    fn match_count(&self) -> usize {
+        self.matches.len()
+    }
+    fn selected_index(&self) -> usize {
+        self.selected
+    }
+    fn select_index(&mut self, index: usize) {
+        self.selected = index;
+    }
+}
+
 impl SearchSelection for Search {
     fn match_count(&self) -> usize {
         self.matches.len()
@@ -534,50 +551,67 @@ struct TreeSearch {
     direction: isize,
 }
 
+/// The tree in its window, `height` rows tall, for movement: a list that
+/// ends flush, whose entries are its rows.
+struct TreeWindow<'a> {
+    tree: &'a mut TreeOutline,
+    height: usize,
+    recenter: &'a mut RecenterCycle,
+}
+
+impl PointMotion for TreeWindow<'_> {
+    fn motion_options(&self) -> MotionOptions {
+        MotionOptions::LIST
+    }
+
+    fn window_rows(&self) -> WindowRows {
+        WindowRows {
+            point: self.tree.cursor,
+            top: self.tree.top as isize,
+            start: self.tree.range_start,
+            end: self.tree.range_end,
+            height: self.height,
+        }
+    }
+
+    fn set_window_rows(&mut self, rows: WindowRows, _moved: Moved) {
+        self.tree.cursor = rows.point;
+        self.tree.top = rows.top.max(0) as usize;
+    }
+
+    fn recenter_cycle(&mut self) -> &mut RecenterCycle {
+        self.recenter
+    }
+}
+
+impl OutlineLevels for TreeOutline {
+    fn entry_count(&self) -> usize {
+        self.levels.len()
+    }
+    fn entry_level(&self, entry: usize) -> usize {
+        self.levels[entry]
+    }
+}
+
+impl OutlineMotion for TreeWindow<'_> {
+    fn outline_levels(&self) -> &dyn OutlineLevels {
+        &*self.tree
+    }
+    fn entry_at_point(&self) -> Option<usize> {
+        (self.tree.cursor < self.tree.levels.len()).then_some(self.tree.cursor)
+    }
+    fn point_on_entry(&self, _entry: usize) -> bool {
+        true
+    }
+    fn entry_range(&self) -> std::ops::Range<usize> {
+        self.tree.range_start..self.tree.range_end
+    }
+    fn go_to_entry(&mut self, entry: usize) {
+        self.point_to_row(entry);
+    }
+}
+
 impl TreeOutline {
-    fn move_by(&mut self, amount: isize, height: usize) {
-        self.cursor = (self.cursor as isize + amount).clamp(
-            self.range_start as isize,
-            self.range_end.saturating_sub(1) as isize,
-        ) as usize;
-        if self.cursor < self.top {
-            self.top = self.cursor;
-        } else if self.cursor >= self.top + height {
-            self.top = self.cursor + 1 - height;
-        }
-    }
-
-    fn move_sibling(&mut self, forward: bool, height: usize) {
-        let Some(&level) = self.levels.get(self.cursor) else {
-            return;
-        };
-        let candidate = if forward {
-            (self.cursor + 1..self.range_end)
-                .take_while(|index| self.levels[*index] >= level)
-                .find(|index| self.levels[*index] == level)
-        } else {
-            (self.range_start..self.cursor)
-                .rev()
-                .take_while(|index| self.levels[*index] >= level)
-                .find(|index| self.levels[*index] == level)
-        };
-        if let Some(candidate) = candidate {
-            self.move_by(candidate as isize - self.cursor as isize, height);
-        }
-    }
-
-    fn move_parent(&mut self, height: usize) {
-        let Some(&level) = self.levels.get(self.cursor) else {
-            return;
-        };
-        if let Some(parent) = (self.range_start..self.cursor)
-            .rev()
-            .find(|index| self.levels[*index] < level)
-        {
-            self.move_by(parent as isize - self.cursor as isize, height);
-        }
-    }
-
     fn narrow(&mut self) {
         let Some(&level) = self.levels.get(self.cursor) else {
             return;
@@ -700,26 +734,38 @@ impl ViewportPreview {
             .flatten()
             .next()
     }
+}
 
-    fn move_by(&mut self, amount: isize, height: usize) {
-        self.wheel_scrolled = false;
-        self.cursor = (self.cursor as isize + amount)
-            .clamp(0, self.lines.len().saturating_sub(1) as isize) as usize;
-        if (self.cursor as isize) < self.top {
-            self.top = self.cursor as isize;
-        } else if self.cursor as isize >= self.top + height as isize {
-            self.top = self.cursor as isize + 1 - height as isize;
+/// The quick preview in its window, `height` rows tall, for movement.
+struct PreviewWindow<'a> {
+    preview: &'a mut ViewportPreview,
+    height: usize,
+    recenter: &'a mut RecenterCycle,
+}
+
+impl PointMotion for PreviewWindow<'_> {
+    fn motion_options(&self) -> MotionOptions {
+        MotionOptions::PREVIEW
+    }
+
+    fn window_rows(&self) -> WindowRows {
+        WindowRows {
+            point: self.preview.cursor,
+            top: self.preview.top,
+            start: 0,
+            end: self.preview.lines.len(),
+            height: self.height,
         }
     }
 
-    fn scroll_by(&mut self, amount: isize, height: usize) {
-        let max_top = self.lines.len().saturating_sub(height) as isize;
-        self.top = (self.top + amount).clamp(0, max_top);
-        self.cursor = self.cursor.clamp(
-            self.top as usize,
-            (self.top as usize + height - 1).min(self.lines.len().saturating_sub(1)),
-        );
-        self.wheel_scrolled = true;
+    fn set_window_rows(&mut self, rows: WindowRows, moved: Moved) {
+        self.preview.cursor = rows.point;
+        self.preview.top = rows.top;
+        self.preview.wheel_scrolled = moved == Moved::Wheel;
+    }
+
+    fn recenter_cycle(&mut self) -> &mut RecenterCycle {
+        self.recenter
     }
 }
 
@@ -781,7 +827,7 @@ struct App {
     paragraph_layout: crate::render::ParagraphLayout,
     width: usize,
     height: usize,
-    recenter_step: u8,
+    recenter: RecenterCycle,
     loading: Option<(usize, usize)>,
     viewport_preview: Option<ViewportPreview>,
     pending_view: Option<(bool, HashSet<usize>)>,
@@ -892,6 +938,68 @@ impl App {
             ViewMode::Tree(search) => search.take(),
             _ => None,
         }
+    }
+}
+
+impl PointMotion for App {
+    fn motion_options(&self) -> MotionOptions {
+        MotionOptions::TEXT
+    }
+
+    fn window_rows(&self) -> WindowRows {
+        let (start, end) = self.content_range();
+        WindowRows {
+            point: self.cursor,
+            top: self.top as isize,
+            start,
+            end,
+            height: self.viewport_height(),
+        }
+    }
+
+    fn set_window_rows(&mut self, rows: WindowRows, _moved: Moved) {
+        self.cursor = rows.point;
+        self.top = rows.top.max(0) as usize;
+    }
+
+    fn recenter_cycle(&mut self) -> &mut RecenterCycle {
+        &mut self.recenter
+    }
+}
+
+/// The rendered headings of an Org or Markdown window (and of generated
+/// buffers such as `*log*`, one heading per entry) as its outline.
+impl OutlineMotion for App {
+    fn outline_levels(&self) -> &dyn OutlineLevels {
+        &self.view.headings
+    }
+
+    fn entry_at_point(&self) -> Option<usize> {
+        self.view
+            .headings
+            .partition_point(|heading| heading.row <= self.cursor)
+            .checked_sub(1)
+    }
+
+    fn point_on_entry(&self, entry: usize) -> bool {
+        self.view.headings[entry].row >= self.cursor
+    }
+
+    fn go_to_entry(&mut self, entry: usize) {
+        let row = self.view.headings[entry].row;
+        self.point_to_row(row);
+    }
+
+    /// Moving up from the heading the window is narrowed to narrows to
+    /// its parent instead.
+    fn zoom_out_from(&mut self, entry: usize, parent: Option<usize>) -> bool {
+        if let Some(parent) = parent {
+            if self.narrowed_to == Some(self.view.headings[entry].offset) {
+                self.narrowed_to = Some(self.view.headings[parent].offset);
+                self.update_narrow_range();
+            }
+        }
+        false
     }
 }
 
@@ -1287,7 +1395,7 @@ impl App {
             paragraph_layout: crate::render::ParagraphLayout::for_mode(major_mode),
             width,
             height,
-            recenter_step: 0,
+            recenter: RecenterCycle::default(),
             loading: None,
             viewport_preview: None,
             pending_view: None,
@@ -1403,8 +1511,8 @@ impl App {
                 self.header.set_hover(Some(offset));
                 self.echo_message = None;
                 if self.tree_only() {
-                    let height = self.viewport_height();
-                    if let Some(tree) = self.tree_cache.as_mut() {
+                    if let Some(mut window) = self.tree_window() {
+                        let tree = &mut *window.tree;
                         if let Some(index) = tree
                             .offsets
                             .iter()
@@ -1414,7 +1522,7 @@ impl App {
                                 tree.range_start = 0;
                                 tree.range_end = tree.lines.len();
                             }
-                            tree.move_by(index as isize - tree.cursor as isize, height);
+                            window.point_to_row(index);
                         }
                     }
                 } else if let Some(index) =
@@ -1432,6 +1540,26 @@ impl App {
             }
             _ => (false, false),
         }
+    }
+
+    /// The tree in this window, for movement, while the tree is shown.
+    fn tree_window(&mut self) -> Option<TreeWindow<'_>> {
+        let height = self.viewport_height();
+        Some(TreeWindow {
+            tree: self.tree_cache.as_mut()?,
+            height,
+            recenter: &mut self.recenter,
+        })
+    }
+
+    /// The quick preview in this window, for movement, while it stands in.
+    fn preview_window(&mut self) -> Option<PreviewWindow<'_>> {
+        let height = self.viewport_height();
+        Some(PreviewWindow {
+            preview: self.viewport_preview.as_mut()?,
+            height,
+            recenter: &mut self.recenter,
+        })
     }
 
     fn build_tree(&self) -> TreeOutline {
@@ -1498,7 +1626,7 @@ impl App {
             self.reflow(self.width, self.height);
         } else {
             self.update_narrow_range();
-            self.ensure_visible();
+            self.keep_point_visible();
         }
         Ok(())
     }
@@ -1506,7 +1634,7 @@ impl App {
     fn widen_content(&mut self) {
         self.narrowed_to = None;
         self.narrow_range = None;
-        self.ensure_visible();
+        self.keep_point_visible();
     }
 
     /// Widen when a jump put point outside the narrowed subtree.
@@ -1595,7 +1723,6 @@ impl App {
     }
 
     fn refresh_tree_search(&mut self) {
-        let height = self.viewport_height();
         // Borrow the mode and the tree cache as separate fields.
         let ViewMode::Tree(Some(search)) = &mut self.mode else {
             return;
@@ -1621,25 +1748,27 @@ impl App {
                 .position(|index| *index >= tree.cursor)
                 .unwrap_or(0)
         };
-        if let Some(&row) = search.matches.get(search.selected) {
-            tree.cursor = row;
-            tree.top = row.saturating_sub(height / 2);
+        if let Some(row) = search.matches.get(search.selected).copied() {
+            self.center_tree_on(row);
         }
     }
 
     fn tree_search_step(&mut self, amount: isize, wrap: bool) {
-        let height = self.viewport_height();
-        // Borrow the mode and the tree cache as separate fields.
         let ViewMode::Tree(Some(search)) = &mut self.mode else {
             return;
         };
-        let Some(next) = stepped_index(search.selected, search.matches.len(), amount, wrap) else {
-            return;
-        };
-        search.selected = next;
-        let tree = self.tree_cache.as_mut().unwrap();
-        tree.cursor = search.matches[search.selected];
-        tree.top = tree.cursor.saturating_sub(height / 2);
+        search.step(amount, wrap);
+        if let Some(row) = search.matches.get(search.selected).copied() {
+            self.center_tree_on(row);
+        }
+    }
+
+    /// A tree search's match: selected, in the middle of the tree.
+    fn center_tree_on(&mut self, row: usize) {
+        if let Some(mut window) = self.tree_window() {
+            window.tree.cursor = row;
+            window.center_point(true);
+        }
     }
 
     fn tree_search_key(&mut self, key: KeyEvent) -> bool {
@@ -1748,22 +1877,11 @@ impl App {
             self.widen_content();
             return false;
         }
-        let height = self.viewport_height();
-        let Some(tree) = self.tree_cache.as_mut() else {
+        let Some(mut tree) = self.tree_window() else {
             return false;
         };
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('l') {
-            let target = match self.recenter_step {
-                0 => height / 2,
-                1 => 0,
-                _ => height.saturating_sub(1),
-            };
-            tree.top = tree
-                .cursor
-                .saturating_sub(target)
-                .min(tree.range_end.saturating_sub(height).max(tree.range_start))
-                .max(tree.range_start);
-            self.recenter_step = (self.recenter_step + 1) % 3;
+            tree.recenter();
             return false;
         }
         if !(key.modifiers.is_empty()
@@ -1772,56 +1890,51 @@ impl App {
         {
             return false;
         }
-        self.recenter_step = 0;
-        match key.code {
+        tree.recenter.reset();
+        let motion = match key.code {
             KeyCode::Char('q') => return true,
-            KeyCode::Char('k') | KeyCode::Down | KeyCode::Tab => tree.move_by(1, height),
-            KeyCode::Char('j') | KeyCode::Up | KeyCode::BackTab => tree.move_by(-1, height),
-            KeyCode::Char('l') | KeyCode::Char('n') => tree.move_sibling(true, height),
-            KeyCode::Char('h') | KeyCode::Char('p') => tree.move_sibling(false, height),
-            KeyCode::Char('u') => tree.move_parent(height),
-            KeyCode::PageDown => tree.move_by(half_page(height) as isize, height),
-            KeyCode::PageUp => tree.move_by(-(half_page(height) as isize), height),
-            KeyCode::Char(' ') => tree.move_by(height as isize, height),
-            KeyCode::Home => {
-                tree.cursor = tree.range_start;
-                tree.top = tree.range_start;
+            KeyCode::Char('k') | KeyCode::Tab => Move::Lines(1),
+            KeyCode::Char('j') | KeyCode::BackTab => Move::Lines(-1),
+            KeyCode::Char('l') | KeyCode::Char('n') => {
+                tree.sibling_entry(true);
+                return false;
             }
-            KeyCode::Char('G') | KeyCode::End => {
-                tree.cursor = tree.range_end.saturating_sub(1);
-                tree.top = tree
-                    .cursor
-                    .saturating_sub(height.saturating_sub(1))
-                    .max(tree.range_start);
+            KeyCode::Char('h') | KeyCode::Char('p') => {
+                tree.sibling_entry(false);
+                return false;
             }
-            _ => {}
-        }
+            KeyCode::Char('u') => {
+                tree.up_entry();
+                return false;
+            }
+            KeyCode::Home => Move::Start,
+            KeyCode::Char('G') | KeyCode::End => Move::End,
+            code => match scroll_key_move(code) {
+                Some(motion) => motion,
+                None => return false,
+            },
+        };
+        tree.apply_move(motion);
         false
     }
 
     fn tree_mouse(&mut self, mouse: MouseEvent) -> bool {
         let height = self.viewport_height();
         let body_start = HEADER_ROWS;
+        if let Some(direction) = wheel_direction(mouse.kind) {
+            self.tree_last_click = None;
+            return match self.tree_window() {
+                Some(mut tree) => {
+                    tree.scroll(direction);
+                    true
+                }
+                None => false,
+            };
+        }
         let Some(tree) = self.tree_cache.as_mut() else {
             return false;
         };
         match mouse.kind {
-            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
-                self.tree_last_click = None;
-                let amount = wheel_direction(mouse.kind).unwrap();
-                let max_top = tree.range_end.saturating_sub(height).max(tree.range_start);
-                if max_top == tree.range_start {
-                    tree.move_by(amount, height);
-                } else {
-                    tree.top = (tree.top as isize + amount)
-                        .clamp(tree.range_start as isize, max_top as isize)
-                        as usize;
-                    tree.cursor = tree.cursor.clamp(
-                        tree.top,
-                        (tree.top + height - 1).min(tree.range_end.saturating_sub(1)),
-                    );
-                }
-            }
             MouseEventKind::Down(MouseButton::Left)
                 if (body_start..body_start + height).contains(&(mouse.row as usize)) =>
             {
@@ -1958,14 +2071,14 @@ impl App {
     }
 
     fn center_cursor(&mut self) {
-        self.top = self.clamp_top(self.cursor.saturating_sub(self.viewport_height() / 2));
+        self.center_point(false);
     }
 
     /// `top` kept inside the narrowed subtree and short of the padded end:
     /// the one clamp for every jump that places the viewport.
     fn clamp_top(&self, top: usize) -> usize {
-        let (start, end) = self.content_range();
-        top.clamp(start, eof_max_top(start, end, self.viewport_height()))
+        let rows = self.window_rows();
+        top.clamp(rows.start, rows.max_top(motion::EndRule::Padded))
     }
 
     fn jump_to_heading(&mut self, offset: usize) -> io::Result<()> {
@@ -2323,20 +2436,11 @@ impl App {
         let jump_mark = matches!(key.code, KeyCode::Tab | KeyCode::BackTab)
             .then(|| self.current_mark())
             .flatten();
-        let height = self.viewport_height();
-        let Some(preview) = self.viewport_preview.as_mut() else {
+        let Some(mut preview) = self.preview_window() else {
             return false;
         };
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('l') {
-            let target = match self.recenter_step {
-                0 => height / 2,
-                1 => 0,
-                _ => height.saturating_sub(1),
-            };
-            preview.top = (preview.cursor as isize - target as isize)
-                .clamp(0, preview.lines.len().saturating_sub(height) as isize);
-            preview.wheel_scrolled = false;
-            self.recenter_step = (self.recenter_step + 1) % 3;
+            preview.recenter();
             return true;
         }
         if !(key.modifiers.is_empty()
@@ -2344,37 +2448,26 @@ impl App {
         {
             return false;
         }
-        self.recenter_step = 0;
+        preview.recenter.reset();
         match key.code {
-            KeyCode::Char('k') | KeyCode::Down => preview.move_by(1, height),
-            KeyCode::Char('j') | KeyCode::Up => preview.move_by(-1, height),
-            KeyCode::PageDown => preview.move_by(half_page(height) as isize, height),
-            KeyCode::PageUp => preview.move_by(-(half_page(height) as isize), height),
-            KeyCode::Char(' ') => preview.move_by(height as isize, height),
-            KeyCode::Tab => {
-                if let Some(row) = preview
-                    .headings
-                    .iter()
-                    .copied()
-                    .find(|row| *row > preview.cursor)
-                {
-                    preview.cursor = row;
-                    preview.move_by(0, height);
+            KeyCode::Char('k') => preview.move_point(1),
+            KeyCode::Char('j') => preview.move_point(-1),
+            KeyCode::Tab | KeyCode::BackTab => {
+                let headings = &preview.preview.headings;
+                if let Some(index) = entry_after(
+                    headings.len(),
+                    |index| headings[index],
+                    preview.preview.cursor,
+                    key.code == KeyCode::Tab,
+                ) {
+                    let row = headings[index];
+                    preview.point_to_row(row);
                 }
             }
-            KeyCode::BackTab => {
-                if let Some(row) = preview
-                    .headings
-                    .iter()
-                    .rev()
-                    .copied()
-                    .find(|row| *row < preview.cursor)
-                {
-                    preview.cursor = row;
-                    preview.move_by(0, height);
-                }
-            }
-            _ => return false,
+            code => match scroll_key_move(code) {
+                Some(motion) => preview.apply_move(motion),
+                None => return false,
+            },
         }
         self.push_mark_if_point_changed(jump_mark);
         true
@@ -2386,13 +2479,17 @@ impl App {
             .flatten();
         let height = self.viewport_height();
         let body_start = HEADER_ROWS;
+        if let Some(direction) = wheel_direction(mouse.kind) {
+            let Some(mut preview) = self.preview_window() else {
+                return false;
+            };
+            preview.scroll(direction);
+            return true;
+        }
         let Some(preview) = self.viewport_preview.as_mut() else {
             return false;
         };
         match mouse.kind {
-            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
-                preview.scroll_by(wheel_direction(mouse.kind).unwrap(), height)
-            }
             MouseEventKind::Down(MouseButton::Left)
                 if (body_start..body_start + height).contains(&(mouse.row as usize)) =>
             {
@@ -2508,7 +2605,7 @@ impl App {
         next.paragraph_layout = self.paragraph_layout;
         next.echo_message = self.echo_message.clone();
         next.header.set_hover(self.header.hover());
-        next.recenter_step = self.recenter_step;
+        next.recenter = self.recenter;
         if needs_reflow {
             next.outline = outline_items(&next.source, next.show_drawers);
             next.full_plain_lines.clear();
@@ -2594,7 +2691,7 @@ impl App {
                 .top
                 .min(next.lines.len().saturating_sub(next.viewport_height()));
         } else {
-            next.ensure_visible();
+            next.keep_point_visible();
         }
         if self.tree_only() {
             let selected = self
@@ -2732,7 +2829,7 @@ impl App {
             }
         }
         self.update_narrow_range();
-        self.ensure_visible();
+        self.keep_point_visible();
         self.refresh_tree_cache();
     }
 
@@ -2940,63 +3037,7 @@ impl App {
     fn select_line_for_stage(&mut self, line: usize) {
         if let Some(row) = self.view.row_for_line(line) {
             self.cursor = row;
-            self.ensure_visible();
-        }
-    }
-
-    fn ensure_visible(&mut self) {
-        let viewport = self.viewport_height();
-        let (start, end) = self.content_range();
-        self.cursor = self.cursor.clamp(start, end.saturating_sub(1).max(start));
-        self.top = self.top.clamp(start, end.saturating_sub(1).max(start));
-        if self.cursor < self.top {
-            self.top = self.cursor;
-        } else if self.cursor >= self.top + viewport {
-            self.top = self.cursor + 1 - viewport;
-        }
-        self.top = self.top.min(eof_max_top(start, end, viewport));
-        if self.cursor == end.saturating_sub(1) {
-            self.top = eof_max_top(start, end, viewport);
-        }
-    }
-
-    fn recenter(&mut self) {
-        let viewport = self.viewport_height();
-        let (start, end) = self.content_range();
-        let target = match self.recenter_step {
-            0 => viewport / 2,
-            1 => 0,
-            _ => viewport.saturating_sub(1),
-        };
-        self.top = self
-            .cursor
-            .saturating_sub(target)
-            .min(eof_max_top(start, end, viewport))
-            .max(start);
-        self.recenter_step = (self.recenter_step + 1) % 3;
-    }
-
-    fn move_by(&mut self, amount: isize) {
-        let (start, end) = self.content_range();
-        self.cursor = step_point(self.cursor, amount, start, end);
-        self.ensure_visible();
-    }
-
-    fn apply_scroll_burst(&mut self, burst: ScrollBurst, amount: isize) {
-        self.echo_message = None;
-        self.recenter_step = 0;
-        if matches!(burst, ScrollBurst::Wheel(..)) {
-            let viewport = self.viewport_height();
-            let (start, end) = self.content_range();
-            let max_top = eof_max_top(start, end, viewport);
-            self.top =
-                (self.top as isize + amount).clamp(start as isize, max_top as isize) as usize;
-            self.cursor = self.cursor.clamp(
-                self.top,
-                (self.top + viewport - 1).min(end.saturating_sub(1)),
-            );
-        } else {
-            self.move_by(amount);
+            self.keep_point_visible();
         }
     }
 
@@ -3348,6 +3389,19 @@ impl App {
         }
     }
 
+    /// `Home`, `End` and `g s`, `g e`: to an edge of the rows, leaving a
+    /// mark where point was.
+    fn edge_with_mark(&mut self, edge: Move) {
+        let before = self.cursor;
+        let mark = self.current_mark();
+        self.apply_move(edge);
+        if self.cursor != before {
+            if let Some(mark) = mark {
+                self.push_mark(mark);
+            }
+        }
+    }
+
     fn jump_with_mark(&mut self, navigate: impl FnOnce(&mut Self)) {
         let before = self.current_mark();
         navigate(self);
@@ -3418,32 +3472,30 @@ impl App {
             .find(|heading| heading.offset == offset)
         {
             self.cursor = heading.row;
-            self.ensure_visible();
+            self.keep_point_visible();
         }
     }
 
+    /// `TAB`: the next heading.
     fn next_heading(&mut self) {
-        let index = self
-            .view
-            .headings
-            .partition_point(|heading| heading.row <= self.cursor);
-        if let Some(heading) = self.view.headings.get(index) {
-            self.cursor = heading.row;
-            self.ensure_visible();
-        }
+        self.step_heading(true);
     }
 
+    /// `S-TAB`: the previous heading.
     fn previous_heading(&mut self) {
-        let index = self
-            .view
-            .headings
-            .partition_point(|heading| heading.row < self.cursor);
-        if let Some(heading) = index
-            .checked_sub(1)
-            .and_then(|index| self.view.headings.get(index))
-        {
-            self.cursor = heading.row;
-            self.ensure_visible();
+        self.step_heading(false);
+    }
+
+    fn step_heading(&mut self, forward: bool) {
+        let headings = &self.view.headings;
+        if let Some(index) = entry_after(
+            headings.len(),
+            |index| headings[index].row,
+            self.cursor,
+            forward,
+        ) {
+            let row = headings[index].row;
+            self.point_to_row(row);
         }
     }
 
@@ -3522,7 +3574,7 @@ impl App {
                 };
                 if let Some(row) = row {
                     self.cursor = row;
-                    self.ensure_visible();
+                    self.keep_point_visible();
                     return true;
                 }
                 break;
@@ -3536,69 +3588,6 @@ impl App {
             }
         }
         false
-    }
-
-    fn sibling_heading(&mut self, forward: bool) {
-        let Some(current) = self.heading_at_cursor() else {
-            return;
-        };
-        let level = current.level;
-        let row = current.row;
-        let candidate = if forward {
-            let start = self
-                .view
-                .headings
-                .partition_point(|heading| heading.row <= row);
-            self.view.headings[start..]
-                .iter()
-                .take_while(|heading| heading.level >= level)
-                .find(|heading| heading.level == level)
-        } else {
-            let end = self
-                .view
-                .headings
-                .partition_point(|heading| heading.row < row);
-            self.view.headings[..end]
-                .iter()
-                .rev()
-                .take_while(|heading| heading.level >= level)
-                .find(|heading| heading.level == level)
-        };
-        if let Some(heading) = candidate {
-            self.cursor = heading.row;
-            self.ensure_visible();
-        }
-    }
-
-    fn parent_heading(&mut self) {
-        let Some(current) = self.heading_at_cursor() else {
-            return;
-        };
-        let current_row = current.row;
-        let current_offset = current.offset;
-        let current_level = current.level;
-        if current_row < self.cursor {
-            self.cursor = current_row;
-            self.ensure_visible();
-            return;
-        }
-        let end = self
-            .view
-            .headings
-            .partition_point(|heading| heading.row < current_row);
-        if let Some(parent) = self.view.headings[..end]
-            .iter()
-            .rev()
-            .find(|heading| heading.level < current_level)
-            .map(|heading| (heading.row, heading.offset))
-        {
-            if self.narrowed_to == Some(current_offset) {
-                self.narrowed_to = Some(parent.1);
-                self.update_narrow_range();
-            }
-            self.cursor = parent.0;
-            self.ensure_visible();
-        }
     }
 
     fn set_fold(&mut self, fold: Option<bool>) {
@@ -3745,7 +3734,7 @@ impl App {
             selected: 0,
             wrap_start: 0,
         }));
-        self.ensure_visible();
+        self.keep_point_visible();
     }
 
     fn start_outline_search(&mut self) {
@@ -3777,7 +3766,7 @@ impl App {
             selected,
             wrap_start: 0,
         }));
-        self.ensure_visible();
+        self.keep_point_visible();
     }
 
     fn edit_search(&mut self, key: KeyEvent) {
@@ -3886,7 +3875,7 @@ impl App {
                 KeyCode::Enter => {
                     if let Some(search) = self.take_search() {
                         self.push_mark_if_point_changed(search.origin_mark);
-                        self.ensure_visible();
+                        self.keep_point_visible();
                     }
                 }
                 KeyCode::Down => self.move_search_match(1, false),
@@ -3990,7 +3979,7 @@ impl App {
             self.preview_search_candidate(mode, candidate);
         } else if mode == SearchMode::Lines && query.is_empty() {
             self.cursor = self.search().unwrap().origin;
-            self.ensure_visible();
+            self.keep_point_visible();
         }
     }
 
@@ -4022,24 +4011,16 @@ impl App {
     /// Center a search match, even near the end of the file, without
     /// scrolling out of the narrowed subtree.
     fn center_search_match(&mut self) {
-        let (start, end) = self.content_range();
-        self.top = self
-            .cursor
-            .saturating_sub(self.viewport_height() / 2)
-            .clamp(start, end.saturating_sub(1).max(start));
+        self.center_point(true);
     }
 
     fn move_search_match(&mut self, amount: isize, wrap: bool) {
         let Some(search) = self.search_mut() else {
             return;
         };
-        let Some(next) = stepped_index(search.selected, search.matches.len(), amount, wrap) else {
-            return;
-        };
-        if next == search.selected {
+        if !search.step(amount, wrap) {
             return;
         }
-        search.selected = next;
         search.rebase_if_wrapped();
         let candidate = search.matches[search.selected];
         let mode = search.mode;
@@ -4150,7 +4131,7 @@ impl App {
             self.recenter();
             return false;
         }
-        self.recenter_step = 0;
+        self.recenter.reset();
         self.echo_message = None;
         if key.modifiers == KeyModifiers::ALT && key.code == KeyCode::Char('/') {
             return true;
@@ -4221,31 +4202,17 @@ impl App {
                 }
                 self.top = self.clamp_top(self.cursor.saturating_sub(screen_offset));
             }
-            KeyCode::Down => self.move_by(1),
-            KeyCode::Up => self.move_by(-1),
-            KeyCode::PageDown => self.move_by(half_page(self.viewport_height()) as isize),
-            KeyCode::PageUp => self.move_by(-(half_page(self.viewport_height()) as isize)),
-            KeyCode::Char(' ') => self.move_by(self.viewport_height() as isize),
-            KeyCode::Home => {
-                let target = self.content_range().0;
-                if self.cursor != target {
-                    if let Some(mark) = self.current_mark() {
-                        self.push_mark(mark);
-                    }
+            KeyCode::Up
+            | KeyCode::Down
+            | KeyCode::PageUp
+            | KeyCode::PageDown
+            | KeyCode::Char(' ') => {
+                if let Some(motion) = scroll_key_move(code) {
+                    self.apply_move(motion);
                 }
-                self.cursor = target;
-                self.ensure_visible();
             }
-            KeyCode::Char('G') | KeyCode::End => {
-                let target = self.content_range().1.saturating_sub(1);
-                if self.cursor != target {
-                    if let Some(mark) = self.current_mark() {
-                        self.push_mark(mark);
-                    }
-                }
-                self.cursor = target;
-                self.ensure_visible();
-            }
+            KeyCode::Home => self.edge_with_mark(Move::Start),
+            KeyCode::Char('G') | KeyCode::End => self.edge_with_mark(Move::End),
             KeyCode::Char('b') => {
                 if self.pop_mark() {
                     self.pulse_current_line();
@@ -4268,12 +4235,12 @@ impl App {
                 });
             }
             KeyCode::Char('l') | KeyCode::Char('n') => {
-                self.jump_with_mark(|app| app.sibling_heading(true));
+                self.jump_with_mark(|app| app.sibling_entry(true));
             }
             KeyCode::Char('h') | KeyCode::Char('p') => {
-                self.jump_with_mark(|app| app.sibling_heading(false));
+                self.jump_with_mark(|app| app.sibling_entry(false));
             }
-            KeyCode::Char('u') => self.jump_with_mark(Self::parent_heading),
+            KeyCode::Char('u') => self.jump_with_mark(Self::up_entry),
             KeyCode::Enter => self.set_fold(None),
             KeyCode::Left => self.set_fold(Some(true)),
             KeyCode::Right => self.set_fold(Some(false)),
@@ -4288,7 +4255,7 @@ impl App {
             return self.tree_mouse(mouse);
         }
         if mouse.kind != MouseEventKind::Moved {
-            self.recenter_step = 0;
+            self.recenter.reset();
         }
         let body_start = HEADER_ROWS;
         let viewport = self.viewport_height();
@@ -4317,14 +4284,7 @@ impl App {
                         self.preview_search_candidate(mode, candidate);
                     }
                 } else {
-                    let (start, end) = self.content_range();
-                    let max_top = eof_max_top(start, end, viewport);
-                    self.top = (self.top as isize + amount).clamp(start as isize, max_top as isize)
-                        as usize;
-                    self.cursor = self.cursor.clamp(
-                        self.top,
-                        (self.top + viewport - 1).min(end.saturating_sub(1)),
-                    );
+                    self.scroll(amount);
                 }
             }
             MouseEventKind::Down(MouseButton::Left) => {
@@ -4361,12 +4321,12 @@ impl App {
                                 search.selected = selected;
                                 search.rebase_if_wrapped();
                                 self.cursor = row;
-                                self.ensure_visible();
+                                self.keep_point_visible();
                             }
                         } else {
                             let before = self.current_mark();
                             self.cursor = row;
-                            self.ensure_visible();
+                            self.keep_point_visible();
                             self.set_editor_column_from_click(row, mouse.column as usize);
                             self.push_mark_if_point_changed(before);
                         }
@@ -6801,16 +6761,6 @@ fn frame_wait(deadline: Option<Instant>, now: Instant) -> Duration {
     deadline.map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
 }
 
-fn half_page(rows: usize) -> usize {
-    rows.div_ceil(2).max(1)
-}
-
-fn step_point(point: usize, amount: isize, start: usize, end: usize) -> usize {
-    point
-        .saturating_add_signed(amount)
-        .clamp(start, end.saturating_sub(1).max(start))
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ScrollBurst {
     Line(isize),
@@ -6965,14 +6915,17 @@ impl WheelRamp {
     }
 }
 
-fn apply_wheel_delta(app: &mut App, source_view: &mut Option<SourceView>, amount: isize) {
-    if amount == 0 {
-        return;
+/// Movement in the window: its buffer's view.
+fn window_motion(nav: &mut Navigation) -> &mut dyn PointMotion {
+    match &mut nav.source_view {
+        Some(view) => view,
+        None => &mut nav.app,
     }
-    if let Some(view) = source_view {
-        view.scroll(amount);
-    } else {
-        app.apply_scroll_burst(ScrollBurst::Wheel(amount.signum(), 0), amount);
+}
+
+fn apply_wheel_delta(nav: &mut Navigation, amount: isize) {
+    if amount != 0 {
+        window_motion(nav).apply_scroll_burst(ScrollBurst::Wheel(amount.signum(), 0), amount);
     }
 }
 
@@ -7610,7 +7563,7 @@ fn widen_partial_zoom(
         if let Some(root) = full.narrowed_to {
             full.select_heading(root);
         }
-        full.parent_heading();
+        full.up_entry();
         full.push_mark_if_point_changed(before);
     } else if key.code == KeyCode::Char('t') {
         full.enter_tree();
@@ -8024,7 +7977,7 @@ fn run_core(
             }
         }
         if let Some(amount) = wheel_ramp.take_due(&mut nav.pace, Instant::now()) {
-            apply_wheel_delta(&mut nav.app, &mut nav.source_view, amount);
+            apply_wheel_delta(&mut nav, amount);
             redraw = true;
         }
         if let Overlay::FileInfo(info) = &mut overlay {
@@ -9112,10 +9065,7 @@ fn run_core(
                         || burst.wheel_direction().is_some()
                         || matches!(burst, ScrollBurst::Page(_))
                     {
-                        let page = nav
-                            .source_view
-                            .as_ref()
-                            .map_or_else(|| nav.app.viewport_height(), SourceView::viewport);
+                        let page = window_motion(&mut nav).window_rows().height;
                         let amount = match burst {
                             ScrollBurst::Wheel(direction, _) => {
                                 wheel_ramp.push(&mut nav.pace, direction, count, Instant::now())
@@ -9129,11 +9079,7 @@ fn run_core(
                             ),
                             _ => burst.amount(count, page),
                         };
-                        if let Some(view) = &mut nav.source_view {
-                            view.apply_scroll_burst(burst, amount);
-                        } else {
-                            nav.app.apply_scroll_burst(burst, amount);
-                        }
+                        window_motion(&mut nav).apply_scroll_burst(burst, amount);
                         redraw = true;
                         continue;
                     }
@@ -9737,14 +9683,17 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
 
 #[cfg(test)]
 mod tests {
+    use super::eof_max_top;
     use super::{
         canvas, change_next_word_case, clip_outline_path, colored_outline_path, elisp_string,
         first_visible_match, frame_interval, frame_wait, half_page, initial_search_selection,
         line_search_result_rows, link_target_needle, match_ranges, parse_jump, print_tree,
         print_zoomed_contents, stage_ends, strip_ansi, App, Canvas, HeadingMatcher, InitialTarget,
-        JumpTarget, LinkPulse, PageRamp, ScrollBurst, SearchMode, WheelRamp, WordCase, HEADER_ROWS,
+        JumpTarget, LinkPulse, PageRamp, ScrollBurst, SearchMode, ViewportPreview, WheelRamp,
+        WordCase, HEADER_ROWS,
     };
     use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
+    use crate::tui::motion::{OutlineMotion, PointMotion};
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
         KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -9951,13 +9900,13 @@ mod tests {
         ] {
             let mut sequential = App::new(&source, Path::new("x.org"), 40, 20);
             let mut combined = App::new(&source, Path::new("x.org"), 40, 20);
-            sequential.move_by(80);
-            combined.move_by(80);
+            sequential.move_point(80);
+            combined.move_point(80);
             for _ in 0..8 {
                 match burst {
-                    ScrollBurst::Line(direction) => sequential.move_by(direction),
+                    ScrollBurst::Line(direction) => sequential.move_point(direction),
                     ScrollBurst::Page(direction) => sequential
-                        .move_by(direction * half_page(sequential.viewport_height()) as isize),
+                        .move_point(direction * half_page(sequential.viewport_height()) as isize),
                     ScrollBurst::Wheel(direction, _) => {
                         sequential.mouse(MouseEvent {
                             kind: if direction > 0 {
@@ -11533,7 +11482,7 @@ mod tests {
     fn breadcrumb_hover_text_leaves_with_the_pointer() {
         let source = "* Top\n** Middle\n*** Deep\n".to_owned() + &"body line\n\n".repeat(40);
         let mut app = App::new(&source, Path::new("x.org"), 80, 12);
-        app.move_by(30);
+        app.move_point(30);
         let (_, hits) = app.breadcrumb(80);
         let Some(hit) = hits.first() else {
             panic!("no breadcrumb");
@@ -12023,7 +11972,7 @@ mod tests {
         let mut app = app();
         app.next_heading();
         assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
-        app.parent_heading();
+        app.up_entry();
         assert_eq!(app.heading_at_cursor().unwrap().title, "First");
         app.set_fold(Some(true));
         assert!(app.view.text.contains("First ⤷"));
@@ -12039,7 +11988,7 @@ mod tests {
     fn up_from_content_visits_its_heading_before_the_parent() {
         let mut app = app();
         app.next_heading();
-        app.move_by(1);
+        app.move_point(1);
         assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
 
         app.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
@@ -12077,7 +12026,7 @@ mod tests {
         assert_eq!(app.heading_at_cursor().unwrap().title, "First");
         app.key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
         assert_eq!(app.heading_at_cursor().unwrap().title, "Second");
-        app.move_by(1);
+        app.move_point(1);
         app.key(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE));
         assert_eq!(app.heading_at_cursor().unwrap().title, "First");
         app.key(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE));
@@ -12091,7 +12040,7 @@ mod tests {
     fn bracket_navigation_prefers_list_items_then_headings() {
         let source = "* First\n- one\n  wrapped text\n- two\n  - nested\n- three\n\n* Second\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
-        app.move_by(1);
+        app.move_point(1);
         // The first item's continuation line joins its row, so each row is
         // read by the source line it starts on.
         let line = |app: &App| app.view.source_first_lines[app.cursor];
@@ -12145,6 +12094,137 @@ mod tests {
         app.tree_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
         assert!(app.tree_only());
+    }
+
+    #[test]
+    fn tree_pages_edges_recentre_and_wheel_use_the_list_rules() {
+        let source = (0..60)
+            .map(|index| format!("* Heading {index}\n"))
+            .collect::<String>();
+        let mut app = App::new(&source, Path::new("x.org"), 80, 24);
+        app.enter_tree();
+        let height = app.viewport_height();
+        let press = |app: &mut App, code| {
+            app.tree_key(KeyEvent::new(code, KeyModifiers::NONE));
+            let tree = app.tree_cache.as_ref().unwrap();
+            (tree.cursor, tree.top)
+        };
+        assert_eq!(press(&mut app, KeyCode::PageDown), (half_page(height), 0));
+        assert_eq!(
+            press(&mut app, KeyCode::Char(' ')),
+            (half_page(height) + height, half_page(height) + 1)
+        );
+        // The end fills the window, flush with the last row.
+        assert_eq!(press(&mut app, KeyCode::End), (59, 60 - height));
+        assert_eq!(press(&mut app, KeyCode::Home), (0, 0));
+        // `C-l` stops short of the end, then cycles middle, top, bottom.
+        press(&mut app, KeyCode::End);
+        let recenter = |app: &mut App| {
+            app.tree_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
+            app.tree_cache.as_ref().unwrap().top
+        };
+        assert_eq!(recenter(&mut app), 60 - height);
+        press(&mut app, KeyCode::Home);
+        for _ in 0..30 {
+            press(&mut app, KeyCode::Down);
+        }
+        assert_eq!(recenter(&mut app), 30 - height / 2);
+        assert_eq!(recenter(&mut app), 30);
+        press(&mut app, KeyCode::Up);
+        assert_eq!(
+            recenter(&mut app),
+            29 - height / 2,
+            "a key restarts the cycle"
+        );
+        // The wheel scrolls the list and drags the selection at the edge.
+        let wheel = |app: &mut App, kind| {
+            app.tree_mouse(MouseEvent {
+                kind,
+                column: 0,
+                row: 3,
+                modifiers: KeyModifiers::NONE,
+            });
+            let tree = app.tree_cache.as_ref().unwrap();
+            (tree.cursor, tree.top)
+        };
+        press(&mut app, KeyCode::Home);
+        assert_eq!(wheel(&mut app, MouseEventKind::ScrollDown), (1, 1));
+        // A tree that fits moves its selection with the wheel.
+        let mut short = App::new("* One\n* Two\n* Three\n", Path::new("y.org"), 80, 24);
+        short.enter_tree();
+        assert_eq!(wheel(&mut short, MouseEventKind::ScrollDown), (1, 0));
+    }
+
+    #[test]
+    fn document_edges_and_page_keys_share_the_window_rules() {
+        let source = (0..80)
+            .map(|index| format!("* Heading {index}\nBody {index}.\n"))
+            .collect::<String>();
+        let mut app = App::new(&source, Path::new("x.org"), 80, 20);
+        let viewport = app.viewport_height();
+        let end = app.content_range().1;
+        app.key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
+        assert_eq!(app.cursor, end - 1);
+        assert_eq!(app.top, eof_max_top(0, end, viewport));
+        assert_eq!(app.marks.len(), 1, "End leaves a mark");
+        app.key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
+        assert_eq!((app.cursor, app.top), (0, 0));
+        app.key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
+        assert_eq!((app.cursor, app.top), (viewport, 1));
+        app.key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
+        assert_eq!(app.cursor, viewport - half_page(viewport));
+        // `C-l` cycles middle, top, bottom and restarts after another key.
+        app.key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
+        let middle = app.top;
+        app.key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
+        assert_eq!(app.top, app.cursor);
+        app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+        app.key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
+        assert_eq!(app.top, middle);
+    }
+
+    #[test]
+    fn preview_keys_and_wheel_move_its_own_rows() {
+        let mut app = App::new("* A\nbody\n", Path::new("x.org"), 80, 20);
+        app.viewport_preview = Some(ViewportPreview {
+            lines: (0..100).map(|index| format!("row {index}")).collect(),
+            source_lines: (0..100).map(|index| Some(index + 1)).collect(),
+            headings: vec![10, 40],
+            code_blocks: Vec::new(),
+            highlighted_code: Vec::new(),
+            source_start: 0,
+            source_end: 0,
+            render_width: 80,
+            cursor: 3,
+            top: -2,
+            wheel_scrolled: false,
+        });
+        let height = app.viewport_height();
+        let at = |app: &App| {
+            let preview = app.viewport_preview.as_ref().unwrap();
+            (preview.cursor, preview.top, preview.wheel_scrolled)
+        };
+        // Point keeps its screen row: the top above the first row stays.
+        app.preview_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        assert_eq!(at(&app), (4, -2, false));
+        app.preview_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+        assert_eq!(at(&app).0, 10);
+        app.preview_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+        assert_eq!(at(&app).0, 40);
+        app.preview_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
+        assert_eq!(at(&app).0, 10);
+        app.preview_mouse(MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 0,
+            row: 3,
+            modifiers: KeyModifiers::NONE,
+        });
+        // `S-TAB` scrolled the top to row 10; the wheel drags point along.
+        assert_eq!(at(&app), (11, 11, true));
+        app.preview_key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
+        assert_eq!(at(&app).0, 11 + height);
+        assert!(!at(&app).2);
     }
 
     #[test]
@@ -12300,7 +12380,7 @@ mod tests {
         app.push_mark(mark);
         app.adopt_stage(App::new(&source, Path::new("x.org"), 35, 12));
         assert_eq!(app.current_mark(), Some(mark));
-        app.move_by(1);
+        app.move_point(1);
         assert!(app.pop_mark());
         assert_eq!(app.current_mark(), Some(mark));
     }
@@ -12334,7 +12414,7 @@ mod tests {
         app.adopt_stage(App::new(&source, Path::new("x.org"), 35, 12));
         assert_eq!(app.source_byte_base, 0);
         assert_eq!(app.current_mark().unwrap().source_line, mark.source_line);
-        app.move_by(1);
+        app.move_point(1);
         assert!(app.pop_mark());
         assert_eq!(app.current_mark().unwrap().source_line, mark.source_line);
         assert_eq!(app.current_mark().unwrap().visual_row, mark.visual_row);
@@ -12377,7 +12457,7 @@ mod tests {
             80,
             12,
         );
-        app.move_by(2);
+        app.move_point(2);
         let before = app.current_mark().unwrap();
         let saved = super::FoldReturn {
             heading_line: 2,
@@ -12429,7 +12509,7 @@ mod tests {
     #[test]
     fn mark_pop_from_tree_returns_to_saved_contents() {
         let mut app = app();
-        app.move_by(1);
+        app.move_point(1);
         let origin = app.current_mark().unwrap();
         app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
         app.enter_tree();
@@ -12442,7 +12522,7 @@ mod tests {
     fn background_view_replacement_keeps_mark_ring() {
         let source = "* First\nBody.\n** Child\nMore body.\n* Second\nFinal body.\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
-        app.move_by(1);
+        app.move_point(1);
         let origin = app.current_mark().unwrap();
         app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
         app.adopt_stage(App::new(source, Path::new("x.org"), 80, 24));
@@ -13720,7 +13800,7 @@ mod tests {
         let mut app = App::new(&source, Path::new("notes.org"), 80, 24);
         let (start, end) = app.content_range();
         let viewport = app.viewport_height();
-        app.move_by(1000);
+        app.move_point(1000);
         assert_eq!(app.cursor, end - 1);
         assert_eq!(app.top, super::eof_max_top(start, end, viewport));
         assert_eq!(app.top + viewport - end, 5);
@@ -13874,7 +13954,7 @@ mod tests {
         assert!(!app.tree_only());
         assert_eq!(app.heading_at_cursor().unwrap().title, "Root");
 
-        app.move_by(1);
+        app.move_point(1);
         assert_eq!(app.view.source_lines[app.cursor], Some(3));
         app.enter_tree();
         assert!(app.tree_mouse(root));
@@ -14080,19 +14160,19 @@ mod tests {
                     .map(|segment| strip_ansi(&segment.2))
                     .collect::<Vec<_>>()
             };
-            app.move_by(50);
+            app.move_point(50);
             assert!(refresh(&mut app, now));
             assert_eq!(labels(&app), ["Alpha"]);
             // Slow motion: the heading's row scrolls into view and the header
             // empties at once.
-            app.move_by(-50);
+            app.move_point(-50);
             assert!(refresh(&mut app, at(10)));
             assert!(labels(&app).is_empty());
-            app.move_by(50);
+            app.move_point(50);
             assert!(refresh(&mut app, at(20)));
             // Fast scrolling: held for the hold, then current.
             app.header.note_pace(Some(at(10_000)));
-            app.move_by(-50);
+            app.move_point(-50);
             assert!(!refresh(&mut app, at(30)));
             assert_eq!(labels(&app), ["Alpha"]);
             assert!(refresh(&mut app, at(30) + HEADER_HOLD));
@@ -14157,10 +14237,10 @@ mod tests {
             }
             let mut app = App::new(&source, Path::new(path), 80, 12);
             assert!(!app.show_breadcrumb());
-            app.move_by(30);
+            app.move_point(30);
             assert!(app.show_breadcrumb());
             assert!(strip_ansi(&app.breadcrumb(80).0).contains("Root decision"));
-            app.move_by(-30);
+            app.move_point(-30);
             assert!(!app.show_breadcrumb());
         }
     }

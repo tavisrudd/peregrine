@@ -264,8 +264,48 @@ fn warm_source_scroll_allocation_ceiling() {
     };
     sweep(&mut view);
     let ((), count) = count_allocations(|| sweep(&mut view));
-    // Measured 2026-09-29, after the header line kept its breadcrumb and row
-    // between frames, over FRAMES arrow frames at 100x30 on the fixed
-    // fixture, the same for any checkout or temporary directory.
-    assert!(count <= 220, "warm source scroll allocations rose: {count}");
+    // Measured 2026-09-29, after `SourceView::request_visible` stopped
+    // allocating while every chunk near the screen is cached, over FRAMES
+    // arrow frames at 100x30 on the fixed fixture, the same for any checkout
+    // or temporary directory.
+    assert!(count <= 200, "warm source scroll allocations rose: {count}");
+}
+
+/// Every movement primitive a key, page, wheel tick or burst runs, on a
+/// document and on a source view whose rows are all highlighted: moving
+/// point and scrolling allocate nothing (drawing is measured above).
+#[test]
+fn movement_primitives_do_not_allocate() {
+    let mut app = App::new(&document(), Path::new("alloc.org"), 100, 30);
+    let link = FileLink {
+        path: rust_fixture(),
+        revision: None,
+        line: None,
+        search: None,
+    };
+    let mut view = SourceView::open(&link, 100, 30).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !view.is_fully_cached() && Instant::now() < deadline {
+        view.poll();
+        thread::sleep(Duration::from_millis(1));
+    }
+    assert!(view.is_fully_cached(), "full source cache did not arrive");
+    fn sweep(window: &mut dyn PointMotion) {
+        for step in 0..FRAMES {
+            let direction = if step < FRAMES / 2 { 1 } else { -1 };
+            window.move_point(direction);
+            window.apply_move(motion::Move::HalfPages(direction));
+            window.scroll(3 * direction);
+            window.apply_scroll_burst(ScrollBurst::Wheel(direction, 5), 4 * direction);
+            window.apply_scroll_burst(ScrollBurst::Page(direction), 20 * direction);
+            window.recenter();
+        }
+        window.point_to_end();
+        window.point_to_start();
+    }
+    for window in [&mut app as &mut dyn PointMotion, &mut view] {
+        sweep(window);
+        let ((), count) = count_allocations(|| sweep(window));
+        assert_eq!(count, 0, "movement allocated");
+    }
 }
