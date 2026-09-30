@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C143 report 2026-09-29: #+STARTUP: content and :VISIBILITY: content need a fold that hides a heading's body but not its subheadings
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0efcf-3301-7477-a42c-05e1b9de48e0
 :ADDED:    [2026-09-29 Tue 17:55]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 19:31]
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 19:57]
   Note: Folds with body-only state, full STARTUP and VISIBILITY in d4608af
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C151 — Content visibility
@@ -82,7 +82,7 @@ subtree-only fold cannot express; =showeverything= also opens drawers.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 19:52] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

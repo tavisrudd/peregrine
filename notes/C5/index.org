@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Consolidate navigation state
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0eba6-bdd5-76b4-89a8-3f0034c486b8
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 00:50]
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Card state STARTED → DONE [2026-09-29 Tue 05:03]
   Note: Commits on main: d32de1a ea1e023 d3f952e b6567b5 530c54e 9547efb 62746ec 3d3020c e606323 7ffb753 f9bc177 02111b0 c0dbe7f 8a8fc61 4c1ad6e e921f15 . Ported onto main after C7 and C9; reviewed; review fixes (worker shutdown on bury with LRU cap of 16, load-time mtime, narrowed M-t selection, wake flag reset, zoom note) included. Checks pass.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 #+title: C5 — Navigation state
@@ -82,7 +82,7 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:29] \\
   Fixed: a new module, src/tui/navigation.rs, owns what the window shows (app, source view, path and revision, the full document, its background stage, --zoom state and fold return), the q history, the global mark ring and a list of buried buffers. Navigation::switch_buffer is the one place the window changes file: it records the history and mark ring entries the route asks for, buries the buffer being left whole, and shows the next one; a return reuses the buried buffer exactly as it was left (folds, point, scroll, narrowing, drawers, search), unless the file changed on disk since. Every route uses it: q (close_file), b and the mark picker (visit, accept_mark), Org, id: and source links and xref results (follow_document_link, follow_id_link, follow_source_link, finish_source_open) and the file picker, whose preview shows a buried buffer as left and puts it back on cancel (accept_picked, FilePicker preview_buried). source_stack, source_returns and source_marks are gone; current_path now always names the file on screen, so x i, the mtime flash and new marks follow a source view; the revision is carried instead of being dropped when the working-tree file exists; the source-view r error path restores the stage; a same-file link or xref lands in place. Tests: history_returns_to_a_buried_document_exactly_as_left, following_a_link_back_keeps_the_buried_folds_and_drawers, mark_ring_return_keeps_folds_and_lands_on_the_mark, mark_picker_accept_reuses_the_buried_buffer, file_picker_previews_and_accepts_the_buried_buffer_as_left, xref_and_source_links_keep_source_folds, history_and_marks_return_to_a_buried_source_view_as_left, a_source_file_without_a_buried_view_opens_off_the_ui_thread, returns_keep_the_revision_of_a_historical_file, a_file_changed_on_disk_is_read_again. Checked in a private tmux server at 100x30, 54x30 and 30x10: a.org with Alpha folded and Beta narrowed, x f to b.org and q back gives an identical screen; a link to b.org and its link back keep the Alpha fold and land on Gamma; code.rs with fn first folded, a comment link to b.org and q back gives an identical screen; x f previews the folded buried code.rs; M-. in code.rs lands on fn first in place with the fold kept; r and Enter on an a.org mark keeps the Alpha fold. Performance: bench_ab (receipt ~/.cache/org-view/ab/20260929T011852-c5-nav, core 17, six rounds, load 2.2 to 2.9) compared control fa27118 with this change: --print output hashes match everywhere; per-copy instruction ratios lie between 0.993 and 1.004 (the synthetic source-heavy file 0.997 and 0.993) with A/A nulls between 0.9995 and 1.001; --print runs none of the changed code, so these reflect code layout. source_scroll_harness frame medians and p95 match across arms at 100x30 and 54x30. No per-frame or per-row work was added; a switch costs one stat of the file left.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -99,7 +99,7 @@ Finding: [[id:org:01a0eb90-b18a-7342-86b7-ec78cf88ae12][File-switch drift]]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:32] \\
   Fixed: r in a document now opens the mark picker through open_mark_picker. When the newest mark is in a source file, the picker starts the prepared-source job for it (MarkPicker::preview) and keeps the document it opened from on screen until the source preview is ready (MarkPicker::shown, and the run_core draw falls back to picker.origin); the Org renderer never sees the Rust file. Enter on a source mark goes through Navigation::accept_mark (the file-switch fix), which shows the prepared source view, sets the path to the source file and buries the document, so the modeline and body agree and later M-RET, links and marks use the right path. A source preview also keeps point on screen when the mark was saved in a taller view (restore_mark clamps the screen offset to the viewport). Esc and an empty Enter clear the picker rows they set on the origin. Test: a_source_mark_in_the_document_mark_picker_previews_and_opens_as_source. Checked in a private tmux server at 100x30: a.org, click the code.rs link, q, r shows code.rs syntax-highlighted with fn second on screen above the Marks prompt; Enter shows code.rs with modeline code.rs. Performance: only the r handler and the mark picker change; no per-frame work is added (one extra Option check in the draw fallback).
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -113,7 +113,7 @@ Finding: [[id:org:01a0eb90-b18a-7bea-a838-eebf6bfd992c][Source marks in =r=]]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:33] \\
   Fixed: the --zoom widening keys (u on the zoomed root, w and t) moved into widen_partial_zoom, which run_core calls before the document keys. It takes a key only when no isearch, heading search, tree search or help is open and the tree is not shown, so /t in a zoomed view searches for t. It rebuilds from the document and path on screen (Navigation::document and current_path) instead of the run_core parameters; the --zoom target still applies because partial_zoom travels with the startup buffer and is buried with it. Test: zoom_widening_keys_leave_an_open_search_alone. Checked in a private tmux server: ov t.org --jump "heading: Sub A" --zoom, then / and t shows "Isearch →: t" with the sub text match; Esc and t open the whole tree.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -127,7 +127,7 @@ Finding: [[id:org:01a0eb90-b18b-7fa4-ac9f-2028f0afa326][Zoom keys in search]]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:36] \\
   Fixed: M-. no longer queues Event::FocusGained. A unique result and an accepted result go through follow_xref, which follows the file: link like any other link (Navigation::follow_source_link, or follow_document_link for an Org result), so it no longer clears the screen or runs tmux refresh-client. queue_internal_link is gone. C-l repaints the whole screen and refreshes tmux clients only when no minibuffer, picker, search, help or file info is open (refreshes_screen), so C-l in x f is only the parent directory. A dedicated wake signal (src/tui/wake.rs) now also wakes the idle event loop for a background panic: the panic hook records the request and raises SIGWINCH on the process, the only interrupt crossterm event::poll and event::read listen to; the resulting same-size resize is recognized as the wake and skipped before any repaint, so the notice drained at the loop top shows at once. The failure notices of detached programs (external::push_notice, from the editor and opener work) use the same wake. A real resize is never taken for a wake. libc is now a direct dependency for kill and getpid. README describes C-l. Tests: only_a_same_size_resize_after_a_request_is_a_wake, control_l_repaints_only_outside_a_minibuffer, xref_results_follow_without_a_synthetic_terminal_event. Checked in a private tmux server: M-. on first() in code.rs jumps to fn first; C-l in x f moves the picker root to the parent directory; a real SIGWINCH at the same size still redraws normally. No UI path triggers a background panic on demand, so the wake itself is covered by the unit test and by reading crossterm 0.29 (the mio source turns SIGWINCH into a resize at the current size). No per-frame work is added: one relaxed atomic check per resize event.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -142,7 +142,7 @@ Finding: [[id:org:01a0eb90-b18c-7641-a860-90aabeb4a501][Wake-up repaints]]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:41] \\
   Fixed: the mark picker edits its query with source_view::edit_query like the file picker, palette and xref, so C-a, C-e, C-b, C-f, C-k, C-u, C-w, C-d, Delete, M-b, M-f, M-d and the word case keys all work; selection keys match modifiers exactly (search_ui::selection_key_direction takes plain or Alt arrows and exactly C-p and C-n, shared by every picker; mark_picker_page_step takes plain PageUp and PageDown and Tab), and SourceView::handle no longer treats Shift with an arrow, PageUp, PageDown or Enter as the plain key (Shift still types characters such as G). MarkPicker::new labels marks in the Org document on screen from memory and hands every other file to a Mark labels worker (load_mark_sources), which reads the file, git show and delta output and prepares bat colors for source-file marks off the UI thread; labels show "…" until the worker delivers, and poll_labels keeps the selected mark selected. Draw no longer runs bat. Enter while the selected source mark preview is still loading sets pending_accept and accepts when the preview arrives. colored_mark_line starts a label at the block that contains it, from MarkSource::blocks: source_block_ranges for Org (case-insensitive #+begin_) and markdown_fence_ranges for Markdown, so a closing fence is no longer taken for an opener and a longer fence holds a shorter one. Tests: mark_picker_keys_match_modifiers_exactly, mark_labels_for_other_files_load_off_the_ui_thread, mark_rows_start_at_their_own_block_only, shifted_arrows_are_not_plain_arrows_in_the_source_view, mark_picker_uses_raw_markdown_line_instead_of_projected_heading (now waits for the worker). Checked in a private tmux server at 100x30 and 54x30: in r, typing alpha then C-a x, C-k, C-w and C-u edit the query; a click on the third result selects it and a click on the prompt row changes nothing (also closes the backlog item on mark menu mouse rows); Enter opens the selected mark. No per-frame work is added; the picker draw loses its bat call.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -156,7 +156,7 @@ Finding: [[id:org:01a0eb90-b18c-7f81-a8f6-4d657a845f11][Mark picker gaps]]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:42] \\
   Fixed: App::mouse takes the first result row from PanelRows::after_viewport, the same helper draw paints the results with, for both clicks and the wheel, and a click must land at or below that row, so the prompt row selects nothing and the last painted row is clickable. The test mouse_wheel_scrolls_and_candidate_click_selects asserted the off-by-one value; it now checks that the prompt row is inert, that the first and second result rows select the first and second visible matches, and that the drawn row at that position shows the selected match. Checked in a private tmux server at 100x30 and 54x30: /paragraph 1 in a.org, a click on the first result keeps beta paragraph 1 selected, the second selects beta paragraph 10, the third at phone width selects beta paragraph 11, and a click on the prompt changes nothing.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -170,7 +170,7 @@ Finding: [[id:org:01a0eb90-b18e-7a95-9911-afa6a0a929c0][Search click off by one]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:43] \\
   Fixed: under narrowing, isearch matches only rows inside the narrowed subtree (App::matches filters to content_range) and heading search offers only headings in that subtree (outline_item_in_narrowing), so neither preview nor RET can leave it. Both previews clamp top inside the narrowed range (center_search_match; a match near the end of the file still centers). center_cursor now uses one clamp_top helper that keeps top inside the narrowed range and short of the padded end. Test: search_stays_inside_the_narrowed_subtree. Checked in a private tmux server: a.org narrowed to Beta, /delta finds nothing, /paragraph 39 and RET lands on beta paragraph 39 inside Beta.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -185,7 +185,7 @@ Finding: [[id:org:01a0eb90-b18f-70a7-b826-b378227eef8c][Search ignores narrowing
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:45] \\
   Fixed: one App::set_show_drawers helper shows or hides drawers, recomputes the outline, drops the whole-document render that search reveals matches from, and renders again; jump_to_heading, reveal_link_target, pop_mark and the d key use it. The staged paths in run_core (a d or fold change rendered in the background, and the fallback when that render fails) use stage_show_drawers, which drops the same cache before the background render. The d key also places top through the shared clamp_top. Test: drawer_reveals_drop_the_search_cache_rendered_without_drawers, which fails without the cache drop: it fills the cache with a search under a folded heading, then follows a link and pops a mark into a drawer line, folds the heading again and finds the drawer word. Checked in a private tmux server: a.org with Alpha folded, /body, C-g, d, /alpha-id finds the :ID: line and RET reveals the drawer.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -199,7 +199,7 @@ Finding: [[id:org:01a0eb90-b190-708b-9c13-bb28272b9768][Stale drawer cache]]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:49] \\
   Fixed each sub-item except the isearch passes. Editor position on reflowed rows: a click walks the row words through the source lines the row joins (source_first_lines to the mark line), and M-RET opens the clicked line and column (App::editor_position); test editor_location_on_a_reflowed_row_names_the_clicked_source_line. Link pulse and hover during a viewport preview: draw takes each row source line from the preview rows and paints no stale main-view hover; test preview_rows_carry_the_link_pulse. One clamp: center_cursor, pop_mark, the d key and restore_fold_point all place top through App::clamp_top, which keeps it inside the narrowed range and short of the padded end (search previews use center_search_match, which may center a match near the end). adopt_stage rebases search.origin_folded and search.origin_candidate (row for text search, outline item for heading search); test stage_adoption_rebases_the_search_origin. enter_tree takes the heading from selected_outline_index, which follows a viewport preview; test tree_opens_on_the_viewport_preview_heading. Tree search picks its first match in its direction (C-r backward from the selection, wrapping), and its Up and Down keys match modifiers exactly; test reverse_tree_search_selects_backward_from_the_selection. Tree search draw builds its matcher once per frame instead of per visible row. The breadcrumb hover path leaves the echo area when the pointer leaves the breadcrumb, in the tree and preview modes too; test breadcrumb_hover_text_leaves_with_the_pointer. modeline_file_label strips .md and .markdown like .org; test modeline_label_drops_the_markdown_extension_like_org. Not fixed: isearch still makes a reveal pass over the whole-document cache and a match pass over the view per keystroke, plus a reflow when the revealed folds change. The review marked the cost likely, not measured; changing it needs a measured keystroke profile on a large folded document first, per performance.org, so it is left for a separate card. Checked in a private tmux server: reverse tree search in a.org from Delta selects the nearest match at or above it.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 

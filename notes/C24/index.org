@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Add raw and pretty views with a per-buffer M-r toggle
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-7379-73e3-80c8-81e946e48d64
 :ADDED:    [2026-09-28 Mon 22:58]

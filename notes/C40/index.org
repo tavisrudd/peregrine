@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   QA pass 2026-09-29: findings that predate the merged fixes
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ec3f-9dfb-7da8-bbc2-bb8b03245121
 :ADDED:    [2026-09-29 Tue 01:19]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 04:52]
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Card state STARTED → DONE [2026-09-29 Tue 04:56]
   Note: Binary rule in 50b3471: NUL, UTF-16 BOM, over 10% invalid UTF-8 or over half control bytes; other text is shown sanitized. Reviewed by the coordinator; checks pass.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 #+title: C40 — Binary detection threshold
@@ -61,7 +61,7 @@ contents are shown as =?=. The threshold is in =looks_binary= in
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 04:55] \\
   looks_binary in src/input_safety.rs now refuses a file only for a NUL byte, a UTF-16 byte order mark, more than a tenth invalid UTF-8 (a sequence cut by the 8 KiB sample end is not counted), or more than half control characters; other files open with controls and invalid bytes shown as ?. README.md states the rule. Tests: binary_detection_boundary (ESC, BEL and SGR text, CRLF, Latin-1, split sample boundary, UTF-16 with and without NUL, PNG, JPEG, GIF, ELF, Mach-O, mostly-control and random high bytes) and file_reader_shows_text_with_controls_sanitized (the four-ESC repro). A sweep of 537 real binaries, images, fonts, archives and .pyc files still classed all as binary, and every tracked org-view file and /etc text file as text. tmux check on a private socket at 100 and 54 columns showed a?b?c?d? plain text; an ELF binary still exits with binary file.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 

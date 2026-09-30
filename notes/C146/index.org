@@ -5,7 +5,7 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: in the help view add some blank lines before tables and around headings
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0efa9-0869-7628-a674-14615e0d1686
 :ADDED:    [2026-09-29 Tue 17:13]
@@ -13,7 +13,7 @@
 :LOGBOOK:
 - Card state TODO → DONE [2026-09-29 Tue 17:17]
   Note: Spacing::Blank in 09897fd
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C146 — Spacing in the help buffer
@@ -51,7 +51,7 @@ back, which suits the dense =*log*= but not a document read top to bottom.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 17:17] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

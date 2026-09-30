@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C159 report 2026-09-29: nav.echo is not drawn while a picker is open, so echo messages such as No match from C136 may be invisible
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f014-836b-7b75-8f60-9dda89a3e1a9
 :ADDED:    [2026-09-29 Tue 19:11]

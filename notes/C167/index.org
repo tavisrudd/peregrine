@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: M-x should not match descriptions by default (a prefix or toggle enables it, as in Emacs); I want orderless behaviour in our searches
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f03c-c826-7573-8fad-100e0129c60e
 :ADDED:    [2026-09-29 Tue 19:55]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 19:55]
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 20:43]
   Note: Orderless matcher with affixes and annotations in aea8f1c
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C167 — Orderless searches
@@ -88,7 +88,7 @@ user's Emacs).
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 20:41] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

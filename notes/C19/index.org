@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Always show source outline parents in the header
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-697c-7ddc-aac3-d27abb3d22e5
 :ADDED:    [2026-09-28 Mon 22:58]

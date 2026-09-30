@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found while building C98 (2026-09-29): generated-buffer checks and the picker preview call the log's generator directly
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :ID:       org:01a0ef20-e4bc-786d-af17-811a6b1e5dd5
 :ADDED:    [2026-09-29 Tue 14:45]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 16:14]
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 16:29]
   Note: Special capability generator/load/transient in af23fc7
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C125 — Special buffers through their mode
@@ -70,7 +70,7 @@ special buffer it is, so none of these name a particular buffer.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 16:27] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

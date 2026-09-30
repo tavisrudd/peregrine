@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: outline tree for commit views — Summary and meta, Stats, Files > file > hunk
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0ef46-ecff-7ca6-a5e6-3fa16bfff3cc
 :ADDED:    [2026-09-29 Tue 15:26]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 15:26]
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 15:36]
   Note: Commit outline in 95985a3
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C130 — Commit view outline
@@ -79,7 +79,7 @@ The diffstat is not in the text today: =git show= runs without =--stat=.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 15:35] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C142 report 2026-09-29: M-x rows cut long command docs at the right edge with no ellipsis
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0efc4-b760-7c32-be56-3ac3c7822cc5
 :ADDED:    [2026-09-29 Tue 17:44]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 17:46]
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 17:55]
   Note: Ellipsis in draw_result, 5ed0840
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C149 — Picker rows cut without an ellipsis
@@ -55,7 +55,7 @@ in =src/tui.rs= (C28).
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 17:51] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

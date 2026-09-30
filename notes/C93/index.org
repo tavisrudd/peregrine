@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User request 2026-09-29: prev-buffer / next-buffer bound to [ and ]
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee70-5c8a-7dee-b938-770f28506181
 :ADDED:    [2026-09-29 Tue 11:32]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 11:32]
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 - Card state STARTED → DONE [2026-09-29 Tue 11:42]
   Note: [ and ] step through the window's buffers (5037e1a).
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C93 — Previous and next buffer
@@ -62,7 +62,7 @@ buffer's point, folds and zoom.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 11:41] \\
   previous-buffer and next-buffer walk the window buffer order in Navigation (most recent first, wrapping, no reorder while stepping; any other switch puts its buffer first). One generic path for every buffer kind: files via visit (buried or read again), generated buffers such as *log* through a generate callback. Steps add no q history and no mark, so q keeps the link route and b the last mark (README). j and k keep item moves. Tests: navigation step tests (walk and state, reorder after a switch with q, log regenerated, cancelled step continues, unreadable buffer drops out) and keymap brackets test. tmux at 100 and 54 columns across start.org, notes.md, code.rs and *log*.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 

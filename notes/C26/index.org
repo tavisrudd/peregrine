@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User request 2026-09-28: M-<right> folds all children, M-<left> unfolds all; top-level heading with no children applies to all
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebda-d969-7aa5-b579-f4d1dc46a95f
 :ADDED:    [2026-09-28 Mon 23:29]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 05:03]
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Card state STARTED → DONE [2026-09-29 Tue 05:15]
   Note: Alt-arrow child fold commands in 6e53d0c (fold-children, unfold-children) for Org, Markdown and source views; reviewed by the coordinator; checks pass.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 #+title: C26 — Fold and unfold children with Alt arrows
@@ -66,7 +66,7 @@ their current fold and unfold meaning.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 05:14] \\
   Added the named commands fold-children (M-<right>) and unfold-children (M-<left>), bound in the Org, Markdown and Source major maps and listed in M-x, HELP and the README. App::child_folds computes the buffer fold set for the heading at point (every heading below it folded or unfolded at every depth, the heading itself open; a childless top-level heading or point above the first heading covers the whole document, or the narrowed subtree; a childless nested heading echoes No child headings); files over 64 KiB go through the staged viewport_change and preview paths. The source view has its own fold helpers, so SourceView::set_child_folds does the same over the tree-sitter outline (echo: No nested symbols). Tests: alt_right_folds_every_child_and_alt_left_unfolds_every_depth, alt_arrows_on_a_childless_top_heading_or_the_preamble_apply_to_every_heading, markdown_alt_arrows_fold_children, large_file_alt_arrows_go_through_the_staged_fold_path, alt_arrows_fold_and_unfold_every_nested_symbol, alt_arrows_fold_children_in_document_modes_only. tmux at 100 and 54 columns: legacy ESC [1;3C / ESC [1;3D, kitty ESC [1;3:1C with release, and tmux M-Right/M-Left all fold and unfold in Org, Markdown and Rust files; M-x fold-children and unfold-children work. bench_ab --print over six rounds: instruction ratios within 0.993 to 1.002 of control, A/A null 1.000, output parity ok.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 

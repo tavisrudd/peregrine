@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: M-. in the file picker alternates between the project root and the current buffer's directory (or the start cwd), as in ~/.emacs.d/init.el vterm M-.; pickers need mode names and their commands are named <picker-mode>-<cmd-name>
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f00b-20ec-7788-9ca5-2a52e33844d1
 :ADDED:    [2026-09-29 Tue 19:00]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 19:00]
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 19:11]
   Note: Mode names, CommandName identity and find-file-toggle-root in db56f91
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C159 — Picker mode names and M-. root toggle
@@ -71,7 +71,7 @@ is =foo-mode=, and the commands of its map are =foo-bar=.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 19:09] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

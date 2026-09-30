@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   Bugs found during C6 and remediation work 2026-09-29
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ed1b-819c-730c-9b9d-80759675a616
 :ADDED:    [2026-09-29 Tue 05:19]

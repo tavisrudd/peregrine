@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Fix editor handoff and external tools
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0eba6-c051-72a2-b6fc-a73df72bf7b5
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 00:50]
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Card state STARTED → DONE [2026-09-29 Tue 01:27]
   Note: Commits on main: ff99a14 3fce1c5 ef7c9f2 af28b50 f26e688 e9e4b4a 9b40ded 2b63aec 9169dc3 56d0faa 0f9cf64 . Reviewed; review follow-ups (process-group stop, mode tracking, failed-leave recovery, input flush, shell words, named opener, detached editors, fixed alloc fixture) included. Checks pass.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 #+title: C7 — Editor and external tools
@@ -78,7 +78,7 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:03] \\
   Fixed in src/tui/external.rs: terminal editors run with inherited stdio while the TUI releases the terminal (enter_terminal/leave_terminal/with_terminal_released), then the screen repaints fully and a resize made meanwhile is applied; C-z (Suspend, also M-x suspend-frame) uses the same path and raises SIGTSTP. Blank OV_EDITOR, FZFX_EDITOR, EDITOR and FZFX_EDITOR_HANDLE_POS_ARGS_LIKE count as unset; editor commands split with shell_words. resolve_input_path makes the input absolute and link_directory maps an empty parent to the working directory. URL openers are reaped on a thread (spawn_reaped) and use open on macOS. A missing delta falls back to plain git show rows (colorize_with_delta). README documents every runtime tool. Tests: external::tests (shell_words_follow_quoting_rules, blank_editor_variables_count_as_unset, quoted_editor_arguments_survive, only_detached_editors_keep_the_screen, spawned_openers_are_reaped), keymap control_z_suspends_the_session, relative_input_paths_become_absolute, bare_relative_paths_resolve_links_from_the_working_directory, missing_delta_falls_back_to_plain_rows; tmux-checked with a stub editor at 100 and 54 columns, C-z and fg, a stub xdg-open and a PATH without delta.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 

@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C97 report 2026-09-29: three places where views differ and one shared option now chooses; the user decides
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0effd-2e28-79e3-b98d-37a8ee8bacda
 :ADDED:    [2026-09-29 Tue 18:45]

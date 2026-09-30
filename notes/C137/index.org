@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C133 run 2026-09-29: tui::async_open::tests::a_held_key_gets_results_while_it_is_held failed once in a full run and passed twice after
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0ef74-5556-7b09-89e9-d9ea1a0c7074
 :ADDED:    [2026-09-29 Tue 16:16]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 16:21]
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 16:33]
   Note: Channel-driven test in 5c47504
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C137 — Held key worker test timing
@@ -56,7 +56,7 @@ can starve the worker thread and fail it. Same kind of flake as C91.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 16:22] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

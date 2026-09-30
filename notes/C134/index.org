@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-09-29: g m (this buffer's marks) does nothing outside source views; it only echoes a hint
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0ef5d-2a4e-7be0-91fd-90742511a890
 :ADDED:    [2026-09-29 Tue 15:50]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 16:54]
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 17:23]
   Note: One mark picker in 078c41a
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C134 — Buffer marks in every buffer
@@ -74,7 +74,7 @@ generated buffers) still hold.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 17:18] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

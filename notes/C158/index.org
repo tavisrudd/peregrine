@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C153 report 2026-09-29: the Markdown to Org projection drops [text](url) links in headings; they render as plain text
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f008-1209-7efc-9222-f12984478d1a
 :ADDED:    [2026-09-29 Tue 18:57]

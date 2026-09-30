@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: built-ins in an explicit core namespace (core/org-mode, core/find-file-mode, major-mode = 'core/org-mode); extensions explicit; key bindings name commands fully qualified; M-x drops core/ for now
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f019-7da1-712c-9dd4-83aae6f1fa81
 :ADDED:    [2026-09-29 Tue 19:16]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 19:16]
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 19:31]
   Note: core namespace in 7865283
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C163 — The core namespace
@@ -68,7 +68,7 @@ once.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 19:29] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: a theme picker that updates the UI and visible buffer live while scrolling choices; sparse theme overlays stacked on the current theme; no runtime cost once chosen (composited to a flat lookup)
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f001-7119-7433-ab0b-82de512adcef
 :ADDED:    [2026-09-29 Tue 18:50]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 19:23]
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 19:52]
   Note: Theme picker, overlays, persisted stack in f5bdd55, 79dc37e
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C157 — Theme picker and overlays
@@ -72,7 +72,7 @@ persists for the next start.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 19:48] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   Discoveries during C10 (2026-09-29)
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0edc7-9b63-754a-a956-9bae0a0c6e46
 :ADDED:    [2026-09-29 Tue 08:27]

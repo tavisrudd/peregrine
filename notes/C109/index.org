@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   C103 discoveries 2026-09-29
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0eea9-29e0-75fc-bb82-d0f1ece0c6de
 :ADDED:    [2026-09-29 Tue 12:34]

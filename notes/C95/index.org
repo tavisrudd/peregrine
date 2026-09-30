@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29: x b preview flashes an unstyled Rust file; multiple preview implementations
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee73-2f61-755f-aa0f-67caac0adfcb
 :ADDED:    [2026-09-29 Tue 11:35]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 11:35]
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 - Card state STARTED → DONE [2026-09-29 Tue 12:28]
   Note: One preview pipeline for every picker (802cb65).
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C95 — One preview pipeline
@@ -86,7 +86,7 @@ highlight: off in =x f= (it previews a file in general), on in =r=, =g m= and
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 12:23] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
@@ -141,7 +141,7 @@ control showed six previews in turn before the landed one.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 12:23] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 

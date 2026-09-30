@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   C31 discovery 2026-09-29: zoomed and large-file jump sections render without the file's #+TODO lines
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0edd4-470a-73af-8ca9-242cc778e93a
 :ADDED:    [2026-09-29 Tue 08:41]

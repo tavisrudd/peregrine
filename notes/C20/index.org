@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Color source tree nodes by language syntax
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-6b5a-7a05-aa06-c8dfc38705b4
 :ADDED:    [2026-09-28 Mon 22:58]

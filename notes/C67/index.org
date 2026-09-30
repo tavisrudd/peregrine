@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C46 review 2026-09-29: pre-existing
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee2c-d11b-77d9-aeb2-2c7ad5289b84
 :ADDED:    [2026-09-29 Tue 10:18]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 18:25]
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → DONE [2026-09-29 Tue 18:57]
   Note: Glyph clusters in 7670429
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C67 — Emoji width in Org source blocks
@@ -64,7 +64,7 @@ row is cut short at the right edge rather than wiping the next row.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 18:56] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

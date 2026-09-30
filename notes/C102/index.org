@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   C29/C90 discoveries 2026-09-29
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee8f-8348-7533-8045-f9316383b5f6
 :ADDED:    [2026-09-29 Tue 12:06]

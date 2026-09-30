@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C157 report 2026-09-29: ThemePicker repeats the command palette's type-to-narrow list code (query, matches, viewport rows, draw loop)
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f039-fd75-72f7-a300-7a12a6826652
 :ADDED:    [2026-09-29 Tue 19:52]

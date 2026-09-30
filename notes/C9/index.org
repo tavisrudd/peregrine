@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Fix source view correctness and performance
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0eba6-c2c8-7aec-9326-c69c7ef7311e
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-28 Mon 23:10]
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Card state STARTED → DONE [2026-09-29 Tue 01:01]
   Note: Commits on main: 188180c fba88be 7a0dd50 377ae5c f8a5c6a be6cfd3 60f18b5 48e9fb0 60836d2 8bdc9dd ba342c8 99bdc20 . Reviewed; review fixes for the worker error loop, bounded drain, symbol ambiguity, harness cold frame, TS default exports, checkpoint bound and generation note included. Checks pass.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 #+title: C9 — Source view fixes
@@ -80,7 +80,7 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:26] \\
   Comment links are now found with the Org link closer on the comment part of the line only (after a // that is not a URL scheme, or a line starting with #, /* or *) and styled in place over bat colours; the line text, tabs and columns are unchanged, isearch sees the literal text, and hits use the same tab stops as clip_ansi. Test: org_link_in_source_comment_is_styled_in_place_and_clickable. Checked in tmux at 100 and 54 columns (hover, click, isearch rows). Perf, release source_scroll_harness sweep pinned to one core, 5 interleaved rounds with an A/A control: frame p50 and settle times match control within the A/A spread on src/tui.rs and a 2.6 MB generated file at 100x30 and 54x30 (a wash, not a gain).
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -94,7 +94,7 @@ Finding: [[id:org:01a0eb90-b19b-72b0-89ad-1cf3499e240c][Comment link rewriting]]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:30] \\
   Symbols carry a bare name, aliases and an optional scope for matching. Rust trait impls are labelled impl<T> Trait for Type<T> and matched as Trait for Type (alias Type); inherent impls match the type without generics, so Foo/new resolves. Go methods are labelled method (A) String with receiver scope A, so A/String resolves. The whole query is tried as one name before splitting on /, so my/open and a JSON key src/lib resolve. Segments compare whole bare names, so the JSON key user name no longer matches name, and TOML array tables answer to their entry name. Ancestors come from the outline depth stack. Tests: rust_trait_impls_keep_the_trait_and_strip_generics_for_lookup, go_methods_are_addressed_through_their_receiver, names_containing_a_slash_resolve_as_one_segment, data_keys_match_whole_names_and_array_table_entries. Checked in tmux by following Org links into Rust, Go, Elisp and JSON files (each landed on the right line) and the imenu at 54 columns. Perf: release --tree on a 2.6 MB Rust file, 5 interleaved rounds of perf stat -r 5 on one core: instructions 3.8996e9 against 3.9044e9 for control (-0.1 percent, a wash); output differs only in trait impl labels.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -113,7 +113,7 @@ Finding: [[id:org:01a0eb90-b19c-77c5-a8de-cc14aba46b3f][Symbol path gaps]]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 00:02] \\
   One highlight worker per view now loads bat assets once and keeps syntect parse and highlight state at every chunk boundary it has passed, so the file is parsed from the top at most once; it reads new requests between chunks, the view keeps every chunk result it receives (no epoch or width filter), the full-cache pass is the same worker idle work, and typed runs come from the same regions for every Rust row. Rows are written the way bat prints them. Tests: chunked_rows_match_bat_in_any_request_order (whole files in several languages, CRLF, BOM, 16 KiB lines, shebang), earlier_chunks_restart_from_checkpoints_without_reparsing, worker_serves_requests_then_completes_the_full_pass, chunk_results_from_superseded_requests_are_kept. Perf, release scroll harness sweep on core 16, 6 interleaved rounds with an A/A control, control fa71be4: cold settle on src/tui.rs 1097 to 336 ms (arrow, 100x30; 54x30 alike), on a 2.6 MB generated Rust file 5388 to 1648 ms, on a 437 KiB full-cache file 512 to 272 ms; A/A within a few percent; cold frame p50 and p95 equal within 1 us. Warm frames: the control sweep aborts on its 8 ms budget assert in every warm run, so there is no full warm pair; candidate warm p50 27 to 36 us, and the one control warm sample (54x30 arrow) was 30/33 us against 27/29. bench_ab receipt ~/.cache/org-view/ab/20260928T235132-c9-highlight-warm: --print instruction ratios 0.992 to 1.004, A/A 1.000, output hashes equal. In tmux, 30 PageUps near the end of the 2.6 MB file coloured the view in 62 ms against 5410 ms for the control.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -145,7 +145,7 @@ Finding: [[id:org:01a0eb90-b19e-737f-b12c-8b3f9b32df2a][Large-file highlighting]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 00:03] \\
   A TOML table now records its parent table, and placing a table extends only that enclosing chain, so a sibling array element that shares the key prefix keeps its own range. Test: toml_subtable_extends_only_its_own_array_element. Checked in tmux: folding the first [[items]] element hides only its own keys, not the second element and its [items.sub]. Perf: the outline pass walks the parent chain instead of every earlier table, which is less work per table; no benchmark was run for this outline-only change.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -159,7 +159,7 @@ Finding: [[id:org:01a0eb90-b19e-7e68-a7ea-df18b2b39b29][TOML fold range]]
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 00:06] \\
   Rows are highlighted without wrapping, so resize no longer clears the syntax cache or restarts the full pass, and the worker request carries no width. Leaving the tree view now requests the visible chunks, whatever key closed it. Tests: resize_keeps_the_syntax_cache_and_leaving_the_tree_requests_syntax, and elisp_shows_plain_rows_then_installs_one_background_full_cache now asserts the cache survives a resize. Checked in tmux: resize in tree view to 54 columns and Esc leaves the contents coloured. Perf: no benchmark was run; the change only removes work (a whole-file re-highlight per width change for full-cache files) and adds one visible-chunk request when the tree closes, and no draw-path code changed.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -173,7 +173,7 @@ Finding: [[id:org:01a0eb90-b19f-7f0b-97a0-8849cb0207d6][Resize drops syntax cach
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 00:10] \\
   Each item: (1) folding an ancestor of the zoomed symbol no longer hides the zoom (VisibleLines::rebuild skips a fold that covers the zoom root); (2) a click stores the character column under the pointer, counting tabs to the eight-column stops the view draws, so the editor column and the xref identifier are right in tab-indented files; (3) tree clicks only select within the tree rows, not on the modeline; (4) outlines now cover TypeScript enums, abstract classes and their abstract methods, namespaces and modules and anonymous default exports, Rust trait method signatures, macro_rules! and unions, Go type aliases, and Elisp defalias with a quoted name and cl-defstruct; (5) t selects the innermost enclosing symbol, the one the header shows; (6) cancelling imenu, isearch or the mark picker restores the folds and zoom its preview opened, then point, so imenu Esc no longer restores a stale row index; (7) a structural link into a file type without an outline, or to a symbol the outline lacks, opens at the first line naming the symbol (or the top) with the reason in the echo area instead of failing; (8) long lines: typed and ANSI rows now come from the same syntect regions (highlight worker commit), so they cannot diverge; (9) the kinds that never produced a label (lexical and variable declarations, Go type_declaration, async_function_definition) are gone from the declaration list, and impl_item has its own labeller; (10) the scroll harness asks the view for full-cache eligibility. Tests: folding_an_ancestor_of_the_zoom_keeps_the_zoomed_lines, click_columns_count_characters_through_tabs, tree_click_on_the_modeline_row_selects_nothing, tree_selects_the_symbol_the_header_shows, cancelled_previews_restore_folds_and_zoom, symbol_links_fall_back_to_text_and_still_open, outlines_cover_enums_namespaces_signatures_macros_aliases_and_elisp_forms, structural_names_are_the_last_path_segment. Checked in tmux: zoom then fold of the parent from the tree keeps the zoomed body; isearch into a fold then Esc refolds at 54 columns; links to a .txt symbol and a missing Rust symbol open with the notice. Perf: no draw-path or per-frame code changed (fold rebuilds, clicks, outline parsing and link opening only), so no benchmark was run.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 

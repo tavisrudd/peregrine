@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User request 2026-09-28: adopt missing Ergodis perf method (retained controls, A/A nulls, event set, parity, allocation counts)
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbc-c9b2-7718-b3d3-19617577ee63
 :ADDED:    [2026-09-28 Mon 22:56]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-28 Mon 22:57]
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 - Card state STARTED → DONE [2026-09-28 Mon 23:31]
   Note: retain-bin.sh (9c1e580, 078f1e6), bench_ab.py (2cbc300, af7f842), allocation regressions (eeb592a, 5b4c72a), performance.org method rules (16f741d, 90e04a9); reviewed and merged onto main.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 #+title: C15 — Performance method tooling
@@ -70,7 +70,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:02] \\
   Added scripts/retain-bin.sh; retained HEAD 41726091ac88 and its test executable end to end, output quoted under the heading.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -124,7 +124,7 @@ shows it).
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:09] \\
   Added scripts/bench_ab.py (landed in 7418d42); A/A run of the retained 7418d42 control against itself passed parity with every instruction null at 1.0, receipt summary quoted under the heading.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -236,7 +236,7 @@ instruction ratios decide.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:08] \\
   Added the test-only counting allocator (src/alloc_count.rs) and src/tui/alloc_regression.rs: warm presenter repaint asserts zero; App::draw and SourceView scroll frames assert measured ceilings, recorded as debt with call sites in performance.org.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 
@@ -291,7 +291,7 @@ test tui::alloc_regression::warm_source_scroll_allocation_ceiling ... ok
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:10] \\
   performance.org gained the method rules, tool subsections and current-state debt; AGENTS.md points at the scripts.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
 

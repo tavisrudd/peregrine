@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: M-1 to M-4 in the pickers move 1 to 4 directory levels down toward the selected match, like M-o but deeper
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :ID:       org:01a0eef1-b2ae-7d99-b7dd-e874f2321caa
 :ADDED:    [2026-09-29 Tue 13:53]

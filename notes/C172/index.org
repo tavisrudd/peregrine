@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C167 report 2026-09-29: the Org / search builds a new Orderless matcher every frame and per keystroke in the results panel
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f069-455c-7261-8aca-3c06f12ffff5
 :ADDED:    [2026-09-29 Tue 20:43]

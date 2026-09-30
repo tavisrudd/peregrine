@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Bring documentation in line with the code
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0eba6-c77b-7281-a1f5-fe60eceeef2d
 :ADDED:    [2026-09-28 Mon 22:32]

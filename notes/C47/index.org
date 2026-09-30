@@ -5,7 +5,7 @@
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29: the 'INFO Open link in browser? y/N' prompt flashes unreadably; wants a non-blocking modal that answers No after 5 seconds
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ed9e-0f16-7678-b311-623b33636167
 :ADDED:    [2026-09-29 Tue 07:42]

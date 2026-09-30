@@ -5,22 +5,22 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User direction 2026-09-29: hl-line and similar shared behaviour have a single implementation
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee76-1ba8-71b7-a62c-8e99c079c56d
 :ADDED:    [2026-09-29 Tue 11:38]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 17:27]
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → WAITING [2026-09-29 Tue 17:48]
   Note: Merged; gate needs the user's C60 face decision (one line in src/tui/current_line.rs)
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state WAITING → DONE [2026-09-29 Tue 19:30]
   Note: One highlight 943ebf1; C60 applied 0fe757d
-  Agent: Claude-Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C96 — One current-line highlight
@@ -65,7 +65,7 @@ and the source view's draw, each deciding which view it is.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 17:46] \\
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 

@@ -5,18 +5,18 @@
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29: flash of unstyled text going from an Org file to a Rust file, maybe the link target pulse
-:CREATED_BY: Claude Code
+:CREATED_BY: opus-5.5, effort medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee0e-97ff-7e51-a2b7-34fd9ba8eab3
 :ADDED:    [2026-09-29 Tue 09:45]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 09:45]
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 - Card state STARTED → DONE [2026-09-29 Tue 10:07]
   Note: Resumed source views highlight before showing; pulse frames collect highlights (62b2d99).
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 #+title: C57 — Unstyled flash on Org to Rust link
@@ -60,7 +60,7 @@ pulse. Builds to compare: =/nix/store/ap1i2jh97kzwkq1qyix0rf696xnp3s3c-org-view-
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 10:06] \\
   Buried source views are re-highlighted off the UI thread before showing; pulse frames poll the worker.
-  Agent: Claude Code
+  Agent: opus-5.5, effort medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
 
