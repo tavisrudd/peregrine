@@ -1772,8 +1772,17 @@
       "last": 208,
       "purpose": "Markdown code span colouring cost",
       "sequence": 197
+    },
+    {
+      "count": 1,
+      "first": 209,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 209,
+      "purpose": "Render path passes",
+      "sequence": 198
     }
   ],
-  "next_id": 209,
+  "next_id": 210,
   "schema": "codex-task-id-allocations-v1"
 }
