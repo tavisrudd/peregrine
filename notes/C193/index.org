@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C193
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29 ~23:10: our file-picker scroll render lag issue is back; feels like it just regressed (C65 fixed it earlier today)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f0ee-ff6a-7428-87bf-b5e735ea61e7
 :ADDED:    [2026-09-29 Tue 23:09]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 23:11]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 #+title: C193 — Find-file preview lags again
 #+date: 2026-09-29
