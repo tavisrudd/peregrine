@@ -60,10 +60,33 @@ no current-line highlight was visible; compare with a plain =file:= link.
   wrapper option; the =file-rev:= landing shows the current line or the
   difference is explained; tmux screenshots at 100 and 54 columns.
 
-* TODO PERF entry layout
+* DONE PERF entry layout
 :PROPERTIES:
 :ID:       org:01a0ef80-c3b9-75c5-aa6b-7ea0d3dbd1e2
 :ADDED:    [2026-09-29 Tue 16:29]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 17:37] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 
 Fix the stray star and the cut list link; check the file-rev landing.
+
+Findings:
+
+- The dim =*= before a level-2 or deeper bullet is intended: it is the
+  hidden leading stars of Org's =org-hide-leading-stars= (one per level
+  above 1, drawn in the =org-hide= colour, which nearly matches the
+  background; =--print= without colour shows it as a plain =*=). Level 3
+  shows two. Left as it is; a test already pins it.
+- List items now break a word wider than a row through the same wrapper
+  option as headings (=break_words= on =wrap_rows=). A broken word's later
+  rows carry no word start, so the paragraph maps them to the word's own
+  source line.
+- The =file-rev:= landing pulses the target line like a plain =file:= link
+  (row background at 0.3 s, gone by 2 s in both); no difference found.
+- Renderer comparison (=bench_ab.py=, README, C1 report, list-heavy
+  synthetic Org): instructions per copy 1.001 to 1.004 of control at 100
+  and 54 columns, null 1.0000, cycles a wash; output differs only where a
+  list item holds a path wider than a row.

@@ -137,7 +137,7 @@ anchors, including `-1`, `-2` for repeated headings.
 Headings show their TODO keyword, `[#A]` priority and `:tags:`. A heading wider
 than the window wraps with a hanging indent under its title (at most a third of
 the width), the tags stay after the title text, and a word wider than a row,
-such as a long file path, breaks at the row edge. Keywords
+such as a long file path, breaks at the row edge (in a list item too). Keywords
 declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are recognized
 alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED. A level-1
 heading titled `meta` is always hidden, and `COMMENT` subtrees are hidden
@@ -261,9 +261,11 @@ When a query matches nothing, the picker says "No match", the window shows its o
 buffer again, and `Enter` does nothing.
 `g l` or `M-x messages` shows `*log*`, the in-memory message log; `q`, `ESC` or
 `C-g` goes back to the buffer before it, and `g l` on `*log*` stays there. `M-x` opens a
-temporary command minibuffer with the same completion keys; its initial
-commands demonstrate project files, outline search, text search, the tree,
-marks, drawers, and recentering. Each major mode is an `M-x` command too
+temporary command minibuffer with the same completion keys. It lists each
+command's name, its doc (the one `*help*` shows) and its key in the buffer
+you opened it from; its commands include project files, outline search, text
+search, the tree, marks, drawers, recentering and `M-x describe-bindings`,
+which opens `*help*` as `?` does. Each major mode is an `M-x` command too
 (`org-mode`, `markdown-mode`, `text-mode`, `fundamental-mode`, `prog-mode`
 and the languages, such as `rust-mode`): it shows the buffer again in that
 mode, keeping point, so `M-x text-mode` shows an Org file's raw text and

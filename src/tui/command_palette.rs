@@ -1,5 +1,7 @@
 //! Orderless command completion in the minibuffer panel.
 
+use super::help::keys_of;
+use super::keymap::Keymap;
 use super::{
     canvas::Canvas,
     fixed_panel_rows, search_prompt,
@@ -8,137 +10,37 @@ use super::{
     SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view};
+use crate::mode::MajorMode;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use std::io;
 
-#[derive(Clone)]
+/// One `M-x` line: everything is read from [`ViewCommand`], its name, its
+/// doc and, from the keymap, the first key bound to it in the buffer `M-x`
+/// was opened from (as `*help*` names keys).
 struct Entry {
     name: &'static str,
-    binding: &'static str,
+    binding: String,
     detail: &'static str,
     command: ViewCommand,
 }
 
-/// The fixed commands, before the major modes.
-const COMMANDS: &[Entry] = &[
-    Entry {
-        name: "xref-find-definitions",
-        binding: "M-.",
-        detail: "Find a source definition with project search",
-        command: ViewCommand::FindDefinition,
-    },
-    Entry {
-        name: "find-project-file",
-        binding: "x f",
-        detail: "Find a file in this project",
-        command: ViewCommand::OpenProjectFile,
-    },
-    Entry {
-        name: "consult-buffers",
-        binding: "x b",
-        detail: "Switch among marked files",
-        command: ViewCommand::OpenMarkedBuffer,
-    },
-    Entry {
-        name: "messages",
-        binding: "g l",
-        detail: "Show the *log*: file opens, messages, and errors",
-        command: ViewCommand::ShowLog,
-    },
-    Entry {
-        name: "previous-buffer",
-        binding: "[",
-        detail: "Step back through the buffers this window showed",
-        command: ViewCommand::PreviousBuffer,
-    },
-    Entry {
-        name: "next-buffer",
-        binding: "]",
-        detail: "Step forward through the buffers this window showed",
-        command: ViewCommand::NextBuffer,
-    },
-    Entry {
-        name: "suspend-frame",
-        binding: "C-z",
-        detail: "Suspend to the shell; fg resumes",
-        command: ViewCommand::Suspend,
-    },
-    Entry {
-        name: "file-info",
-        binding: "x i",
-        detail: "File path, permissions, modified time, Org ID, and Git history",
-        command: ViewCommand::FileInfo,
-    },
-    Entry {
-        name: "consult-outline",
-        binding: "M-t",
-        detail: "Search headings or symbols",
-        command: ViewCommand::SearchHeadings,
-    },
-    Entry {
-        name: "isearch-forward",
-        binding: "C-s",
-        detail: "Search text in this buffer",
-        command: ViewCommand::IsearchForward,
-    },
-    Entry {
-        name: "toggle-tree",
-        binding: "t",
-        detail: "Show or hide the full outline",
-        command: ViewCommand::ToggleTree,
-    },
-    Entry {
-        name: "consult-mark-ring",
-        binding: "r",
-        detail: "Search saved locations",
-        command: ViewCommand::ShowMarks,
-    },
-    Entry {
-        name: "toggle-drawers",
-        binding: "d",
-        detail: "Show or hide Org drawers",
-        command: ViewCommand::ToggleDrawers,
-    },
-    Entry {
-        name: "fold-children",
-        binding: "M-<right>",
-        detail: "Collapse every heading under this one",
-        command: ViewCommand::FoldChildren,
-    },
-    Entry {
-        name: "unfold-children",
-        binding: "M-<left>",
-        detail: "Expand every heading under this one",
-        command: ViewCommand::UnfoldChildren,
-    },
-    Entry {
-        name: "recenter-top-bottom",
-        binding: "C-l",
-        detail: "Cycle the point through viewport positions",
-        command: ViewCommand::Recenter,
-    },
-];
-
 /// Every command `M-x` offers: the fixed ones, then each major mode that is
 /// a command, which sets the buffer's mode.
-fn entries() -> &'static [Entry] {
-    static ENTRIES: std::sync::OnceLock<Vec<Entry>> = std::sync::OnceLock::new();
-    ENTRIES.get_or_init(|| {
-        let modes = crate::mode::commands().map(|mode| Entry {
-            name: mode.name,
-            binding: "",
-            detail: mode.doc.unwrap_or_default(),
-            command: ViewCommand::SetMajorMode(mode),
-        });
-        COMMANDS.iter().map(Entry::clone).chain(modes).collect()
-    })
-}
-
-/// Each entry's key binding and command, so a test can check the palette
-/// against the keymap.
-#[cfg(test)]
-pub(super) fn entry_bindings() -> impl Iterator<Item = (&'static str, ViewCommand)> {
-    entries().iter().map(|entry| (entry.binding, entry.command))
+fn entries(keymap: &Keymap, mode: &'static MajorMode) -> Vec<Entry> {
+    let modes = crate::mode::commands().map(ViewCommand::SetMajorMode);
+    ViewCommand::EXECUTABLE
+        .iter()
+        .copied()
+        .chain(modes)
+        .filter_map(|command| {
+            Some(Entry {
+                name: command.x_name()?,
+                binding: keys_of(keymap, mode, command),
+                detail: command.doc(),
+                command,
+            })
+        })
+        .collect()
 }
 
 /// What the event loop does after the palette handled an input.
@@ -153,6 +55,7 @@ pub(super) enum Action {
 }
 
 pub(super) struct CommandPalette {
+    entries: Vec<Entry>,
     pub(super) query: String,
     pub(super) input_cursor: usize,
     matches: Vec<usize>,
@@ -160,11 +63,15 @@ pub(super) struct CommandPalette {
 }
 
 impl CommandPalette {
-    pub(super) fn new() -> Self {
+    /// The palette for a buffer in `mode`, listing the keys `keymap` binds
+    /// there.
+    pub(super) fn new(keymap: &Keymap, mode: &'static MajorMode) -> Self {
+        let entries = entries(keymap, mode);
         Self {
+            matches: (0..entries.len()).collect(),
+            entries,
             query: String::new(),
             input_cursor: 0,
-            matches: (0..entries().len()).collect(),
             selected: 0,
         }
     }
@@ -180,12 +87,13 @@ impl CommandPalette {
     pub(super) fn selected_command(&self) -> Option<ViewCommand> {
         self.matches
             .get(self.selected)
-            .map(|index| entries()[*index].command)
+            .map(|index| self.entries[*index].command)
     }
 
     pub(super) fn refresh(&mut self) {
         let matcher = HeadingMatcher::new(&self.query);
-        self.matches = entries()
+        self.matches = self
+            .entries
             .iter()
             .enumerate()
             .filter_map(|(index, entry)| {
@@ -300,19 +208,20 @@ impl CommandPalette {
         let panel = PanelRows::for_frame(height, rows);
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}  M-x:\x1b[0m {}",
-            selection_counter(self.selected, self.matches.len(), entries().len()),
+            selection_counter(self.selected, self.matches.len(), self.entries.len()),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
         draw_prompt(canvas, panel.prompt, &prompt, width);
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = HeadingMatcher::new(&self.query);
-        let keys = entries()
+        let keys = self
+            .entries
             .iter()
             .map(|entry| entry.binding.len())
             .max()
             .unwrap_or(0);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
-            let entry = &entries()[index];
+            let entry = &self.entries[index];
             let (plain, label) = if width < 56 {
                 (
                     format!("{:<keys$}  {}", entry.binding, entry.name),
@@ -359,6 +268,8 @@ impl CommandPalette {
 #[cfg(test)]
 mod tests {
     use super::{Action, CommandPalette, ViewCommand};
+    use crate::mode::{MARKDOWN_MODE, ORG_MODE};
+    use crate::tui::keymap::Keymap;
     use crate::tui::App;
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use std::path::Path;
@@ -367,11 +278,15 @@ mod tests {
         Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
     }
 
+    fn palette_for(mode: &'static crate::mode::MajorMode) -> CommandPalette {
+        CommandPalette::new(&Keymap::document_defaults(), mode)
+    }
+
     #[test]
     fn handle_edits_the_query_and_returns_the_chosen_command() {
         let mut app = App::new("* Root\n", Path::new("x.org"), 80, 24);
         let mut view = None;
-        let mut palette = CommandPalette::new();
+        let mut palette = palette_for(&ORG_MODE);
         palette.adjust_viewport(&mut app, &mut view, 24);
         for ch in "log".chars() {
             assert_eq!(
@@ -385,7 +300,7 @@ mod tests {
             Action::Run(ViewCommand::ShowLog)
         );
         assert_eq!(app.picker_rows, None);
-        let mut palette = CommandPalette::new();
+        let mut palette = palette_for(&ORG_MODE);
         palette.adjust_viewport(&mut app, &mut view, 24);
         assert!(app.picker_rows.is_some());
         assert_eq!(
@@ -397,13 +312,69 @@ mod tests {
 
     #[test]
     fn orderless_command_completion() {
-        let mut palette = CommandPalette::new();
+        let mut palette = palette_for(&ORG_MODE);
         palette.query = "file project".to_owned();
         palette.refresh();
         assert_eq!(palette.match_count(), 1);
         assert_eq!(
             palette.selected_command(),
             Some(ViewCommand::OpenProjectFile)
+        );
+    }
+
+    #[test]
+    fn every_command_reachable_from_m_x_appears_with_its_doc_and_key() {
+        let keymap = Keymap::document_defaults();
+        let palette = palette_for(&ORG_MODE);
+        for command in ViewCommand::EXECUTABLE {
+            let name = command.x_name().unwrap_or_else(|| panic!("{command:?}"));
+            let entry = palette
+                .entries
+                .iter()
+                .find(|entry| entry.command == *command)
+                .unwrap_or_else(|| panic!("{name} missing from M-x"));
+            assert_eq!(entry.name, name);
+            assert_eq!(entry.detail, command.doc());
+            assert!(!entry.detail.is_empty(), "{name}");
+            assert_eq!(
+                entry.binding,
+                crate::tui::help::keys_of(&keymap, &ORG_MODE, *command)
+            );
+        }
+        // The keys shown are the ones the buffer's mode binds.
+        let key = |mode, command| {
+            palette_for(mode)
+                .entries
+                .iter()
+                .find_map(|entry| (entry.command == command).then(|| entry.binding.clone()))
+        };
+        assert_eq!(key(&ORG_MODE, ViewCommand::Help).as_deref(), Some("?"));
+        assert_eq!(
+            key(&MARKDOWN_MODE, ViewCommand::ShowLog).as_deref(),
+            Some("g l")
+        );
+        // Every major mode that is a command is listed too.
+        for mode in crate::mode::commands() {
+            assert!(palette.entries.iter().any(|entry| entry.name == mode.name));
+        }
+    }
+
+    #[test]
+    fn the_help_command_runs_by_name_and_opens_help() {
+        let mut app = App::new("* Root\n", Path::new("x.org"), 80, 24);
+        let mut view = None;
+        let mut palette = palette_for(&ORG_MODE);
+        for ch in "describe-bind".chars() {
+            palette.handle(key(KeyCode::Char(ch)), &mut app, &mut view, 24);
+        }
+        assert_eq!(palette.match_count(), 1);
+        assert_eq!(
+            palette.handle(key(KeyCode::Enter), &mut app, &mut view, 24),
+            Action::Run(ViewCommand::Help)
+        );
+        assert_eq!(
+            crate::tui::generated_path(ViewCommand::Help),
+            crate::mode::HELP_PATH
         );
     }
 }

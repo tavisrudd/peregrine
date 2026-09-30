@@ -711,6 +711,54 @@ impl Command {
         }
     }
 
+    /// The commands `M-x` offers besides the major modes, in the order it
+    /// lists them. Each has a name from [`Command::x_name`].
+    pub(super) const EXECUTABLE: &'static [Command] = &[
+        Self::FindDefinition,
+        Self::OpenProjectFile,
+        Self::OpenMarkedBuffer,
+        Self::ShowLog,
+        Self::Help,
+        Self::PreviousBuffer,
+        Self::NextBuffer,
+        Self::Suspend,
+        Self::FileInfo,
+        Self::SearchHeadings,
+        Self::IsearchForward,
+        Self::ToggleTree,
+        Self::ShowMarks,
+        Self::ToggleDrawers,
+        Self::FoldChildren,
+        Self::UnfoldChildren,
+        Self::Recenter,
+    ];
+
+    /// The name `M-x` matches, as Emacs names the command; a major mode is
+    /// its own name. `None` for a command `M-x` does not offer.
+    pub(super) fn x_name(self) -> Option<&'static str> {
+        Some(match self {
+            Self::FindDefinition => "xref-find-definitions",
+            Self::OpenProjectFile => "find-project-file",
+            Self::OpenMarkedBuffer => "consult-buffers",
+            Self::ShowLog => "messages",
+            Self::Help => "describe-bindings",
+            Self::PreviousBuffer => "previous-buffer",
+            Self::NextBuffer => "next-buffer",
+            Self::Suspend => "suspend-frame",
+            Self::FileInfo => "file-info",
+            Self::SearchHeadings => "consult-outline",
+            Self::IsearchForward => "isearch-forward",
+            Self::ToggleTree => "toggle-tree",
+            Self::ShowMarks => "consult-mark-ring",
+            Self::ToggleDrawers => "toggle-drawers",
+            Self::FoldChildren => "fold-children",
+            Self::UnfoldChildren => "unfold-children",
+            Self::Recenter => "recenter-top-bottom",
+            Self::SetMajorMode(mode) => mode.name,
+            _ => return None,
+        })
+    }
+
     /// Commands that the window's own key handler carries out from the key
     /// itself. The loop resolves the key to name it (for which-key and
     /// `where_is`), then passes the unchanged key on, so every key the window
@@ -1197,42 +1245,6 @@ mod tests {
             assert_eq!(map.feed(key), Resolution::Command(Command::CancelTree));
             map.set_modes(&ORG_MODE, &[], &[]);
             assert_ne!(map.feed(key), Resolution::Command(Command::CloseFile));
-        }
-    }
-
-    #[test]
-    fn palette_bindings_name_keys_that_run_their_command() {
-        for (binding, command) in crate::tui::command_palette::entry_bindings() {
-            if binding.is_empty() {
-                continue;
-            }
-            let keys = kbd(binding).unwrap();
-            let resolutions: Vec<_> = [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE]
-                .iter()
-                .map(|major| {
-                    let mut map = Keymap::document_defaults();
-                    map.set_modes(major, &[], &[]);
-                    let mut last = Resolution::Unbound;
-                    for key in &keys {
-                        last = map.feed(KeyEvent::new(key.code, key.modifiers));
-                    }
-                    last
-                })
-                .collect();
-            // Bound in the keymap, or, for keys the views still handle
-            // directly, the very key the palette sends for the command.
-            let bound = resolutions.contains(&Resolution::Command(command));
-            let sent = resolutions
-                .iter()
-                .all(|resolution| *resolution == Resolution::Unbound)
-                && keys.len() == 1
-                && matches!(
-                    crate::tui::palette_event(command),
-                    Some(crossterm::event::Event::Key(key))
-                        if key.code == keys[0].code && key.modifiers == keys[0].modifiers
-                );
-            let resolves = bound || sent;
-            assert!(resolves, "palette shows {binding:?} for {command:?}");
         }
     }
 
