@@ -1421,8 +1421,17 @@
       "last": 169,
       "purpose": "One fold state for source views",
       "sequence": 158
+    },
+    {
+      "count": 1,
+      "first": 170,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 170,
+      "purpose": "Feature examples",
+      "sequence": 159
     }
   ],
-  "next_id": 170,
+  "next_id": 171,
   "schema": "codex-task-id-allocations-v1"
 }
