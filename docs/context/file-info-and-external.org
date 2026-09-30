@@ -12,7 +12,7 @@ the editor handoff, suspend, URL opening or the CLI output modes.
 :END:
 
 - =src/main.rs=: module list and =main=, which calls =cli::run=.
-- =src/cli.rs=: arguments, =--print=/=--tree=/=--jump=/=--zoom= output, print or TUI choice.
+- =src/cli.rs=: arguments, =--print=/=--plain=/=--pretty=/=--tree=/=--jump=/=--zoom= output; =output_style= is the one decision of destination (stdout or viewer), decorations and colour.
 - =src/tui/external.rs=: terminal enter/leave, the editor handoff and =C-z= suspend
   that share it, editor command parsing, and the URL opener.
 

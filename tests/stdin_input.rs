@@ -34,14 +34,14 @@ fn run(input: &str, args: &[&str]) -> Output {
 
 #[test]
 fn org_is_the_default_type() {
-    for flag in ["--print", "--plain"] {
+    for flag in ["--pretty", "--plain"] {
         let out = run("* Heading\nbody text\n", &["-", flag]);
         assert_eq!(out.status, Some(0), "{flag}: {}", out.stderr);
         assert!(out.stdout.contains("Heading"), "{flag}: {}", out.stdout);
-        // Only `--plain` leaves out the buffer's name: it has no file to show.
+        // Only `--plain` (the no-terminal default) leaves out the buffer's name: it has no file to show.
         assert_eq!(
             out.stdout.contains("*stdin*"),
-            flag == "--print",
+            flag == "--pretty",
             "{flag}: {}",
             out.stdout
         );
@@ -51,7 +51,7 @@ fn org_is_the_default_type() {
 
 #[test]
 fn markdown_is_rendered_as_markdown() {
-    for flag in ["--print", "--plain"] {
+    for flag in ["--pretty", "--plain"] {
         let out = run(
             "# Title\n\nSome *emphasis* here.\n",
             &["-", "--mime", "text/markdown", flag],

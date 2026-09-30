@@ -6461,6 +6461,7 @@ pub(super) fn print_tree(
     target: Option<JumpTarget>,
     zoom: bool,
     color: bool,
+    decorations: crate::render::Decorations,
 ) -> io::Result<String> {
     let target_offset = match target {
         Some(jump) => {
@@ -6489,7 +6490,7 @@ pub(super) fn print_tree(
         width,
         (0, 0),
         true,
-        crate::render::Decorations::Plain,
+        decorations,
     );
     if let Some(offset) = target_offset {
         tree.cursor = tree
@@ -12783,7 +12784,15 @@ mod tests {
 
         let document =
             crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
-        let full = print_tree(&document, 80, None, false, false).unwrap();
+        let full = print_tree(
+            &document,
+            80,
+            None,
+            false,
+            false,
+            crate::render::Decorations::Plain,
+        )
+        .unwrap();
         assert!(full.contains("[org:root]"));
         let child_tree = print_tree(
             &document,
@@ -12791,6 +12800,7 @@ mod tests {
             Some(JumpTarget::Id("org:child".into())),
             true,
             false,
+            crate::render::Decorations::Plain,
         )
         .unwrap();
         assert!(child_tree.contains("[org:child]"), "{child_tree}");

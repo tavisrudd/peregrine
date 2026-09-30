@@ -62,18 +62,31 @@ An Org file opens interactively. These flags change what `ov` does:
 
 | Flag                                              | Effect                                                       |
 |---------------------------------------------------|--------------------------------------------------------------|
-| `--print`                                         | Writes a preview, colored on a terminal and plain when piped |
-| `--plain`                                         | Prints a preview as plain Org text, for agents (see below)   |
+| `--print`                                         | Writes to standard output instead of opening the viewer      |
+| `--plain`, `--no-pretty`                          | Token-lean style with no color, for agents (see below)       |
+| `--pretty`                                        | Decorated style, colored by the `CLICOLOR` rules             |
 | `--tree`                                          | Prints the outline as Org stars with IDs, plain, and exits   |
+| `--tree --pretty`                                 | Prints the decorated outline (bullets, colored like `--pretty`) |
 | `--jump`                                          | Opens at a target (see Jump targets)                         |
 | `--zoom --print`                                  | Renders only the matching subtree                            |
 | `--tree --zoom --jump TARGET`                     | Prints only the target's subtree                             |
 | `--fill-column N`                                 | Sets the reflow width of Org and Markdown (see Reflow below) |
 | `--org-fill-column N`, `--markdown-fill-column N` | Sets it for one mode only                                    |
 
-`c-org-preview FILE` with neither flag stays colored on a pipe, for fzf
-previews. `--print` output is colored on a terminal and plain when piped, unless
-`CLICOLOR_FORCE` is set to anything but `0`.
+`--print` chooses the destination (standard output) and `--plain` or `--pretty`
+chooses the style; they are independent, and `--plain` and `--pretty` conflict.
+
+| Situation                         | Destination | Style    |
+|-----------------------------------|-------------|----------|
+| Standard output is not a terminal | stdout      | plain    |
+| `--print` on a terminal           | stdout      | pretty   |
+| `--plain` or `--pretty` alone     | stdout      | as named |
+| A terminal, no flag               | the viewer  | pretty   |
+
+So `ov FILE | cat` prints the plain render, `ov --pretty FILE | cat` the
+decorated one, and `ov FILE` in a terminal opens the viewer. `ov -` (standard
+input) follows the same rules. Pretty output is colored on a terminal and
+uncolored when piped, unless `CLICOLOR_FORCE` is set to anything but `0`.
 
 `--plain` is uncolored and also drops the terminal decorations, so the text
 costs fewer bytes to read: headings show Org stars (`*`, `**`, `***`), wrapped
@@ -116,11 +129,11 @@ major mode a file of that kind gets: `text/x-org`, `text/org`, `text/markdown`,
 `application/json`, `application/toml` and `text/x-emacs-lisp`, with a few
 aliases; parameters such as `; charset=utf-8` are ignored. An unknown type is an
 error that lists the known ones. `--cwd` and `--mime` need `-`. `--print`,
-`--plain`, `--tree` and the viewer all take it; in the viewer keys come from
+`--plain`, `--pretty`, `--tree` and the viewer all take it; in the viewer keys come from
 `/dev/tty`. `q` returns to the stdin buffer like any buffer, but `M-RET` (editor)
 and `x i` (file information) say there is no file.
 
-`--print` starts with the buffer's name line (`*stdin*`); `--plain` leaves it and the
+The pretty style starts with the buffer's name line (`*stdin*`); `--plain` leaves it and the
 blank line after it out, so its output starts with the text.
 
 #### Jump targets
