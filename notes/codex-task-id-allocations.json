@@ -1340,8 +1340,17 @@
       "last": 160,
       "purpose": "Command groups for help",
       "sequence": 149
+    },
+    {
+      "count": 1,
+      "first": 161,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 161,
+      "purpose": "Every command named",
+      "sequence": 150
     }
   ],
-  "next_id": 161,
+  "next_id": 162,
   "schema": "codex-task-id-allocations-v1"
 }
