@@ -1,0 +1,942 @@
+#+title: Fused single-pass Org render spike
+#+date: 2026-09-30
+
+* Summary
+:PROPERTIES:
+:ID:       org:01a0f309-fb63-7c2a-b606-f9a4dacf7563
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+A document window pays for its Org text many times over. Opening the
+3.4 MB synthetic file runs about 4.3 billion instructions, and a fold,
+resize or theme change runs about 3.5 billion; orgize parses the whole file
+three times on open and twice on each relayout, and the renderer, the
+outline, the row split and the link hits each walk the text again. The
+render itself is 43 per cent of an open.
+
+A prototype of one forward pass from source bytes to rows
+([[file-rev:c5addb1:src/render/fused.rs][src/render/fused.rs]], =Fused=)
+has no parse tree, allocates nothing on a warm re-render, and produces the
+rows, row maps, heading rows, code block spans, the buffer's outline with
+IDs, and the link hits. It is byte-identical to the current renderer on
+every repository Org file it covers (240 of 247, at three widths, coloured
+and plain) and on the synthetic corpus.
+
+On the synthetic file at 100 columns, against today's code (interleaved,
+exact A/A nulls): the render runs 0.37 of the instructions and 0.28 of the
+cycles; a relayout (render, row split, link hits) 0.25 and 0.19; opening a
+window 0.20 and 0.15. A warm re-render makes no allocation, where today's
+render makes 2.2 million; opening the window peaks at 20 MB instead of
+85 MB. Comparing the pass with the viewer also found two bugs in the
+viewer: link hits in wrapped table rows, and outline IDs next to hidden
+headings.
+
+It stays linear on broken Org (unclosed markers, blocks, drawers and
+links, deep nesting), where today's renderer is quadratic: one pasted
+20 KB line of unclosed =*a= costs it 112 billion instructions.
+
+The pass still runs about 200 instructions per source byte. The rest of
+the way is in the design: typed runs instead of styled text, a streamed
+reflow, and a vector structural index in the manner of simdjson.
+
+The recommendation is to migrate, in the card sequence at the end, without
+a flag day: the fused pass runs beside the reference renderer, falls back
+to it on Org it does not cover, and takes over one consumer at a time.
+
+* Method and corpus
+:PROPERTIES:
+:ID:       org:01a0f309-fb6c-7199-8d1d-28005c87250c
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+- Binary: =org-view-31226740b909= retained by =scripts/retain-bin.sh= at
+  the branch's commit 3122674 (clean, release profile, rustc 1.93.1). The
+  control and the candidate are harness modes of this one binary
+  (=--c210 MODE --c210-reps N=, hidden), so both arms share one compiler,
+  one target directory and one heap layout per input path.
+- Profiles: a release build with =CARGO_PROFILE_RELEASE_DEBUG=line-tables-only=
+  in =~/.cache/org-view/c210/target=, under =valgrind --tool=callgrind=, read
+  with =callgrind_annotate --inclusive=yes= (the recipe of
+  [[file-rev:4afba85:notes/C34/index.org][C34]]).
+- Pass costs: two runs of one mode at different repetition counts; the
+  difference over the extra repetitions is the pass's own cost, with
+  process start, file load and sanitising cancelled.
+- The comparison: =c210_bench.py= runs control, candidate and an A/A null
+  (the control again) in rounds that rotate through all six orders, after
+  one discarded warm-up, pinned to core 20 with =setarch -R=, counting
+  =instructions,cycles,branches,branch-misses,page-faults,minor-faults=
+  (user mode only on this host).
+- Receipts and scripts: =~/.cache/org-view/c210/receipts/= (the runner, the
+  generator, =rows.json= and =summary.txt= per run); corpus copies in
+  =~/.cache/org-view/c210/corpus/=.
+
+The synthetic document, 600 sections of about 5.8 KB: a heading with a
+TODO keyword, priority and tags; a property drawer and a logbook; two or
+three paragraphs of three to seven long lines of emphasis, code, verbatim,
+bracket links, heading links, bare URLs and slash paths; a list of plain,
+checkbox and numbered items with continuation lines; a source block of 8
+to 30 lines; an example block; and a table of three to five columns whose
+cells wrap below about 60 columns. =TABLES=0= leaves the tables out.
+
+#+begin_src sh
+# ~/.cache/org-view/c210/receipts/gen_org.py; seeded, so the output repeats
+python3 gen_org.py 600 synth.org          # 3,455,597 bytes, sha256 6413e406…
+python3 gen_org.py 60 synth-small.org     # 346,325 bytes, sha256 94b3594e…
+TABLES=0 python3 gen_org.py 600 nt.org    # 2,951,458 bytes, no tables
+#+end_src
+
+* Today's passes
+:PROPERTIES:
+:ID:       org:01a0f309-fb71-7579-af0d-8aa1d9cc1fe8
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+** Pass map
+:PROPERTIES:
+:ID:       org:01a0f309-fb77-7d9f-b376-670a5218b065
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+Every pass between file bytes and what a document window shows, for Org.
+"Parses" means an orgize parse of the whole text.
+
+| Pass                                  | Reads                   | Allocates                                          | Produces                  | Consumer                     | Parses |
+|---------------------------------------+-------------------------+----------------------------------------------------+---------------------------+------------------------------+--------|
+| =todo_keywords=                       | every =#= line start    | a =Vec<String>= of keywords                        | orgize's parse config     | the parse                    | no     |
+| orgize parse                          | the whole source        | a rowan node per element, object and token         | the syntax tree           | =scan_org=                   | yes    |
+| =scan_org=                            | the tree, source slices | eight =Vec=s, heading titles, boxed entity glyphs  | =OrgStructure=            | the render                   | —      |
+| second parse (italic masking)         | a copy of the source    | the copy and a second tree                         | =OrgStructure= again      | the render                   | yes    |
+| =add_backtick_spans=                  | paragraph text tokens   | three =Vec=s                                       | backtick code spans       | the render                   | —      |
+| =custom_id_labels=                    | every line              | a hash map of copied IDs and titles                | =[[#id]]= labels          | the render                   | no     |
+| =table_layouts=                       | every line, table cells | an inline =String= per cell                        | column widths per table   | the render                   | no     |
+| render main loop                      | every line              | =String=s per line, span, link, row, block row     | styled text and row maps  | the window                   | no     |
+| row count                             | the whole output        | —                                                  | the row map length        | the render                   | no     |
+| =prepend_org_title_row=               | the whole output        | a copy of the output                               | the title row             | the window                   | no     |
+| row split                             | the whole output        | a =String= per row                                 | =App::lines=              | drawing, link hits           | no     |
+| =strip_ansi=                          | every row               | a =String= per row                                 | =App::plain_lines=        | search                       | no     |
+| =visible_link_occurrences=            | the whole source        | orgize's tree, target lists                        | link targets by line      | link hits                    | yes    |
+| =visible_anchor_occurrences=          | every line              | a =Vec=                                            | anchor targets by line    | link hits                    | no     |
+| =link_hits= row scan                  | every row, char by char | a =String= per escape sequence, per target         | =App::links=              | mouse, hover, =o=            | no     |
+| =outline_items= (open, drawer toggle) | the whole source        | orgize's tree, a path =String= and =Vec= per entry | =App::outline=            | tree, header, heading search | yes    |
+| =build_tree_outline= (tree shown)     | heading lines           | a headings-only document, a =String= per row       | the tree's rows           | the tree                     | yes    |
+| =source_line_offsets=, =block_ranges= | the whole source        | =Vec=s                                             | line starts, block ranges | marks, zoom, previews        | no     |
+
+Also on demand: a search with folds renders the whole document again
+without folds (=reveal_line_matches=); a jump to a line parses the document
+for the heading before it; the quick preview renders a slice; source blocks
+are highlighted again on a worker per block (=CodeHighlightCache=).
+
+** Measured cost of each pass
+:PROPERTIES:
+:ID:       org:01a0f309-fb7d-782d-8497-1eafe71b6ecb
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+Instructions per pass, from repetition differencing, at 100 columns. The
+render main loop is the render less its structure, labels and table layout.
+
+| Pass                                      | Synthetic, 3.46 MB | Share of open | C1 report, 183 KB | Share of open |
+|-------------------------------------------+--------------------+---------------+-------------------+---------------|
+| orgize parse, one                         | 604 M              |               | 16.0 M            |               |
+| structure (parse, =scan_org=, masking)    | 748 M              |               | 20.4 M            |               |
+| =custom_id_labels=                        | 15 M               |               | 0.8 M             |               |
+| =table_layouts=                           | 96 M               |               | 1.1 M             |               |
+| render main loop                          | 1,024 M            |               | 14.5 M            |               |
+| the render, all of the above              | 1,882 M            | 43 %          | 36.7 M            | 38 %          |
+| row split and =strip_ansi=                | 165 M              | 4 %           | 2.8 M             | 3 %           |
+| link hits                                 | 1,480 M            | 34 %          | 33.1 M            | 34 %          |
+| … of which the link target parse          | 907 M              |               | 24.6 M            |               |
+| outline                                   | 751 M              | 17 %          | 20.9 M            | 22 %          |
+| line offsets and block ranges             | 63 M               | 1 %           | 3.1 M             | 3 %           |
+| open (outline, offsets, ranges, relayout) | 4,341 M            | 100 %         | 96.6 M            | 100 %         |
+| relayout (render, split, link hits)       | 3,527 M            |               | 72.6 M            |               |
+| tree rows, when the tree is shown         | 28 M               |               | 2.7 M             |               |
+| =--print= render with syntax colour       | 8,273 M            |               | 36.7 M            |               |
+
+The whole-source structure (orgize parse and =scan_org=) runs three times
+on open: 2.2 of the 4.3 billion instructions (52 per cent) on the
+synthetic file. Link hits cost almost as much as the render: a full parse
+for the targets, then a character-by-character scan of every row that
+allocates a =String= per escape sequence. =--print= also highlights every
+source block with syntect in-line, which is 77 per cent of its cost here;
+the viewer does that on workers instead.
+
+Inside the render (callgrind, synthetic 346 KB file, 192 M instructions):
+orgize's parse 25 per cent, =scan_org= 6, inline markup 19 (of which the
+per-line =String=s of =render_range= and =link_labels= 15), =CodeBlock::content=
+10, table rows and layout 12, the paragraph reflow 12. =malloc=, =realloc=
+and =free= together run 30 per cent of the instructions, the parse's tree
+nodes included.
+
+** Consumers of the render and of separate parses
+:PROPERTIES:
+:ID:       org:01a0f309-fb82-7061-b130-857dc029a22e
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+| Consumer                             | Reads                                 | Parses again                   |
+|--------------------------------------+---------------------------------------+--------------------------------|
+| Rows and drawing                     | =App::lines=, a =String= per row      | no, a copy of the render       |
+| Search (=/=, =C-s=)                  | =App::plain_lines=                    | no, a stripped copy            |
+| Search with folds                    | a second full render without folds    | yes                            |
+| Link hits (mouse, hover, =o=)        | rows, row maps, targets               | yes, whole source              |
+| Outline, tree search, heading search | =App::outline=                        | yes, whole source, on open     |
+| Tree rows                            | a render of the heading lines         | yes, the heading lines         |
+| Header breadcrumb, sibling motion    | =RenderOutput::headings=, the outline | no                             |
+| Folds, =TAB=, =S-TAB=                | =org_scan= on the section text        | the line scanner, per key      |
+| Jump to a line                       | =visible_source= headings             | yes, whole source              |
+| Code highlighting                    | =CodeBlockSpan=s                      | the block's lines, on a worker |
+| Mark picker and previews             | a render of a section or slice        | yes, the section               |
+| Marks, zoom, previews                | line offsets, block ranges            | the line scanner               |
+
+* Design of one pass
+:PROPERTIES:
+:ID:       org:01a0f309-fb88-70cf-9711-d12af9e745a4
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+** The pass
+:PROPERTIES:
+:ID:       org:01a0f309-fb8e-702d-bb23-1b82d54d7c71
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+One forward walk over the source lines, in four parts that share the
+walk's position. Each reads its bytes once, except where named below.
+
+#+begin_example
+ source bytes
+   │ line classifier: newline search, first non-blank byte, a short prefix
+   ├── heading ──────────────► heading writer ─────────► rows, heading rows, outline
+   ├── drawer, keyword ──────► skip to the element's end (ID noted on the way)
+   ├── block ────────────────► block writer (frame, rows) ─► rows, code block spans
+   ├── table ────────────────► cells rendered once into the table arena
+   │                            └─ widths fitted ─► rows wrapped from the arena
+   └── paragraph or list item
+         └─ object scanner, once per paragraph ─► span arena
+              └─ inline writer (style stack) ─► line ─► paragraph ─► wrap ─► rows
+ rows ─► row index (row starts, plain rows, link hits); goes away with typed runs
+#+end_example
+
+- The line classifier finds each line with a vector newline search and
+  decides its kind from its first non-blank byte and a short prefix, as
+  orgize's element positions do: heading, drawer, keyword, block, table,
+  comment, fixed width, list item, text.
+- The object scanner runs once per paragraph (or list item paragraph,
+  heading title, table cell) over its bytes and records the objects the
+  renderer draws in a span arena, in source order, reused for every
+  paragraph. It follows orgize's rules where the renderer depends on them
+  (see "orgize" below).
+- The writers turn lines into rows: the heading writer, the inline writer
+  (spans to styled text, with the open styles on a stack), the reflow
+  (=WrapRows= from [[file-rev:4afba85:notes/C208/index.org][C208]]), the block
+  writer (frame and rows), and the table writer.
+- Buffer facts ride along: every heading becomes an =OutlineEntry= (offset,
+  level, parent index, title, keyword and ID as source ranges), the ID
+  noted as the property drawer is skipped; headings a fold hides are found
+  by a search for heading lines, not rendered.
+
+** Data model and arenas
+:PROPERTIES:
+:ID:       org:01a0f309-fb94-7582-8310-ab228b8747d4
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+=Fused= owns every buffer and clears it at the start of a render; nothing
+is dropped between renders, so a render no larger than an earlier one does
+not allocate (=a_warm_rerender_does_not_allocate= alternates widths and
+counts zero).
+
+| Arena                                  | Holds                                                     | Reused across     |
+|----------------------------------------+-----------------------------------------------------------+-------------------|
+| =text=, =first_lines=, =last_lines=    | the rows as today's =RenderOutput= has them               | renders           |
+| =headings=, =code_blocks=              | heading rows, block spans (titles as source ranges)       | renders           |
+| =outline=, =parents=                   | every heading: offset, level, parent, title, keyword, ID  | renders           |
+| =drawn=                                | each link and anchor drawn, in order, as a source range   | renders           |
+| =row_starts=, =plain=, =plain_starts=  | row index and escape-free rows (the index pass)           | renders           |
+| =hits=                                 | link hits: row, columns, drawn link                       | renders           |
+| =spans=, =line_spans=, =urls=, =ticks= | a paragraph's objects, one line's after the link rules    | paragraphs, lines |
+| =styles=                               | the open styles, outermost first                          | spans             |
+| =line=, =head=, =paragraph=, =rows=    | one rendered line, a heading's text, the paragraph, wraps | lines             |
+| =table= (=TableArena=)                 | rendered cells packed, cell records, widths, glyph rows   | tables            |
+| =todo=                                 | TODO keywords, packed with their done flag                | renders           |
+
+Records are offsets into the source or into an arena, never owned strings.
+The prototype keeps =usize= fields and today's =Option<usize>= row maps for
+parity with =RenderOutput=; the production form narrows them to =u32= (a
+document over 4 GB is not a case), halving the row maps.
+
+** orgize
+:PROPERTIES:
+:ID:       org:01a0f309-fb9a-771e-9b62-cb1a517be2e1
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+orgize gives the renderer three things, and a full syntax tree is needed
+for none of them:
+
+1. Element boundaries: where a paragraph ends (a blank line, a heading,
+   or a line that starts another element), which bounds the scan for
+   objects. Ten line rules reproduce it for everything the renderer
+   draws (=element_start=, =scope_end=).
+2. The object grammar: emphasis with Org's border characters, links,
+   targets, cookies, timestamps, entities, LaTeX, scripts. The scanner
+   reproduces the covered objects and stops the render on the others.
+3. Its quirks, which today's output depends on and which differ from
+   Emacs Org:
+   - An unordered item whose first line holds =::= anywhere is a
+     description item, its tag scanned apart (Org needs =" :: "=).
+   - Emphasis pairs across one newline; the renderer never draws such a
+     span, but the pairing consumes the markers inside it.
+   - Italics parse even though the user's =org-emphasis-alist= has no
+     =/=; the renderer drops them and, when one hides other markup, parses
+     the whole document a second time with its slashes masked.
+   - A code or verbatim span inside a link description stops the
+     renderer's own link rule, so the label is drawn through orgize's link.
+
+The prototype reproduces all four and is byte-identical. With the parse
+tree gone, each becomes a plain rule in the scanner that can be changed on
+its own, as a behaviour change with its own card: for instance an
+=org-emphasis-alist= without =/= makes =/= no trigger at all, which drops
+the masking and its second parse.
+
+** Rules as data
+:PROPERTIES:
+:ID:       org:01a0f309-fb9f-78b6-8dc9-e84003b1066e
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+TODO keywords, the emphasis markers and the list bullets are the user's
+settings, so the scanner and writers read them as tables built once per
+render, never as names in code:
+
+- =TodoWords=: the built-in keywords and the file's =#+TODO:= lines,
+  packed; a heading's keyword is looked up there.
+- =Rules=: the trigger bytes of the object scanner, each emphasis marker's
+  kind, whether its contents nest, and whether it draws; and each bullet
+  with the glyph it shows as. =Rules::ORG= is today's behaviour: =/= pairs
+  but does not draw.
+
+A user's =org-todo-keywords=, =org-emphasis-alist= or bullet glyphs then
+change the tables; a Markdown front end would pass its own.
+
+** Inline markup and reflow
+:PROPERTIES:
+:ID:       org:01a0f309-fba4-7b99-b20c-4cbec47ea755
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+- The inline writer walks a line's spans with a stack of the open styles.
+  Where today's renderer builds a =String= per nested span and =format!=s
+  the parent style into it, the writer pushes the style on entry, writes
+  the stack's styles after each reset, and pops on exit.
+- The renderer's own rules run per line on a small span list: the bracket
+  link rule (a link that overlaps no code or verbatim replaces every
+  object it overlaps), bare URLs, and single-dollar math. The prototype
+  runs them after the object scan; the next step folds them into the scan,
+  which already stops at =[= and can stop at =h= and =$=.
+- A paragraph's lines are written into a reused buffer and wrapped by
+  =WrapRows= into the output. The next step streams the words from the
+  inline writer into the wrapper: the style stack already knows the open
+  style at each break, so the wrapper stops re-reading escapes
+  (=update_active_sgr=) and searching for the link face
+  (=start_continuation=), and the line and paragraph copies go. The
+  whole-paragraph fit test keeps the paragraph's original spacing, which
+  the streamed wrapper keeps by writing its first row verbatim and
+  compacting it in place when it breaks.
+- Emphasis that spans lines is not drawn today. With the style stack it
+  could be (the open style carries across the break as a link's does);
+  that is a behaviour change for the user to choose.
+
+** Tables
+:PROPERTIES:
+:ID:       org:01a0f309-fba9-7f9b-9cae-6aeb7fd081ef
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+The one element whose first row needs lines after it: the column widths
+come from every row. The pass renders each cell once into the table
+arena, measuring its width and widest word as it writes; fits the widths;
+then wraps each cell's rendered text into rows from the arena. The second
+read is over the rendered cells in the arena, not over the source, and
+replaces today's two renders of every cell (once plain to measure, once
+coloured to draw). A table that fits could take its cells whole without
+the glyph walk; that is a measured follow-up.
+
+** Blocks and syntax highlighting
+:PROPERTIES:
+:ID:       org:01a0f309-fbae-71ca-ac6a-72913cb45b94
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+The block writer draws the frame and the rows without syntax colour and
+records a =CodeBlockSpan= per source block, as the viewer's render does
+now; the worker per block (=CodeHighlightCache=) stays asynchronous and
+replaces the block's rows when its colours arrive. With typed runs the
+worker returns style runs over the block's text, instead of styled rows
+the canvas decodes again.
+
+** Folds, drawers and narrowing
+:PROPERTIES:
+:ID:       org:01a0f309-fbb4-747b-a799-165c304478c2
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+- A heading's fold is looked up once at its line. A subtree or body fold
+  moves the walk to the element's end, found by a search for heading lines
+  of that level; a children fold leaves a pending skip at the first child.
+  The prototype matches the reference renderer for all three.
+- Drawers are hidden by walking to their =:END:=, which Org requires
+  before the next heading; the walk notes a property drawer's =:ID:= for
+  the outline on the way, so the drawer is read once.
+- Item, block and drawer folds fit the same way: each element's end is
+  known when its first line is read. Not prototyped.
+- Narrowing renders a byte range, as today.
+
+** Literal spans and Markdown
+:PROPERTIES:
+:ID:       org:01a0f309-fbba-7683-8766-a7835559a858
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+A Markdown document is projected into Org text with literal spans (code
+spans, escapes, generated buffers' free text). The scanner would walk the
+sorted literal spans with a cursor beside its object scan and treat each as
+opaque, exactly as =add_literal_spans= merges them today. The projection
+itself copies every line and joins them (C209); a Markdown front end that
+feeds the same writers from pulldown-cmark events, with its own rules
+table, would remove the projection. Not prototyped: the fused render
+refuses Markdown.
+
+** LaTeX, entities and display math
+:PROPERTIES:
+:ID:       org:01a0f309-fbbf-77ce-889d-1dae76b7818b
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+Display math spans lines inside its paragraph; with paragraph scopes the
+scanner sees the whole fragment and the writer emits it on its own row,
+as the reference does. =latex::fragment= allocates as it converts; a
+per-buffer cache keyed by the fragment's source range keeps a warm
+re-render allocation-free. These, timestamps, entities, scripts, planning
+lines and =#+results:= are the uncovered Org the prototype refuses.
+
+** What the viewer reads from the pass
+:PROPERTIES:
+:ID:       org:01a0f309-fbc4-792f-8716-371e9bb35fd8
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+| Consumer                | Today                                        | From the pass                                              |
+|-------------------------+----------------------------------------------+------------------------------------------------------------|
+| Rows, drawing           | a =String= per row, split from the render    | =row_starts= into =text=; typed runs later                 |
+| Search                  | a stripped =String= per row                  | =plain= and =plain_starts=                                 |
+| Link hits               | a second parse, then an SGR scan of the rows | =drawn= in drawing order; hit spans written as drawn later |
+| Outline, heading search | a parse, a path =String= per entry           | =outline= (parents, source ranges); paths built on demand  |
+| Tree rows               | a render of a headings-only document         | the heading writer into a tree arena                       |
+| Header, sibling motion  | =RenderOutput::headings=                     | =headings=, =outline=                                      |
+| Jump to a line          | a parse                                      | a binary search of =outline=                               |
+| =TAB= and folds         | =org_scan= on the section, per key           | element records the pass notes per line (not prototyped)   |
+| Title row               | a copy of the whole render to prepend it     | written first                                              |
+
+** Buffer facts and layout facts
+:PROPERTIES:
+:ID:       org:01a0f309-fbcb-7bfc-9a86-ba71e2188829
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+The outline, IDs, TODO keywords and custom-ID labels depend on the source
+alone, not on the width, folds or theme. The first render of a buffer
+collects them; later relayouts can skip them by buffer generation, so a
+relayout writes rows and nothing else. The prototype collects them on
+every render, which costs little: every heading is visited anyway.
+
+** Where a second read remains
+:PROPERTIES:
+:ID:       org:01a0f309-fbd0-70bc-a1e4-5fcb64f77a19
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+| What                            | Why                                                     | What is read again                      |
+|---------------------------------+---------------------------------------------------------+-----------------------------------------|
+| Table rows                      | column widths need every row                            | the rendered cells in the arena         |
+| Block and drawer ends           | Org ends them at a line that must come before a heading | line starts up to the end line          |
+| Paragraph scope                 | an emphasis may pair across a newline                   | line starts of the paragraph            |
+| =#+TODO:= keywords              | a keyword line anywhere applies to every heading        | =#= line starts (a vector search), once |
+| =[[#custom-id]]= labels         | the target heading may come later                       | a search for =CUSTOM_ID=, per such link |
+| Hidden headings for the outline | a folded subtree still lists its headings               | heading lines of the hidden range       |
+| Row index                       | the rows are styled text                                | the output, once; gone with typed runs  |
+
+Each is bounded by what it serves (a table, an element, a paragraph) or
+is a vector search, except the row index, which reads the whole output
+because the interface between the render and the viewer is styled text.
+The ADR's next step, typed runs
+([[file-rev:4afba85:docs/adr-0001-render-system.org][ADR 0001]], "Consequences
+and migration"), removes it: the pass writes text, face runs and hit spans,
+and neither the viewer nor the canvas decodes escapes again.
+
+** The Lemire lens
+:PROPERTIES:
+:ID:       org:01a0f309-fbd6-7be6-9e93-0d9edef32222
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+Daniel Lemire would measure this in instructions and cycles per byte and
+ask why it is not a gigabyte a second. On the synthetic file today's open
+runs about 1,280 instructions per source byte and the render about 545
+(235 cycles); the fused render runs about 200 instructions and 65 cycles
+per byte, some 50 MB a second. A newline count over the same bytes runs
+well under one instruction per byte, and writing the output is a copy. What stands between is byte-at-a-time classification and branches:
+the line classifier trims and tests each line, the object scanner looks
+every byte up in a trigger table and stops at every =c= and =s= (inline
+calls and source), the wrapper and the row index test every byte again.
+
+His design is simdjson's two stages:
+
+1. A vector stage classifies 64 bytes at a time into bitmaps with a
+   nibble table lookup (=vpshufb=): newlines, whitespace, each marker class,
+   brackets, =|=, =:=, =#=, escapes and non-ASCII bytes. Shifted masks give
+   Org's border rules branch-free: an opener candidate is a marker whose
+   previous byte is whitespace or opening punctuation and whose next byte
+   is not whitespace; a closer is the mirror. Column counts of ASCII text
+   are popcounts; a zero non-ASCII mask skips width lookups, as simdutf
+   does.
+2. A scalar stage walks only the set bits: line starts, candidate markers
+   (pairing is a small stack per paragraph), link brackets, word
+   boundaries for the wrapper.
+
+Prose has few structural bytes, so the scalar stage touches perhaps a
+tenth of the input. He would also count branch misses per byte as a gate,
+validate UTF-8 once at load (today =sanitize_text= and several
+=from_utf8= calls do it again), and keep span records at 8 to 12 bytes
+(=u32= offsets and a kind) rather than today's 24. This fits the design
+above: the vector stage replaces the line classifier's and object
+scanner's byte loops and feeds the same writers. It is the last card of
+the sequence, measured against the fused pass once typed runs remove the
+output-side passes that would otherwise dominate.
+
+The spike tried the first half of this where it was cheapest, on the
+row index: one =memchr2_iter= scan over the whole output, collecting every
+newline and escape, then counting the text between them. It ran 231 M
+instructions against 176 M for the byte loop: the styled output has a stop
+every 19 bytes, and an iterator's cost per stop is tens of instructions. A
+position list pays when stops are sparse and each costs a =tzcnt=, which is
+the bitmap form above; on the source, triggers come every 5.4 bytes as
+orgize defines them and every 8.5 without =c= and =s=, and shifted-mask
+tests that require =src_= or =call_= whole remove almost all of those two.
+So the vector index belongs on the source side, after typed runs have
+removed the dense output-side scans.
+
+** Lessons from the sessions repository
+:PROPERTIES:
+:ID:       org:01a0f309-fbdb-7443-8315-3599a4c7fecc
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+The render work in =~/src/sessions= (its notes
+=proposal-2026-05-11-path-b-render.md=, =2026-05-18-hw-opt-audit.md= and
+=perf-war-stories.md=) reached the same shape from the other side:
+
+- "Path B": render straight from compact storage (borrowed text and a
+  packed highlight store) into the output, with no per-row structure
+  rebuilt; its measured gain was the allocations it removed. The fused
+  pass is that shape for Org.
+- Byte emission: write coalesced runs and padding from a =SPACES= slice,
+  not byte by byte. The prototype still pushes padding one character at a
+  time (=push_spaces=); a slice write is a small, safe gain.
+- Compute ASCII-ness and width together where the text is built, not in
+  separate scans (the prototype's wrap and index measure again what the
+  writer knew).
+- =target-cpu= flags moved nothing measurable there; the gains came from
+  algorithm and control-flow changes, and from =memchr=, which already
+  dispatches to vector code at run time. Intrinsics, where they pay, go in
+  =#[target_feature]= siblings of the scalar function in the same file,
+  chosen once at start-up.
+- A byte-identical split of a hot module into files cost measurable time
+  through lost inlining across codegen units. org-view builds with one
+  codegen unit and thin LTO, but the pass should still live in one file.
+- Hot records =repr(C)= with hot fields first; paired benchmarks against
+  the previous commit; raw numbers rather than self-set thresholds (as
+  =performance.org= rule 14 says).
+
+* Prototype and measurements
+:PROPERTIES:
+:ID:       org:01a0f309-fbe2-7f5e-9711-2aad11188c23
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+** What it covers
+:PROPERTIES:
+:ID:       org:01a0f309-fbe9-72e0-a3c0-2bfecf84c70e
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+The prototype is [[file-rev:c5addb1:src/render/fused.rs][src/render/fused.rs]]
+(=Fused=), reached through the hidden =--c210= harness modes and its tests.
+It renders as =render_view_with_source_highlighting= does in the viewer:
+drawers hidden, source blocks framed with their colour left to the
+background highlighter, no literal spans.
+
+- Covered: headings (TODO keywords including the file's =#+TODO:=,
+  priorities, tags, level numbers and keyword markers, =COMMENT= and =meta=
+  subtrees hidden, subtree, body and children folds); drawers and keywords
+  hidden with the blank lines after them; paragraphs with bold, underline,
+  strike, code, verbatim, italics that pair but do not draw, bracket links
+  (with descriptions, labels holding code), bare URLs, targets and radio
+  targets, statistics cookies and backtick code, reflowed; plain lists of
+  every bullet with checkboxes, continuation lines, hard breaks and
+  description items; comments, fixed width lines, rules and indented
+  lines; every block but center, framed; tables, with wrapped cells,
+  numbers aligned right, rules, and the blank row between adjacent tables.
+- Refused with =Unsupported=: Markdown and literal spans, LaTeX fragments
+  and environments, entities, scripts, timestamps, planning and =CLOCK:=
+  lines, =#+results:=, center blocks, footnotes, inline calls and source,
+  macros, export snippets, =[[#custom-id]]= labels, links, targets and
+  fences inside blocks, item, block and drawer folds, drawers shown.
+
+Each refusal is an object (a scanner rule and a writer case; targets took
+about forty lines), a line kind (a classifier rule), or an element that
+ends at a later line (a look-ahead like a block's). None needs a tree.
+
+** Parity
+:PROPERTIES:
+:ID:       org:01a0f309-fbef-7f25-a4f9-cec108b5ccdc
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+| Input                                      | Widths          | Result                                                                      |
+|--------------------------------------------+-----------------+-----------------------------------------------------------------------------|
+| Repository Org files, all 247              | 100, 54, 30     | 240 byte-identical, coloured and plain; 7 refused                           |
+| Synthetic, 3.4 MB, with and without tables | 100, 54, 30     | byte-identical                                                              |
+| Unit test document (every covered form)    | 100, 54, 30, 12 | byte-identical (=fused_render_matches_the_reference_on_the_covered_subset=) |
+| Heading folds of each kind                 | 80              | byte-identical (=heading_folds_match_the_reference=)                        |
+
+"Byte-identical" covers the text, both row maps, the heading rows and the
+code block spans. The seven refusals: LaTeX or entities (4), timestamps (2),
+scripts (1). There are no differences to explain. The link hits of the
+index pass match the viewer's on all 240 files; the outline matches on 238,
+and the synthetic file's hits and two files' outlines differ where the
+viewer is wrong (see "Card sequence").
+
+** Instructions and cycles
+:PROPERTIES:
+:ID:       org:01a0f309-fbf4-74aa-94e0-35e005c735d8
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+Receipt: =~/.cache/org-view/c210/receipts/20260930T085050-c210-final/= (binary
+=org-view-31226740b909=, load average 1.19 to 1.44). Per repetition, candidate
+over control, median of six rounds with the range; the A/A null is the
+control against itself. "open" is a document window opening (outline,
+tree, render, rows, link hits) against the pass with its index and
+outline; "reflow" is a relayout (render, row split, link hits) against the
+pass with its index; "render" is the render alone.
+
+| Document                 | Width | Case   | Control, M instr | Instr per byte | Candidate / control, instructions | A/A null | Candidate / control, cycles | Cycles per byte, control | Cycles per byte, candidate |
+|--------------------------+-------+--------+------------------+----------------+-----------------------------------+----------+-----------------------------+--------------------------+----------------------------|
+| synthetic, 3.46 MB       |   100 | render |          1,881.8 |          544.6 |                             0.367 |    1.000 | 0.276 [0.273, 0.277]        |                    235.0 |                       64.8 |
+| synthetic, 3.46 MB       |   100 | reflow |          3,513.7 |        1,016.8 |                             0.246 |    1.000 | 0.187 [0.185, 0.189]        |                    412.1 |                       77.0 |
+| synthetic, 3.46 MB       |   100 | open   |          4,412.7 |        1,277.0 |                             0.196 |    1.000 | 0.146 [0.146, 0.146]        |                    535.8 |                       78.2 |
+| synthetic, 3.46 MB       |    54 | render |          2,029.8 |          587.4 |                             0.363 |    1.000 | 0.276 [0.274, 0.277]        |                    247.8 |                       68.3 |
+| synthetic, 3.46 MB       |    54 | reflow |          3,976.3 |        1,150.7 |                             0.241 |    1.000 | 0.188 [0.186, 0.189]        |                    445.9 |                       83.6 |
+| synthetic, 3.46 MB       |    54 | open   |          4,870.4 |        1,409.4 |                             0.196 |    1.000 | 0.149 [0.149, 0.149]        |                    569.8 |                       84.7 |
+| synth-small, 346 KB      |   100 | render |            186.2 |          537.7 |                             0.369 |    1.000 | 0.319 [0.303, 0.321]        |                    201.7 |                       64.1 |
+| synth-small, 346 KB      |   100 | reflow |            348.4 |        1,006.1 |                             0.248 |    1.000 | 0.227 [0.217, 0.234]        |                    343.4 |                       77.6 |
+| synth-small, 346 KB      |   100 | open   |            442.8 |        1,278.5 |                             0.195 |    1.000 | 0.176 [0.174, 0.177]        |                    456.2 |                       80.5 |
+| window plan, 77 KB       |   100 | render |             20.4 |          265.0 |                             0.514 |    1.000 | 0.305 [0.303, 0.309]        |                    140.3 |                       42.9 |
+| window plan, 77 KB       |   100 | reflow |             36.1 |          468.3 |                             0.349 |    1.000 | 0.233 [0.231, 0.236]        |                    204.1 |                       47.6 |
+| window plan, 77 KB       |   100 | open   |             49.2 |          638.5 |                             0.258 |    1.000 | 0.197 [0.195, 0.199]        |                    278.4 |                       55.0 |
+| =performance.org=, 37 KB |   100 | render |              7.5 |          204.7 |                             0.568 |    1.000 | 0.517 [0.510, 0.523]        |                     73.5 |                       38.0 |
+| =performance.org=, 37 KB |   100 | reflow |             13.9 |          380.5 |                             0.358 |    1.000 | 0.305 [0.298, 0.319]        |                    131.5 |                       40.0 |
+| =performance.org=, 37 KB |   100 | open   |             22.7 |          619.0 |                             0.223 |    1.000 | 0.217 [0.215, 0.221]        |                    239.2 |                       52.0 |
+
+The control's open includes building the tree's rows (28 M on the
+synthetic file, under 1 per cent), which the candidate does not do. The
+54-column rows of the two smaller documents are in the receipt and follow
+the same pattern.
+
+The instruction ratios repeat exactly from round to round and every null
+is 1.000. The receipt measures commit 3122674; the look-ahead cursors of
+"Broken Org" (c5addb1) later cut the fused render of the synthetic file by
+another 4 per cent (690 M to 660 M instructions per render), so these
+ratios are slightly conservative. The fused render is 200 instructions and 65 cycles per byte of
+the synthetic file against 545 and 235; the gain is largest where the text
+is long paragraphs and smallest in documents that are mostly short lines
+and tables (the window plan, =performance.org=).
+
+** Allocations
+:PROPERTIES:
+:ID:       org:01a0f309-fbfa-71b3-9eee-bc35a8e664b2
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+=c210_allocation_counts= (ignored test, =OV_C210_FILE=), counted by the
+test allocator on the rendering thread:
+
+| Document    | Width | Reference render | Fused render and index, cold | Warm |
+|-------------+-------+------------------+------------------------------+------|
+| synthetic   |   100 | 2,216,898        |                          218 |    0 |
+| synthetic   |    54 | 2,465,136        |                          226 |    0 |
+| synth-small |   100 | 222,732          |                          190 |    0 |
+| window plan |   100 | 21,056           |                          159 |    0 |
+
+The cold allocations are the arenas growing to the document's size; the
+warm count is held at zero by =a_warm_rerender_does_not_allocate=, which
+also alternates widths.
+
+** Memory
+:PROPERTIES:
+:ID:       org:01a0f309-fc00-77e4-bd26-5e33721138a5
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+Peak resident size of one process on the synthetic file (=/usr/bin/time=),
+less the 7.7 MB of loading the file alone: the render 54.2 MB against
+12.8 MB fused; opening a window 84.7 MB against 20.3 MB (render, index and
+outline).
+
+** Where the pass still spends
+:PROPERTIES:
+:ID:       org:01a0f309-fc05-714a-8c8f-fc34beab583e
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+Callgrind of the pass with its index and outline on the 346 KB synthetic
+file: 86.4 M instructions beyond loading the file, 249 per byte.
+
+| Part                                               | Share | Next step                            |
+|----------------------------------------------------+-------+--------------------------------------|
+| Tables (cells rendered, widths fitted, glyph rows) | 22 %  | fitting cells taken whole            |
+| Row index (row starts, plain rows, link hits)      | 21 %  | typed runs (card 7)                  |
+| Object scanner, paragraphs                         | 14 %  | the vector structural index (card 9) |
+| Paragraph reflow (escapes re-read: 5 %)            | 13 %  | streamed reflow (card 8)             |
+| Inline writer and per-line link rules, paragraphs  | 11 %  | rules folded into the scan           |
+| Classifier, headings, blocks, look-aheads, copies  | 19 %  |                                      |
+
+Replacing substring searchers (=find("[[")=, =contains("http")=) with
+=memchr= byte searches cut the render by 12 per cent. The row index was
+tried two ways against its byte loop (176 M instructions on the synthetic
+file): a vector search per run of text (slower) and one =memchr2_iter=
+scan over the whole output collecting every newline and escape (231 M).
+The styled output is 9.8 MB for 3.5 MB of source, with a newline or escape
+every 19 bytes, so the iterator's cost per stop outweighs the bytes it
+skips. Both were reverted; see "The Lemire lens" for the form that pays.
+
+* Broken Org
+:PROPERTIES:
+:ID:       org:01a0f337-d290-7ad2-bb33-3491079e1022
+:ADDED:    [2026-09-30 Wed 09:48]
+:END:
+
+Org is written by hand and pasted from elsewhere, so the pass must stay
+fast, safe and faithful on text that is not what it looks like: markers
+that never close, blocks and drawers that never end, links without their
+brackets, nesting no one writes on purpose.
+
+** Detection
+:PROPERTIES:
+:ID:       org:01a0f337-d298-78be-bc99-a08a7dfbdfeb
+:ADDED:    [2026-09-30 Wed 09:48]
+:END:
+
+Every construct Org ends at a later line or byte is looked up ahead, and
+the look-up has a limit that follows the syntax:
+
+| Construct                | Look-ahead limit                                            | When it finds nothing   |   |
+|--------------------------+-------------------------------------------------------------+-------------------------+---|
+| Emphasis, code, verbatim | the paragraph, and one newline (orgize)                     | the marker is text      |   |
+| Italic masking           | the paragraph (the reference: the next blank line anywhere) | not masked              |   |
+| Bracket link             | the line for the target, the paragraph for the label        | the brackets are text   |   |
+| Backtick code            | the line                                                    | the backticks are text  |   |
+| Block, drawer            | the next heading                                            | the line is text        |   |
+| Table                    | the lines that start with =                                 | =                       | — |
+| Emphasis nesting         | 32 levels                                                   | deeper markers are text |   |
+
+The paragraph is the natural limit: an emphasis can span three or more
+lines of one paragraph (a long italic aside, or narrow source), but never
+two paragraphs. orgize also stops emphasis at a second newline; the pass
+keeps that for parity, as a rule in =Rules= that a later card can relax to
+the paragraph.
+
+** Cost
+:PROPERTIES:
+:ID:       org:01a0f337-d29e-73f6-9136-c306150c4dca
+:ADDED:    [2026-09-30 Wed 09:48]
+:END:
+
+A limit bounds one look-up, but a paragraph of unclosed openers would
+still search to its end once per opener. The pass keeps forward cursors
+instead: per marker, the first valid closer at or after a position; the
+next two newlines; where a link target and label stop; per marker, its
+next occurrence (for masking). Queries within a paragraph only move
+forward, so each cursor passes each byte about once. A failed block or
+drawer look-ahead is remembered up to the heading it stopped at, so the
+openers after it do not look again. The span writer recurses into a span's
+own nested slice rather than the line's whole span list.
+
+Instructions per byte (=--c210 fused=, generator
+=~/.cache/org-view/c210/receipts/gen_broken.py=, 100 columns); a flat or
+falling row is linear, a doubling one quadratic:
+
+| Input                            | Reference, 10 KB | Reference, 20 KB | Fused, 50 KB | Fused, 100 KB | Fused, 200 KB |
+|----------------------------------+------------------+------------------+--------------+---------------+---------------|
+| one line of unclosed =*a=        | 1,447,000        | 5,618,000        |          254 |           208 |           185 |
+| =(*(*(…x)*)*)= nested            | 465,000          | 1,696,000        |          236 |           190 |           167 |
+| =` `x= repeated                  | 5,978            | 10,745           |          458 |           413 |           391 |
+| unclosed =#+begin_src=, repeated | —                | —                |          389 |           343 |           319 |
+| unclosed drawers, repeated       | —                | —                |          674 |           627 |           604 |
+| unclosed =[[a=, repeated         | —                | —                |          242 |           196 |           172 |
+| one table row of 100,000 cells   | —                | —                |        1,241 |         1,194 |         1,171 |
+| one line of 200 KB of words      | 563              | 332              |          178 |           132 |           109 |
+| =/a *b/ c= repeated (masking)    | —                | —                |          345 |           302 |           283 |
+
+Before the cursors the fused pass was quadratic on the first three
+inputs, on unclosed blocks and links (a doubling cost per byte:
+167,057 instructions per byte at 200 KB for unclosed blocks) and on the
+wide table. The reference renderer is quadratic on the first three: one
+20 KB line of unclosed =*a= costs it 112 billion instructions, about 40
+seconds, and 200 KB of nested emphasis ran for over ten minutes before it
+was stopped. The per-byte figures include process start and loading,
+which is why the fused rows fall as the input grows.
+That is a hang any pasted text can cause today; it wants a card of its own
+now (see "Card sequence"). The cursors also cut the fused render of the
+normal synthetic file by 4 per cent (690 M to 660 M instructions).
+
+** Safety
+:PROPERTIES:
+:ID:       org:01a0f337-d2a3-7daa-b2c2-5f2306b95254
+:ADDED:    [2026-09-30 Wed 09:48]
+:END:
+
+- Recursion depth is bounded: the scanner follows 32 levels of emphasis
+  and reads deeper markers as text, and the span writer recurses only as
+  deep as the spans nest. =deep_nesting_is_bounded_and_does_not_overflow_the_stack=
+  renders 100,000 levels on a 256 KB stack.
+- Every slice is taken at a byte found by a search for an ASCII byte, so
+  no index lands inside a UTF-8 character; the source is valid UTF-8 and
+  sanitised of terminal controls once at load.
+- Arenas grow with the document and are reused; nothing grows with the
+  square of the input.
+
+** Recovery
+:PROPERTIES:
+:ID:       org:01a0f337-d2a8-751f-a010-a1d5e426908f
+:ADDED:    [2026-09-30 Wed 09:48]
+:END:
+
+Broken Org renders as the text it is, as orgize reads it: an unclosed
+block's opener line (at column 0 hidden, as the reference hides every
+=#+= line), an unclosed drawer's lines, unpaired markers and brackets.
+=broken_org_renders_as_the_reference_does= checks these against the
+reference; on the generated inputs the pass is byte-identical to the
+reference except past the nesting cap (the reference nests further). A
+construct the pass does not cover yet stops it with =Unsupported= and the
+reference renders the document (card 1's fallback); that fallback inherits
+the reference's quadratic cases until card 5 removes it.
+
+* Migration plan
+:PROPERTIES:
+:ID:       org:01a0f309-fc0a-78b0-93f2-1cd29f598dfc
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+** Recommendation
+:PROPERTIES:
+:ID:       org:01a0f309-fc10-71e3-a21e-ea332bd6a0b4
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+Migrate. The fused pass removes the parse tree, the per-line and per-span
+strings and the viewer's re-parses; on the synthetic file an open runs a
+fifth of today's instructions and about a seventh of its cycles, a warm
+re-render allocates nothing, and the output is byte-identical where it
+covers Org. The risk is divergence on Org the pass does not cover, which
+the first card contains: the reference renderer stays and takes every
+document the pass refuses, and a parity test renders the corpus both ways.
+
+Most of [[file-rev:4afba85:notes/C209/index.org][C209]] becomes moot once
+the first three cards land (the second parse, cells rendered twice,
+per-line strings, the separate whole-document passes); its input
+sanitising, print output copy and Markdown projection tasks stand.
+=--print= of a document with many source blocks is dominated by syntect
+(77 per cent on the synthetic file), which is
+[[file-rev:4afba85:notes/C34/index.org][C34]]'s concern, not this pass's.
+
+** Card sequence
+:PROPERTIES:
+:ID:       org:01a0f309-fc16-7776-a833-b5586de92add
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+Each card is one step that lands on its own, with parity and a receipt.
+
+| Order | Title                            | Scope                                                                                                                                                                                                                                                                  | Risk   | Expected gain                                                                                       |
+|-------+----------------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------+-----------------------------------------------------------------------------------------------------|
+|     1 | Fused render with fallback       | Move =Fused= into the renderer; Org views render through it and fall back to the reference on =Unsupported=; a parity test over every repository Org file and the synthetic corpus; a cell whose measured width fits its column is copied whole, without glyph records | medium | Render 0.37x instructions, 0.28x cycles; 2.2 million allocations to none when warm; 40 MB less peak |
+|     2 | Rows and link hits from the pass | =App::lines= and =plain_lines= become row starts and the plain arena; link hits from the drawn links; the title row written first; fixes the wrapped-table link bug                                                                                                    | medium | Relayout 0.25x instructions, 0.19x cycles                                                           |
+|     3 | Outline from the pass            | =outline_items= reads =OutlineEntry=; paths built when a search asks; jumps look up the outline; fixes the hidden heading ID bug                                                                                                                                       | low    | Open 0.20x instructions, 0.15x cycles                                                               |
+|     4 | Revision cache                   | Element boundaries, inline spans, TODO keywords, IDs, custom-ID labels, the outline and the fallback decision kept with the buffer by revision; a resize lays out from them, a colour-only theme change reuses the layout and restyles runs                            | low    | Resize and theme change skip the scan; a colour-only theme change skips layout                      |
+|     5 | Remaining Org objects            | Timestamps, entities, LaTeX with a fragment cache, scripts, planning lines, =#+results:=, center blocks, footnotes, item, block and drawer folds, drawers shown                                                                                                        | low    | Fallbacks on the repository corpus to none                                                          |
+|     6 | Markdown through the pass        | Literal spans merged by a cursor in the scanner; Markdown rules as a =Rules= table; then orgize and the reference renderer removed                                                                                                                                     | medium | Markdown at the Org gains; one renderer; a dependency fewer                                         |
+|     7 | Typed runs                       | The pass writes text, face runs and hit spans; the canvas reads runs; highlight workers return runs; the row index pass goes                                                                                                                                           | high   | The index pass (about a fifth of an open) and the canvas's escape decoding                          |
+|     8 | Streamed reflow                  | The inline writer feeds the wrapper words and the open style; no escape re-reading, link face search or line and paragraph copies                                                                                                                                      | medium | About a tenth of the pass                                                                           |
+|     9 | Vector structural index          | A simdjson-style classifier of 64-byte blocks into bitmaps; the scanner and wrapper walk set bits; branch misses per byte as a gate                                                                                                                                    | high   | The byte loops, most of the remaining instructions per byte                                         |
+
+The revision cache follows the outline card rather than coming last: once
+the pass owns the outline, keeping its element boundaries, inline spans and
+buffer facts with the buffer's revision lets a resize lay out without
+scanning and a colour-only theme change skip layout altogether, which is
+most of the relayouts a user makes. The table fast path belongs in the first
+card because tables are the largest share of what the pass still spends and
+the cell widths it needs are already measured (=cell_recs=); =wrap_cell=
+also finds a cell's styles by a linear search per escape, which the same
+change can drop.
+
+Four pre-existing bugs, found by comparing the pass with the viewer or
+with broken input, want cards of their own now, since they do not depend on
+the migration:
+
+- The viewer's render highlights a fenced block inside a Markdown source
+  block with syntect as it renders, on the UI thread, although every other
+  block's colour comes from the background worker (=CodeBlock::content=
+  creates the fence's highlighter whenever the render is coloured, not
+  only when it highlights). performance.org forbids syntax work on the UI
+  thread. The prototype refuses such blocks until this is settled.
+
+- The reference renderer is quadratic in unclosed emphasis markers on one
+  line, in nested emphasis and in backtick spans (render_range walks every
+  span of the line for each span; each opener searches to the end of its
+  input). One pasted 20 KB line can hold the viewer for tens of seconds.
+  The fix is the fused pass's: nested slices and forward cursors, or a
+  cap on the reference's look-ahead.
+
+- Link hits in a wrapped table row can open another link's target. The
+  viewer lists a line's bracket links before its bare URLs and matches
+  them to link faces in the order the rows show them; a wrapped row shows
+  cells' continuations interleaved. On the synthetic file at 99 columns,
+  row 163 shows =https://example.com/into?q=53= and its hit opens
+  =https://example.org/and/943=. A link's continuation face also takes the
+  last link opened, which is another cell's in a wrapped row.
+- The outline gives a heading the =:ID:= of a hidden =* meta= (or
+  =COMMENT=) heading's property drawer that follows it. =outline_items=
+  looks the drawer's heading up among the headings it keeps, and the
+  hidden one is not among them; =notes/org-view/sequence.org= shows it.
+
+** Decisions for the user
+:PROPERTIES:
+:ID:       org:01a0f309-fc1c-7e9a-b092-d99dea2e83e9
+:ADDED:    [2026-09-30 Wed 08:58]
+:END:
+
+The spike needs none of these to go on; each is a behaviour or interface
+change that a later card makes, with a recommendation.
+
+- orgize's quirks (the =::= description tag rule, italics that pair but do
+  not draw and the masking parse, emphasis pairing across a newline).
+  Keep them through card 6 so every step is byte-identical, then change
+  each to Emacs Org's rule as its own card. Recommended.
+- Drawing emphasis that spans a line break. The style stack makes it
+  cheap; today it shows as plain text with its markers.
+- The renderer's interface: typed runs instead of styled text (card 7).
+  ADR 0001 already names it as the next step; the spike's evidence is the
+  index pass it removes.

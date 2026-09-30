@@ -57,10 +57,19 @@ packed buffers), no needless copies.
   subset against the current renderer) and recommends whether and how to
   migrate, as a sequence of cards.
 
-* TODO Map today's passes
+The prototype stays on branch =c210= (=src/render/fused.rs=, the hidden
+=--c210= harness); the report's =file-rev:= links point at its commits, and
+the first migration card starts from it. Keep the branch.
+
+* DONE Map today's passes
 :PROPERTIES:
 :ID:       org:01a0f2cb-18f8-750c-8883-8fd2656dbc5b
 :ADDED:    [2026-09-30 Wed 07:49]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 08:59] \\
+  Agent: opus-5.5-low
+  Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :END:
 Every pass over the source or rendered text between file bytes and
 =RenderOutput= for Org: what it reads, what it allocates, what it produces,
@@ -68,10 +77,22 @@ who consumes it (the renderer, the tree, search, links, folds, the header).
 Measure each pass's share on the C1 report and a large synthetic Org file
 (callgrind with a line-table release build; see C34 for the recipe).
 
-* TODO Design one pass
+Result: orgize parses the whole source three times on opening a window
+and twice per relayout; on the 3.4 MB synthetic file an open is 4.3
+billion instructions, of which the render is 43 per cent, link hits 34
+(a parse of their own) and the outline 17 (another parse). Pass map,
+per-pass costs and the viewer's consumers:
+[[id:org:01a0f309-fb71-7579-af0d-8aa1d9cc1fe8][Today's passes]].
+
+* DONE Design one pass
 :PROPERTIES:
 :ID:       org:01a0f2cb-18fe-75d9-8204-191bd8033bb2
 :ADDED:    [2026-09-30 Wed 07:49]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 08:59] \\
+  Agent: opus-5.5-low
+  Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :END:
 The data model and the one pass: what state the pass carries, which arenas
 it owns and reuses across renders, how inline markup, emphasis that spans
@@ -80,20 +101,52 @@ before their rows) and display math fit, and what the TUI's other
 consumers (outline, link hits, search, row maps) read from its output
 instead of parsing again. Name where a second pass is unavoidable and why.
 
-* TODO Prototype and measure
+Result: a line classifier, a per-paragraph object scanner into a reused
+span arena, and writers with a style stack; no parse tree; rules (TODO
+keywords, emphasis markers, bullets) as data; tables measured into a cell
+arena and emitted from it; outline, IDs and link targets collected on the
+same pass. Second reads are named with their reasons:
+[[id:org:01a0f309-fb88-70cf-9711-d12af9e745a4][Design of one pass]].
+
+* DONE Prototype and measure
 :PROPERTIES:
 :ID:       org:01a0f2cb-1904-784e-93da-6d0a9491ca44
 :ADDED:    [2026-09-30 Wed 07:49]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 08:59] \\
+  Agent: opus-5.5-low
+  Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :END:
 Build the prototype for the covered subset beside the current renderer.
 Compare instructions, cycles, allocations and peak memory against the
 current renderer on the same inputs, and output parity on the covered
 subset.
 
-* TODO Migration plan
+Result: =src/render/fused.rs= on this branch. Byte-identical on 240 of 247
+repository Org files (7 refused) and the synthetic corpus; synthetic file
+at 100 columns, per repetition: render 0.37x instructions and 0.28x
+cycles, relayout 0.25x and 0.19x, open 0.20x and 0.15x (A/A 1.000); 2.2
+million allocations to none warm; open peak 85 MB to 20 MB:
+[[id:org:01a0f309-fbe2-7f5e-9711-2aad11188c23][Prototype and measurements]].
+
+* DONE Migration plan
 :PROPERTIES:
 :ID:       org:01a0f2cb-1909-7c0f-918e-d429b5297e14
 :ADDED:    [2026-09-30 Wed 07:49]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 08:59] \\
+  Agent: opus-5.5-low
+  Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:END:
 Whether to migrate, and the sequence of cards that would get there without
 a flag day, with the risk of each.
+
+Result: migrate, in nine cards starting with the fused render behind a
+fallback to the reference; three bugs found on the way want cards now
+(the reference renderer is quadratic on unclosed or nested emphasis, link
+hits in wrapped tables, outline IDs beside hidden headings):
+[[id:org:01a0f309-fc0a-78b0-93f2-1cd29f598dfc][Migration plan]]. Broken
+Org (look-ahead limits, linear cost, stack safety, recovery as text) is
+under the report's "Broken Org".
