@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C237
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: isearch option 3 later, after the streamed reflow and structural index
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f3fa-685c-7727-a841-3f8a653e6f85
+:ADDED:    [2026-09-30 Wed 13:21]
+:END:
+#+title: C237 — Relayout only the folds that changed
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f3fa-6865-7805-8161-e36584146686
+:ADDED:    [2026-09-30 Wed 13:21]
+:END:
+
+Isearch on a folded document re-reveals matches on every key, and each
+change to the set of unfolded headings re-lays out the whole document.
+[[file-rev:74319a4:notes/C43/index.org][C43]] moves that relayout to the background stage (option 2 of its
+design question); the user wants option 3 later (2026-09-30): re-lay out
+only the subtrees whose fold state changed and splice their rows into the
+existing layout, so a fold change costs the size of what changed. Any fold
+change benefits, not only isearch: =TAB=, =S-TAB=, search reveal and
+narrowing.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f3fa-686a-7069-81ab-2a8770990a95
+:ADDED:    [2026-09-30 Wed 13:21]
+:END:
+
+- Allowed paths: the render pass and its row index (=src/render.rs=,
+  =src/render/=), the relayout in =src/tui.rs=, their tests.
+- Gate: a fold change re-lays out only the changed subtrees (a counter
+  test); output identical to a full relayout (parity over the corpus with
+  random fold changes); per-key isearch cost on the folded 4.5 MB file
+  recorded; a =bench_ab.py= receipt. After [[file-rev:ccef8f4:notes/C222/index.org][C222]] and
+  [[file-rev:ccef8f4:notes/C223/index.org][C223]].
+
+* TODO Splice changed subtrees
+:PROPERTIES:
+:ID:       org:01a0f3fa-698a-7746-990c-4e7e998eb490
+:ADDED:    [2026-09-30 Wed 13:21]
+:END:
+Re-render only the subtrees whose fold state flipped and splice their rows into the layout.
