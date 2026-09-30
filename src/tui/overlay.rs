@@ -34,7 +34,7 @@ pub(super) enum Overlay {
     None,
     /// The file information panel (`x i`), which replaces the whole frame.
     FileInfo(FileInfo),
-    /// Find file (`x f`), marked buffers (`x b`) or the message log. Boxed
+    /// Find file (`x f`) or marked buffers (`x b`). Boxed
     /// like the mark picker: it holds the window it opened from.
     FilePicker(Box<FilePicker>),
     /// The global mark ring (`r`). Boxed: the picker holds the whole window
