@@ -1871,8 +1871,17 @@
       "last": 219,
       "purpose": "Revision cache",
       "sequence": 208
+    },
+    {
+      "count": 1,
+      "first": 220,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 220,
+      "purpose": "Remaining Org objects in the pass",
+      "sequence": 209
     }
   ],
-  "next_id": 220,
+  "next_id": 221,
   "schema": "codex-task-id-allocations-v1"
 }
