@@ -253,8 +253,13 @@ fn render_math_children(node: Node<'_, '_>, separator: &str) -> String {
     output
 }
 
-pub fn environment_line(source: &str) -> String {
+/// One line of a LaTeX environment: a frame for its `\begin` and `\end`
+/// lines, which plain rows keep as typed, then its math.
+pub fn environment_line(source: &str, plain: bool) -> String {
     let trimmed = source.trim();
+    if plain && (trimmed.starts_with("\\begin{") || trimmed.starts_with("\\end{")) {
+        return trimmed.to_owned();
+    }
     if let Some(name) = trimmed
         .strip_prefix("\\begin{")
         .and_then(|s| s.strip_suffix('}'))
@@ -672,7 +677,7 @@ mod tests {
                 assert!(nesting_depth(&source) > MAX_MATHML_NESTING);
                 assert!(fragment(&source).contains('x'));
             }
-            assert!(environment_line(&"{".repeat(deep)).contains('{'));
+            assert!(environment_line(&"{".repeat(deep), false).contains('{'));
             // Right at the MathML limit the full renderer still runs.
             let edge = MAX_MATHML_NESTING;
             let at_limit = format!("${}x{}$", "{".repeat(edge - 1), "}".repeat(edge - 1));

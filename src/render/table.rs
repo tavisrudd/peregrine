@@ -2,8 +2,8 @@
 //! and row painting.
 
 use super::{
-    block_at, continues_glyph, excluded_overlaps, inline_text, untab, visible_width, Markup,
-    OrgStructure, StableHashMap,
+    block_at, continues_glyph, excluded_overlaps, inline_text, untab, visible_width, Decorations,
+    Markup, OrgStructure, StableHashMap,
 };
 use crate::tui::faces;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -369,10 +369,14 @@ pub(super) fn render_table_row(
     widths: &[usize],
     markup: Markup<'_>,
     color: bool,
+    decorations: Decorations,
     labels: &StableHashMap<String, String>,
 ) -> Vec<String> {
+    let plain = decorations.is_plain();
     let border = if color {
         &format!("{}│\x1b[0m", faces::ORG_TABLE_BORDER)
+    } else if plain {
+        "|"
     } else {
         "│"
     };
@@ -384,13 +388,18 @@ pub(super) fn render_table_row(
             ""
         };
         let reset = if color { "\x1b[0m" } else { "" };
+        let (left, dash, cross, right) = if plain {
+            ("|", "-", "+", "|")
+        } else {
+            ("├", "─", "┼", "┤")
+        };
         return vec![format!(
-            "{separator}├{}┤{reset}",
+            "{separator}{left}{}{right}{reset}",
             widths
                 .iter()
-                .map(|width| "─".repeat(width + 2))
+                .map(|width| dash.repeat(width + 2))
                 .collect::<Vec<_>>()
-                .join("┼")
+                .join(cross)
         )];
     }
     let mut cells = table_cells(line).expect("checked above");

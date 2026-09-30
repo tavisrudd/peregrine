@@ -5,7 +5,7 @@ use crate::document;
 use crate::input_safety;
 use crate::mode;
 use crate::paths::{display_home_path, resolve_input_path};
-use crate::render::{install_worker_panic_hook, render, FillColumns, FILL_COLUMNS};
+use crate::render::{install_worker_panic_hook, render, Decorations, FillColumns, FILL_COLUMNS};
 use crate::source_outline;
 use crate::tui;
 use clap::Parser;
@@ -278,6 +278,11 @@ pub(crate) fn run() {
             process::exit(1);
         });
     let source = document::OutlineDocument::from_source(mode, &raw_source, &file);
+    let decorations = if args.plain {
+        Decorations::Plain
+    } else {
+        Decorations::Terminal
+    };
     if print_view {
         let color = args.print
             && preview_color(true, args.plain, io::stdout().is_terminal(), color_forced());
@@ -289,7 +294,7 @@ pub(crate) fn run() {
             };
             tui::print_tree(&source, width, jump, args.zoom, color)
         } else {
-            tui::print_zoomed_contents(&source, width, initial_target, color)
+            tui::print_zoomed_contents(&source, width, initial_target, color, decorations)
         };
         match result {
             Ok(tree) => {
@@ -341,6 +346,7 @@ pub(crate) fn run() {
                 io::stdout().is_terminal(),
                 color_forced(),
             ),
+            decorations,
         )
         .as_bytes(),
     ) {
