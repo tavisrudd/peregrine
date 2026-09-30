@@ -527,6 +527,26 @@ mod tests {
     }
 
     #[test]
+    fn a_fallback_is_reported_once_by_the_relayout_that_made_it() {
+        let path = Path::new("a.org");
+        let mut app = super::super::App::new("* H\na <2026-09-30 Wed> b\n", path, 80, 20);
+        assert!(app.fallback_unreported, "the first layout fell back");
+        assert_eq!(app.take_render_fallback(), Some(("timestamp", Some(2))));
+        // Idle loop passes find the flag down and look at nothing.
+        for _ in 0..3 {
+            assert!(!app.fallback_unreported);
+            assert_eq!(app.take_render_fallback(), None);
+        }
+        // A relayout that falls back again reports again.
+        app.reflow(60, 20);
+        assert_eq!(app.take_render_fallback(), Some(("timestamp", Some(2))));
+        // One that does not fall back leaves nothing to report.
+        let mut app = super::super::App::new("* H\nplain\n", path, 80, 20);
+        assert!(!app.fallback_unreported);
+        assert_eq!(app.take_render_fallback(), None);
+    }
+
+    #[test]
     fn a_whole_render_refusal_is_not_reported() {
         // `*log*` itself falls back (its free text is literal), as a
         // whole-render refusal with no offset: no `*log*` entry follows.

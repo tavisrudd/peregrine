@@ -70,17 +70,27 @@ Skip refusals with no offset (=outside(..)=); make the fold refusal a whole-rend
 :END:
 Drop =REFERENCE_RENDERS=; carry any count in =Renderer= or =MessageLog=.
 
-* TODO Check after a fallback relayout
+* DONE Check after a fallback relayout
 :PROPERTIES:
 :ID:       org:01a0f3b6-4215-7b3b-bea3-808dad2c1bff
 :ADDED:    [2026-09-30 Wed 12:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 12:40] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
 Log from the relayout that fell back, not from every =run_core= pass.
 
-* TODO Parity with markers shown
+* DONE Parity with markers shown
 :PROPERTIES:
 :ID:       org:01a0f3b6-421a-7f02-b562-51a1c857a38c
 :ADDED:    [2026-09-30 Wed 12:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 12:40] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 Add a corpus parity case with =hide-emphasis-markers= off.
 

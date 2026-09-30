@@ -750,6 +750,9 @@ struct App {
     /// The window's renderer, whose arenas every relayout reuses.
     renderer: crate::render::Renderer,
     view: RenderOutput,
+    /// Whether the last relayout fell back at a construct and `*log*` has
+    /// not been told (see `take_render_fallback`).
+    fallback_unreported: bool,
     /// The theme generation `view` and everything drawn from it were
     /// styled with; a theme swap renders them again (see `restyle`).
     theme_generation: u64,
@@ -832,6 +835,16 @@ fn hold_window_frame(
 }
 
 impl App {
+    /// The refusal of the relayout that fell back, once: the event loop
+    /// asks every pass, and only a relayout that fell back makes it look
+    /// at the view (the flag is one bool read).
+    fn take_render_fallback(&mut self) -> Option<(&'static str, Option<usize>)> {
+        if !std::mem::take(&mut self.fallback_unreported) {
+            return None;
+        }
+        self.render_fallback()
+    }
+
     /// What the fused render refused in the view on screen, which the
     /// reference renderer drew instead: the construct, and its line in
     /// the file when the buffer holds the whole file. Only a content
@@ -1367,6 +1380,7 @@ impl App {
             outline,
             renderer: crate::render::Renderer::default(),
             view: RenderOutput::default(),
+            fallback_unreported: false,
             theme_generation: faces::generation(),
             highlighted_code: Vec::new(),
             full_view: RenderOutput::default(),
@@ -2761,6 +2775,10 @@ impl App {
             },
             &mut self.view,
         );
+        self.fallback_unreported = self
+            .view
+            .fallback
+            .is_some_and(|refused| refused.offset.is_some());
         if let Some(row) = org_title_row(self, self.source_byte_base == 0, render_width) {
             prepend_org_title_row(&mut self.view, &row);
         }
@@ -8983,7 +9001,7 @@ fn run_core(
         // per file and construct, when its whole text has rendered (not
         // for an earlier stage of a large file, cut mid-element).
         if nav.source_view.is_none() && !nav.staging() {
-            if let Some((what, line)) = nav.app.render_fallback() {
+            if let Some((what, line)) = nav.app.take_render_fallback() {
                 messages.push_render_fallback(&nav.app.path, nav.app.major_mode, line, what);
             }
         }
