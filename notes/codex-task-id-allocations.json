@@ -1664,8 +1664,17 @@
       "last": 196,
       "purpose": "Themes choose a syntax theme",
       "sequence": 185
+    },
+    {
+      "count": 1,
+      "first": 197,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 197,
+      "purpose": "Syntax colours as faces",
+      "sequence": 186
     }
   ],
-  "next_id": 197,
+  "next_id": 198,
   "schema": "codex-task-id-allocations-v1"
 }
