@@ -231,39 +231,43 @@ fn warm_source_scroll_does_not_allocate() {
         line: None,
         search: None,
     };
-    let (width, height) = (100, 30);
-    let mut view = SourceView::open(&link, width, height).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while !view.is_fully_cached() && Instant::now() < deadline {
-        view.poll();
-        thread::sleep(Duration::from_millis(1));
-    }
-    assert!(view.is_fully_cached(), "full source cache did not arrive");
-    view.go_to(300);
-    let mut presenter = ScreenPresenter::default();
-    let mut frame = Canvas::default();
-    let mut painted = Vec::with_capacity(64 * 1024);
-    let mut sweep = |view: &mut SourceView| {
-        for step in 0..FRAMES {
-            let code = if step < FRAMES / 2 {
-                KeyCode::Down
-            } else {
-                KeyCode::Up
-            };
-            view.handle(Event::Key(KeyEvent::new(code, KeyModifiers::NONE)));
+    for (width, height) in [(100, 30), (54, 30)] {
+        let mut view = SourceView::open(&link, width, height).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !view.is_fully_cached() && Instant::now() < deadline {
             view.poll();
-            frame.begin_frame(width, height);
-            view.draw(&mut frame).unwrap();
-            super::draw_echo_area(&mut frame, None, None, None);
-            painted.clear();
-            presenter.present(&mut painted, &mut frame).unwrap();
+            thread::sleep(Duration::from_millis(1));
         }
-    };
-    sweep(&mut view);
-    let ((), count) = count_allocations(|| sweep(&mut view));
-    // Every chunk near the screen is cached, so `request_visible` asks for
-    // nothing, and the modeline is kept between frames.
-    assert_eq!(count, 0, "warm source scrolling allocated");
+        assert!(view.is_fully_cached(), "full source cache did not arrive");
+        view.go_to(300);
+        let mut presenter = ScreenPresenter::default();
+        let mut frame = Canvas::default();
+        let mut painted = Vec::with_capacity(64 * 1024);
+        // Arrow frames, then page frames, which change the header's
+        // breadcrumb of nested symbols.
+        for (down, up) in [
+            (KeyCode::Down, KeyCode::Up),
+            (KeyCode::PageDown, KeyCode::PageUp),
+        ] {
+            let mut sweep = |view: &mut SourceView| {
+                for step in 0..FRAMES {
+                    let code = if step < FRAMES / 2 { down } else { up };
+                    view.handle(Event::Key(KeyEvent::new(code, KeyModifiers::NONE)));
+                    view.poll();
+                    frame.begin_frame(width, height);
+                    view.draw(&mut frame).unwrap();
+                    super::draw_echo_area(&mut frame, None, None, None);
+                    painted.clear();
+                    presenter.present(&mut painted, &mut frame).unwrap();
+                }
+            };
+            sweep(&mut view);
+            let ((), count) = count_allocations(|| sweep(&mut view));
+            // Every chunk near the screen is cached, so `request_visible`
+            // asks for nothing, and the modeline is kept between frames.
+            assert_eq!(count, 0, "warm source {down:?} frames allocated at {width}");
+        }
+    }
 }
 
 /// Every movement primitive a key, page, wheel tick or burst runs, on a

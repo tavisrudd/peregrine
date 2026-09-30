@@ -528,8 +528,9 @@ diagnostic figures, not a terminal frame-latency claim.
     (=HeaderLine= in =src/tui/header_line.rs=) lays out a changed breadcrumb
     in storage it keeps, its labels fitted with =LabelFit= rather than
     shortened copies.
-  - =SourceView::draw= plus =present= on warm arrow scrolling in a fixed Rust
-    fixture at 100×30: =SourceView::request_visible= asks for nothing while
+  - =SourceView::draw= plus =present= on warm arrow and page scrolling in a
+    fixed Rust fixture at 100×30 and 54×30: =SourceView::request_visible=
+    asks for nothing while
     every chunk near the screen is highlighted, and the source view keeps
     its modeline the same way.
   - Movement: =movement_primitives_do_not_allocate= runs every primitive of

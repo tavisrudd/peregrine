@@ -125,15 +125,38 @@ nothing on a warm frame. The breadcrumb's segments are no longer copied per
 layout: =LabelFit= measures a shortened label without building it, and the
 header keeps its segments' storage (=Breadcrumb=) across refreshes.
 
-* TODO Source view allocations
+* DONE Source view allocations
 :PROPERTIES:
 :ID:       org:01a0ec18-6091-7ad7-93d7-a2da6b2383f8
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:59] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Remove the allocations in =request_visible= and
 =header_breadcrumb_segments= in the source view. Lower the ceiling to
 zero.
+
+=request_visible= already allocated nothing once the chunks near the screen
+are cached, and =header_breadcrumb_segments= is gone (the header line owns
+the breadcrumb); the source view's remaining allocations were its modeline,
+removed by =ModelineCache=. The regression now asserts zero on arrow and
+page frames at 100×30 and 54×30.
+
+Measurement: control d798a5d against candidate efafb0f plus this task's
+test and docs change (the code of all three fixes), =scripts/bench_ab.py=
+on core 11, six rounds, receipt
+=~/.cache/org-view/ab/20260929T225551-c33-warm-alloc/=. Output parity held
+everywhere. The =--print= instruction ratios lie inside the control's own
+layout band on every document (these changes touch no =--print= code). In
+the =source_scroll_harness=, the candidate's frame medians are about 1 µs
+lower than the control and the A/A null in every warm case (for example
+page frames at 100×30: p50 20 / 19 / 20 µs and p95 24 / 23 / 24 µs for
+control / candidate / null; at 54×30: p50 18 / 16 / 18 µs); frames over
+8 ms stay within noise (at most one per case on any arm).
 
 * DONE Fixed fixture for the source-scroll test
 :PROPERTIES:
