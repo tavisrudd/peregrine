@@ -499,6 +499,8 @@ Prose:
 - No counts that go stale: line counts, test counts, module counts.
 - Never use the words "honest", "honestly" or "honesty".
 - Align Markdown and Org table columns.
+- Never add `#+startup:` (such as `overview`) to a report or other notes
+  file you write: the reader chooses how it opens.
 
 Headlines and titles:
 

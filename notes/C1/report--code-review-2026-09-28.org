@@ -1,6 +1,5 @@
 #+TITLE: org-view code review, 2026-09-28
 #+TODO: TODO STARTED PAUSED WAITING | DONE CANCELLED
-#+STARTUP: overview
 
 * About
 :PROPERTIES:
