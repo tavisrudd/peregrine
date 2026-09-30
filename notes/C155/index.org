@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C155
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C97 report 2026-09-29: three places where views differ and one shared option now chooses; the user decides
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,9 @@
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 - Card state STARTED → WAITING [2026-09-29 Tue 21:35]
   Note: Jump placement done (d178310); page-key step per picker needs the user's choice
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+- Card state WAITING → STARTED [2026-09-29 Tue 21:42]
   Agent: opus-5.5-medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
@@ -81,6 +84,7 @@ an entry and its subtree take.
 :ADDED:    [2026-09-29 Tue 18:45]
 :END:
 
-Ask the user the one open question, the page-key step per picker (the
-whole list for =x f=, half for =r=, xref and isearch, none for =M-x=),
-record the answer and set the option.
+User decisions 2026-09-29 (window plan =decision-picker-page-step= and
+=decision-jump-placement=): every picker's page key moves half a page,
+=M-x= included; sibling motion in documents uses the jump rule; raising a
+fitting subtree's heading so the subtree shows is right. Apply both.
