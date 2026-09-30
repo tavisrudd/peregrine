@@ -1880,8 +1880,17 @@
       "last": 220,
       "purpose": "Remaining Org objects in the pass",
       "sequence": 209
+    },
+    {
+      "count": 1,
+      "first": 221,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 221,
+      "purpose": "Markdown through the pass",
+      "sequence": 210
     }
   ],
-  "next_id": 221,
+  "next_id": 222,
   "schema": "codex-task-id-allocations-v1"
 }
