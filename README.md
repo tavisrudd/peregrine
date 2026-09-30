@@ -98,7 +98,7 @@ tables use `|`, `-` and `+` as Org does, with no box-drawing characters.
 terminal view draws `–`, `➤` and `•`. It also keeps emphasis, code and verbatim
 markers as typed (`*bold*`, `/it/`, `_u_`, `+s+`, `=code=`, `~cmd~`, and Markdown
 backticks), whatever the theme's `hide-emphasis-markers` says, so code reads as code.
-A Markdown backslash escape still prints its character without the backslash.
+A Markdown backslash escape (`\*lit\*`) keeps its backslash as typed, and still has no Org meaning.
 
 `--tree` is always plain: one line per heading with Org stars for its depth
 (`*`, `**`, `***`) and no bullet glyphs, then the heading's ID in brackets; for a
@@ -242,7 +242,7 @@ drawer, fixed-width line or table row (`#+...`, `:NAME:`, `: text`, a lone
 Inline code shows as typed in the code face, with no links, targets, math or
 emphasis inside it; its backticks (and the space that pads the code when
 both ends have one) are markers, hidden unless the theme shows markers. A backslash escape (`\*`, `\$`, `\[`) shows the character without the
-backslash and without any Org meaning. Other Org markup in prose is still
+backslash (`--plain` keeps the backslash) and without any Org meaning. Other Org markup in prose is still
 interpreted: `[[...]]` links, `*bold*`-style emphasis and `$...$` math.
 Markdown heading links use GitHub's anchors, including `-1`, `-2` for repeated
 headings.

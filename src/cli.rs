@@ -369,7 +369,13 @@ pub(crate) fn run() {
             eprintln!("{}: {error}", display_home_path(&file));
             process::exit(1);
         });
-    let source = document::OutlineDocument::from_source(mode, &raw_source, &file);
+    // Plain output prints a Markdown escape as typed; the rest drops its backslash.
+    let escapes = if style.decorations == Decorations::Plain {
+        document::Escapes::Typed
+    } else {
+        document::Escapes::Dropped
+    };
+    let source = document::OutlineDocument::from_source_with(mode, &raw_source, &file, escapes);
     if print_view {
         // The tree is plain unless `--pretty` asks for the decorated one.
         let tree_decorations = if args.pretty {
