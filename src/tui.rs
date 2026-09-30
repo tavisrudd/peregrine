@@ -3616,8 +3616,9 @@ impl App {
     /// text, and nothing deeper; `FoldLevel(0)`, or the deepest level or
     /// past it, opens every heading and body. `FoldMoreLevels` and
     /// `FoldFewerLevels` move one level from the depth now, the deepest
-    /// level shown ([`Folds::shown_depth`]); one less stops at the top
-    /// level. Other commands leave the folds alone.
+    /// level shown ([`Folds::shown_depth`]); one more stops at the deepest
+    /// level, which shows everything, and one less at the top level. Other
+    /// commands leave the folds alone.
     fn depth_folds(&self, command: ViewCommand) -> Result<Folds, &'static str> {
         let items: Vec<(usize, usize)> = self
             .outline
@@ -3633,10 +3634,11 @@ impl App {
             .iter()
             .map(|(offset, level)| (*offset, level - top + 1))
             .collect();
+        let deepest = relative.iter().map(|(_, level)| *level).max().unwrap_or(1);
         let now = self.folded.shown_depth(relative.iter().copied());
         let shown = match command {
             ViewCommand::FoldLevel(level) => usize::from(level),
-            ViewCommand::FoldMoreLevels => now + 1,
+            ViewCommand::FoldMoreLevels => (now + 1).min(deepest),
             ViewCommand::FoldFewerLevels => now.saturating_sub(1).max(1),
             _ => return Ok(self.folded.clone()),
         };

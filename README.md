@@ -329,7 +329,7 @@ everything, opening every heading and body. `f <right>` and `f <up>` show one
 more level than now, and `f <left>` and `f <down>` one less. The current
 depth is the deepest level shown, so a heading inside a folded subtree does
 not count. The deepest heading's level, or a digit deeper than it, shows
-everything like `f 0`; one less stops at the top level. In a narrowed subtree its top
+everything like `f 0`; one more stops there, and one less stops at the top level. In a narrowed subtree its top
 heading is level 1, and headings outside it keep their folds. Pausing after
 `f` shows these keys. Source files keep their own symbol folds, which have no
 levels, so `f` is not bound there.
