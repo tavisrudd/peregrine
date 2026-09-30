@@ -2150,8 +2150,17 @@
       "last": 250,
       "purpose": "Window-local mouse coordinates",
       "sequence": 239
+    },
+    {
+      "count": 1,
+      "first": 251,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 251,
+      "purpose": "Frame focus target",
+      "sequence": 240
     }
   ],
-  "next_id": 251,
+  "next_id": 252,
   "schema": "codex-task-id-allocations-v1"
 }
