@@ -1403,8 +1403,17 @@
       "last": 167,
       "purpose": "Orderless searches",
       "sequence": 156
+    },
+    {
+      "count": 1,
+      "first": 168,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 168,
+      "purpose": "Three-step org-cycle",
+      "sequence": 157
     }
   ],
-  "next_id": 168,
+  "next_id": 169,
   "schema": "codex-task-id-allocations-v1"
 }
