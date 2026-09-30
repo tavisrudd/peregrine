@@ -1385,8 +1385,17 @@
       "last": 165,
       "purpose": "Fast theme preview on large files",
       "sequence": 154
+    },
+    {
+      "count": 1,
+      "first": 166,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 166,
+      "purpose": "One narrowing list for pickers",
+      "sequence": 155
     }
   ],
-  "next_id": 166,
+  "next_id": 167,
   "schema": "codex-task-id-allocations-v1"
 }
