@@ -181,7 +181,8 @@ performance, and the workflow rules every session follows.
 - `scripts/pane-shot`: tmux pane to PNG with default colours and full glyphs
   (`pane-shot SOCKET PANE OUT.png`); the recipe in section 3 uses it.
 - `scripts/frame_check.py`: the frame consistency checker. It scrolls the viewer, jumps
-  (search, `g e`, `g s`) and toggles drawers and folds in a pseudo-terminal, and replays every synchronized update with pyte (run
+  (search, `g e`, `g s`), toggles drawers and folds, and narrows (`z`) then toggles
+  drawers and folds inside the narrowing in a pseudo-terminal, and replays every synchronized update with pyte (run
   it through `nix shell` with a Python that has pyte; the script's docstring has the command).
 - `crates/ov-render`: cell types, `WindowSurface` and `FrameComposer`, which the
   canvas and presenter use for every row.

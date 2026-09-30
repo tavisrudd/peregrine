@@ -518,6 +518,15 @@ impl PointMotion for TreeWindow<'_> {
     }
 }
 
+impl OutlineLevels for Vec<OutlineItem> {
+    fn entry_count(&self) -> usize {
+        self.len()
+    }
+    fn entry_level(&self, entry: usize) -> usize {
+        self[entry].level
+    }
+}
+
 impl OutlineLevels for TreeOutline {
     fn entry_count(&self) -> usize {
         self.levels.len()
@@ -1635,6 +1644,25 @@ impl App {
         self.narrow_range.unwrap_or((0, self.lines.len()))
     }
 
+    /// The source bytes of the narrowed subtree, from its heading to the
+    /// next heading outside it: what a render of part of the buffer, such
+    /// as the viewport preview, may cover. The whole source when not
+    /// narrowed.
+    fn narrowed_source_range(&self) -> std::ops::Range<usize> {
+        let whole = 0..self.source.len();
+        let Some(root) = self.narrowed_to else {
+            return whole;
+        };
+        let Ok(entry) = self.outline.binary_search_by_key(&root, |item| item.offset) else {
+            return whole;
+        };
+        let end = self.outline.subtree_end(entry);
+        root..self
+            .outline
+            .get(end)
+            .map_or(self.source.len(), |item| item.offset)
+    }
+
     fn refresh_tree_cache(&mut self) {
         let previous = self.tree_cache.take();
         if !self.tree_only() {
@@ -2206,10 +2234,15 @@ impl App {
             })
             .map(|heading| offsets.partition_point(|offset| *offset <= heading.offset))
             .filter(|line| block_line.is_some_and(|block_line| block_line - line <= 64));
+        // The preview renders no text outside the narrowing, as the full
+        // view shows none.
+        let narrowing = self.narrowed_source_range();
+        let narrowing_line = offsets.partition_point(|offset| *offset <= narrowing.start);
         let first_line = block_heading_line
             .or(block_line)
             .or(heading_line)
-            .unwrap_or(top_line.saturating_sub(40).max(1));
+            .unwrap_or(top_line.saturating_sub(40).max(1))
+            .max(narrowing_line);
         if anchor_line < first_line {
             return None;
         }
@@ -2218,7 +2251,11 @@ impl App {
             .saturating_add(self.viewport_height() * 5 + 100)
             .min(offsets.len());
         let first_byte = offsets[first_line - 1];
-        let last_byte = offsets.get(last_line).copied().unwrap_or(self.source.len());
+        let last_byte = offsets
+            .get(last_line)
+            .copied()
+            .unwrap_or(self.source.len())
+            .min(narrowing.end);
         let local_folds = folded.window(first_byte..last_byte);
         let mut rendered = render_view_with_source_highlighting(
             &self.source[first_byte..last_byte],
@@ -2246,6 +2283,12 @@ impl App {
             || self.cursor.saturating_sub(self.top),
             ViewportPreview::screen_offset,
         );
+        let mut top = selected as isize - screen_offset as isize;
+        if self.narrowed_to.is_some() && first_byte == narrowing.start {
+            // The rows above the narrowing's first are outside it; the full
+            // view keeps its top there too.
+            top = top.max(0);
+        }
         Some(ViewportPreview {
             lines: rendered.text.lines().map(str::to_owned).collect(),
             source_lines: rendered
@@ -2266,7 +2309,7 @@ impl App {
             source_end: last_byte,
             render_width: self.width.saturating_sub(1).max(20),
             cursor: selected,
-            top: selected as isize - screen_offset as isize,
+            top,
             wheel_scrolled: false,
         })
     }
@@ -12244,6 +12287,63 @@ mod tests {
         assert_eq!(app.search().unwrap().mode, SearchMode::Headings);
         app.cancel_search();
         assert_eq!(app.view.source_lines[app.cursor], Some(3));
+    }
+
+    #[test]
+    fn large_file_staged_change_keeps_the_narrowing() {
+        let filler = "Some earlier content in this document.\n".repeat(2200);
+        let source = format!(
+            "* Earlier\n{filler}* Target\n:PROPERTIES:\n:ID: inside-target\n:END:\nTarget body.\n\
+             ** Child\nChild body.\n* After\nAfter body.\n"
+        );
+        assert!(source.len() > 64 * 1024);
+        let mut app = App::new(&source, Path::new("x.org"), 80, 22);
+        app.cursor = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(2202))
+            .unwrap();
+        app.top = app.cursor.saturating_sub(12);
+        app.zoom_content().unwrap();
+        assert_eq!(app.content_range().0, app.cursor);
+        let outside = |preview: &ViewportPreview| {
+            preview
+                .lines
+                .iter()
+                .map(|line| strip_ansi(line))
+                .filter(|line| line.contains("After") || line.contains("earlier content"))
+                .collect::<Vec<_>>()
+        };
+        // Drawers shown (`d`) and a fold level, each staged from the top of
+        // the narrowing.
+        let drawers = app
+            .viewport_change(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE))
+            .unwrap();
+        let levels = app
+            .staged_fold_change(app.depth_folds(ViewCommand::FoldLevel(1)).unwrap())
+            .unwrap();
+        for (show_drawers, folded, anchor) in [drawers, levels] {
+            let preview = app
+                .prepare_viewport_preview(show_drawers, &folded, anchor)
+                .unwrap();
+            assert_eq!(outside(&preview), Vec::<String>::new());
+            // Point stays on the narrowing's first row, at the top of the
+            // window, as in the full view: no blank rows above it.
+            assert_eq!(preview.top, 0);
+            assert!(strip_ansi(&preview.lines[0]).contains("Target"));
+        }
+        let preview = app
+            .prepare_viewport_preview(true, &app.folded, None)
+            .unwrap();
+        assert!(preview
+            .lines
+            .iter()
+            .any(|line| line.contains("inside-target")));
+        assert!(preview
+            .lines
+            .iter()
+            .any(|line| line.contains("Child body.")));
     }
 
     #[test]
