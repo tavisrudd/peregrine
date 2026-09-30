@@ -81,6 +81,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 17:17] [[file-rev:09897fd:notes/C146/index.org][C146]] — Spacing::Blank in 09897fd
 - [2026-09-29 Tue 17:23] [[file-rev:078c41a:notes/C134/index.org][C134]] — One mark picker in 078c41a
 - [2026-09-29 Tue 17:39] [[file-rev:d9dc789:notes/C148/index.org][C148]] — Filter in d9dc789
+- [2026-09-29 Tue 17:44] [[file-rev:fee60cd:notes/C138/index.org][C138]] — List items break long words in a6a6dc1; the dim star is org-hide-leading-stars, intended
+- [2026-09-29 Tue 17:44] [[file-rev:fee60cd:notes/C142/index.org][C142]] — M-x from Command in 26313c6; describe-bindings
 * meta
 :PROPERTIES:
 :LANE:     org-view

@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C149
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C142 report 2026-09-29: M-x rows cut long command docs at the right edge with no ellipsis
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0efc4-b760-7c32-be56-3ac3c7822cc5
+:ADDED:    [2026-09-29 Tue 17:44]
+:END:
+#+title: C149 — Picker rows cut without an ellipsis
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0efc4-b767-79d7-b327-553a2ebba5c8
+:ADDED:    [2026-09-29 Tue 17:44]
+:END:
+
+Picker result rows cut text that does not fit at the right edge with no
+ellipsis, so a row looks complete when it is not. Most visible in =M-x=
+since C142, where each row shows the command's doc (=...it was ope=).
+The echo area already fits text with one shared function, =push_elided=
+in =src/tui.rs= (C28).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0efc4-b76d-794b-8c40-2fe5f97d0994
+:ADDED:    [2026-09-29 Tue 17:44]
+:END:
+
+- Allowed paths: =draw_result= and the row layout in
+  =src/tui/search_ui.rs=, =src/tui.rs= (sharing =push_elided=), tests.
+- Gate: every picker's rows end with =…= when cut, through the shared
+  result drawing and the one fitting function; match highlights stay on
+  the right columns; picker checks per
+  =notes/file-picker-regression-2026-09-28.md=; a test at 54 columns.
+
+* TODO Ellipsis on cut rows
+:PROPERTIES:
+:ID:       org:01a0efc4-b772-720d-96ea-0e544327b1ec
+:ADDED:    [2026-09-29 Tue 17:44]
+:END:
+
+Fit picker rows with the shared elision instead of a plain cut.

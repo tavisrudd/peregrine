@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C138
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C125 report 2026-09-29: *log* PERF entries show a stray dim * before the Context bullet, and the file: list link is cut at 54 columns
 :CREATED_BY: Claude-Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 17:27]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 17:44]
+  Note: List items break long words in a6a6dc1; the dim star is org-hide-leading-stars, intended
   Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
