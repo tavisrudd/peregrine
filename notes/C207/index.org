@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C207
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C206 agent 2026-09-30: rg_files' junk-extension globs duplicate part of mode::is_binary
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f167-2c8a-72a0-ba86-427793b747fd
+:ADDED:    [2026-09-30 Wed 01:21]
+:END:
+#+title: C207 — One binary-file rule for the rg listing
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f167-2c90-790c-95c2-a80e2702048a
+:ADDED:    [2026-09-30 Wed 01:21]
+:END:
+
+C206 added =mode::is_binary= (an extension list plus a NUL sniff for
+extensionless files) and filters =scan_project='s results with it. The
+older glob list of junk extensions passed to =rg= in =rg_files=
+(=src/tui/file_picker.rs=) still names part of the same set, so the rule
+lives in two places. Generate the =rg= globs from the one extension list
+(excluding them in =rg= saves walking them), or drop the globs if the
+filter alone is as fast.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f167-2c95-7262-bc0a-9b94d2aa069b
+:ADDED:    [2026-09-30 Wed 01:21]
+:END:
+
+- Allowed paths: =src/mode.rs=, =rg_files= in =src/tui/file_picker.rs=,
+  tests.
+- Gate: one extension list feeds both; listing time on =~/src= unchanged
+  or better; tests.
+
+* TODO One list
+:PROPERTIES:
+:ID:       org:01a0f167-2c9a-75d9-983a-d5c1c9075f02
+:ADDED:    [2026-09-30 Wed 01:21]
+:END:
+
+Feed the rg globs from the is_binary extension list.
