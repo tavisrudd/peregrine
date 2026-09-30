@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C228
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   2026-09-30: 20 test viewers with deleted ptys at 100% CPU, ignoring SIGTERM
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f3b5-f08f-70c6-94ff-d7a8c881f318
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+#+title: C228 — Orphaned viewer spins after its terminal closes
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f3b5-f096-7f34-9399-11788e4e2020
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+
+A viewer whose terminal goes away keeps running at 100 per cent CPU. On
+2026-09-30 twenty test viewers (debug builds, retained binaries and the
+installed build) sat orphaned under PID 1 with deleted ptys after their
+private tmux servers were killed, some for 45 minutes, and pushed the load
+average to 30. They ignored SIGTERM (the [[file-rev:bc843b8:notes/C42/index.org][C42]] handler waits for the
+event loop's top, which the spinning loop never reaches); only SIGKILL
+ended them. A user closing an SSH session leaves the same process behind.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f3b5-f09b-793e-ba02-f228ea04c5ac
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+
+- Allowed paths: the event loop and input reading in =src/tui.rs=,
+  =src/tui/key_input.rs=, =src/tui/fatal_signal.rs=, their tests.
+- Gate: a viewer exits within a second when its terminal closes (tmux
+  =kill-server= and =kill-session=, and closing the pty) and on SIGTERM
+  while busy; a test that reproduces the spin (EOF or EIO on input);
+  checked with =ps= after killing a private tmux server.
+
+* TODO Reproduce and find the loop
+:PROPERTIES:
+:ID:       org:01a0f3b6-438b-7071-b6f1-90cd9f0b41dc
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+Start a viewer in a private tmux server, kill the server, and find which loop spins (perf or gdb); likely a read that returns EOF or EIO forever.
+
+* TODO Exit on terminal loss
+:PROPERTIES:
+:ID:       org:01a0f3b6-4392-782e-814c-94f4e2786400
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+Treat EOF, EIO or a hangup on input as a quit through the normal cleanup.
+
+* TODO Signals reach a busy loop
+:PROPERTIES:
+:ID:       org:01a0f3b6-4397-755e-9cf1-ac41192e5cab
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+Make SIGTERM and SIGHUP end a viewer whose loop is not at its top.

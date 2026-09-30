@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C227
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C216 review: PERF noise for whole-render refusals, global counter, per-loop check
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f3b5-eec4-7f45-9d25-ad5ec76bb3a3
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+#+title: C227 — Fallback logging cleanup
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f3b5-eecb-71dd-a512-65a1042a53e8
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+
+The review of [[file-rev:ad74c94:notes/C216/index.org][C216]] found the fused render's fallback logging noisy and
+built on a global. Opening a Markdown file, showing =*log*= or pressing =d=
+writes a =PERF= entry for a refusal the pass will never cover; the
+process-wide =REFERENCE_RENDERS= counter mixes staged renders, previews and
+=--print=; and =run_core= re-checks the fallback on every loop pass.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f3b5-eed0-71db-9fcb-e5687097b0d8
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+
+- Allowed paths: the fallback reporting in =src/render.rs=,
+  =src/render/fused.rs=, =src/tui.rs= (=run_core=) and
+  =src/tui/message_log.rs=, their tests.
+- Gate: no =PERF= entry for whole-render refusals (Markdown, literal spans,
+  drawers shown, item/block/drawer folds); content refusals still logged
+  once per file and construct; no process-wide counter; the check runs only
+  after a relayout that fell back; tmux check of =*log*=.
+
+* TODO Log only content refusals
+:PROPERTIES:
+:ID:       org:01a0f3b6-4205-7ef8-9f38-05e8453e95b2
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+Skip refusals with no offset (=outside(..)=); make the fold refusal a whole-render refusal.
+
+* TODO Counter in a type
+:PROPERTIES:
+:ID:       org:01a0f3b6-420e-723a-88f5-985759829d05
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+Drop =REFERENCE_RENDERS=; carry any count in =Renderer= or =MessageLog=.
+
+* TODO Check after a fallback relayout
+:PROPERTIES:
+:ID:       org:01a0f3b6-4215-7b3b-bea3-808dad2c1bff
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+Log from the relayout that fell back, not from every =run_core= pass.
+
+* TODO Parity with markers shown
+:PROPERTIES:
+:ID:       org:01a0f3b6-421a-7f02-b562-51a1c857a38c
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+Add a corpus parity case with =hide-emphasis-markers= off.

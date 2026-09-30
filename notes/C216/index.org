@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C216
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C210 spike 2026-09-30: migration step 1
 :CREATED_BY: opus-5.5-medium
@@ -14,6 +14,11 @@
 - Card state TODO → STARTED [2026-09-30 Wed 10:37]
   Agent: opus-5.5-medium
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+- Card state STARTED → DONE [2026-09-30 Wed 12:06]
+  Note: Fixed in ad74c94, eb542de, 1e40e0e
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
 :END:
 #+title: C216 — Fused render with fallback
 #+date: 2026-09-30

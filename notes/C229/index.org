@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C229
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: performance.org and AGENTS.md grow task-specific detail; keep global rules and load area docs on demand
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f3b5-f257-7fe9-841e-f9ac8687f85f
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+#+title: C229 — Global rules and routed context docs
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f3b5-f25d-7002-8ad0-fe96bcbed27d
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+
+=performance.org= and =AGENTS.md= are meant to be the global rules every
+agent reads, but they grow with task-specific detail: =performance.org='s
+"current implementation and debt" lists per-feature internals (links,
+pickers, source highlighting), and =AGENTS.md='s architecture list and the
+tmux recipe run long. An agent not working on links does not need the
+performance details of links. The user wants global rules in those two
+files, plus routing rules that point to context docs an agent loads on
+demand for the area it works in (user, 2026-09-30).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f3b5-f262-77f7-9153-fa7a673a5729
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+
+- Allowed paths: =AGENTS.md=, =performance.org=, new context docs under
+  =docs/context/=, live cards that cite moved sections, =README.md= only
+  for links.
+- Gate: =AGENTS.md= and =performance.org= hold only rules that apply to
+  every task, each ending in a routing table (area → context doc and when
+  to read it); every moved paragraph lands in exactly one context doc; no
+  content lost (a diff check); live cards' references updated; the docs
+  rule in =AGENTS.md= section 4 says where task-specific detail goes.
+
+* TODO Design the split
+:PROPERTIES:
+:ID:       org:01a0f3b6-456e-74e0-abea-f4f367f59ec3
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+Propose the area list (for example render, input and drawing, navigation and pickers, source view, links, background work, UI testing) and which sections move; get the user's OK before moving text.
+
+* TODO Move and route
+:PROPERTIES:
+:ID:       org:01a0f3b6-4575-7597-b638-eb60a4996490
+:ADDED:    [2026-09-30 Wed 12:06]
+:END:
+Move the text, add the routing tables, update references.

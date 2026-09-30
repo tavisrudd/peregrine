@@ -45,3 +45,5 @@ most of the relayouts a user makes.
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 Split the pass into a text scan kept by revision and a layout over it; key the layout by width and layout settings, the styling by theme generation.
+
+Also from the C216 review: have =Renderer= remember that a source revision was refused partway and go straight to the reference next time.
