@@ -188,6 +188,67 @@ fn warm_document_redraw_does_not_allocate() {
     }
 }
 
+/// An Org document with links and anchors in paragraphs and in wrapped
+/// table cells, which the fused pass covers.
+fn linked_document() -> String {
+    let mut source = String::from("* Links\n");
+    for index in 0..40 {
+        source.push_str(&format!(
+            "** Part {index}\nSee [[https://example.com/{index}][the example site]] and \
+             https://example.org/{index} for more, then <<part-{index}>> the anchor.\n\n\
+             | Name | Where |\n|------+-------|\n\
+             | one | [[#part-{index}][back to the part]] then a long cell that wraps across \
+             rows with https://example.net/{index} inside |\n\n"
+        ));
+    }
+    source
+}
+
+#[test]
+fn warm_relayout_rows_and_link_hits_do_not_allocate() {
+    // A relayout renders into the window's kept arenas and indexes the
+    // rows, plain rows and link hits into kept buffers: once warm at both
+    // widths, alternating them allocates nothing there.
+    let mut app = App::new(
+        &linked_document(),
+        Path::new("/ov-alloc-fixture/links.org"),
+        100,
+        30,
+    );
+    for width in [54, 100, 54, 100] {
+        app.reflow(width, 30);
+    }
+    assert!(app.view.links().len() > 100, "{}", app.view.links().len());
+    let ((), relayouts) = count_allocations(|| {
+        for width in [54, 100, 54, 100] {
+            app.reflow(width, 30);
+        }
+    });
+    assert_eq!(relayouts, 0, "App::reflow allocated");
+    assert!(app.view.fallback.is_none());
+    // Debt: a document with a title row and source blocks still builds the
+    // title row's text and the list of highlighted blocks on every
+    // relayout (docs/context/drawing-and-input.org). A ceiling, never raised.
+    let mut app = App::new(
+        &document(),
+        Path::new("/ov-alloc-fixture/alloc.org"),
+        100,
+        30,
+    );
+    for width in [54, 100, 54, 100] {
+        app.reflow(width, 30);
+    }
+    let ((), titled) = count_allocations(|| {
+        for width in [54, 100, 54, 100] {
+            app.reflow(width, 30);
+        }
+    });
+    assert!(
+        titled <= 40,
+        "App::reflow allocated {titled} with a title row"
+    );
+}
+
 /// Rust source for the source-scroll test: comments, a struct, an enum and
 /// impl blocks with strings, matches and long lines, the same on every run.
 fn rust_source() -> String {
