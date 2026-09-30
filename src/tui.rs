@@ -1095,6 +1095,7 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
     let crate::render::OrgStructure {
         excluded,
         headings,
+        hidden_headings,
         drawers,
         ..
     } = visible_source(source, &Folds::new(), show_drawers);
@@ -1108,8 +1109,17 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
             {
                 let id = trimmed[4..].trim();
                 if !id.is_empty() {
-                    if let Some(heading) = headings.before(drawer.start.saturating_sub(1)) {
-                        ids.insert(heading.offset, id.to_owned());
+                    // The drawer belongs to the last heading before it, kept or
+                    // hidden; a hidden owner leaves the ID unused.
+                    let before = drawer.start.saturating_sub(1);
+                    let hidden = hidden_headings
+                        .partition_point(|offset| *offset <= before)
+                        .checked_sub(1)
+                        .map(|index| hidden_headings[index]);
+                    if let Some(heading) = headings.before(before) {
+                        if hidden.is_none_or(|offset| offset < heading.offset) {
+                            ids.insert(heading.offset, id.to_owned());
+                        }
                     }
                 }
             }
@@ -12563,6 +12573,33 @@ mod tests {
         assert!(parse_jump("<<>>").is_err());
         assert!(parse_jump("0").is_err());
         assert!(parse_jump("id:").is_err());
+    }
+
+    #[test]
+    fn outline_id_belongs_to_its_own_heading_not_a_hidden_one() {
+        let source = "* Visible\n* Own\n:PROPERTIES:\n:ID: org:own\n:END:\n* COMMENT meta\n:PROPERTIES:\n:ID: org:hidden\n:END:\n* Last\n* meta\n:PROPERTIES:\n:ID: org:meta\n:END:\n";
+        let ids = |show: bool| -> Vec<(String, Option<String>)> {
+            let items = super::outline_items(source, show);
+            items
+                .iter()
+                .map(|item| {
+                    let end = source[item.offset..].find('\n').unwrap() + item.offset;
+                    (source[item.offset..end].to_owned(), item.id.clone())
+                })
+                .collect()
+        };
+        let hidden = ids(false);
+        assert_eq!(
+            hidden,
+            vec![
+                ("* Visible".to_owned(), None),
+                ("* Own".to_owned(), Some("org:own".to_owned())),
+                ("* Last".to_owned(), None),
+            ]
+        );
+        let shown = ids(true);
+        assert!(shown.contains(&("* COMMENT meta".to_owned(), Some("org:hidden".to_owned()))));
+        assert!(shown.contains(&("* Last".to_owned(), None)));
     }
 
     #[test]
