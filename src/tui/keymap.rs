@@ -204,8 +204,7 @@ impl Mode {
     /// The commands only this mode's map binds, for `*help*` and for
     /// customizing a mode's commands together.
     pub(super) fn commands(self) -> impl Iterator<Item = Command> {
-        Command::named()
-            .filter(move |command| command.identity().is_some_and(|id| id.mode == Some(self)))
+        Command::named().filter(move |command| command.identity().mode == Some(self))
     }
 }
 
@@ -224,8 +223,7 @@ impl Namespace {
 
     /// The commands of this namespace (`M-x` lists them).
     pub(super) fn commands(self) -> impl Iterator<Item = Command> {
-        Command::named()
-            .filter(move |command| command.identity().is_some_and(|id| id.namespace == self))
+        Command::named().filter(move |command| command.identity().namespace == self)
     }
 }
 
@@ -817,6 +815,45 @@ impl Command {
         Self::FoldChildren,
         Self::UnfoldChildren,
         Self::Recenter,
+        Self::IsearchReverse,
+        Self::LineDown,
+        Self::LineUp,
+        Self::PageDown,
+        Self::HalfPageDown,
+        Self::HalfPageUp,
+        Self::NextSibling,
+        Self::PreviousSibling,
+        Self::UpHeading,
+        Self::NarrowToSubtree,
+        Self::Widen,
+        Self::PopMark,
+    ];
+
+    /// The commands that only their keys run: `M-x` cannot start them
+    /// (they need a key sequence, a picker or a prompt), so it does not
+    /// list them, but each has a name all the same.
+    #[cfg(test)]
+    const KEYED: &'static [Command] = &[
+        Self::CloseFile,
+        Self::Quit,
+        Self::Start,
+        Self::End,
+        Self::EditInEditor,
+        Self::ShowFileMarks,
+        Self::Execute,
+        Self::NextHeading,
+        Self::PreviousHeading,
+        Self::NextItem,
+        Self::PreviousItem,
+        Self::ToggleFold,
+        Self::FoldEntry,
+        Self::UnfoldEntry,
+        Self::MenuNext,
+        Self::MenuPrevious,
+        Self::MenuNextWrap,
+        Self::MenuPreviousWrap,
+        Self::MenuAccept,
+        Self::MenuCancel,
     ];
 
     /// The commands only one minor mode's map binds: their names carry
@@ -844,18 +881,37 @@ impl Command {
         Self::FindFileToggleRoot,
     ];
 
-    /// Every command that has a name: the ones `M-x` offers and the modal
+    /// Every command with a fixed identity, that is every command but the
+    /// major modes: the ones `M-x` offers, the modal ones and the keyed
     /// ones.
+    #[cfg(test)]
+    pub(super) fn all() -> impl Iterator<Item = Self> {
+        Self::EXECUTABLE
+            .iter()
+            .chain(Self::MODAL)
+            .chain(Self::KEYED)
+            .copied()
+    }
+
+    /// The commands `M-x` lists: the ones it can run.
     fn named() -> impl Iterator<Item = Self> {
         Self::EXECUTABLE.iter().chain(Self::MODAL).copied()
     }
 
-    /// The command's identity, as Emacs names a command; a major mode is
-    /// its own name. `None` for a command with no name, as the menu
-    /// commands shared by every picker.
-    pub(super) fn identity(self) -> Option<CommandName> {
+    /// The command's identity, as Emacs names a command (Emacs's own name
+    /// where one exists); a major mode is its own name. Every command has
+    /// one, so no match arm is missing: the compiler checks it.
+    pub(super) fn identity(self) -> CommandName {
         use CommandName as Id;
-        Some(match self {
+        match self {
+            Self::CloseFile => Id::global("kill-buffer"),
+            Self::Quit => Id::global("save-buffers-kill-terminal"),
+            Self::Start => Id::global("beginning-of-buffer"),
+            Self::End => Id::global("end-of-buffer"),
+            Self::EditInEditor => Id::global("open-in-editor"),
+            Self::Execute => Id::global("execute-extended-command"),
+            Self::ShowFileMarks => Id::global("consult-mark"),
+            Self::IsearchReverse => Id::global("isearch-backward"),
             Self::FindDefinition => Id::global("xref-find-definitions"),
             Self::OpenProjectFile => Id::global("find-project-file"),
             Self::OpenMarkedBuffer => Id::global("consult-buffers"),
@@ -873,6 +929,30 @@ impl Command {
             Self::FoldChildren => Id::global("fold-children"),
             Self::UnfoldChildren => Id::global("unfold-children"),
             Self::Recenter => Id::global("recenter-top-bottom"),
+            Self::LineDown => Id::global("next-line"),
+            Self::LineUp => Id::global("previous-line"),
+            Self::PageDown => Id::global("scroll-up-command"),
+            Self::HalfPageDown => Id::global("scroll-up-half-command"),
+            Self::HalfPageUp => Id::global("scroll-down-half-command"),
+            Self::NextHeading => Id::global("outline-next-visible-heading"),
+            Self::PreviousHeading => Id::global("outline-previous-visible-heading"),
+            Self::NextItem => Id::global("next-item-or-heading"),
+            Self::PreviousItem => Id::global("previous-item-or-heading"),
+            Self::NextSibling => Id::global("outline-forward-same-level"),
+            Self::PreviousSibling => Id::global("outline-backward-same-level"),
+            Self::UpHeading => Id::global("outline-up-heading"),
+            Self::ToggleFold => Id::global("org-cycle"),
+            Self::FoldEntry => Id::global("outline-hide-entry"),
+            Self::UnfoldEntry => Id::global("outline-show-entry"),
+            Self::NarrowToSubtree => Id::global("org-narrow-to-subtree"),
+            Self::Widen => Id::global("widen"),
+            Self::PopMark => Id::global("pop-to-mark-command"),
+            Self::MenuNext => Id::global("menu-next"),
+            Self::MenuPrevious => Id::global("menu-previous"),
+            Self::MenuNextWrap => Id::global("menu-next-wrapping"),
+            Self::MenuPreviousWrap => Id::global("menu-previous-wrapping"),
+            Self::MenuAccept => Id::global("menu-accept"),
+            Self::MenuCancel => Id::global("menu-cancel"),
             Self::SetMajorMode(mode) => Id::global(mode.name),
             Self::CancelTree => Id::in_mode(Mode::Tree, "leave"),
             Self::InputStart => Id::in_mode(Mode::Minibuffer, "start-of-input"),
@@ -894,14 +974,13 @@ impl Command {
             Self::FindFileChildDirectory => Id::in_mode(Mode::FindFile, "child-directory"),
             Self::FindFileAnchorDirectory => Id::in_mode(Mode::FindFile, "file-directory"),
             Self::FindFileToggleRoot => Id::in_mode(Mode::FindFile, "toggle-root"),
-            _ => return None,
-        })
+        }
     }
 
     /// The name `M-x` matches and `*help*` shows, from
-    /// [`CommandName::render`]. `None` for a command without a name.
-    pub(super) fn full_name(self) -> Option<String> {
-        self.identity().map(CommandName::render)
+    /// [`CommandName::render`].
+    pub(super) fn full_name(self) -> String {
+        self.identity().render()
     }
 
     /// Commands that the window's own key handler carries out from the key
@@ -1331,7 +1410,6 @@ mod tests {
                 let only_here = owners == [mode] && !elsewhere.contains(&command);
                 let id = command.identity();
                 if only_here {
-                    let id = id.unwrap_or_else(|| panic!("{keys}: {command:?} has no name"));
                     assert_eq!(id.mode, Some(mode), "{command:?}");
                     assert!(
                         id.render().starts_with(&format!("{}-", mode.stem())),
@@ -1339,23 +1417,59 @@ mod tests {
                     );
                     assert!(mode.commands().any(|listed| listed == command));
                 } else {
-                    assert!(id.is_none_or(|id| id.mode.is_none()), "{command:?}");
+                    assert!(id.mode.is_none(), "{keys}: {command:?}");
                 }
             }
         }
         assert_eq!(
-            Command::FindFileToggleRoot.full_name().as_deref(),
-            Some("find-file-toggle-root")
+            Command::FindFileToggleRoot.full_name(),
+            "find-file-toggle-root"
         );
         assert_eq!(
-            Command::FindFileParentDirectory.full_name().as_deref(),
-            Some("find-file-parent-directory")
+            Command::FindFileParentDirectory.full_name(),
+            "find-file-parent-directory"
         );
+    }
+
+    /// Every command has a name and no two share one; every command the
+    /// default keymap binds, in any scope, is on the list of all commands.
+    #[test]
+    fn every_bound_command_has_a_unique_name() {
+        let names: Vec<(String, Command)> = Command::all()
+            .map(|command| (command.full_name(), command))
+            .collect();
+        for (name, command) in &names {
+            assert!(!name.is_empty(), "{command:?}");
+            assert_eq!(
+                names.iter().filter(|(other, _)| other == name).count(),
+                1,
+                "{name} names two commands"
+            );
+        }
+        let map = Keymap::document_defaults();
+        let mut scopes = vec![Scope::Override, Scope::Global];
+        scopes.extend(
+            crate::mode::MODES
+                .iter()
+                .map(|mode| Scope::Major(mode.name)),
+        );
+        scopes.extend(map.minor_modes().into_iter().map(Scope::Minor));
+        let mut bound = 0;
+        for scope in scopes {
+            for (keys, command) in map.bindings(scope) {
+                bound += 1;
+                assert!(
+                    Command::all().any(|listed| listed == command),
+                    "{keys} runs {command:?}, which the list of all commands lacks"
+                );
+            }
+        }
+        assert!(bound > 0);
     }
 
     #[test]
     fn built_in_names_are_plain_and_a_namespace_shows_up_in_front() {
-        let plain = Command::FindDefinition.identity().unwrap();
+        let plain = Command::FindDefinition.identity();
         assert_eq!(plain.render(), "xref-find-definitions");
         assert!(Namespace::GLOBAL
             .commands()
@@ -1363,7 +1477,7 @@ mod tests {
         let extension = Namespace(Some("ext"));
         let modal = CommandName {
             namespace: extension,
-            ..Command::FindFileToggleRoot.identity().unwrap()
+            ..Command::FindFileToggleRoot.identity()
         };
         assert_eq!(modal.render(), "ext/find-file-toggle-root");
         let global = CommandName {

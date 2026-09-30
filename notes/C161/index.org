@@ -48,10 +48,63 @@ them and =*help*= shows labels instead of names for global rows.
   no command lacks one; =*help*= shows names consistently; the old-to-new
   list in the card note.
 
-* TODO Name the rest
+* DONE Name the rest
 :PROPERTIES:
 :ID:       org:01a0f014-81ba-70bf-beff-7c4da67a3290
 :ADDED:    [2026-09-29 Tue 19:11]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 19:22] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 
 Give every command a name and show names in help.
+
+Every =Command= now has an identity from =Command::identity=, which no
+longer returns an option, so the compiler rejects a command without one.
+=*help*= rows show that name instead of the label; the label stays for
+which-key. =M-x= lists the commands it can start: the window keys (paging,
+lines, siblings, parent heading, narrowing, widening, mark pop, reverse
+search) now run from =M-x= through =palette_event=; commands that need a key
+sequence or a picker's own keys (=kill-buffer=, =save-buffers-kill-terminal=,
+=beginning-of-buffer=, the outline and menu commands) have names but are not
+listed there yet. The menu commands are shared by every picker, so they have
+no mode prefix. Commands that already had names are unchanged.
+
+Old label to new name:
+
+| Command          | Old label                        | New name                         |
+|------------------+----------------------------------+----------------------------------|
+| CloseFile        | close file                       | kill-buffer                      |
+| Quit             | quit                             | save-buffers-kill-terminal       |
+| Start            | start                            | beginning-of-buffer              |
+| End              | end                              | end-of-buffer                    |
+| EditInEditor     | open editor                      | open-in-editor                   |
+| Execute          | execute command                  | execute-extended-command         |
+| ShowFileMarks    | marks in this buffer             | consult-mark                     |
+| IsearchReverse   | reverse search                   | isearch-backward                 |
+| LineDown         | next line                        | next-line                        |
+| LineUp           | previous line                    | previous-line                    |
+| PageDown         | next page                        | scroll-up-command                |
+| HalfPageDown     | half page down                   | scroll-up-half-command           |
+| HalfPageUp       | half page up                     | scroll-down-half-command         |
+| NextHeading      | next heading                     | outline-next-visible-heading     |
+| PreviousHeading  | previous heading                 | outline-previous-visible-heading |
+| NextItem         | next list item, then heading     | next-item-or-heading             |
+| PreviousItem     | previous list item, then heading | previous-item-or-heading         |
+| NextSibling      | next sibling                     | outline-forward-same-level       |
+| PreviousSibling  | previous sibling                 | outline-backward-same-level      |
+| UpHeading        | current heading, then parent     | outline-up-heading               |
+| ToggleFold       | fold or expand entry             | org-cycle                        |
+| FoldEntry        | fold entry                       | outline-hide-entry               |
+| UnfoldEntry      | expand entry                     | outline-show-entry               |
+| NarrowToSubtree  | narrow to subtree                | org-narrow-to-subtree            |
+| Widen            | widen                            | widen                            |
+| PopMark          | undo fold or pop mark            | pop-to-mark-command              |
+| MenuNext         | next result                      | menu-next                        |
+| MenuPrevious     | previous result                  | menu-previous                    |
+| MenuNextWrap     | next, wrapping                   | menu-next-wrapping               |
+| MenuPreviousWrap | previous, wrapping               | menu-previous-wrapping           |
+| MenuAccept       | accept                           | menu-accept                      |
+| MenuCancel       | cancel                           | menu-cancel                      |

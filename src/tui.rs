@@ -7704,6 +7704,18 @@ fn palette_event(command: ViewCommand) -> Option<Event> {
         ViewCommand::InputKillBackwardWord => (KeyCode::Char('w'), KeyModifiers::CONTROL),
         ViewCommand::InputDeleteBackward => (KeyCode::Backspace, KeyModifiers::NONE),
         ViewCommand::InputDeleteForward => (KeyCode::Delete, KeyModifiers::NONE),
+        // The window's own keys, the same in every major mode.
+        ViewCommand::LineDown => (KeyCode::Down, KeyModifiers::NONE),
+        ViewCommand::LineUp => (KeyCode::Up, KeyModifiers::NONE),
+        ViewCommand::PageDown => (KeyCode::Char(' '), KeyModifiers::NONE),
+        ViewCommand::HalfPageDown => (KeyCode::PageDown, KeyModifiers::NONE),
+        ViewCommand::HalfPageUp => (KeyCode::PageUp, KeyModifiers::NONE),
+        ViewCommand::NextSibling => (KeyCode::Char('n'), KeyModifiers::NONE),
+        ViewCommand::PreviousSibling => (KeyCode::Char('p'), KeyModifiers::NONE),
+        ViewCommand::UpHeading => (KeyCode::Char('u'), KeyModifiers::NONE),
+        ViewCommand::NarrowToSubtree => (KeyCode::Char('z'), KeyModifiers::NONE),
+        ViewCommand::Widen => (KeyCode::Char('w'), KeyModifiers::NONE),
+        ViewCommand::PopMark => (KeyCode::Char('b'), KeyModifiers::NONE),
         _ => return None,
     };
     Some(Event::Key(KeyEvent::new(code, modifiers)))
@@ -9321,12 +9333,10 @@ fn run_core(
                     let visit = nav.set_major_mode(mode, screen.width, screen.height);
                     nav.settle(visit, Return::ModeSwitch, &mut pending_visit);
                 }
-                PaletteAction::Run(command)
-                    if command.identity().is_some_and(|id| id.mode.is_some()) =>
-                {
+                PaletteAction::Run(command) if command.identity().mode.is_some() => {
                     // A mode's own command, run from M-x outside the mode.
-                    let name = command.full_name().unwrap_or_default();
-                    let mode = command.identity().and_then(|id| id.mode);
+                    let name = command.full_name();
+                    let mode = command.identity().mode;
                     nav.echo(format!(
                         "{name} works only in {}",
                         mode.map_or("its mode", |mode| mode.name())

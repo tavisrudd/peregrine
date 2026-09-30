@@ -7,7 +7,7 @@
 //! string ([`Command::doc`]). The buffer is shown by the shared window code
 //! like any Org buffer; nothing here draws.
 
-use super::keymap::{key_order, Command, CommandName, Keymap, Mode, Scope};
+use super::keymap::{key_order, Command, Keymap, Mode, Scope};
 use crate::mode::{Generator, MajorMode, SessionData, Special};
 use crate::org_node::{write_document, OrgBlock, OrgInline, OrgNode, OrgText, Spacing};
 use std::path::{Path, PathBuf};
@@ -226,14 +226,7 @@ impl Row {
     /// A command only some minor modes bind says where it works.
     fn cells(mut self, in_buffer: bool) -> Vec<OrgText> {
         self.keys.sort_by(|left, right| key_order(left, right));
-        // A mode's own commands show the name `M-x` knows; the rest keep
-        // their short label.
-        let name = self
-            .command
-            .identity()
-            .filter(|id| id.mode.is_some())
-            .map_or_else(|| self.command.label().to_owned(), CommandName::render);
-        let mut doc = format!("{name} — {}", self.command.doc());
+        let mut doc = format!("{} — {}", self.command.full_name(), self.command.doc());
         if !in_buffer && !self.minors.is_empty() && self.minors.len() < 3 {
             self.minors.sort_unstable();
             doc.push_str(&format!(" (In {}.)", self.minors.join(", ")));
@@ -518,6 +511,25 @@ mod tests {
         }
     }
 
+    /// Every row names its command the way `M-x` does, not by a label.
+    #[test]
+    fn help_rows_show_command_names() {
+        let org = help_for("a.org");
+        for command in [
+            Command::LineDown,
+            Command::PageDown,
+            Command::NextHeading,
+            Command::ToggleFold,
+            Command::CloseFile,
+            Command::Quit,
+            Command::MenuAccept,
+            Command::FindFileToggleRoot,
+        ] {
+            let row = format!("{} — {}", command.full_name(), command.doc());
+            assert!(org.contains(&row), "{command:?}: {org}");
+        }
+    }
+
     #[test]
     fn every_command_has_a_doc_sentence() {
         for area in AREAS {
@@ -555,21 +567,27 @@ mod tests {
     fn the_mode_section_lists_the_buffers_own_keys() {
         let org = help_for("a.org");
         assert!(org.contains("* Org mode\n"), "{org}");
-        assert!(org.contains("| TAB | next heading — "), "{org}");
-        assert!(org.contains("| ? | help — "), "{org}");
+        assert!(
+            org.contains("| TAB | outline-next-visible-heading — "),
+            "{org}"
+        );
+        assert!(org.contains("| ? | describe-bindings — "), "{org}");
         // `k` is Org's next item, so the movement row keeps only the arrow.
-        assert!(org.contains("| <down> | next line — "), "{org}");
-        assert!(org.contains("| k | next list item"), "{org}");
+        assert!(org.contains("| <down> | next-line — "), "{org}");
+        assert!(org.contains("| k | next-item-or-heading"), "{org}");
 
         let rust = help_for("src/main.rs");
         assert!(rust.contains("* Rust mode\n"), "{rust}");
         assert!(rust.contains("rust-mode and the modes it derives from add no keys of their own"));
-        assert!(rust.contains("| k, <down> | next line — "), "{rust}");
-        assert!(!rust.contains("| TAB | next heading"), "{rust}");
+        assert!(rust.contains("| k, <down> | next-line — "), "{rust}");
+        assert!(
+            !rust.contains("| TAB | outline-next-visible-heading"),
+            "{rust}"
+        );
 
         let log = help_for(crate::mode::LOG_PATH);
         assert!(log.contains("** log-mode\n") && log.contains("** org-mode\n"));
-        assert!(log.contains("| C-g, ESC | close file — "), "{log}");
+        assert!(log.contains("| C-g, ESC | kill-buffer — "), "{log}");
     }
 
     #[test]
@@ -589,7 +607,7 @@ mod tests {
         assert!(org.contains(
             "| C-l | find-file-parent-directory — Search from the parent directory. (In find-file-mode.) |"
         ));
-        assert!(org.contains("| C-n, <down> | next result — Select the next result. |"));
+        assert!(org.contains("| C-n, <down> | menu-next — Select the next result. |"));
         assert!(org.contains(
             "| C-a | minibuffer-start-of-input — Move to the start of the input. (In minibuffer-mode.) |"
         ));

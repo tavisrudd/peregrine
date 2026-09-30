@@ -32,13 +32,11 @@ fn entries(keymap: &Keymap, mode: &'static MajorMode) -> Vec<Entry> {
     Namespace::GLOBAL
         .commands()
         .chain(modes)
-        .filter_map(|command| {
-            Some(Entry {
-                name: command.full_name()?,
-                binding: keys_of(keymap, mode, command),
-                detail: command.doc(),
-                command,
-            })
+        .map(|command| Entry {
+            name: command.full_name(),
+            binding: keys_of(keymap, mode, command),
+            detail: command.doc(),
+            command,
         })
         .collect()
 }
@@ -215,6 +213,12 @@ impl CommandPalette {
             .map(|entry| entry.binding.len())
             .max()
             .unwrap_or(0);
+        let names = self
+            .entries
+            .iter()
+            .map(|entry| entry.name.len())
+            .max()
+            .unwrap_or(0);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             let entry = &self.entries[index];
             let (plain, label) = if width < 56 {
@@ -228,11 +232,11 @@ impl CommandPalette {
             } else {
                 (
                     format!(
-                        "{:<keys$}  {:<22}  {}",
+                        "{:<keys$}  {:<names$}  {}",
                         entry.binding, entry.name, entry.detail
                     ),
                     format!(
-                        "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {:<22}  \x1b[38;2;137;140;145m{}\x1b[0m",
+                        "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {:<names$}  \x1b[38;2;137;140;145m{}\x1b[0m",
                         entry.binding, entry.name, entry.detail
                     ),
                 )
@@ -322,7 +326,7 @@ mod tests {
         let keymap = Keymap::document_defaults();
         let palette = palette_for(&ORG_MODE);
         for command in ViewCommand::EXECUTABLE {
-            let name = command.full_name().unwrap_or_else(|| panic!("{command:?}"));
+            let name = command.full_name();
             let entry = palette
                 .entries
                 .iter()
