@@ -907,7 +907,7 @@ impl Command {
             Self::ToggleFold => "Fold or expand the entry at point.",
             Self::FoldEntry => "Fold the entry at point.",
             Self::UnfoldEntry => "Expand the entry at point.",
-            Self::FoldLevel(_) => "Show exactly the headline levels 1 to the key's digit, as #+STARTUP: shownlevels does: bodies above that level are hidden and its headings are folded; 0 and 1 show the top level only.",
+            Self::FoldLevel(_) => "Show exactly the headline levels 1 to the key's digit (1 to 5), as #+STARTUP: shownlevels does: bodies above that level are hidden and its headings are folded; 1 shows the top level only. 0 shows everything: every heading and body open.",
             Self::FoldMoreLevels => "Show one more headline level than now; the depth is the deepest level shown, so a deeper heading under a fold does not count.",
             Self::FoldFewerLevels => "Show one headline level less than now, down to the top level only (see core/outline-show-more-levels).",
             Self::NarrowToSubtree => "Narrow the contents to the subtree at point.",
@@ -2023,7 +2023,7 @@ mod tests {
         let feed = |map: &mut Keymap, code| map.feed(KeyEvent::new(code, KeyModifiers::NONE));
         let mut map = Keymap::document_defaults();
         map.set_modes(&ORG_MODE, &[], &[]);
-        for digit in 0..=9u8 {
+        for digit in 0..=5u8 {
             assert_eq!(
                 feed(&mut map, KeyCode::Char('f')),
                 Resolution::Prefix,
@@ -2043,14 +2043,22 @@ mod tests {
             assert_eq!(feed(&mut map, KeyCode::Char('f')), Resolution::Prefix);
             assert_eq!(feed(&mut map, code), Resolution::Command(command));
         }
+        // Digits stop at 5: the arrows cover deeper levels.
+        for digit in ['6', '7', '8', '9'] {
+            feed(&mut map, KeyCode::Char('f'));
+            assert!(
+                !matches!(feed(&mut map, KeyCode::Char(digit)), Resolution::Command(_)),
+                "f {digit}"
+            );
+        }
         // The prefix names its choices.
         feed(&mut map, KeyCode::Char('f'));
         let hint = map.which_key().unwrap();
-        assert!(hint.contains("0/1/2/3/4/5/6/7/8/9 levels"), "{hint}");
+        assert!(hint.contains("0/1/2/3/4/5 levels"), "{hint}");
         assert!(hint.contains("more levels"), "{hint}");
         assert!(hint.contains("<down>/<left> fewer levels"), "{hint}");
         // Every digit shares one name and one doc.
-        assert!(Command::FoldLevel(2).is_same_command(Command::FoldLevel(7)));
+        assert!(Command::FoldLevel(2).is_same_command(Command::FoldLevel(5)));
         assert!(!Command::FoldLevel(2).is_same_command(Command::FoldMoreLevels));
     }
 

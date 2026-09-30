@@ -299,7 +299,8 @@ list, and the matched text is highlighted in the buffer.
 | `Left`, `Right` | Fold and unfold the heading at point                                    |
 | `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                |
 | `M-<left>`      | `unfold-children`: unfold every heading below point                     |
-| `f 1`, `f 2` .. | Show headline levels 1 to the digit (`f 0` is `f 1`)                    |
+| `f 1` to `f 5`  | Show headline levels 1 to the digit                                     |
+| `f 0`           | Show everything: open every heading and body                            |
 | `f <right>`     | `outline-show-more-levels`: one more level (also `f <up>`)              |
 | `f <left>`      | `outline-show-fewer-levels`: one level less (also `f <down>`)           |
 
@@ -310,11 +311,12 @@ heading, both apply to every heading in the document (in the
 narrowed subtree when narrowed). In source files they do the same with the
 nested symbols of the tree-sitter outline.
 
-`f` followed by a digit sets the buffer's fold depth in an Org or Markdown
+`f` followed by a digit (0 to 5) sets the buffer's fold depth in an Org or Markdown
 buffer, `*log*` and `*help*`, as `#+STARTUP: shownlevels` does when the file
 opens: `f 3` shows the headings of levels 1 to 3, hides the bodies above level
-3 and folds the level 3 headings. `f 0` and `f 1` show the top-level headings
-only. `f <right>` and `f <up>` show one more level than now, and `f <left>`
+3 and folds the level 3 headings; only `f 1` to `f 5` exist, `f 1` shows the
+top-level headings only, and `f 0` shows everything, opening every heading and
+body. `f <right>` and `f <up>` show one more level than now, and `f <left>`
 and `f <down>` one less. The current depth is the deepest level shown, so a
 heading inside a folded subtree does not count; one more stops at the deepest
 heading, and one less stops at the top level. In a narrowed subtree its top

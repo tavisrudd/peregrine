@@ -30,9 +30,9 @@ Since C151 a heading can be open, body-hidden (=…=) or subtree-folded
 =org-cycle=.
 
 User decision 2026-09-29 (window plan =decision-fold-levels=): a new =f=
-prefix sets the buffer's fold depth. =f <n>= (a digit) shows exactly headline
+prefix sets the buffer's fold depth. =f <n>= (=f 1= to =f 5=) shows exactly headline
 levels 1 to =n= (as =#+STARTUP: shownlevels= does: bodies hidden above level
-=n=, level =n= folded; =f 0= or =f 1= shows top-level headings only).
+=n=, level =n= folded; =f 1= shows top-level headings only; =f 0= shows everything).
 =f <arrow>= shows one level more or less than now (=<right>= / =<up>= more,
 =<left>= / =<down>= less). Named commands per the naming rule, doc strings, in
 =*help*=.
@@ -55,7 +55,7 @@ levels 1 to =n= (as =#+STARTUP: shownlevels= does: bodies hidden above level
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 21:10] \\
-  Agent: sonnet-5.5-xhigh
+  Agent: sonnet-5.5-medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
