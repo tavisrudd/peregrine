@@ -159,6 +159,10 @@ pub(crate) enum Command {
     LoadTheme,
     EnableTheme,
     DisableTheme,
+    /// Show or hide the level number after each heading's bullet.
+    OrgToggleLevelNumbers,
+    /// Cycle how TODO keywords show their markers: off, beside, instead.
+    OrgCycleKeywordMarkers,
     ConfirmYes,
     ConfirmNo,
 }
@@ -859,6 +863,8 @@ impl Command {
             Self::LoadTheme => "load theme",
             Self::EnableTheme => "enable theme",
             Self::DisableTheme => "disable theme",
+            Self::OrgToggleLevelNumbers => "level numbers",
+            Self::OrgCycleKeywordMarkers => "keyword markers",
             Self::ConfirmYes => "yes",
             Self::ConfirmNo => "no",
         }
@@ -948,6 +954,8 @@ impl Command {
             Self::LoadTheme => "Choose the base theme, previewing each one live; overlays stay on top, and the choice is kept for the next start.",
             Self::EnableTheme => "Stack a theme from the faces file on top as an overlay, previewing it live; kept for the next start.",
             Self::DisableTheme => "Remove an overlay theme from the stack, previewing the result live; kept for the next start.",
+            Self::OrgToggleLevelNumbers => "Show or hide each heading's level in faint subscript digits after its bullet (●₁, ●₂), in every buffer of the session.",
+            Self::OrgCycleKeywordMarkers => "Cycle how headings show their TODO keyword, in every buffer of the session: the keyword alone, its marker beside it (☐ TODO, ◧ STARTED, ⧗ WAITING, ☑ DONE, ☒ CANCELLED), or the marker instead of it. A file's own #+TODO: words take the TODO or DONE marker by their side of the |.",
             Self::ConfirmYes => "Answer yes: do what the confirmation window asks about, such as opening the link in the browser.",
             Self::ConfirmNo => "Answer no and close the confirmation window; with no answer it says no by itself after 5 seconds.",
         }
@@ -980,6 +988,8 @@ impl Command {
         Self::LoadTheme,
         Self::EnableTheme,
         Self::DisableTheme,
+        Self::OrgToggleLevelNumbers,
+        Self::OrgCycleKeywordMarkers,
         Self::IsearchReverse,
         Self::LineDown,
         Self::LineUp,
@@ -1099,6 +1109,8 @@ impl Command {
             Self::LoadTheme => Id::global("load-theme"),
             Self::EnableTheme => Id::global("enable-theme"),
             Self::DisableTheme => Id::global("disable-theme"),
+            Self::OrgToggleLevelNumbers => Id::global("org-toggle-level-numbers"),
+            Self::OrgCycleKeywordMarkers => Id::global("org-cycle-keyword-markers"),
             Self::LineDown => Id::global("next-line"),
             Self::LineUp => Id::global("previous-line"),
             Self::PageDown => Id::global("scroll-up-command"),
@@ -1184,6 +1196,15 @@ impl Command {
                 | Self::PageDown
                 | Self::HalfPageDown
                 | Self::HalfPageUp
+        )
+    }
+
+    /// Commands that change the session's heading display (see
+    /// `render::HeadingDisplay`): every buffer restyles when it is shown.
+    pub(super) fn changes_heading_display(self) -> bool {
+        matches!(
+            self,
+            Self::OrgToggleLevelNumbers | Self::OrgCycleKeywordMarkers
         )
     }
 

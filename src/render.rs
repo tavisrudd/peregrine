@@ -23,6 +23,7 @@ use orgize::{
     ParseConfig, SyntaxKind,
 };
 use std::borrow::Cow;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;
 use std::{
     collections::HashMap,
@@ -158,6 +159,20 @@ impl TodoKeyword {
             Self::Done => Some("DONE"),
             Self::Cancelled => Some("CANCELLED"),
         }
+    }
+
+    /// The keyword's marker, which `KeywordMarkers` shows beside or
+    /// instead of it; a file's own keyword takes the TODO or DONE marker
+    /// by its side of the `|`.
+    fn marker(self) -> Option<&'static str> {
+        Some(match self {
+            Self::None => return None,
+            Self::Todo | Self::OtherTodo => "☐",
+            Self::Started => "◧",
+            Self::Waiting => "⧗",
+            Self::Done | Self::OtherDone => "☑",
+            Self::Cancelled => "☒",
+        })
     }
 
     /// The built-in keyword whose face a file's own keyword borrows.
@@ -359,6 +374,8 @@ pub(crate) struct ParagraphLayout {
     markdown: bool,
     /// The mode's faces for TODO keywords beyond Org's own.
     keywords: Option<&'static dyn KeywordFaces>,
+    /// The session's level numbers and keyword markers.
+    headings: HeadingDisplay,
 }
 
 impl ParagraphLayout {
@@ -371,6 +388,20 @@ impl ParagraphLayout {
             fill_column: document.map_or(columns.org, |document| document.fill_column(columns)),
             markdown: document.is_some_and(|document| document.markdown_dialect()),
             keywords: mode.keyword_faces(),
+            headings: heading_display(),
+        }
+    }
+
+    /// The heading display the layout renders with.
+    pub(crate) fn headings(self) -> HeadingDisplay {
+        self.headings
+    }
+
+    /// The layout with the session's heading display now.
+    pub(crate) fn with_session_headings(self) -> Self {
+        Self {
+            headings: heading_display(),
+            ..self
         }
     }
 
@@ -385,9 +416,13 @@ impl ParagraphLayout {
 
     /// The face of a heading's TODO keyword: the mode's own, else Org's.
     pub(crate) fn keyword_face(self, keyword: &str) -> &'static str {
-        self.keywords
-            .and_then(|faces| faces.face(keyword))
+        self.mode_keyword_face(keyword)
             .unwrap_or_else(|| todo_style(keyword))
+    }
+
+    /// The face the mode gives `keyword`, if it has one of its own.
+    fn mode_keyword_face(self, keyword: &str) -> Option<&'static str> {
+        self.keywords.and_then(|faces| faces.face(keyword))
     }
 
     fn width(self, available: usize) -> usize {
@@ -411,6 +446,112 @@ impl Default for FillColumns {
 }
 
 pub(crate) static FILL_COLUMNS: OnceLock<FillColumns> = OnceLock::new();
+
+/// How headings show their level and their TODO keyword: display settings
+/// of the whole session, which the renderer reads through
+/// [`ParagraphLayout`]. The defaults are what `--print` shows.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct HeadingDisplay {
+    /// The level in faint subscript digits after the bullet (`●₁`).
+    pub(crate) level_numbers: bool,
+    pub(crate) keyword_markers: KeywordMarkers,
+}
+
+/// Whether a heading's TODO keyword shows its marker (`☐` for TODO, `☑`
+/// for DONE; see `TodoKeyword::marker`).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum KeywordMarkers {
+    /// The keyword alone.
+    #[default]
+    Off,
+    /// The marker, then the keyword.
+    Complement,
+    /// The marker instead of the keyword.
+    Replace,
+}
+
+impl KeywordMarkers {
+    /// The next mode in the cycle: off, complement, replace, off.
+    pub(crate) fn next(self) -> Self {
+        match self {
+            Self::Off => Self::Complement,
+            Self::Complement => Self::Replace,
+            Self::Replace => Self::Off,
+        }
+    }
+
+    /// The mode's name, as the echo area reports it.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Complement => "beside the keyword",
+            Self::Replace => "instead of the keyword",
+        }
+    }
+
+    /// What a heading shows for `keyword`, whose marker is `marker`: the
+    /// marker, the keyword, or both, in that order.
+    fn parts<'a>(self, marker: Option<&'static str>, keyword: &'a str) -> [Option<&'a str>; 2] {
+        match (self, marker) {
+            (Self::Off, _) | (_, None) => [None, Some(keyword)],
+            (Self::Complement, marker) => [marker, Some(keyword)],
+            (Self::Replace, marker) => [marker, None],
+        }
+    }
+}
+
+impl HeadingDisplay {
+    fn encode(self) -> u8 {
+        u8::from(self.level_numbers)
+            | match self.keyword_markers {
+                KeywordMarkers::Off => 0,
+                KeywordMarkers::Complement => 2,
+                KeywordMarkers::Replace => 4,
+            }
+    }
+
+    fn decode(bits: u8) -> Self {
+        Self {
+            level_numbers: bits & 1 != 0,
+            keyword_markers: match bits & 6 {
+                2 => KeywordMarkers::Complement,
+                4 => KeywordMarkers::Replace,
+                _ => KeywordMarkers::Off,
+            },
+        }
+    }
+}
+
+/// The session's heading display, as [`HeadingDisplay::encode`] packs it.
+/// A buffer renders with the value it read when it was made or last
+/// restyled, and restyles when it is fitted to a window after a change.
+static HEADING_DISPLAY: AtomicU8 = AtomicU8::new(0);
+
+#[cfg(test)]
+thread_local! {
+    /// Tests run in parallel threads of one process: a test's change is its
+    /// own thread's, so it cannot restyle another test's render.
+    static TEST_HEADING_DISPLAY: std::cell::Cell<Option<u8>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// The session's heading display.
+pub(crate) fn heading_display() -> HeadingDisplay {
+    #[cfg(test)]
+    if let Some(bits) = TEST_HEADING_DISPLAY.with(std::cell::Cell::get) {
+        return HeadingDisplay::decode(bits);
+    }
+    HeadingDisplay::decode(HEADING_DISPLAY.load(Ordering::Relaxed))
+}
+
+/// Changes the session's heading display; buffers restyle when they are
+/// next fitted to a window.
+pub(crate) fn set_heading_display(display: HeadingDisplay) {
+    #[cfg(test)]
+    TEST_HEADING_DISPLAY.with(|bits| bits.set(Some(display.encode())));
+    #[cfg(not(test))]
+    HEADING_DISPLAY.store(display.encode(), Ordering::Relaxed);
+}
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -469,18 +610,14 @@ const ORG_COMMENT_COLOR: FaceId = faces::ORG_COMMENT;
 const ORG_PRIORITY_COLOR: FaceId = faces::ORG_PRIORITY;
 const ORG_TAG_COLOR: FaceId = faces::ORG_TAG;
 
-fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
-    match keyword {
-        Some("TODO") => "⌖",
-        Some("DONE") => "✔",
-        _ => match level {
-            // One shape family that loses weight with depth.
-            1 => "●",
-            2 => "●",
-            3 => "○",
-            4 => "◦",
-            _ => "·",
-        },
+/// A heading's bullet, one shape family that loses weight with depth.
+fn heading_bullet(level: usize) -> &'static str {
+    match level {
+        1 => "●",
+        2 => "●",
+        3 => "○",
+        4 => "◦",
+        _ => "·",
     }
 }
 
@@ -2445,6 +2582,7 @@ pub(crate) fn render_view(
             fill_column: 80,
             markdown: false,
             keywords: None,
+            headings: HeadingDisplay::default(),
         },
         LiteralView::NONE,
     )
@@ -2874,34 +3012,58 @@ pub(crate) fn render_view_with_source_highlighting(
             if color {
                 headline.push_str(heading_style(level, false));
             }
-            headline.push_str(heading_bullet(level, heading.keyword.as_str()));
+            headline.push_str(heading_bullet(level));
             if color {
                 headline.push_str("\x1b[0m");
-                headline.push_str(faces::ORG_LEVEL_NUMBER.ansi);
             }
-            push_subscript_number(&mut headline, level);
+            if layout.headings.level_numbers {
+                if color {
+                    headline.push_str(faces::ORG_LEVEL_NUMBER.ansi);
+                }
+                push_subscript_number(&mut headline, level);
+                if color {
+                    headline.push_str("\x1b[0m");
+                }
+            }
             if color {
-                headline.push_str("\x1b[0m");
                 headline.push_str(style);
             }
             headline.push(' ');
             if let Some(word) = keyword {
-                if color {
-                    // A keyword with a face of its own keeps it; any other
-                    // borrows the TODO or DONE face.
+                // A keyword with a face of its own keeps it; any other
+                // borrows the TODO or DONE face. The mode's own keywords
+                // (such as `*log*`'s levels) are not task states and have
+                // no marker.
+                let marker = if layout.mode_keyword_face(word).is_some() {
+                    None
+                } else {
+                    heading.keyword.marker()
+                };
+                let keyword_face = if color {
                     let own = layout.keyword_face(word);
-                    headline.push_str(if own.is_empty() {
+                    if own.is_empty() {
                         todo_style(face.unwrap_or(""))
                     } else {
                         own
-                    });
+                    }
+                } else {
+                    ""
+                };
+                for part in layout
+                    .headings
+                    .keyword_markers
+                    .parts(marker, word)
+                    .into_iter()
+                    .flatten()
+                {
+                    headline.push_str(keyword_face);
+                    headline.push_str(part);
+                    if color {
+                        headline.push_str("\x1b[0m");
+                        headline.push_str(style);
+                    }
+                    headline.push(' ');
                 }
-                headline.push_str(word);
-                if color {
-                    headline.push_str("\x1b[0m");
-                    headline.push_str(style);
-                }
-                headline.push(' ');
             }
             if heading.priority != 0 {
                 if color {
@@ -3239,6 +3401,7 @@ pub(crate) fn plain_title_text(title: &str) -> String {
             fill_column: width,
             markdown: false,
             keywords: None,
+            headings: HeadingDisplay::default(),
         },
         LiteralView::NONE,
     )
@@ -3286,6 +3449,7 @@ pub(crate) fn render_document(
 #[cfg(test)]
 mod tests {
     use super::bare_url_len;
+    use super::HeadingDisplay;
 
     #[test]
     fn bare_url_len_stops_before_trailing_punctuation() {
@@ -3315,6 +3479,176 @@ mod tests {
     use crate::paths::{display_home_path, display_path};
     use std::fs;
     use std::path::Path;
+
+    /// `source` rendered plain at 80 columns with the heading `display`.
+    fn render_headings(source: &str, display: HeadingDisplay) -> Vec<String> {
+        let layout = ParagraphLayout {
+            fill_column: 80,
+            markdown: false,
+            keywords: None,
+            headings: display,
+        };
+        render_view_with_layout(
+            source,
+            80,
+            false,
+            &Folds::new(),
+            false,
+            layout,
+            LiteralView::NONE,
+        )
+        .text
+        .lines()
+        .map(str::to_owned)
+        .collect()
+    }
+
+    const KEYWORD_HEADINGS: &str = "#+TODO: NEXT | FIXED\n* TODO a\n** DONE b\n*** STARTED c\n\
+         **** WAITING d\n***** CANCELLED e\n* NEXT f\n* FIXED g\n* h\n";
+
+    #[test]
+    fn every_heading_has_its_level_bullet_whatever_its_keyword() {
+        assert_eq!(
+            render_headings(KEYWORD_HEADINGS, HeadingDisplay::default()),
+            [
+                "● TODO a",
+                "*● DONE b",
+                "**○ STARTED c",
+                "***◦ WAITING d",
+                "****· CANCELLED e",
+                "● NEXT f",
+                "● FIXED g",
+                "● h",
+            ]
+        );
+    }
+
+    #[test]
+    fn level_numbers_follow_the_bullet_only_when_on() {
+        let on = HeadingDisplay {
+            level_numbers: true,
+            ..HeadingDisplay::default()
+        };
+        let source = "* TODO a\n** b\n*** c\n";
+        assert_eq!(
+            render_headings(source, on),
+            ["●₁ TODO a", "*●₂ b", "**○₃ c"]
+        );
+        assert_eq!(
+            render_headings(source, HeadingDisplay::default()),
+            ["● TODO a", "*● b", "**○ c"]
+        );
+    }
+
+    #[test]
+    fn keyword_markers_show_beside_or_instead_of_the_keyword() {
+        use super::KeywordMarkers;
+        let display = |keyword_markers| HeadingDisplay {
+            keyword_markers,
+            ..HeadingDisplay::default()
+        };
+        assert_eq!(
+            render_headings(KEYWORD_HEADINGS, display(KeywordMarkers::Complement)),
+            [
+                "● ☐ TODO a",
+                "*● ☑ DONE b",
+                "**○ ◧ STARTED c",
+                "***◦ ⧗ WAITING d",
+                "****· ☒ CANCELLED e",
+                // A file's own words take the marker of their side.
+                "● ☐ NEXT f",
+                "● ☑ FIXED g",
+                "● h",
+            ]
+        );
+        assert_eq!(
+            render_headings(KEYWORD_HEADINGS, display(KeywordMarkers::Replace)),
+            [
+                "● ☐ a",
+                "*● ☑ b",
+                "**○ ◧ c",
+                "***◦ ⧗ d",
+                "****· ☒ e",
+                "● ☐ f",
+                "● ☑ g",
+                "● h",
+            ]
+        );
+        // The marker takes the keyword's face in place of the keyword.
+        let replaced = render_view_with_layout(
+            "* TODO a\n",
+            80,
+            true,
+            &Folds::new(),
+            false,
+            ParagraphLayout {
+                fill_column: 80,
+                markdown: false,
+                keywords: None,
+                headings: display(KeywordMarkers::Replace),
+            },
+            LiteralView::NONE,
+        )
+        .text;
+        assert!(
+            replaced.contains(&format!("{}☐\x1b[0m", super::todo_style("TODO"))),
+            "{replaced:?}"
+        );
+        // The cycle visits every mode and comes back.
+        let mut mode = KeywordMarkers::Off;
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            mode = mode.next();
+            seen.push(mode);
+        }
+        assert_eq!(
+            seen,
+            [
+                KeywordMarkers::Complement,
+                KeywordMarkers::Replace,
+                KeywordMarkers::Off
+            ]
+        );
+    }
+
+    #[test]
+    fn a_modes_own_keywords_keep_no_marker() {
+        let layout = ParagraphLayout {
+            headings: HeadingDisplay {
+                level_numbers: false,
+                keyword_markers: super::KeywordMarkers::Replace,
+            },
+            ..ParagraphLayout::for_mode(crate::mode::mode_for(Path::new(crate::mode::LOG_PATH)))
+        };
+        let shown = render_view_with_layout(
+            "#+TODO: INFO ERROR | DONE\n* ERROR boom\n* TODO task\n",
+            80,
+            false,
+            &Folds::new(),
+            false,
+            layout,
+            LiteralView::NONE,
+        )
+        .text;
+        assert!(shown.contains("● ERROR boom"), "{shown}");
+        assert!(shown.contains("● ☐ task"), "{shown}");
+    }
+
+    #[test]
+    fn print_shows_the_default_heading_display() {
+        let printed = ORG_MODE.render_preview(
+            &crate::document::OutlineDocument::from_source(
+                &ORG_MODE,
+                "* TODO a\n** DONE b\n",
+                Path::new("a.org"),
+            ),
+            Path::new("a.org"),
+            80,
+            false,
+        );
+        assert!(printed.contains("● TODO a\n"), "{printed}");
+        assert!(printed.contains("*● DONE b\n"), "{printed}");
+    }
 
     #[test]
     fn document_title_skips_keywords_inside_a_block_until_its_own_end() {
@@ -3402,7 +3736,7 @@ mod tests {
             false,
         );
         assert!(todo.contains("NEXT [#B] Custom  :ops:"), "{todo}");
-        assert!(todo.contains("●₁ FIXED Done one"), "{todo}");
+        assert!(todo.contains("● FIXED Done one"), "{todo}");
         let view = render_view(
             "#+TODO: NEXT | FIXED\n* FIXED Done one\n",
             80,
@@ -3554,23 +3888,27 @@ mod tests {
     fn indents_entry_bodies_at_their_outline_depth() {
         let source = "* Parent\nParent body with enough words to wrap on a narrow preview window.\n- [ ] Parent task with enough words to wrap.\n** Child\nChild body with enough words to wrap on a narrow preview window.\n#+begin_src sh\necho child\n#+end_src\n* Sibling\nSibling body.\n";
         let preview = render(source, 40, false);
-        assert!(preview.contains("●₁ Parent\n  Parent body"));
+        assert!(preview.contains("● Parent\n  Parent body"));
         assert!(preview.contains("  – [ ] Parent task"));
-        assert!(preview.contains("*●₂ Child\n   Child body"));
+        assert!(preview.contains("*● Child\n   Child body"));
         assert!(preview.contains("   │ echo child"));
-        assert!(preview.contains("●₁ Sibling\n  Sibling body."));
+        assert!(preview.contains("● Sibling\n  Sibling body."));
     }
 
     #[test]
     fn colors_headings_states_and_link_labels_like_org_faces() {
         let source = "* TODO Open\n[[file:here.org][A link]]\n** DONE Closed\nBody.\n";
         let preview = render(source, 60, true);
-        assert!(preview.contains("\x1b[1;38;2;81;175;239m⌖\x1b[0m"));
+        // Every heading has its level's bullet, whatever its keyword.
+        let level_1 = crate::tui::faces::level(1).ansi;
+        assert!(preview.contains(&format!("{level_1}●\x1b[0m{level_1} ")));
         assert!(preview.contains("\x1b[2;38;2;0;95;255mTODO"));
         assert!(preview.contains("\x1b[1;4;38;2;81;175;239mA link"));
-        assert!(preview.contains(
-            "\x1b[38;2;36;39;48m*\x1b[0m\x1b[38;2;197;123;219m✔\x1b[0m\x1b[2;38;2;52;55;60m₂\x1b[0m\x1b[38;2;153;153;153m "
-        ));
+        assert!(preview.contains(&format!(
+            "\x1b[38;2;36;39;48m*\x1b[0m{}●\x1b[0m{} ",
+            crate::tui::faces::level(2).ansi,
+            crate::tui::faces::ORG_HEADLINE_DONE.ansi
+        )));
         assert!(preview.contains("\x1b[2;38;2;34;139;34mDONE"));
     }
 
@@ -3667,10 +4005,10 @@ mod tests {
         let source = "* First\nFirst body.\n** Child\nChild body.\n* Second\nSecond body.\n";
         let folded = Folds::from([0]);
         let view = render_view(source, 76, false, &folded, false);
-        assert!(view.text.contains("●₁ First ⤷"));
+        assert!(view.text.contains("● First ⤷"));
         assert!(!view.text.contains("First body."));
         assert!(!view.text.contains("Child body."));
-        assert!(view.text.contains("●₁ Second"));
+        assert!(view.text.contains("● Second"));
         assert_eq!(view.headings.len(), 2);
         assert_eq!(view.headings[0].offset, 0);
         assert_eq!(view.headings[1].title, "Second");
@@ -3734,11 +4072,11 @@ mod tests {
             folds.set(source.find(heading).unwrap(), Some(Fold::Body));
         }
         let view = render_view(source, 76, false, &folds, false);
-        assert!(view.text.contains("●₁ First …"), "{}", view.text);
+        assert!(view.text.contains("● First …"), "{}", view.text);
         assert!(!view.text.contains("First body."));
         assert!(view.text.contains("Child body."));
         // A body fold over an empty body hides nothing and draws no marker.
-        assert!(view.text.contains("●₁ Empty\n"), "{}", view.text);
+        assert!(view.text.contains("● Empty\n"), "{}", view.text);
         assert_eq!(view.headings.len(), 5);
     }
 
@@ -3771,6 +4109,7 @@ mod tests {
             fill_column: 42,
             markdown: false,
             keywords: None,
+            headings: HeadingDisplay::default(),
         };
         let render = |source| {
             render_view_with_layout(
@@ -3802,6 +4141,7 @@ mod tests {
             fill_column: 36,
             markdown: true,
             keywords: None,
+            headings: HeadingDisplay::default(),
         };
         let soft_source = OutlineDocument::from_source(
             &MARKDOWN_MODE,
@@ -3843,6 +4183,7 @@ mod tests {
             fill_column: 48,
             markdown: true,
             keywords: None,
+            headings: HeadingDisplay::default(),
         };
         let broken = "# Note\n- QEC: complete flattened memory DEM, 120 detectors, 1953 error\n  instructions, 502 native matching edges. Noise 0.001 at four circuit\nsites recorded by the module spike.\n- Recovery: actual counted repair contract.\n";
         let joined = "# Note\n- QEC: complete flattened memory DEM, 120 detectors, 1953 error instructions, 502 native matching edges. Noise 0.001 at four circuit sites recorded by the module spike.\n- Recovery: actual counted repair contract.\n";
@@ -3874,6 +4215,7 @@ mod tests {
             fill_column,
             markdown: false,
             keywords: None,
+            headings: HeadingDisplay::default(),
         };
         render_view_with_layout(
             source,
@@ -4104,6 +4446,7 @@ mod tests {
                 fill_column: 80,
                 markdown: true,
                 keywords: None,
+                headings: HeadingDisplay::default(),
             },
             markdown.literal_view(),
         )
@@ -4436,6 +4779,7 @@ mod tests {
                 fill_column: 80,
                 markdown: true,
                 keywords: None,
+                headings: HeadingDisplay::default(),
             },
             markdown.literal_view(),
         )
@@ -4459,6 +4803,7 @@ mod tests {
                 fill_column: 60,
                 markdown: true,
                 keywords: None,
+                headings: HeadingDisplay::default(),
             },
             markdown.literal_view(),
         );
@@ -4489,7 +4834,7 @@ mod tests {
             let rows: Vec<_> = plain.lines().map(str::trim).collect();
             assert_eq!(
                 rows,
-                ["●₁ T", format!("Text a+b {shown}").as_str()],
+                ["● T", format!("Text a+b {shown}").as_str()],
                 "{plain}"
             );
         }
@@ -4510,6 +4855,7 @@ mod tests {
                 fill_column: 80,
                 markdown: true,
                 keywords: None,
+                headings: HeadingDisplay::default(),
             },
             markdown.literal_view(),
         )
@@ -4527,7 +4873,7 @@ mod tests {
         assert_eq!(
             rows,
             [
-                "●₁ Math",
+                "● Math",
                 "The energy is",
                 "E=mc²+a⁄b",
                 "where m is mass and x+y inline."
@@ -4579,6 +4925,7 @@ mod tests {
                 fill_column: width,
                 markdown: true,
                 keywords: None,
+                headings: HeadingDisplay::default(),
             },
             prepared.literal_view(),
         )
@@ -4603,7 +4950,7 @@ mod tests {
              Wrapped `code\nspan $a$` end.\n",
         );
         for shown in [
-            "●₁ Use $H$ here",
+            "● Use $H$ here",
             "Math `$PATH$ and $HOME$` here.",
             "Link `[[x][y]]` and target `<<t>>`.",
             "Emphasis `*a* and _b_`, a/`x`, [`y`], `z`.",
@@ -4624,7 +4971,7 @@ mod tests {
              \\- not a bullet\n\n\\* not a heading\n\n1\\. not an item\n\na \\\\[x\\\\] b\n",
         );
         for shown in [
-            "●₁ A *b*",
+            "● A *b*",
             "Escaped *not em* and _u_ and $5 and $6 and <<t>> and [[x]].",
             "- not a bullet",
             "* not a heading",
@@ -4963,10 +5310,10 @@ mod tests {
         assert_eq!(
             rows[..4],
             [
-                "⌖₁ TODO [#A] Alpha bravo charlie delta echo foxtrot",
-                "             golf hotel :one:two:",
+                "● TODO [#A] Alpha bravo charlie delta echo foxtrot",
+                "            golf hotel :one:two:",
                 "  body",
-                "*●₂ Next",
+                "*● Next",
             ]
             .map(String::from),
             "{rows:?}"
@@ -4987,7 +5334,7 @@ mod tests {
         assert_eq!(
             rows[..5],
             [
-                "⌖₁ TODO [#A] Alpha bravo",
+                "● TODO [#A] Alpha bravo",
                 "          charlie delta echo",
                 "          foxtrot golf hotel",
                 "          :one:two:",
@@ -5056,6 +5403,6 @@ mod tests {
     #[test]
     fn a_heading_that_fits_is_not_rewrapped() {
         let (_, rows) = plain_rows("* TODO Short  :t:\n", 54);
-        assert_eq!(rows[0], "⌖₁ TODO Short  :t:");
+        assert_eq!(rows[0], "● TODO Short  :t:");
     }
 }
