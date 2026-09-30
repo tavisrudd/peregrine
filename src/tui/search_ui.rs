@@ -294,13 +294,17 @@ pub(super) fn match_patch(selected: bool) -> Patch {
     })
 }
 
+/// The columns a picker result row keeps for its selection marker; its
+/// content starts after them.
+pub(super) const RESULT_INDENT: usize = 2;
+
 /// Start a picker result row with its selection marker; returns the column
 /// its content starts at.
 pub(super) fn begin_result(canvas: &mut Canvas, row: usize, selected: bool) -> usize {
     if selected {
         canvas.text_face(row, 0, "»", 1, &faces::SEARCH_MARKER);
     }
-    2
+    RESULT_INDENT
 }
 
 /// Finish a picker result row `width` columns wide: its background.

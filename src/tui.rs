@@ -4683,7 +4683,7 @@ impl App {
                 if search.mode == SearchMode::Headings {
                     let item = &self.outline[candidate];
                     let badge = item.keyword.as_deref().unwrap_or("");
-                    let available = content_width;
+                    let available = content_width.saturating_sub(search_ui::RESULT_INDENT);
                     let path_width = available.saturating_sub(badge.len() + 2);
                     let path = colored_outline_path(item, path_width);
                     let padding = available.saturating_sub(visible_width(&path) + badge.len());
@@ -6348,6 +6348,17 @@ fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<I
         } else {
             InternalLink::IdElsewhere(id.to_owned())
         }));
+    }
+    if let Some(line) = target.strip_prefix("line:") {
+        return match line.trim().parse::<usize>() {
+            Ok(line) if line > 0 => Ok(Some(InternalLink::Here(InitialTarget::Jump(
+                JumpTarget::Line(line),
+            )))),
+            _ => Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("line target {target:?} needs a positive line number"),
+            )),
+        };
     }
     if let Some(id) = target.strip_prefix('#') {
         let line = if let Some(section) = property_source_section(source, "CUSTOM_ID", id)? {
@@ -13901,6 +13912,28 @@ mod tests {
     }
 
     #[test]
+    fn heading_search_shows_the_whole_keyword_at_any_width() {
+        let source = "* TODO A rather long heading title that fills the whole picker row width\n\
+                      * DONE Another long heading title that fills the whole picker row width\n";
+        for width in [100, 54, 30] {
+            let mut app = App::new(source, Path::new("x.org"), width, 20);
+            app.start_outline_search();
+            for ch in "heading".chars() {
+                app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+            }
+            let mut canvas = Canvas::new(width, 20);
+            app.draw(&mut canvas).unwrap();
+            let rows = canvas.text_rows();
+            for keyword in ["TODO", "DONE"] {
+                assert!(
+                    rows.iter().any(|row| row.trim_end().ends_with(keyword)),
+                    "{keyword} at {width}: {rows:#?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn repeated_heading_key_restores_the_original_viewport() {
         let source = (1..=30)
             .map(|index| format!("* Heading {index}\nBody {index}.\n"))
@@ -15182,6 +15215,27 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             Some(super::InternalLink::IdElsewhere(_))
         ));
         assert!(super::internal_link(source, Path::new("a.org"), "#missing").is_err());
+    }
+
+    #[test]
+    fn markdown_link_to_a_repeated_heading_lands_on_that_copy() {
+        let raw = "# Top\n## Dup\ntext\n## Dup\ntext\n[b](#dup-1)\n";
+        let source = crate::document::OutlineDocument::from_source(
+            crate::mode::mode_for(Path::new("x.md")),
+            raw,
+            Path::new("x.md"),
+        );
+        let source: &str = &source;
+        assert!(source.contains("[[line:4][b]]"), "{source}");
+        let Some(super::InternalLink::Here(target)) =
+            super::internal_link(source, Path::new("x.md"), "line:4").unwrap()
+        else {
+            panic!("expected a local target");
+        };
+        let mut app = App::new(source, Path::new("x.md"), 80, 24);
+        app.apply_initial_target(&target).unwrap();
+        assert_eq!(app.view.source_lines[app.cursor], Some(4));
+        assert!(super::internal_link(source, Path::new("x.md"), "line:0").is_err());
     }
 
     #[test]

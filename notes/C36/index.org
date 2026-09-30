@@ -54,10 +54,16 @@ directory and may be gone; each repro is complete without them.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
 
-* TODO Repeated Markdown heading anchors
+* DONE Repeated Markdown heading anchors
 :PROPERTIES:
 :ID:       org:01a0ec40-f389-7e51-ad17-61bc8414779a
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 21:53] \\
+  Link to a repeated heading carries its own line target.
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 A Markdown link to the second copy of a repeated heading, such as
@@ -71,10 +77,15 @@ line 34, and on a later line the text =[dup](#second-heading-1)=. Open it,
 press =g e=, then follow the =dup= link (keyboard or click). Expected: point
 on line 34. Actual: line 27.
 
-* TODO Heading search keyword width
+* DONE Heading search keyword width
 :PROPERTIES:
 :ID:       org:01a0ec40-f392-7215-aab8-f9247f2beed6
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 21:54] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Heading search (=M-t=) cuts the TODO keyword to two letters, showing =DO=
@@ -84,10 +95,16 @@ Repro: open =notes/C1/report--code-review-2026-09-28.org=, press =M-t=,
 type =build=. Look at the keyword column of the matches. QA screenshot:
 =qa-headsearch-54.png=.
 
-* TODO Very deep nesting
+* DONE Very deep nesting
 :PROPERTIES:
 :ID:       org:01a0ec40-f398-7c73-8a05-be91eaa23aea
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:07] \\
+  bench_ab receipt ~/.cache/org-view/ab/20260929T220325-c36: instructions 0.9987-1.0020, parity ok, scroll harness equal.
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 With 59 nested levels, three things go wrong:

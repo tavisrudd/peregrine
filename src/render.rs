@@ -2795,12 +2795,14 @@ pub(crate) fn render_view_with_source_highlighting(
             let keyword = headings.keyword(heading, source);
             let face = heading.keyword.face();
             let title_start = heading.title_start;
-            current_level = level;
+            // Deeper nesting keeps its bullet and face but no more indent,
+            // so a title and its body always have room at this width.
+            current_level = level.min((width / 3).max(1));
             style = heading_style(level, face == Some("DONE"));
             // A title keeps the heading face after an emphasis or link.
             let title_style = style;
             let mut headline = String::new();
-            for _ in 1..level {
+            for _ in 1..current_level {
                 if color {
                     headline.push_str(faces::ORG_HIDE.ansi);
                 }
@@ -4792,6 +4794,27 @@ mod tests {
         let view = render_view(source, width, true, &Folds::new(), false);
         let rows = view.text.lines().map(crate::tui::strip_ansi).collect();
         (view, rows)
+    }
+
+    #[test]
+    fn very_deep_nesting_keeps_titles_and_body_words_at_30_columns() {
+        let source: String = (1..=59)
+            .map(|level| format!("{} Level {level}\ntext at {level}\n", "*".repeat(level)))
+            .collect();
+        let (_, rows) = plain_rows(&source, 30);
+        assert!(rows.iter().all(|row| visible_width(row) <= 30), "{rows:?}");
+        for level in [10, 30, 59] {
+            assert!(
+                rows.iter()
+                    .any(|row| row.trim() == format!("text at {level}")),
+                "text at {level}: {rows:?}"
+            );
+            assert!(
+                rows.iter()
+                    .any(|row| row.ends_with(&format!("Level {level}"))),
+                "Level {level}: {rows:?}"
+            );
+        }
     }
 
     #[test]

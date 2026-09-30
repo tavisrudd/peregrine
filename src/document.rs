@@ -663,10 +663,21 @@ fn markdown_outline_source_with_path(
     }
     let mut heading_targets = StableHashMap::default();
     let mut slugs = StableHashMap::default();
-    for (_, _, _, title, id, _) in &headings {
-        heading_targets.insert(unique_slug(&mut slugs, title), title.clone());
+    let mut title_counts: StableHashMap<&str, usize> = StableHashMap::default();
+    for (_, _, _, title, _, _) in &headings {
+        *title_counts.entry(title).or_insert(0) += 1;
+    }
+    for (start, _, _, title, id, _) in &headings {
+        // A title search finds the first copy of a repeated title, so a
+        // repeated heading is linked by its own line.
+        let target = if title_counts[title.as_str()] > 1 {
+            format!("line:{}", start + 1)
+        } else {
+            format!("*{title}")
+        };
+        heading_targets.insert(unique_slug(&mut slugs, title), target.clone());
         if let Some(id) = id {
-            heading_targets.insert(id.to_owned(), title.clone());
+            heading_targets.insert(id.to_owned(), target);
         }
     }
     let mut resolved = StableHashMap::default();
@@ -1031,11 +1042,15 @@ fn unique_slug(seen: &mut StableHashMap<String, usize>, title: &str) -> String {
     result
 }
 
+/// The Org link target of a Markdown destination. `headings` maps each
+/// heading anchor to its target: a title search, or the heading's own line
+/// when the title repeats.
 fn markdown_link_target(destination: &str, headings: &StableHashMap<String, String>) -> String {
     if let Some(anchor) = destination.strip_prefix('#') {
         return headings
             .get(anchor)
-            .map_or_else(|| format!("#{anchor}"), |heading| format!("*{heading}"));
+            .cloned()
+            .unwrap_or_else(|| format!("#{anchor}"));
     }
     if let Some((path, anchor)) = destination.split_once('#') {
         if !path.is_empty() && !anchor.is_empty() {
@@ -1224,6 +1239,15 @@ mod tests {
         let in_list = markdown_outline_source("- item\n  ```sh\n  echo in\n- next\n");
         assert!(in_list.contains("  echo in\n"), "{in_list}");
         assert!(!in_list.contains("#+end_src"), "{in_list}");
+    }
+
+    #[test]
+    fn markdown_links_to_repeated_headings_name_the_numbered_copy() {
+        let source = "# Top\n## Dup\ntext\n## Dup\ntext\n[a](#dup) [b](#dup-1) [c](#top)\n";
+        let view = markdown_outline_source(source);
+        assert!(view.contains("[[line:2][a]]"), "{view}");
+        assert!(view.contains("[[line:4][b]]"), "{view}");
+        assert!(view.contains("[[*Top][c]]"), "{view}");
     }
 
     #[test]
