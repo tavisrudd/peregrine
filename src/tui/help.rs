@@ -189,6 +189,8 @@ const AREAS: &[Area] = &[
             Command::LoadTheme,
             Command::EnableTheme,
             Command::DisableTheme,
+            Command::OrgToggleLevelNumbers,
+            Command::OrgCycleKeywordMarkers,
         ],
         mode: None,
     },

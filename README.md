@@ -186,8 +186,8 @@ in-app navigation. A Markdown link or backticked path made only of dots (`.`,
 #### Headings
 
 Headings show their TODO keyword, `[#A]` priority and `:tags:`. Each level has
-a bullet that loses weight with depth (`● ⊙ ○ ◦ ·`), followed by the level
-number in faint subscript digits (`●₁`, `⊙₂`). A heading wider
+a bullet that loses weight with depth (`● ⊙ ○ ◦ ·`), whatever the heading's
+keyword. A heading wider
 than the window wraps with a hanging indent under its title (at most a third of
 the width), the tags stay after the title text, and a word wider than a row,
 such as a long file path, breaks at the row edge (in a list item too).
@@ -200,6 +200,17 @@ Keywords declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are
 recognized alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED. A
 level-1 heading titled `meta` is always hidden, and `COMMENT` subtrees are
 hidden until drawers are shown (`d`).
+
+Two `M-x` commands change how every buffer of the session shows its headings;
+both start off, and `--print` always shows them off:
+
+- `M-x org-toggle-level-numbers` shows the level in faint subscript digits
+  after the bullet (`●₁`, `⊙₂`), or hides it again.
+- `M-x org-cycle-keyword-markers` cycles the TODO keyword's marker: off, beside
+  the keyword (`☐ TODO`), then instead of it (`☐`, in the keyword's colour).
+  The markers are `☐` TODO, `◧` STARTED, `⧗` WAITING, `☑` DONE and `☒`
+  CANCELLED; a `#+TODO:` word takes `☐` or `☑` by its side of the `|`. A
+  keyword a buffer colours itself, such as a `*log*` level, has no marker.
 
 #### Title row
 
@@ -573,8 +584,9 @@ buffer you opened it from, and filters by name; `&` terms match the doc
 (`file &project`, see [Searching](#searching)); its commands include project files, outline search,
 text search, the tree, marks, drawers, recentering, moving and paging
 (`next-line`, `scroll-up-command`), sibling and parent headings, narrowing and
-`M-x describe-bindings`, and the theme commands (see
-[Choosing themes](#choosing-themes)). Every command has a name, Emacs's where one exists
+`M-x describe-bindings`, the theme commands (see
+[Choosing themes](#choosing-themes)) and the heading display commands (see
+[Headings](#headings)). Every command has a name, Emacs's where one exists
 (`org-cycle` for `TAB`, `next-line`, `kill-buffer` for `q`,
 `save-buffers-kill-terminal` for `x q`); `*help*` shows the name of each
 command in its row. Every name is qualified by a namespace, and the built-in

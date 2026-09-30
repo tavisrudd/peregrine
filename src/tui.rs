@@ -1030,9 +1030,7 @@ impl buffer::Fit for App {
     }
 
     fn fit(&mut self, width: usize, height: usize) {
-        if (self.width, self.height) != (width, height)
-            || self.theme_generation != faces::generation()
-        {
+        if (self.width, self.height) != (width, height) || !self.styled_as_session() {
             self.reflow(width, height);
         }
     }
@@ -2666,12 +2664,19 @@ impl App {
         }
     }
 
+    /// Whether the view was styled with the active theme and the session's
+    /// heading display.
+    fn styled_as_session(&self) -> bool {
+        self.theme_generation == faces::generation()
+            && self.paragraph_layout.headings() == crate::render::heading_display()
+    }
+
     /// Renders the view again at its size if it was styled with another
-    /// theme than the active one. A theme swap is a user action: the one
-    /// synchronous render is its cost; frames without a swap compare one
-    /// number.
+    /// theme or heading display than the session's. A swap is a user
+    /// action: the one synchronous render is its cost; frames without one
+    /// compare two numbers.
     fn restyle(&mut self) -> bool {
-        if self.theme_generation == faces::generation() {
+        if self.styled_as_session() {
             return false;
         }
         self.viewport_preview = None;
@@ -2688,9 +2693,12 @@ impl App {
                 .copied()
                 .flatten()
         });
-        if self.width != width {
+        let layout = self.paragraph_layout.with_session_headings();
+        // The whole-buffer rows depend on the width and the heading display.
+        if self.width != width || self.paragraph_layout.headings() != layout.headings() {
             self.full_plain_lines.clear();
         }
+        self.paragraph_layout = layout;
         self.width = width;
         self.height = height;
         let same_theme = self.theme_generation == faces::generation();
@@ -8317,6 +8325,30 @@ fn run_waiting_command(
     }
 }
 
+/// `core/org-toggle-level-numbers` and `core/org-cycle-keyword-markers`:
+/// change the session's heading display and say so. The buffer on screen
+/// restyles on the next frame (`fit_active_view`), every other one when it
+/// is fitted to a window again.
+fn run_heading_display_command(nav: &mut Navigation, command: ViewCommand) {
+    let mut display = crate::render::heading_display();
+    let message = match command {
+        ViewCommand::OrgToggleLevelNumbers => {
+            display.level_numbers = !display.level_numbers;
+            format!(
+                "Level numbers {}",
+                if display.level_numbers { "on" } else { "off" }
+            )
+        }
+        ViewCommand::OrgCycleKeywordMarkers => {
+            display.keyword_markers = display.keyword_markers.next();
+            format!("Keyword markers: {}", display.keyword_markers.label())
+        }
+        _ => return,
+    };
+    crate::render::set_heading_display(display);
+    nav.echo(message);
+}
+
 fn palette_event(command: ViewCommand) -> Option<Event> {
     let (code, modifiers) = match command {
         ViewCommand::SearchHeadings => (KeyCode::Char('t'), KeyModifiers::ALT),
@@ -9592,6 +9624,11 @@ fn run_core(
                         redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(command) if command.changes_heading_display() => {
+                        run_heading_display_command(&mut nav, command);
+                        redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(ViewCommand::ShowFileMarks) => {
                         // `g m`: the mark picker over this buffer's marks;
                         // `r` opens it over the global ring.
@@ -9994,6 +10031,9 @@ fn run_core(
                     {
                         deferred_event = Some(key);
                     }
+                }
+                PaletteAction::Run(command) if command.changes_heading_display() => {
+                    run_heading_display_command(&mut nav, command);
                 }
                 PaletteAction::Run(ViewCommand::SetMajorMode(mode)) => {
                     let visit = nav.set_major_mode(mode, screen.width, screen.height);
@@ -11160,8 +11200,8 @@ mod tests {
         assert_eq!(view.matches("hotel"), vec![row]);
         assert_eq!(view.view.source_lines[row], Some(1));
         assert_eq!(view.view.headings[0].row, 0);
-        // The tag wraps to a row of its own after the heading at 30 columns.
-        assert_eq!(view.view.headings[1].row, row + 3);
+        // The match's row is the heading's last, with the tag; the body follows.
+        assert_eq!(view.view.headings[1].row, row + 2);
     }
 
     #[test]
@@ -12844,7 +12884,7 @@ mod tests {
         assert_eq!(app.view.source_lines[app.cursor], Some(4));
         let plain = strip_ansi(&app.view.text);
         assert!(!plain.contains('│'), "{plain}");
-        assert!(plain.contains("●₁ B") && plain.contains("⊙₂ C"), "{plain}");
+        assert!(plain.contains("● B") && plain.contains("⊙ C"), "{plain}");
         assert!(crate::org_scan::block_ranges(source).is_empty());
         let closed = "* A\n#+begin_src sh\necho hi\n#+end_src\n* B\n";
         assert_eq!(crate::org_scan::block_ranges(closed), [(4, 37)]);
@@ -17932,7 +17972,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             shown.lines[0]
         );
         assert!(!shown.lines[0].contains(default_heading));
-        assert_eq!(strip_ansi(&shown.lines[0]), "●₁ One");
+        assert_eq!(strip_ansi(&shown.lines[0]), "● One");
         // An unchanged theme costs the frame nothing more.
         assert!(!fit_active_view(screen, &mut shown, None, &mut stage_rx));
         // A buried buffer restyles when it is fitted to a window again.
@@ -17943,6 +17983,49 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert_eq!(faces::activate(&[]), 0);
         assert!(fit_active_view(screen, &mut shown, None, &mut stage_rx));
         assert_eq!(shown.view.text, rows_before);
+    }
+
+    #[test]
+    fn heading_display_commands_restyle_the_shown_and_hidden_documents() {
+        use super::{fit_active_view, run_heading_display_command, ScreenSize};
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let path = Path::new("shown.org");
+        let shown = App::new("* TODO One\nBody\n", path, 80, 24);
+        let mut hidden = App::new("** DONE Two\n", Path::new("hidden.org"), 80, 24);
+        let mut nav = super::navigation::Navigation::new(shown, None, false, path.to_owned());
+        let mut stage_rx = None;
+        assert!(!fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
+        assert_eq!(strip_ansi(&nav.app.lines[0]), "● TODO One");
+
+        run_heading_display_command(&mut nav, ViewCommand::OrgToggleLevelNumbers);
+        assert_eq!(nav.app.echo_message.as_deref(), Some("Level numbers on"));
+        // The next frame renders the shown view again, in place.
+        assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
+        assert!(stage_rx.is_none(), "a same-size restyle renders in place");
+        assert_eq!(strip_ansi(&nav.app.lines[0]), "●₁ TODO One");
+        assert!(!fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
+
+        for (shown, echo) in [
+            ("●₁ ☐ TODO One", "Keyword markers: beside the keyword"),
+            ("●₁ ☐ One", "Keyword markers: instead of the keyword"),
+            ("●₁ TODO One", "Keyword markers: off"),
+        ] {
+            run_heading_display_command(&mut nav, ViewCommand::OrgCycleKeywordMarkers);
+            assert_eq!(nav.app.echo_message.as_deref(), Some(echo));
+            assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
+            assert_eq!(strip_ansi(&nav.app.lines[0]), shown);
+        }
+        // A buried buffer restyles when it is fitted to a window again.
+        assert_eq!(strip_ansi(&hidden.lines[0]), "*⊙ DONE Two");
+        super::buffer::Fit::fit(&mut hidden, 80, 24);
+        assert_eq!(strip_ansi(&hidden.lines[0]), "*⊙₂ DONE Two");
+
+        run_heading_display_command(&mut nav, ViewCommand::OrgToggleLevelNumbers);
+        assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
+        assert_eq!(strip_ansi(&nav.app.lines[0]), "● TODO One");
     }
 
     #[test]

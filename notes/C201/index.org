@@ -65,10 +65,15 @@ flags threaded ad hoc).
   until the user picks defaults; =--print= uses the defaults; tests;
   tmux screenshots of each mode at 100 and 54 columns.
 
-* TODO Toggles for numbers and markers
+* DONE Toggles for numbers and markers
 :PROPERTIES:
 :ID:       org:01a0f136-cd49-7989-85dd-969454de0f10
 :ADDED:    [2026-09-30 Wed 00:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 00:45] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Standard bullets everywhere; level numbers and keyword markers as runtime display modes.
