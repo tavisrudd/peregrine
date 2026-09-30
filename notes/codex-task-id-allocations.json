@@ -2132,8 +2132,17 @@
       "last": 248,
       "purpose": "Canvas regions",
       "sequence": 237
+    },
+    {
+      "count": 1,
+      "first": 249,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 249,
+      "purpose": "Frame layout pass",
+      "sequence": 238
     }
   ],
-  "next_id": 249,
+  "next_id": 250,
   "schema": "codex-task-id-allocations-v1"
 }
