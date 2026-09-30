@@ -62,8 +62,12 @@ performance, and the workflow rules every session follows.
   as in Emacs: a key, a mouse click, the wheel or a hover action is bound in
   a keymap (global, a major mode's, or a minor mode's such as a picker's) to
   a command with a name and a doc string, and no view reacts to raw input
-  outside a keymap. Minor modes and commands get names under a naming
-  scheme still being decided (window plan, `decision-mode-names`). New
+  outside a keymap. Minor modes have kebab-case `…-mode` names; a
+  command's identity is (namespace, mode, short name), all in one implicit
+  global namespace today, so names read `<mode>-<cmd>`
+  (`find-file-toggle-root`) and global commands keep plain names; one
+  function renders names, as `<ns>/<mode>-<cmd>` once another namespace
+  exists (window plan, `decision-mode-names`). New
   behaviour arrives as a new command in the right map, so `M-x` and
   `*help*` list it. The point: a mode's related commands are then easy to
   find, customize (rebind) and document together.
