@@ -148,6 +148,9 @@ pub(crate) enum Command {
     HalfPageUp,
     /// Show the buffer on screen again in this major mode (`M-x org-mode`).
     SetMajorMode(&'static MajorMode),
+    LoadTheme,
+    EnableTheme,
+    DisableTheme,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -170,6 +173,7 @@ pub(super) enum Mode {
     BufferSearch,
     CommandPalette,
     Xref,
+    ThemePicker,
     Minibuffer,
     Custom(u32),
 }
@@ -187,6 +191,7 @@ impl Mode {
             Self::BufferSearch => "buffer-search-mode",
             Self::CommandPalette => "command-palette-mode",
             Self::Xref => "xref-mode",
+            Self::ThemePicker => "theme-picker-mode",
             Self::Minibuffer => "minibuffer-mode",
             Self::Custom(_) => "custom-mode",
         }
@@ -352,6 +357,7 @@ impl Keymap {
             Mode::BufferSearch,
             Mode::CommandPalette,
             Mode::Xref,
+            Mode::ThemePicker,
         ] {
             let scope = Scope::Minor(mode);
             for (key, command) in [
@@ -714,6 +720,9 @@ impl Command {
             Self::HalfPageDown => "half page down",
             Self::HalfPageUp => "half page up",
             Self::SetMajorMode(mode) => mode.name,
+            Self::LoadTheme => "load theme",
+            Self::EnableTheme => "enable theme",
+            Self::DisableTheme => "disable theme",
         }
     }
 
@@ -794,6 +803,9 @@ impl Command {
             Self::HalfPageDown => "Move point down half a page.",
             Self::HalfPageUp => "Move point up half a page.",
             Self::SetMajorMode(mode) => mode.doc.unwrap_or("Show the buffer in this major mode."),
+            Self::LoadTheme => "Choose the base theme, previewing each one live; overlays stay on top, and the choice is kept for the next start.",
+            Self::EnableTheme => "Stack a theme from the faces file on top as an overlay, previewing it live; kept for the next start.",
+            Self::DisableTheme => "Remove an overlay theme from the stack, previewing the result live; kept for the next start.",
         }
     }
 
@@ -817,6 +829,9 @@ impl Command {
         Self::FoldChildren,
         Self::UnfoldChildren,
         Self::Recenter,
+        Self::LoadTheme,
+        Self::EnableTheme,
+        Self::DisableTheme,
     ];
 
     /// The commands only one minor mode's map binds: their names carry
@@ -874,6 +889,9 @@ impl Command {
             Self::UnfoldChildren => Id::global("unfold-children"),
             Self::Recenter => Id::global("recenter-top-bottom"),
             Self::SetMajorMode(mode) => Id::global(mode.name),
+            Self::LoadTheme => Id::global("load-theme"),
+            Self::EnableTheme => Id::global("enable-theme"),
+            Self::DisableTheme => Id::global("disable-theme"),
             Self::CancelTree => Id::in_mode(Mode::Tree, "leave"),
             Self::InputStart => Id::in_mode(Mode::Minibuffer, "start-of-input"),
             Self::InputEnd => Id::in_mode(Mode::Minibuffer, "end-of-input"),

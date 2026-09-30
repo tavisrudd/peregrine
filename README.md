@@ -420,7 +420,8 @@ returns to it. `x b`, `C-x b`, and `<f7> m` switch among files in that ring.
 `M-x` opens a temporary command minibuffer with the same completion keys. It
 lists each command's name, its doc (the one `*help*` shows) and its key in the
 buffer you opened it from; its commands include project files, outline search,
-text search, the tree, marks, drawers, recentering and `M-x describe-bindings`.
+text search, the tree, marks, drawers, recentering, `M-x describe-bindings`
+and the theme commands (see [Choosing themes](#choosing-themes)).
 
 Each major mode is an `M-x` command too (`org-mode`, `markdown-mode`,
 `text-mode`, `fundamental-mode`, `prog-mode` and the languages, such as
@@ -737,6 +738,29 @@ not set by faces; the frames, links and targets drawn around it are.
 | `file-info-warm-section`        | #ad9482                 | The file info panel's section headings in its warm skin.              |
 | `file-info-warm-sha`            | #b2a770                 | Commit hashes in the file info panel's warm skin.                     |
 | `file-info-warm-mode-line`      | on #251f1d              | The file info panel's mode line band in its warm skin.                |
+
+#### Choosing themes
+
+The active theme is a stack: a base theme (the built-in `default` or any
+`[themes.NAME]`), overlays on top of it in order, and the file's `[faces]`
+last. Three `M-x` commands change it, each in a minibuffer menu with the same
+completion keys as `M-x`:
+
+- `M-x load-theme` chooses the base; the overlays stay on top.
+- `M-x enable-theme` stacks another theme on top as an overlay.
+- `M-x disable-theme` removes an overlay.
+
+Moving the selection shows its result at once: the interface and the buffer
+on screen recolour as you scroll through the choices. `ESC` or `C-g` puts back
+the themes you started with; `RET` keeps the one shown. A swap renders the
+buffer on screen again, which takes a moment on a very large file; once
+chosen, a theme costs nothing more than the default.
+
+The choice is kept for the next start in a state file beside the faces file,
+named after it (`faces.toml` keeps `faces.state.toml`), so your faces file is
+never rewritten. While the state file exists it replaces `active`; delete it
+to start from `active` again. A theme the faces file no longer defines is
+dropped and reported in `*log*`.
 
 ## Develop
 

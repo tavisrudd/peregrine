@@ -173,7 +173,13 @@ const AREAS: &[Area] = &[
     Area {
         title: "Other",
         intro: "Commands without a key of their own run from M-x by name.",
-        commands: &[Command::Execute, Command::Suspend],
+        commands: &[
+            Command::Execute,
+            Command::Suspend,
+            Command::LoadTheme,
+            Command::EnableTheme,
+            Command::DisableTheme,
+        ],
         mode: None,
     },
 ];

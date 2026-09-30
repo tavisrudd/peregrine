@@ -5,6 +5,7 @@
 use super::{
     canvas::Canvas,
     command_palette::CommandPalette,
+    faces,
     file_info::FileInfo,
     file_location,
     file_picker::FilePicker,
@@ -12,6 +13,7 @@ use super::{
     mark_picker::MarkPicker,
     navigation::Navigation,
     preview::Preview,
+    theme_picker::{Purpose as ThemePurpose, ThemePicker},
     xref::XrefPicker,
     ScreenSize,
 };
@@ -40,6 +42,8 @@ pub(super) enum Overlay {
     CommandPalette(CommandPalette),
     /// Definition candidates (`M-.`).
     Xref(XrefPicker),
+    /// `M-x load-theme`, `enable-theme` and `disable-theme`.
+    ThemePicker(ThemePicker),
 }
 
 impl Overlay {
@@ -52,7 +56,11 @@ impl Overlay {
     pub(super) fn is_menu(&self) -> bool {
         matches!(
             self,
-            Self::FilePicker(_) | Self::MarkPicker(_) | Self::CommandPalette(_) | Self::Xref(_)
+            Self::FilePicker(_)
+                | Self::MarkPicker(_)
+                | Self::CommandPalette(_)
+                | Self::Xref(_)
+                | Self::ThemePicker(_)
         )
     }
 
@@ -61,6 +69,7 @@ impl Overlay {
         match self {
             Self::CommandPalette(_) => Some(KeyMode::CommandPalette),
             Self::Xref(_) => Some(KeyMode::Xref),
+            Self::ThemePicker(_) => Some(KeyMode::ThemePicker),
             Self::FilePicker(picker) => Some(if picker.is_project_files() {
                 KeyMode::FindFile
             } else {
@@ -80,6 +89,10 @@ impl Overlay {
             Self::MarkPicker(picker) => picker.draw(frame, screen),
             Self::CommandPalette(palette) => palette.draw(frame, screen),
             Self::Xref(picker) => picker.draw(frame, screen.width, screen.height),
+            Self::ThemePicker(picker) => {
+                picker.draw(frame, screen);
+                Ok(())
+            }
             Self::None | Self::FileInfo(_) => Ok(()),
         }
     }
@@ -116,6 +129,16 @@ impl Overlay {
     pub(super) fn take_command_palette(&mut self) -> Option<CommandPalette> {
         match std::mem::take(self) {
             Self::CommandPalette(palette) => Some(palette),
+            other => {
+                *self = other;
+                None
+            }
+        }
+    }
+
+    pub(super) fn take_theme_picker(&mut self) -> Option<ThemePicker> {
+        match std::mem::take(self) {
+            Self::ThemePicker(picker) => Some(picker),
             other => {
                 *self = other;
                 None
@@ -165,8 +188,10 @@ fn marked_buffer_picker(nav: &mut Navigation, height: usize) -> FilePicker {
     picker
 }
 
-/// The overlay a command opens: find file, marked buffers or file info. Key
-/// bindings, the modeline click and `M-x` all open them through here.
+/// The overlay a command opens: find file, marked buffers, file info or the
+/// theme picker. Key bindings, the modeline click and `M-x` all open them
+/// through here. A theme command with nothing to choose echoes why and
+/// opens nothing (`Overlay::None`).
 pub(super) fn command_overlay(
     command: ViewCommand,
     nav: &mut Navigation,
@@ -204,6 +229,25 @@ pub(super) fn command_overlay(
                 nav.location().path,
                 selected_id,
             )))
+        }
+        ViewCommand::LoadTheme | ViewCommand::EnableTheme | ViewCommand::DisableTheme => {
+            let purpose = match command {
+                ViewCommand::LoadTheme => ThemePurpose::Load,
+                ViewCommand::EnableTheme => ThemePurpose::Enable,
+                _ => ThemePurpose::Disable,
+            };
+            Some(
+                match ThemePicker::open(purpose, faces::faces_file(), faces::stack()) {
+                    Ok(picker) => {
+                        picker.adjust_viewport(&mut nav.app, &mut nav.source_view, height);
+                        Overlay::ThemePicker(picker)
+                    }
+                    Err(message) => {
+                        nav.echo(message);
+                        Overlay::None
+                    }
+                },
+            )
         }
         _ => None,
     }

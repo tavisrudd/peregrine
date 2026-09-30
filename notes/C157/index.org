@@ -57,10 +57,62 @@ persists for the next start.
   =notes/file-picker-regression-2026-09-28.md=; tmux screenshots of two
   themes and an overlay.
 
-* TODO Picker and overlay stack
+* DONE Picker and overlay stack
 :PROPERTIES:
 :ID:       org:01a0f001-7128-7e6e-9dd3-56a7249ef635
 :ADDED:    [2026-09-29 Tue 18:50]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 19:48] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 
 A load-theme picker with live preview, overlay toggles, persistence.
+
+** Design
+:PROPERTIES:
+:ID:       org:01a0f034-9b23-71bc-a1aa-3f5d73d13513
+:ADDED:    [2026-09-29 Tue 19:46]
+:END:
+The picker is [[file-rev:3e1a14c:src/tui/overlay.rs][Overlay]]'s new
+=ThemePicker= (=src/tui/theme_picker.rs=), a minibuffer menu in its own
+minor mode (=theme-picker-mode=) with the shared menu and input keys. Three
+Emacs-named =M-x= commands open it: =load-theme= replaces the base theme and
+keeps the overlays, =enable-theme= stacks a theme on top, =disable-theme=
+removes an overlay. Three commands rather than one picker with toggles:
+each keeps the plain completing-read model (typing narrows, =RET= accepts),
+where a toggle key would compete with the query for keys, and each previews
+the one stack its selection gives.
+
+Moving the selection calls =faces::activate_stack= with the stack the
+selection gives; the shown document restyles on the next frame through
+=App::restyle=, and the interface reads the new table as it draws. Esc and
+=C-g= activate the opening stack again: tables are interned, so the
+restored stack gets back its table and generation. The picker previews a
+theme, not a buffer, so it does not go through the buffer preview pipeline.
+
+The stack (=faces::ThemeStack=: a base and overlays) persists in a state
+file beside the faces file, =NAME.state.toml= for =NAME.toml=: the user's
+faces file is never rewritten (its comments stay, and a read-only link from
+a Nix profile still works), and theme names stay with the file that defines
+them. While the state file exists it replaces the faces file's =active=; a
+name the faces file lost is dropped and reported in =*log*=.
+
+** Measurement
+:PROPERTIES:
+:ID:       org:01a0f034-9b2a-7154-b80e-c9beab476553
+:ADDED:    [2026-09-29 Tue 19:46]
+:END:
+Receipt =~/.cache/org-view/ab/20260929T194500-c157-themes/receipt.json=:
+control 3e1a14c against the candidate tree, release, CPU 22, six rounds
+with an A/A null. =--print= output is identical on every document and width.
+Instructions per copy, candidate over control, median: 0.9936 to 1.0021,
+each inside the control's own layout spread over the rounds; the null stays
+within 0.0002. The source scroll harness is the same at 100x30 and 54x30
+(p50 and p95 within one microsecond, parity ok): no cost once chosen. Theme swap cost (=theme_swap_harness=, release, one
+swap, restyle and draw, 20 swaps): the 365 KB review report p50 16.5 ms at
+100 and 54 columns; the 4.7 MB source-heavy synthetic file p50 273 ms at 100
+columns and 314 ms at 54. The swap is one synchronous render of the shown
+document, so on very large files a held selection key lags; once chosen,
+frames read the flat table only.
