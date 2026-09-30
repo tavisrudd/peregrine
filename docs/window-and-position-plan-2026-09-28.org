@@ -170,7 +170,9 @@ Zoom is per window, including when two windows display the same buffer.
   (user, 2026-09-29): its commands live there, never in the implicit global
   namespace, which holds only built-ins, so they render as
   =<ns>/<mode>-<cmd>= and cannot collide with built-ins or with each other
-  (=decision-mode-names=).
+  (=decision-mode-names=). The namespace is a separate field: an
+  extension's mode name symbol, command names and descriptions do not
+  repeat it; rendering adds =<ns>/= where a name is shown.
 - <<decision-immutable>> Prefer immutable data in the Clojure style
   (persistent values, one owner that swaps in new state), without a JVM.
   Extensions receive read-only snapshots and return effects instead of
