@@ -1054,7 +1054,8 @@ impl Fused {
             source,
             color,
             highlight,
-            hide_markers: faces::settings().hides_emphasis_markers(),
+            hide_markers: faces::settings().hides_emphasis_markers()
+                && !layout.decorations.is_plain(),
             width: layout.columns(width),
             fill_width: layout.width(width),
             layout,
@@ -3086,6 +3087,27 @@ mod tests {
             .expect("covered");
         assert!(fused.text.contains("#+begin_src rust\n"), "{}", fused.text);
         assert!(fused.text.contains("|-"), "{}", fused.text);
+    }
+
+    /// Plain shows every marker whatever the theme says, in the pass and
+    /// the reference alike.
+    #[test]
+    fn plain_markers_are_shown_and_match_the_reference() {
+        let source = "* H *b*\nUse =code= and ~cmd~ and *bold /it/* _u_ +s+.\n\
+                      | *a* | =x= |\n|---+---|\n- item ~y~\n";
+        for width in [100, 30] {
+            let folds = Folds::new();
+            let expected = render_reference(&plain_input(source, width, &folds));
+            let mut fused = Fused::default();
+            fused
+                .render(&plain_input(source, width, &folds))
+                .expect("covered");
+            assert_eq!(fused.text, expected.text, "width {width}");
+            assert!(fused
+                .text
+                .contains("Use =code= and ~cmd~ and *bold /it/* _u_ +s+.\n"));
+            assert!(fused.text.contains("* H *b*\n"), "{}", fused.text);
+        }
     }
 
     #[test]

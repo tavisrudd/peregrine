@@ -145,9 +145,15 @@ impl<'a> Markup<'a> {
         }
     }
 
-    /// The markup drawn for plain rows when `plain`.
+    /// The markup drawn for plain rows when `plain`: emphasis, code and
+    /// verbatim markers and backtick fences always show as typed,
+    /// whatever the theme's `hide-emphasis-markers` says.
     fn plain(self, plain: bool) -> Self {
-        Self { plain, ..self }
+        Self {
+            plain,
+            hide_markers: self.hide_markers && !plain,
+            ..self
+        }
     }
 }
 
@@ -4509,12 +4515,14 @@ mod tests {
                 markdown.literal_view(),
             )
             .text;
-            assert!(
-                text.contains("- x and more"),
-                "{}: {text}",
-                decorations.is_plain()
-            );
-            assert!(text.contains("+ y"), "{}: {text}", decorations.is_plain());
+            // Plain keeps the backticks; the viewer hides them.
+            let (dash, plus) = if decorations.is_plain() {
+                ("`- x` and more", "`+ y`")
+            } else {
+                ("- x and more", "+ y")
+            };
+            assert!(text.contains(dash), "{}: {text}", decorations.is_plain());
+            assert!(text.contains(plus), "{}: {text}", decorations.is_plain());
             assert!(!text.contains("➤ y"), "{}: {text}", decorations.is_plain());
             let real = if decorations.is_plain() {
                 "- real"
@@ -4639,6 +4647,78 @@ mod tests {
             }
         }
         assert!(links > 100, "{links}");
+    }
+
+    #[test]
+    fn plain_keeps_emphasis_code_and_verbatim_markers_as_typed() {
+        let typed = "Use =code= and ~cmd~ and *bold* /it/ _u_ +s+ and =a b=.";
+        let shown = plain_print(&format!("* H\n{typed}\n"), "a.org", 100);
+        assert!(shown.ends_with(&format!("* H\n{typed}\n")), "{shown}");
+        // The viewer, with the theme hiding markers, still hides them.
+        let viewer = render(&format!("* H\n{typed}\n"), 100, false);
+        assert!(viewer.contains("Use code and cmd"), "{viewer}");
+        // A Markdown code span keeps its backticks, also at the start of a line.
+        let shown = plain_print(
+            "# H\nUse `-` and ``a ` b`` and *it*.\n`- x` starts.\n",
+            "a.md",
+            100,
+        );
+        assert!(shown.contains("Use `-` and ``a ` b`` and"), "{shown}");
+        assert!(shown.contains("\n`- x` starts."), "{shown}");
+    }
+
+    /// Every line of the repository Org files that holds emphasis, code or
+    /// verbatim spans prints with its markers, in plain.
+    #[test]
+    fn plain_keeps_the_markers_of_every_span_in_the_repository_files() {
+        let mut checked = 0;
+        for (path, bytes) in crate::test_fixtures::ORG_FILES {
+            let Ok(source) = std::str::from_utf8(bytes) else {
+                continue;
+            };
+            let shown = plain_org_rows(source).text;
+            let mut in_block = false;
+            let mut in_drawer = false;
+            let mut commented = false;
+            for line in source.lines() {
+                let trimmed = line.trim_start().to_ascii_lowercase();
+                if line.starts_with('*') {
+                    let title = line.trim_start_matches('*').trim_start();
+                    // A COMMENT subtree and a lane file's meta heading are not shown.
+                    commented = title.starts_with("COMMENT ") || title == "meta";
+                }
+                if trimmed.starts_with("#+begin_") {
+                    in_block = true;
+                } else if trimmed.starts_with("#+end_") {
+                    in_block = false;
+                } else if trimmed == ":end:" {
+                    in_drawer = false;
+                } else if trimmed.starts_with(':')
+                    && trimmed.ends_with(':')
+                    && !trimmed.contains(' ')
+                {
+                    in_drawer = true;
+                }
+                if in_block
+                    || in_drawer
+                    || commented
+                    || trimmed.starts_with(['#', '|', '*', ':'])
+                    || ["[[", "<<", "|", "\\", "$", "^", "_{"]
+                        .iter()
+                        .any(|bad| line.contains(bad))
+                {
+                    continue;
+                }
+                let has_span = ['=', '~']
+                    .iter()
+                    .any(|marker| line.matches(*marker).count() >= 2);
+                if has_span {
+                    assert!(shown.contains(line.trim_end()), "{path}: {line}");
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 100, "{checked}");
     }
 
     #[test]
