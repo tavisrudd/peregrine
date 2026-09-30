@@ -1790,8 +1790,17 @@
       "last": 210,
       "purpose": "Fused single-pass Org render spike",
       "sequence": 199
+    },
+    {
+      "count": 1,
+      "first": 211,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 211,
+      "purpose": "Performance and bug review",
+      "sequence": 200
     }
   ],
-  "next_id": 211,
+  "next_id": 212,
   "schema": "codex-task-id-allocations-v1"
 }
