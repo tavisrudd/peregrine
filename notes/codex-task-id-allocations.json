@@ -2042,8 +2042,17 @@
       "last": 238,
       "purpose": "Plain list bullets and tree stars",
       "sequence": 227
+    },
+    {
+      "count": 1,
+      "first": 239,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 239,
+      "purpose": "Directory argument opens the file picker",
+      "sequence": 228
     }
   ],
-  "next_id": 239,
+  "next_id": 240,
   "schema": "codex-task-id-allocations-v1"
 }
