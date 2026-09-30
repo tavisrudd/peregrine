@@ -94,10 +94,13 @@ performance, and the workflow rules every session follows.
   escaping; only a typed link becomes link syntax).
 - `src/org_scan.rs`: the one Org line scanner (headings, property drawers, blocks) for
   every text lookup that runs without a full parse; follows the renderer's rules. Also
-  `startup_visibility`, a buffer's first folds from `#+STARTUP:` and `:VISIBILITY:`.
+  `startup_visibility`, a buffer's first folds from `#+STARTUP:` and `:VISIBILITY:`,
+  and `element_at`, the element on a line, which Org and Markdown answer through the
+  `Elements` capability for `TAB` (`org-cycle`).
 - `src/folds.rs`: `Folds`, a buffer's fold state: per heading a subtree fold or a body
   fold (heading and child headings shown, its own text hidden), which the renderer, the
-  fold keys and search reveal all read.
+  fold keys and search reveal all read; `Folds::cycle` and `Folds::global_cycle` are
+  `TAB` and `S-TAB`, reading the state from the folds.
 - `src/paths.rs`: display paths and input resolution, including the `rg` Org ID lookup.
 - `src/tui.rs`: `App`, event loop, drawing, most modes.
 - `src/tui/keymap.rs`: named commands and key sequences, and the global and minor-mode

@@ -412,6 +412,113 @@ pub(crate) fn startup_visibility(source: &str) -> StartupVisibility {
     }
 }
 
+/// The indent of a plain list item's first line (`- `, `+ `, an indented
+/// `* `, `1.` or `1)` then a space), or `None` for any other line.
+pub(crate) fn list_item_indent(line: &str) -> Option<usize> {
+    let indent = line
+        .bytes()
+        .take_while(|byte| *byte == b' ' || *byte == b'\t')
+        .count();
+    let body = &line[indent..];
+    if indent > 0
+        && ["- ", "+ ", "* "]
+            .iter()
+            .any(|marker| body.starts_with(marker))
+    {
+        return Some(indent);
+    }
+    if ["- ", "+ "].iter().any(|marker| body.starts_with(marker)) {
+        return Some(indent);
+    }
+    let digits = body
+        .bytes()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
+    (digits > 0
+        && matches!(body.as_bytes().get(digits), Some(b'.' | b')'))
+        && body.as_bytes().get(digits + 1) == Some(&b' '))
+    .then_some(indent)
+}
+
+/// Whether `line` opens a drawer other than the property drawer: a
+/// `:NAME:` line (letters, digits, `-` and `_`) whose `:END:` line comes
+/// later in `rest`, the section after it, as Org's drawer rule reads it.
+fn opens_drawer(line: &str, rest: &str) -> bool {
+    let name = line.trim();
+    name.len() > 2
+        && name.starts_with(':')
+        && name.ends_with(':')
+        && name[1..name.len() - 1]
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+        && !trimmed_is(line, ":end:")
+        && rest.lines().any(|line| trimmed_is(line, ":end:"))
+}
+
+/// Whether the entry of a heading shows any text below its heading line:
+/// `entry` runs from the heading line to the next heading. Blank lines and
+/// keyword lines (`#+caption:`) never show, and drawers only when
+/// `show_drawers`, as the renderer hides them.
+pub(crate) fn entry_shows_text(entry: &str, show_drawers: bool) -> bool {
+    let mut in_drawer = false;
+    for line in structure(entry).skip(1) {
+        let text = line.text.trim();
+        let rest = &entry[(line.offset + line.text.len()).min(entry.len())..];
+        let hidden = match line.kind {
+            LineKind::DrawerBegin | LineKind::Property { .. } | LineKind::DrawerEnd => {
+                !show_drawers
+            }
+            LineKind::Text if in_drawer => {
+                in_drawer = !trimmed_is(text, ":end:");
+                true
+            }
+            LineKind::Text if !show_drawers && opens_drawer(text, rest) => {
+                in_drawer = true;
+                true
+            }
+            LineKind::Text => {
+                text.is_empty()
+                    || text.starts_with("#+")
+                        && text[2..]
+                            .split_once(':')
+                            .is_some_and(|(key, _)| !key.contains(char::is_whitespace))
+                        && !starts_ascii_ci(text, "#+results:")
+            }
+            _ => false,
+        };
+        if !hidden {
+            return true;
+        }
+    }
+    false
+}
+
+/// The element at the line starting at byte `line` of `section`, text
+/// from a heading line (or the start of the buffer) to the next heading,
+/// by the scanner's rules: a heading line, a block line (any line of a
+/// closed block), a drawer's opening line, a plain list item's first line,
+/// or text. See [`crate::mode::Elements`].
+pub(crate) fn element_at(section: &str, line: usize) -> crate::mode::Element {
+    use crate::mode::Element;
+    let Some(found) = structure(section).find(|scanned| scanned.offset >= line) else {
+        return Element::Text;
+    };
+    if found.offset != line {
+        return Element::Text;
+    }
+    let rest = &section[(found.offset + found.text.len()).min(section.len())..];
+    match found.kind {
+        LineKind::Heading(_) => Element::Heading,
+        LineKind::BlockBegin { .. } | LineKind::BlockLine { .. } | LineKind::BlockEnd { .. } => {
+            Element::Block
+        }
+        LineKind::DrawerBegin => Element::Drawer,
+        LineKind::Text if opens_drawer(found.text, rest) => Element::Drawer,
+        LineKind::Text if list_item_indent(found.text).is_some() => Element::Item,
+        _ => Element::Text,
+    }
+}
+
 /// Byte ranges of `#+begin_` .. `#+end_` blocks, end line included. Like
 /// orgize, a block whose end line does not come before the next headline is
 /// not a block (see the rules above).
@@ -435,8 +542,9 @@ pub(crate) fn block_ranges(source: &str) -> Vec<(usize, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{lines, startup_visibility, Heading, LineKind};
+    use super::{element_at, entry_shows_text, lines, startup_visibility, Heading, LineKind};
     use crate::folds::Fold;
+    use crate::mode::Element;
 
     fn kinds(source: &str) -> Vec<LineKind<'_>> {
         lines(source).map(|line| line.kind).collect()
@@ -643,5 +751,45 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn element_at_names_the_element_of_each_line() {
+        let section = "* Top\n:PROPERTIES:\n:ID: x\n:END:\ntext\n- item\n  more\n  - sub\n\
+                       #+begin_src sh\necho\n#+end_src\n:LOGBOOK:\n- note\n:END:\n\
+                       | a | b |\n#+begin_unclosed\n";
+        let at = |needle: &str| {
+            let line = section.find(needle).unwrap();
+            element_at(section, line)
+        };
+        assert_eq!(at("* Top"), Element::Heading);
+        assert_eq!(at(":PROPERTIES:"), Element::Drawer);
+        assert_eq!(at(":ID:"), Element::Text);
+        assert_eq!(at("text"), Element::Text);
+        assert_eq!(at("- item"), Element::Item);
+        assert_eq!(at("  more"), Element::Text);
+        assert_eq!(at("  - sub"), Element::Item);
+        for line in ["#+begin_src", "echo", "#+end_src"] {
+            assert_eq!(at(line), Element::Block, "{line}");
+        }
+        assert_eq!(at(":LOGBOOK:"), Element::Drawer);
+        // A table is text: its fields are read-only here.
+        assert_eq!(at("| a"), Element::Text);
+        // A block with no end is text.
+        assert_eq!(at("#+begin_unclosed"), Element::Text);
+    }
+
+    #[test]
+    fn entry_shows_text_skips_blank_lines_keywords_and_hidden_drawers() {
+        let drawer = "* A\n:PROPERTIES:\n:ID: x\n:END:\n\n";
+        assert!(!entry_shows_text(drawer, false));
+        assert!(entry_shows_text(drawer, true));
+        let logbook = "* A\n:LOGBOOK:\n- note\n:END:\n#+caption: c\n";
+        assert!(!entry_shows_text(logbook, false));
+        assert!(entry_shows_text(logbook, true));
+        assert!(entry_shows_text("* A\n:PROPERTIES:\n:END:\nbody\n", false));
+        assert!(entry_shows_text("* A\n#+results:\n: 1\n", false));
+        assert!(!entry_shows_text("* A\n", false));
+        assert!(!entry_shows_text("* A", false));
     }
 }
