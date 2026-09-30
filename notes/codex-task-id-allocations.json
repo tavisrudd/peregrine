@@ -1718,8 +1718,17 @@
       "last": 202,
       "purpose": "Tests pin the default palette",
       "sequence": 191
+    },
+    {
+      "count": 1,
+      "first": 203,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 203,
+      "purpose": "Picker panel shows the document through its rows",
+      "sequence": 192
     }
   ],
-  "next_id": 203,
+  "next_id": 204,
   "schema": "codex-task-id-allocations-v1"
 }
