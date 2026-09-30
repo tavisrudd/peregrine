@@ -2033,8 +2033,17 @@
       "last": 237,
       "purpose": "Relayout only the folds that changed",
       "sequence": 226
+    },
+    {
+      "count": 1,
+      "first": 238,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 238,
+      "purpose": "Plain list bullets and tree stars",
+      "sequence": 227
     }
   ],
-  "next_id": 238,
+  "next_id": 239,
   "schema": "codex-task-id-allocations-v1"
 }
