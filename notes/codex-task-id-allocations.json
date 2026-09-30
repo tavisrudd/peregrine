@@ -1520,8 +1520,17 @@
       "last": 180,
       "purpose": "Linked source rows skip typed syntax",
       "sequence": 169
+    },
+    {
+      "count": 1,
+      "first": 181,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 181,
+      "purpose": "TAB is org-cycle",
+      "sequence": 170
     }
   ],
-  "next_id": 181,
+  "next_id": 182,
   "schema": "codex-task-id-allocations-v1"
 }
