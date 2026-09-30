@@ -2024,8 +2024,17 @@
       "last": 236,
       "purpose": "Plain output when there is no terminal",
       "sequence": 225
+    },
+    {
+      "count": 1,
+      "first": 237,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 237,
+      "purpose": "Relayout only the folds that changed",
+      "sequence": 226
     }
   ],
-  "next_id": 237,
+  "next_id": 238,
   "schema": "codex-task-id-allocations-v1"
 }
