@@ -352,6 +352,14 @@ Zoom is per window, including when two windows display the same buffer.
   level deeper than the deepest heading, by digit or arrow, also shows
   everything (2026-09-29).
   Status: done in card C168.
+- <<decision-tab-org-cycle>> =TAB= is =org-cycle= at the element at
+  point, as in Org (decided 2026-09-29, card C181). On a heading it
+  rotates FOLDED (heading only) → CHILDREN (its text and its direct child
+  headings, each folded) → SUBTREE (everything), going from CHILDREN
+  straight to FOLDED when the heading has no children; on a plain list
+  item with sub-items it cycles the same way over the item; on a block or
+  drawer it toggles that element. =TAB= no longer moves to the next
+  heading.
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
   movement, cannot scroll, and leaves the header showing the outline of the

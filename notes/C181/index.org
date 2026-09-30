@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C181
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: tab = org-cycle normal behaviour at current element; read the org docs
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f0a8-e718-7ef1-b60d-672133002b3d
+:ADDED:    [2026-09-29 Tue 21:53]
+:END:
+#+title: C181 — TAB is org-cycle
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f0a8-e71f-7a34-98df-c61de95788d4
+:ADDED:    [2026-09-29 Tue 21:53]
+:END:
+
+User 2026-09-29: "tab = org-cycle normal behaviour at current element.
+read the org docs". Window plan =decision-tab-org-cycle= has the rule.
+From the Org manual (Global and local cycling) and =org-cycle='s doc
+string:
+
+#+begin_example
+,-> FOLDED -> CHILDREN -> SUBTREE --.
+'-----------------------------------'
+#+end_example
+
+- FOLDED: only the heading. CHILDREN: the heading, its own text and its
+  direct child headings, each folded. SUBTREE: the whole subtree with
+  body text. With no child headings, CHILDREN goes straight to FOLDED.
+- On a plain list item with sub-items, the same cycle over the item
+  (=org-cycle-include-plain-lists=); on a block or drawer, toggle it.
+- Today =TAB= and =S-TAB= move to the next and previous heading, and
+  =RET= toggles a fold two ways.
+
+Folds today are a subtree fold and a body fold; C178 adds a third kind
+for fold depth (text shown, children hidden). CHILDREN is the heading
+open with each direct child subtree-folded, so it needs no new kind.
+Starts after C178 merges (both change =Folds= users).
+
+Open for the user: =S-TAB= (Org: =org-global-cycle=, OVERVIEW → CONTENTS
+→ SHOW ALL), and which keys keep next/previous heading motion.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f0a8-e723-725f-aa57-a59e709d2083
+:ADDED:    [2026-09-29 Tue 21:53]
+:END:
+
+- Allowed paths: fold commands in =src/tui.rs=, =src/folds.rs=,
+  =src/tui/keymap.rs=, =src/mode.rs= (the outline keymap), list item and
+  block lookups the mode answers, =README.md=, =*help*= areas, tests.
+- Starts after C178.
+- Gate: a named =core/org-cycle= command bound to =TAB= in the outline
+  modes, cycling through =Folds= as the rule says, written once over the
+  outline interface (the mode answers where the element at point is);
+  tests per state and element kind; README and =*help*=; tmux check at
+  100 and 54 columns.
+
+* TODO Cycle the element at point
+:PROPERTIES:
+:ID:       org:01a0f0a8-e727-7dd9-bcff-e24539353b6a
+:ADDED:    [2026-09-29 Tue 21:53]
+:END:
+
+Implement =org-cycle= on headings, list items, blocks and drawers.
