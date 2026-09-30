@@ -701,6 +701,7 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
     symbols: Some(&Grammar {
         language: || tree_sitter_rust::LANGUAGE.into(),
         outline: source_outline::declarations,
+        by_piece: true,
     }),
     icon: Some(Icon {
         glyph: "",
@@ -718,6 +719,7 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     symbols: Some(&Grammar {
         language: || tree_sitter_python::LANGUAGE.into(),
         outline: source_outline::declarations,
+        by_piece: true,
     }),
     icon: Some(Icon {
         glyph: "",
@@ -735,6 +737,7 @@ pub(crate) static JS_MODE: MajorMode = MajorMode {
     symbols: Some(&Grammar {
         language: || tree_sitter_javascript::LANGUAGE.into(),
         outline: source_outline::declarations,
+        by_piece: true,
     }),
     icon: Some(Icon {
         glyph: "",
@@ -762,6 +765,7 @@ pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     symbols: Some(&Grammar {
         language: || tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         outline: source_outline::declarations,
+        by_piece: true,
     }),
     icon: Some(Icon {
         glyph: "",
@@ -778,6 +782,7 @@ pub(crate) static TSX_MODE: MajorMode = MajorMode {
     symbols: Some(&Grammar {
         language: || tree_sitter_typescript::LANGUAGE_TSX.into(),
         outline: source_outline::declarations,
+        by_piece: true,
     }),
     parent: Some(&TYPESCRIPT_MODE),
     ..MajorMode::BASE
@@ -791,6 +796,7 @@ pub(crate) static GO_MODE: MajorMode = MajorMode {
     symbols: Some(&Grammar {
         language: || tree_sitter_go::LANGUAGE.into(),
         outline: source_outline::declarations,
+        by_piece: true,
     }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
@@ -803,6 +809,7 @@ pub(crate) static JSON_MODE: MajorMode = MajorMode {
     symbols: Some(&Grammar {
         language: || tree_sitter_json::LANGUAGE.into(),
         outline: source_outline::json_outline,
+        by_piece: false,
     }),
     icon: Some(Icon {
         glyph: "",
@@ -819,6 +826,7 @@ pub(crate) static TOML_MODE: MajorMode = MajorMode {
     symbols: Some(&Grammar {
         language: || tree_sitter_toml_ng::LANGUAGE.into(),
         outline: source_outline::toml_outline,
+        by_piece: false,
     }),
     icon: Some(Icon {
         glyph: "",
@@ -837,6 +845,7 @@ pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
     symbols: Some(&Grammar {
         language: || tree_sitter_elisp::LANGUAGE.into(),
         outline: source_outline::elisp_outline,
+        by_piece: false,
     }),
     icon: Some(Icon {
         glyph: "",

@@ -49,13 +49,94 @@ fn bare_type(text: &str) -> String {
 pub(crate) struct Grammar {
     pub(crate) language: fn() -> Language,
     pub(crate) outline: fn(Node<'_>, &[u8]) -> Vec<Symbol>,
+    /// Whether `outline` of a run of whole top-level items is the same as
+    /// its part of the outline of the whole file (a declaration outline:
+    /// nothing in one item depends on another). A tree costs about
+    /// thirty-five times the text it parses, so a large source is parsed a
+    /// piece at a time and each piece's tree dropped.
+    pub(crate) by_piece: bool,
+}
+
+/// The size of one parse of a large source: a source longer than this is
+/// parsed in pieces of about this size.
+const PIECE_BYTES: usize = 1 << 18;
+
+/// How many cut points a piece tries before it grows.
+const CUTS_TRIED: usize = 3;
+
+/// Whether a piece of a source may start at `at`: the start of a line whose
+/// first byte opens something (not indentation, not a closing bracket).
+fn starts_item(source: &[u8], at: usize) -> bool {
+    at > 0
+        && source[at - 1] == b'\n'
+        && source
+            .get(at)
+            .is_some_and(|byte| !byte.is_ascii_whitespace() && !matches!(byte, b'}' | b')' | b']'))
+}
+
+impl Grammar {
+    fn parser(&self) -> Option<Parser> {
+        let mut parser = Parser::new();
+        parser.set_language(&(self.language)()).ok()?;
+        Some(parser)
+    }
+
+    /// The symbols of `source` parsed `piece` bytes at a time. A piece ends
+    /// where a line begins, and is used only when its own parse has no error:
+    /// a cut inside an item leaves an unterminated string, comment or block,
+    /// so it is refused and the piece ends earlier or grows. The last piece
+    /// is used as it parses.
+    fn symbols_by_piece(&self, parser: &mut Parser, source: &[u8], piece: usize) -> Vec<Symbol> {
+        let piece = piece.max(2);
+        let mut result = Vec::new();
+        let (mut start, mut rows_before, mut size) = (0usize, 0usize, piece);
+        while start < source.len() {
+            let limit = start.saturating_add(size).min(source.len());
+            let last = limit == source.len();
+            let cuts = (start + size / 2..=limit)
+                .rev()
+                .filter(|at| starts_item(source, *at))
+                .take(CUTS_TRIED);
+            let ends = if last { Some(limit) } else { None };
+            let mut used = None;
+            for end in ends.into_iter().chain(cuts.filter(|_| !last)) {
+                let Some(tree) = parser.parse(&source[start..end], None) else {
+                    return result;
+                };
+                let root = tree.root_node();
+                if last || !root.has_error() {
+                    let mut symbols = (self.outline)(root, &source[start..end]);
+                    for symbol in &mut symbols {
+                        symbol.line += rows_before;
+                        symbol.end_line += rows_before;
+                    }
+                    used = Some((end, symbols));
+                    break;
+                }
+            }
+            let Some((end, symbols)) = used else {
+                size = size.saturating_mul(2);
+                continue;
+            };
+            result.extend(symbols);
+            rows_before += source[start..end]
+                .iter()
+                .filter(|byte| **byte == b'\n')
+                .count();
+            start = end;
+            size = piece;
+        }
+        result
+    }
 }
 
 impl Symbols for Grammar {
     fn symbols(&self, source: &[u8]) -> Vec<Symbol> {
-        let mut parser = Parser::new();
-        if parser.set_language(&(self.language)()).is_err() {
+        let Some(mut parser) = self.parser() else {
             return Vec::new();
+        };
+        if self.by_piece && source.len() > PIECE_BYTES {
+            return self.symbols_by_piece(&mut parser, source, PIECE_BYTES);
         }
         let Some(tree) = parser.parse(source, None) else {
             return Vec::new();
@@ -816,5 +897,121 @@ mod tests {
         }
         let anonymous = parse(Path::new("x.js"), b"export default () => 1;\n");
         assert_eq!(anonymous[0].label, "export default");
+    }
+
+    /// A declaration grammar over `language`, as a mode descriptor carries it.
+    fn declaration_grammar(language: fn() -> Language) -> Grammar {
+        Grammar {
+            language,
+            outline: declarations,
+            by_piece: true,
+        }
+    }
+
+    /// The outline of `source` parsed whole and `piece` bytes at a time.
+    fn whole_and_by_piece(
+        grammar: &Grammar,
+        source: &[u8],
+        piece: usize,
+    ) -> (Vec<Symbol>, Vec<Symbol>) {
+        let mut parser = grammar.parser().unwrap();
+        let tree = parser.parse(source, None).unwrap();
+        let whole = (grammar.outline)(tree.root_node(), source);
+        (whole, grammar.symbols_by_piece(&mut parser, source, piece))
+    }
+
+    #[test]
+    fn a_source_parsed_in_pieces_has_the_same_outline_as_parsed_whole() {
+        let rust = declaration_grammar(|| tree_sitter_rust::LANGUAGE.into());
+        let mut checked = 0;
+        for (path, text) in crate::test_fixtures::SOURCES {
+            if !path.ends_with(".rs") {
+                continue;
+            }
+            for piece in [97, 1500, 20_000] {
+                let (whole, pieces) = whole_and_by_piece(&rust, text.as_bytes(), piece);
+                assert_eq!(whole, pieces, "{path} in pieces of {piece} bytes");
+                checked += whole.len();
+            }
+        }
+        assert!(checked > 1000, "the sources hold many symbols");
+    }
+
+    #[test]
+    fn pieces_keep_python_typescript_and_go_outlines() {
+        let python = declaration_grammar(|| tree_sitter_python::LANGUAGE.into());
+        let typescript = declaration_grammar(|| tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into());
+        let go = declaration_grammar(|| tree_sitter_go::LANGUAGE.into());
+        let cases: [(&Grammar, String); 3] = [
+            (
+                &python,
+                "class A:\n    def f(self):\n        return 1\n\n\ndef g():\n    x = 1; y = 2\n    return x\n".repeat(40),
+            ),
+            (
+                &typescript,
+                "export class A {\n  run() {}\n}\nfunction g() { return 1 }; const h = () => 2;\ninterface I { a: number }\n".repeat(40),
+            ),
+            (
+                &go,
+                "package main\ntype T struct{}\nfunc (t T) Run() {}\nfunc g() {}\n".replace("package main\n", "").repeat(40).replacen("type", "package main\ntype", 1),
+            ),
+        ];
+        for (grammar, text) in &cases {
+            for piece in [1, 7, 61, 300] {
+                let (whole, pieces) = whole_and_by_piece(grammar, text.as_bytes(), piece);
+                assert!(!whole.is_empty());
+                assert_eq!(whole, pieces, "pieces of {piece} bytes");
+            }
+        }
+    }
+
+    /// Peak resident size of parsing a large source, read in a child process
+    /// that holds nothing else (the test executable run again on this test).
+    #[test]
+    fn a_large_source_is_parsed_in_pieces_so_its_tree_stays_small() {
+        const CHILD: &str = "OV_OUTLINE_PEAK_CHILD";
+        let source_len = 8 << 20;
+        if std::env::var_os(CHILD).is_some() {
+            let item = "pub struct S<T> { pub v: T }\nimpl<T> S<T> {\n    pub fn get(&self) -> &T { &self.v }\n}\npub fn run(x: usize) -> usize { let y = x * 2; y + 1 }\n";
+            let source = item.repeat(source_len / item.len() + 1);
+            let symbols = parse(Path::new("big.rs"), source.as_bytes());
+            assert!(symbols.len() > 1000);
+            let status = std::fs::read_to_string("/proc/self/status").unwrap();
+            let peak_kib: usize = status
+                .lines()
+                .find_map(|line| line.strip_prefix("VmHWM:"))
+                .and_then(|rest| rest.trim().trim_end_matches("kB").trim().parse().ok())
+                .unwrap();
+            println!("PEAK_KIB={peak_kib}");
+            return;
+        }
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "source_outline::tests::a_large_source_is_parsed_in_pieces_so_its_tree_stays_small",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let peak_kib: usize = stdout
+            .lines()
+            .find_map(|line| line.split("PEAK_KIB=").nth(1))
+            .unwrap_or_else(|| {
+                panic!(
+                    "child printed no peak: {stdout}{}",
+                    String::from_utf8_lossy(&output.stderr)
+                )
+            })
+            .parse()
+            .unwrap();
+        // One tree of the whole source is about thirty-five times its size
+        // (nearly 500 MiB here; about 85 MiB with pieces); the pieces and the symbols stay under.
+        assert!(
+            peak_kib < 160 * 1024,
+            "parsing {source_len} bytes peaked at {peak_kib} KiB"
+        );
     }
 }
