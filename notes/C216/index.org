@@ -67,12 +67,30 @@ coloured =--print= 1.001 to 1.007 before the up-front block refusal;
 scroll harness a wash (=~/.cache/org-view/ab/20260930T110453-c216-task1-plain/=
 and =20260930T110541-c216-task1-color/=).
 
-* TODO Fitting table cells taken whole
+* DONE Fitting table cells taken whole
 :PROPERTIES:
 :ID:       org:01a0f352-f103-7e7e-a814-db1cf5955d61
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 11:23] \\
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
 A cell whose measured width (=cell_recs=) fits its column is copied whole, without glyph records; drop the linear style search per escape in =wrap_cell=. Tables are 22 per cent of what the pass still spends.
+
+Result: =copy_cell= writes a fitting cell as its one row in a pass over
+its text (runs of one style opened once, as =wrap_cell= writes them); a
+cell that starts with a blank is left to =wrap_cell=, which now gives a
+glyph the last glyph's style index when the style reads the same instead
+of searching every earlier style. Parity:
+=table_cells_whole_or_wrapped_match_the_reference= and the corpus. Receipt
+against the previous task's commit, plain =--print=, instructions per copy:
+synthetic 0.985 at 100 columns and 0.996 at 54 (its cells mostly wrap at
+54), the spike report 0.943 and 0.991, window plan and =performance.org=
+0.995 to 1.002 (=~/.cache/org-view/ab/20260930T112301-c216-task2-tables/=). Measuring
+and rendering the cells, not wrapping them, is most of what tables still
+cost.
 
 * TODO Corpus parity test
 :PROPERTIES:

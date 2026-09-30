@@ -175,6 +175,8 @@ struct TableArena {
     styles: String,
     style_ranges: Vec<(usize, usize)>,
     style: String,
+    /// The style [`copy_cell`] last opened.
+    active: String,
     /// The wrapped rows of one table row's cells: column, range of
     /// `visual`, width.
     visual: String,
@@ -2207,14 +2209,17 @@ impl Fused {
             table.column_rows.clear();
             let mut height = 1;
             for column in 0..table.widths.len() {
-                let (from, to) = if column < count {
+                let (from, to, width) = if column < count {
                     let cell = table.cell_recs[first_cell + column];
-                    (cell.0, cell.1)
+                    (cell.0, cell.1, cell.2)
                 } else {
-                    (0, 0)
+                    (0, 0, 0)
                 };
                 table.column_rows.push(table.visual_rows.len());
-                height = height.max(wrap_cell(table, from, to, table.widths[column], column));
+                let fits = width <= table.widths[column] && copy_cell(table, from, to, column);
+                if !fits {
+                    height = height.max(wrap_cell(table, from, to, table.widths[column], column));
+                }
             }
             for visual in 0..height {
                 push_spaces(&mut self.text, current_level);
@@ -2492,6 +2497,63 @@ impl Fused {
     }
 }
 
+/// A cell that fits its column, written as its one row: as [`wrap_cell`]
+/// writes a row (each run of one style opened once and closed with a
+/// reset), in one pass over the cell's text, without glyph records or a
+/// style table. A cell that starts with a blank, which `wrap_cell` drops,
+/// is left to it: returns false having written nothing.
+fn copy_cell(table: &mut TableArena, from: usize, to: usize, column: usize) -> bool {
+    let TableArena {
+        cells,
+        style,
+        active,
+        visual,
+        visual_rows,
+        ..
+    } = table;
+    let content = &cells[from..to];
+    style.clear();
+    active.clear();
+    let written = visual.len();
+    let mut at = 0;
+    while at < content.len() {
+        let rest = &content[at..];
+        if let Some(after) = rest.strip_prefix("\x1b[") {
+            if let Some(end) = after.find('m') {
+                let escape = &rest[..end + 3];
+                if escape == "\x1b[0m" {
+                    style.clear();
+                } else {
+                    style.push_str(escape);
+                }
+                at += end + 3;
+                continue;
+            }
+        }
+        // The text up to the next escape shares one style.
+        let run = memchr::memchr(0x1b, &rest.as_bytes()[1..]).map_or(rest.len(), |next| next + 1);
+        let text = &rest[..run];
+        if written == visual.len() && active.is_empty() && text.starts_with(char::is_whitespace) {
+            return false;
+        }
+        if *active != *style {
+            if !active.is_empty() {
+                visual.push_str("\x1b[0m");
+            }
+            visual.push_str(style);
+            active.clone_from(style);
+        }
+        visual.push_str(text);
+        at += run;
+    }
+    if !active.is_empty() {
+        visual.push_str("\x1b[0m");
+    }
+    let shown = visible_width(&visual[written..]);
+    visual_rows.push((column, written, visual.len(), shown));
+    true
+}
+
 /// `wrap_table_cell` over `table.cells[from..to]` into `table.visual`: the
 /// cell's glyphs, each with the style it is drawn in, broken into rows of
 /// `width` columns at spaces. Returns the number of rows.
@@ -2516,7 +2578,13 @@ fn wrap_cell(table: &mut TableArena, from: usize, to: usize, width: usize, colum
     style_ranges.clear();
     style_ranges.push((0, 0));
     style.clear();
+    // The style of the last glyph, and whether an escape has changed the
+    // style since: the next glyph takes the last one's index when its style
+    // reads the same, index 0 when it has none, else a new one. Rows only
+    // compare a glyph's style with its neighbour's and with none, so no
+    // search of the earlier styles is needed.
     let mut style_index = 0;
+    let mut changed = false;
     let mut previous_char = '\0';
     let mut previous_end = usize::MAX;
     let mut at = 0;
@@ -2531,22 +2599,21 @@ fn wrap_cell(table: &mut TableArena, from: usize, to: usize, width: usize, colum
                     style.push_str(escape);
                 }
                 at += end + 3;
-                let (start, stop) = style_ranges[style_index];
-                if styles[start..stop] != **style {
-                    style_index = match style_ranges
-                        .iter()
-                        .position(|&(start, stop)| styles[start..stop] == **style)
-                    {
-                        Some(index) => index,
-                        None => {
-                            let start = styles.len();
-                            styles.push_str(style);
-                            style_ranges.push((start, styles.len()));
-                            style_ranges.len() - 1
-                        }
-                    };
-                }
+                changed = true;
                 continue;
+            }
+        }
+        if std::mem::take(&mut changed) {
+            let (start, stop) = style_ranges[style_index];
+            if styles[start..stop] != **style {
+                style_index = if style.is_empty() {
+                    0
+                } else {
+                    let start = styles.len();
+                    styles.push_str(style);
+                    style_ranges.push((start, styles.len()));
+                    style_ranges.len() - 1
+                };
             }
         }
         let ch = rest.chars().next().unwrap_or(' ');
@@ -2865,6 +2932,24 @@ mod tests {
                 for color in [true, false] {
                     assert_parity(source, width, color, &Folds::new());
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn table_cells_whole_or_wrapped_match_the_reference() {
+        // Cells that fit (copied whole) and cells that wrap, with styles
+        // that repeat, return to an earlier one, touch, nest and link, and
+        // wide characters.
+        let source = "* T\n\
+            | *a* *b* | =x= ~y~ =z= | 12.5 | [[https://example.org/a][a link]] |\n\
+            |---------+-------------+------+-----------------------------------|\n\
+            | *bold /it/ bold* | 表格 宽字符 | -3 | _u_ +s+ _u_ plain *b* _u_ |\n\
+            | [[https://example.org/very/long/path][a link with a long label]] words | x | 1,000 | |\n\
+            | *a*=b= | https://example.com/x?q=1 | | ~c~ ~d~ |\n";
+        for width in [100, 54, 40, 30, 20, 12] {
+            for color in [true, false] {
+                assert_parity(source, width, color, &Folds::new());
             }
         }
     }
