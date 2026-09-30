@@ -1430,8 +1430,17 @@
       "last": 170,
       "purpose": "Feature examples",
       "sequence": 159
+    },
+    {
+      "count": 1,
+      "first": 171,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 171,
+      "purpose": "Emoji width in example blocks",
+      "sequence": 160
     }
   ],
-  "next_id": 171,
+  "next_id": 172,
   "schema": "codex-task-id-allocations-v1"
 }
