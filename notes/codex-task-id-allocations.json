@@ -1826,8 +1826,17 @@
       "last": 214,
       "purpose": "Outline ID from a hidden heading",
       "sequence": 203
+    },
+    {
+      "count": 1,
+      "first": 215,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 215,
+      "purpose": "Fenced block highlighted on the UI thread",
+      "sequence": 204
     }
   ],
-  "next_id": 215,
+  "next_id": 216,
   "schema": "codex-task-id-allocations-v1"
 }
