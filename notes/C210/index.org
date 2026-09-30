@@ -72,7 +72,7 @@ the first migration card starts from it. Keep the branch.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-30 Wed 08:59] \\
-  Agent: opus-5.5-low
+  Agent: opus-5.5-medium
   Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :END:
 Every pass over the source or rendered text between file bytes and
@@ -95,7 +95,7 @@ per-pass costs and the viewer's consumers:
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-30 Wed 08:59] \\
-  Agent: opus-5.5-low
+  Agent: opus-5.5-medium
   Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :END:
 The data model and the one pass: what state the pass carries, which arenas
@@ -119,7 +119,7 @@ same pass. Second reads are named with their reasons:
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-30 Wed 08:59] \\
-  Agent: opus-5.5-low
+  Agent: opus-5.5-medium
   Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :END:
 Build the prototype for the covered subset beside the current renderer.
@@ -141,7 +141,7 @@ million allocations to none warm; open peak 85 MB to 20 MB:
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-30 Wed 08:59] \\
-  Agent: opus-5.5-low
+  Agent: opus-5.5-medium
   Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :END:
 Whether to migrate, and the sequence of cards that would get there without
