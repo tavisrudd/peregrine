@@ -25,6 +25,13 @@
 crate existed ("package ID specification =ov-render= did not match"), which
 blocks bisecting older history.
 
+
+Seen 2026-09-29 (C153/C88/C67 run): =retain-bin.sh --tree --tests= once
+named its binary after another checkout's revision (=41479c2=, the main
+checkout's HEAD) instead of this worktree's dirty tree, apparently racing
+another agent's retain; a rerun gave the right name. The script should
+derive the name from the tree it builds, not a shared location.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee4a-af79-7b5a-9e37-ade225bb7741

@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C158
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C153 report 2026-09-29: the Markdown to Org projection drops [text](url) links in headings; they render as plain text
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f008-1209-7efc-9222-f12984478d1a
+:ADDED:    [2026-09-29 Tue 18:57]
+:END:
+#+title: C158 — Markdown links in headings
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f008-1216-71f4-a864-bb2e9398ef3f
+:ADDED:    [2026-09-29 Tue 18:57]
+:END:
+
+A Markdown heading with a bracket link, such as =# See [the docs](https://x)=,
+renders the link text as plain text: the Markdown to Org projection
+(=src/document.rs=) drops the link from heading titles, while body links
+survive. Org headings and bare URLs in Markdown headings take the link
+face (C139, C153). Found in the C153 report.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f008-121b-75cd-b00d-b7881f086e39
+:ADDED:    [2026-09-29 Tue 18:57]
+:END:
+
+- Allowed paths: the heading projection in =src/document.rs=, tests.
+- Gate: a Markdown heading's bracket link renders, hovers and opens like
+  a body link; the tree, =M-t= and header show the link text; a test;
+  tmux check.
+
+* TODO Keep links in heading titles
+:PROPERTIES:
+:ID:       org:01a0f008-1221-7680-bda9-e60e6b249f35
+:ADDED:    [2026-09-29 Tue 18:57]
+:END:
+
+Project Markdown heading links to Org links.

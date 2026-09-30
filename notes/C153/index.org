@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C153
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C139 report 2026-09-29: a link in a heading (bracket or bare) renders as a grey underline instead of the link colour; pre-existing
 :CREATED_BY: Claude-Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 18:25]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 18:57]
+  Note: Heading colour resumes after links in 45a7455; Markdown bracket links in headings moved to C158
   Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:

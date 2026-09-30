@@ -89,6 +89,9 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 18:22] [[file-rev:5f6ca21:notes/C139/index.org][C139]] — Bare URLs in prose, 39bd609; +0.3-0.6% on URL-free docs
 - [2026-09-29 Tue 18:37] [[file-rev:9b8efb6:notes/C154/index.org][C154]] — Use split into subsections and key tables in 83051fe
 - [2026-09-29 Tue 18:45] [[file-rev:3e9148b:notes/C97/index.org][C97]] — Movement primitives in aa0f5a9..eed71cc; three user decisions moved to C155
+- [2026-09-29 Tue 18:57] [[file-rev:1499c60:notes/C153/index.org][C153]] — Heading colour resumes after links in 45a7455; Markdown bracket links in headings moved to C158
+- [2026-09-29 Tue 18:57] [[file-rev:1499c60:notes/C88/index.org][C88]] — Masked re-parse in a0e544b
+- [2026-09-29 Tue 18:57] [[file-rev:1499c60:notes/C67/index.org][C67]] — Glyph clusters in 7670429
 * meta
 :PROPERTIES:
 :LANE:     org-view
