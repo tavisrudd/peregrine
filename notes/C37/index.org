@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C37
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   QA pass 2026-09-29: findings that predate the merged fixes
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ec3f-9883-7475-9638-0871fad7750f
 :ADDED:    [2026-09-29 Tue 01:19]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 23:00]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 #+title: C37 — Source view header and outline pickers
 #+date: 2026-09-29
