@@ -66,8 +66,9 @@ performance, and the workflow rules every session follows.
   namespace, as data: built-ins are in `core` (`core/org-mode`,
   `core/find-file-mode`, `core/find-file-toggle-root`), extensions name
   theirs explicitly; a mode's command is `<ns>/<mode>-<cmd>`; key bindings name commands
-  fully qualified; `M-x` drops
-  the `core/` prefix from its display for now; one function renders names
+  fully qualified; the model is
+  always qualified, and dropping `core/` is an explicit per-UI choice passed
+  to the one function that renders names (only `M-x` makes it, for now)
   (window plan, `decision-mode-names`). New
   behaviour arrives as a new command in the right map, so `M-x` and
   `*help*` list it. The point: a mode's related commands are then easy to
