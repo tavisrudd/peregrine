@@ -56,7 +56,6 @@ own status index and is outside this order.
 - [[file-rev:395ce56:notes/C22/index.org][C22]] — Buffer-local fill column.
 - [[file-rev:395ce56:notes/C23/index.org][C23]] — Anchor backlinks.
 - [[file-rev:395ce56:notes/C24/index.org][C24]] — Raw and pretty views.
-- [[file-rev:395ce56:notes/C25/index.org][C25]] — Side-by-side tree and contents.
 
 * meta
 :PROPERTIES:

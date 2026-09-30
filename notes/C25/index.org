@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C25
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Show tree and contents side by side on wide screens
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-7587-79a0-b08b-12be15600665
 :ADDED:    [2026-09-28 Mon 22:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 15:07]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
 :END:
 #+title: C25 — Side-by-side tree and contents
 #+date: 2026-09-28
