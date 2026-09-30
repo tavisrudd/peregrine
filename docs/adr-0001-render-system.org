@@ -96,6 +96,37 @@ documented stable priority and source order; do not depend on container
 iteration order. A pulse may adjust foreground contrast while preserving
 the syntax face beneath it.
 
+<<faces-status>>Status of the face table (C156): every colour the renderer
+and the interface draw is a named face in =src/tui/faces.rs=, with Emacs's
+name where one exists and a built-in default; the defaults are the complete
+default theme. A theme is a sparse map from face names to attributes
+(foreground, background, bold, italic, underline and the other SGR
+attributes; any subset). The active theme is a stack: the default theme,
+then sparse overlays in order, a later overlay winning and an unspecified
+attribute falling through. The stack is composited once, off the frame
+path, into a flat =ResolvedTheme= that holds every face resolved, with its
+SGR string precomputed, and a generation. Render and draw code reads it by
+=FaceId= index only: no name lookup, merging or allocation per row or
+frame. Tables are interned by content and never freed, so styled strings
+stay valid and returning to an earlier stack reuses its table and
+generation.
+
+=faces::activate= swaps the table. Caches of styled output compare the
+generation they were drawn with: the shown document renders again on the
+next frame (=App::restyle=, synchronously, since a swap is a user action),
+a buried, preview or picker-origin document when it is next fitted to a
+window (=buffer::Fit=), and the header line, the mark picker's rows and
+the file information panel on their next draw. Everything else (modeline,
+echo area, file picker, xref and command palette rows, the tree, source
+symbols and comment links, row patches such as the current line, hover and
+pulse) reads faces as it draws. The canvas palette is keyed by colour and
+the presenter diffs cells, so the frame repaints only what changed. The
+user's faces file (=faces.toml=: =[themes.NAME]= overlays, the =active=
+stack and the user's own =[faces]= on top) is read once at start-up.
+Syntax colours still come from bat's theme and are outside the face table;
+the canvas does not use =PaintPlan= or =ThemePalette= (see the render
+status below). The theme picker that swaps stacks at runtime is C157.
+
 Buffer-global annotations, such as parsed links, are shared. Window-local
 annotations, such as search, selection, hover, and pulses, belong to a
 window. An overlay is a compact range or event record, not a copied row or
@@ -231,7 +262,7 @@ Contextual keymaps and link hit testing read the same source/display range
 metadata used for paint, so they do not build a second full-buffer map.
 Faces are named and theme-resolved outside the cell loop. Switching themes
 changes a theme generation and invalidates visible styles; it does not
-reparse source or refetch file metadata.
+reparse source or refetch file metadata ([[faces-status][implemented for the face table]]).
 
 * Failure and security rules
 

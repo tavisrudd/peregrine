@@ -232,8 +232,11 @@ impl CommandPalette {
                         entry.binding, entry.name, entry.detail
                     ),
                     format!(
-                        "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {:<22}  \x1b[38;2;137;140;145m{}\x1b[0m",
-                        entry.binding, entry.name, entry.detail
+                        "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {:<22}  {}{}\x1b[0m",
+                        entry.binding,
+                        entry.name,
+                        super::faces::COMPLETIONS_ANNOTATIONS,
+                        entry.detail
                     ),
                 )
             };

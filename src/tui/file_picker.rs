@@ -626,7 +626,7 @@ impl FilePicker {
                     column,
                     glyph,
                     content_width.saturating_sub(column),
-                    icon_face,
+                    &icon_face,
                 );
                 column = canvas.text(row, column, " ", content_width.saturating_sub(column));
             }

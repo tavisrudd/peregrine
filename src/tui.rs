@@ -798,6 +798,9 @@ struct App {
     folded: HashSet<usize>,
     outline: Vec<OutlineItem>,
     view: RenderOutput,
+    /// The theme generation `view` and everything drawn from it were
+    /// styled with; a theme swap renders them again (see `restyle`).
+    theme_generation: u64,
     highlighted_code: Vec<Option<CodeHighlightCache>>,
     full_view: RenderOutput,
     full_plain_lines: Vec<String>,
@@ -1048,7 +1051,9 @@ impl buffer::Fit for App {
     }
 
     fn fit(&mut self, width: usize, height: usize) {
-        if (self.width, self.height) != (width, height) {
+        if (self.width, self.height) != (width, height)
+            || self.theme_generation != faces::generation()
+        {
             self.reflow(width, height);
         }
     }
@@ -1245,7 +1250,9 @@ fn build_tree_outline(
         if let Some(line) = rendered_lines.get(heading.row) {
             let mut line = (*line).to_owned();
             if let Some(id) = &item.id {
-                line.push_str("  \x1b[38;2;96;101;111m[");
+                line.push_str("  ");
+                line.push_str(faces::OUTLINE_ID.ansi);
+                line.push('[');
                 line.push_str(id);
                 line.push_str("]\x1b[0m");
             }
@@ -1366,6 +1373,7 @@ impl App {
                 source_lines: Vec::new(),
                 code_blocks: Vec::new(),
             },
+            theme_generation: faces::generation(),
             highlighted_code: Vec::new(),
             full_view: RenderOutput {
                 text: String::new(),
@@ -2764,6 +2772,19 @@ impl App {
         }
     }
 
+    /// Renders the view again at its size if it was styled with another
+    /// theme than the active one. A theme swap is a user action: the one
+    /// synchronous render is its cost; frames without a swap compare one
+    /// number.
+    fn restyle(&mut self) -> bool {
+        if self.theme_generation == faces::generation() {
+            return false;
+        }
+        self.viewport_preview = None;
+        self.reflow(self.width, self.height);
+        true
+    }
+
     fn reflow(&mut self, width: usize, height: usize) {
         let render_width = width.saturating_sub(1).max(20);
         let anchor_line = self.search().and_then(|search| {
@@ -2778,6 +2799,7 @@ impl App {
         }
         self.width = width;
         self.height = height;
+        self.theme_generation = faces::generation();
         self.view = render_view_with_source_highlighting(
             &self.source,
             render_width,
@@ -4621,12 +4643,7 @@ impl App {
                 }
                 if let Some((_, start, end)) = hovered.filter(|(hover_row, _, _)| *hover_row == row)
                 {
-                    canvas.patch(
-                        y,
-                        start,
-                        end,
-                        Patch::background(faces::LINK_HOVER.bg.unwrap()),
-                    );
+                    canvas.patch(y, start, end, Patch::face(&faces::LINK_HOVER));
                 }
             }
         }
@@ -4892,7 +4909,9 @@ fn org_title_row(app: &App, starts_document: bool, max_width: usize) -> Option<S
     let title = distinct_org_title(app)?;
     let title = shorten_label(&title, max_width.saturating_sub(label_width(LABEL)));
     Some(format!(
-        "\x1b[38;2;137;140;145mTitle:\x1b[0m \x1b[1;38;2;210;180;140m{title}\x1b[0m"
+        "{}Title:\x1b[0m {}{title}\x1b[0m",
+        faces::ORG_DOCUMENT_INFO_KEYWORD,
+        faces::ORG_DOCUMENT_TITLE
     ))
 }
 
@@ -5108,9 +5127,14 @@ impl PositionNotice {
             },
             NoticeFade::Position => return false,
         };
+        // The notice's face at `shade` of 128, its full strength.
+        let [r, g, b] = faces::POSITION_NOTICE
+            .fg
+            .unwrap_or([128; 3])
+            .map(|channel| (u32::from(channel) * shade as u32 / 128).min(255) as u8);
         let _ = std::fmt::Write::write_fmt(
             output,
-            format_args!("\x1b[38;2;{shade};{shade};{shade}m{}\x1b[0m", self.label),
+            format_args!("\x1b[38;2;{r};{g};{b}m{}\x1b[0m", self.label),
         );
         true
     }
@@ -5474,9 +5498,12 @@ fn link_hits(
     lines: &[String],
     view: &RenderOutput,
 ) -> Vec<LinkHit> {
-    const LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
-    const LINK_CONTINUATION_STYLE: &str = "\x1b[4;1;38;2;81;175;239m";
-    const ANCHOR_STYLE: &str = "\x1b[1;38;2;198;164;108m";
+    // Links and anchors are found by the SGR sequences of their faces.
+    let (link_style, link_continuation_style, anchor_style) = (
+        faces::LINK.ansi,
+        faces::link_continuation(),
+        faces::ORG_TARGET.ansi,
+    );
     let targets = visible_link_occurrences(source, folded, show_drawers, rules, literals);
     let anchors = visible_anchor_occurrences(source, literals);
     let mut target_cursor = 0;
@@ -5500,7 +5527,7 @@ fn link_hits(
                         break;
                     }
                 }
-                if sequence == LINK_STYLE {
+                if sequence == link_style {
                     active = first_source_line
                         .zip(last_source_line)
                         .and_then(|(first, last)| {
@@ -5518,7 +5545,7 @@ fn link_hits(
                         });
                     last_target = active.clone();
                     start = active.as_ref().map(|_| column);
-                } else if sequence == ANCHOR_STYLE {
+                } else if sequence == anchor_style {
                     active = first_source_line
                         .zip(last_source_line)
                         .and_then(|(first, last)| {
@@ -5535,7 +5562,7 @@ fn link_hits(
                             Some(format!("#{}", anchor.target))
                         });
                     start = active.as_ref().map(|_| column);
-                } else if sequence == LINK_CONTINUATION_STYLE {
+                } else if sequence == link_continuation_style {
                     active = last_target.clone();
                     start = active.as_ref().map(|_| column);
                 } else if sequence == "\x1b[0m" {
@@ -5706,8 +5733,9 @@ fn search_prompt(query: &str, cursor: usize) -> String {
         &query[start..end]
     };
     format!(
-        "{}\x1b[48;2;220;50;47m{}\x1b[0m{}",
+        "{}{}{}\x1b[0m{}",
         &query[..start],
+        faces::MINIBUFFER_CURSOR,
         current,
         &query[end..]
     )
@@ -5797,12 +5825,13 @@ fn colored_outline_path(item: &OutlineItem, max_width: usize) -> String {
     let clipped = clip_outline_path(&path, max_width);
     let suffix = clipped.strip_prefix("… ").unwrap_or(&clipped);
     if !path.ends_with(suffix) {
-        return format!("\x1b[38;2;128;128;128m{clipped}\x1b[0m");
+        return format!("{}{clipped}\x1b[0m", faces::OUTLINE_PATH);
     }
     let start = path.len().saturating_sub(suffix.len());
     let mut out = String::new();
     if start > 0 {
-        out.push_str("\x1b[38;2;128;128;128m… \x1b[0m");
+        out.push_str(faces::OUTLINE_PATH.ansi);
+        out.push_str("… \x1b[0m");
     }
     let mut offset = 0;
     for (index, (level, text)) in item.segments.iter().enumerate() {
@@ -5810,7 +5839,7 @@ fn colored_outline_path(item: &OutlineItem, max_width: usize) -> String {
             let separator = " / ";
             if offset + separator.len() > start {
                 let from = start.saturating_sub(offset);
-                out.push_str("\x1b[38;2;128;128;128m");
+                out.push_str(faces::OUTLINE_PATH.ansi);
                 out.push_str(&separator[from..]);
                 out.push_str("\x1b[0m");
             }
@@ -5938,8 +5967,11 @@ impl LinkPulse {
     /// background (the current line's), or the pulse's resting colour.
     fn background_rgb(&self, now: Instant, under: Option<[u8; 3]>) -> [u8; 3] {
         let strength = self.strength(now);
-        let base = under.unwrap_or([12, 19, 27]).map(f32::from);
-        let peak = [44.0, 93.0, 164.0];
+        let base = under
+            .or(faces::PULSE_REST.bg)
+            .unwrap_or_default()
+            .map(f32::from);
+        let peak = faces::PULSE_START.bg.unwrap_or_default().map(f32::from);
         let channel =
             |index: usize| (base[index] + (peak[index] - base[index]) * strength).round() as u8;
         [channel(0), channel(1), channel(2)]
@@ -7230,6 +7262,22 @@ fn follow_id_elsewhere(
     }
 }
 
+/// Logs each problem of the faces file and says so in the echo area.
+fn announce_face_problems(nav: &mut Navigation, messages: &mut MessageLog, problems: Vec<String>) {
+    let Some(first) = problems.first() else {
+        return;
+    };
+    let summary = if problems.len() == 1 {
+        format!("Faces: {first} (M-x messages)")
+    } else {
+        format!("Faces: {} problems (M-x messages)", problems.len())
+    };
+    for problem in problems {
+        messages.push_warning(format!("Faces: {problem}"));
+    }
+    nav.echo(summary);
+}
+
 /// Logs a duplicate ID and shows its one-line summary in the echo area.
 fn announce_duplicate_id(
     nav: &mut Navigation,
@@ -7776,8 +7824,11 @@ fn fit_active_view(
         view.resize(screen.width, screen.height);
         return true;
     }
+    // After a theme swap the shown document renders again in the new
+    // theme; other buffers do when they are fitted to a window.
+    let restyled = app.restyle();
     if (app.width, app.height) == (screen.width, screen.height) {
-        return false;
+        return restyled;
     }
     app.record_resize(screen.width, screen.height);
     if app.loading.is_none() && stage_rx.is_none() {
@@ -7961,6 +8012,7 @@ fn run_core(
     if let Some(duplicate) = duplicate {
         announce_duplicate_id(&mut nav, &mut messages, duplicate);
     }
+    announce_face_problems(&mut nav, &mut messages, faces::take_problems());
     let mut last_echo_path: Option<PathBuf> = None;
     let mut echo_notice: Option<(String, Option<Instant>)> = None;
     let mut echo_pulse: Option<LinkPulse> = None;
@@ -15589,6 +15641,59 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert!(!nav.partial_zoom);
         assert!(nav.app.tree_only());
         assert_eq!(nav.app.source.len(), raw.len());
+    }
+
+    #[test]
+    fn a_theme_swap_restyles_the_shown_and_hidden_documents_on_the_next_frame() {
+        use super::faces::{self, FaceAttributes, Theme};
+        use super::{fit_active_view, ScreenSize};
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let default_heading = faces::ORG_LEVEL_1.ansi;
+        let mut shown = App::new("* One\nBody\n", Path::new("shown.org"), 80, 24);
+        let mut hidden = App::new("* Two\n", Path::new("hidden.org"), 80, 24);
+        let mut stage_rx = None;
+        assert!(!fit_active_view(screen, &mut shown, None, &mut stage_rx));
+        assert!(shown.lines[0].contains(default_heading));
+        let rows_before = shown.view.text.clone();
+
+        let alternative = Theme {
+            name: "alternative".to_owned(),
+            faces: vec![(
+                faces::ORG_LEVEL_1,
+                FaceAttributes {
+                    fg: Some(Some([1, 2, 3])),
+                    ..FaceAttributes::default()
+                },
+            )],
+        };
+        let generation = faces::activate(&[&alternative]);
+        assert_ne!(shown.theme_generation, generation);
+        // The next frame renders the shown view again: the cached rows
+        // were styled with the old generation.
+        assert!(fit_active_view(screen, &mut shown, None, &mut stage_rx));
+        assert!(stage_rx.is_none(), "a same-size restyle renders in place");
+        assert_eq!(shown.theme_generation, generation);
+        assert_ne!(shown.view.text, rows_before);
+        assert!(
+            shown.lines[0].contains("\x1b[1;38;2;1;2;3m"),
+            "{:?}",
+            shown.lines[0]
+        );
+        assert!(!shown.lines[0].contains(default_heading));
+        assert_eq!(strip_ansi(&shown.lines[0]), "◉ One");
+        // An unchanged theme costs the frame nothing more.
+        assert!(!fit_active_view(screen, &mut shown, None, &mut stage_rx));
+        // A buried buffer restyles when it is fitted to a window again.
+        super::buffer::Fit::fit(&mut hidden, 80, 24);
+        assert!(hidden.lines[0].contains("\x1b[1;38;2;1;2;3m"));
+
+        // Back to the default theme: its own generation, its own colours.
+        assert_eq!(faces::activate(&[]), 0);
+        assert!(fit_active_view(screen, &mut shown, None, &mut stage_rx));
+        assert_eq!(shown.view.text, rows_before);
     }
 
     #[test]

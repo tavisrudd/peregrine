@@ -28,8 +28,6 @@ pub(super) const HEADER_HOLD: Duration = Duration::from_millis(250);
 /// hold.
 pub(super) const FAST_SCROLL_GAP: Duration = Duration::from_millis(100);
 
-const HEADER_BACKGROUND: &str = "\x1b[48;2;17;17;17m";
-
 /// One breadcrumb segment: the entry's target (what a click visits: a byte
 /// offset in a document, a line in source), its depth from 1, and its label.
 pub(super) type Segment = (usize, usize, String);
@@ -107,11 +105,11 @@ pub(super) struct HeaderLine {
     /// Until when the window scrolls fast, from its input pace.
     fast_until: Option<Instant>,
     hover: Option<usize>,
-    /// The laid-out row and its segments' columns, for `laid_out`'s width
-    /// and hover.
+    /// The laid-out row and its segments' columns, for `laid_out`'s width,
+    /// hover and theme generation.
     text: String,
     hits: Vec<HeaderHit>,
-    laid_out: Option<(usize, Option<usize>)>,
+    laid_out: Option<(usize, Option<usize>, u64)>,
 }
 
 impl HeaderLine {
@@ -202,7 +200,9 @@ impl HeaderLine {
         if self.shown.is_empty() {
             self.hits.clear();
             self.laid_out = None;
-            canvas.fill_background(0, 0, width, faces::HEADER.bg.unwrap());
+            if let Some(background) = faces::HEADER.bg {
+                canvas.fill_background(0, 0, width, background);
+            }
             return;
         }
         self.lay_out(width);
@@ -210,9 +210,10 @@ impl HeaderLine {
     }
 
     fn lay_out(&mut self, width: usize) {
-        if self.laid_out != Some((width, self.hover)) {
+        let key = Some((width, self.hover, faces::generation()));
+        if self.laid_out != key {
             (self.text, self.hits) = layout(&self.shown, width, self.hover);
-            self.laid_out = Some((width, self.hover));
+            self.laid_out = key;
         }
     }
 
@@ -267,7 +268,6 @@ fn layout(
     max_width: usize,
     hover: Option<usize>,
 ) -> (String, Vec<HeaderHit>) {
-    const SEPARATOR: &str = "\x1b[38;2;105;108;113m › \x1b[0m";
     let mut shown = segments.to_vec();
     let width = |entries: &[Segment]| {
         entries
@@ -313,13 +313,14 @@ fn layout(
             break;
         }
     }
-    let mut out = String::from(HEADER_BACKGROUND);
+    let mut out = String::from(faces::HEADER.ansi);
     let mut hits = Vec::with_capacity(shown.len());
     let mut column = 0;
     for (index, (offset, level, label)) in shown.iter().enumerate() {
         if index > 0 {
-            out.push_str(SEPARATOR);
-            out.push_str(HEADER_BACKGROUND);
+            out.push_str(faces::HEADER_SEPARATOR.ansi);
+            out.push_str(" › \x1b[0m");
+            out.push_str(faces::HEADER.ansi);
             column += 3;
         }
         let start = column;
@@ -329,7 +330,7 @@ fn layout(
         }
         out.push_str(label);
         out.push_str("\x1b[0m");
-        out.push_str(HEADER_BACKGROUND);
+        out.push_str(faces::HEADER.ansi);
         column += label_width(label);
         hits.push(HeaderHit {
             start,

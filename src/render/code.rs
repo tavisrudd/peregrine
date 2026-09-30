@@ -6,6 +6,7 @@ use super::{
     glyph_len, org_link_close, visible_width, CodeBlockSpan, FRAME_BG, FRAME_COLOR,
     ORG_TARGET_COLOR, WRAP_SIGIL_COLOR,
 };
+use crate::tui::faces;
 use std::borrow::Cow;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -300,9 +301,9 @@ impl CodeBlock {
                         if is_link {
                             if !link_active {
                                 content.push_str(if link_continuation {
-                                    "\x1b[4;1;38;2;81;175;239m"
+                                    faces::link_continuation()
                                 } else {
-                                    "\x1b[1;4;38;2;81;175;239m"
+                                    faces::LINK.ansi
                                 });
                                 link_active = true;
                                 link_continuation = false;
@@ -310,7 +311,7 @@ impl CodeBlock {
                             }
                         } else if is_target {
                             if !target_active {
-                                content.push_str(ORG_TARGET_COLOR);
+                                content.push_str(ORG_TARGET_COLOR.ansi);
                                 target_active = true;
                             }
                         } else if link_active

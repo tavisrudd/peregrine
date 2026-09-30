@@ -65,10 +65,63 @@ snapshot type with named IDs; build on it if it fits.
   and the C1 report); =bench_ab.py= shows no regression; a tmux screenshot
   with an alternative heading gradation.
 
-* TODO All colours as overridable faces
+* DONE All colours as overridable faces
 :PROPERTIES:
 :ID:       org:01a0effd-3054-7f55-9a54-52329c3573b3
 :ADDED:    [2026-09-29 Tue 18:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 19:20] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 
 Move every colour into the face table and load overrides at startup.
+
+** Design
+:PROPERTIES:
+:ID:       org:01a0f01a-f248-7d35-9a7d-3826a0040697
+:ADDED:    [2026-09-29 Tue 19:18]
+:END:
+Every colour is a named face in [[file-rev:060bd61:src/tui/faces.rs][faces.rs]]
+(=faces!= table: Emacs names where they exist, defaults as before). A theme
+is a sparse map from face names to attributes; the active theme is a stack
+(the default theme, then overlays in order, later ones winning,
+unspecified attributes falling through), composited once into a flat
+=ResolvedTheme= with SGR strings precomputed and a generation. Render and
+draw code reads faces by =FaceId= index through one atomic pointer; tables
+are interned by content and never freed. =faces::activate= swaps the
+table; the shown document restyles on the next frame (=App::restyle=),
+other documents when fitted (=buffer::Fit=), and the header line, mark
+picker rows and file info canvas key their caches on the generation. The
+design is recorded in [[file-rev:060bd61:docs/adr-0001-render-system.org::faces-status][the render ADR]].
+
+The faces file is one TOML file (=faces.toml= or =$OV_FACES=) holding
+named overlays under =[themes.NAME]=, the start-up stack =active=, and the
+user's own =[faces]= on top: one read at start-up and one place for
+problems, and a theme picker (C157) lists =faces::faces_file().themes= and
+calls =activate= with the chosen stack. A themes directory can later feed
+the same =Theme= values.
+
+Not built on =ov_render::ThemePalette=: the canvas resolves arbitrary
+truecolour into its own palette, so the flat table stores RGB and SGR
+directly.
+
+** Measurement
+:PROPERTIES:
+:ID:       org:01a0f01d-09f0-775b-917b-32f5fd270f96
+:ADDED:    [2026-09-29 Tue 19:20]
+:END:
+Receipt =~/.cache/org-view/ab/20260929T191639-c156-faces/receipt.json=:
+control 41479c2 against candidate 060bd61, release, CPU 21, six rounds
+with an A/A null. =--print= output is identical on every document and
+width (README, AGENTS, performance.org, the C1 report, the plan, the ADR,
+the synthetic source-heavy file; no faces file). Instructions per copy,
+candidate over control, median: 1.0004 to 1.0066 (the synthetic file
+0.9949 to 1.0037); the null stays within 0.0002. The largest, 1.0066 on
+the ADR and 1.0055 on the README at 100 columns, sit just above the
+control's own layout spread (about 0.3 per cent): the price of reading
+each face through the active table instead of a static string. Cycles
+show no change beyond noise, and the source scroll harness is the same
+at 100x30 and 54x30 (p50 and p95 equal within one microsecond, output
+parity ok).

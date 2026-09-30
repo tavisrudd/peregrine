@@ -342,9 +342,17 @@ diagnostic figures, not a terminal frame-latency claim.
   values, and =in_budget_frame_timing_does_not_allocate= holds it at zero
   allocations. A wake that only refreshed a shown =*log*= is not reported,
   so a report cannot feed itself.
+- Faces resolve once, off the frame path: the faces file is read and its
+  theme stack composited at start-up, and a theme swap builds (or reuses) a
+  flat =ResolvedTheme= with every SGR string precomputed. Render and draw
+  code reads a face by index through one atomic pointer load; no name
+  lookup, merge or allocation per row or frame. The theme generation is a
+  cache key: the shown document compares it once per loop pass and renders
+  again only after a swap, as do the header line, the mark picker rows and
+  the file information canvas on their next draw.
 - =x i= collects complete metadata and recent Git records in a deadline-bound
-  worker. Its render cache is a retained canvas, keyed by screen size and
-  skin, that each frame copies. Echo-only updates reuse that cache; SIGWINCH
+  worker. Its render cache is a retained canvas, keyed by screen size, skin
+  and theme generation, that each frame copies. Echo-only updates reuse that cache; SIGWINCH
   and a skin change redraw it from the records without I/O.
 - Every row is cells. Each frame the views draw into one =Canvas=: styled
   text (renderer rows, bat and delta output, labels built from faces) is

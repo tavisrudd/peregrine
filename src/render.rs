@@ -14,6 +14,7 @@ use crate::document::{LiteralKind, LiteralSpan, LiteralView};
 use crate::latex;
 use crate::mode::{KeywordFaces, MajorMode};
 use crate::paths::display_path;
+use crate::tui::faces::{self, FaceId};
 use orgize::{
     ast::{Clock, Drawer, Entity, Headline, Keyword, PropertyDrawer},
     config::UseSubSuperscript,
@@ -105,13 +106,13 @@ impl OrgStructure {
     }
 }
 
-const ORG_LATEX_COLOR: &str = "\x1b[38;2;188;143;203m";
+const ORG_LATEX_COLOR: FaceId = faces::ORG_LATEX_AND_RELATED;
 /// Emphasis and backtick markers in Org text: a very dark grey, just
 /// visible, so the markers never hide text but do not draw the eye.
-const ORG_MARKER_COLOR: &str = "\x1b[38;2;72;77;88m";
+const ORG_MARKER_COLOR: FaceId = faces::ORG_EMPHASIS_MARKER;
 /// Superscript and subscript text that has no Unicode script characters.
-const ORG_SUPERSCRIPT_COLOR: &str = "\x1b[38;2;188;143;203m";
-const ORG_SUBSCRIPT_COLOR: &str = "\x1b[38;2;86;182;194m";
+const ORG_SUPERSCRIPT_COLOR: FaceId = faces::ORG_SUPERSCRIPT;
+const ORG_SUBSCRIPT_COLOR: FaceId = faces::ORG_SUBSCRIPT;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -415,28 +416,21 @@ pub(crate) struct CodeBlockSpan {
 
 const _: () = assert!(std::mem::size_of::<CodeBlockSpan>() == 5 * std::mem::size_of::<usize>());
 
-// Match doom-vibrant's outline palette, including the local outline-2 override.
+/// The face of a heading's title: its level's, or `org-headline-done`.
 pub(crate) fn heading_style(level: usize, done: bool) -> &'static str {
     if done {
-        return "\x1b[38;2;153;153;153m"; // org-headline-done: gray60
-    }
-    match level {
-        1 => "\x1b[1;38;2;81;175;239m",  // blue
-        2 => "\x1b[38;2;197;123;219m",   // local outline-2: #C57BDB, normal
-        3 => "\x1b[1;38;2;169;145;241m", // violet
-        4 => "\x1b[1;38;2;124;195;243m", // blue lightened 25%
-        5 => "\x1b[1;38;2;211;156;228m", // magenta lightened 25%
-        6 => "\x1b[1;38;2;168;215;247m", // blue lightened 50%
-        7 => "\x1b[1;38;2;226;189;237m", // magenta lightened 50%
-        _ => "\x1b[1;38;2;220;239;251m", // blue lightened 80%
+        faces::ORG_HEADLINE_DONE.ansi
+    } else {
+        faces::level(level).ansi
     }
 }
 
 pub(crate) fn todo_style(keyword: &str) -> &'static str {
     match keyword {
-        "TODO" => "\x1b[1;38;2;0;95;255m",
-        "DONE" | "CANCELLED" => "\x1b[1;38;2;34;139;34m",
-        "STARTED" | "WAITING" => "\x1b[1;38;2;255;165;0m",
+        "TODO" => faces::ORG_TODO.ansi,
+        "DONE" | "CANCELLED" => faces::ORG_DONE.ansi,
+        "STARTED" => faces::ORG_TODO_STARTED.ansi,
+        "WAITING" => faces::ORG_TODO_WAITING.ansi,
         _ => "",
     }
 }
@@ -447,18 +441,18 @@ pub(crate) struct LogLevelFaces;
 impl KeywordFaces for LogLevelFaces {
     fn face(&self, keyword: &str) -> Option<&'static str> {
         Some(match keyword {
-            "ERROR" => "\x1b[1;38;2;220;95;95m",
-            "WARN" => "\x1b[1;38;2;255;165;0m",
-            "PERF" => "\x1b[1;38;2;188;143;203m",
-            "INFO" => "\x1b[38;2;137;140;145m",
+            "ERROR" => faces::LOG_ERROR.ansi,
+            "WARN" => faces::LOG_WARN.ansi,
+            "PERF" => faces::LOG_PERF.ansi,
+            "INFO" => faces::LOG_INFO.ansi,
             _ => return None,
         })
     }
 }
 
-const ORG_COMMENT_COLOR: &str = "\x1b[38;2;96;101;111m";
-const ORG_PRIORITY_COLOR: &str = "\x1b[38;2;255;165;0m";
-const ORG_TAG_COLOR: &str = "\x1b[38;2;98;104;110m";
+const ORG_COMMENT_COLOR: FaceId = faces::ORG_COMMENT;
+const ORG_PRIORITY_COLOR: FaceId = faces::ORG_PRIORITY;
+const ORG_TAG_COLOR: FaceId = faces::ORG_TAG;
 
 fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
     match keyword {
@@ -1203,7 +1197,7 @@ fn link_labels(
             let label = link_label(target, raw_label, labels);
             let label_offset = rest_offset + start + 4 + target.len();
             if color {
-                out.push_str("\x1b[1;4;38;2;81;175;239m");
+                out.push_str(faces::LINK.ansi);
             }
             out.push_str(&inline_text(label, label_offset, markup, false, labels, ""));
             if color {
@@ -1211,7 +1205,7 @@ fn link_labels(
             }
         } else {
             if color {
-                out.push_str("\x1b[1;4;38;2;81;175;239m");
+                out.push_str(faces::LINK.ansi);
             }
             // A link without a description shows its target, or the heading
             // a `#custom-id` target names.
@@ -1229,25 +1223,25 @@ fn link_labels(
 
 fn inline_style(kind: SyntaxKind) -> &'static str {
     match kind {
-        SyntaxKind::CODE | BACKTICK_CODE => "\x1b[38;2;255;211;155m", // org-code: burlywood1
-        SyntaxKind::VERBATIM => "\x1b[38;2;123;194;117m",             // org-verbatim: green
-        SyntaxKind::BOLD => "\x1b[1m",
-        SyntaxKind::ITALIC => "\x1b[3m",
-        SyntaxKind::UNDERLINE => "\x1b[4m",
-        SyntaxKind::STRIKE => "\x1b[9m",
-        SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE => ORG_DATE_COLOR,
-        SyntaxKind::LATEX_FRAGMENT => ORG_LATEX_COLOR,
+        SyntaxKind::CODE | BACKTICK_CODE => faces::ORG_CODE.ansi,
+        SyntaxKind::VERBATIM => faces::ORG_VERBATIM.ansi,
+        SyntaxKind::BOLD => faces::BOLD.ansi,
+        SyntaxKind::ITALIC => faces::ITALIC.ansi,
+        SyntaxKind::UNDERLINE => faces::UNDERLINE.ansi,
+        SyntaxKind::STRIKE => faces::STRIKE_THROUGH.ansi,
+        SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE => ORG_DATE_COLOR.ansi,
+        SyntaxKind::LATEX_FRAGMENT => ORG_LATEX_COLOR.ansi,
         _ => "",
     }
 }
 
-const ORG_TARGET_COLOR: &str = "\x1b[38;2;198;164;108m";
-const ORG_ANCHOR_STYLE: &str = "\x1b[1;38;2;198;164;108m";
+const ORG_TARGET_COLOR: FaceId = faces::ORG_CODEREF;
+const ORG_ANCHOR_STYLE: FaceId = faces::ORG_TARGET;
 const ORG_ANCHOR_GLYPH: &str = "🏳";
 
 fn append_anchor(out: &mut String, color: bool, parent_style: &str) {
     if color {
-        out.push_str(ORG_ANCHOR_STYLE);
+        out.push_str(ORG_ANCHOR_STYLE.ansi);
     }
     out.push_str(ORG_ANCHOR_GLYPH);
     if color {
@@ -1283,7 +1277,7 @@ fn inline_text(
                 out.push_str("\x1b[0m");
                 out.push_str(parent_style);
             }
-            out.push_str(ORG_MARKER_COLOR);
+            out.push_str(ORG_MARKER_COLOR.ansi);
         }
         out.push_str(marker);
         if color {
@@ -1320,7 +1314,7 @@ fn inline_text(
                 // A bare URL shows as typed; other links orgize finds
                 // (angle links) keep their plain text.
                 if color {
-                    out.push_str("\x1b[1;4;38;2;81;175;239m");
+                    out.push_str(faces::LINK.ansi);
                 }
                 out.push_str(text);
                 if color {
@@ -1339,7 +1333,7 @@ fn inline_text(
                 SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE
             ) {
                 if color {
-                    out.push_str(ORG_DATE_COLOR);
+                    out.push_str(ORG_DATE_COLOR.ansi);
                 }
                 out.push_str(text);
                 if color {
@@ -1348,7 +1342,7 @@ fn inline_text(
                 }
             } else if *kind == SyntaxKind::LATEX_FRAGMENT {
                 if color {
-                    out.push_str(ORG_LATEX_COLOR);
+                    out.push_str(ORG_LATEX_COLOR.ansi);
                 }
                 out.push_str(&latex::fragment(text));
                 if color {
@@ -1398,7 +1392,7 @@ fn inline_text(
                             ORG_SUBSCRIPT_COLOR
                         };
                         if color {
-                            out.push_str(style);
+                            out.push_str(style.ansi);
                         }
                         let nested_style = format!("{parent_style}{style}");
                         out.push_str(&render_range(
@@ -1624,7 +1618,7 @@ fn org_text_with_display_math(
             let fragment = &math.source[math_start..math_end];
             display |= is_display_fragment(fragment);
             if color {
-                output.push_str(ORG_LATEX_COLOR);
+                output.push_str(ORG_LATEX_COLOR.ansi);
             }
             output.push_str(&latex::fragment(fragment));
             if color {
@@ -1670,11 +1664,7 @@ fn prettify_list_bullet(line: String, color: bool) -> String {
     let rest = if color
         && (rest.starts_with("[ ]") || rest.starts_with("[X]") || rest.starts_with("[-]"))
     {
-        format!(
-            "\x1b[1;38;2;123;194;117m{}\x1b[0m{}",
-            &rest[..3],
-            &rest[3..]
-        )
+        format!("{}{}\x1b[0m{}", faces::ORG_CHECKBOX, &rest[..3], &rest[3..])
     } else {
         rest.to_owned()
     };
@@ -1716,11 +1706,11 @@ fn explicit_paragraph_break(line: &str, markdown: bool) -> usize {
     }
 }
 
-const DRAWER_COLOR: &str = "\x1b[38;2;98;104;110m";
-const PROPERTY_KEY_COLOR: &str = "\x1b[38;2;85;85;85m";
-const PROPERTY_VALUE_COLOR: &str = "\x1b[38;2;126;126;135m";
-const LOGBOOK_ENTRY_COLOR: &str = "\x1b[38;2;177;180;183m";
-const ORG_DATE_COLOR: &str = "\x1b[38;2;30;144;255m";
+const DRAWER_COLOR: FaceId = faces::ORG_DRAWER;
+const PROPERTY_KEY_COLOR: FaceId = faces::ORG_SPECIAL_KEYWORD;
+const PROPERTY_VALUE_COLOR: FaceId = faces::ORG_PROPERTY_VALUE;
+const LOGBOOK_ENTRY_COLOR: FaceId = faces::ORG_LOGBOOK;
+const ORG_DATE_COLOR: FaceId = faces::ORG_DATE;
 
 fn color_dates(text: &str, base: &str) -> String {
     let mut result = String::new();
@@ -1748,7 +1738,7 @@ fn color_dates(text: &str, base: &str) -> String {
         }
         result.push_str(base);
         result.push_str(&text[cursor..start]);
-        result.push_str(ORG_DATE_COLOR);
+        result.push_str(ORG_DATE_COLOR.ansi);
         result.push_str(&text[start..end]);
         result.push_str("\x1b[0m");
         cursor = end;
@@ -1809,7 +1799,7 @@ fn render_drawer_line(
                 return format!(
                     "{leading}{PROPERTY_KEY_COLOR}{}\x1b[0m{}",
                     &trimmed[..key_end],
-                    render_drawer_value(&trimmed[key_end..], PROPERTY_VALUE_COLOR, labels)
+                    render_drawer_value(&trimmed[key_end..], PROPERTY_VALUE_COLOR.ansi, labels)
                 );
             }
         }
@@ -1825,7 +1815,7 @@ fn render_drawer_line(
             render_drawer_value(
                 value,
                 if drawer.logbook {
-                    LOGBOOK_ENTRY_COLOR
+                    LOGBOOK_ENTRY_COLOR.ansi
                 } else {
                     ""
                 },
@@ -1838,7 +1828,7 @@ fn render_drawer_line(
         render_drawer_value(
             trimmed,
             if drawer.logbook {
-                LOGBOOK_ENTRY_COLOR
+                LOGBOOK_ENTRY_COLOR.ansi
             } else {
                 ""
             },
@@ -2044,7 +2034,7 @@ fn wrap_rows(
 fn continuation_row(prefix: &str, active_style: &str, capacity: usize) -> String {
     let mut row = String::with_capacity(capacity);
     row.push_str(prefix);
-    row.push_str(&active_style.replace("\x1b[1;4;38;2;81;175;239m", "\x1b[4;1;38;2;81;175;239m"));
+    row.push_str(&active_style.replace(faces::LINK.ansi, faces::link_continuation()));
     row
 }
 
@@ -2360,9 +2350,9 @@ impl Paragraph {
     }
 }
 
-const FRAME_COLOR: &str = "\x1b[38;2;98;104;110m";
-const WRAP_SIGIL_COLOR: &str = "\x1b[38;2;68;72;78m";
-const FRAME_BG: &str = "\x1b[48;2;26;29;36m";
+const FRAME_COLOR: FaceId = faces::ORG_BLOCK_BORDER;
+const WRAP_SIGIL_COLOR: FaceId = faces::WRAP_SIGIL;
+const FRAME_BG: FaceId = faces::ORG_BLOCK;
 
 pub(crate) fn render_view(
     source: &str,
@@ -2604,7 +2594,7 @@ pub(crate) fn render_view_with_source_highlighting(
                 if index == 0 {
                     rendered.push_str("  ");
                 } else if color {
-                    rendered.push_str(WRAP_SIGIL_COLOR);
+                    rendered.push_str(WRAP_SIGIL_COLOR.ansi);
                     rendered.push_str("↳\x1b[0m ");
                 } else {
                     rendered.push_str("↳ ");
@@ -2790,7 +2780,7 @@ pub(crate) fn render_view_with_source_highlighting(
             let mut headline = String::new();
             for _ in 1..level {
                 if color {
-                    headline.push_str("\x1b[38;2;36;39;48m"); // org-hide
+                    headline.push_str(faces::ORG_HIDE.ansi);
                 }
                 headline.push('*');
                 if color {
@@ -2826,7 +2816,7 @@ pub(crate) fn render_view_with_source_highlighting(
             }
             if heading.priority != 0 {
                 if color {
-                    headline.push_str(ORG_PRIORITY_COLOR);
+                    headline.push_str(ORG_PRIORITY_COLOR.ansi);
                 }
                 headline.push_str("[#");
                 headline.push(char::from(heading.priority));
@@ -2841,7 +2831,7 @@ pub(crate) fn render_view_with_source_highlighting(
             if keyword.is_none() {
                 if let Some(rest) = title.strip_prefix("COMMENT ") {
                     if color {
-                        headline.push_str(ORG_COMMENT_COLOR);
+                        headline.push_str(ORG_COMMENT_COLOR.ansi);
                     }
                     headline.push_str("COMMENT");
                     if color {
@@ -2881,7 +2871,7 @@ pub(crate) fn render_view_with_source_highlighting(
             if !tags.is_empty() {
                 headline.push_str("  ");
                 if color {
-                    headline.push_str(ORG_TAG_COLOR);
+                    headline.push_str(ORG_TAG_COLOR.ansi);
                 }
                 headline.push_str(tags);
                 if color {
@@ -2898,7 +2888,7 @@ pub(crate) fn render_view_with_source_highlighting(
                 false,
             )
         } else if in_latex {
-            style = ORG_LATEX_COLOR;
+            style = ORG_LATEX_COLOR.ansi;
             (latex::environment_line(line), true)
         } else if starts_ascii_ci(trimmed, "#+results:") {
             (line.to_owned(), false)
@@ -2945,11 +2935,11 @@ pub(crate) fn render_view_with_source_highlighting(
             }
         };
         if starts_ascii_ci(trimmed, "#+results:") {
-            style = PROPERTY_VALUE_COLOR;
+            style = faces::ORG_META_LINE.ansi;
         } else if line.trim_start().starts_with("# ") || line.trim() == "#" {
-            style = ORG_COMMENT_COLOR;
+            style = ORG_COMMENT_COLOR.ansi;
         } else if line.starts_with(": ") {
-            style = "\x1b[38;2;255;211;155m";
+            style = faces::ORG_CODE.ansi;
         }
         if text.trim().is_empty() {
             let count = paragraph.flush(
@@ -3191,11 +3181,17 @@ pub(crate) fn render_document(
     .text;
     match (color, title) {
         (true, Some(title)) => format!(
-            "\x1b[1;38;2;197;123;219m{title}\x1b[0m\n\x1b[2m{filename}\x1b[0m\n\n{}",
+            "{}{title}\x1b[0m\n{}{filename}\x1b[0m\n\n{}",
+            faces::DOCUMENT_HEADER_TITLE,
+            faces::DOCUMENT_HEADER_FILE,
             body
         ),
         (false, Some(title)) => format!("{title}\n{filename}\n\n{body}"),
-        (true, None) => format!("\x1b[2m{filename}\x1b[0m\n\n{}", body),
+        (true, None) => format!(
+            "{}{filename}\x1b[0m\n\n{}",
+            faces::DOCUMENT_HEADER_FILE,
+            body
+        ),
         (false, None) => format!("{filename}\n\n{body}"),
     }
 }
@@ -4493,7 +4489,7 @@ mod tests {
         assert!(rows.iter().any(|row| row == "│ a │ b │"), "{rows:#?}");
     }
 
-    const MARKER: &str = super::ORG_MARKER_COLOR;
+    const MARKER: crate::tui::faces::FaceId = super::ORG_MARKER_COLOR;
 
     #[test]
     fn org_emphasis_markers_stay_visible_in_the_marker_face() {
@@ -4626,7 +4622,7 @@ mod tests {
         }
         // A backtick span never hides a link.
         assert!(rows.iter().any(|row| row.contains("Link `y`.")), "{rows:?}");
-        assert!(!markdown_view("A `c` span.\n", 80).contains(MARKER));
+        assert!(!markdown_view("A `c` span.\n", 80).contains(MARKER.ansi));
     }
 
     #[test]

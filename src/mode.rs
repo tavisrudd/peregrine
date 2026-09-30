@@ -15,7 +15,7 @@
 
 use crate::commit_outline::CommitOutline;
 use crate::source_outline::{self, Grammar, Symbol};
-use crate::tui::{faces, faces::FaceSpec, keymap::Command};
+use crate::tui::{faces, faces::FaceId, keymap::Command};
 use std::{
     borrow::Cow,
     collections::HashSet,
@@ -52,7 +52,7 @@ pub(crate) struct MajorMode {
 #[derive(Clone, Copy)]
 pub(crate) struct Icon {
     pub(crate) glyph: &'static str,
-    pub(crate) face: &'static FaceSpec,
+    pub(crate) face: FaceId,
 }
 
 impl MajorMode {
@@ -570,7 +570,7 @@ pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
     keys: WINDOW_KEYS,
     icon: Some(Icon {
         glyph: "",
-        face: &faces::MODELINE_ICON_OTHER,
+        face: faces::MODELINE_ICON_OTHER,
     }),
     ..MajorMode::BASE
 };
@@ -589,7 +589,7 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
     doc: Some("Org outline: headings, folds, links and rendered markup"),
     icon: Some(Icon {
         glyph: "",
-        face: &faces::MODELINE_ICON_ORG,
+        face: faces::MODELINE_ICON_ORG,
     }),
     parent: Some(&TEXT_MODE),
     keys: OUTLINE_KEYS,
@@ -603,7 +603,7 @@ pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
     doc: Some("Markdown shown as an outline, like Org"),
     icon: Some(Icon {
         glyph: "",
-        face: &faces::MODELINE_ICON_MARKDOWN,
+        face: faces::MODELINE_ICON_MARKDOWN,
     }),
     parent: Some(&TEXT_MODE),
     keys: OUTLINE_KEYS,
@@ -631,7 +631,7 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
     }),
     icon: Some(Icon {
         glyph: "",
-        face: &faces::MODELINE_ICON_RUST,
+        face: faces::MODELINE_ICON_RUST,
     }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
@@ -648,7 +648,7 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     }),
     icon: Some(Icon {
         glyph: "",
-        face: &faces::MODELINE_ICON_PYTHON,
+        face: faces::MODELINE_ICON_PYTHON,
     }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
@@ -665,7 +665,7 @@ pub(crate) static JS_MODE: MajorMode = MajorMode {
     }),
     icon: Some(Icon {
         glyph: "",
-        face: &faces::MODELINE_ICON_JAVASCRIPT,
+        face: faces::MODELINE_ICON_JAVASCRIPT,
     }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
@@ -692,7 +692,7 @@ pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     }),
     icon: Some(Icon {
         glyph: "",
-        face: &faces::MODELINE_ICON_TYPESCRIPT,
+        face: faces::MODELINE_ICON_TYPESCRIPT,
     }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
@@ -733,7 +733,7 @@ pub(crate) static JSON_MODE: MajorMode = MajorMode {
     }),
     icon: Some(Icon {
         glyph: "",
-        face: &faces::MODELINE_ICON_JSON,
+        face: faces::MODELINE_ICON_JSON,
     }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
@@ -749,7 +749,7 @@ pub(crate) static TOML_MODE: MajorMode = MajorMode {
     }),
     icon: Some(Icon {
         glyph: "",
-        face: &faces::MODELINE_ICON_TOML,
+        face: faces::MODELINE_ICON_TOML,
     }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
@@ -767,7 +767,7 @@ pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
     }),
     icon: Some(Icon {
         glyph: "",
-        face: &faces::MODELINE_ICON_ELISP,
+        face: faces::MODELINE_ICON_ELISP,
     }),
     parent: Some(&PROG_MODE),
     ..MajorMode::BASE
@@ -788,7 +788,7 @@ pub(crate) static LOG_MODE: MajorMode = MajorMode {
     label: "Log",
     icon: Some(Icon {
         glyph: "󰍩",
-        face: &faces::MODELINE_ICON_OTHER,
+        face: faces::MODELINE_ICON_OTHER,
     }),
     parent: Some(&ORG_MODE),
     keys: CLOSE_KEYS,
@@ -803,7 +803,7 @@ pub(crate) static HELP_MODE: MajorMode = MajorMode {
     label: "Help",
     icon: Some(Icon {
         glyph: "󰋖",
-        face: &faces::MODELINE_ICON_OTHER,
+        face: faces::MODELINE_ICON_OTHER,
     }),
     parent: Some(&ORG_MODE),
     keys: CLOSE_KEYS,
@@ -817,7 +817,7 @@ pub(crate) static FILES_MODE: MajorMode = MajorMode {
     label: "Files",
     icon: Some(Icon {
         glyph: "",
-        face: &faces::MODELINE_ICON_OTHER,
+        face: faces::MODELINE_ICON_OTHER,
     }),
     parent: Some(&ORG_MODE),
     special: Some(&LauncherBuffer),

@@ -6,7 +6,7 @@ use super::{
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 
-pub(super) const PROMPT_STYLE: &str = faces::SEARCH_PROMPT.ansi;
+pub(super) const PROMPT_STYLE: faces::FaceId = faces::SEARCH_PROMPT;
 
 #[derive(Clone, Copy)]
 pub(super) struct PanelRows {

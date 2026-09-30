@@ -430,7 +430,8 @@ impl XrefPicker {
                     .strip_prefix(&self.root)
                     .unwrap_or(&candidate.path);
                 format!(
-                    "\x1b[38;2;140;140;140m{}:{}\x1b[0m  {}",
+                    "{}{}:{}\x1b[0m  {}",
+                    super::faces::XREF_LOCATION,
                     display_home_path(file),
                     candidate.line,
                     candidate.snippet

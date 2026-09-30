@@ -3,7 +3,7 @@ mod highlight;
 mod typed_syntax;
 use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
-use super::faces::{self, FaceSpec};
+use super::faces::{self, FaceId};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
 use super::keymap::typed_char;
 use super::motion::{
@@ -241,9 +241,6 @@ pub(super) enum QueryEdit {
     Ignored,
 }
 
-/// The Org link face used for links inside source comments.
-const COMMENT_LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
-
 /// Advance a display column over one character, expanding tabs to the same
 /// eight-column stops the canvas uses.
 /// A link's line target, or the same "outside the file" failure an Org
@@ -416,7 +413,7 @@ fn style_link_columns(text: &str, spans: &[LinkHit], origin: usize) -> String {
             span += 1;
         }
         if !inside && spans.get(span).is_some_and(|hit| column >= hit.start) {
-            output.push_str(COMMENT_LINK_STYLE);
+            output.push_str(faces::LINK.ansi); // links inside source comments
             inside = true;
         }
         output.push(ch);
@@ -2990,7 +2987,7 @@ impl SourceView {
             let pulse = pulse.and_then(|pulse| Some((pulse, canvas.pulse_columns(&pulse.needle)?)));
             if folded {
                 let column = canvas.text(screen_row, end, " ", 1);
-                canvas.text_face(screen_row, column, "…", 1, &FOLD_MARKER);
+                canvas.text_face(screen_row, column, "…", 1, &faces::FOLD_MARKER);
             }
             let under = if selected {
                 current_line.draw(canvas, screen_row, content_width);
@@ -3014,12 +3011,7 @@ impl SourceView {
                         .iter()
                         .any(|hit| hit.row == hover_row && hit.start == start && hit.end == end)
                 {
-                    canvas.patch(
-                        screen_row,
-                        start,
-                        end,
-                        Patch::background(faces::LINK_HOVER.bg.unwrap()),
-                    );
+                    canvas.patch(screen_row, start, end, Patch::face(&faces::LINK_HOVER));
                 }
             }
         }
@@ -3140,15 +3132,7 @@ impl SourceView {
 }
 
 /// Symbol names in the outline and imenu.
-const SYMBOL_STYLE: &str = "\x1b[38;2;82;174;223m";
-
-/// The ellipsis after a folded definition's first line.
-const FOLD_MARKER: FaceSpec = FaceSpec {
-    fg: Some([110, 112, 118]),
-    bg: None,
-    attrs: 0,
-    ansi: "\x1b[38;2;110;112;118m",
-};
+const SYMBOL_STYLE: FaceId = faces::OUTLINE_SYMBOL;
 
 /// Colour columns `..end` of `row`, already holding the row's plain ASCII
 /// text, from the prepared syntax runs.
@@ -5356,7 +5340,7 @@ mod tests {
             crate::tui::strip_ansi(&styled),
             "// See [[file:other.org::*Target][the target]]."
         );
-        assert!(styled.starts_with(&format!("{comment}// See {COMMENT_LINK_STYLE}[[file:")));
+        assert!(styled.starts_with(&format!("{comment}// See {}[[file:", super::faces::LINK)));
         assert!(styled.contains(&format!("]]\x1b[0m{comment}.")));
         let mut row = Canvas::new(80, 1);
         row.text(

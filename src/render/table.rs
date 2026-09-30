@@ -5,6 +5,7 @@ use super::{
     block_at, continues_glyph, excluded_overlaps, inline_text, untab, visible_width, Markup,
     OrgStructure, StableHashMap,
 };
+use crate::tui::faces;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// Whether a table row is an Org rule such as `|---+---|` or `|---|---|`.
@@ -233,8 +234,7 @@ pub(super) fn table_layouts(
 }
 
 fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
-    const LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
-    const LINK_CONTINUATION_STYLE: &str = "\x1b[4;1;38;2;81;175;239m";
+    let link_style = faces::LINK.ansi;
     // Each glyph holds an index into `styles`, which grows only when the
     // active SGR style changes, so no string is copied per character.
     let mut styles: Vec<String> = vec![String::new()];
@@ -332,10 +332,10 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
             let continues_link = previous_ended_link
                 && row
                     .first()
-                    .is_some_and(|(_, style, _)| styles[*style].contains(LINK_STYLE));
+                    .is_some_and(|(_, style, _)| styles[*style].contains(link_style));
             previous_ended_link = row
                 .last()
-                .is_some_and(|(_, style, _)| styles[*style].contains(LINK_STYLE));
+                .is_some_and(|(_, style, _)| styles[*style].contains(link_style));
             for (index, (ch, style, _)) in row.iter().enumerate() {
                 let style = styles[*style].as_str();
                 if style != active {
@@ -343,7 +343,11 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
                         rendered.push_str("\x1b[0m");
                     }
                     if index == 0 && continues_link {
-                        rendered.push_str(&style.replacen(LINK_STYLE, LINK_CONTINUATION_STYLE, 1));
+                        rendered.push_str(&style.replacen(
+                            link_style,
+                            faces::link_continuation(),
+                            1,
+                        ));
                     } else {
                         rendered.push_str(style);
                     }
@@ -368,13 +372,17 @@ pub(super) fn render_table_row(
     labels: &StableHashMap<String, String>,
 ) -> Vec<String> {
     let border = if color {
-        "\x1b[38;2;98;104;110m│\x1b[0m"
+        &format!("{}│\x1b[0m", faces::ORG_TABLE_BORDER)
     } else {
         "│"
     };
     let trimmed = line.trim();
     if table_cells(line).is_none() {
-        let separator = if color { "\x1b[38;2;98;104;110m" } else { "" };
+        let separator = if color {
+            faces::ORG_TABLE_BORDER.ansi
+        } else {
+            ""
+        };
         let reset = if color { "\x1b[0m" } else { "" };
         return vec![format!(
             "{separator}├{}┤{reset}",

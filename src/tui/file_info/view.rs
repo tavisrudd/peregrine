@@ -2,10 +2,10 @@
 
 use super::{model::GitEntry, FileInfo};
 use crate::tui::{
-    canvas::{Canvas, Patch, Style},
-    faces, visible_width,
+    canvas::{Canvas, Patch},
+    faces::{self, FaceId},
+    visible_width,
 };
-use ov_render::Face;
 use std::io;
 use unicode_width::UnicodeWidthChar;
 
@@ -21,6 +21,8 @@ pub(super) enum InfoSkin {
 pub(in crate::tui) struct InfoRenderCache {
     canvas: Canvas,
     skin: InfoSkin,
+    /// The theme generation the cells were drawn with.
+    theme: u64,
 }
 
 impl InfoSkin {
@@ -38,48 +40,34 @@ impl InfoSkin {
         }
     }
 
-    fn header_bg(self) -> [u8; 3] {
-        match self {
-            Self::Neutral => [30, 30, 30],
-            Self::Warm => [42, 35, 31],
-        }
+    fn header_bg(self) -> Option<[u8; 3]> {
+        self.face(faces::FILE_INFO_HEADER, faces::FILE_INFO_WARM_HEADER)
+            .bg
     }
 
-    fn title_fg(self) -> [u8; 3] {
-        match self {
-            Self::Neutral => [210, 180, 140],
-            Self::Warm => [222, 178, 123],
-        }
+    fn title(self) -> FaceId {
+        self.face(faces::FILE_INFO_TITLE, faces::FILE_INFO_WARM_TITLE)
     }
 
-    fn section_fg(self) -> [u8; 3] {
-        match self {
-            Self::Neutral => [145, 145, 145],
-            Self::Warm => [173, 148, 130],
-        }
+    fn section(self) -> FaceId {
+        self.face(faces::FILE_INFO_SECTION, faces::FILE_INFO_WARM_SECTION)
     }
 
-    fn sha_fg(self) -> [u8; 3] {
-        match self {
-            Self::Neutral => [130, 175, 130],
-            Self::Warm => [178, 167, 112],
-        }
+    fn sha(self) -> FaceId {
+        self.face(faces::FILE_INFO_SHA, faces::FILE_INFO_WARM_SHA)
     }
 
     /// The modeline band: the shared modeline face, or a warm band.
     fn modeline(self) -> Patch {
-        match self {
-            Self::Neutral => Patch::face(&faces::MODELINE_BAR),
-            Self::Warm => Patch::background([37, 31, 29]),
-        }
+        Patch::face(&self.face(faces::MODELINE_BAR, faces::FILE_INFO_WARM_MODE_LINE))
     }
-}
 
-fn foreground(canvas: &mut Canvas, rgb: [u8; 3], attrs: u16) -> Style {
-    Style {
-        fg: canvas.palette.rgb(rgb),
-        attrs,
-        ..Style::PLAIN
+    /// This skin's face of the two.
+    fn face(self, neutral: FaceId, warm: FaceId) -> FaceId {
+        match self {
+            Self::Neutral => neutral,
+            Self::Warm => warm,
+        }
     }
 }
 
@@ -98,17 +86,20 @@ impl FileInfo {
                 cache.canvas.width() != width
                     || cache.canvas.height() != height
                     || cache.skin != self.skin
+                    || cache.theme != faces::generation()
             });
         if stale {
             let mut cache = self.render_cache.take().unwrap_or_else(|| {
                 Box::new(InfoRenderCache {
                     canvas: Canvas::default(),
                     skin: self.skin,
+                    theme: faces::generation(),
                 })
             });
             cache.canvas.begin_frame(width, height);
             self.render(&mut cache.canvas);
             cache.skin = self.skin;
+            cache.theme = faces::generation();
             self.render_dirty = false;
             self.render_cache = Some(cache);
         }
@@ -121,12 +112,14 @@ impl FileInfo {
             return;
         }
         let content_width = width.saturating_sub(1);
-        let title = foreground(canvas, self.skin.title_fg(), Face::BOLD);
+        let title = canvas.style_of(&self.skin.title());
         let column = canvas.text_styled(0, 0, "File info", content_width, title);
         let column = canvas.text(0, column, "  ", content_width.saturating_sub(column));
         canvas.text(0, column, &self.path, content_width.saturating_sub(column));
         // The header band spans every column, the last one included.
-        canvas.fill_background(0, 0, width, self.skin.header_bg());
+        if let Some(background) = self.skin.header_bg() {
+            canvas.fill_background(0, 0, width, background);
+        }
         let modeline_row = height.saturating_sub(2);
         if let Some(facts) = &self.facts {
             let mut lines = Vec::new();
@@ -147,7 +140,7 @@ impl FileInfo {
             }
             // Outside a repository there are no commits and no header.
             if log_count > 0 && log_start > 0 && log_start < modeline_row {
-                let section = foreground(canvas, self.skin.section_fg(), 0);
+                let section = canvas.style_of(&self.skin.section());
                 canvas.text_styled(log_start, 0, "Recent Git commits", width, section);
             }
             for (row, entry) in facts.git.iter().take(log_count).enumerate() {
@@ -158,7 +151,7 @@ impl FileInfo {
             canvas.text(2, 0, status, content_width);
         }
         if height >= 2 {
-            let path = foreground(canvas, [153, 155, 159], 0);
+            let path = canvas.style_of(&faces::FILE_INFO_PATH);
             canvas.text_styled(modeline_row, 0, &self.path, content_width, path);
             canvas.patch(modeline_row, 0, content_width, self.skin.modeline());
         }
@@ -190,7 +183,7 @@ fn wrapped_field(name: &str, value: &str, width: usize) -> Vec<String> {
 /// Draw one commit on `row`: its short hash, its date when there is room,
 /// and as much of its subject as fits in `width` columns.
 fn git_line(canvas: &mut Canvas, row: usize, entry: &GitEntry, width: usize, skin: InfoSkin) {
-    let sha = foreground(canvas, skin.sha_fg(), 0);
+    let sha = canvas.style_of(&skin.sha());
     let mut column = canvas.text_styled(row, 0, &entry.sha, width, sha);
     if width >= 56 {
         column = canvas.text(row, column, "  ", width.saturating_sub(column));
@@ -203,6 +196,7 @@ fn git_line(canvas: &mut Canvas, row: usize, entry: &GitEntry, width: usize, ski
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ov_render::Face;
 
     fn fixture() -> FileInfo {
         FileInfo {

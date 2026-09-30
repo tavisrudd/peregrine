@@ -80,6 +80,8 @@ pub(super) enum Action {
 pub(super) struct MarkPicker {
     pub(super) candidates: Vec<FileMark>,
     pub(super) labels: Vec<MarkLabel>,
+    /// The theme generation of the labels' `colored` rows.
+    labels_theme: u64,
     pub(super) sources: HashMap<(PathBuf, Option<String>), MarkSource>,
     pub(super) matches: Vec<usize>,
     pub(super) selected: usize,
@@ -707,6 +709,7 @@ impl MarkPicker {
         let mut picker = Self {
             candidates,
             labels,
+            labels_theme: super::faces::generation(),
             sources,
             matches: Vec::new(),
             selected: 0,
@@ -792,6 +795,12 @@ impl MarkPicker {
         );
         draw_prompt(canvas, panel.prompt, &prompt, width);
         let first = first_visible_match(self.matches.len(), self.selected, rows);
+        if self.labels_theme != super::faces::generation() {
+            self.labels_theme = super::faces::generation();
+            for label in &mut self.labels {
+                label.colored = None;
+            }
+        }
         let matcher = HeadingMatcher::new(&self.query);
         let single_file = self.matches.first().is_some_and(|first| {
             self.matches
@@ -828,10 +837,11 @@ impl MarkPicker {
                     + 3
                     + visible_width(&context)
                     <= width.saturating_sub(1);
+            let note = super::faces::COMPLETIONS_ANNOTATIONS;
             let colored = if show_context {
-                format!("\x1b[38;2;137;140;145m{location}\x1b[0m  {colored_line}\x1b[38;2;137;140;145m  · {context}\x1b[0m")
+                format!("{note}{location}\x1b[0m  {colored_line}{note}  · {context}\x1b[0m")
             } else {
-                format!("\x1b[38;2;137;140;145m{location}\x1b[0m  {colored_line}")
+                format!("{note}{location}\x1b[0m  {colored_line}")
             };
             let plain = strip_ansi(&colored);
             let ranges = matcher.ranges(&plain).unwrap_or_default();
