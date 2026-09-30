@@ -86,6 +86,11 @@ pub(super) enum Action {
 pub(super) struct FilePicker {
     kind: PickerKind,
     root: PathBuf,
+    /// The directory the picker was opened in: the directory of the buffer
+    /// it came from, or the start directory of the directory launcher.
+    home: PathBuf,
+    /// The project root above `home`, if it has one.
+    project: Option<PathBuf>,
     candidates: Vec<PathBuf>,
     /// Display label of each candidate, computed once per candidate and root.
     labels: Vec<String>,
@@ -96,9 +101,9 @@ pub(super) struct FilePicker {
     scan_job: Option<WorkerJob<ScanResult>>,
     /// The selection's preview in the window.
     pub(super) preview: Preview,
-    /// Why the last project scan may be incomplete. Kept apart from the
-    /// preview's error, which the next preview replaces, so it stays visible
-    /// until the next scan.
+    /// Why the last project scan may be incomplete, or why `M-.` stayed put.
+    /// Kept apart from the preview's error, which the next preview replaces,
+    /// so it stays visible until the next scan.
     scan_notice: Option<String>,
 }
 
@@ -139,6 +144,14 @@ impl FilePicker {
                 ViewCommand::FindFileParentDirectory => self.parent_directory(),
                 ViewCommand::FindFileChildDirectory => self.selected_child_directory(),
                 ViewCommand::FindFileAnchorDirectory => self.selected_directory(),
+                ViewCommand::FindFileToggleRoot => match self.toggle_root() {
+                    Ok(changed) => changed,
+                    Err(message) => {
+                        // The picker's own echo line, which it draws.
+                        self.scan_notice = Some(message);
+                        false
+                    }
+                },
                 _ => false,
             };
             if changed {
@@ -254,9 +267,12 @@ impl FilePicker {
     /// buffer on screen.
     pub(super) fn new(current: &Path, recent: &[PathBuf], origin: BufferKey) -> Self {
         let project = project_root(current);
+        let home = current
+            .parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_owned);
         let root = related_map(current, &super::link_repo_roots(current))
             .alt_root
-            .or(project)
+            .or_else(|| project.clone())
             .or_else(|| current.parent().map(Path::to_owned))
             .unwrap_or_else(|| PathBuf::from("."));
         let mut candidates = Vec::new();
@@ -284,6 +300,8 @@ impl FilePicker {
         Self {
             kind: PickerKind::ProjectFiles,
             root,
+            home,
+            project,
             labels,
             candidates,
             matches,
@@ -301,7 +319,12 @@ impl FilePicker {
     }
 
     pub(super) fn marked_buffers(current: &Path, marks: &[PathBuf], origin: BufferKey) -> Self {
-        let root = project_root(current)
+        let project = project_root(current);
+        let home = current
+            .parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_owned);
+        let root = project
+            .clone()
             .or_else(|| current.parent().map(Path::to_owned))
             .unwrap_or_else(|| PathBuf::from("."));
         let mut candidates = Vec::new();
@@ -322,6 +345,8 @@ impl FilePicker {
         Self {
             kind: PickerKind::MarkedBuffers,
             root,
+            home,
+            project,
             labels,
             candidates,
             matches,
@@ -455,6 +480,28 @@ impl FilePicker {
             return false;
         };
         self.change_root(directory)
+    }
+
+    /// Search from the home directory, or from the project root when the
+    /// search already starts at home, as `M-.` toggles a shell between its
+    /// launch directory and the project root. `Err` is the echo message
+    /// when there is nowhere else to go.
+    pub(super) fn toggle_root(&mut self) -> Result<bool, String> {
+        if !matches!(self.kind, PickerKind::ProjectFiles) {
+            return Ok(false);
+        }
+        let Some(project) = self.project.clone() else {
+            return Err("No project root above this directory".to_owned());
+        };
+        if project == self.home {
+            return Err("The project root is this directory".to_owned());
+        }
+        let target = if self.root == self.home {
+            project
+        } else {
+            self.home.clone()
+        };
+        Ok(self.change_root(target))
     }
 
     fn change_root(&mut self, root: PathBuf) -> bool {
@@ -1019,6 +1066,78 @@ mod tests {
             "{listed:?}"
         );
         fs::remove_dir_all(outer).unwrap();
+    }
+
+    fn toggle_fixture(name: &str) -> PathBuf {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-{name}-{unique}"));
+        fs::create_dir_all(root.join(".git")).unwrap();
+        fs::create_dir_all(root.join("notes/deep")).unwrap();
+        fs::write(root.join("top.md"), "# Top\n").unwrap();
+        fs::write(root.join("notes/deep/leaf.org"), "* Leaf\n").unwrap();
+        root
+    }
+
+    #[test]
+    fn toggle_root_alternates_between_the_buffers_directory_and_the_project_root() {
+        let root = toggle_fixture("toggle-file");
+        let current = root.join("notes/deep/leaf.org");
+        let mut picker = FilePicker::new(&current, &[], test_origin());
+        assert_eq!(picker.root, root);
+        assert_eq!(picker.toggle_root(), Ok(true));
+        assert_eq!(picker.root, root.join("notes/deep"));
+        assert_eq!(picker.toggle_root(), Ok(true));
+        assert_eq!(picker.root, root);
+        // From an unrelated directory the first press goes home.
+        picker.change_root(root.join("notes"));
+        assert_eq!(picker.toggle_root(), Ok(true));
+        assert_eq!(picker.root, root.join("notes/deep"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn toggle_root_from_a_directory_start_uses_the_start_directory() {
+        let root = toggle_fixture("toggle-dir");
+        let start = root.join("notes");
+        let mut picker = FilePicker::from_directory(&start, test_origin());
+        assert_eq!(picker.root, root);
+        assert_eq!(picker.toggle_root(), Ok(true));
+        assert_eq!(picker.root, start);
+        assert_eq!(picker.toggle_root(), Ok(true));
+        assert_eq!(picker.root, root);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn toggle_root_says_so_when_home_is_the_project_root() {
+        let root = toggle_fixture("toggle-same");
+        let mut picker = FilePicker::new(&root.join("top.md"), &[], test_origin());
+        assert_eq!(
+            picker.toggle_root(),
+            Err("The project root is this directory".to_owned())
+        );
+        assert_eq!(picker.root, root);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn toggle_root_without_a_project_says_so() {
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("ov-toggle-none-{unique}"));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.md");
+        fs::write(&file, "# A\n").unwrap();
+        let mut picker = FilePicker::new(&file, &[], test_origin());
+        if picker.project.is_none() {
+            assert!(picker.toggle_root().is_err());
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

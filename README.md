@@ -381,17 +381,19 @@ so far, and the echo area says the list is partial. Generated caches such as
 root, so a project inside a directory named `target` still lists its files;
 binary files cannot enter the preview.
 
-Type Orderless terms to filter paths. These keys work in the picker:
+Type Orderless terms to filter paths. These keys work in the picker, which is
+`find-file-mode`; the commands of its own map are named after it:
 
-| Key                  | Action                                              |
-|----------------------|-----------------------------------------------------|
-| Arrows, `C-n`, `C-p` | Move the selection                                  |
-| `M-<down>`, `M-<up>` | Move, wrapping around                               |
-| PageUp, PageDown     | Move a page, stopping at the ends                   |
-| `RET`                | Keep the previewed file                             |
-| `C-l` (within `x f`) | Move to the parent directory                        |
-| `M-o`                | Move one directory toward the selected file         |
-| `C-o`                | Start a new search in the selected file's directory |
+| Key                  | Action                                                                                                                        |
+|----------------------|-------------------------------------------------------------------------------------------------------------------------------|
+| Arrows, `C-n`, `C-p` | Move the selection                                                                                                            |
+| `M-<down>`, `M-<up>` | Move, wrapping around                                                                                                         |
+| PageUp, PageDown     | Move a page, stopping at the ends                                                                                             |
+| `RET`                | Keep the previewed file                                                                                                       |
+| `C-l` (within `x f`) | Move to the parent directory (`find-file-parent-directory`)                                                                   |
+| `M-o`                | Move one directory toward the selected file (`find-file-child-directory`)                                                     |
+| `C-o`                | Start a new search in the selected file's directory (`find-file-file-directory`)                                              |
+| `M-.`                | Search from the directory `x f` was opened in, or the start directory; again, from the project root (`find-file-toggle-root`) |
 
 #### Preview
 

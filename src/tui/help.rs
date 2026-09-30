@@ -7,7 +7,7 @@
 //! string ([`Command::doc`]). The buffer is shown by the shared window code
 //! like any Org buffer; nothing here draws.
 
-use super::keymap::{key_order, Command, Keymap, Mode, Scope};
+use super::keymap::{key_order, Command, CommandName, Keymap, Mode, Scope};
 use crate::mode::{Generator, MajorMode, SessionData, Special};
 use crate::org_node::{write_document, OrgBlock, OrgInline, OrgNode, OrgText, Spacing};
 use std::path::{Path, PathBuf};
@@ -44,6 +44,16 @@ struct Area {
     title: &'static str,
     intro: &'static str,
     commands: &'static [Command],
+    /// A minor mode whose commands the area lists besides `commands`.
+    mode: Option<Mode>,
+}
+
+impl Area {
+    /// The commands the area lists, in order.
+    fn listed(&self) -> Vec<Command> {
+        let of_mode = self.mode.into_iter().flat_map(Mode::commands);
+        self.commands.iter().copied().chain(of_mode).collect()
+    }
 }
 
 /// The areas in the order `*help*` lists them. A bound command that no
@@ -62,6 +72,7 @@ const AREAS: &[Area] = &[
             Command::End,
             Command::Recenter,
         ],
+        mode: None,
     },
     Area {
         title: "Search",
@@ -71,6 +82,7 @@ const AREAS: &[Area] = &[
             Command::IsearchReverse,
             Command::SearchHeadings,
         ],
+        mode: None,
     },
     Area {
         title: "Outline and folds",
@@ -94,11 +106,13 @@ const AREAS: &[Area] = &[
             Command::Widen,
             Command::ToggleDrawers,
         ],
+        mode: None,
     },
     Area {
         title: "Links and definitions",
         intro: "Links open in this window; see Mouse and other keys for clicking them.",
         commands: &[Command::FindDefinition, Command::EditInEditor],
+        mode: None,
     },
     Area {
         title: "Buffers and files",
@@ -114,11 +128,13 @@ const AREAS: &[Area] = &[
             Command::ShowLog,
             Command::Help,
         ],
+        mode: None,
     },
     Area {
         title: "Marks",
         intro: "Leaving a place by a link, a picker or a jump puts a mark on the global mark ring.",
         commands: &[Command::PopMark, Command::ShowMarks, Command::ShowFileMarks],
+        mode: None,
     },
     Area {
         title: "Pickers and the minibuffer",
@@ -145,15 +161,20 @@ const AREAS: &[Area] = &[
             Command::InputKillBackwardWord,
             Command::InputDeleteBackward,
             Command::InputDeleteForward,
-            Command::FindFileParentDirectory,
-            Command::FindFileChildDirectory,
-            Command::FindFileAnchorDirectory,
         ],
+        mode: None,
+    },
+    Area {
+        title: "File picker",
+        intro: "The keys of find-file-mode, the picker for project files; the name of each command starts with find-file.",
+        commands: &[],
+        mode: Some(Mode::FindFile),
     },
     Area {
         title: "Other",
         intro: "Commands without a key of their own run from M-x by name.",
         commands: &[Command::Execute, Command::Suspend],
+        mode: None,
     },
 ];
 
@@ -205,7 +226,14 @@ impl Row {
     /// A command only some minor modes bind says where it works.
     fn cells(mut self, in_buffer: bool) -> Vec<OrgText> {
         self.keys.sort_by(|left, right| key_order(left, right));
-        let mut doc = format!("{} — {}", self.command.label(), self.command.doc());
+        // A mode's own commands show the name `M-x` knows; the rest keep
+        // their short label.
+        let name = self
+            .command
+            .identity()
+            .filter(|id| id.mode.is_some())
+            .map_or_else(|| self.command.label().to_owned(), CommandName::render);
+        let mut doc = format!("{name} — {}", self.command.doc());
         if !in_buffer && !self.minors.is_empty() && self.minors.len() < 3 {
             self.minors.sort_unstable();
             doc.push_str(&format!(" (In {}.)", self.minors.join(", ")));
@@ -219,8 +247,8 @@ impl Row {
 fn area_order(command: Command) -> usize {
     AREAS
         .iter()
-        .flat_map(|area| area.commands)
-        .position(|listed| *listed == command)
+        .flat_map(Area::listed)
+        .position(|listed| listed == command)
         .unwrap_or(usize::MAX)
 }
 
@@ -301,7 +329,7 @@ pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> String {
     for row in rows {
         let slot = AREAS
             .iter()
-            .position(|area| area.commands.contains(&row.command))
+            .position(|area| area.listed().contains(&row.command))
             .unwrap_or(AREAS.len() - 1);
         areas[slot].1.push(row);
     }
@@ -493,7 +521,7 @@ mod tests {
     #[test]
     fn every_command_has_a_doc_sentence() {
         for area in AREAS {
-            for command in area.commands {
+            for command in area.listed() {
                 let doc = command.doc();
                 assert!(doc.ends_with('.'), "{command:?}: {doc}");
                 assert!(!command.label().is_empty(), "{command:?}");
@@ -516,7 +544,7 @@ mod tests {
         for scope in scopes {
             for (keys, command) in keymap.bindings(scope) {
                 assert!(
-                    AREAS.iter().any(|area| area.commands.contains(&command)),
+                    AREAS.iter().any(|area| area.listed().contains(&command)),
                     "{keys} runs {command:?}, which no area lists"
                 );
             }
@@ -545,14 +573,25 @@ mod tests {
     }
 
     #[test]
+    fn the_file_picker_area_lists_the_modes_commands_with_their_keys() {
+        let org = help_for("a.org");
+        let area = org.split("* File picker\n").nth(1).unwrap();
+        let area = area.split("\n* ").next().unwrap();
+        assert!(area.contains("| M-. | find-file-toggle-root — "), "{area}");
+        for command in Mode::FindFile.commands() {
+            assert!(area.contains(command.doc()), "{command:?}");
+        }
+    }
+
+    #[test]
     fn minor_mode_keys_say_where_they_work() {
         let org = help_for("a.org");
         assert!(org.contains(
-            "| C-l | parent directory — Search from the parent directory. (In find file.) |"
+            "| C-l | find-file-parent-directory — Search from the parent directory. (In find-file-mode.) |"
         ));
         assert!(org.contains("| C-n, <down> | next result — Select the next result. |"));
         assert!(org.contains(
-            "| C-a | start of input — Move to the start of the input. (In minibuffer.) |"
+            "| C-a | minibuffer-start-of-input — Move to the start of the input. (In minibuffer-mode.) |"
         ));
         for area in AREAS {
             assert!(
