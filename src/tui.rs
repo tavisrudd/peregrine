@@ -12846,7 +12846,7 @@ mod tests {
         assert_eq!(app.view.source_lines[app.cursor], Some(4));
         let plain = strip_ansi(&app.view.text);
         assert!(!plain.contains('│'), "{plain}");
-        assert!(plain.contains("●₁ B") && plain.contains("⊙₂ C"), "{plain}");
+        assert!(plain.contains("●₁ B") && plain.contains("•₂ C"), "{plain}");
         assert!(crate::org_scan::block_ranges(source).is_empty());
         let closed = "* A\n#+begin_src sh\necho hi\n#+end_src\n* B\n";
         assert_eq!(crate::org_scan::block_ranges(closed), [(4, 37)]);

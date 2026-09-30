@@ -476,7 +476,7 @@ fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
         _ => match level {
             // One shape family that loses weight with depth.
             1 => "●",
-            2 => "⊙",
+            2 => "•",
             3 => "○",
             4 => "◦",
             _ => "·",
@@ -3556,7 +3556,7 @@ mod tests {
         let preview = render(source, 40, false);
         assert!(preview.contains("●₁ Parent\n  Parent body"));
         assert!(preview.contains("  – [ ] Parent task"));
-        assert!(preview.contains("*⊙₂ Child\n   Child body"));
+        assert!(preview.contains("*•₂ Child\n   Child body"));
         assert!(preview.contains("   │ echo child"));
         assert!(preview.contains("●₁ Sibling\n  Sibling body."));
     }
@@ -4966,7 +4966,7 @@ mod tests {
                 "⌖₁ TODO [#A] Alpha bravo charlie delta echo foxtrot",
                 "             golf hotel :one:two:",
                 "  body",
-                "*⊙₂ Next",
+                "*•₂ Next",
             ]
             .map(String::from),
             "{rows:?}"

@@ -186,8 +186,8 @@ in-app navigation. A Markdown link or backticked path made only of dots (`.`,
 #### Headings
 
 Headings show their TODO keyword, `[#A]` priority and `:tags:`. Each level has
-a bullet that loses weight with depth (`● ⊙ ○ ◦ ·`), followed by the level
-number in faint subscript digits (`●₁`, `⊙₂`). A heading wider
+a bullet that loses weight with depth (`● • ○ ◦ ·`), followed by the level
+number in faint subscript digits (`●₁`, `•₂`). A heading wider
 than the window wraps with a hanging indent under its title (at most a third of
 the width), the tags stay after the title text, and a word wider than a row,
 such as a long file path, breaks at the row edge (in a list item too).
