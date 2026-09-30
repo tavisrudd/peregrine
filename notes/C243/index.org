@@ -51,9 +51,14 @@ headings for the same raw form.
   function; a test per place; tmux check of the breadcrumb at 100 and 54
   columns.
 
-* TODO One display title for headings
+* DONE One display title for headings
 :PROPERTIES:
 :ID:       org:01a0f440-1a93-74b4-88bc-1052f5fcbc63
 :ADDED:    [2026-09-30 Wed 14:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 14:41] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 Find the tree's title rendering and use it for the breadcrumb and every other title label.

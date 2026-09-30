@@ -384,8 +384,8 @@ pub(super) fn mark_label(saved: &FileMark, source: &str, offsets: &[usize]) -> M
         .and_then(|heading_line| mark_source_line(source, offsets, heading_line))
         .map(|heading| heading.trim().trim_start_matches(['*', '#']).trim())
         .filter(|heading| !heading.is_empty() && *heading != line.trim())
-        .unwrap_or("")
-        .to_owned();
+        .map(|heading| crate::render::plain_title_text(heading).into_owned())
+        .unwrap_or_default();
     let revision = saved
         .revision
         .as_deref()

@@ -1195,7 +1195,7 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
     for heading in &headings.items {
         let offset = heading.offset;
         let level = heading.level;
-        let title = headings.title(heading).to_owned();
+        let title = plain_title_text(headings.title(heading)).into_owned();
         let keyword = headings.keyword(heading, source).map(str::to_owned);
         if crate::render::excluded_overlaps(&excluded, &mut excluded_cursor, offset, offset + 1) {
             continue;
@@ -4960,20 +4960,8 @@ impl HeaderOutline for App {
 
     fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
         let item = &self.outline[entry];
-        let title = self
-            .view
-            .headings
-            .get(
-                self.view
-                    .headings
-                    .partition_point(|heading| heading.offset <= item.offset)
-                    .saturating_sub(1),
-            )
-            .filter(|heading| heading.offset == item.offset)
-            .map_or_else(
-                || item.segments.last().map_or("", |(_, title)| title.as_str()),
-                |heading| heading.title.as_str(),
-            );
+        // The outline's title is the display form, computed once per build.
+        let title = item.segments.last().map_or("", |(_, title)| title.as_str());
         if let Some(keyword) = &item.keyword {
             label.push_str(keyword);
             label.push(' ');
@@ -5418,7 +5406,7 @@ fn push_middle_elided(output: &mut String, text: &str, width: usize, head_share:
 /// The document title as plain text, or `None` when there is no title or the
 /// first heading already contains it (ignoring case).
 fn distinct_org_title(app: &App) -> Option<String> {
-    let title = plain_title_text(app.title.as_ref()?);
+    let title = plain_title_text(app.title.as_ref()?).into_owned();
     if title.is_empty() {
         return None;
     }
@@ -7239,7 +7227,7 @@ fn heading_source_section<'a>(source: &'a str, query: &str) -> io::Result<&'a st
     let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
     let (depth, text) = heading_target(query).map_err(&invalid)?;
     let matcher = Orderless::new(text);
-    let mut parents: Vec<(usize, &str)> = Vec::new();
+    let mut parents: Vec<(usize, std::borrow::Cow<'_, str>)> = Vec::new();
     let mut selected: Option<(usize, usize)> = None;
     for line in crate::org_scan::lines(source) {
         let crate::org_scan::LineKind::Heading(heading) = line.kind else {
@@ -7258,17 +7246,17 @@ fn heading_source_section<'a>(source: &'a str, query: &str) -> io::Result<&'a st
         {
             parents.pop();
         }
-        let title = heading.title;
+        let title = plain_title_text(heading.title);
         if depth.is_none_or(|depth| depth.accepts(level)) {
             let candidate = if depth.is_some() {
                 heading
                     .keyword
-                    .map_or_else(|| title.to_owned(), |word| format!("{title} {word}"))
+                    .map_or_else(|| title.to_string(), |word| format!("{title} {word}"))
             } else {
                 let mut path = parents
                     .iter()
-                    .map(|(_, parent)| *parent)
-                    .chain(std::iter::once(title))
+                    .map(|(_, parent)| parent.as_ref())
+                    .chain(std::iter::once(title.as_ref()))
                     .collect::<Vec<_>>()
                     .join(" / ");
                 if let Some(word) = heading.keyword {
@@ -17614,6 +17602,80 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert!(handled && redraw);
         assert_eq!(app.heading_at_cursor().unwrap().title, "Root decision");
         assert_eq!(app.marks, vec![origin]);
+    }
+
+    const LINKED_TITLE: &str = "* Top card\n** Context [[id:org:abc][L:26]] and *bold*\n";
+
+    fn linked_heading_app() -> App {
+        let mut source = String::from(LINKED_TITLE);
+        for index in 0..40 {
+            source.push_str(&format!("Body line {index}\n"));
+        }
+        App::new(&source, Path::new("x.org"), 100, 12)
+    }
+
+    #[test]
+    fn outline_titles_show_link_labels_and_not_link_syntax() {
+        let app = linked_heading_app();
+        assert_eq!(app.outline[1].segments[1].1, "Context L:26 and bold");
+        assert_eq!(app.outline[1].path, "Top card / Context L:26 and bold");
+    }
+
+    #[test]
+    fn header_breadcrumb_shows_link_labels() {
+        for width in [100, 54] {
+            let mut app = linked_heading_app();
+            app.reflow(width, 12);
+            app.move_point(30);
+            assert!(app.show_breadcrumb());
+            let text = strip_ansi(&app.breadcrumb(width).0);
+            assert!(text.contains("Context"), "{text}");
+            assert!(!text.contains("[["), "{text}");
+            assert!(!text.contains("id:org"), "{text}");
+        }
+        let mut app = linked_heading_app();
+        app.move_point(30);
+        let text = strip_ansi(&app.breadcrumb(100).0);
+        assert!(text.contains("Context L:26 and bold"), "{text}");
+    }
+
+    #[test]
+    fn heading_search_and_jump_match_link_labels() {
+        let mut app = linked_heading_app();
+        assert_eq!(app.search_candidates(SearchMode::Headings, "L:26"), [1]);
+        assert!(app
+            .search_candidates(SearchMode::Headings, "id:org")
+            .is_empty());
+        let section = super::heading_source_section(LINKED_TITLE, "Context L:26").unwrap();
+        assert!(section.starts_with("** Context"));
+        assert!(super::heading_source_section(LINKED_TITLE, "id:org").is_err());
+        app.enter_tree();
+        let tree = app.tree_cache.as_ref().unwrap();
+        let line = strip_ansi(&tree.lines[1]);
+        assert!(line.contains("Context L:26"), "{line}");
+        assert!(!line.contains("[["), "{line}");
+    }
+
+    #[test]
+    fn mark_picker_context_shows_link_labels() {
+        let source = "* Top [[id:org:abc][card]]\nFirst body line\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        app.cursor = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(2))
+            .unwrap();
+        let saved = super::FileMark {
+            path: Path::new("x.org").to_owned(),
+            revision: None,
+            mark: app.current_mark().unwrap(),
+        };
+        let label =
+            super::mark_picker::mark_label(&saved, source, &super::source_line_offsets(source));
+        let (_, _, context) =
+            super::mark_picker::mark_picker_row_label(&saved, &label, 80, true, true);
+        assert_eq!(context, "Top card");
     }
 
     #[test]

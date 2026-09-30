@@ -4046,7 +4046,18 @@ pub(crate) fn document_title(source: &str) -> Option<String> {
 /// Renders an Org title's inline markup (links show their label, emphasis
 /// markers show or hide as in the view) as plain text on one line. A leading word keeps the renderer
 /// from reading a title such as `* x` or `- x` as a heading or list item.
-pub(crate) fn plain_title_text(title: &str) -> String {
+///
+/// This is the one display form of a heading title: the breadcrumb, the
+/// outline's heading search and hover path, the mark picker's context and
+/// the document title all label a title with it. A title with no character
+/// that can start markup is returned as it is.
+pub(crate) fn plain_title_text(title: &str) -> Cow<'_, str> {
+    const MARKUP: &[char] = &[
+        '[', '<', '*', '/', '_', '=', '~', '+', '\\', '$', '^', '@', '{',
+    ];
+    if !title.contains(MARKUP) {
+        return Cow::Borrowed(title);
+    }
     let width = title.len() + 80;
     let rendered = render_view_with_layout(
         &format!("x {title}"),
@@ -4070,9 +4081,11 @@ pub(crate) fn plain_title_text(title: &str) -> String {
         .filter(|line| !line.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
-    text.strip_prefix('x')
-        .map_or(text.as_str(), str::trim)
-        .to_owned()
+    Cow::Owned(
+        text.strip_prefix('x')
+            .map_or(text.as_str(), str::trim)
+            .to_owned(),
+    )
 }
 
 pub(crate) fn render_document(
