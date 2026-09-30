@@ -1322,8 +1322,17 @@
       "last": 158,
       "purpose": "Markdown links in headings",
       "sequence": 147
+    },
+    {
+      "count": 1,
+      "first": 159,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 159,
+      "purpose": "Picker mode names and M-. root toggle",
+      "sequence": 148
     }
   ],
-  "next_id": 159,
+  "next_id": 160,
   "schema": "codex-task-id-allocations-v1"
 }
