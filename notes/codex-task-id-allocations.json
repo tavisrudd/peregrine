@@ -1439,8 +1439,17 @@
       "last": 171,
       "purpose": "Emoji width in example blocks",
       "sequence": 160
+    },
+    {
+      "count": 1,
+      "first": 172,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 172,
+      "purpose": "Search matcher per frame",
+      "sequence": 161
     }
   ],
-  "next_id": 172,
+  "next_id": 173,
   "schema": "codex-task-id-allocations-v1"
 }
