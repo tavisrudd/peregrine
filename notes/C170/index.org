@@ -66,10 +66,15 @@ example to try by hand, each worth a small file or folder:
   fixtures, check =src/test_fixtures.rs= before renaming anything); no
   =#+startup= line except in the startup examples themselves.
 
-* TODO Examples and their index
+* DONE Examples and their index
 :PROPERTIES:
 :ID:       org:01a0f044-1d7b-78c6-8b38-dc15a9b00967
 :ADDED:    [2026-09-29 Tue 20:03]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 21:05] \\
+  Agent: sonnet-5.5
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Write the examples above and =examples/readme.org=.

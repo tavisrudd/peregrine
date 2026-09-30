@@ -9,12 +9,14 @@ the README.
 What it shows: how an Org file opens folded. One file per =#+STARTUP:= word,
 and one file whose headings carry each =:VISIBILITY:= value.
 
-Open one:
+Files: [[file-rev:167fba1:examples/startup/overview.org][overview.org]], [[file-rev:167fba1:examples/startup/fold.org][fold.org]], [[file-rev:167fba1:examples/startup/content.org][content.org]], [[file-rev:167fba1:examples/startup/show2levels.org][show2levels.org]], [[file-rev:167fba1:examples/startup/show3levels.org][show3levels.org]], [[file-rev:167fba1:examples/startup/showall.org][showall.org]], [[file-rev:167fba1:examples/startup/nofold.org][nofold.org]], [[file-rev:167fba1:examples/startup/showeverything.org][showeverything.org]], [[file-rev:167fba1:examples/startup/visibility.org][visibility.org]].
+
+Open one (each word has its own file):
 
 #+begin_src sh
-ov examples/startup/overview.org       # also fold.org, content.org, show2levels.org
-ov examples/startup/show3levels.org    # also showall.org, nofold.org, showeverything.org
-ov examples/startup/visibility.org     # the :VISIBILITY: property
+ov examples/startup/overview.org
+ov examples/startup/show3levels.org
+ov examples/startup/visibility.org
 #+end_src
 
 | Key                     | Try                                               |
@@ -27,7 +29,9 @@ ov examples/startup/visibility.org     # the :VISIBILITY: property
 * Faces and themes
 What it shows: a faces file with a heading colour gradation and an overlay
 theme, and a broken file whose mistakes are reported once in =*log*=.
-=faces/sample.org= has every kind of text a face can recolour.
+=sample.org= has every kind of text a face can recolour.
+
+Files: [[file-rev:167fba1:examples/faces/faces.toml][faces.toml]], [[file-rev:167fba1:examples/faces/broken.toml][broken.toml]], [[file-rev:167fba1:examples/faces/sample.org][sample.org]].
 
 #+begin_src sh
 OV_FACES=examples/faces/faces.toml ov examples/faces/sample.org
@@ -45,6 +49,8 @@ What it shows: code spans, escapes, prose that looks like Org syntax, bare
 URLs, links to headings (including repeated ones) and fenced code, all kept as
 typed.
 
+Files: [[file-rev:167fba1:examples/markdown/literals.md][literals.md]].
+
 #+begin_src sh
 ov examples/markdown/literals.md
 #+end_src
@@ -57,6 +63,8 @@ What it shows: emphasis, slashes that stay plain, overlapping markup, sub and
 superscripts, entities, narrow and wide tables (including wide characters),
 source blocks with emoji, checkboxes and drawers.
 
+Files: [[file-rev:167fba1:examples/org-markup/markup.org][markup.org]].
+
 #+begin_src sh
 ov examples/org-markup/markup.org
 #+end_src
@@ -68,6 +76,8 @@ blocks wrap.
 What it shows: headings that wrap with a hanging indent, tags after the title,
 words wider than the screen, and long list items, best at phone width.
 
+Files: [[file-rev:167fba1:examples/phone/long-headings.org][long-headings.org]].
+
 #+begin_src sh
 ov examples/phone/long-headings.org
 #+end_src
@@ -78,6 +88,8 @@ search.
 * Source comments and outline
 What it shows: bare URLs and bracket links in comments, and the tree-sitter
 symbol outline of a Rust and a Python file.
+
+Files: [[file-rev:167fba1:examples/source/comments.rs][comments.rs]], [[file-rev:167fba1:examples/source/comments.py][comments.py]].
 
 #+begin_src sh
 ov examples/source/comments.rs
@@ -95,6 +107,8 @@ ov examples/source/comments.py
 What it shows: commit hashes in Markdown backticks that open a commit view.
 Run it from a checkout of this repository, because the hashes are its commits.
 
+Files: [[file-rev:167fba1:examples/commits/commits.md][commits.md]].
+
 #+begin_src sh
 ov examples/commits/commits.md
 #+end_src
@@ -105,6 +119,8 @@ Click a hash, then try =t= for the outline (Summary, Stats, Files, hunks),
 * Marks, pickers and search
 What it shows: a notebook with enough headings and repeated words to scroll
 past a screen and to give the pickers something to filter.
+
+Files: [[file-rev:167fba1:examples/marks-and-search/notebook.org][notebook.org]].
 
 #+begin_src sh
 ov examples/marks-and-search/notebook.org
@@ -119,8 +135,9 @@ ov examples/marks-and-search/notebook.org
 | =b=   | Return to the last mark                               |
 
 * Existing examples
-- =examples/latex.org= shows terminal math preview of LaTeX fragments.
-- =examples/link-test/= holds Org links, duplicate IDs and a source file
-  (=links.org= is the entry point).
-- =examples/pandoc-tex-preview/= is a TeX preview sample.
+- [[file-rev:167fba1:examples/latex.org][latex.org]] shows terminal math preview of LaTeX fragments.
+- =link-test/= holds Org links, duplicate IDs and a source file; start with
+  [[file-rev:167fba1:examples/link-test/links.org][links.org]].
+- =pandoc-tex-preview/= is a pandoc TeX preview sample; start with
+  [[file-rev:167fba1:examples/pandoc-tex-preview/sample.org][sample.org]].
 
