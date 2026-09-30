@@ -53,9 +53,10 @@ pub(crate) struct OrgStructure {
     /// Single-line inline objects, sorted by start then by descending end.
     pub(crate) inline: Vec<InlineSpan>,
     pub(crate) drawers: Vec<DrawerRange>,
-    /// The first-line offsets of the plain list items whose fold hides
-    /// text, sorted: each draws its fold's mark after its first line.
-    folded_items: Vec<usize>,
+    /// The first-line offsets of the folded list items, blocks and drawers
+    /// that hide text, sorted: each draws its fold's mark after its first
+    /// line.
+    folded_lines: Vec<usize>,
     latex_environments: Vec<Range>,
     /// Blocks drawn as a box, from `#+begin_` to `#+end_`, that are not
     /// inside another such block. A `#+begin_` line without its end line
@@ -421,6 +422,13 @@ pub(crate) struct CodeBlockSpan {
     indent: usize,
 }
 
+impl CodeBlockSpan {
+    /// The byte where the block's `#+begin_` line starts.
+    pub(crate) fn start_byte(&self) -> usize {
+        self.start_byte
+    }
+}
+
 const _: () = assert!(std::mem::size_of::<CodeBlockSpan>() == 5 * std::mem::size_of::<usize>());
 
 /// The face of a heading's title: its level's, or `org-headline-done`.
@@ -641,7 +649,8 @@ fn scan_org(
                             fold
                         })
                     }
-                    None => None,
+                    // A block's or drawer's fold never sits on a heading line.
+                    Some(Fold::Block | Fold::Drawer) | None => None,
                 };
                 let title_offset = headings.titles.len();
                 headings.titles.push_str(title);
@@ -748,7 +757,7 @@ fn scan_org(
             }
         }
     }
-    let folded_items: Vec<usize> = folded_list_items(source, folded)
+    let folded_lines: Vec<usize> = folded_elements(source, folded)
         .into_iter()
         .map(|(offset, hidden)| {
             excluded.push((hidden.start, hidden.end));
@@ -790,7 +799,7 @@ fn scan_org(
         headings,
         inline,
         drawers,
-        folded_items,
+        folded_lines,
         latex_environments,
         display_math,
         entities,
@@ -798,34 +807,27 @@ fn scan_org(
     }
 }
 
-/// The plain list items `folded` folds that hide text, sorted, each with
-/// what it hides: everything below its first line, as
-/// [`crate::org_scan::ListItem::hidden`] reads it. A fold whose offset
-/// starts no item's line in `source` (a heading's, which the parse hides)
-/// is skipped, and so is an item of one line. The renderer hides these
-/// ranges, and search reveals a match inside one by opening its item.
-pub(crate) fn folded_list_items(
+/// The elements `folded` folds apart from headings (plain list items,
+/// blocks and drawers) that hide text, sorted, each with what it hides
+/// ([`crate::org_scan::fold_hides`]). A heading's fold, which the parse
+/// hides, is skipped, and so is an element with nothing to hide. The
+/// renderer hides these ranges and draws each one's mark after its first
+/// line, and search reveals a match inside one by opening its element.
+pub(crate) fn folded_elements(
     source: &str,
     folded: &Folds,
 ) -> Vec<(usize, std::ops::Range<usize>)> {
-    let mut items = Vec::new();
+    let mut elements = Vec::new();
     if folded.is_empty() {
-        return items;
+        return elements;
     }
-    for (offset, _) in folded.iter() {
-        let Some(item) = crate::org_scan::list_items(source, offset)
-            .into_iter()
-            .next()
-        else {
-            continue;
-        };
-        let hidden = item.hidden(source);
-        if !hidden.is_empty() {
-            items.push((offset, hidden));
+    for (offset, fold) in folded.iter() {
+        if let Some(hidden) = crate::org_scan::fold_hides(source, offset, fold) {
+            elements.push((offset, hidden));
         }
     }
-    items.sort_unstable_by_key(|(offset, _)| *offset);
-    items
+    elements.sort_unstable_by_key(|(offset, _)| *offset);
+    elements
 }
 
 /// The glyph `org-pretty-entities` shows for an entity, from its UTF-8
@@ -2489,7 +2491,7 @@ pub(crate) fn render_view_with_source_highlighting(
         headings,
         inline,
         drawers,
-        folded_items,
+        folded_lines,
         latex_environments,
         blocks,
         centers,
@@ -2720,16 +2722,23 @@ pub(crate) fn render_view_with_source_highlighting(
                 } else {
                     kind.clone()
                 };
+                // A folded block shows its top border only, narrower by
+                // the fold's mark drawn after it; its other lines are hidden.
+                let folded = folded_lines.binary_search(&offset).is_ok();
+                let mark = if folded { Fold::Block.mark() } else { "" };
                 let block = CodeBlock::new(
                     &kind,
                     &label,
                     qualifier.or((kind == "src").then_some("text")),
-                    width.saturating_sub(indent.len()),
-                    color && highlight_source_blocks,
+                    width.saturating_sub(indent.len() + visible_width(mark)),
+                    color && highlight_source_blocks && !folded,
                 );
-                let header = block.border(true, color);
-                code = Some(block);
-                if qualifier.is_some() && color && !highlight_source_blocks {
+                let mut header = block.border(true, color);
+                header.push_str(mark);
+                if !folded {
+                    code = Some(block);
+                }
+                if qualifier.is_some() && color && !highlight_source_blocks && !folded {
                     active_code_span = Some(code_blocks.len());
                     code_blocks.push(CodeBlockSpan {
                         start_row: row,
@@ -2949,10 +2958,11 @@ pub(crate) fn render_view_with_source_highlighting(
             }
             (headline, true)
         } else if let Some(drawer) = drawer {
-            (
-                render_drawer_line(line, offset, *drawer, color, &labels),
-                false,
-            )
+            let mut text = render_drawer_line(line, offset, *drawer, color, &labels);
+            if folded_lines.binary_search(&offset).is_ok() {
+                text.push_str(Fold::Drawer.mark());
+            }
+            (text, false)
         } else if in_latex {
             style = ORG_LATEX_COLOR.ansi;
             (latex::environment_line(line), true)
@@ -3067,7 +3077,7 @@ pub(crate) fn render_view_with_source_highlighting(
                     &mut source_lines,
                     fill_width,
                 );
-                if folded_items.binary_search(&offset).is_ok() {
+                if folded_lines.binary_search(&offset).is_ok() {
                     text.push_str(Fold::Subtree.mark());
                 }
                 paragraph.append(&text, source_line, current_level + 1 + source_indent);
@@ -3670,6 +3680,34 @@ mod tests {
         // An item of one line has nothing to hide: no mark.
         let text = render_view(source, 60, false, &fold("- c"), false).text;
         assert!(!text.contains('⤷'), "{text}");
+    }
+
+    #[test]
+    fn a_folded_block_or_drawer_shows_its_first_line_with_a_mark() {
+        let source = "* H\n:LOGBOOK:\n- note\n:END:\n#+begin_src sh\necho hi\n#+end_src\n\
+                      after\n#+begin_example\nshown\n#+end_example\n";
+        let mut folds = Folds::new();
+        folds.set(source.find(":LOGBOOK:").unwrap(), Some(Fold::Drawer));
+        folds.set(source.find("#+begin_src").unwrap(), Some(Fold::Block));
+        let text = render_view(source, 40, false, &folds, true).text;
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(
+            lines.iter().any(|line| line.ends_with(":LOGBOOK: ⤷")),
+            "{text}"
+        );
+        // The folded block keeps its row's width, the mark included.
+        let header = lines.iter().find(|line| line.contains("─ sh ")).unwrap();
+        assert!(header.ends_with("╮ ⤷"), "{text}");
+        assert_eq!(visible_width(header), 40, "{text}");
+        for hidden in ["- note", ":END:", "echo hi"] {
+            assert!(!text.contains(hidden), "{hidden}:\n{text}");
+        }
+        // Only the open block draws its bottom border.
+        assert_eq!(text.matches('╰').count(), 1, "{text}");
+        assert!(text.contains("after") && text.contains("shown"), "{text}");
+        // Drawers hidden: the folded drawer goes with the rest.
+        let text = render_view(source, 40, false, &folds, false).text;
+        assert!(!text.contains("LOGBOOK"), "{text}");
     }
 
     #[test]

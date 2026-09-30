@@ -2086,6 +2086,16 @@ impl App {
         }
     }
 
+    /// `d` (`toggle-drawers`): whether drawers show next, the other way
+    /// round from now, and the folds with every drawer's own fold dropped,
+    /// so each drawer follows the switch (window plan,
+    /// `decision-drawer-folds`).
+    fn toggled_drawers(&self) -> (bool, Folds) {
+        let mut folded = self.folded.clone();
+        folded.open_drawers();
+        (!self.show_drawers, folded)
+    }
+
     /// Show or hide drawers and render again. Everything rendered with the
     /// other setting goes: the outline and the whole-document cache that
     /// search reveals matches from.
@@ -2329,7 +2339,10 @@ impl App {
         }
         let mut folded = self.folded.clone();
         match key.code {
-            KeyCode::Char('d') => Some((!self.show_drawers, folded, None)),
+            KeyCode::Char('d') => {
+                let (show, folded) = self.toggled_drawers();
+                Some((show, folded, None))
+            }
             KeyCode::Enter | KeyCode::Left | KeyCode::Right => {
                 let heading = self.heading_at_cursor()?;
                 let offset = heading.offset;
@@ -2680,6 +2693,7 @@ impl App {
         }
         self.width = width;
         self.height = height;
+        let same_theme = self.theme_generation == faces::generation();
         self.theme_generation = faces::generation();
         self.view = render_view_with_source_highlighting(
             &self.source,
@@ -2694,9 +2708,28 @@ impl App {
         if let Some(row) = org_title_row(self, self.source_byte_base == 0, render_width) {
             prepend_org_title_row(&mut self.view, &row);
         }
-        self.highlighted_code.clear();
-        self.highlighted_code
-            .resize_with(self.view.code_blocks.len(), || None);
+        // A block highlighted before keeps its rows when only its place
+        // changed (a fold elsewhere, or of another block): same bytes,
+        // width and faces. Both lists are in source order.
+        let mut previous = std::mem::take(&mut self.highlighted_code)
+            .into_iter()
+            .flatten()
+            .filter(|_| same_theme)
+            .peekable();
+        self.highlighted_code = self
+            .view
+            .code_blocks
+            .iter()
+            .map(|span| {
+                while previous
+                    .next_if(|cache| cache.start_byte() < span.start_byte())
+                    .is_some()
+                {}
+                previous
+                    .next_if(|cache| cache.start_byte() == span.start_byte())
+                    .and_then(|cache| cache.moved(*span, render_width))
+            })
+            .collect();
         self.prefetch_top = usize::MAX;
         self.prefetch_cursor = 0;
         self.lines = self.view.text.lines().map(str::to_owned).collect();
@@ -2948,14 +2981,15 @@ impl App {
                 }
             }
         }
-        self.reveal_list_items(&matched_lines);
+        self.reveal_folded_elements(&matched_lines);
     }
 
-    /// Open every folded list item that hides one of these source lines
-    /// (local, one-based); whether any opened. Nested items that hide the
-    /// line all open; an item whose first line it is stays folded.
-    fn reveal_list_items(&mut self, lines: &[usize]) -> bool {
-        let items = crate::render::folded_list_items(&self.source, &self.folded);
+    /// Open every folded list item, block or drawer that hides one of these
+    /// source lines (local, one-based); whether any opened. Nested elements
+    /// that hide the line all open; an element whose first line it is stays
+    /// folded.
+    fn reveal_folded_elements(&mut self, lines: &[usize]) -> bool {
+        let items = crate::render::folded_elements(&self.source, &self.folded);
         let mut opened = false;
         for (item, hidden) in items {
             let hides = lines.iter().any(|line| {
@@ -3362,7 +3396,7 @@ impl App {
             own_body = false;
             next = self.outline[index].parent;
         }
-        unfold |= self.reveal_list_items(&[local_line]);
+        unfold |= self.reveal_folded_elements(&[local_line]);
         if unfold {
             self.reflow(self.width, self.height);
         }
@@ -3600,7 +3634,8 @@ impl App {
     /// `FoldFewerLevels` move one level from the depth now, the deepest
     /// level shown ([`Folds::shown_depth`]); one more stops at the deepest
     /// level, which shows everything, and one less at the top level. Showing
-    /// everything opens folded list items too. Other commands leave the
+    /// everything opens folded list items, blocks and drawers too, as Org's
+    /// `org-fold-show-all`. Other commands leave the
     /// folds alone.
     fn depth_folds(&self, command: ViewCommand) -> Result<Folds, &'static str> {
         let headings = self.narrowed_levels()?;
@@ -3619,8 +3654,9 @@ impl App {
         };
         let mut folded = self.with_folds_of(&headings, &folds);
         if folds.is_empty() {
-            // Everything shows: list items open too, as with SHOW ALL.
-            folded.open_within(self.narrowed_source_range());
+            // Everything shows, as Org's `org-fold-show-all`: list items,
+            // blocks and drawers open too.
+            folded.open_within(self.narrowed_source_range(), |_| true);
         }
         Ok(folded)
     }
@@ -3659,8 +3695,8 @@ impl App {
 
     /// `S-TAB` (`org-shifttab`): the buffer's folds for the next view of
     /// [`Folds::global_cycle`] over the whole buffer, or the narrowed
-    /// subtree, and that view. SHOW ALL opens the list items there too, as
-    /// Org shows everything.
+    /// subtree, and that view. SHOW ALL opens the list items and blocks
+    /// there too, and leaves drawer folds, as Org's SHOW ALL does.
     fn global_cycle_folds(&self) -> Result<(Folds, GlobalCycle), &'static str> {
         let headings = self.narrowed_levels()?;
         let now = self.folded.rebased(|offset| {
@@ -3672,7 +3708,9 @@ impl App {
         let (folds, view) = now.global_cycle(&headings);
         let mut folded = self.with_folds_of(&headings, &folds);
         if view == GlobalCycle::ShowAll {
-            folded.open_within(self.narrowed_source_range());
+            // As Org's SHOW ALL (`org-fold-show-all '(headings blocks)`):
+            // drawers keep their folds.
+            folded.open_within(self.narrowed_source_range(), |fold| fold != Fold::Drawer);
         }
         Ok((folded, view))
     }
@@ -3682,9 +3720,12 @@ impl App {
     /// Org's `org-cycle` dispatches in a read-only buffer. On a heading
     /// line it cycles that heading, and on a plain list item's first line
     /// that item and its sub-items (the mode's `list_items`), both with
-    /// [`Folds::cycle`]; in other text it moves point to the heading above,
-    /// as Org's `org-back-to-heading`. Blocks and drawers do not fold one
-    /// by one here yet, so on those it says so.
+    /// [`Folds::cycle`]; on a block's `#+begin_` line or a drawer's
+    /// `:NAME:` line it folds or opens that element alone
+    /// ([`Fold::Block`], [`Fold::Drawer`]), as Org's
+    /// `org-fold-hide-block-toggle` and `org-fold-hide-drawer-toggle`; in
+    /// other text it moves point to the heading above, as Org's
+    /// `org-back-to-heading`.
     fn cycle_at_point(&self) -> CycleAt {
         let Some(elements) = self.major_mode.elements() else {
             return CycleAt::Message("No outline for this buffer");
@@ -3736,9 +3777,21 @@ impl App {
                 let state = folded.cycle(&entries, item_end);
                 CycleAt::Folds(folded, FoldLanding::Point, state.message())
             }
-            (Element::Block, _) => CycleAt::Message("Blocks do not fold yet"),
-            (Element::Drawer, _) => {
-                CycleAt::Message("Drawers show and hide all together (toggle-drawers)")
+            (Element::Block | Element::Drawer, _) => {
+                // Only a line has an element other than text.
+                let line = line.unwrap_or(start);
+                let fold = if element == Element::Block {
+                    Fold::Block
+                } else {
+                    Fold::Drawer
+                };
+                let mut folded = self.folded.clone();
+                let opened = folded.remove(&line);
+                if !opened {
+                    folded.set(line, Some(fold));
+                }
+                let state = if opened { "UNFOLDED" } else { "FOLDED" };
+                CycleAt::Folds(folded, FoldLanding::Point, state)
             }
             (_, Some(index)) => CycleAt::Heading(self.outline[index].offset),
             (_, None) => CycleAt::Message("Before first heading"),
@@ -4374,7 +4427,9 @@ impl App {
             KeyCode::Char('d') => {
                 let source_line = self.view.source_lines.get(self.cursor).copied().flatten();
                 let screen_offset = self.cursor.saturating_sub(self.top);
-                self.set_show_drawers(!self.show_drawers);
+                let (show, folded) = self.toggled_drawers();
+                self.folded = folded;
+                self.set_show_drawers(show);
                 if let Some(source_line) = source_line {
                     if let Some(row) = self.view.first_row_at_or_after(source_line) {
                         self.cursor = row;
@@ -14396,17 +14451,214 @@ mod tests {
         point_to_text(&mut app, "child body");
         assert_eq!(org_cycle(&mut app), "moved");
         assert!(plain_rows(&app)[app.cursor].contains("Child"));
-        // Elements that do not fold one by one say so and change nothing.
+        // Inside a block, as in other text, point goes back to the heading.
         point_to_text(&mut app, "echo block");
-        assert_eq!(org_cycle(&mut app), "Blocks do not fold yet");
-        app.set_show_drawers(true);
-        point_to_text(&mut app, ":LOGBOOK:");
-        assert!(org_cycle(&mut app).starts_with("Drawers show and hide all together"));
+        assert_eq!(org_cycle(&mut app), "moved");
+        assert!(plain_rows(&app)[app.cursor].contains("Leaf"));
         assert_eq!(app.folded, before);
         // Before the first heading there is no heading to go back to.
         let mut app = App::new("Intro.\n* A\nbody\n", Path::new("intro.org"), 80, 20);
         point_to_text(&mut app, "Intro");
         assert_eq!(org_cycle(&mut app), "Before first heading");
+    }
+
+    const CYCLE_BLOCKS_ORG: &str = "* Top\n:PROPERTIES:\n:ID: top\n:END:\n:LOGBOOK:\n\
+                                    - logged note\n:END:\n#+begin_src sh\necho first\n#+end_src\n\
+                                    between text\n#+begin_example\nexample line\n#+end_example\n\
+                                    #+begin_quote\nquoted line\n#+end_quote\n** Child\nchild body\n\
+                                    #+begin_src python\nprint(1)\n#+end_src\n* After\nafter body\n";
+
+    /// Put point on the row showing `text` and run `TAB`.
+    fn cycle_on(app: &mut App, text: &str) -> &'static str {
+        point_to_text(app, text);
+        org_cycle(app)
+    }
+
+    #[test]
+    fn org_cycle_toggles_each_kind_of_block() {
+        let mut app = App::new(CYCLE_BLOCKS_ORG, Path::new("blocks.org"), 80, 40);
+        let rows = |app: &App| plain_rows(app).join("\n");
+        for (header, inside) in [
+            ("─ sh ", "echo first"),
+            ("─ example ", "example line"),
+            ("─ quote ", "quoted line"),
+        ] {
+            assert_eq!(cycle_on(&mut app, header), "FOLDED", "{header}");
+            let text = rows(&app);
+            let row = &plain_rows(&app)[app.cursor];
+            // Point stays on the block's first row, drawn with the mark.
+            assert!(row.contains(header) && row.ends_with("╮ ⤷"), "{row}");
+            assert!(!text.contains(inside), "{inside}:\n{text}");
+            // The text after the block still shows.
+            assert!(
+                text.contains("between text") && text.contains("Child"),
+                "{text}"
+            );
+            assert_eq!(cycle_on(&mut app, header), "UNFOLDED", "{header}");
+            assert!(rows(&app).contains(inside), "{inside}");
+            assert!(app.folded.is_empty(), "{:?}", app.folded);
+        }
+        // The same block folds and opens alone: another stays folded.
+        cycle_on(&mut app, "─ sh ");
+        cycle_on(&mut app, "─ example ");
+        cycle_on(&mut app, "─ sh ");
+        let text = rows(&app);
+        assert!(
+            text.contains("echo first") && !text.contains("example line"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn org_cycle_toggles_a_drawer_and_d_resets_every_drawer() {
+        let mut app = App::new(CYCLE_BLOCKS_ORG, Path::new("blocks.org"), 80, 40);
+        let rows = |app: &App| plain_rows(app).join("\n");
+        let press_d = |app: &mut App| {
+            let (show, folded) = app.toggled_drawers();
+            app.folded = folded;
+            app.set_show_drawers(show);
+        };
+        press_d(&mut app);
+        assert!(app.show_drawers);
+        assert_eq!(cycle_on(&mut app, ":LOGBOOK:"), "FOLDED");
+        let text = rows(&app);
+        assert!(
+            plain_rows(&app)[app.cursor].ends_with(":LOGBOOK: ⤷"),
+            "{text}"
+        );
+        assert!(!text.contains("logged note"), "{text}");
+        // Its `:END:` hides with it; the property drawer's shows.
+        assert_eq!(text.matches(":END:").count(), 1, "{text}");
+        assert_eq!(cycle_on(&mut app, ":PROPERTIES:"), "FOLDED");
+        assert!(!rows(&app).contains(":ID:"));
+        assert_eq!(cycle_on(&mut app, ":PROPERTIES:"), "UNFOLDED");
+        assert!(rows(&app).contains(":ID:"));
+        // Drawers shown: `d` hides them all, and drops the drawer's fold.
+        cycle_on(&mut app, "─ sh ");
+        press_d(&mut app);
+        assert!(!app.show_drawers);
+        assert!(!rows(&app).contains(":LOGBOOK:"));
+        // Drawers hidden: `d` shows them all, the folded one included; a
+        // block's fold is not a drawer's and stays.
+        press_d(&mut app);
+        let text = rows(&app);
+        assert!(
+            text.contains("logged note") && text.contains(":ID:"),
+            "{text}"
+        );
+        assert!(!text.contains("echo first"), "{text}");
+        assert_eq!(app.folded.iter().count(), 1, "{:?}", app.folded);
+    }
+
+    #[test]
+    fn block_and_drawer_folds_follow_orgs_outline_commands_and_search() {
+        let mut app = App::new(CYCLE_BLOCKS_ORG, Path::new("blocks.org"), 80, 40);
+        let rows = |app: &App| plain_rows(app).join("\n");
+        app.set_show_drawers(true);
+        let fold_all = |app: &mut App| {
+            for header in [":LOGBOOK:", "─ sh ", "─ example ", "─ python "] {
+                assert_eq!(cycle_on(app, header), "FOLDED", "{header}");
+            }
+        };
+        fold_all(&mut app);
+        // Folds survive a reflow to another width.
+        app.reflow(40, 40);
+        let text = rows(&app);
+        for hidden in ["logged note", "echo first", "example line", "print(1)"] {
+            assert!(!text.contains(hidden), "{hidden}:\n{text}");
+        }
+        // A heading's SUBTREE opens the outline only, as Org's does.
+        assert_eq!(cycle_on(&mut app, "Top"), "FOLDED");
+        assert_eq!(cycle_on(&mut app, "Top"), "CHILDREN");
+        assert_eq!(cycle_on(&mut app, "Top"), "SUBTREE");
+        assert!(!rows(&app).contains("echo first"), "{}", rows(&app));
+        assert_eq!(app.folded.iter().count(), 4, "{:?}", app.folded);
+        // A match inside a folded block or drawer opens that one alone.
+        app.reveal_line_matches("example line");
+        app.reveal_line_matches("logged note");
+        app.reflow(app.width, app.height);
+        let text = rows(&app);
+        assert!(
+            text.contains("example line") && text.contains("logged note"),
+            "{text}"
+        );
+        assert!(!text.contains("echo first"), "{text}");
+        // S-TAB's SHOW ALL opens blocks and keeps drawer folds.
+        for header in [":LOGBOOK:", "─ example "] {
+            assert_eq!(cycle_on(&mut app, header), "FOLDED", "{header}");
+        }
+        let mut view = GlobalCycle::Overview;
+        while view != GlobalCycle::ShowAll {
+            let (folded, next) = app.global_cycle_folds().unwrap();
+            app.apply_folds(folded, FoldLanding::Heading);
+            view = next;
+        }
+        let text = rows(&app);
+        assert!(
+            text.contains("echo first") && text.contains("print(1)"),
+            "{text}"
+        );
+        assert!(!text.contains("logged note"), "{text}");
+        // `f 0` shows everything, as `org-fold-show-all`: drawers too.
+        cycle_on(&mut app, "─ sh ");
+        let folded = app.depth_folds(ViewCommand::FoldLevel(0)).unwrap();
+        assert!(folded.is_empty(), "{folded:?}");
+    }
+
+    #[test]
+    fn org_cycle_folds_markdown_fenced_code() {
+        let source = "# Code\n\n```sh\necho fenced\n```\n\nafter fence\n";
+        let mut app = App::new(source, Path::new("code.md"), 80, 20);
+        let rows = |app: &App| plain_rows(app).join("\n");
+        assert_eq!(cycle_on(&mut app, "─ sh "), "FOLDED");
+        let text = rows(&app);
+        assert!(
+            !text.contains("echo fenced") && text.contains("after fence"),
+            "{text}"
+        );
+        assert!(plain_rows(&app)[app.cursor].ends_with("╮ ⤷"), "{text}");
+        assert_eq!(cycle_on(&mut app, "─ sh "), "UNFOLDED");
+        assert!(rows(&app).contains("echo fenced"));
+    }
+
+    #[test]
+    fn folding_a_block_keeps_the_highlighting_of_the_others() {
+        let mut app = App::new(CYCLE_BLOCKS_ORG, Path::new("blocks.org"), 80, 40);
+        let python = |app: &App| {
+            app.view
+                .code_blocks
+                .iter()
+                .position(|block| plain_rows(app)[block.start_row].contains("─ python "))
+                .unwrap()
+        };
+        let row = app.view.code_blocks[python(&app)].start_row + 1;
+        app.highlighted_code_line(row);
+        assert!(app.highlighted_code[python(&app)].is_some());
+        assert_eq!(cycle_on(&mut app, "─ sh "), "FOLDED");
+        // The python block moved up a few rows and kept its cache; a new
+        // render's caches start empty.
+        let index = python(&app);
+        assert_eq!(app.view.code_blocks.len(), 1);
+        assert!(app.highlighted_code[index].is_some());
+        // A width change highlights again.
+        app.reflow(60, 40);
+        assert!(app.highlighted_code[python(&app)].is_none());
+    }
+
+    #[test]
+    fn a_staged_block_fold_keeps_point_on_the_block() {
+        let filler = "* Filler\n".to_owned() + &"filler text line\n".repeat(5000);
+        let source = format!("{CYCLE_BLOCKS_ORG}{filler}");
+        assert!(source.len() > 64 * 1024);
+        let mut app = App::new(&source, Path::new("blocks.org"), 80, 30);
+        point_to_text(&mut app, "─ example ");
+        let line = app.view.source_first_lines[app.cursor];
+        let CycleAt::Folds(folded, landing, state) = app.cycle_at_point() else {
+            panic!("no fold change");
+        };
+        assert_eq!((landing, state), (FoldLanding::Point, "FOLDED"));
+        let (_, _, anchor) = app.staged_fold_change(folded, landing).unwrap();
+        assert_eq!(anchor, line);
     }
 
     const CYCLE_LIST_ORG: &str = "* Tasks\n- first\n  first text\n  - sub one\n    sub text\n\

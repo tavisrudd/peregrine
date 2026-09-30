@@ -365,7 +365,9 @@ pub(crate) enum Element {
     Heading,
     /// The first line of a plain list item.
     Item,
-    /// Any line of a block (`#+begin_src` to `#+end_src`).
+    /// The `#+begin_` line of a closed block (`#+begin_src` to
+    /// `#+end_src`); its other lines are text, as `org-cycle` folds a
+    /// block only from its first line.
     Block,
     /// The opening line of a drawer (`:PROPERTIES:`, `:LOGBOOK:`).
     Drawer,

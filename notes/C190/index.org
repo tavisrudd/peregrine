@@ -52,10 +52,15 @@ hidden it shows them all.
   combine as =decision-drawer-folds= says; search reveals a match inside; tests;
   tmux check at 100 and 54 columns; =bench_ab.py= no render regression.
 
-* TODO Toggle blocks and drawers
+* DONE Toggle blocks and drawers
 :PROPERTIES:
 :ID:       org:01a0f0e0-56cd-7706-a20e-b31f217461ac
 :ADDED:    [2026-09-29 Tue 22:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 00:01] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Add block and drawer folds per =decision-drawer-folds=.

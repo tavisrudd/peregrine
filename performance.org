@@ -423,7 +423,10 @@ diagnostic figures, not a terminal frame-latency claim.
   reach. The hold (=buffer::hold_for_styling=, shared with source views,
   asked by =hold_window_frame= in =src/tui.rs=) gives up after one second,
   a safety bound for a pathologically slow block, and then draws the rows
-  plain until the colour arrives. A worker highlights its whole block before returning any row, so
+  plain until the colour arrives. A relayout keeps the cache of every block
+  whose bytes, indent, width and faces are unchanged (=CodeHighlightCache::moved=),
+  so folding a heading, a drawer or another block does not highlight the
+  blocks that only moved again. A worker highlights its whole block before returning any row, so
   a very long block holds the frame for all of it.
 - Each source view has one highlight worker. It loads bat's assets once and
   keeps syntect's parse and highlight state at chunk boundaries it has

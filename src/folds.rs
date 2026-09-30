@@ -1,6 +1,6 @@
-//! `Folds`: a buffer's fold state, one entry per folded outline element (a
-//! heading or a plain list item), keyed by the byte offset of its first
-//! line in the buffer's text. Folds belong to the buffer (see "User
+//! `Folds`: a buffer's fold state, one entry per folded element (a
+//! heading, a plain list item, a block or a drawer), keyed by the byte
+//! offset of its first line in the buffer's text. Folds belong to the buffer (see "User
 //! decisions" in the window plan): every view of the buffer renders with
 //! them, and they are a key of its render cache.
 
@@ -26,6 +26,17 @@ pub(crate) enum Fold {
     /// commands (`f <n>`) fold the headings of the deepest shown level
     /// this way.
     Children,
+    /// A block, folded by `TAB` on its `#+begin_` line: that line shows
+    /// and the rest, its `#+end_` line included, is hidden. Drawn with
+    /// ` ⤷`. As in Org, blocks fold apart from the outline: cycling a
+    /// heading or an item leaves them as they are, and S-TAB's SHOW ALL
+    /// opens them.
+    Block,
+    /// A drawer, folded by `TAB` on its `:NAME:` line: that line shows and
+    /// the rest, its `:END:` line included, is hidden. Drawn with ` ⤷`.
+    /// Outline cycling and S-TAB leave it as it is; `d` (show or hide all
+    /// drawers) drops every drawer fold.
+    Drawer,
 }
 
 /// What a fold depth shows of the headings above its deepest level.
@@ -125,17 +136,24 @@ impl Fold {
         matches!(self, Fold::Subtree | Fold::Children)
     }
 
-    /// The mark drawn after a folded heading or list item's line.
+    /// Whether the fold belongs to the outline, a heading's or a list
+    /// item's, which `org-cycle` on a heading or an item opens and folds;
+    /// a block or drawer fold does not.
+    pub(crate) fn is_outline(self) -> bool {
+        matches!(self, Fold::Subtree | Fold::Body | Fold::Children)
+    }
+
+    /// The mark drawn after a folded element's first line.
     pub(crate) fn mark(self) -> &'static str {
         match self {
-            Fold::Subtree => " ⤷",
+            Fold::Subtree | Fold::Block | Fold::Drawer => " ⤷",
             Fold::Body => " …",
             Fold::Children => " ↴",
         }
     }
 }
 
-/// The fold of each folded heading. Fixed hash keys, so instruction counts
+/// The fold of each folded element. Fixed hash keys, so instruction counts
 /// repeat from run to run (see `StableHashMap` in the renderer).
 #[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub(crate) struct Folds(HashMap<usize, Fold, BuildHasherDefault<DefaultHasher>>);
@@ -168,12 +186,23 @@ impl Folds {
         self.0.remove(offset).is_some()
     }
 
-    /// Open every heading and item whose first line starts in `range`;
-    /// whether any was folded.
-    pub(crate) fn open_within(&mut self, range: Range<usize>) -> bool {
+    /// Open every element whose first line starts in `range` and whose
+    /// fold `opens` accepts; whether any was folded.
+    pub(crate) fn open_within(
+        &mut self,
+        range: Range<usize>,
+        opens: impl Fn(Fold) -> bool,
+    ) -> bool {
         let before = self.0.len();
-        self.0.retain(|offset, _| !range.contains(offset));
+        self.0
+            .retain(|offset, fold| !(range.contains(offset) && opens(*fold)));
         self.0.len() != before
+    }
+
+    /// Open every drawer: what `d` does to each drawer's own fold, as it
+    /// shows or hides them all. Whether any was folded.
+    pub(crate) fn open_drawers(&mut self) -> bool {
+        self.open_within(0..usize::MAX, |fold| fold == Fold::Drawer)
     }
 
     /// Set the heading's fold, `None` to open it; whether that changed it.
@@ -243,7 +272,7 @@ impl Folds {
             Some(Fold::Subtree) => true,
             Some(Fold::Children) => !entry.body,
             Some(Fold::Body) => !children,
-            None => false,
+            Some(Fold::Block | Fold::Drawer) | None => false,
         }
     }
 
@@ -260,9 +289,11 @@ impl Folds {
     /// any other state counts as SUBTREE, so it folds next.
     /// CHILDREN opens the heading and any item folded in its own text,
     /// folds each direct child that has anything to hide and opens every
-    /// deeper heading; SUBTREE opens everything up to `end`, list items
+    /// deeper heading; SUBTREE opens the outline up to `end`, list items
     /// included, as Org shows the whole subtree; FOLDED folds the heading's
-    /// subtree and keeps the folds below it. Returns the state reached.
+    /// subtree and keeps the folds below it. Blocks and drawers keep their
+    /// folds, as Org's outline cycling leaves them. Returns the state
+    /// reached.
     pub(crate) fn cycle(&mut self, subtree: &[CycleEntry], end: usize) -> Cycle {
         let Some((head, below)) = subtree.split_first() else {
             return Cycle::Empty;
@@ -312,14 +343,17 @@ impl Folds {
             }
             Cycle::Children => {
                 let own_text_end = below.first().map_or(end, |child| child.offset);
-                self.open_within(head.offset..own_text_end.max(head.offset + 1));
+                self.open_within(
+                    head.offset..own_text_end.max(head.offset + 1),
+                    Fold::is_outline,
+                );
                 for (entry, has_children, direct) in entries {
                     let hide = direct && (entry.body || has_children);
                     self.set(entry.offset, hide.then_some(Fold::Subtree));
                 }
             }
             Cycle::Subtree => {
-                self.open_within(head.offset..end.max(head.offset + 1));
+                self.open_within(head.offset..end.max(head.offset + 1), Fold::is_outline);
             }
             Cycle::Empty => {}
         }
@@ -656,6 +690,23 @@ mod tests {
         assert_eq!(folds.cycle(&leaf, 30), Cycle::Folded);
         assert_eq!(folds.cycle(&leaf, 30), Cycle::Subtree);
         assert!(folds.is_empty());
+    }
+
+    #[test]
+    fn outline_cycling_keeps_block_and_drawer_folds_and_d_drops_drawers() {
+        // A heading at 0 with a block at 5, a drawer at 7 and a child at 10.
+        let subtree = [entry(0, 1, true), entry(10, 2, true)];
+        let mut folds = Folds::from([0]);
+        folds.set(5, Some(Fold::Block));
+        folds.set(7, Some(Fold::Drawer));
+        assert_eq!(folds.cycle(&subtree, 20), Cycle::Children);
+        assert_eq!(folds.cycle(&subtree, 20), Cycle::Subtree);
+        assert_eq!(folds.get(5), Some(Fold::Block));
+        assert_eq!(folds.get(7), Some(Fold::Drawer));
+        assert!(folds.open_drawers());
+        assert_eq!(folds.get(7), None);
+        assert_eq!(folds.get(5), Some(Fold::Block));
+        assert!(!folds.open_drawers());
     }
 
     #[test]
