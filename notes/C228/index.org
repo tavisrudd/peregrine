@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C228
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   2026-09-30: 20 test viewers with deleted ptys at 100% CPU, ignoring SIGTERM
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,11 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-30 Wed 12:10]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
+- Card state STARTED → DONE [2026-09-30 Wed 12:27]
+  Note: Fixed in 946408d, 4ebfdc8
   Agent: opus-5.5-medium
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
   Effort: medium
