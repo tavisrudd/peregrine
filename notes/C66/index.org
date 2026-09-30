@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C66
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29: Org links in source comments show raw [[target][desc]]
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee2b-39ee-7e12-bc31-98c42d77b438
 :ADDED:    [2026-09-29 Tue 10:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 21:20]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 #+title: C66 — Link labels in source comments
 #+date: 2026-09-29
