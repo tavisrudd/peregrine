@@ -82,8 +82,7 @@ performance, and the workflow rules every session follows.
 - `src/render.rs`: the Org/Markdown renderer; no terminal or input code. `Renderer` is
   the one entry every render goes through (`render_view*` make a fresh one; a document
   window keeps its own, so its arenas are reused): it runs the fused pass and, when the
-  pass refuses the text (`Unsupported`, kept in `RenderOutput::fallback` and counted by
-  `reference_renders`), the reference renderer (orgize's parse, inline markup, drawers,
+  pass refuses the text (`Unsupported`, kept in `RenderOutput::fallback`), the reference renderer (orgize's parse, inline markup, drawers,
   paragraphs). `src/render/fused.rs`: the fused pass, one forward pass from Org source
   to rows with no parse tree, whose warm render allocates nothing; it refuses Markdown,
   literal spans, drawers shown, item, block and drawer folds, highlighted blocks and

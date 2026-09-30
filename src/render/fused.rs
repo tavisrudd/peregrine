@@ -41,7 +41,8 @@ fn unsupported<T>(offset: usize, what: &'static str) -> Result<T> {
     })
 }
 
-/// Refuses the whole render, before reading the text.
+/// Refuses the whole render, before reading the text: a setting or fold
+/// state the pass never covers, which is no news for `*log*`.
 fn outside<T>(what: &'static str) -> Result<T> {
     Err(Unsupported { offset: None, what })
 }
@@ -1005,7 +1006,7 @@ impl Fused {
                 .is_some_and(|rest| heading_level(rest).is_some())
                 && (at == 0 || source.as_bytes()[at - 1] == b'\n');
             if !heading || matches!(fold, Fold::Block | Fold::Drawer) {
-                return unsupported(at, "item, block or drawer fold");
+                return outside("item, block or drawer fold");
             }
         }
         let highlight = color && highlight_source_blocks;
@@ -3256,16 +3257,21 @@ mod tests {
                 "literal spans",
             ),
         ];
-        let before = crate::render::reference_renders();
         for (case, what) in &cases {
             let mut out = RenderOutput::default();
             Renderer::default().render(case, &mut out);
             assert_eq!(out.fallback.map(|refused| refused.what), Some(*what));
+            // Only a refusal at a construct has an offset: the rest refuse
+            // the whole render and are not news for `*log*`.
+            let whole = matches!(
+                *what,
+                "item, block or drawer fold" | "drawers shown" | "literal spans"
+            );
+            assert_eq!(out.fallback.unwrap().offset.is_none(), whole, "{what}");
             let expected = render_reference(case);
             assert_eq!(out.text, expected.text, "{what}");
             assert_eq!(out.source_lines, expected.source_lines, "{what}");
         }
-        assert!(crate::render::reference_renders() >= before + cases.len());
         // A plain render highlights nothing, so the pass draws it.
         let mut out = RenderOutput::default();
         Renderer::default().render(

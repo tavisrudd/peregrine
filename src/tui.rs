@@ -834,17 +834,18 @@ fn hold_window_frame(
 impl App {
     /// What the fused render refused in the view on screen, which the
     /// reference renderer drew instead: the construct, and its line in
-    /// the file when the buffer holds the whole file.
+    /// the file when the buffer holds the whole file. Only a content
+    /// refusal (the pass stopped at a construct, with an offset) is news;
+    /// a whole-render refusal (Markdown, literal spans, drawers shown,
+    /// folds other than headings') is not reported.
     fn render_fallback(&self) -> Option<(&'static str, Option<usize>)> {
         let refused = self.view.fallback?;
-        let line = refused
-            .offset
-            .filter(|_| self.source_byte_base == 0)
-            .map(|offset| {
-                self.source_line_offsets
-                    .partition_point(|start| *start <= offset)
-                    .max(1)
-            });
+        let offset = refused.offset?;
+        let line = (self.source_byte_base == 0).then(|| {
+            self.source_line_offsets
+                .partition_point(|start| *start <= offset)
+                .max(1)
+        });
         Some((refused.what, line))
     }
 

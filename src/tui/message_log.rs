@@ -67,15 +67,13 @@ pub(super) enum EntryKind {
     /// kept as the link names it, sanitized for display.
     Link { target: String, event: LinkEvent },
     /// A file the fused render refused, drawn by the reference renderer:
-    /// the construct it refused at and that line, and how many renders
-    /// fell back in the session so far.
+    /// the construct it refused at and that line.
     RenderFallback {
         path: PathBuf,
         /// The buffer's name, for a generated buffer such as `*log*`.
         name: Option<String>,
         line: Option<usize>,
         what: &'static str,
-        count: usize,
     },
 }
 
@@ -281,7 +279,6 @@ impl MessageLog {
                 name: mode.buffer_name(path),
                 line,
                 what,
-                count: crate::render::reference_renders(),
             },
         );
     }
@@ -395,14 +392,13 @@ impl From<&LogEntry> for OrgNode {
                 name,
                 line,
                 what,
-                count,
             } => {
                 node.title = OrgText::from(format!("{stamp} Reference render of "))
                     .with(file_link(path, line.map(FileSpot::Line), name.as_deref()))
                     .with(format!(": {what}"));
                 node.body.push(OrgBlock::Paragraph(vec![format!(
                     "The fused render does not cover {what}{}, so the reference \
-                     renderer drew the file. Reference renders this session: {count}.",
+                     renderer drew the file.",
                     line.map_or_else(String::new, |line| format!(" (line {line})"))
                 )
                 .into()]));
@@ -513,7 +509,7 @@ mod tests {
         for _ in 0..3 {
             log.push_render_fallback(plan, org, Some(12), "timestamp");
         }
-        log.push_render_fallback(plan, org, None, "drawers shown");
+        log.push_render_fallback(plan, org, Some(3), "drawers shown");
         log.push_render_fallback(Path::new("/srv/notes/b.org"), org, Some(1), "timestamp");
         let text = untimed(&log);
         assert_eq!(log.entry_count(), 3, "{text}");
@@ -528,22 +524,31 @@ mod tests {
             text.contains("does not cover timestamp (line 12)"),
             "{text}"
         );
-        // `*log*` itself falls back (its free text is literal): recording
-        // that and showing the log again adds no second entry.
+    }
+
+    #[test]
+    fn a_whole_render_refusal_is_not_reported() {
+        // `*log*` itself falls back (its free text is literal), as a
+        // whole-render refusal with no offset: no `*log*` entry follows.
         let mut log = MessageLog::default();
         log.push("Opened a.org".to_owned());
-        for _ in 0..3 {
-            let app = log_app(&log, 80, 20);
-            let (what, line) = app.render_fallback().expect("literal spans refused");
-            assert_eq!(what, "literal spans");
-            log.push_render_fallback(&app.path, app.major_mode, line, what);
-        }
-        assert_eq!(log.entry_count(), 2);
-        assert!(
-            untimed(&log).contains("* PERF T Reference render of *log*: literal spans\n"),
-            "{}",
-            untimed(&log)
+        let app = log_app(&log, 80, 20);
+        let refused = app.view.fallback.expect("literal spans refused");
+        assert_eq!(refused.what, "literal spans");
+        assert_eq!(refused.offset, None);
+        assert_eq!(app.render_fallback(), None);
+        // A Markdown document is refused whole as well.
+        let document = crate::document::OutlineDocument::from_source(
+            crate::mode::mode_for(Path::new("a.md")),
+            "# Title\n\ntext\n",
+            Path::new("a.md"),
         );
+        let app = super::super::App::from_document(&document, Path::new("a.md"), 80, 20);
+        assert_eq!(
+            app.view.fallback.expect("markdown refused").what,
+            "markdown"
+        );
+        assert_eq!(app.render_fallback(), None);
     }
 
     #[test]

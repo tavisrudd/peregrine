@@ -25,7 +25,7 @@ use orgize::{
     ParseConfig, SyntaxKind,
 };
 use std::borrow::Cow;
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;
 use std::{
     collections::HashMap,
@@ -2918,16 +2918,6 @@ const FRAME_COLOR: FaceId = faces::ORG_BLOCK_BORDER;
 const WRAP_SIGIL_COLOR: FaceId = faces::WRAP_SIGIL;
 const FRAME_BG: FaceId = faces::ORG_BLOCK;
 
-/// Renders the fused pass refused since the process started, each drawn by
-/// the reference renderer instead.
-static REFERENCE_RENDERS: AtomicUsize = AtomicUsize::new(0);
-
-/// How many renders the reference renderer drew because the fused pass
-/// refused their text.
-pub(crate) fn reference_renders() -> usize {
-    REFERENCE_RENDERS.load(Ordering::Relaxed)
-}
-
 /// Everything one render reads.
 #[derive(Clone, Copy)]
 pub(crate) struct RenderInput<'a> {
@@ -2958,12 +2948,11 @@ pub(crate) struct Renderer {
 impl Renderer {
     /// Renders `input` into `out`, reusing its buffers. When the fused pass
     /// refuses the text, the reference renderer draws it, the refusal is
-    /// kept in `out.fallback` and counted in [`reference_renders`].
+    /// kept in `out.fallback`.
     pub(crate) fn render(&mut self, input: &RenderInput<'_>, out: &mut RenderOutput) {
         match self.fused.render(input) {
             Ok(()) => self.fused.move_into(input.source, out),
             Err(refused) => {
-                REFERENCE_RENDERS.fetch_add(1, Ordering::Relaxed);
                 *out = render_reference(input);
                 out.fallback = Some(refused);
             }
