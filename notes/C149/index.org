@@ -40,10 +40,15 @@ in =src/tui.rs= (C28).
   the right columns; picker checks per
   =notes/file-picker-regression-2026-09-28.md=; a test at 54 columns.
 
-* TODO Ellipsis on cut rows
+* DONE Ellipsis on cut rows
 :PROPERTIES:
 :ID:       org:01a0efc4-b772-720d-96ea-0e544327b1ec
 :ADDED:    [2026-09-29 Tue 17:44]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 17:51] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Fit picker rows with the shared elision instead of a plain cut.

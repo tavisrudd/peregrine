@@ -347,22 +347,69 @@ impl Canvas {
     /// change it. It records no character map: use `text_mapped` when
     /// patches or the pulse need to find characters of this text.
     pub(super) fn text(&mut self, y: usize, x: usize, styled: &str, max: usize) -> usize {
-        self.write_text(y, x, styled, max, false)
+        self.write_text(y, x, styled, max, false).0
     }
 
     /// `text`, recording `plain` and the columns of each character for
     /// `patch_chars`, `char_columns`, `byte_columns` and `pulse_columns`.
     pub(super) fn text_mapped(&mut self, y: usize, x: usize, styled: &str, max: usize) -> usize {
-        self.write_text(y, x, styled, max, true)
+        self.write_text(y, x, styled, max, true).0
     }
 
-    fn write_text(&mut self, y: usize, x: usize, styled: &str, max: usize, mapped: bool) -> usize {
+    /// `text_mapped`, except that text which does not fit ends with `…` in
+    /// the last of the `max` columns, in the style of the glyph it replaces.
+    /// `plain` and the column map stop before the ellipsis.
+    pub(super) fn text_mapped_elided(
+        &mut self,
+        y: usize,
+        x: usize,
+        styled: &str,
+        max: usize,
+    ) -> usize {
+        let (column, cut) = self.write_text(y, x, styled, max, true);
+        if !cut || column == x {
+            return column;
+        }
+        let limit = x.saturating_add(max).min(self.width());
+        let mut at = column;
+        if column >= limit {
+            // Make room by dropping the last glyph.
+            at = column - 1;
+            if self.row(y)[at].is_wide_continuation() && at > x {
+                at -= 1;
+            }
+        }
+        let style = Style::of(&self.row(y)[at.min(column - 1)]);
+        let row = self.row_mut(y);
+        for cell in &mut row[at..column] {
+            *cell = cell.erased();
+        }
+        row[at] = styled_cell('…' as u32, style, 0);
+        while let Some(last) = self.columns.last() {
+            if usize::from(last.start) < at {
+                break;
+            }
+            self.plain.truncate(last.byte as usize);
+            self.columns.pop();
+        }
+        at + 1
+    }
+
+    fn write_text(
+        &mut self,
+        y: usize,
+        x: usize,
+        styled: &str,
+        max: usize,
+        mapped: bool,
+    ) -> (usize, bool) {
         self.plain.clear();
         self.columns.clear();
         let width = self.width();
         if y >= self.height() || x >= width {
-            return x;
+            return (x, false);
         }
+        let mut cut = false;
         let limit = x.saturating_add(max).min(width);
         self.erase_cut_lead(y, x);
         let bytes = styled.as_bytes();
@@ -388,6 +435,7 @@ impl Canvas {
                     .take_while(|byte| (b' '..=b'~').contains(*byte))
                     .count();
                 if run == 0 {
+                    cut = true;
                     break;
                 }
                 let row = self.row_mut(y);
@@ -431,6 +479,7 @@ impl Canvas {
                     self.columns.last_mut().unwrap().end = column as u16;
                 }
                 if column == limit {
+                    cut = index < bytes.len() && bytes[index] != b'\n';
                     break;
                 }
                 continue;
@@ -451,6 +500,7 @@ impl Canvas {
                         let row = self.row_mut(y);
                         row[at] = styled_cell(b' ' as u32, Style::of(&row[at]), 0);
                         self.building_at = None;
+                        cut = true;
                         break;
                     }
                     let row = self.row_mut(y);
@@ -473,6 +523,7 @@ impl Canvas {
                     self.columns.pop();
                     self.plain.truncate(self.plain.len() - ch.len_utf8());
                 }
+                cut = true;
                 break;
             }
             let row = self.row_mut(y);
@@ -490,7 +541,7 @@ impl Canvas {
         }
         self.finish_cluster();
         self.erase_cut_continuation(y, column);
-        column
+        (column, cut)
     }
 
     /// Write `text` in one style, as `text_mapped` does for unstyled text.
@@ -502,7 +553,7 @@ impl Canvas {
         max: usize,
         style: Style,
     ) -> usize {
-        let end = self.write_text(y, x, text, max, true);
+        let end = self.write_text(y, x, text, max, true).0;
         self.set_style(y, x, end, style);
         end
     }
