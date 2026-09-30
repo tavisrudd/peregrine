@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C150
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C96 report 2026-09-29: *help*'s README line depends on the build checkout (CARGO_MANIFEST_DIR); the Nix build's sandbox path is gone at run time
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0efc8-b920-7776-b0ce-07fa18b2b08a
+:ADDED:    [2026-09-29 Tue 17:48]
+:END:
+#+title: C150 — README link in the installed help
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0efc8-b928-7243-bde0-218f40436081
+:ADDED:    [2026-09-29 Tue 17:48]
+:END:
+
+=*help*= ends its intro with "The README explains each feature in full"
+and a link to the README's Use section, built in =src/tui/help.rs= from
+=env!("CARGO_MANIFEST_DIR")/README.md= and shown only when that file
+exists. A binary built by Nix (the installed =ov=) has a sandbox build
+directory that is gone at run time, so the installed help has no README
+link; a retained binary from a deleted worktree has the same gap, which
+also makes =*help*= differ between builds of one revision.
+
+Options: install =README.md= with the package (=$out/share/doc/org-view/=)
+and look for it relative to the executable, falling back to the build
+checkout; or embed the README in the binary and open it as a read-only
+buffer. Also from the C96 report: retained binaries need =--tui= to open
+the viewer, since the CLI picks it by program name; note that where the
+tmux recipes drive retained binaries.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0efc8-b92c-7619-8ded-9261930050c4
+:ADDED:    [2026-09-29 Tue 17:48]
+:END:
+
+- Allowed paths: =src/tui/help.rs=, =flake.nix= (installing the README),
+  =src/paths.rs=, =AGENTS.md= and =performance.org= (the =--tui= note),
+  tests.
+- Gate: the installed =ov= (=make deploy=) shows the README link in
+  =*help*= and following it opens the README at Use; help text is the same
+  for every build of one revision; a test.
+
+* TODO README found at run time
+:PROPERTIES:
+:ID:       org:01a0efc8-b931-7e72-a54c-0128cb5b4dda
+:ADDED:    [2026-09-29 Tue 17:48]
+:END:
+
+Ship the README with the package or in the binary, and find it at run
+time.
