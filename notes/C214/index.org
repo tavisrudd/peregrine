@@ -36,9 +36,14 @@ one is not among them. =notes/org-view/sequence.org= shows it. Found by
 - Gate: a drawer's ID belongs to its own heading, hidden or not; a
   regression test; the tree checked in tmux on =notes/org-view/sequence.org=.
 
-* TODO Drawer IDs by their own heading
+* DONE Drawer IDs by their own heading
 :PROPERTIES:
 :ID:       org:01a0f352-eb7f-718c-9026-d48dd0af0a70
 :ADDED:    [2026-09-30 Wed 10:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 10:26] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 Resolve a property drawer to the heading that owns it before filtering hidden headings.
