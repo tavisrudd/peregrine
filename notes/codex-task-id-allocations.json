@@ -1727,8 +1727,17 @@
       "last": 203,
       "purpose": "Picker panel shows the document through its rows",
       "sequence": 192
+    },
+    {
+      "count": 1,
+      "first": 204,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 204,
+      "purpose": "Tree view hides Org IDs by default",
+      "sequence": 193
     }
   ],
-  "next_id": 204,
+  "next_id": 205,
   "schema": "codex-task-id-allocations-v1"
 }
