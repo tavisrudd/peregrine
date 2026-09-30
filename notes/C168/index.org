@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C168
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C151 report 2026-09-29: RET toggles two states; Emacs org-cycle cycles folded, children, subtree
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f03f-15c4-77cc-a6fb-efb1017ded56
+:ADDED:    [2026-09-29 Tue 19:57]
+:END:
+#+title: C168 — Three-step org-cycle
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f03f-15cb-7360-a44d-5b1c70fca1e1
+:ADDED:    [2026-09-29 Tue 19:57]
+:END:
+
+Since C151 a heading can be open, body-hidden (=…=) or subtree-folded
+(=⤷=). =RET= toggles two ways: it shows a hidden body, and folds an open
+heading's subtree. Emacs's =org-cycle= cycles three states on a heading:
+folded, children (headings shown, bodies hidden), subtree (all shown). The
+user wants Emacs-style behaviour; this card needs the user's choice of
+which key cycles (=RET= today; =TAB= moves to the next heading here).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f03f-15d0-7b67-a893-67c2d1aaf9fb
+:ADDED:    [2026-09-29 Tue 19:57]
+:END:
+
+- Allowed paths: fold commands in =src/tui.rs=, =src/folds.rs=,
+  =src/tui/keymap.rs=, =README.md=, tests.
+- Gate: the user's choice recorded; a named =org-cycle= command cycling
+  the three states through =Folds=; tests; tmux check.
+
+* TODO Cycle three states
+:PROPERTIES:
+:ID:       org:01a0f03f-15d5-700a-ac6d-a4bf15e8fbb8
+:ADDED:    [2026-09-29 Tue 19:57]
+:END:
+
+Ask which key cycles; implement org-cycle's three states.

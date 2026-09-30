@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C169
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C151 report 2026-09-29: the source view keeps its own fold set keyed by symbol index, a second fold implementation beside Folds
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f03f-177a-7e68-8b4e-1a77441d2028
+:ADDED:    [2026-09-29 Tue 19:57]
+:END:
+#+title: C169 — One fold state for source views
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f03f-1781-7a32-807c-5226ff0692de
+:ADDED:    [2026-09-29 Tue 19:57]
+:END:
+
+The source view keeps its own fold set keyed by symbol index, beside the
+document views' =Folds= (=src/folds.rs=, C151). Two fold implementations;
+AGENTS.md wants one behaviour, one implementation over the buffer
+interface (folds belong to the buffer).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f03f-1786-748b-8a30-dec2edb23edb
+:ADDED:    [2026-09-29 Tue 19:57]
+:END:
+
+- Allowed paths: =src/folds.rs=, fold code in =src/tui/source_view.rs=,
+  =src/tui/buffer.rs=, tests.
+- Gate: source views fold through =Folds= keyed by the outline entry's
+  position, with the same toggle, markers where they apply, and
+  =M-<right>=/=M-<left>=; tests; tmux check.
+
+* TODO Source folds through Folds
+:PROPERTIES:
+:ID:       org:01a0f03f-178b-7ed9-a310-62efd0990efc
+:ADDED:    [2026-09-29 Tue 19:57]
+:END:
+
+Move the source view's folds onto Folds.
