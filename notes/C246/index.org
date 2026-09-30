@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C246
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C25 plan (notes/C25/report--side-by-side-plan.org), user OK 2026-09-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f46a-b8d3-79d4-9d8a-1d5bb2290abd
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+#+title: C246 — One outline tree
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f46a-b8da-7b26-916e-8784daebfb77
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+
+Step 1 of the [[file-rev:3e79f12:notes/C25/report--side-by-side-plan.org][side-by-side plan]] for C25 (the tree summoned beside the contents). Suggested model: Opus.
+
+Merge the document tree and the source tree into one =OutlineTree=
+(=src/tui/outline_tree.rs=): selection, top, recentre cycle, tree search,
+click and double-click, drawing with matches and the tree current line. A
+mode answers through one small trait, say =TreeEntries= (entry count,
+level via =OutlineLevels=, the styled row of an entry at a width, its
+source anchor, its fold marker). Org and Markdown answer from the outline
+and =build_tree_outline=; source modes from their symbols. No visible
+change.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f46a-b8df-7823-bd8b-27aeeef0ba34
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+
+- Allowed paths:the tree parts of =src/tui.rs= and
+  =src/tui/source_view.rs=, the new module, =src/tui/motion.rs= trait
+  impls, =docs/context/drawing-and-input.org=, AGENTS.md architecture list.
+- Gate: every existing tree test passes against the merged code on both
+  kinds of buffer; =--tree= output hashes unchanged; a warm tree redraw
+  allocation regression (zero); =bench_ab.py= parity on the tree scenario.
+
+* TODO One outline tree
+:PROPERTIES:
+:ID:       org:01a0f46b-08bd-73d8-aeb7-84589cfc139f
+:ADDED:    [2026-09-30 Wed 15:24]
+:END:
+Do the step as the context describes; meet the gate.

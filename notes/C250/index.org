@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C250
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C25 plan (notes/C25/report--side-by-side-plan.org), user OK 2026-09-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f46a-c056-7d18-ad47-68bb4176987a
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+#+title: C250 — Window-local mouse coordinates
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f46a-c05d-74b4-8423-8325f4ca670b
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+
+Step 5 of the [[file-rev:3e79f12:notes/C25/report--side-by-side-plan.org][side-by-side plan]] for C25 (the tree summoned beside the contents). Suggested model: Sonnet.
+
+The event loop converts every mouse event through the layout to a window
+and window-local row and column; the views' ten or so hit sites, the link
+hits and the modeline filename hit stop reading absolute coordinates.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f46a-c062-7e4c-bd94-3f57d1d1e9e0
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+
+- Allowed paths:the mouse entry points of =src/tui.rs= and
+  =source_view.rs=, =window.rs=, tests.
+- Gate: existing click, wheel, hover and link tests pass unchanged; a test
+  with a window at a non-zero origin; tmux click checks at both widths.
+- After C217 (rows and link hits from the pass) lands; C249 before C250 and C251.
+
+* TODO Window-local mouse coordinates
+:PROPERTIES:
+:ID:       org:01a0f46b-0ce6-75f8-bc19-04bfd2f449f3
+:ADDED:    [2026-09-30 Wed 15:24]
+:END:
+Do the step as the context describes; meet the gate.

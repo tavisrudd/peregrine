@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C251
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C25 plan (notes/C25/report--side-by-side-plan.org), user OK 2026-09-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f46a-c250-740c-ad4a-247d3f6a50a1
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+#+title: C251 — Frame focus target
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f46a-c257-7d23-aea3-bba77c506e1b
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+
+Step 6 of the [[file-rev:3e79f12:notes/C25/report--side-by-side-plan.org][side-by-side plan]] for C25 (the tree summoned beside the contents). Suggested model: Sonnet.
+
+=Frame { selected: WindowId, focus: FocusTarget }=; =active_minor_modes=
+reads the focused window's modes; a focus change resets the keymap's
+pending prefix and ends which-key; the mouse selects the window under the
+pointer through the layout. With one window, focus never changes.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f46a-c25c-7aa1-b94c-2aa132c0db0c
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+
+- Allowed paths: =src/tui/window.rs=, =active_minor_modes= and the input
+  dispatch in =src/tui.rs=, =src/tui/keymap.rs= (prefix reset only), tests.
+- Gate: tests that a pending prefix does not survive a focus change and that
+  the minor modes follow focus; no screen change.
+- After C217 (rows and link hits from the pass) lands; C249 before C250 and C251.
+
+* TODO Frame focus target
+:PROPERTIES:
+:ID:       org:01a0f46b-0de0-7454-97e6-c3665ce25e0d
+:ADDED:    [2026-09-30 Wed 15:24]
+:END:
+Do the step as the context describes; meet the gate.

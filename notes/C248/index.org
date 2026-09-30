@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C248
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C25 plan (notes/C25/report--side-by-side-plan.org), user OK 2026-09-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f46a-bc82-782a-a470-4cc8d1516c86
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+#+title: C248 — Canvas regions
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f46a-bc89-7c3d-9eeb-1a4e8238e66b
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+
+Step 3 of the [[file-rev:3e79f12:notes/C25/report--side-by-side-plan.org][side-by-side plan]] for C25 (the tree summoned beside the contents). Suggested model: Sonnet.
+
+=Canvas::region(rect)= returns a view that offsets every write by the
+rectangle's origin and clips to its width and height (text, mapped text,
+patches, fills, pulses, row reads). Nothing uses it yet.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f46a-bc8e-7c59-bab9-74ecd99559bb
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+
+- Allowed paths: =src/tui/canvas.rs=, =src/tui/current_line.rs= if its
+  =draw= needs the region type, tests.
+- Gate: unit tests for clipping at every edge, wide characters crossing the
+  right edge, and a region at a non-zero origin; the warm canvas allocation
+  test still asserts zero through a region.
+
+* TODO Canvas regions
+:PROPERTIES:
+:ID:       org:01a0f46b-0abd-75bf-968b-86c89124a328
+:ADDED:    [2026-09-30 Wed 15:24]
+:END:
+Do the step as the context describes; meet the gate.

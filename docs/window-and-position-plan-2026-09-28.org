@@ -203,6 +203,13 @@ Zoom is per window, including when two windows display the same buffer.
   click; a buffer that leaves the window keeps no message. A prompt awaiting
   an answer stays until answered, and =*log*= keeps every message. Status:
   done in card C81.
+- <<decision-tree-summoned>> The tree is hidden until =t= summons it
+  (decided 2026-09-30). When the frame is wide enough for tree and contents
+  side by side, the summoned tree shows beside the contents; when it is not
+  (a phone in portrait), the tree takes the whole window as it does today,
+  and a phone turned to landscape gets the side layout. No stacked layout
+  for now. The policy is one function with named thresholds, so it can be
+  tuned or given a stacked mode later. This refines [[decision-layout]].
 - <<decision-companion-windows>> Buffer-specific special windows, such as
   the outline tree shown beside its contents in the split layout, live with
   their buffer (decided 2026-09-29). The pair shares one modeline, is buried

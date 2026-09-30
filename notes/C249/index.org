@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C249
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C25 plan (notes/C25/report--side-by-side-plan.org), user OK 2026-09-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f46a-be75-7a01-adee-15b3a3523d6b
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+#+title: C249 — Frame layout pass
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f46a-be7c-769d-b6f4-61d62dca154e
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+
+Step 4 of the [[file-rev:3e79f12:notes/C25/report--side-by-side-plan.org][side-by-side plan]] for C25 (the tree summoned beside the contents). Suggested model: Opus.
+
+A live =src/tui/window.rs= (the spike's promoted types) with one layout
+pass per frame: from the terminal size and the frame panel's rows it
+produces each window's =WindowRects= and the shared modeline row. =App=,
+=SourceView=, the header and the modeline draw into their rectangles;
+=fit= gets the window body size; =viewport_height()= reads the rectangle;
+=PanelRows::for_frame= reads the layout. One window, so screens are unchanged.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f46a-be81-7a17-9827-e942ebfeac4a
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+
+- Allowed paths:=window.rs=, =window_model_spike.rs=, the draw and
+  =viewport_height= code of =src/tui.rs= and =source_view.rs=,
+  =header_line.rs=, =search_ui.rs=, =overlay.rs=, tests, the window plan.
+- Gate: canvas text parity with the control on scripted sessions at
+  100x30, 54x30 and 40x10; =frame_check.py= clean; both warm redraw
+  allocation regressions at zero; =source_scroll_harness= in the null band.
+- After C217 (rows and link hits from the pass) lands; C249 before C250 and C251. Land C85 (header follows the top row) first if it is ready.
+
+* TODO Frame layout and rectangle-aware views
+:PROPERTIES:
+:ID:       org:01a0f46b-0bd9-7c35-b1a6-f286bf10e57d
+:ADDED:    [2026-09-30 Wed 15:24]
+:END:
+Do the step as the context describes; meet the gate.

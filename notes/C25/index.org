@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C25
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Show tree and contents side by side on wide screens
 :CREATED_BY: opus-5.5-medium
@@ -17,6 +17,10 @@
   Effort: medium
 - Card state STARTED → WAITING [2026-09-30 Wed 15:14]
   Note: User OK on the side-by-side plan and its four questions
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
+- Card state WAITING → TODO [2026-09-30 Wed 15:24]
   Agent: opus-5.5-medium
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
   Effort: medium
@@ -107,3 +111,53 @@ moves, with per-window viewport and focus. Add a regression test that
 moving the tree selection updates the contents window's top line.
 
 Plan: [[file-rev:458a9fc:notes/C25/report--side-by-side-plan.org][the side-by-side plan]], waiting for the user's OK and answers to its open questions.
+
+User decisions 2026-09-30 on the plan (see =decision-tree-summoned= in the
+window plan): the tree never shows by default; =t= summons it; side by side
+when the frame is wide enough, otherwise the whole window as today (phone
+portrait); no stacked layout for now; keep the policy one tunable function.
+Other plan assumptions accepted: =RET= and =Esc= in the tree as proposed,
+the previewed buffer's tree during a picker preview, the plan's width rule.
+
+* TODO Companion window on screen
+:PROPERTIES:
+:ID:       org:01a0f46b-4cfa-7489-a8b4-51254d0d3918
+:ADDED:    [2026-09-30 Wed 15:24]
+:END:
+The tree's rectangle beside the contents (whole window when too narrow), a =vertical-border= face divider, one shared modeline.
+
+* TODO Focus and keys between the two
+:PROPERTIES:
+:ID:       org:01a0f46b-4d01-7d03-832a-d31686c8ec5e
+:ADDED:    [2026-09-30 Wed 15:24]
+:END:
+=t= summons and focuses the tree and goes back; tree =RET= keeps the contents and focuses them, =Esc= restores them; =*help*= updated.
+
+* TODO Mouse targeting by rectangle
+:PROPERTIES:
+:ID:       org:01a0f46b-4d07-780b-90ff-e2e4c4a9ec14
+:ADDED:    [2026-09-30 Wed 15:24]
+:END:
+A click focuses and acts in its window; the wheel scrolls the window under the pointer; hover only in the contents.
+
+* TODO Resize between layouts
+:PROPERTIES:
+:ID:       org:01a0f46b-4d0c-7c99-af89-63525d8a057f
+:ADDED:    [2026-09-30 Wed 15:24]
+:END:
+A layout change refits the contents in the background and keeps the previous frame whole until it lands.
+
+* TODO Tree state kept across bury and unbury
+:PROPERTIES:
+:ID:       org:01a0f46b-4d11-7c80-b90b-9989f52373d4
+:ADDED:    [2026-09-30 Wed 15:24]
+:END:
+Regression tests over =q=, links, =x f=, marks and xref: the tree comes back as it was left in every layout.
+
+Prerequisites from the plan, in order: C246 (one outline tree), C247 (tree
+as a buffer companion), C248 (canvas regions), C249 (frame layout pass),
+C250 (window-local mouse coordinates), C251 (frame focus target). Allowed
+paths widen to =src/tui/window.rs=, =src/tui/outline_tree.rs=,
+=src/tui/faces.rs= (one face), =src/tui/help.rs=, =src/tui/keymap.rs= and
+=src/mode.rs= (tree-mode bindings). The stacked layout in the plan is
+dropped by the user's decision above.

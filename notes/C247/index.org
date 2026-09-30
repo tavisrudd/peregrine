@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C247
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C25 plan (notes/C25/report--side-by-side-plan.org), user OK 2026-09-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f46a-bab9-7ae2-aaef-644a95095b76
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+#+title: C247 — Tree as a buffer companion
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f46a-babe-71a8-a7b0-6d8b327fd460
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+
+Step 2 of the [[file-rev:3e79f12:notes/C25/report--side-by-side-plan.org][side-by-side plan]] for C25 (the tree summoned beside the contents). Suggested model: Opus.
+
+Take the tree out of =ViewMode= and =SourceMode=: the buffer holds
+=Companion { owner, tree: OutlineTree }=, kept while the tree is hidden;
+"tree shown alone" becomes a layout fact, not a view mode. Tree rows are
+cached per (outline generation, tree width, theme generation) and
+rendered only for visible entries, so a large outline costs nothing
+offscreen and a contents reflow or fold change never rebuilds the tree.
+Behaviour of =t= is unchanged.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f46a-bac3-7a85-80c6-4c726d0ac9ff
+:ADDED:    [2026-09-30 Wed 15:23]
+:END:
+
+- Allowed paths: =src/tui/outline_tree.rs=, the tree and mode parts of
+  =src/tui.rs=, =src/tui/source_view.rs=, =src/tui/navigation.rs= (bury
+  keeps the companion), tests.
+- Gate: bury then unbury restores tree selection, top and folds even when
+  the tree was hidden; a counter test that a contents fold change or
+  reflow builds no tree rows; build cost on the 4.5 MB synthetic file
+  recorded (instructions, first tree frame).
+- After C246.
+
+* TODO Tree as a buffer companion
+:PROPERTIES:
+:ID:       org:01a0f46b-09b3-7679-bc23-9f2e0d5813e7
+:ADDED:    [2026-09-30 Wed 15:24]
+:END:
+Do the step as the context describes; meet the gate.
