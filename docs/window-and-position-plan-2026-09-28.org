@@ -296,7 +296,9 @@ Zoom is per window, including when two windows display the same buffer.
   names read =<mode>-<cmd>= (=find-file-toggle-root=) and global-map
   commands keep plain names (=next-line=); the code supports further
   namespaces for commands that are not built in (such as an extension's),
-  which one function renders as =<ns>/<mode>-<cmd>=. Status: cards C159 (names), C141 (keys and mouse input the views
+  which one function renders as =<ns>/<mode>-<cmd>=. Groups (user, same day) are a separate, orthogonal
+  tag: collections of commands that never change a name, many to many,
+  used by =*help*= to lay out its sections (card C160). Status: cards C159 (names), C141 (keys and mouse input the views
   still read directly).
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
