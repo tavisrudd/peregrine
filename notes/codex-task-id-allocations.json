@@ -1313,8 +1313,17 @@
       "last": 157,
       "purpose": "Theme picker and overlays",
       "sequence": 146
+    },
+    {
+      "count": 1,
+      "first": 158,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 158,
+      "purpose": "Markdown links in headings",
+      "sequence": 147
     }
   ],
-  "next_id": 158,
+  "next_id": 159,
   "schema": "codex-task-id-allocations-v1"
 }
