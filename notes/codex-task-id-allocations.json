@@ -1853,8 +1853,17 @@
       "last": 217,
       "purpose": "Rows and link hits from the pass",
       "sequence": 206
+    },
+    {
+      "count": 1,
+      "first": 218,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 218,
+      "purpose": "Outline from the pass",
+      "sequence": 207
     }
   ],
-  "next_id": 218,
+  "next_id": 219,
   "schema": "codex-task-id-allocations-v1"
 }
