@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C244
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: --stdin takes --title; grow the stdin-only options
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f44a-e264-780f-9572-9d8022388668
+:ADDED:    [2026-09-30 Wed 14:49]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 14:49]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
+:END:
+#+title: C244 — More standard input options
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f44a-e26d-7415-b6c5-cb8dabff3767
+:ADDED:    [2026-09-30 Wed 14:49]
+:END:
+
+[[file-rev:62fbd10:notes/C234/index.org][C234]] added =ov - --cwd DIR --mime TYPE=: standard input becomes a
+buffer named =*stdin*= at a virtual path under =--cwd=. The user wants
+=--stdin= to take a =--title= option and asked for more options that only
+make sense with standard input (2026-09-30). The coordinator's proposal,
+for the agent to build and report on:
+
+| Option          | Meaning                                                              |
+|-----------------+----------------------------------------------------------------------|
+| =--stdin=       | Same as =-= as the FILE                                              |
+| =--title TEXT=  | The buffer's name: modeline, =x b=, marks, the header and the        |
+|                 | =--pretty= name line; plain output prints it as =#+title: TEXT=      |
+|                 | only when the text has no =#+title:= of its own                      |
+| =--as PATH=     | Treat the text as the file PATH: its directory is =--cwd=, its       |
+|                 | extension picks the mode, its base name is the title; the explicit   |
+|                 | options still win (=git show HEAD:a.org \| ov --stdin --as a.org=)  |
+| =--mime= names  | Short names beside MIME types: =org=, =markdown=/=md=, =text=, and   |
+|                 | each source mode's name, from the mode table, not a second list      |
+
+All four are errors without standard input, like =--cwd= and =--mime= today.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f44a-e273-7175-9467-6b3fa70a066c
+:ADDED:    [2026-09-30 Wed 14:49]
+:END:
+
+- Allowed paths: =src/cli.rs=, =src/mode.rs= (names beside the MIME table),
+  =src/paths.rs= (the stdin buffer's name), their tests, =README.md='s
+  standard input section.
+- Gate: an integration test per option and per error; =--as= resolves a
+  relative link the way the real file would; a tmux check that =--title=
+  shows in the modeline and =x b=.
+
+* TODO Standard input options
+:PROPERTIES:
+:ID:       org:01a0f44a-e3b3-7a50-8670-0c9f6ae42995
+:ADDED:    [2026-09-30 Wed 14:49]
+:END:
+Add =--stdin=, =--title=, =--as= and short =--mime= names; report any other stdin-only option worth adding.
