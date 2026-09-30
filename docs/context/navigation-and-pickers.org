@@ -83,6 +83,18 @@ buffer switching, the overlay, or how a file picks its mode.
   whole file is still read, since accepting the preview keeps it. Candidate
   labels are computed once per candidate and root, not on every keystroke.
 
+* Directory launcher
+:PROPERTIES:
+:ID:       org:01a0f412-9a10-7b11-8c3d-4e5f60718293
+:ADDED:    [2026-09-30 Wed 15:10]
+:END:
+
+=ov DIR= and =ov= alone go through =tui::run_file_picker=: an empty =*files*= buffer
+(=FILES_MODE=) behind a =FilePicker::from_directory= that searches from the directory
+itself (=M-.= reaches the project root), Esc quits, and a picked file becomes the root
+buffer. =Cli::directory_picker_error= in =src/cli.rs= rejects output flags and a missing
+terminal.
+
 * Invariants this area leans on
 :PROPERTIES:
 :ID:       org:01a0f3ca-796a-747d-99fb-9455db46b780

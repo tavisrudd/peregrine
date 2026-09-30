@@ -164,3 +164,19 @@ fn the_tree_is_plain_and_pretty_makes_it_decorated() {
     );
     assert!(coloured.stdout.contains('\x1b'), "{}", coloured.stdout);
 }
+
+#[test]
+fn a_directory_is_an_error_without_a_terminal_or_with_an_output_flag() {
+    let dir = std::env::temp_dir();
+    let dir = dir.to_str().unwrap();
+    for args in [vec![dir], vec![dir, "--print"], vec![dir, "--plain"]] {
+        let output = run(None, &args, &[]);
+        assert_eq!(output.status, Some(2), "{args:?}: {}", output.stderr);
+        assert!(output.stdout.is_empty(), "{args:?}");
+        assert!(
+            output.stderr.contains("a directory opens the file picker"),
+            "{args:?}: {}",
+            output.stderr
+        );
+    }
+}

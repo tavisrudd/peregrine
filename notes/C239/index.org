@@ -46,9 +46,14 @@ wants a directory argument to open the file picker (=x f=,
   and document); =--print= or =--plain= with a directory is an error; a
   tmux check at 100 and 54 columns.
 
-* TODO Picker at a directory argument
+* DONE Picker at a directory argument
 :PROPERTIES:
 :ID:       org:01a0f412-526e-75fd-bbab-3aad89a5ae28
 :ADDED:    [2026-09-30 Wed 13:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 14:43] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 Route a directory argument to the file picker rooted there; decide what the window shows behind it.

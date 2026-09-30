@@ -83,6 +83,37 @@ struct Cli {
     bench: Option<usize>,
 }
 
+impl Cli {
+    /// Why a directory argument cannot open the file picker, if it cannot: a
+    /// flag that asks for output or a position in a document, or no terminal
+    /// to show the picker on (the default without one is plain output, which a
+    /// directory cannot give).
+    fn directory_picker_error(&self, terminal: bool) -> Result<(), String> {
+        let flag = [
+            (self.print, "--print"),
+            (self.plain, "--plain"),
+            (self.pretty, "--pretty"),
+            (self.tree, "--tree"),
+            (self.zoom, "--zoom"),
+            (self.jump.is_some(), "--jump"),
+            (self.search.is_some(), "--search"),
+            (self.bench.is_some(), "--bench"),
+        ]
+        .into_iter()
+        .find_map(|(given, name)| given.then_some(name));
+        if let Some(flag) = flag {
+            return Err(format!(
+                "a directory opens the file picker and cannot be used with {flag} \
+                 (only --jump id:ORG-ID takes a directory)"
+            ));
+        }
+        if !terminal {
+            return Err("a directory opens the file picker and needs a terminal".to_owned());
+        }
+        Ok(())
+    }
+}
+
 /// The output flags and what the environment says about stdout.
 #[derive(Clone, Copy)]
 struct OutputChoice {
@@ -202,6 +233,24 @@ pub(crate) fn run() {
         }
         return;
     };
+    if input_file != Path::new("-") && args.cwd.is_none() && args.mime.is_none() {
+        let directory = std::path::absolute(input_file).unwrap_or_else(|_| input_file.clone());
+        let id_lookup = matches!(
+            args.jump.as_deref().map(tui::parse_jump),
+            Some(Ok(tui::JumpTarget::Id(_)))
+        );
+        if directory.is_dir() && !id_lookup {
+            if let Err(message) = args.directory_picker_error(io::stdout().is_terminal()) {
+                eprintln!("org-view: {message}");
+                process::exit(2);
+            }
+            if let Err(error) = tui::run_file_picker(&directory) {
+                eprintln!("org-view: {error}");
+                process::exit(1);
+            }
+            return;
+        }
+    }
     let width = args
         .width
         .or_else(|| {
@@ -503,6 +552,31 @@ mod tests {
             output_style(choice("plain", true, true)),
             style(true, Plain, false)
         );
+    }
+
+    #[test]
+    fn a_directory_needs_a_terminal_and_no_output_flags() {
+        let parse = |flags: &[&str]| {
+            let mut args = vec!["ov", "notes"];
+            args.extend_from_slice(flags);
+            Cli::try_parse_from(args).unwrap()
+        };
+        assert_eq!(parse(&[]).directory_picker_error(true), Ok(()));
+        assert_eq!(parse(&["--tui"]).directory_picker_error(true), Ok(()));
+        let no_terminal = parse(&[]).directory_picker_error(false).unwrap_err();
+        assert!(no_terminal.contains("needs a terminal"), "{no_terminal}");
+        for flag in ["--print", "--plain", "--pretty", "--tree", "--bench"] {
+            let error = parse(&[flag]).directory_picker_error(true).unwrap_err();
+            assert!(error.contains(flag), "{flag}: {error}");
+        }
+        let error = parse(&["--search", "x"])
+            .directory_picker_error(true)
+            .unwrap_err();
+        assert!(error.contains("--search"), "{error}");
+        let error = parse(&["--jump", "line:3"])
+            .directory_picker_error(true)
+            .unwrap_err();
+        assert!(error.contains("--jump"), "{error}");
     }
 
     #[test]
