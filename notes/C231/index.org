@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C231
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-30: log errors and perf regressions to ~/.local/state in structured form with the build SHA, gated by a config setting
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,11 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-30 Wed 12:44]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
+- Card state STARTED → DONE [2026-09-30 Wed 12:51]
+  Note: Fixed in 1160bfa
   Agent: opus-5.5-medium
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
   Effort: medium
