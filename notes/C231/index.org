@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C231
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: log errors and perf regressions to ~/.local/state in structured form with the build SHA, gated by a config setting
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f3c3-7a58-70f7-8d03-0d065552e0a7
+:ADDED:    [2026-09-30 Wed 12:21]
+:END:
+#+title: C231 — Structured error and perf log on disk
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f3c3-7a5f-7239-a2c1-625d17e5b5cc
+:ADDED:    [2026-09-30 Wed 12:21]
+:END:
+
+Errors and performance regressions today live only in the session's
+=*log*= ring buffer (=PERF= entries for frames over budget, fused-render
+fallbacks, failed loads) and vanish when the viewer quits. The user wants
+them kept on disk in a structured form, with enough detail to tell which
+build caused them, so regressions can be traced across sessions and
+builds (user, 2026-09-30). It is off unless the user turns it on in the
+config directory.
+
+- Where: =$XDG_STATE_HOME/org-view/= or =~/.local/state/org-view/=, for
+  example one JSON Lines file per day or a size-capped rolling file.
+- Gate: a setting under =$XDG_CONFIG_HOME/org-view/= or
+  =~/.config/org-view/=, found the way =faces.toml= is found
+  (=src/tui/faces.rs=).
+- Each record: time, kind (error, frame over budget, render fallback,
+  worker timeout, …), the build (git SHA and dirty flag, profile, version,
+  embedded by =build.rs=), the file and mode, the terminal size, and the
+  measured figures (phase timings, budget), plus the message.
+- Written off the UI thread or buffered, never blocking a frame; a write
+  failure is reported once in =*log*= and then ignored.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f3c3-7a64-7c8d-9c19-1d43aec923bb
+:ADDED:    [2026-09-30 Wed 12:21]
+:END:
+
+- Allowed paths: =build.rs=, =src/tui/message_log.rs=, the config loading
+  beside =src/tui/faces.rs=, a new module for the writer, their tests,
+  =README.md= (the setting and the file format).
+- Gate: nothing written while the setting is off; with it on, each =*log*=
+  error and =PERF= entry appears as one record naming the build SHA; a
+  test per record kind; no frame waits on the disk (an allocation or
+  timing check on the warm path); a tmux check that forces a frame over
+  budget and an error, then reads the file.
+- Design note: the records come from the one =MessageLog= entry type, so
+  every entry kind is logged by one writer, not by each producer.
+
+* TODO Settings file and writer
+:PROPERTIES:
+:ID:       org:01a0f3c3-a8d3-77fc-a5a0-09bc323faa47
+:ADDED:    [2026-09-30 Wed 12:21]
+:END:
+Pick the config file and key, embed the build identity, and write each qualifying =*log*= entry as a record.
