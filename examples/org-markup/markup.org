@@ -5,7 +5,8 @@ blocks. Try =d= to toggle drawers, =j= and =k= to move, and resize the window to
 see the tables adapt.
 
 * Emphasis
-Markers stay visible: *bold*, =verbatim=, ~code~, _underline_ and +strike+.
+Markers are hidden unless the theme shows them: *bold*, =verbatim=, ~code~,
+_underline_ and +strike+.
 A `backtick span` shows in the code face in prose.
 
 Slashes are plain text, never italic: /not italic/ and a path like /usr/bin/env.

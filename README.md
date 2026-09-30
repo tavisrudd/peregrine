@@ -140,17 +140,21 @@ shown.
 #### Org inline markup
 
 Org inline markup follows these Emacs settings (`org-hide-emphasis-markers
-nil`, `/` removed from `org-emphasis-alist`, backtick fontification,
+t`, `/` removed from `org-emphasis-alist`, backtick fontification,
 `org-use-sub-superscripts '{}` and `org-pretty-entities t`):
 
 - Emphasis markers (`*bold*`, `=verbatim=`, `~code~`, `_underline_`,
-  `+strike+`) always stay visible, in a very dark grey; the text between them
-  keeps its face. Headings, tables and link labels show them too.
+  `+strike+`) are hidden: `*bold*` shows as a bold `bold`, in headings,
+  tables and link labels too, and wrapping, table columns, search and links
+  follow the shown text. A theme that sets `hide-emphasis-markers = false`
+  (see [Faces and colours](#faces-and-colours)) shows them, in a very dark
+  grey, with the text between them in its face.
 - `/text/` is plain text with its slashes, never italic; markup that overlaps
-  such a span, as `/a *b/ c*`, keeps its emphasis.
-- `` `code` `` in a paragraph or list item shows in the code face, backticks
-  kept. Backticks in headings, table cells, fixed-width lines and blocks, and
-  spans that hold a link, stay plain.
+  such a span, as `/a *b/ c*`, keeps its emphasis. Text inside code and
+  verbatim, such as `~a *b* c~`, keeps every character.
+- `` `code` `` in a paragraph or list item shows in the code face, its
+  backticks markers like the ones above. Backticks in headings, table cells,
+  fixed-width lines and blocks, and spans that hold a link, stay plain.
 - `x_1` stays literal. `x_{12}` and `y^{2}` show as subscript and
   superscript characters (`x₁₂`, `y²`) when every character has one;
   otherwise the braced content shows without its braces in a subscript or
@@ -160,7 +164,8 @@ nil`, `/` removed from `org-emphasis-alist`, backtick fontification,
 
 #### Markdown
 
-Markdown keeps its own rendering: hidden markers and none of the rules above.
+Markdown keeps its own rendering: none of the rules above, except that its
+emphasis markers and code span backticks follow `hide-emphasis-markers` too.
 Markdown is shown through an Org projection. Code fences, indented code and
 YAML or TOML front matter are shown as boxes, and their contents stay literal
 even when they look like Org.
@@ -170,9 +175,9 @@ table needs its delimiter row. Prose lines that Org would read as a keyword,
 drawer, fixed-width line or table row (`#+...`, `:NAME:`, `: text`, a lone
 `| x |` line) stay literal.
 
-Inline code shows as typed, with no links, targets, math or emphasis inside it:
-with its backticks in prose, list items and table cells, without them in
-headings. A backslash escape (`\*`, `\$`, `\[`) shows the character without the
+Inline code shows as typed in the code face, with no links, targets, math or
+emphasis inside it; its backticks (and the space that pads the code when
+both ends have one) are markers, hidden unless the theme shows markers. A backslash escape (`\*`, `\$`, `\[`) shows the character without the
 backslash and without any Org meaning. Other Org markup in prose is still
 interpreted: `[[...]]` links, `*bold*`-style emphasis and `$...$` math.
 Markdown heading links use GitHub's anchors, including `-1`, `-2` for repeated
@@ -853,6 +858,20 @@ theme's faces still apply. `bat --list-themes` lists bat's themes, though the
 bat installed on your system may be another version than the one built into
 `ov`.
 
+Emphasis and code markers (`*bold*`, `~code~`, a Markdown code span's
+backticks) are hidden by default, as with Emacs's `org-hide-emphasis-markers`.
+A theme shows them with the setting `hide-emphasis-markers = false`, usually
+as an overlay you enable when you want to see the markup:
+
+```toml
+[themes.show-markers]
+hide-emphasis-markers = false
+```
+
+As with `syntax-theme`, the topmost theme that sets it decides. Shown or
+hidden changes the width of the text, so a change renders and wraps the
+buffer on screen again; `--print` follows it too.
+
 | Face                            | Default                 | Used for                                                              |
 |---------------------------------|-------------------------|-----------------------------------------------------------------------|
 | `org-level-1`                   | #51afef bold            | Level 1 headings.                                                     |
@@ -973,8 +992,9 @@ completion keys as `M-x`:
 - `M-x disable-theme` removes an overlay.
 
 Moving the selection shows its result at once: the interface and the buffer
-on screen recolour as you scroll through the choices, and each theme's note
-names its syntax theme. `ESC` or `C-g` puts back the themes you started with;
+on screen recolour as you scroll through the choices (a theme that shows or
+hides emphasis markers rewraps it), and each theme's note names its syntax
+theme and whether it shows or hides markers. `ESC` or `C-g` puts back the themes you started with;
 `RET` keeps the one shown. A swap renders the buffer on screen again, which
 takes a moment on a very large file; once chosen, a theme costs nothing more
 than the default. A source file recolours when the syntax theme changes: its

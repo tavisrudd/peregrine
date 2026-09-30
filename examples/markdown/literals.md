@@ -5,7 +5,8 @@ This file shows how Markdown text is kept as typed. Try `j` and `k` to move,
 
 ## Code spans
 
-Inline code shows as typed, with its backticks in prose: `*not bold*`,
+Inline code shows as typed in the code face, its backticks hidden unless the
+theme shows markers: `*not bold*`,
 `[[not a link]]`, `$not math$` and `/not/italic/`.
 
 A span with a bare URL stays plain: `https://example.com/inside-code`.

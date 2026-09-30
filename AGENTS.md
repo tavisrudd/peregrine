@@ -214,8 +214,10 @@ performance, and the workflow rules every session follows.
   styled output compare its generation (`App::restyle`,
   `SourceView::restyle`). Besides faces a theme carries `ThemeSettings`,
   typed settings that composite through the same stack (topmost wins; parsed
-  from the keys in `SETTINGS`): today `syntax-theme`, the bat theme of source
-  files and source blocks (`SyntaxTheme`). `ThemeStack` names the stack (a base theme and overlays),
+  from the keys in `SETTINGS`): `syntax-theme`, the bat theme of source
+  files and source blocks (`SyntaxTheme`), and `hide-emphasis-markers`, which
+  the renderer reads through `Markup` (a layout setting: the restyle renders
+  and wraps again). `ThemeStack` names the stack (a base theme and overlays),
   `activate_stack` makes one active, and the chosen stack persists in a state
   file beside the faces file.
 - `src/tui/theme_picker.rs`: `ThemePicker`, the minibuffer menu of

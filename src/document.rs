@@ -20,9 +20,13 @@ use std::{
 /// Why a span of projected text is literal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LiteralKind {
-    /// A Markdown code span: its backticks and text in prose and table
-    /// cells, its text alone in a heading.
-    Code,
+    /// A Markdown code span, one piece per line it covers: with its
+    /// backtick fences in prose and table cells, its text alone in a
+    /// heading. `open` and `close` are the byte lengths of the fences at
+    /// the piece's two ends (zero where the piece has none), each with the
+    /// space that pads the text when both ends have one; they show as
+    /// emphasis markers do, hidden with `hide-emphasis-markers`.
+    Code { open: u16, close: u16 },
     /// A character a Markdown backslash escaped; the backslash is gone.
     Escaped,
     /// Free text of a generated buffer (`OrgText` in `org_node`): it shows
@@ -525,7 +529,9 @@ fn markdown_outline_source_with_path(
                 let heading = heading.as_mut().unwrap();
                 let at = heading.2.len();
                 if matches!(event, Event::Code(_)) {
-                    heading.4.push((at, at + text.len(), LiteralKind::Code));
+                    heading
+                        .4
+                        .push((at, at + text.len(), LiteralKind::Code { open: 0, close: 0 }));
                 } else if after_escape(source, range.start) {
                     heading.4.push((at, at + 1, LiteralKind::Escaped));
                 }
@@ -770,7 +776,9 @@ fn markdown_outline_source_with_path(
             ));
             continue;
         }
-        // Any other code span is literal, one piece per line it covers.
+        // Any other code span is literal, one piece per line it covers;
+        // the first piece holds the opening fence, the last the closing.
+        let (open, close) = code_span_fences(&source[start..end]);
         let last_line = if one_line {
             line_index
         } else {
@@ -781,12 +789,25 @@ fn markdown_outline_source_with_path(
             let line_end = starts[line] + raw_lines[line].trim_end_matches(['\r', '\n']).len();
             let to = end.min(line_end);
             if from < to {
+                let open_here = if from == start {
+                    open.min(to - from)
+                } else {
+                    0
+                };
+                let close_here = if to == end {
+                    close.min(to - from - open_here)
+                } else {
+                    0
+                };
                 edits.push(Edit {
                     line,
                     start: from,
                     end: to,
                     text: None,
-                    literal: Some(LiteralKind::Code),
+                    literal: Some(LiteralKind::Code {
+                        open: u16::try_from(open_here).unwrap_or(u16::MAX),
+                        close: u16::try_from(close_here).unwrap_or(u16::MAX),
+                    }),
                 });
             }
             from = starts.get(line + 1).copied().unwrap_or(end).max(from);
@@ -1000,6 +1021,29 @@ fn markdown_outline_source_with_path(
         prepared.push_str("#+end_src\n");
     }
     (prepared, literals)
+}
+
+/// The byte lengths of a Markdown code span's opening and closing fences:
+/// its run of backticks and, when the text inside begins and ends with a
+/// space and is not only spaces, that one padding space (CommonMark strips
+/// it), so what is between the fences is the text the span shows.
+fn code_span_fences(span: &str) -> (usize, usize) {
+    let run = span.bytes().take_while(|byte| *byte == b'`').count();
+    if span.len() < 2 * run {
+        return (run.min(span.len()), 0);
+    }
+    let inner = &span[run..span.len() - run];
+    let padded = inner.len() >= 2
+        && inner.starts_with([' ', '\n'])
+        && inner.ends_with([' ', '\n'])
+        && !inner
+            .bytes()
+            .all(|byte| matches!(byte, b' ' | b'\n' | b'\r'));
+    let pad = |space: bool| usize::from(padded && space);
+    (
+        run + pad(inner.starts_with(' ')),
+        run + pad(inner.ends_with(' ')),
+    )
 }
 
 /// A backticked word that reads as an abbreviated commit hash: 7 to 40
@@ -1348,12 +1392,17 @@ mod tests {
 
     #[test]
     fn markdown_code_spans_and_escapes_are_literal_spans_of_the_projection() {
-        use LiteralKind::{Code, Escaped};
-        let code = |text: &str| (text.to_owned(), Code);
+        use LiteralKind::Escaped;
+        // A piece and the lengths of its fences.
+        let piece = |text: &str, open: u16, close: u16| {
+            (text.to_owned(), LiteralKind::Code { open, close })
+        };
+        let code = |text: &str| piece(text, 0, 0);
         let escaped = |text: &str| (text.to_owned(), Escaped);
+        let fenced = |text: &str| piece(text, 1, 1);
         let (text, literals) = literal_texts(
             "# Use `$H$` and \\*\n\n\\* a `[[x][y]]` \\$5\n\n#+not `a` keyword\n\n\
-             A | `b`\n--|--\n`c` | d\n\nWrapped `one\n  two` end.\n",
+             A | `b`\n--|--\n`c` | d\n\nWrapped `one\n  two` end. `` a`b `` and `` ` ``.\n",
         );
         assert_eq!(
             literals,
@@ -1361,13 +1410,18 @@ mod tests {
                 code("$H$"),
                 escaped("*"),
                 escaped("*"),
-                code("`[[x][y]]`"),
+                fenced("`[[x][y]]`"),
                 escaped("$"),
-                code("`a`"),
-                code("`b`"),
-                code("`c`"),
-                code("`one"),
-                code("two`"),
+                fenced("`a`"),
+                fenced("`b`"),
+                fenced("`c`"),
+                // A span over two lines: a piece per line, the opening
+                // fence on the first and the closing one on the last.
+                piece("`one", 1, 0),
+                piece("two`", 0, 1),
+                // One padding space each side belongs to the fences.
+                piece("`` a`b ``", 3, 3),
+                piece("`` ` ``", 3, 3),
             ],
             "{text}"
         );

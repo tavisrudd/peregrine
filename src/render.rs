@@ -70,12 +70,20 @@ pub(crate) struct OrgStructure {
     pub(crate) display_math: Vec<Range>,
     /// The glyph each Org entity in `inline` shows, by its start offset.
     entities: Vec<(usize, Box<str>)>,
-    rules: MarkupRules,
+    /// The fences of each Markdown code span piece in `inline` that has
+    /// one: its start offset and the lengths of its opening and closing
+    /// fences (`LiteralKind::Code`).
+    code_fences: Vec<CodeFences>,
 }
+
+/// A Markdown code span piece's start offset and the byte lengths of its
+/// opening and closing backtick fences.
+type CodeFences = (usize, u16, u16);
 
 /// Which inline markup rules a document renders under. Org follows the
 /// user's Emacs settings (README lists the rules); Markdown converted to
-/// Org keeps its hidden markers and italics.
+/// Org keeps its italics. Both show or hide emphasis markers as the theme's
+/// `hide-emphasis-markers` says.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum MarkupRules {
     #[default]
@@ -89,8 +97,10 @@ pub(crate) enum MarkupRules {
 const BACKTICK_CODE: SyntaxKind = SyntaxKind::INLINE_SRC;
 
 /// A span a document's projection marks literal (`LiteralSpan`): a Markdown
-/// code span, or a character a backslash escaped. It shows as typed, with no
-/// face of its own. Orgize objects of these kinds are never collected.
+/// code span piece, whose text shows as typed in the code face and whose
+/// backtick fences (`Markup::code_fences`) show as emphasis markers do; or
+/// a character a backslash escaped, which shows as typed with no face of
+/// its own. Orgize objects of these kinds are never collected.
 const LITERAL_CODE: SyntaxKind = SyntaxKind::INLINE_CALL;
 const LITERAL_ESCAPED: SyntaxKind = SyntaxKind::MACROS;
 /// A generated buffer's free text (`LiteralKind::Text`): as typed, like an
@@ -99,21 +109,37 @@ const LITERAL_ESCAPED: SyntaxKind = SyntaxKind::MACROS;
 /// over it.
 const LITERAL_TEXT: SyntaxKind = SyntaxKind::COOKIE;
 
-/// The inline objects of one document and the rules they render under.
+/// The inline objects of one document and how their markers show.
 #[derive(Clone, Copy)]
 pub(crate) struct Markup<'a> {
     spans: &'a [InlineSpan],
     entities: &'a [(usize, Box<str>)],
-    rules: MarkupRules,
+    code_fences: &'a [CodeFences],
+    /// Whether emphasis and code markers are left out of the displayed
+    /// text: the active theme's `hide-emphasis-markers` when the render
+    /// began.
+    hide_markers: bool,
+}
+
+impl<'a> Markup<'a> {
+    /// `spans`, with the active theme's markers setting.
+    fn new(
+        spans: &'a [InlineSpan],
+        entities: &'a [(usize, Box<str>)],
+        code_fences: &'a [CodeFences],
+    ) -> Self {
+        Self {
+            spans,
+            entities,
+            code_fences,
+            hide_markers: faces::settings().hides_emphasis_markers(),
+        }
+    }
 }
 
 impl OrgStructure {
     fn markup(&self) -> Markup<'_> {
-        Markup {
-            spans: &self.inline,
-            entities: &self.entities,
-            rules: self.rules,
-        }
+        Markup::new(&self.inline, &self.entities, &self.code_fences)
     }
 }
 
@@ -934,8 +960,9 @@ fn scan_org(
     drawers.sort_unstable_by_key(|drawer| drawer.start);
     latex_environments.sort_unstable_by_key(|range| range.0);
     display_math.sort_unstable();
+    let mut code_fences = Vec::new();
     if !literals.is_empty() {
-        add_literal_spans(literals, &mut inline, &mut display_math);
+        add_literal_spans(literals, &mut inline, &mut display_math, &mut code_fences);
     }
     if org_rules {
         add_backtick_spans(source, &paragraphs, &display_math, &mut inline);
@@ -954,7 +981,7 @@ fn scan_org(
         latex_environments,
         display_math,
         entities,
-        rules,
+        code_fences,
     }
 }
 
@@ -1026,9 +1053,15 @@ fn add_literal_spans(
     literals: LiteralView<'_>,
     inline: &mut Vec<InlineSpan>,
     display_math: &mut Vec<Range>,
+    code_fences: &mut Vec<CodeFences>,
 ) {
-    let kind = |span: LiteralSpan| match span.kind {
-        LiteralKind::Code => LITERAL_CODE,
+    let mut kind = |span: LiteralSpan| match span.kind {
+        LiteralKind::Code { open, close } => {
+            if open > 0 || close > 0 {
+                code_fences.push((span.start, open, close));
+            }
+            LITERAL_CODE
+        }
         LiteralKind::Escaped => LITERAL_ESCAPED,
         LiteralKind::Text => LITERAL_TEXT,
     };
@@ -1538,8 +1571,36 @@ fn inline_text(
             }
             out.push_str(&line[cursor - base..span_start - base]);
             let text = &line[span_start - base..span_end - base];
-            if matches!(*kind, LITERAL_CODE | LITERAL_ESCAPED) {
+            if *kind == LITERAL_ESCAPED {
                 out.push_str(text);
+            } else if *kind == LITERAL_CODE {
+                let fences = markup.code_fences;
+                let (open, close) = fences
+                    .get(fences.partition_point(|fence| fence.0 < *span_start))
+                    .filter(|fence| fence.0 == *span_start)
+                    .map_or((0, 0), |fence| (usize::from(fence.1), usize::from(fence.2)));
+                let show_fences = !markup.hide_markers;
+                if show_fences && open > 0 {
+                    push_marker(&mut out, &text[..open], color, false, parent_style, "");
+                }
+                if color {
+                    out.push_str(faces::ORG_CODE.ansi);
+                }
+                out.push_str(&text[open..text.len() - close]);
+                if color {
+                    out.push_str("\x1b[0m");
+                    out.push_str(parent_style);
+                }
+                if show_fences && close > 0 {
+                    push_marker(
+                        &mut out,
+                        &text[text.len() - close..],
+                        color,
+                        false,
+                        parent_style,
+                        "",
+                    );
+                }
             } else if *kind == SyntaxKind::LINK
                 && !text.starts_with("[[")
                 && bare_url_len(text) == Some(text.len())
@@ -1647,7 +1708,7 @@ fn inline_text(
                 out.push_str(text);
             } else if span_end - span_start >= 2 {
                 let style = inline_style(*kind);
-                let markers = markup.rules == MarkupRules::Org;
+                let markers = !markup.hide_markers;
                 if markers {
                     push_marker(&mut out, &text[..1], color, false, parent_style, style);
                 } else if color {
@@ -1998,11 +2059,7 @@ fn render_drawer_value(text: &str, base: &str, labels: &StableHashMap<String, St
         rendered.push_str(&link_labels(
             &rest[start..start + end + 4],
             0,
-            Markup {
-                spans: &[],
-                entities: &[],
-                rules: MarkupRules::Org,
-            },
+            Markup::new(&[], &[], &[]),
             true,
             labels,
         ));
@@ -2687,13 +2744,9 @@ pub(crate) fn render_view_with_source_highlighting(
         centers,
         display_math,
         entities,
-        rules,
+        code_fences,
     } = structure;
-    let inline = Markup {
-        spans: &inline,
-        entities: &entities,
-        rules,
-    };
+    let inline = Markup::new(&inline, &entities, &code_fences);
     let mut block_cursor = 0;
     let mut center_cursor = 0;
     let mut code_end_line = 0;
@@ -3430,7 +3483,7 @@ pub(crate) fn document_title(source: &str) -> Option<String> {
 }
 
 /// Renders an Org title's inline markup (links show their label, emphasis
-/// markers stay, as in the view) as plain text on one line. A leading word keeps the renderer
+/// markers show or hide as in the view) as plain text on one line. A leading word keeps the renderer
 /// from reading a title such as `* x` or `- x` as a heading or list item.
 pub(crate) fn plain_title_text(title: &str) -> String {
     let width = title.len() + 80;
@@ -3520,6 +3573,7 @@ mod tests {
     use crate::folds::{Fold, Folds};
     use crate::mode::{MARKDOWN_MODE, ORG_MODE};
     use crate::paths::{display_home_path, display_path};
+    use crate::tui::faces;
     use std::fs;
     use std::path::Path;
 
@@ -3856,7 +3910,7 @@ mod tests {
         let preview = render(source, 76, false);
         assert!(preview.contains("TODO C7 — A card"));
         assert!(preview.contains("– [ ] Keep checklist"));
-        assert!(preview.contains("*Bold claim* and =inline code=."));
+        assert!(preview.contains("Bold claim and inline code."));
         assert!(preview.contains("linked note"));
         assert!(!preview.contains("(<file-rev:abc:~/src/x.org>)"));
         assert!(preview.contains("│ :PROPERTIES:"));
@@ -4039,8 +4093,12 @@ mod tests {
     fn link_descriptions_render_inline_markup_before_link_color() {
         let source = "* Test\n[[file:x][=Readout::decode=]]\n";
         let preview = render(source, 80, true);
-        // Org markers stay visible inside the link face.
-        assert!(preview.contains("\x1b[1;4;38;2;81;175;239m=Readout::decode=\x1b[0m"));
+        // The label's markup shows inside the link face, markers hidden.
+        assert!(preview.contains(&format!("{}Readout::decode\x1b[0m", faces::LINK)));
+        faces::show_emphasis_markers();
+        let preview = render(source, 80, true);
+        assert!(preview.contains(&format!("{}=Readout::decode=\x1b[0m", faces::LINK)));
+        faces::activate(&[]);
     }
 
     #[test]
@@ -4801,7 +4859,7 @@ mod tests {
     fn stray_math_delimiters_do_not_swallow_later_paragraphs() {
         let source = "* Regex\nUse =foo\\(= in regex.\n\nThis paragraph keeps its spaces.\n* Next\nOpen \\[ never closed.\n\nStill has spaces here.\n";
         let plain = render(source, 80, false);
-        assert!(plain.contains("Use =foo\\(= in regex."), "{plain}");
+        assert!(plain.contains("Use foo\\( in regex."), "{plain}");
         assert!(
             plain.contains("This paragraph keeps its spaces."),
             "{plain}"
@@ -4985,18 +5043,34 @@ mod tests {
 
     #[test]
     fn markdown_inline_code_is_literal() {
-        let rows = markdown_rows(
-            "# Use `$H$` here\n\nMath `$PATH$ and $HOME$` here.\n\nLink `[[x][y]]` and target `<<t>>`.\n\n\
+        let source = "# Use `$H$` here\n\nMath `$PATH$ and $HOME$` here.\n\nLink `[[x][y]]` and target `<<t>>`.\n\n\
              Emphasis `*a* and _b_`, a/`x`, [`y`], **`z`**.\n\n\
              - Path `Job::spawn`; more: `a::b`.\n- term `x::y` :: desc\n\n\
              | Form | Example |\n|---|---|\n| Link | `[[f:p][label]]` |\n| Math | `<<a>>` `$x$` |\n\n\
-             Wrapped `code\nspan $a$` end.\n",
-        );
+             Wrapped `code\nspan $a$` end.\n";
+        // Hidden markers: the code as typed, without its backticks.
+        let rows = markdown_rows(source);
+        for shown in [
+            "● Use $H$ here",
+            "Math $PATH$ and $HOME$ here.",
+            "Link [[x][y]] and target <<t>>.",
+            "Emphasis *a* and _b_, a/x, [y], z.",
+            "– Path Job::spawn; more: a::b.",
+            "– term x::y :: desc",
+            "│ Link │ [[f:p][label]] │",
+            "│ Math │ <<a>> $x$      │",
+            "Wrapped code span $a$ end.",
+        ] {
+            assert!(rows.iter().any(|row| row == shown), "{shown}: {rows:#?}");
+        }
+        faces::show_emphasis_markers();
+        let rows = markdown_rows(source);
+        faces::activate(&[]);
         for shown in [
             "● Use $H$ here",
             "Math `$PATH$ and $HOME$` here.",
             "Link `[[x][y]]` and target `<<t>>`.",
-            "Emphasis `*a* and _b_`, a/`x`, [`y`], `z`.",
+            "Emphasis `*a* and _b_`, a/`x`, [`y`], **`z`**.",
             "– Path `Job::spawn`; more: `a::b`.",
             "– term `x::y` :: desc",
             "│ Link │ `[[f:p][label]]` │",
@@ -5005,6 +5079,42 @@ mod tests {
         ] {
             assert!(rows.iter().any(|row| row == shown), "{shown}: {rows:#?}");
         }
+    }
+
+    #[test]
+    fn markdown_markers_and_code_fences_follow_the_theme() {
+        let source = "# Head `x`\n\nSome **strong**, *em* and `code` and `` a`b `` here.\n\n\
+                      | `ls` | x |\n|---|---|\n| y | z |\n";
+        let colored = markdown_view(source, 70);
+        let rows = markdown_rows(source);
+        for shown in [
+            "● Head x",
+            "Some strong, em and code and a`b here.",
+            "│ ls │ x │",
+            "│ y  │ z │",
+        ] {
+            assert!(rows.iter().any(|row| row == shown), "{shown}: {rows:#?}");
+        }
+        assert!(!colored.contains(MARKER.ansi), "{colored:?}");
+        // Code spans are in the code face, their text as typed.
+        assert!(colored.contains(&format!("{}a`b\x1b[0m", faces::ORG_CODE)));
+
+        crate::tui::faces::show_emphasis_markers();
+        let colored = markdown_view(source, 70);
+        let rows = markdown_rows(source);
+        for shown in [
+            "● Head x",
+            "Some **strong**, *em* and `code` and `` a`b `` here.",
+            "│ `ls` │ x │",
+            "│ y    │ z │",
+        ] {
+            assert!(rows.iter().any(|row| row == shown), "{shown}: {rows:#?}");
+        }
+        assert!(colored.contains(&format!(
+            "{MARKER}`\x1b[0m{}code\x1b[0m{MARKER}`\x1b[0m",
+            faces::ORG_CODE
+        )));
+        crate::tui::faces::activate(&[]);
     }
 
     #[test]
@@ -5035,7 +5145,8 @@ mod tests {
     const MARKER: crate::tui::faces::FaceId = super::ORG_MARKER_COLOR;
 
     #[test]
-    fn org_emphasis_markers_stay_visible_in_the_marker_face() {
+    fn org_emphasis_markers_show_in_the_marker_face_when_the_theme_shows_them() {
+        crate::tui::faces::show_emphasis_markers();
         let source = "* Title *bold* rest\n=verb= ~code~ *bold* _under_ +strike+ *a _u_ b*.\n";
         let (colored, rows) = org_rows(source, 100);
         assert!(rows[0].contains("Title *bold* rest"), "{rows:?}");
@@ -5045,14 +5156,62 @@ mod tests {
         );
         // Markers are in the marker face; the text between keeps its face.
         assert!(colored.contains(&format!(
-            "{MARKER}*\x1b[0m\x1b[1mbold\x1b[0m{MARKER}*\x1b[0m"
+            "{MARKER}*\x1b[0m{}bold\x1b[0m{MARKER}*\x1b[0m",
+            faces::BOLD
         )));
-        assert!(colored.contains(&format!("{MARKER}=\x1b[0m\x1b[38;2;123;194;117mverb")));
+        assert!(colored.contains(&format!("{MARKER}=\x1b[0m{}verb", faces::ORG_VERBATIM)));
         // A nested span's markers keep the outer face under the marker colour.
-        assert!(colored.contains(&format!("a {MARKER}_\x1b[0m\x1b[1m\x1b[4mu")));
+        assert!(colored.contains(&format!(
+            "a {MARKER}_\x1b[0m{}{}u",
+            faces::BOLD,
+            faces::UNDERLINE
+        )));
         // A heading keeps its face after an emphasis span.
         let heading = super::heading_style(1, false);
         assert!(colored.contains(&format!("{MARKER}*\x1b[0m{heading} rest")));
+        crate::tui::faces::activate(&[]);
+    }
+
+    #[test]
+    fn org_emphasis_markers_are_hidden_by_default() {
+        let source =
+            "* Title *bold* rest\n=verb= ~code~ *bold* _under_ +strike+ *a _u_ b* `tick`.\n\n\
+                      | *b* | =x= |\n|-----+-----|\n| c   | y   |\n";
+        let (colored, rows) = org_rows(source, 100);
+        assert_eq!(rows[0], "● Title bold rest", "{rows:?}");
+        assert_eq!(
+            rows[1].trim(),
+            "verb code bold under strike a u b tick.",
+            "{rows:?}"
+        );
+        assert!(!colored.contains(MARKER.ansi), "{colored:?}");
+        // The text keeps its faces.
+        assert!(colored.contains(&format!("{}bold\x1b[0m", faces::BOLD)));
+        assert!(colored.contains(&format!("{}verb\x1b[0m", faces::ORG_VERBATIM)));
+        assert!(colored.contains(&format!("{}tick\x1b[0m", faces::ORG_CODE)));
+        let heading = super::heading_style(1, false);
+        assert!(colored.contains(&format!("bold\x1b[0m{heading} rest")));
+        // Table columns are as wide as the shown text.
+        assert!(
+            rows.iter().any(|row| row.trim() == "│ b │ x │"),
+            "{rows:#?}"
+        );
+        assert!(
+            rows.iter().any(|row| row.trim() == "│ c │ y │"),
+            "{rows:#?}"
+        );
+        // Text that only looks like markup keeps its characters: slashes
+        // are not emphasis, code shows its content as typed, and a span
+        // overlapping a slash pair hides only its own markers.
+        let (_, rows) = org_rows(
+            "Paths /usr/bin/env and /not italic/, ~a *b* c~, =x_{1} *y*= and /a *b/ c*.\n",
+            100,
+        );
+        assert_eq!(
+            rows[0].trim(),
+            "Paths /usr/bin/env and /not italic/, a *b* c, x_{1} *y* and /a b/ c.",
+            "{rows:?}"
+        );
     }
 
     #[test]
@@ -5084,7 +5243,17 @@ mod tests {
     #[test]
     fn org_markers_wrap_and_align_like_text() {
         let source = "Words before a *strongly emphasised phrase that must wrap* and after.\n\n| *b* | =x= |\n|-----+-----|\n| longer cell | y |\n";
+        // Hidden markers: the text wraps and aligns as shown.
         let (_, rows) = org_rows(source, 30);
+        let text: Vec<_> = rows.iter().map(|row| row.trim()).collect();
+        assert!(text.contains(&"Words before a strongly"), "{rows:?}");
+        let table: Vec<_> = rows.iter().filter(|row| row.contains('│')).collect();
+        assert!(table[0].contains("│ b           │ x │"), "{table:?}");
+        assert_eq!(visible_width(table[0]), visible_width(table[1]));
+
+        faces::show_emphasis_markers();
+        let (_, rows) = org_rows(source, 30);
+        faces::activate(&[]);
         for row in &rows {
             assert!(visible_width(row) <= 30, "{row:?} in {rows:?}");
         }
@@ -5111,7 +5280,9 @@ mod tests {
 
     #[test]
     fn org_markup_overlapping_slashes_survives() {
+        faces::show_emphasis_markers();
         let (colored, rows) = org_rows("A /a *b/ c* d.\n\nx /=v=/ y /p/ z\n", 80);
+        faces::activate(&[]);
         assert!(rows[0].contains("A /a *b/ c* d."), "{rows:?}");
         assert!(colored.contains("\x1b[1mb/ c\x1b[0m"), "{colored:?}");
         // Plain slashes still show as typed, with no italics.
@@ -5239,6 +5410,8 @@ mod tests {
 
     #[test]
     fn org_backticks_are_code_in_paragraphs_and_list_items_only() {
+        // With markers shown, so the backticks in each place are visible.
+        faces::show_emphasis_markers();
         let code = "\x1b[38;2;255;211;155m";
         let source = "* Head `h`\nSee `p` and `a *b* c`.\n- item `i`\n  more `m`\n\n| `t` |\n: fixed `f`\n#+begin_quote\nquote `q`\n#+end_quote\nLink `[[x][y]]`.\n";
         let (colored, rows) = org_rows(source, 80);
@@ -5262,6 +5435,7 @@ mod tests {
         }
         // A backtick span never hides a link.
         assert!(rows.iter().any(|row| row.contains("Link `y`.")), "{rows:?}");
+        faces::activate(&[]);
         assert!(!markdown_view("A `c` span.\n", 80).contains(MARKER.ansi));
     }
 
