@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C186
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C183 agent 2026-09-29: staged_fold_change anchors on the heading at point even when the new folds hide it
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f0c3-fb71-72b7-ba3e-9cfe452b196c
 :ADDED:    [2026-09-29 Tue 22:22]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 22:23]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 #+title: C186 — f 1 preview keeps point on a hidden heading
 #+date: 2026-09-29
