@@ -1,0 +1,325 @@
+#+title: C25 plan — Side-by-side tree and contents
+#+date: 2026-09-30
+
+* Summary
+:PROPERTIES:
+:ID:       org:01a0f462-0a61-7378-8c05-ce4dbb3668a1
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+C25 needs a thin slice of three migration steps, not the whole window
+model. The tree is another projection of the buffer (its headings or
+symbols), not a second view of its rendered text, so side by side never
+needs two layouts of one document, two points in one buffer, or source
+positions. It needs one tree that lives with the buffer, views that draw
+into a rectangle, and a frame focus target. Six prerequisite cards deliver
+that with no visible change; C25's own tasks then turn the layout on.
+
+* Where the code stands
+:PROPERTIES:
+:ID:       org:01a0f462-0a69-7fd3-9eab-f945c2e642ea
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+- =App= (=src/tui.rs=) and =SourceView= are each buffer and window at once:
+  source, outline, folds and render output beside =cursor=, =top=,
+  =width=, =height=, header, modeline and tree. =Navigation= shows one.
+- There are two trees: documents keep =TreeOutline= and =TreeSearch= in
+  =tree_cache=; source views keep =tree_selected=, =tree_top= and
+  =SourceTreeSearch=, each with its own draw loop, click handler and
+  search. They share only =PointMotion=, =OutlineMotion= and
+  =CurrentLineFrame=. This duplicate must merge before a second window
+  shows a tree.
+- The tree replaces the contents: =ViewMode::Tree= and =SourceMode::Tree=
+  exclude contents and search, =draw= branches on =tree_only()=, and
+  =refresh_tree_cache= drops the tree when it is hidden. Its state is
+  buried with the buffer, but only while the tree is on screen.
+- Geometry is the whole terminal: views draw from column 0 and row
+  =HEADER_ROWS=, take the terminal size as =width= and =height=, subtract
+  modeline, prompt and picker rows in =viewport_height()=, and hit-test
+  absolute =mouse.row= and =mouse.column= (about ten sites per view).
+- The presenter is already frame-wide (=Canvas= plus =FrameComposer= diff
+  the whole frame); the window plan's audit row about one header and
+  modeline row in the presenter is out of date. Only views need rectangles.
+- =active_minor_modes= already treats the tree as the minor mode
+  =KeyMode::Tree=, so per-window keymaps only need focus to pick the list.
+- =window_model_spike.rs= has the right types (=Rect=, =WindowRects=,
+  =WindowId=, =FrameId=, =FocusTarget=, flat layout, frame-bottom panel)
+  but is test-only.
+
+* Migration steps C25 needs
+:PROPERTIES:
+:ID:       org:01a0f462-0a6f-7c97-bda8-820fad62b124
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+| Plan step                       | C25 needs     | Minimal version                                                                                                                |
+|---------------------------------+---------------+--------------------------------------------------------------------------------------------------------------------------------|
+| Source positions (step 1)       | No            | Tree and contents sync through heading and symbol offsets, which both sides already hold.                                      |
+| Buffer-owned state (step 2)     | Only the tree | Move tree state out of the view mode into a companion the buffer owns; leave point, top and render output in =App= for now.    |
+| Rectangle-aware leaves (step 3) | Yes           | Views draw into a =WindowRects= through a clipped canvas region; one frame layout pass computes every rectangle and panel row. |
+| Per-window keymap and focus (4) | Focus only    | A frame =FocusTarget= picks the focused window's minor modes and resets the pending prefix on change; no split commands.       |
+| Commands onto window refs (5)   | No            | Pickers, links and marks keep targeting the contents window, which is the frame's selected window.                             |
+
+Why this does not paint us into a corner: the live types are the spike's
+(=FrameId=, =WindowId=, =Rect=, =WindowRects=, =FocusTarget=), and the pair
+is a split whose axis a policy computes (=decision-layout=), so general
+splits later add nodes to the same layout. The companion has an explicit
+owner (=CompanionOwner::Buffer= now, =Frame= for a directory tree later).
+The tree window is drawn and moved by the shared generic code
+(=PointMotion=, =OutlineMotion=, =CurrentLine=, =SearchSelection=). Full
+separation of =App= into buffer and window (two contents windows on one
+buffer, window-local zoom history) stays in migration step 2 for the card
+that brings window operations; record that split in the window plan.
+
+* Cards in dependency order
+:PROPERTIES:
+:ID:       org:01a0f462-0a76-7225-b24e-4583780bab73
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+IDs come from =c allocate= once accepted. Every gate also has the code and
+docs checks and a tmux check at 100 and 54 columns per AGENTS.md.
+
+** 1. One outline tree — Opus
+:PROPERTIES:
+:ID:       org:01a0f462-0a7c-7118-83f6-ee51ddb6d864
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+Merge the document tree and the source tree into one =OutlineTree=
+(=src/tui/outline_tree.rs=): selection, top, recentre cycle, tree search,
+click and double-click, drawing with matches and the tree current line. A
+mode answers through one small trait, say =TreeEntries= (entry count,
+level via =OutlineLevels=, the styled row of an entry at a width, its
+source anchor, its fold marker). Org and Markdown answer from the outline
+and =build_tree_outline=; source modes from their symbols. No visible
+change.
+- Allowed paths: the tree parts of =src/tui.rs= and
+  =src/tui/source_view.rs=, the new module, =src/tui/motion.rs= trait
+  impls, =docs/context/drawing-and-input.org=, AGENTS.md architecture list.
+- Gate: every existing tree test passes against the merged code on both
+  kinds of buffer; =--tree= output hashes unchanged; a warm tree redraw
+  allocation regression (zero); =bench_ab.py= parity on the tree scenario.
+
+** 2. Tree as a buffer companion — Opus
+:PROPERTIES:
+:ID:       org:01a0f462-0a82-7b25-8071-b5a1316942a3
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+Take the tree out of =ViewMode= and =SourceMode=: the buffer holds
+=Companion { owner, tree: OutlineTree }=, kept while the tree is hidden;
+"tree shown alone" becomes a layout fact, not a view mode. Tree rows are
+cached per (outline generation, tree width, theme generation) and
+rendered only for visible entries, so a large outline costs nothing
+offscreen and a contents reflow or fold change never rebuilds the tree.
+Behaviour of =t= is unchanged.
+- Allowed paths: =src/tui/outline_tree.rs=, the tree and mode parts of
+  =src/tui.rs=, =src/tui/source_view.rs=, =src/tui/navigation.rs= (bury
+  keeps the companion), tests.
+- Gate: bury then unbury restores tree selection, top and folds even when
+  the tree was hidden; a counter test that a contents fold change or
+  reflow builds no tree rows; build cost on the 4.5 MB synthetic file
+  recorded (instructions, first tree frame).
+
+** 3. Canvas regions — Sonnet
+:PROPERTIES:
+:ID:       org:01a0f462-0a88-7206-b658-26e0ff0f53e9
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+=Canvas::region(rect)= returns a view that offsets every write by the
+rectangle's origin and clips to its width and height (text, mapped text,
+patches, fills, pulses, row reads). Nothing uses it yet.
+- Allowed paths: =src/tui/canvas.rs=, =src/tui/current_line.rs= if its
+  =draw= needs the region type, tests.
+- Gate: unit tests for clipping at every edge, wide characters crossing the
+  right edge, and a region at a non-zero origin; the warm canvas allocation
+  test still asserts zero through a region.
+
+** 4. Frame layout and rectangle-aware views — Opus
+:PROPERTIES:
+:ID:       org:01a0f462-0a8e-7707-b43e-94552c4869e2
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+A live =src/tui/window.rs= (the spike's promoted types) with one layout
+pass per frame: from the terminal size and the frame panel's rows it
+produces each window's =WindowRects= and the shared modeline row. =App=,
+=SourceView=, the header and the modeline draw into their rectangles;
+=fit= gets the window body size; =viewport_height()= reads the rectangle;
+=PanelRows::for_frame= reads the layout. One window, so screens are unchanged.
+- Allowed paths: =window.rs=, =window_model_spike.rs=, the draw and
+  =viewport_height= code of =src/tui.rs= and =source_view.rs=,
+  =header_line.rs=, =search_ui.rs=, =overlay.rs=, tests, the window plan.
+- Gate: canvas text parity with the control on scripted sessions at
+  100x30, 54x30 and 40x10; =frame_check.py= clean; both warm redraw
+  allocation regressions at zero; =source_scroll_harness= in the null band.
+
+** 5. Window-local mouse coordinates — Sonnet
+:PROPERTIES:
+:ID:       org:01a0f462-0a95-7c96-922a-29e6c27db02d
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+The event loop converts every mouse event through the layout to a window
+and window-local row and column; the views' ten or so hit sites, the link
+hits and the modeline filename hit stop reading absolute coordinates.
+- Allowed paths: the mouse entry points of =src/tui.rs= and
+  =source_view.rs=, =window.rs=, tests.
+- Gate: existing click, wheel, hover and link tests pass unchanged; a test
+  with a window at a non-zero origin; tmux click checks at both widths.
+
+** 6. Frame focus target — Sonnet
+:PROPERTIES:
+:ID:       org:01a0f462-0a9b-7b57-acfa-3b3a6eaefb85
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+=Frame { selected: WindowId, focus: FocusTarget }=; =active_minor_modes=
+reads the focused window's modes; a focus change resets the keymap's
+pending prefix and ends which-key; the mouse selects the window under the
+pointer through the layout. With one window, focus never changes.
+- Allowed paths: =src/tui/window.rs=, =active_minor_modes= and the input
+  dispatch in =src/tui.rs=, =src/tui/keymap.rs= (prefix reset only), tests.
+- Gate: tests that a pending prefix does not survive a focus change and that
+  the minor modes follow focus; no screen change.
+
+** 7. C25's own tasks
+:PROPERTIES:
+:ID:       org:01a0f462-0aa1-7033-9518-28e55a99790d
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+These are the card's task headings (the first two exist; add the rest).
+
+| Task                               | Model  | What it does                                                                                                  |
+|------------------------------------+--------+---------------------------------------------------------------------------------------------------------------|
+| Responsive layout policy           | Sonnet | A pure function from frame size and companion presence to side by side, stacked or single; threshold tests.   |
+| Companion window on screen         | Opus   | The tree's rectangle beside or above the contents, a =vertical-border= face divider, one shared modeline.     |
+| Synchronized tree and contents     | Opus   | Tree selection jumps the contents (paced like a picker preview); contents point selects its enclosing entry.  |
+| Focus and keys between the two     | Sonnet | =t= focuses the tree (showing it when hidden) and back; tree =RET= and =Esc= per the open question; =*help*=. |
+| Mouse targeting by rectangle       | Sonnet | Click focuses and acts in its window; the wheel scrolls the window under the pointer; hover only in contents. |
+| Resize between layouts             | Opus   | A layout change refits the contents in the background and keeps the previous frame whole until it lands.      |
+| Tree state kept across bury/unbury | Sonnet | Regression tests over =q=, links, =x f=, marks and xref; the tree comes back as it was left in every layout.  |
+
+Tree to contents uses the existing jump placement
+(=OutlineMotion::place_jump=) and pushes a mark only on =RET= or leaving
+focus, like a picker preview; held keys pace at the previewing picker's 30
+frames a second through =InputPace=. Contents to tree asks the header's
+question (=HeaderOutline=, the entry enclosing the anchor), so tree and
+breadcrumb never disagree. The unfocused window draws its current line in
+the search-line face, so focus shows without a second modeline.
+
+C25's allowed paths must widen to =src/tui/window.rs=, =outline_tree.rs=,
+=faces.rs= (one face), =help.rs=, =keymap.rs= and =src/mode.rs= (tree-mode
+bindings).
+
+* In-flight work
+:PROPERTIES:
+:ID:       org:01a0f462-0aa7-7c51-ab0b-5ca778c11ce5
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+| Card                                    | Touches                                                    | Order and conflict                                                                                                                                              |
+|-----------------------------------------+------------------------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| C217 Rows and link hits from the pass   | =App::lines=, =plain_lines=, link hits, relayout in tui.rs | Land first. Cards 4 and 5 rewrite the draw loop and the link hit entry points that read those fields; rebasing them over C217 is cheap, the reverse is not.     |
+| C222 Streamed reflow, C223 Vector index | The render pass and wrapper (=src/render*=)                | Independent. Neither touches windows; run them in any order around these cards.                                                                                 |
+| C237 Relayout only changed folds        | Relayout in tui.rs and the row index                       | After C222 and C223, so likely after C25. Card 2 removes the tree rebuild from the relayout path, which leaves C237 one fewer consumer to keep in step.         |
+| C218 Outline from the pass              | How =outline= is produced                                  | Independent if card 1 reads the outline only through =TreeEntries=; whichever lands second adapts one constructor.                                              |
+| C85 Org header follows the top row      | =HeaderLine= anchor                                        | Small conflict with card 4, which changes the header's draw signature to a rectangle. Either order; land C85 first if it is ready, since it is smaller.         |
+| Header and modeline code                | =header_line.rs=, =ModelineCache=                          | Card 4 is the only card that changes their drawing; the header keeps its hold and breadcrumb logic, and the modeline cache adds its rectangle width to its key. |
+
+Cards 1, 2 and 3 do not overlap C217 and can start now (one build at a
+time); cards 4 and 5 wait for C217.
+
+* Layout thresholds and tree width
+:PROPERTIES:
+:ID:       org:01a0f462-0aad-753a-958e-8d1bbca29294
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+Proposed policy, with rows counted as the frame body: the terminal height
+minus the modeline and the echo row (and minus the panel while a picker is
+open).
+
+| Layout       | Condition                                  | Geometry                                                                                  |
+|--------------+--------------------------------------------+-------------------------------------------------------------------------------------------|
+| Side by side | width ≥ 100 and body ≥ 8 rows              | Tree width =clamp(width × 3 / 10, 28, 48)=, one divider column, contents the rest (≥ 69). |
+| Stacked      | width < 100, width ≥ 30 and body ≥ 21 rows | Tree height =clamp(body × 3 / 10, 5, 12)= rows on top, then the contents header and body. |
+| Single       | otherwise, or the buffer has no outline    | The focused window alone, as today; the other keeps its state.                            |
+
+Reasons:
+
+- At 100 columns (the desktop check width) the tree gets 30 columns, room
+  for level-three headings of about 20 characters, and the contents 69,
+  close to a 70-column fill width. The 48-column cap gives extra width to
+  the contents: at 160 columns they get 111.
+- At 54 columns a 28-column tree would leave 25 for the contents, too
+  narrow for prose or code, so phone width stacks. At 54x30 the body is 28
+  rows: 8 tree rows, the contents header (which doubles as the divider) and
+  19 contents rows; at 54x24, 6 and 15. Below 21 body rows the contents
+  would drop under 14 rows, so the phone falls back to one window.
+- A landscape phone or a short desktop (100x20) still gets side by side.
+- A pure function of the size: a resize burst needs only its last size.
+  The tree has no header; the modeline and echo area span the frame.
+
+#+begin_example
+ 100x30 side by side                     54x30 stacked
+┌──────────────┬─────────────────────┐   ┌──────────────────────┐
+│ tree         │ header (contents)   │   │ tree        8 rows   │
+│ 30 cols      │ contents  69 cols   │   ├─ header (contents) ──┤
+│              │                     │   │ contents   19 rows   │
+├──────────────┴─────────────────────┤   ├──────────────────────┤
+│ modeline (shared)                  │   │ modeline (shared)    │
+│ echo / minibuffer                  │   │ echo / minibuffer    │
+└────────────────────────────────────┘   └──────────────────────┘
+#+end_example
+
+* Performance risks and how each card measures them
+:PROPERTIES:
+:ID:       org:01a0f462-0ab3-78ad-b2ed-eb2440e94fbf
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+Fermi estimate: at one terminal size, side by side draws as many cells as
+one window (tree rows are cached styled strings); the extra work is one
+binary search for the enclosing entry, and a contents move dirties at most
+two tree rows. The presenter already diffs the whole frame.
+
+| Risk                                                             | Card       | Measurement                                                                                       |
+|------------------------------------------------------------------+------------+---------------------------------------------------------------------------------------------------|
+| Merged tree adds indirection to the tree redraw                  | 1          | Warm tree redraw allocation regression at zero; =bench_ab.py= tree scenario inside the null band. |
+| Tree built at launch breaks the 16 ms first paint on large files | 2          | Instructions to first frame on the 4.5 MB synthetic file with the tree shown; visible rows only.  |
+| Tree rebuilt on every contents reflow or fold change             | 2          | Counter test: zero tree row renders per reflow; C237's parity run stays valid.                    |
+| Region clipping adds a branch per written cell                   | 3          | Warm canvas allocation test; instruction count of =warm_document_redraw= before and after.        |
+| Layout pass and rectangle plumbing on the redraw path            | 4          | =source_scroll_harness= p99 and document redraw instructions inside the A/A band; no allocation.  |
+| Held keys in the tree jump the contents every step               | C25 sync   | Frame timings of a held-key run on the large file: no =PERF= entries, 30 frames a second cap.     |
+| Resize across a layout boundary reflows the contents             | C25 resize | =frame_check.py= resize script across 100 and 54 columns: no mixed frames; stage time logged.     |
+| Two current lines and a divider per frame                        | C25 window | Allocation regression over a warm side-by-side redraw at 100x30 and a stacked one at 54x30.       |
+
+Each card retains its control with =scripts/retain-bin.sh --tests= before
+its first edit and quotes the =bench_ab.py= receipt in its task, as
+=performance.org= requires.
+
+* Open questions for the user
+:PROPERTIES:
+:ID:       org:01a0f462-0ab9-706c-92a2-58c413e48cdd
+:ADDED:    [2026-09-30 Wed 15:14]
+:END:
+
+1. Is the tree shown by default when the layout fits, or only after =t=,
+   and per buffer or per session? Assumed: shown by default side by side,
+   hidden at phone width until =t=, and =t= toggles it for the session.
+2. In the side-by-side tree, what do =RET= and =Esc= do? Assumed: =RET=
+   keeps the contents where the selection put them and focuses them;
+   =Esc= or =C-g= restores the contents to where they were before the tree
+   took focus; the tree stays on screen either way.
+3. While a picker previews another buffer (=x f=, =x b=, marks), does the
+   tree window show the previewed buffer's tree or the origin's? Assumed:
+   the previewed buffer's tree when already built, else an empty tree
+   window, so the layout never jumps during a preview.
+4. Are the thresholds acceptable (side by side from 100 columns, stacked
+   from 21 body rows, tree 28 to 48 columns wide), with a user-resizable
+   tree left for when window operations land?
