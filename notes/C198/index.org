@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C198
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C190 agent 2026-09-29: --print of the bench corpus source-heavy-400.org sometimes differs between runs of one binary (control vs control-null); bench_ab.py reports false parity failures
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f120-09e1-7f7b-b548-414d2b814bac
+:ADDED:    [2026-09-30 Wed 00:03]
+:END:
+#+title: C198 — Nondeterministic --print of source-heavy documents
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f120-09ea-71fd-922b-1a9a52feb0ae
+:ADDED:    [2026-09-30 Wed 00:03]
+:END:
+
+Found by the C190 agent. =--print= of the bench corpus's synthetic
+=source-heavy-400.org= sometimes gives different output from the same
+binary: in one =bench_ab.py= receipt the control and control-null arms
+differed at layout 4 at 54 columns
+(=~/.cache/org-view/ab/20260929T235339-c190=), and in a rerun the
+candidate differed once at layout 3 at 100 columns
+(=20260929T235734-c190-rerun=; document 6 in =raw-print.jsonl=).
+=--print= must be deterministic: parity is how every performance review
+checks that a change leaves output alone. Suspects: a background
+highlight or render racing a deadline (a time-bounded fallback that
+prints plain or partly styled rows), hash-map iteration order, or a
+thread pool.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f120-09ef-771c-aa8a-6b22a704bf4f
+:ADDED:    [2026-09-30 Wed 00:03]
+:END:
+
+- Allowed paths: wherever the nondeterminism comes from (likely
+  =src/render/code.rs= or =src/cli.rs=), tests.
+- Gate: repeated =--print= runs of the corpus (for example 200 per
+  document at both widths, under load) give one output; the cause is
+  named; a test.
+
+* TODO One output per input
+:PROPERTIES:
+:ID:       org:01a0f120-09f4-7525-8552-7361172787b0
+:ADDED:    [2026-09-30 Wed 00:03]
+:END:
+
+Reproduce by repetition, diff the outputs, find and remove the race.
