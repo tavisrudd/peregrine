@@ -38,7 +38,13 @@ fn org_is_the_default_type() {
         let out = run("* Heading\nbody text\n", &["-", flag]);
         assert_eq!(out.status, Some(0), "{flag}: {}", out.stderr);
         assert!(out.stdout.contains("Heading"), "{flag}: {}", out.stdout);
-        assert!(out.stdout.contains("*stdin*"), "{flag}: {}", out.stdout);
+        // Only `--plain` leaves out the buffer's name: it has no file to show.
+        assert_eq!(
+            out.stdout.contains("*stdin*"),
+            flag == "--print",
+            "{flag}: {}",
+            out.stdout
+        );
         assert!(out.stdout.contains("body text"), "{flag}");
     }
 }
@@ -111,4 +117,19 @@ fn cwd_and_mime_need_standard_input() {
     let out = run("x", &["-", "--cwd", "/nonexistent-ov-dir", "--plain"]);
     assert_eq!(out.status, Some(2));
     assert!(out.stderr.contains("not a directory"), "{}", out.stderr);
+}
+
+#[test]
+fn plain_output_starts_with_the_text_and_keeps_its_links() {
+    let out = run(
+        "* Heading\nSee [[file:a.org][a file]] and <<here>>.\n",
+        &["-", "--plain"],
+    );
+    assert_eq!(out.status, Some(0), "{}", out.stderr);
+    assert_eq!(
+        out.stdout,
+        "* Heading\nSee [[file:a.org][a file]] and <<here>>.\n"
+    );
+    let out = run("#+title: Notes\n* Heading\n", &["-", "--plain"]);
+    assert_eq!(out.stdout, "Notes\n\n* Heading\n", "{}", out.stdout);
 }

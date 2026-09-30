@@ -124,6 +124,9 @@ pub(crate) struct Markup<'a> {
     /// text: the active theme's `hide-emphasis-markers` when the render
     /// began.
     hide_markers: bool,
+    /// Plain rows: a link keeps its target (`[[target][label]]`) and a
+    /// target or radio target shows as typed, with no anchor glyph.
+    plain: bool,
 }
 
 impl<'a> Markup<'a> {
@@ -138,7 +141,13 @@ impl<'a> Markup<'a> {
             entities,
             code_fences,
             hide_markers: faces::settings().hides_emphasis_markers(),
+            plain: false,
         }
+    }
+
+    /// The markup drawn for plain rows when `plain`.
+    fn plain(self, plain: bool) -> Self {
+        Self { plain, ..self }
     }
 }
 
@@ -421,6 +430,9 @@ pub(crate) struct ParagraphLayout {
     decorations: Decorations,
 }
 
+/// The width of a row that never wraps: no line of text is this wide.
+pub(crate) const PLAIN_COLUMNS: usize = 1 << 24;
+
 /// How much the renderer draws besides the text: one option of the one
 /// renderer, read by the fused pass and the reference alike.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -499,8 +511,34 @@ impl ParagraphLayout {
         self.keywords.and_then(|faces| faces.face(keyword))
     }
 
+    /// The columns prose is laid out in: the fill column within what the
+    /// window offers, or no limit in plain rows, which never wrap.
     fn width(self, available: usize) -> usize {
-        self.fill_column.min(available)
+        if self.decorations.is_plain() {
+            PLAIN_COLUMNS
+        } else {
+            self.fill_column.min(available)
+        }
+    }
+
+    /// The columns every row is laid out in: the window's, or no limit in
+    /// plain rows.
+    fn columns(self, available: usize) -> usize {
+        if self.decorations.is_plain() {
+            PLAIN_COLUMNS
+        } else {
+            available
+        }
+    }
+
+    /// The indent of body text under a heading at `level`: its depth plus
+    /// one, and none in plain rows.
+    fn body_indent(self, level: usize) -> usize {
+        if self.decorations.is_plain() {
+            0
+        } else {
+            level + 1
+        }
     }
 }
 
@@ -1623,7 +1661,27 @@ fn link_labels(
             return out;
         };
         let link = &after[..end];
-        if let Some((target, raw_label)) = link.split_once("][") {
+        if markup.plain {
+            // Org's own link: the target kept, and the label when there is one.
+            out.push_str("[[");
+            match link.split_once("][") {
+                Some((target, raw_label)) if !raw_label.is_empty() => {
+                    out.push_str(target);
+                    out.push_str("][");
+                    let label_offset = rest_offset + start + 4 + target.len();
+                    out.push_str(&inline_text(
+                        raw_label,
+                        label_offset,
+                        markup,
+                        false,
+                        labels,
+                        "",
+                    ));
+                }
+                split => out.push_str(split.map_or(link, |(target, _)| target)),
+            }
+            out.push_str("]]");
+        } else if let Some((target, raw_label)) = link.split_once("][") {
             let label = link_label(target, raw_label, labels);
             let label_offset = rest_offset + start + 4 + target.len();
             if color {
@@ -1677,6 +1735,19 @@ fn append_anchor(out: &mut String, color: bool, parent_style: &str) {
     if color {
         out.push_str("\x1b[0m");
         out.push_str(parent_style);
+    }
+}
+
+/// The anchors of the `\label{}` commands in a LaTeX `fragment`, which the
+/// rendered math leaves out: a glyph each, or in plain rows the label as typed.
+fn push_label_anchors(out: &mut String, fragment: &str, plain: bool, color: bool, parent: &str) {
+    for (at, _) in fragment.match_indices("\\label{") {
+        if plain {
+            let label = &fragment[at..];
+            out.push_str(&label[..label.find('}').map_or(label.len(), |close| close + 1)]);
+        } else {
+            append_anchor(out, color, parent);
+        }
     }
 }
 
@@ -1796,7 +1867,11 @@ fn inline_text(
                     out.push_str(parent_style);
                 }
             } else if matches!(kind, SyntaxKind::TARGET | SyntaxKind::RADIO_TARGET) {
-                append_anchor(&mut out, color, parent_style);
+                if markup.plain {
+                    out.push_str(text);
+                } else {
+                    append_anchor(&mut out, color, parent_style);
+                }
             } else if matches!(
                 kind,
                 SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE
@@ -1817,9 +1892,7 @@ fn inline_text(
                 if color {
                     out.push_str("\x1b[0m");
                 }
-                for _ in text.match_indices("\\label{") {
-                    append_anchor(&mut out, color, "");
-                }
+                push_label_anchors(&mut out, text, markup.plain, color, "");
                 if color {
                     out.push_str(parent_style);
                 }
@@ -2097,9 +2170,7 @@ fn org_text_with_display_math(
             if color {
                 output.push_str("\x1b[0m");
             }
-            for _ in fragment.match_indices("\\label{") {
-                append_anchor(&mut output, color, "");
-            }
+            push_label_anchors(&mut output, fragment, markup.plain, color, "");
         }
         if math_end > end {
             math.resume = math_end;
@@ -2898,16 +2969,28 @@ struct Paragraph {
     /// The wrap arena, reused across flushes.
     rows: WrapRows,
     list_continuation_indent: Option<usize>,
+    /// Plain rows: each appended source line stays its own row, unwrapped.
+    per_line: bool,
 }
 
 impl Paragraph {
+    /// Appends a source line: joined to the paragraph's text with a space,
+    /// or in plain rows started on a row of its own after `indent` spaces.
     fn append(&mut self, text: &str, source_line: usize, indent: usize) {
-        if self.text.is_empty() {
+        if self.per_line {
+            if !self.text.is_empty() {
+                self.text.push('\n');
+            }
+            self.line_starts.push((self.text.len(), source_line));
             push_spaces(&mut self.text, indent);
         } else {
-            self.text.push(' ');
+            if self.text.is_empty() {
+                push_spaces(&mut self.text, indent);
+            } else {
+                self.text.push(' ');
+            }
+            self.line_starts.push((self.text.len(), source_line));
         }
-        self.line_starts.push((self.text.len(), source_line));
         self.text.push_str(text.trim());
     }
 
@@ -2923,6 +3006,18 @@ impl Paragraph {
         self.list_continuation_indent.take();
         if self.text.is_empty() {
             return 0;
+        }
+        if self.per_line {
+            let rows = self.line_starts.len();
+            for (row, (_, line)) in self.text.split('\n').zip(&self.line_starts) {
+                out.push_str(row);
+                out.push('\n');
+                source_first_lines.push(Some(*line));
+                source_lines.push(Some(*line));
+            }
+            self.text.clear();
+            self.line_starts.clear();
+            return rows;
         }
         self.rows
             .wrap_into(out, &self.text, width, false, None, true);
@@ -3111,12 +3206,14 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
     let structure = visible_source_with_rules(source, folded, show_drawers, rules, literals);
     let labels = custom_id_labels(source, &structure.headings);
     let fill_width = layout.width(width);
+    let width = layout.columns(width);
     let table_widths = table_layouts(
         source,
         &structure,
         &labels,
         width,
         width.saturating_mul(8) / 10,
+        layout.decorations.is_plain(),
     );
     let OrgStructure {
         excluded,
@@ -3132,7 +3229,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
         code_fences,
         hidden_headings: _,
     } = structure;
-    let inline = Markup::new(&inline, &entities, &code_fences);
+    let inline = Markup::new(&inline, &entities, &code_fences).plain(layout.decorations.is_plain());
     let mut block_cursor = 0;
     let mut center_cursor = 0;
     let mut code_end_line = 0;
@@ -3160,7 +3257,10 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
     let mut code: Option<CodeBlock> = None;
     // A plain block has no `CodeBlock`: its rows are its own lines.
     let mut plain_block = false;
-    let mut paragraph = Paragraph::default();
+    let mut paragraph = Paragraph {
+        per_line: layout.decorations.is_plain(),
+        ..Paragraph::default()
+    };
     let mut heading_rows = WrapRows::default();
     let mut current_level = 0;
     let mut math = DisplayMath {
@@ -3232,7 +3332,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                     );
                     display_pending = true;
                 }
-                paragraph.append(&text, source_line, current_level + 1);
+                paragraph.append(&text, source_line, layout.body_indent(current_level));
                 if break_marker > 0 || layout.markdown && line.ends_with("  ") {
                     row += paragraph.flush(
                         &mut out,
@@ -3287,7 +3387,8 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
             in_table = true;
             last_visible_was_table = true;
             blank_count = 0;
-            let indent = " ".repeat(current_level);
+            let plain = layout.decorations.is_plain();
+            let indent = " ".repeat(if plain { 0 } else { current_level });
             for (index, visual) in render_table_row(
                 line,
                 offset,
@@ -3301,7 +3402,9 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
             .enumerate()
             {
                 let mut rendered = String::new();
-                if index == 0 || layout.decorations.is_plain() {
+                if plain {
+                    // Table rows start at the margin.
+                } else if index == 0 {
                     rendered.push_str("  ");
                 } else if color {
                     rendered.push_str(WRAP_SIGIL_COLOR.ansi);
@@ -3310,7 +3413,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                     rendered.push_str("↳ ");
                 }
                 rendered.push_str(&visual);
-                if in_center {
+                if in_center && !plain {
                     out.push_str(&" ".repeat(width.saturating_sub(visible_width(&rendered)) / 2));
                 } else {
                     out.push_str(&indent);
@@ -3341,7 +3444,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
             );
             row += count;
             blank_count = 0;
-            let indent = " ".repeat(current_level + 1);
+            let indent = " ".repeat(layout.body_indent(current_level));
             let is_end = (code.is_some() || plain_block) && offset == code_end_line;
             if let Some(block) = block_start {
                 code_end_line = block.end_line;
@@ -3450,7 +3553,9 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
             } else {
                 heading_rows.wrap(&text, fill_width, false, None, false);
                 for visual in heading_rows.rows() {
-                    push_spaces(&mut out, width.saturating_sub(visible_width(visual)) / 2);
+                    if !layout.decorations.is_plain() {
+                        push_spaces(&mut out, width.saturating_sub(visible_width(visual)) / 2);
+                    }
                     out.push_str(visual);
                     out.push('\n');
                     source_first_lines.push(Some(source_line));
@@ -3773,7 +3878,11 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 if folded_lines.binary_search(&offset).is_ok() {
                     text.push_str(Fold::Subtree.mark());
                 }
-                paragraph.append(&text, source_line, current_level + 1 + source_indent);
+                paragraph.append(
+                    &text,
+                    source_line,
+                    layout.body_indent(current_level) + source_indent,
+                );
                 paragraph.list_continuation_indent = Some(continuation_indent);
                 if hard_break {
                     row += paragraph.flush(
@@ -3788,7 +3897,11 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 }
             } else if list_continuation {
                 let needed = paragraph.list_continuation_indent.unwrap_or(0);
-                paragraph.append(&text, source_line, current_level + 1 + needed);
+                paragraph.append(
+                    &text,
+                    source_line,
+                    layout.body_indent(current_level) + needed,
+                );
                 if hard_break {
                     row += paragraph.flush(
                         &mut out,
@@ -3807,7 +3920,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                         fill_width,
                     );
                 }
-                paragraph.append(&text, source_line, current_level + 1);
+                paragraph.append(&text, source_line, layout.body_indent(current_level));
                 if break_marker > 0 || layout.markdown && line.ends_with("  ") {
                     let count = paragraph.flush(
                         &mut out,
@@ -3836,7 +3949,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 let indented = if is_heading {
                     text
                 } else {
-                    " ".repeat(current_level + 1) + &text
+                    " ".repeat(layout.body_indent(current_level)) + &text
                 };
                 let line_width = if is_heading || drawer.is_some() || in_latex {
                     width
@@ -3949,6 +4062,13 @@ pub(crate) fn render_document(
     let filename = display_path(path);
     let body =
         render_view_with_layout(source, width, color, &Folds::new(), false, layout, literals).text;
+    // Plain text of standard input has no file to name: no `*stdin*` line.
+    if layout.decorations.is_plain() && crate::paths::is_stdin_buffer(path) {
+        return match title {
+            Some(title) => format!("{title}\n\n{body}"),
+            None => body,
+        };
+    }
     match (color, title) {
         (true, Some(title)) => format!(
             "{}{title}\x1b[0m\n{}{filename}\x1b[0m\n\n{}",
@@ -4230,11 +4350,232 @@ mod tests {
             100,
         );
         assert!(
-            agents.contains(
-                "    #+begin_src sh\n    cargo fmt --check\n    scripts/guarded-cargo test"
-            ),
+            agents.contains("\n#+begin_src sh\ncargo fmt --check\nscripts/guarded-cargo test"),
             "{agents}"
         );
+    }
+
+    /// The `--plain` rows of an Org `source`.
+    fn plain_org_rows(source: &str) -> super::RenderOutput {
+        use super::Decorations;
+        let layout =
+            super::ParagraphLayout::for_mode(&ORG_MODE).with_decorations(Decorations::Plain);
+        render_view_with_layout(
+            source,
+            100,
+            false,
+            &Folds::new(),
+            false,
+            layout,
+            super::LiteralView::NONE,
+        )
+    }
+
+    fn leading_spaces(line: &str) -> usize {
+        line.len() - line.trim_start_matches(' ').len()
+    }
+
+    #[test]
+    fn plain_print_ignores_the_width() {
+        let markdown = [
+            crate::test_fixtures::fixture!("README.md"),
+            crate::test_fixtures::fixture!("AGENTS.md"),
+            crate::test_fixtures::fixture!("docs/performance-review-2026-09-26.md"),
+        ];
+        let org = crate::test_fixtures::ORG_FILES.iter().copied();
+        for (path, bytes) in markdown.into_iter().chain(org) {
+            let Ok(source) = std::str::from_utf8(bytes) else {
+                continue;
+            };
+            assert_eq!(
+                plain_print(source, path, 20),
+                plain_print(source, path, 300),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn plain_rows_are_single_source_lines_without_depth_indent() {
+        let mut tables = 0;
+        for (path, bytes) in crate::test_fixtures::ORG_FILES {
+            let Ok(source) = std::str::from_utf8(bytes) else {
+                continue;
+            };
+            let view = plain_org_rows(source);
+            let source_lines: Vec<&str> = source.lines().collect();
+            let rows: Vec<&str> = view.text.lines().collect();
+            let mut previous = None;
+            let mut in_block = false;
+            let mut table_width = None;
+            for (row, text) in rows.iter().enumerate() {
+                let first = view.source_first_lines[row];
+                let last = view.source_lines[row];
+                assert_eq!(first, last, "{path}: row {row} {text:?} spans lines");
+                if let Some(line) = first {
+                    assert_ne!(
+                        previous,
+                        Some(line),
+                        "{path}: source line {line} wrapped onto row {row} {text:?}"
+                    );
+                    previous = Some(line);
+                    let source_line = source_lines[line - 1];
+                    assert!(
+                        leading_spaces(text) <= leading_spaces(source_line),
+                        "{path}: row {row} {text:?} is indented past {source_line:?}"
+                    );
+                }
+                let trimmed = text.trim_start();
+                let starts = |prefix: &str| {
+                    trimmed
+                        .get(..prefix.len())
+                        .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+                };
+                if starts("#+begin_") {
+                    in_block = true;
+                } else if starts("#+end_") {
+                    in_block = false;
+                }
+                if !in_block && first.is_some() && text.starts_with('|') && text.ends_with('|') {
+                    let width = visible_width(text);
+                    assert_eq!(
+                        *table_width.get_or_insert(width),
+                        width,
+                        "{path}: row {row} {text:?} is not aligned"
+                    );
+                    tables += 1;
+                } else {
+                    table_width = None;
+                }
+            }
+        }
+        assert!(tables > 100, "{tables}");
+    }
+
+    #[test]
+    fn plain_keeps_the_nesting_of_a_source_and_drops_the_depth_indent() {
+        let source = "*** Three\nbody line one\nbody line two\n- item one\n  continued\n  - nested\n    deeper\n1. ordered\n   more\n";
+        let shown = plain_org_rows(source).text;
+        assert_eq!(
+            shown,
+            "*** Three\nbody line one\nbody line two\n– item one\n  continued\n  – nested\n    deeper\n1. ordered\n   more\n"
+        );
+    }
+
+    #[test]
+    fn plain_tables_never_wrap_and_stay_aligned() {
+        let long = "word ".repeat(40);
+        let source = format!("* H\n| Name | Text |\n|---+---|\n| x | {long}|\n| yy | short |\n");
+        let shown = plain_org_rows(&source).text;
+        let rows: Vec<&str> = shown.lines().skip(1).collect();
+        assert_eq!(rows.len(), 4, "{shown}");
+        assert!(rows
+            .iter()
+            .all(|row| visible_width(row) == visible_width(rows[0])));
+        assert!(rows[2].starts_with("| x    | word word"), "{shown}");
+        assert!(rows[1].starts_with("|------+-"), "{shown}");
+    }
+
+    #[test]
+    fn plain_center_blocks_drop_the_centring_and_latex_stays_unicode() {
+        let source =
+            "* H\n#+begin_center\nMiddle text\n| a | bb |\n|---+----|\n| c | d |\n#+end_center\n\
+            Inline $\\sqrt{2}$ and $\\sum_i x_i$.\n";
+        let shown = plain_org_rows(source).text;
+        assert_eq!(
+            shown,
+            "* H\nMiddle text\n| a | bb |\n|---+----|\n| c | d  |\nInline √(2) and ∑ᵢxᵢ.\n"
+        );
+    }
+
+    #[test]
+    fn plain_keeps_link_targets_and_anchors() {
+        let source = "* H\nSee [[https://example.com/x][the *site*]], [[#here]], [[*Far][far]], \
+            [[file:a.org]] and https://bare.example/y.\nAn <<here>> and a <<<radio>>> target \
+            with \\[x=1.\\label{eq:one}\\].\n| [[id:org:abc][cell]] | <<in-cell>> |\n\
+            ** Head with [[file:h.org][link]]\n";
+        let shown = plain_org_rows(source).text;
+        assert!(
+            shown.contains(
+                "See [[https://example.com/x][the *site*]], [[#here]], [[*Far][far]], \
+                 [[file:a.org]] and https://bare.example/y.\n"
+            ),
+            "{shown}"
+        );
+        assert!(
+            shown.contains("An <<here>> and a <<<radio>>> target"),
+            "{shown}"
+        );
+        assert!(shown.contains("\\label{eq:one}"), "{shown}");
+        assert!(
+            shown.contains("| [[id:org:abc][cell]] | <<in-cell>> |"),
+            "{shown}"
+        );
+        assert!(
+            shown.contains("** Head with [[file:h.org][link]]"),
+            "{shown}"
+        );
+        assert!(!shown.contains('🏳'), "{shown}");
+        // Coloured rows keep showing labels and the anchor glyph.
+        let viewer = render(source, 100, false);
+        assert!(
+            viewer.contains("the *site*") && viewer.contains('🏳'),
+            "{viewer}"
+        );
+    }
+
+    #[test]
+    fn plain_keeps_every_link_target_and_anchor_of_the_repository_files() {
+        let mut links = 0;
+        for (path, bytes) in crate::test_fixtures::ORG_FILES {
+            let Ok(source) = std::str::from_utf8(bytes) else {
+                continue;
+            };
+            let shown = plain_org_rows(source).text;
+            let mut in_block = false;
+            let mut in_drawer = false;
+            for line in source.lines() {
+                let trimmed = line.trim_start().to_ascii_lowercase();
+                if trimmed.starts_with("#+begin_") {
+                    in_block = true;
+                } else if trimmed.starts_with("#+end_") {
+                    in_block = false;
+                } else if trimmed == ":end:" {
+                    in_drawer = false;
+                } else if trimmed.starts_with(':')
+                    && trimmed.ends_with(':')
+                    && !trimmed.contains(' ')
+                {
+                    in_drawer = true;
+                }
+                // Text in a drawer, a block or in code markup is not shown as an object.
+                if in_block
+                    || in_drawer
+                    || line.contains(['=', '~', '`', '\\'])
+                    || trimmed.starts_with('#')
+                {
+                    continue;
+                }
+                for piece in line.split("[[").skip(1) {
+                    let Some(end) = piece.find("]]") else {
+                        continue;
+                    };
+                    let target = piece[..end].split("][").next().unwrap();
+                    if target.is_empty() || target.contains('[') {
+                        continue;
+                    }
+                    assert!(shown.contains(&format!("[[{target}]")), "{path}: {line}");
+                    links += 1;
+                }
+                for piece in line.split("<<").skip(1) {
+                    if let Some(end) = piece.find(">>") {
+                        let name = piece[..end].trim_start_matches('<');
+                        assert!(shown.contains(&format!("<<{name}>>")), "{path}: {line}");
+                    }
+                }
+            }
+        }
+        assert!(links > 100, "{links}");
     }
 
     #[test]

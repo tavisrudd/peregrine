@@ -254,7 +254,8 @@ fn render_math_children(node: Node<'_, '_>, separator: &str) -> String {
 }
 
 /// One line of a LaTeX environment: a frame for its `\begin` and `\end`
-/// lines, which plain rows keep as typed, then its math.
+/// lines, which plain rows keep as typed, then its math, indented under
+/// the frame except in plain rows.
 pub fn environment_line(source: &str, plain: bool) -> String {
     let trimmed = source.trim();
     if plain && (trimmed.starts_with("\\begin{") || trimmed.starts_with("\\end{")) {
@@ -271,7 +272,11 @@ pub fn environment_line(source: &str, plain: bool) -> String {
     }
     let body = trimmed.strip_suffix("\\\\").unwrap_or(trimmed).trim();
     let body = body.replace('&', "");
-    format!("  {}", render(&body))
+    if plain {
+        render(&body)
+    } else {
+        format!("  {}", render(&body))
+    }
 }
 
 fn render(source: &str) -> String {

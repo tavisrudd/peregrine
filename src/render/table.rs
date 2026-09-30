@@ -139,6 +139,7 @@ pub(super) fn table_layouts(
     labels: &StableHashMap<String, String>,
     render_width: usize,
     center_width: usize,
+    plain: bool,
 ) -> TableArena {
     let mut layouts = TableArena::default();
     let mut group = Vec::new();
@@ -146,7 +147,7 @@ pub(super) fn table_layouts(
     let mut mins_scratch = Vec::<usize>::new();
     let mut offset = 0;
     let excluded = &structure.excluded;
-    let markup = structure.markup();
+    let markup = structure.markup().plain(plain);
     let headings = &structure.headings;
     let mut excluded_cursor = 0;
     let mut block_cursor = 0;
@@ -156,6 +157,8 @@ pub(super) fn table_layouts(
         if group.is_empty() {
             return;
         }
+        // Plain rows are never centred.
+        let centered = centered && !plain;
         let widths = &mut widths_scratch;
         let mins = &mut mins_scratch;
         widths.clear();
