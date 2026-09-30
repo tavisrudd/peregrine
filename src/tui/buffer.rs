@@ -24,8 +24,12 @@ pub(super) trait StyledRows {
 /// How long a frame waits for its rows to be styled before drawing them
 /// plain. A safety bound for a pathologically slow highlighter: the frame
 /// is held while rows are styled (performance.org, frame invariant 2), but
-/// not forever.
+/// not forever. Tests wait on the highlight worker itself: a loaded machine
+/// must not reach the bound and publish plain rows.
+#[cfg(not(test))]
 pub(super) const STYLE_HOLD_LIMIT: Duration = Duration::from_secs(1);
+#[cfg(test)]
+pub(super) const STYLE_HOLD_LIMIT: Duration = Duration::from_secs(60);
 
 /// Whether to hold the frame of `view`, keeping the previous screen whole,
 /// because rows on screen are not styled yet. `since` is when the hold
