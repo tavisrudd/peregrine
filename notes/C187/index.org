@@ -41,10 +41,15 @@ by time rather than by a signal is the likely cause.
 - Gate: the test waits on the worker's result, not on time; it passes
   under repeated runs (for example 200 runs with the machine loaded).
 
-* TODO Deterministic wait
+* DONE Deterministic wait
 :PROPERTIES:
 :ID:       org:01a0f0d0-4395-79bd-8af5-0b6d539359ba
 :ADDED:    [2026-09-29 Tue 22:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:52] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Find the timing dependence and wait on the worker instead.
