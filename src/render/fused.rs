@@ -3162,6 +3162,26 @@ mod tests {
         assert_repository_parity(30);
     }
 
+    /// With `hide-emphasis-markers` off the markers stay in the text; the
+    /// pass and the reference must still agree on the wrapped rows.
+    #[test]
+    fn repository_org_files_render_as_the_reference_does_with_markers_shown() {
+        let source = "a *bold* and ~code~ and /it/ =verb=\n";
+        let none = Folds::new();
+        let hidden = render_reference(&input(source, 60, false, &none)).text;
+        crate::tui::faces::show_emphasis_markers();
+        let shown = render_reference(&input(source, 60, false, &none)).text;
+        assert_ne!(shown, hidden, "the setting changes the text");
+        assert!(shown.contains("*bold*"), "{shown}");
+        let mut out = RenderOutput::default();
+        Renderer::default().render(&input(source, 60, false, &none), &mut out);
+        assert_eq!(out.fallback, None);
+        assert_eq!(out.text, shown);
+        for width in [100, 54, 30] {
+            assert_repository_parity(width);
+        }
+    }
+
     /// Parity over the Org files below `OV_PARITY_DIR` at 100, 54 and 30
     /// columns, printing the refusals. The synthetic corpus is the output of
     /// the C210 spike's generators (`~/.cache/org-view/c210/receipts/`:
