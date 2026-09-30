@@ -1808,8 +1808,17 @@
       "last": 212,
       "purpose": "Quadratic time on unclosed emphasis",
       "sequence": 201
+    },
+    {
+      "count": 1,
+      "first": 213,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 213,
+      "purpose": "Wrapped table row link hits",
+      "sequence": 202
     }
   ],
-  "next_id": 213,
+  "next_id": 214,
   "schema": "codex-task-id-allocations-v1"
 }
