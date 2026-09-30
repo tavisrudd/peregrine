@@ -805,8 +805,26 @@ valid TOML is reported once in `*log*` (and briefly in the echo area); the
 rest of the file still applies. Output without the viewer (`--print`,
 `--tree`) prints the problems on stderr.
 
-Syntax highlighting in source files and source blocks keeps bat's theme and is
-not set by faces; the frames, links and targets drawn around it are.
+Syntax colours in source files and source blocks come from a syntax theme,
+not from faces; the frames, links and targets drawn around them are faces. A
+theme chooses one of bat's themes with the setting `syntax-theme` beside its
+faces:
+
+```toml
+[themes.nord-frost]
+syntax-theme = "Nord"
+org-level-1 = { fg = "#88c0d0", bold = true }
+```
+
+The topmost theme in the stack that sets `syntax-theme` decides (the file's
+`[faces]` may set it too, over every theme). With none, source files keep
+bat's default theme and source blocks syntect's `base16-ocean.dark`. `--print`
+uses the chosen syntax theme too. A name bat does not know is reported in
+`*log*` with the names it does, and so is a theme drawn from the terminal's
+palette (`ansi`, `base16`, `base16-256`), which the viewer cannot draw; the
+theme's faces still apply. `bat --list-themes` lists bat's themes, though the
+bat installed on your system may be another version than the one built into
+`ov`.
 
 | Face                            | Default                 | Used for                                                              |
 |---------------------------------|-------------------------|-----------------------------------------------------------------------|
@@ -927,10 +945,13 @@ completion keys as `M-x`:
 - `M-x disable-theme` removes an overlay.
 
 Moving the selection shows its result at once: the interface and the buffer
-on screen recolour as you scroll through the choices. `ESC` or `C-g` puts back
-the themes you started with; `RET` keeps the one shown. A swap renders the
-buffer on screen again, which takes a moment on a very large file; once
-chosen, a theme costs nothing more than the default.
+on screen recolour as you scroll through the choices, and each theme's note
+names its syntax theme. `ESC` or `C-g` puts back the themes you started with;
+`RET` keeps the one shown. A swap renders the buffer on screen again, which
+takes a moment on a very large file; once chosen, a theme costs nothing more
+than the default. A source file recolours when the syntax theme changes: its
+rows on screen are highlighted again in the background while the previous
+frame stays on screen, and the file is not parsed again.
 
 The choice is kept for the next start in a state file beside the faces file,
 named after it (`faces.toml` keeps `faces.state.toml`), so your faces file is

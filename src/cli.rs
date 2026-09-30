@@ -261,6 +261,9 @@ pub(crate) fn run() {
                 .input(bat::Input::from_bytes(&bytes).name(&file))
                 .line_numbers(false)
                 .header(false);
+            if let Some(syntax_theme) = tui::faces::settings().syntax_theme {
+                printer.theme(syntax_theme.name());
+            }
             if let Err(error) = printer.print() {
                 eprintln!("org-view: {error}");
                 process::exit(1);

@@ -66,10 +66,54 @@ measured the full-restyle cost on large files).
   file with a source block under two themes; =bench_ab.py= no regression
   when no syntax theme is set.
 
-* TODO Syntax theme per theme
+* DONE Syntax theme per theme
 :PROPERTIES:
 :ID:       org:01a0f11b-185b-7164-8ca5-775b84a497d2
 :ADDED:    [2026-09-29 Tue 23:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 00:30] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
 
 Add =syntax-theme= to themes, pick the topmost, restyle syntax caches on change.
+
+** Result
+:PROPERTIES:
+:ID:       org:01a0f139-0107-7964-80a3-62c8303f0315
+:ADDED:    [2026-09-30 Wed 00:30]
+:END:
+A theme's display settings besides faces are a typed part of the theme,
+=ThemeSettings= in =src/tui/faces.rs=, parsed from the keys in =SETTINGS= and
+composited through the stack like faces (topmost wins); =syntax-theme= is
+the first, ready for C199's settings. The resolved table carries the
+settings, so a change of syntax theme is a new theme generation:
+
+- Documents: =App::restyle= renders again, and each =CodeHighlightCache=
+  carries the syntax theme it was made with into its worker thread.
+- Source views: =SourceView::restyle= (from =fit_active_view= and
+  =Fit::fit=) drops the rows and asks the worker again; each request names
+  the syntax theme, the worker rethemes its highlighter in place
+  (=ChunkHighlighter::retheme= keeps every parse checkpoint and rebuilds
+  only the highlight states from their scope stacks), and results carry the
+  theme they were made in, so stale ones are dropped. The window holds its
+  previous frame until the rows on screen arrive (frame invariant 2).
+- =--print= renders source blocks in the syntax theme; the bat printer for
+  a piped source file uses it too.
+- Unknown names and bat's palette themes (=ansi=, =base16=, =base16-256=,
+  which the canvas cannot draw) are reported in =*log*=; =.tmTheme= paths
+  are not supported (syntect's =plist-load= feature is off).
+- A named theme loads on first activation; reading the faces file only
+  checks names.
+
+Measurements (control =12a8b3592104=, rustc 1.93.1, release, core 13):
+=bench_ab.py= with no syntax theme set, receipt
+=~/.cache/org-view/ab/20260930T002732-c196-lazy/receipt.json=: output
+parity on every document; per-copy instruction ratios within the control's
+own layout spread (0.998 to 1.002 medians, nulls 1.0000); the
+=source_scroll_harness= on =src/tui.rs= matched the control at 100x30 and
+54x30 (p50 and p95 within half a microsecond, same frames over 8 ms).
+Start-up with the user's faces file: +0.96 M instructions (bat's theme
+names) with no syntax theme active, +3.3 M with Nord active; with no faces
+file unchanged.

@@ -6,7 +6,7 @@ use super::{
     glyph_len, org_link_close, visible_width, CodeBlockSpan, FRAME_BG, FRAME_COLOR,
     ORG_TARGET_COLOR, WRAP_SIGIL_COLOR,
 };
-use crate::tui::faces;
+use crate::tui::faces::{self, SyntaxTheme};
 use std::borrow::Cow;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -15,7 +15,7 @@ use std::sync::{
 use std::thread;
 use syntect::{
     easy::HighlightLines,
-    highlighting::{Color, ThemeSet},
+    highlighting::{Color, Theme, ThemeSet},
     parsing::SyntaxSet,
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -25,9 +25,14 @@ fn syntax_set() -> &'static SyntaxSet {
     SYNTAXES.get_or_init(SyntaxSet::load_defaults_nonewlines)
 }
 
-fn theme_set() -> &'static ThemeSet {
+/// The colours of source blocks: the theme's syntax theme, else syntect's
+/// `base16-ocean.dark`.
+fn block_theme(syntax: Option<SyntaxTheme>) -> &'static Theme {
     static THEMES: OnceLock<ThemeSet> = OnceLock::new();
-    THEMES.get_or_init(ThemeSet::load_defaults)
+    syntax.map_or_else(
+        || &THEMES.get_or_init(ThemeSet::load_defaults).themes["base16-ocean.dark"],
+        SyntaxTheme::theme,
+    )
 }
 
 pub(crate) fn install_worker_panic_hook() {
@@ -115,15 +120,17 @@ pub(super) struct CodeBlock {
     markdown: bool,
     fence: Option<(char, usize)>,
     fenced_highlighter: Option<HighlightLines<'static>>,
+    /// The colours of this block and of the blocks fenced inside it.
+    theme: &'static Theme,
 }
 
-fn block_highlighter(language: &str) -> HighlightLines<'static> {
+fn block_highlighter(language: &str, theme: &'static Theme) -> HighlightLines<'static> {
     let syntaxes = syntax_set();
     let syntax = syntaxes
         .find_syntax_by_extension(syntax_extension(language))
         .or_else(|| syntaxes.find_syntax_by_token(language))
         .unwrap_or_else(|| syntaxes.find_syntax_plain_text());
-    HighlightLines::new(syntax, &theme_set().themes["base16-ocean.dark"])
+    HighlightLines::new(syntax, theme)
 }
 
 fn block_link_labels(source: &str) -> (Cow<'_, str>, Vec<(usize, usize)>) {
@@ -157,6 +164,7 @@ fn block_link_labels(source: &str) -> (Cow<'_, str>, Vec<(usize, usize)>) {
 }
 
 impl CodeBlock {
+    /// A block in the active theme's syntax colours.
     pub(crate) fn new(
         kind: &str,
         label: &str,
@@ -164,7 +172,30 @@ impl CodeBlock {
         available_width: usize,
         color: bool,
     ) -> Self {
-        let highlighter = syntax_language.filter(|_| color).map(block_highlighter);
+        Self::with_syntax(
+            kind,
+            label,
+            syntax_language,
+            available_width,
+            color,
+            faces::settings().syntax_theme,
+        )
+    }
+
+    /// A block in `syntax`'s colours, for a highlighter off the thread
+    /// that chose them.
+    fn with_syntax(
+        kind: &str,
+        label: &str,
+        syntax_language: Option<&str>,
+        available_width: usize,
+        color: bool,
+        syntax: Option<SyntaxTheme>,
+    ) -> Self {
+        let theme = block_theme(syntax);
+        let highlighter = syntax_language
+            .filter(|_| color)
+            .map(|language| block_highlighter(language, theme));
         Self {
             label: label.to_owned(),
             end_marker: format!("#+end_{kind}"),
@@ -173,6 +204,7 @@ impl CodeBlock {
             markdown: syntax_language.is_some_and(|lang| matches!(lang, "md" | "markdown")),
             fence: None,
             fenced_highlighter: None,
+            theme,
         }
     }
 
@@ -231,7 +263,7 @@ impl CodeBlock {
                 .next()
                 .unwrap_or("");
             self.fenced_highlighter =
-                (!language.is_empty() && color).then(|| block_highlighter(language));
+                (!language.is_empty() && color).then(|| block_highlighter(language, self.theme));
         }
         let mut rows = Vec::new();
         let mut content = String::new();
@@ -361,6 +393,9 @@ pub(crate) struct CodeHighlightCache {
     qualifier: String,
     render_width: usize,
     span: CodeBlockSpan,
+    /// The syntax theme when the cache was made; a theme change makes a new
+    /// cache (the view renders again for the new generation).
+    syntax: Option<SyntaxTheme>,
     result: Option<mpsc::Receiver<Result<Vec<String>, String>>>,
     cancelled: Arc<AtomicBool>,
     finished: bool,
@@ -402,6 +437,7 @@ impl CodeHighlightCache {
             qualifier: qualifier.to_owned(),
             render_width: render_width.saturating_sub(span.indent),
             span,
+            syntax: faces::settings().syntax_theme,
             result: None,
             cancelled: Arc::new(AtomicBool::new(false)),
             finished: false,
@@ -417,13 +453,20 @@ impl CodeHighlightCache {
             let label = self.label.clone();
             let indent = self.indent.clone();
             let width = self.render_width;
+            let syntax = self.syntax;
             let cancelled = Arc::clone(&self.cancelled);
             let started = thread::Builder::new()
                 .name("ov-highlight-block".to_owned())
                 .spawn(move || {
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        let mut block =
-                            CodeBlock::new(&kind, &label, Some(&qualifier), width, true);
+                        let mut block = CodeBlock::with_syntax(
+                            &kind,
+                            &label,
+                            Some(&qualifier),
+                            width,
+                            true,
+                            syntax,
+                        );
                         let mut rows = vec![format!("{indent}{}", block.border(true, true))];
                         let header_len = raw.find('\n').map_or(raw.len(), |index| index + 1);
                         let mut next_byte = header_len;
@@ -494,5 +537,77 @@ impl CodeHighlightCache {
 impl Drop for CodeHighlightCache {
     fn drop(&mut self) {
         self.cancelled.store(true, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tui::{faces, strip_ansi};
+
+    const BLOCK: &str = "#+begin_src rust\nfn main() { let answer = \"forty-two\"; }\n#+end_src\n";
+
+    /// The foreground sequences of `row`, in order.
+    fn foregrounds(row: &str) -> Vec<&str> {
+        row.match_indices("\x1b[38;2;")
+            .map(|(at, _)| &row[at..at + row[at..].find('m').unwrap()])
+            .collect()
+    }
+
+    fn content_row(color: bool) -> String {
+        CodeBlock::new("src", "rust", Some("rust"), 60, color)
+            .content("fn main() { let answer = \"forty-two\"; }", color)
+            .remove(0)
+    }
+
+    /// The block's content row from the background cache, which highlights
+    /// on its own thread.
+    fn cached_row() -> String {
+        let span = CodeBlockSpan {
+            start_row: 0,
+            end_row: 3,
+            start_byte: 0,
+            end_byte: BLOCK.len(),
+            indent: 0,
+        };
+        let mut cache = CodeHighlightCache::new(BLOCK, span, 60);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while cache.line(BLOCK, 1).is_none() || cache.waiting() {
+            assert!(std::time::Instant::now() < deadline, "no highlighted rows");
+            std::thread::yield_now();
+        }
+        cache.line(BLOCK, 1).unwrap().to_owned()
+    }
+
+    #[test]
+    fn source_blocks_take_the_themes_syntax_colours_on_every_path() {
+        let (file, problems) = faces::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
+        assert!(problems.is_empty(), "{problems:?}");
+        faces::activate(&[]);
+        let default_row = content_row(true);
+        let printed = || {
+            let print = crate::render::render(BLOCK, 60, true);
+            foregrounds(print.lines().nth(1).unwrap())
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(printed(), foregrounds(&default_row));
+
+        faces::activate(&[&file.themes["nord"]]);
+        let nord_row = content_row(true);
+        // The same text in other colours.
+        assert_eq!(strip_ansi(&nord_row), strip_ansi(&default_row));
+        assert_ne!(foregrounds(&nord_row), foregrounds(&default_row));
+        assert!(foregrounds(&nord_row).len() > 2, "{nord_row:?}");
+        // --print renders the theme's colours...
+        assert_eq!(printed(), foregrounds(&nord_row));
+        // ...and so does the viewer's cache, whose worker thread does not
+        // share this test thread's theme: the cache carries it.
+        assert_eq!(cached_row(), nord_row);
+
+        faces::activate(&[]);
+        assert_eq!(content_row(true), default_row);
+        assert_eq!(cached_row(), default_row);
     }
 }

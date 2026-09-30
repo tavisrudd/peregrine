@@ -27,6 +27,14 @@
 //! active, as the theme picker does on every selection, and
 //! [`save_stack`] keeps the chosen one in a state file beside the faces
 //! file ([`state_path`]) for the next start.
+//!
+//! Besides faces, a theme carries display settings ([`ThemeSettings`]),
+//! each a key beside its faces: today `syntax-theme`, one of bat's themes
+//! for the colours of source files and source blocks. Settings are sparse
+//! like faces and composite through the same stack: the topmost theme that
+//! sets one decides, and with none it keeps its built-in default. They are
+//! part of the resolved table, so a change of settings is a new generation
+//! like any change of faces.
 
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
@@ -454,12 +462,13 @@ pub(crate) fn level(level: usize) -> FaceId {
 pub(crate) struct ResolvedTheme {
     generation: u64,
     styles: Box<[FaceStyle]>,
+    settings: ThemeSettings,
     specs: Box<[FaceSpec]>,
     link_continuation: &'static str,
 }
 
 impl ResolvedTheme {
-    fn build(styles: Vec<FaceStyle>, generation: u64) -> Self {
+    fn build(styles: Vec<FaceStyle>, settings: ThemeSettings, generation: u64) -> Self {
         let leak = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
         let mut specs: Vec<FaceSpec> = styles
             .iter()
@@ -481,6 +490,7 @@ impl ResolvedTheme {
         Self {
             generation,
             styles: styles.into_boxed_slice(),
+            settings,
             specs: specs.into_boxed_slice(),
             link_continuation,
         }
@@ -516,6 +526,7 @@ fn default_theme() -> &'static ResolvedTheme {
     DEFAULT_THEME.get_or_init(|| {
         let theme: &'static ResolvedTheme = Box::leak(Box::new(ResolvedTheme::build(
             DEFAULTS.iter().map(|(_, style, _)| *style).collect(),
+            ThemeSettings::default(),
             0,
         )));
         TABLES
@@ -556,17 +567,25 @@ pub(crate) fn generation() -> u64 {
     current().generation
 }
 
-/// The table for `styles`: an earlier one with the same content, or a new
-/// one with the next generation.
-fn intern(styles: Vec<FaceStyle>) -> &'static ResolvedTheme {
+/// The active theme's settings; one left unset keeps its built-in default.
+pub(crate) fn settings() -> ThemeSettings {
+    current().settings
+}
+
+/// The table for `styles` and `settings`: an earlier one with the same
+/// content, or a new one with the next generation.
+fn intern(styles: Vec<FaceStyle>, settings: ThemeSettings) -> &'static ResolvedTheme {
     default_theme();
     let mut tables = TABLES.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(table) = tables.iter().find(|table| *table.styles == *styles) {
+    if let Some(table) = tables
+        .iter()
+        .find(|table| *table.styles == *styles && table.settings == settings)
+    {
         return table;
     }
     let generation = tables.len() as u64;
     let table: &'static ResolvedTheme =
-        Box::leak(Box::new(ResolvedTheme::build(styles, generation)));
+        Box::leak(Box::new(ResolvedTheme::build(styles, settings, generation)));
     tables.push(table);
     table
 }
@@ -595,11 +614,145 @@ impl FaceAttributes {
     }
 }
 
-/// A sparse theme: attributes for some faces.
+/// A sparse theme: attributes for some faces, and some settings.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Theme {
     pub name: String,
     pub faces: Vec<(FaceId, FaceAttributes)>,
+    pub settings: ThemeSettings,
+}
+
+/// A theme's display settings besides its faces, each a key beside the
+/// faces in the theme's table (see [`SETTINGS`]). In a theme they are
+/// sparse, `None` leaving the layer below; composited
+/// ([`composite_settings`]) each comes from the topmost theme that sets
+/// it, and `None` is the built-in default.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct ThemeSettings {
+    /// `syntax-theme`: the colours of source files and source blocks. The
+    /// default leaves each highlighter its own built-in theme.
+    pub syntax_theme: Option<SyntaxTheme>,
+}
+
+impl ThemeSettings {
+    /// These settings over `below`: each one set here wins.
+    fn over(self, below: Self) -> Self {
+        Self {
+            syntax_theme: self.syntax_theme.or(below.syntax_theme),
+        }
+    }
+}
+
+/// Reads one setting's value into a theme's settings, or says why not.
+type SettingParser =
+    fn(&toml::Value, &mut SettingsLoader, &mut ThemeSettings) -> Result<(), String>;
+
+/// Every theme setting: its key beside the faces, and its parser.
+const SETTINGS: &[(&str, SettingParser)] = &[("syntax-theme", parse_syntax_theme)];
+
+fn parse_syntax_theme(
+    value: &toml::Value,
+    loader: &mut SettingsLoader,
+    settings: &mut ThemeSettings,
+) -> Result<(), String> {
+    let name = value
+        .as_str()
+        .ok_or("expected a bat theme name such as \"Nord\"")?;
+    settings.syntax_theme = Some(loader.syntax_theme(name)?);
+    Ok(())
+}
+
+/// A syntax theme, as a faces file names it with `syntax-theme`: one of
+/// bat's themes, loaded once and kept for the process, so the handle is a
+/// pointer that compares by identity and a highlighter can hold the theme
+/// on any thread.
+#[derive(Clone, Copy)]
+pub(crate) struct SyntaxTheme(&'static LoadedSyntaxTheme);
+
+struct LoadedSyntaxTheme {
+    name: String,
+    /// Loaded on first use, which [`activate`] makes: a theme the faces
+    /// file names but the stack never shows costs only its name check.
+    theme: OnceLock<syntect::highlighting::Theme>,
+}
+
+/// bat's themes drawn from the terminal's palette: bat marks their colours
+/// with alpha 0 (and the default colour with 1), and the viewer draws exact
+/// colours only. Known by name, so reading a faces file loads no theme
+/// (`bats_palette_themes_are_the_ones_named` keeps the list true).
+const PALETTE_THEMES: &[&str] = &["ansi", "base16", "base16-256"];
+
+impl SyntaxTheme {
+    /// Its name, as the faces file spells it.
+    pub(crate) fn name(self) -> &'static str {
+        &self.0.name
+    }
+
+    /// Its colours, loaded from bat's theme set the first time.
+    pub(crate) fn theme(self) -> &'static syntect::highlighting::Theme {
+        self.0.theme.get_or_init(|| {
+            bat::assets::HighlightingAssets::from_binary()
+                .get_theme(&self.0.name)
+                .clone()
+        })
+    }
+}
+
+impl PartialEq for SyntaxTheme {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self.0, other.0)
+    }
+}
+
+impl Eq for SyntaxTheme {}
+
+impl std::fmt::Debug for SyntaxTheme {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "SyntaxTheme({:?})", self.name())
+    }
+}
+
+/// Every syntax theme named so far, by name, so each loads once.
+static SYNTAX_THEMES: Mutex<Vec<&'static LoadedSyntaxTheme>> = Mutex::new(Vec::new());
+
+/// What theme settings load while one faces file is read. bat's theme set
+/// loads for the list of its names on the first syntax theme the process
+/// has not seen, and only then: a faces file that names none costs
+/// nothing.
+#[derive(Default)]
+struct SettingsLoader {
+    bat: Option<bat::assets::HighlightingAssets>,
+}
+
+impl SettingsLoader {
+    /// bat's theme `name`, or why not.
+    fn syntax_theme(&mut self, name: &str) -> Result<SyntaxTheme, String> {
+        let mut loaded = SYNTAX_THEMES.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(theme) = loaded.iter().find(|theme| theme.name.eq(name)) {
+            return Ok(SyntaxTheme(theme));
+        }
+        let bat = self
+            .bat
+            .get_or_insert_with(bat::assets::HighlightingAssets::from_binary);
+        if !bat.themes().any(|known| known == name) {
+            return Err(format!(
+                "no bat syntax theme named {name:?} (bat has {})",
+                bat.themes().collect::<Vec<_>>().join(", ")
+            ));
+        }
+        if PALETTE_THEMES.contains(&name) {
+            return Err(format!(
+                "{name:?} uses the terminal's palette, which the viewer does not draw; \
+                 choose a theme with exact colours"
+            ));
+        }
+        let theme: &'static LoadedSyntaxTheme = Box::leak(Box::new(LoadedSyntaxTheme {
+            name: name.to_owned(),
+            theme: OnceLock::new(),
+        }));
+        loaded.push(theme);
+        Ok(SyntaxTheme(theme))
+    }
 }
 
 /// The default theme with `overlays` applied in order, later ones winning;
@@ -614,10 +767,25 @@ pub(crate) fn composite(overlays: &[&Theme]) -> Vec<FaceStyle> {
     styles
 }
 
+/// The settings of `overlays` composited in order, later ones winning;
+/// one no overlay sets keeps its default.
+fn composite_settings(overlays: &[&Theme]) -> ThemeSettings {
+    overlays
+        .iter()
+        .fold(ThemeSettings::default(), |below, theme| {
+            theme.settings.over(below)
+        })
+}
+
 /// Makes the default theme with `overlays` the active theme and returns
 /// its generation. Off the frame path: a user action or start-up.
 pub(crate) fn activate(overlays: &[&Theme]) -> u64 {
-    let table = intern(composite(overlays));
+    let settings = composite_settings(overlays);
+    // The syntax theme loads now, off the frame path, not in a highlighter.
+    if let Some(syntax_theme) = settings.syntax_theme {
+        syntax_theme.theme();
+    }
+    let table = intern(composite(overlays), settings);
     #[cfg(not(test))]
     CURRENT.store(std::ptr::from_ref(table).cast_mut(), Ordering::Release);
     #[cfg(test)]
@@ -842,6 +1010,7 @@ pub(crate) fn parse_faces_file(text: &str) -> (FacesFile, Vec<String>) {
             return (file, problems);
         }
     };
+    let mut loader = SettingsLoader::default();
     for (key, value) in &table {
         match (key.as_str(), value) {
             ("active", toml::Value::Array(names)) => {
@@ -853,13 +1022,13 @@ pub(crate) fn parse_faces_file(text: &str) -> (FacesFile, Vec<String>) {
                 }
             }
             ("faces", toml::Value::Table(faces)) => {
-                file.faces = parse_theme("faces", faces, &mut problems);
+                file.faces = parse_theme("faces", faces, &mut loader, &mut problems);
             }
             ("themes", toml::Value::Table(themes)) => {
                 for (name, theme) in themes {
                     match theme {
                         toml::Value::Table(faces) => {
-                            let theme = parse_theme(name, faces, &mut problems);
+                            let theme = parse_theme(name, faces, &mut loader, &mut problems);
                             file.themes.insert(name.clone(), theme);
                         }
                         _ => problems.push(format!("themes.{name}: not a table of faces")),
@@ -881,12 +1050,23 @@ pub(crate) fn parse_faces_file(text: &str) -> (FacesFile, Vec<String>) {
     (file, problems)
 }
 
-fn parse_theme(name: &str, faces: &toml::Table, problems: &mut Vec<String>) -> Theme {
+fn parse_theme(
+    name: &str,
+    faces: &toml::Table,
+    loader: &mut SettingsLoader,
+    problems: &mut Vec<String>,
+) -> Theme {
     let mut theme = Theme {
         name: name.to_owned(),
-        faces: Vec::new(),
+        ..Theme::default()
     };
     for (face_name, value) in faces {
+        if let Some((_, parse)) = SETTINGS.iter().find(|(key, _)| key == face_name) {
+            if let Err(problem) = parse(value, loader, &mut theme.settings) {
+                problems.push(format!("{name}: {face_name}: {problem}"));
+            }
+            continue;
+        }
         let Some(face) = FaceId::named(face_name) else {
             problems.push(format!("{name}: unknown face {face_name}"));
             continue;
@@ -1048,6 +1228,7 @@ pub(crate) fn faces_file() -> &'static FacesFile {
         faces: Theme {
             name: String::new(),
             faces: Vec::new(),
+            settings: ThemeSettings { syntax_theme: None },
         },
     };
     LOADED.get().unwrap_or(&EMPTY)
@@ -1066,6 +1247,7 @@ mod tests {
         Theme {
             name: name.to_owned(),
             faces: faces.to_vec(),
+            settings: ThemeSettings::default(),
         }
     }
 
@@ -1167,12 +1349,15 @@ mod tests {
                 },
             )],
         );
-        let first = intern(composite(&[&a]));
-        let again = intern(composite(&[&a]));
+        let first = intern(composite(&[&a]), ThemeSettings::default());
+        let again = intern(composite(&[&a]), ThemeSettings::default());
         assert!(std::ptr::eq(first, again));
         assert_ne!(first.generation, 0);
         // An empty overlay is the default theme itself.
-        assert_eq!(intern(composite(&[&Theme::default()])).generation, 0);
+        assert_eq!(
+            intern(composite(&[&Theme::default()]), ThemeSettings::default()).generation,
+            0
+        );
         assert_eq!(
             first.specs[ORG_LEVEL_7.0 as usize].ansi,
             "\x1b[1;38;2;1;2;3m"
@@ -1202,7 +1387,7 @@ mod tests {
             ..FaceAttributes::default()
         };
         let styles = composite(&[&theme("plain", &[(LINK, none)])]);
-        let table = ResolvedTheme::build(styles, 99);
+        let table = ResolvedTheme::build(styles, ThemeSettings::default(), 99);
         assert_eq!(table.specs[LINK.0 as usize].ansi, "\x1b[24m");
         assert_eq!(table.link_continuation, "\x1b[24;24m");
     }
@@ -1267,6 +1452,108 @@ org-level-8 = { bg = "default", italic = true }
         assert!(problems[0].starts_with("not valid TOML"), "{problems:?}");
         let (_, problems) = parse_faces_file("org-level-1 = { fg = \"#fff\" }");
         assert!(problems[0].contains("unknown key"), "{problems:?}");
+    }
+
+    #[test]
+    fn the_topmost_theme_that_sets_a_syntax_theme_wins() {
+        let text = r##"
+[themes.cool]
+syntax-theme = "Nord"
+org-level-1 = { fg = "#88c0d0" }
+
+[themes.warm]
+syntax-theme = "gruvbox-dark"
+
+[themes.faces-only]
+org-tag = { fg = "#123456" }
+"##;
+        let (file, problems) = parse_faces_file(text);
+        assert!(problems.is_empty(), "{problems:?}");
+        let syntax_of = |base: Option<&str>, overlays: &[&str]| {
+            let stack = ThemeStack {
+                base: base.map(str::to_owned),
+                overlays: overlays.iter().map(|name| (*name).to_owned()).collect(),
+            };
+            activate_stack(&file, &stack);
+            settings().syntax_theme.map(SyntaxTheme::name)
+        };
+        assert_eq!(syntax_of(None, &[]), None, "the default keeps bat's own");
+        assert_eq!(syntax_of(Some("cool"), &[]), Some("Nord"));
+        let cool = generation();
+        // An overlay without a syntax theme leaves the base's.
+        assert_eq!(syntax_of(Some("cool"), &["faces-only"]), Some("Nord"));
+        // The topmost that names one wins.
+        assert_eq!(syntax_of(Some("cool"), &["warm"]), Some("gruvbox-dark"));
+        assert_eq!(syntax_of(Some("warm"), &["cool"]), Some("Nord"));
+        // Same faces, another syntax theme: its own table and generation.
+        let (warm_base, _) = parse_faces_file(
+            &text.replace("syntax-theme = \"Nord\"", "syntax-theme = \"gruvbox-dark\""),
+        );
+        activate_stack(&warm_base, &ThemeStack::default().with_base(Some("cool")));
+        assert_ne!(generation(), cool);
+        assert_eq!(
+            settings().syntax_theme.map(SyntaxTheme::name),
+            Some("gruvbox-dark")
+        );
+        // A theme loads once: both files share the one Nord.
+        assert_eq!(
+            file.themes["cool"].settings.syntax_theme,
+            parse_faces_file(text).0.themes["cool"]
+                .settings
+                .syntax_theme
+        );
+    }
+
+    /// The palette themes are rejected by name; loading every bat theme
+    /// shows the names are exactly the themes with palette colours.
+    #[test]
+    fn bats_palette_themes_are_the_ones_named() {
+        let bat = bat::assets::HighlightingAssets::from_binary();
+        let palette = |colour: Option<syntect::highlighting::Color>| {
+            colour.is_some_and(|colour| colour.a == 0)
+        };
+        let found: Vec<&str> = bat
+            .themes()
+            .filter(|name| {
+                let theme = bat.get_theme(name);
+                palette(theme.settings.foreground)
+                    || theme.scopes.iter().any(|item| {
+                        palette(item.style.foreground) || palette(item.style.background)
+                    })
+            })
+            .collect();
+        assert_eq!(found, PALETTE_THEMES);
+    }
+
+    #[test]
+    fn a_bad_syntax_theme_is_reported_and_leaves_the_layer_below() {
+        let text = r##"
+[themes.typo]
+syntax-theme = "Nordd"
+org-level-1 = { fg = "#88c0d0" }
+
+[themes.palette]
+syntax-theme = "ansi"
+
+[themes.number]
+syntax-theme = 3
+"##;
+        let (file, problems) = parse_faces_file(text);
+        let joined = problems.join("\n");
+        assert_eq!(problems.len(), 3, "{joined}");
+        for expected in [
+            "typo: syntax-theme: no bat syntax theme named \"Nordd\" (bat has ",
+            "palette: syntax-theme: \"ansi\" uses the terminal's palette",
+            "number: syntax-theme: expected a bat theme name",
+        ] {
+            assert!(joined.contains(expected), "{expected} in {joined}");
+        }
+        // The list names the themes there are.
+        assert!(joined.contains("Nord, "), "{joined}");
+        // The rest of the theme still applies.
+        let typo = &file.themes["typo"];
+        assert_eq!(typo.settings.syntax_theme, None);
+        assert_eq!(typo.faces.len(), 1);
     }
 
     #[test]
