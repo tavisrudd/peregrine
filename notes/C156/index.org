@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C156
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: do we have all colors defined via themeable face defs now? I want to experiment with alt color graduations for my org headlines
 :CREATED_BY: Claude-Code
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 18:45]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 19:23]
+  Note: Faces, faces file, theme generations in 120395b..060bd61
   Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
