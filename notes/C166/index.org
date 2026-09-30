@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C166
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C157 report 2026-09-29: ThemePicker repeats the command palette's type-to-narrow list code (query, matches, viewport rows, draw loop)
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f039-fd75-72f7-a300-7a12a6826652
+:ADDED:    [2026-09-29 Tue 19:52]
+:END:
+#+title: C166 — One narrowing list for pickers
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f039-fd7b-727b-9999-de542fc3e417
+:ADDED:    [2026-09-29 Tue 19:52]
+:END:
+
+=ThemePicker= (=src/tui/theme_picker.rs=, C157) repeats the command
+palette's type-to-narrow list code: query, matches, viewport rows and the
+draw loop, reusing only the smaller pieces in =src/tui/search_ui.rs=. Two
+copies of one picker shape.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f039-fd80-7023-bbbf-df5ee7aaa86d
+:ADDED:    [2026-09-29 Tue 19:52]
+:END:
+
+- Allowed paths: =src/tui/theme_picker.rs=, =src/tui/command_palette.rs=,
+  =src/tui/search_ui.rs=, tests.
+- Gate: one narrowing list type used by =M-x= and =load-theme= (and any
+  other plain list picker), with options where they differ; picker checks
+  per =notes/file-picker-regression-2026-09-28.md=; tests unchanged.
+
+* TODO Share the list
+:PROPERTIES:
+:ID:       org:01a0f039-fd85-7a8d-8f2a-097cb7db0a68
+:ADDED:    [2026-09-29 Tue 19:52]
+:END:
+
+Factor the shared narrowing list and use it in both pickers.

@@ -25,6 +25,11 @@ so messages such as C136's "No match" on Enter may never show. C159 used
 the picker's own notice line for its =M-.= messages for this reason. Two
 places for one kind of message.
 
+
+From the C157 report: at 54 columns the mode line was drawn below the
+picker rows rather than above them in =load-theme=; check whether every
+picker does this and make the layout one rule.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f014-8376-77e6-8969-633a12a9b7d1

@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C165
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C157 report 2026-09-29: a theme swap re-renders the whole shown buffer synchronously; 273 ms on a 4.7 MB file, so holding an arrow in load-theme lags
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f039-fb56-7e50-a8be-6754bb2d99f2
+:ADDED:    [2026-09-29 Tue 19:52]
+:END:
+#+title: C165 — Fast theme preview on large files
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f039-fb61-771f-bca8-4bac79a61651
+:ADDED:    [2026-09-29 Tue 19:52]
+:END:
+
+=M-x load-theme= previews each theme by swapping the flat face table
+(C156, C157); the shown document then re-renders whole and synchronously.
+Measured in C157: swap plus re-render plus draw is about 16.5 ms on the
+365 KB C1 report but 273 ms on a 4.7 MB source-heavy file at 100 columns
+(314 ms at 54), so holding an arrow key in the picker lags on very large
+files. Normal frames after the choice are unaffected.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f039-fb66-7413-8190-b120fd4bb259
+:ADDED:    [2026-09-29 Tue 19:52]
+:END:
+
+- Allowed paths: the theme swap path in =src/tui/theme_picker.rs=,
+  =src/tui/faces.rs=, the document re-render on a generation change in
+  =src/tui.rs=, =performance.org=, tests.
+- Gate: a swap restyles the visible rows first (within the frame budget)
+  and the rest in the background or on demand, under =WorkerJob= rules;
+  holding an arrow in =load-theme= on the large file keeps frames within
+  budget; frames after the choice unchanged (=bench_ab.py=).
+
+* TODO Visible rows first on a swap
+:PROPERTIES:
+:ID:       org:01a0f039-fb6b-76ef-9414-1f2a735fb92d
+:ADDED:    [2026-09-29 Tue 19:52]
+:END:
+
+Restyle the visible rows at once and the rest off the frame path.

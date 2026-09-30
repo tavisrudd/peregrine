@@ -26,6 +26,12 @@ Since C161 every command has a name, but =M-x= runs only some of them:
 not listed, because they are dispatched through key sequences or a
 picker's own keys. Emacs runs every interactive command from =M-x=.
 
+
+From the C157 report: =*help*= lists only commands that have a key, so
+unbound commands (=load-theme=, =enable-theme=, =disable-theme=) appear in
+=M-x= and the README but not in =*help*=. Help should list every named
+command, with "no key" where unbound.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f027-809d-78d5-9604-184e7dd14110

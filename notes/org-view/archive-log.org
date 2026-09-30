@@ -97,6 +97,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 19:30] [[file-rev:0fe757d:notes/C96/index.org][C96]] — One highlight 943ebf1; C60 applied 0fe757d
 - [2026-09-29 Tue 19:31] [[file-rev:a53d9c0:notes/C161/index.org][C161]] — Every command named in 2233c77
 - [2026-09-29 Tue 19:31] [[file-rev:a53d9c0:notes/C163/index.org][C163]] — core namespace in 7865283
+- [2026-09-29 Tue 19:52] [[file-rev:08415ff:notes/C157/index.org][C157]] — Theme picker, overlays, persisted stack in f5bdd55, 79dc37e
 * meta
 :PROPERTIES:
 :LANE:     org-view
