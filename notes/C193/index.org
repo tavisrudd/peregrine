@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C193
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29 ~23:10: our file-picker scroll render lag issue is back; feels like it just regressed (C65 fixed it earlier today)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 23:11]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+- Card state STARTED → DONE [2026-09-30 Wed 00:03]
+  Note: 51967e0 root cause (ccf26d8); e80b9db 30 fps runs
   Agent: opus-5.5-medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
