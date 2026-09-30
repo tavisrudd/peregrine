@@ -257,7 +257,7 @@ In a narrowed subtree both searches cover only that subtree.
 | `t`             | Show the full heading tree                                              |
 | `z`             | Narrow the contents to a subtree (from the tree: open the selected one) |
 | `w`             | Widen                                                                   |
-| `RET`           | Toggle the fold of the heading at point                                 |
+| `RET`           | Toggle the fold of the heading at point (a hidden body opens)           |
 | `Left`, `Right` | Fold and unfold the heading at point                                    |
 | `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                |
 | `M-<left>`      | `unfold-children`: unfold every heading below point                     |
@@ -269,17 +269,37 @@ heading, both apply to every heading in the document (in the
 narrowed subtree when narrowed). In source files they do the same with the
 nested symbols of the tree-sitter outline.
 
+A folded heading ends in `⤷`: its body and every heading below it are hidden.
+A heading ending in `…` has only its body hidden, the text before its first
+child heading; its child headings still show. `RET` opens either kind and
+folds an open heading's whole subtree; `Left` always folds the subtree and
+`Right` opens it. Only the startup settings below hide a body alone. A search
+match or a mark inside a hidden body opens that body, and a match below a
+folded heading opens the fold, as `RET` would.
+
 #### Startup visibility
 
-An Org file opens with folds as Emacs would set them: `#+STARTUP: overview`
-(or `fold`) folds every heading, and `showall`, `showeverything` or `nofold`
-folds none. A `:VISIBILITY:` property on a heading overrides that: `folded`
-folds it, `children` opens it and folds every heading below it, and `all` opens
-it and everything below it.
+An Org file opens with folds as Emacs would set them from its `#+STARTUP:`
+keyword; the last visibility word on the line wins:
 
-These apply when a buffer is first shown, so a fold you make stays. `content`
-(headings only, no body text) is not supported, because a fold hides a whole
-subtree; it changes nothing. Markdown has no such keywords.
+| `#+STARTUP:`                   | Shows                                                          |
+|--------------------------------|----------------------------------------------------------------|
+| `overview` (or `fold`)         | Top-level headings only; every heading folded                  |
+| `content`                      | Every heading, every body hidden                               |
+| `show2levels` to `show5levels` | Headings down to that level, bodies hidden, the deepest folded |
+| `showall` (or `nofold`)        | Everything but drawers; the default                            |
+| `showeverything`               | Everything, drawers open as after `d`                          |
+
+A `:VISIBILITY:` property on a heading then sets that heading, in document
+order, so a heading's property applies after its parent's: `folded` folds it,
+`children` opens it and folds every heading below it, so its children show
+folded, `content` hides the body of it and of every heading below it, and
+`all` opens it and everything below it. As in Org, the property drawer must
+come directly after the heading line, or after its planning line
+(`SCHEDULED:`, `DEADLINE:`, `CLOSED:`). `showeverything` ignores the property.
+
+These apply when a buffer is first shown, so a fold you make stays. Markdown
+has no such keywords.
 
 ### Buffers and files
 

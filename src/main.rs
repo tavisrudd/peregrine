@@ -5,6 +5,7 @@ mod alloc_count;
 mod cli;
 mod commit_outline;
 mod document;
+mod folds;
 mod input_safety;
 mod latex;
 mod mode;

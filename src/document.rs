@@ -7,11 +7,11 @@
 //! outline and bat highlighting.
 
 use crate::mode::{Document, MajorMode};
+use crate::org_scan::StartupVisibility;
 use crate::render::StableHashMap;
 use pulldown_cmark::{CodeBlockKind, Event, MetadataBlockKind, Options, Parser, Tag, TagEnd};
 use std::{
     borrow::Cow,
-    collections::HashSet,
     ops::{Deref, Range},
     path::{Path, PathBuf},
     sync::Arc,
@@ -228,8 +228,8 @@ impl Document for OrgDocument {
         crate::org_scan::block_ranges(text)
     }
 
-    fn startup_folds(&self, text: &str) -> HashSet<usize> {
-        crate::org_scan::startup_folds(text)
+    fn startup_visibility(&self, text: &str) -> StartupVisibility {
+        crate::org_scan::startup_visibility(text)
     }
 }
 

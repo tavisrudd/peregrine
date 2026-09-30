@@ -11,6 +11,7 @@ pub(crate) use code::{install_worker_panic_hook, is_expected_worker_panic, CodeH
 use table::{render_table_row, table_layouts};
 
 use crate::document::{LiteralKind, LiteralSpan, LiteralView};
+use crate::folds::{Fold, Folds};
 use crate::latex;
 use crate::mode::{KeywordFaces, MajorMode};
 use crate::paths::display_path;
@@ -24,7 +25,7 @@ use orgize::{
 use std::borrow::Cow;
 use std::sync::OnceLock;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     hash::{BuildHasherDefault, DefaultHasher},
     path::Path,
 };
@@ -218,7 +219,9 @@ pub(crate) struct HeadingMeta {
     keyword: TodoKeyword,
     /// Priority cookie letter, such as `b'A'` for `[#A]`; 0 for none.
     priority: u8,
-    folded: bool,
+    /// The heading's fold, when it hides text: a body fold over an empty
+    /// body hides nothing and draws no marker.
+    fold: Option<Fold>,
 }
 
 const _: () = assert!(std::mem::size_of::<HeadingMeta>() == 7 * std::mem::size_of::<usize>());
@@ -467,11 +470,7 @@ fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
     }
 }
 
-pub(crate) fn visible_source(
-    source: &str,
-    folded: &HashSet<usize>,
-    show_drawers: bool,
-) -> OrgStructure {
+pub(crate) fn visible_source(source: &str, folded: &Folds, show_drawers: bool) -> OrgStructure {
     visible_source_with_rules(
         source,
         folded,
@@ -483,7 +482,7 @@ pub(crate) fn visible_source(
 
 pub(crate) fn visible_source_with_rules(
     source: &str,
-    folded: &HashSet<usize>,
+    folded: &Folds,
     show_drawers: bool,
     rules: MarkupRules,
     literals: LiteralView<'_>,
@@ -532,7 +531,7 @@ pub(crate) fn visible_source_with_rules(
 fn scan_org(
     org: &orgize::Org,
     source: &str,
-    folded: &HashSet<usize>,
+    folded: &Folds,
     show_drawers: bool,
     rules: MarkupRules,
     literals: LiteralView<'_>,
@@ -613,11 +612,27 @@ fn scan_org(
             if (headline.level() == 1 && title == "meta") || (is_comment && !show_drawers) {
                 excluded.push((start, end));
             } else {
-                let is_folded = folded.contains(&start);
-                if is_folded {
-                    let body_start = source[start..end].find('\n').map_or(end, |n| start + n + 1);
-                    excluded.push((body_start, end));
-                }
+                let body_start = || source[start..end].find('\n').map_or(end, |n| start + n + 1);
+                let fold = match folded.get(start) {
+                    Some(Fold::Subtree) => {
+                        excluded.push((body_start(), end));
+                        Some(Fold::Subtree)
+                    }
+                    Some(Fold::Body) => {
+                        // The body runs to the first child heading.
+                        let body_end = headline
+                            .syntax()
+                            .children()
+                            .find(|child| child.kind() == SyntaxKind::HEADLINE)
+                            .map_or(end, |child| child.text_range().start().into());
+                        let body = body_start().min(body_end);
+                        (!source[body..body_end].trim().is_empty()).then(|| {
+                            excluded.push((body, body_end));
+                            Fold::Body
+                        })
+                    }
+                    None => None,
+                };
                 let title_offset = headings.titles.len();
                 headings.titles.push_str(title);
                 headings.titles.push_str(tags);
@@ -630,7 +645,7 @@ fn scan_org(
                     tags_len: tags.len(),
                     keyword,
                     priority,
-                    folded: is_folded,
+                    fold,
                 });
             }
         }
@@ -2358,7 +2373,7 @@ pub(crate) fn render_view(
     source: &str,
     width: usize,
     color: bool,
-    folded: &HashSet<usize>,
+    folded: &Folds,
     show_drawers: bool,
 ) -> RenderOutput {
     render_view_with_layout(
@@ -2382,7 +2397,7 @@ pub(crate) fn render_view_with_layout(
     source: &str,
     width: usize,
     color: bool,
-    folded: &HashSet<usize>,
+    folded: &Folds,
     show_drawers: bool,
     layout: ParagraphLayout,
     literals: LiteralView<'_>,
@@ -2404,7 +2419,7 @@ pub(crate) fn render_view_with_source_highlighting(
     source: &str,
     width: usize,
     color: bool,
-    folded: &HashSet<usize>,
+    folded: &Folds,
     show_drawers: bool,
     highlight_source_blocks: bool,
     layout: ParagraphLayout,
@@ -2878,8 +2893,10 @@ pub(crate) fn render_view_with_source_highlighting(
                     headline.push_str("\x1b[0m");
                 }
             }
-            if heading.folded {
-                headline.push_str(" ⤷");
+            match heading.fold {
+                Some(Fold::Subtree) => headline.push_str(" ⤷"),
+                Some(Fold::Body) => headline.push_str(" …"),
+                None => {}
             }
             (headline, true)
         } else if let Some(drawer) = drawer {
@@ -3112,7 +3129,7 @@ pub(crate) fn render_view_with_source_highlighting(
 }
 
 pub(crate) fn render(source: &str, width: usize, color: bool) -> String {
-    render_view(source, width, color, &HashSet::new(), false).text
+    render_view(source, width, color, &Folds::new(), false).text
 }
 
 pub(crate) fn document_title(source: &str) -> Option<String> {
@@ -3138,7 +3155,7 @@ pub(crate) fn plain_title_text(title: &str) -> String {
         &format!("x {title}"),
         width,
         false,
-        &HashSet::new(),
+        &Folds::new(),
         false,
         ParagraphLayout {
             fill_column: width,
@@ -3169,16 +3186,8 @@ pub(crate) fn render_document(
 ) -> String {
     let title = document_title(source);
     let filename = display_path(path);
-    let body = render_view_with_layout(
-        source,
-        width,
-        color,
-        &HashSet::new(),
-        false,
-        layout,
-        literals,
-    )
-    .text;
+    let body =
+        render_view_with_layout(source, width, color, &Folds::new(), false, layout, literals).text;
     match (color, title) {
         (true, Some(title)) => format!(
             "{}{title}\x1b[0m\n{}{filename}\x1b[0m\n\n{}",
@@ -3223,9 +3232,9 @@ mod tests {
         ParagraphLayout,
     };
     use crate::document::LiteralView;
+    use crate::folds::{Fold, Folds};
     use crate::mode::{MARKDOWN_MODE, ORG_MODE};
     use crate::paths::{display_home_path, display_path};
-    use std::collections::HashSet;
     use std::fs;
     use std::path::Path;
 
@@ -3246,7 +3255,7 @@ mod tests {
     #[test]
     fn a_hidden_line_maps_to_the_next_visible_row() {
         let source = "* A\n:PROPERTIES:\n:ID: x\n:END:\nText\n";
-        let view = render_view(source, 80, false, &HashSet::new(), false);
+        let view = render_view(source, 80, false, &Folds::new(), false);
         assert_eq!(view.row_for_line(3), None);
         let row = view.first_row_at_or_after(3).unwrap();
         assert_eq!(view.row_for_line(5), Some(row));
@@ -3265,7 +3274,7 @@ mod tests {
     #[test]
     fn wrapping_inside_a_styled_span_adds_no_space_or_word() {
         let source = "* T\nalpha *bold words that keep going past the edge* beta\ngamma delta epsilon zeta eta theta\n";
-        let view = render_view(source, 24, true, &HashSet::new(), false);
+        let view = render_view(source, 24, true, &Folds::new(), false);
         let plain: Vec<String> = view.text.lines().map(crate::tui::strip_ansi).collect();
         for row in &plain[1..] {
             assert!(
@@ -3320,7 +3329,7 @@ mod tests {
             "#+TODO: NEXT | FIXED\n* FIXED Done one\n",
             80,
             true,
-            &HashSet::new(),
+            &Folds::new(),
             false,
         );
         assert!(
@@ -3417,7 +3426,7 @@ mod tests {
     #[test]
     fn comment_heading_and_lines_use_muted_org_color() {
         let source = "* COMMENT buffer local variables\n# Local Variables:\n# org-babel-python-command: python3\n# End:\n";
-        let preview = render_view(source, 80, true, &HashSet::new(), true).text;
+        let preview = render_view(source, 80, true, &Folds::new(), true).text;
         assert!(preview.contains("\x1b[38;2;96;101;111mCOMMENT"));
         assert!(preview.contains("\x1b[38;2;96;101;111m  # Local Variables:"));
         assert!(preview.contains("\x1b[38;2;96;101;111m  # End:"));
@@ -3431,7 +3440,7 @@ mod tests {
         assert!(!hidden.contains("private note"));
         assert!(!hidden.contains("Also secret"));
         assert!(hidden.contains("Visible"));
-        let shown = render_view(source, 80, false, &HashSet::new(), true).text;
+        let shown = render_view(source, 80, false, &Folds::new(), true).text;
         assert!(shown.contains("COMMENT private note"));
         assert!(shown.contains("Also secret"));
     }
@@ -3578,7 +3587,7 @@ mod tests {
     #[test]
     fn folding_hides_only_the_selected_outline_subtree() {
         let source = "* First\nFirst body.\n** Child\nChild body.\n* Second\nSecond body.\n";
-        let folded = HashSet::from([0]);
+        let folded = Folds::from([0]);
         let view = render_view(source, 76, false, &folded, false);
         assert!(view.text.contains("◉ First ⤷"));
         assert!(!view.text.contains("First body."));
@@ -3590,9 +3599,25 @@ mod tests {
     }
 
     #[test]
+    fn a_body_fold_hides_only_the_text_before_the_first_child() {
+        let source = "* First\nFirst body.\n** Child\nChild body.\n* Empty\n** Inner\n* Last\n";
+        let mut folds = Folds::new();
+        for heading in ["* First", "* Empty"] {
+            folds.set(source.find(heading).unwrap(), Some(Fold::Body));
+        }
+        let view = render_view(source, 76, false, &folds, false);
+        assert!(view.text.contains("◉ First …"), "{}", view.text);
+        assert!(!view.text.contains("First body."));
+        assert!(view.text.contains("Child body."));
+        // A body fold over an empty body hides nothing and draws no marker.
+        assert!(view.text.contains("◉ Empty\n"), "{}", view.text);
+        assert_eq!(view.headings.len(), 5);
+    }
+
+    #[test]
     fn interactive_rows_keep_source_lines_through_wrapping_and_hidden_metadata() {
         let source = "* Parent\n#+title: hidden\nA long line with enough words to wrap across several display rows.\n** Child\nBody.\n\n";
-        let view = render_view(source, 24, false, &HashSet::new(), false);
+        let view = render_view(source, 24, false, &Folds::new(), false);
         let rows: Vec<_> = view.text.lines().collect();
         assert_eq!(view.source_lines.len(), rows.len());
         let child = view
@@ -3624,7 +3649,7 @@ mod tests {
                 source,
                 120,
                 false,
-                &HashSet::new(),
+                &Folds::new(),
                 false,
                 layout,
                 LiteralView::NONE,
@@ -3659,7 +3684,7 @@ mod tests {
             &soft_source,
             100,
             false,
-            &HashSet::new(),
+            &Folds::new(),
             false,
             layout,
             soft_source.literals().view(0..soft_source.len()),
@@ -3674,7 +3699,7 @@ mod tests {
             &hard_source,
             100,
             false,
-            &HashSet::new(),
+            &Folds::new(),
             false,
             layout,
             hard_source.literals().view(0..hard_source.len()),
@@ -3699,7 +3724,7 @@ mod tests {
                 &document,
                 100,
                 false,
-                &HashSet::new(),
+                &Folds::new(),
                 false,
                 layout,
                 document.literals().view(0..document.len()),
@@ -3726,7 +3751,7 @@ mod tests {
             source,
             100,
             false,
-            &HashSet::new(),
+            &Folds::new(),
             false,
             layout,
             LiteralView::NONE,
@@ -3850,7 +3875,7 @@ mod tests {
     #[test]
     fn babel_blocks_have_a_frame_highlighting_and_correct_source_rows() {
         let source = "* Example\n#+begin_src sh\necho 'hello' && true\n#+end_src\n";
-        let view = render_view(source, 40, true, &HashSet::new(), false);
+        let view = render_view(source, 40, true, &Folds::new(), false);
         assert!(view.text.contains("╭─ sh "));
         assert!(view.text.contains("╰────"));
         assert!(view.text.contains("echo"));
@@ -3863,7 +3888,7 @@ mod tests {
     fn source_blocks_use_the_available_width_and_mark_actual_wraps() {
         let long = "abcdefghijklmnopqrstuvwxyz".repeat(4);
         let source = format!("* Example\n#+begin_src sh\necho {long}\n#+end_src\n");
-        let wide = render_view(&source, 160, false, &HashSet::new(), false);
+        let wide = render_view(&source, 160, false, &Folds::new(), false);
         assert_eq!(
             wide.source_lines
                 .iter()
@@ -3874,7 +3899,7 @@ mod tests {
         assert!(!wide.text.contains('↳'));
         assert!(wide.text.lines().all(|line| visible_width(line) <= 160));
 
-        let narrow = render_view(&source, 50, false, &HashSet::new(), false);
+        let narrow = render_view(&source, 50, false, &Folds::new(), false);
         assert!(
             narrow
                 .source_lines
@@ -3890,7 +3915,7 @@ mod tests {
     #[test]
     fn results_other_blocks_and_timestamps_keep_org_faces_and_source_rows() {
         let source = "* Example\n<2026-09-25 Fri> [2026-09-25 Fri]\n#+RESULTS:\n: value\n#+begin_example\n| literal | table |\n#+end_example\n#+begin_quote\nquoted text\n#+end_quote\n#+begin_export html\n<b>html</b>\n#+end_export\n";
-        let view = render_view(source, 80, true, &HashSet::new(), false);
+        let view = render_view(source, 80, true, &Folds::new(), false);
         assert!(view.text.contains("\x1b[38;2;30;144;255m<2026-09-25 Fri>"));
         assert!(view.text.contains("\x1b[38;2;30;144;255m[2026-09-25 Fri]"));
         assert!(view.text.contains("\x1b[38;2;126;126;135m  #+RESULTS:"));
@@ -3907,7 +3932,7 @@ mod tests {
     #[test]
     fn latex_fragments_and_environments_keep_source_positions() {
         let source = "* Math\nInline $x^2+y^2=z^2$ and \\(a+b\\).\n\\begin{align}\na &= b + c \\\\\n\\end{align}\n";
-        let view = render_view(source, 80, true, &HashSet::new(), false);
+        let view = render_view(source, 80, true, &Folds::new(), false);
         assert!(view.text.contains("\x1b[38;2;188;143;203mx²+y²=z²"));
         assert!(view.text.contains("\x1b[38;2;188;143;203ma+b"));
         assert!(view.text.contains("\x1b[38;2;188;143;203m  ╭─ align"));
@@ -3918,7 +3943,7 @@ mod tests {
     #[test]
     fn dollar_math_renders_even_when_org_parser_only_finds_nested_commands() {
         let source = "* Math\n$x\\in\\mathbb{R}$ and ~ $literal$ ~\n";
-        let view = render_view(source, 80, false, &HashSet::new(), false);
+        let view = render_view(source, 80, false, &Folds::new(), false);
         assert!(view.text.contains("x∈ℝ"));
     }
 
@@ -3945,7 +3970,7 @@ mod tests {
             &markdown,
             80,
             false,
-            &HashSet::new(),
+            &Folds::new(),
             false,
             ParagraphLayout {
                 fill_column: 80,
@@ -3987,7 +4012,7 @@ mod tests {
     #[test]
     fn org_table_cells_render_links_and_wrap_the_labels() {
         let source = "* Routes\n| Result | Required route |\n|--------+----------------|\n| Cubic | See [[#sec:proof][the proof section]] before applying the bound. |\n";
-        let view = render_view(source, 54, true, &HashSet::new(), false);
+        let view = render_view(source, 54, true, &Folds::new(), false);
         assert!(view.text.contains("\x1b[1;4;38;2;81;175;239mthe"));
         assert!(!view.text.contains("[[#sec:proof]"));
         assert!(view.text.lines().all(|line| visible_width(line) <= 54));
@@ -4002,7 +4027,7 @@ mod tests {
                 format!("#+begin_{kind}")
             };
             let source = format!("* Blocks\n{open}\nSee [[#proof][the proof]].\n#+end_{kind}\n");
-            let view = render_view(&source, 80, true, &HashSet::new(), false);
+            let view = render_view(&source, 80, true, &Folds::new(), false);
             assert!(
                 view.text.contains("\x1b[1;4;38;2;81;175;239mthe proof"),
                 "{kind}"
@@ -4014,7 +4039,7 @@ mod tests {
     #[test]
     fn center_block_uses_normal_org_layout_and_centers_its_table() {
         let source = "* Results\n#+begin_center\nA centered sentence.\n| Result | Route |\n|--------+-------|\n| Cubic | [[#proof][Proof]] |\n#+end_center\nAfterwards.\n";
-        let view = render_view(source, 160, true, &HashSet::new(), false);
+        let view = render_view(source, 160, true, &Folds::new(), false);
         assert!(!view.text.contains("╭─ center"));
         assert!(!view.text.contains("#+begin_center"));
         let sentence = view
@@ -4039,7 +4064,7 @@ mod tests {
     #[test]
     fn declared_markdown_block_highlights_nested_rust_fence() {
         let source = "* Notes\n#+begin_ai markdown\nA Markdown paragraph.\n```rust\nfn example() { let value = 1; }\n```\n#+end_ai\n";
-        let view = render_view(source, 90, true, &HashSet::new(), false);
+        let view = render_view(source, 90, true, &Folds::new(), false);
         assert!(view.text.contains("╭─ ai markdown "));
         let rust_line = view
             .text
@@ -4061,7 +4086,7 @@ mod tests {
     #[test]
     fn bracketed_pandoc_link_labels_keep_the_final_bracket() {
         let source = "* Proof\nSee [[#eq:sample][[eq:sample]]].\n";
-        let view = render_view(source, 80, false, &HashSet::new(), false);
+        let view = render_view(source, 80, false, &Folds::new(), false);
         assert!(view.text.contains("[eq:sample]"));
         assert!(!view.text.contains("(<#eq:sample>)"));
         assert!(!view.text.contains("[[#eq:sample]"));
@@ -4070,7 +4095,7 @@ mod tests {
     #[test]
     fn undescribed_custom_id_links_use_the_heading_title() {
         let source = "* Numerical obstruction\n:PROPERTIES:\n:CUSTOM_ID: part:numerical\n:END:\nSee [[#part:numerical][]].\n";
-        let view = render_view(source, 90, true, &HashSet::new(), false);
+        let view = render_view(source, 90, true, &Folds::new(), false);
         assert!(view
             .text
             .contains("\x1b[1;4;38;2;81;175;239mNumerical obstruction"));
@@ -4080,7 +4105,7 @@ mod tests {
     #[test]
     fn named_targets_and_equation_labels_are_hidden_in_pretty_view() {
         let source = "* Proof\n<<eq:sample>>\nThe equation \\[x=1.\\label{eq:other}\\] follows.\n";
-        let view = render_view(source, 90, false, &HashSet::new(), false);
+        let view = render_view(source, 90, false, &Folds::new(), false);
         assert!(!view.text.contains("<<eq:sample>>"));
         assert!(!view.text.contains("<<eq:other>>"));
         assert!(!view.text.contains("\\label"));
@@ -4090,7 +4115,7 @@ mod tests {
     #[test]
     fn multiline_display_math_renders_whole_on_its_own_row() {
         let source = "* Math\nHere \\[\\mathcal{U}(A)=\\mathcal D_{\\mathrm{proj}}(C),\n \\qquad \\mathbb{P}^1\\subseteq C.\\] Done.\n";
-        let view = render_view(source, 90, true, &HashSet::new(), false);
+        let view = render_view(source, 90, true, &Folds::new(), false);
         assert!(!view.text.contains("\\["));
         assert!(!view.text.contains("\\]"));
         assert!(view.text.contains("𝒰"));
@@ -4101,7 +4126,7 @@ mod tests {
     #[test]
     fn wide_table_wraps_cells_with_a_continuation_sigil_and_keeps_source_lines() {
         let source = "* Risk\n| Risk | Disposition |\n|------+-------------|\n| Browser smoke accepts an old package merely because its JS file exists | Require fresh smoke on each platform. |\n";
-        let view = render_view(source, 60, false, &HashSet::new(), false);
+        let view = render_view(source, 60, false, &Folds::new(), false);
         let table_rows: Vec<_> = view
             .text
             .lines()
@@ -4124,7 +4149,7 @@ mod tests {
         // A column of short keys beside a long description at 30 columns:
         // the keys keep their words whole and the description gets the rest.
         let source = "* Keys\n| Keys | Command |\n|------+---------|\n| C-x b | pick another buffer by its name |\n| M-x | run any named command |\n";
-        let view = render_view(source, 30, false, &HashSet::new(), false);
+        let view = render_view(source, 30, false, &Folds::new(), false);
         let rows: Vec<String> = view
             .text
             .lines()
@@ -4172,7 +4197,7 @@ mod tests {
     #[test]
     fn wrapped_table_preserves_inline_emphasis_on_continuation_rows() {
         let source = "* Notes\n| First | Second |\n|-------+--------|\n| A very long *bold phrase across a wrapped cell* | =code= stays styled |\n";
-        let view = render_view(source, 42, true, &HashSet::new(), false);
+        let view = render_view(source, 42, true, &Folds::new(), false);
         assert!(view.text.contains("\x1b[1m"));
         assert!(view.text.contains("\x1b[38;2;123;194;117mcode"));
         assert!(view.text.lines().any(|line| line.contains("↳")));
@@ -4211,8 +4236,8 @@ mod tests {
     #[test]
     fn drawers_reveal_comment_meta() {
         let source = "* COMMENT meta\n:PROPERTIES:\n:SECRET: hidden\n:END:\n* Card\n:PROPERTIES:\n:ID: visible-on-demand\n:END:\nBody\n";
-        let normal = render_view(source, 80, false, &HashSet::new(), false).text;
-        let shown = render_view(source, 80, false, &HashSet::new(), true).text;
+        let normal = render_view(source, 80, false, &Folds::new(), false).text;
+        let shown = render_view(source, 80, false, &Folds::new(), true).text;
         assert!(!normal.contains("visible-on-demand"));
         assert!(shown.contains("visible-on-demand"));
         assert!(!normal.contains("hidden"));
@@ -4222,7 +4247,7 @@ mod tests {
     #[test]
     fn shown_drawers_use_org_faces_for_delimiters_keys_values_and_dates() {
         let source = "* Card\n:PROPERTIES:\n:ID:       org:abc\n:ADDED:    [2026-09-25 Fri 13:57]\n:END:\n:LOGBOOK:\n- State \"DONE\" from [2019-12-17 Tue 15:06]\nCLOCK: [2026-09-25 Fri 13:57]\n:END:\n";
-        let shown = render_view(source, 80, true, &HashSet::new(), true).text;
+        let shown = render_view(source, 80, true, &Folds::new(), true).text;
         assert!(shown.contains("\x1b[38;2;98;104;110m:PROPERTIES:\x1b[0m"));
         assert!(shown.contains("\x1b[38;2;85;85;85m:ID:\x1b[0m"));
         assert!(shown.contains("\x1b[38;2;126;126;135m       org:abc"));
@@ -4230,31 +4255,31 @@ mod tests {
         assert!(shown.contains("\x1b[38;2;98;104;110m:END:\x1b[0m"));
         assert!(shown.contains("\x1b[38;2;177;180;183m- State \"DONE\" from "));
         assert!(shown.contains("\x1b[38;2;177;180;183mCLOCK:\x1b[0m"));
-        let plain = render_view(source, 80, false, &HashSet::new(), true).text;
+        let plain = render_view(source, 80, false, &Folds::new(), true).text;
         assert!(!plain.contains("\x1b["));
     }
 
     #[test]
     fn bare_urls_in_prose_take_the_link_face_and_stay_verbatim() {
         let source = "* Head\nSee https://x.org/a, then =https://v.org= and [[https://l.org][see https://m.org]].\n";
-        let shown = render_view(source, 100, true, &HashSet::new(), false).text;
+        let shown = render_view(source, 100, true, &Folds::new(), false).text;
         assert!(
             shown.contains("\x1b[1;4;38;2;81;175;239mhttps://x.org/a\x1b[0m, then"),
             "{shown:?}"
         );
         assert!(!shown.contains("39mhttps://v.org"), "{shown:?}");
         assert!(!shown.contains("39mhttps://m.org"), "{shown:?}");
-        let plain = render_view(source, 100, false, &HashSet::new(), false).text;
+        let plain = render_view(source, 100, false, &Folds::new(), false).text;
         assert!(plain.contains("See https://x.org/a, then"), "{plain}");
     }
 
     #[test]
     fn org_link_targets_are_colored_in_text_and_literal_blocks() {
         let source = "* Notes\nJump to <<anchor>>.\n#+begin_src sh\necho yes # (ref:sample_day)\n#+end_src\n";
-        let shown = render_view(source, 100, true, &HashSet::new(), false).text;
+        let shown = render_view(source, 100, true, &Folds::new(), false).text;
         assert!(shown.contains("\x1b[1;38;2;198;164;108m🏳\x1b[0m"));
         assert!(shown.contains("\x1b[38;2;198;164;108m(ref:sample_day)"));
-        let plain = render_view(source, 100, false, &HashSet::new(), false).text;
+        let plain = render_view(source, 100, false, &Folds::new(), false).text;
         assert!(!plain.contains("\x1b["));
     }
 
@@ -4277,7 +4302,7 @@ mod tests {
             &markdown,
             80,
             false,
-            &HashSet::new(),
+            &Folds::new(),
             false,
             ParagraphLayout {
                 fill_column: 80,
@@ -4300,7 +4325,7 @@ mod tests {
             &markdown,
             60,
             false,
-            &HashSet::new(),
+            &Folds::new(),
             false,
             ParagraphLayout {
                 fill_column: 60,
@@ -4351,7 +4376,7 @@ mod tests {
             &markdown,
             80,
             false,
-            &HashSet::new(),
+            &Folds::new(),
             false,
             ParagraphLayout {
                 fill_column: 80,
@@ -4369,7 +4394,7 @@ mod tests {
     #[test]
     fn display_math_over_several_lines_is_converted_whole() {
         let source = "* Math\nThe energy is\n\\[\nE = mc^2 + \\frac{a}{\n b}\n\\]\nwhere m is mass and \\(x +\ny\\) inline.\n";
-        let view = render_view(source, 80, false, &HashSet::new(), false);
+        let view = render_view(source, 80, false, &Folds::new(), false);
         let rows: Vec<_> = view.text.lines().map(str::trim).collect();
         assert_eq!(
             rows,
@@ -4387,7 +4412,7 @@ mod tests {
     #[test]
     fn nested_math_brackets_are_not_org_links() {
         let source = "* Lemma\n\\(R_{Z,\\mathrm{src}}^{\\mathrm{red}}\n=\\mathbf C[[X_d,\\sigma']]_{\\mathrm{gr}}[\\sigma^0]\\) is the ring.\nSee [[#proof][the proof]].\n";
-        let shown = render_view(source, 100, true, &HashSet::new(), false).text;
+        let shown = render_view(source, 100, true, &Folds::new(), false).text;
         assert!(!shown.contains("\x1b[1;4;38;2;81;175;239mX_d"));
         assert!(shown.contains("\x1b[1;4;38;2;81;175;239mthe proof"));
     }
@@ -4395,10 +4420,10 @@ mod tests {
     #[test]
     fn property_drawer_link_uses_normal_link_face_and_description() {
         let source = "* Root\n:PROPERTIES:\n:ORIGINAL: [[id:org:sample][Sample]]\n:END:\n";
-        let shown = render_view(source, 100, true, &HashSet::new(), true).text;
+        let shown = render_view(source, 100, true, &Folds::new(), true).text;
         assert!(shown.contains("\x1b[1;4;38;2;81;175;239mSample\x1b[0m"));
         assert!(!shown.contains("(<id:org:sample>)"));
-        let hidden = render_view(source, 100, true, &HashSet::new(), false).text;
+        let hidden = render_view(source, 100, true, &Folds::new(), false).text;
         assert!(!hidden.contains("Sample"));
     }
 
@@ -4420,7 +4445,7 @@ mod tests {
             &prepared,
             width,
             true,
-            &HashSet::new(),
+            &Folds::new(),
             false,
             ParagraphLayout {
                 fill_column: width,
@@ -4584,7 +4609,7 @@ mod tests {
         let source = format!(
             "#+begin_src rust\nlet x = \"{hearts}\"; // ok\nlet f = \"{family} done\";\n#+end_src\n"
         );
-        let rows = render_view(&source, 60, false, &HashSet::new(), false).text;
+        let rows = render_view(&source, 60, false, &Folds::new(), false).text;
         let rows: Vec<&str> = rows
             .lines()
             .filter(|row| row.contains('│') || row.contains('╭') || row.contains('╰'))
@@ -4659,7 +4684,7 @@ mod tests {
         "* TODO [#A] Alpha bravo charlie delta echo foxtrot golf hotel :one:two:\nbody\n** Next\n";
 
     fn plain_rows(source: &str, width: usize) -> (super::RenderOutput, Vec<String>) {
-        let view = render_view(source, width, true, &HashSet::new(), false);
+        let view = render_view(source, width, true, &Folds::new(), false);
         let rows = view.text.lines().map(crate::tui::strip_ansi).collect();
         (view, rows)
     }

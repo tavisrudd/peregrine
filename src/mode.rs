@@ -14,6 +14,7 @@
 //! asks the buffer's mode.
 
 use crate::commit_outline::CommitOutline;
+use crate::org_scan::StartupVisibility;
 use crate::source_outline::{self, Grammar, Symbol};
 use crate::tui::{
     faces,
@@ -22,7 +23,6 @@ use crate::tui::{
 };
 use std::{
     borrow::Cow,
-    collections::HashSet,
     fmt, io,
     path::{Path, PathBuf},
 };
@@ -133,11 +133,13 @@ impl MajorMode {
             .is_some_and(|document| document.org_source())
     }
 
-    /// The heading offsets of `text` that start folded (see
-    /// [`Document::startup_folds`]).
-    pub(crate) fn startup_folds(&'static self, text: &str) -> HashSet<usize> {
+    /// How a buffer of `text` first shows (see
+    /// [`Document::startup_visibility`]).
+    pub(crate) fn startup_visibility(&'static self, text: &str) -> StartupVisibility {
         self.document()
-            .map_or_else(HashSet::new, |document| document.startup_folds(text))
+            .map_or_else(StartupVisibility::default, |document| {
+                document.startup_visibility(text)
+            })
     }
 
     /// How the source view highlights the buffer's text.
@@ -265,10 +267,10 @@ pub(crate) trait Document: Sync {
         Vec::new()
     }
 
-    /// The heading offsets of `text` that start folded when the buffer is
-    /// first shown; none by default.
-    fn startup_folds(&self, _text: &str) -> HashSet<usize> {
-        HashSet::new()
+    /// The folds and drawer visibility a buffer of `text` starts with when
+    /// it is first shown; nothing folded and drawers closed by default.
+    fn startup_visibility(&self, _text: &str) -> StartupVisibility {
+        StartupVisibility::default()
     }
 
     /// The line of the heading `anchor` names in the raw text, for anchors
