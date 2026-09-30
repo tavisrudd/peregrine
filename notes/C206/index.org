@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C206
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: hide .gif .png etc from the picker listings, and .gz; binary files in general
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f15e-4beb-7e32-b17f-0b716bcbcd0b
+:ADDED:    [2026-09-30 Wed 01:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 01:11]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
+#+title: C206 — Pickers hide binary files
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f15e-4bf4-7d6d-b50a-15ca41ba70ce
+:ADDED:    [2026-09-30 Wed 01:11]
+:END:
+
+User 2026-09-30: "hide .gif .png etc from the picker listings", "and .gz.
+Binary files in general". The =x f= listing (and =x b=, and the
+include scan in =src/tui/file_picker.rs=) lists every file the walker
+finds, images and archives included, which the viewer cannot show. Hide
+binary files: a known-extension list is cheap and covers most (images,
+audio, video, archives and compressed files, fonts, office documents,
+executables and object files, databases), and a content sniff (a NUL byte
+in the first few KiB, as git and ripgrep do) catches the rest without an
+extension. The sniff must not stall the listing on large trees: it runs
+in the walker's background job, never per keystroke. The =*log*= or
+=M-x= may still open a binary by path; only listings hide them.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f15e-4bf8-704d-a9e5-94df496c74f9
+:ADDED:    [2026-09-30 Wed 01:11]
+:END:
+
+- Allowed paths: the file listing and walker in
+  =src/tui/file_picker.rs= (and wherever the listing job lives),
+  =README.md=, tests.
+- Gate: images, archives, compressed files and other binaries are absent
+  from =x f= and the include scan, by extension and by content; text
+  files with unusual extensions stay; one function decides, shared by
+  every listing; listing time on a large tree (for example =~/src=) does
+  not regress (measure before and after); typing, Esc, =C-g= and cursor
+  stability per =notes/file-picker-regression-2026-09-28.md=; tests;
+  tmux check.
+
+* TODO Binary files out of listings
+:PROPERTIES:
+:ID:       org:01a0f15e-4bfd-75e7-b69c-0fb688d3a753
+:ADDED:    [2026-09-30 Wed 01:11]
+:END:
+
+One is-binary rule (extension list plus content sniff in the walker job).
