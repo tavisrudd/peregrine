@@ -306,7 +306,7 @@ list, and the matched text is highlighted in the buffer.
 | `t`             | Show the full heading tree                                                                   |
 | `z`             | `outline-narrow-to-subtree-toggle`: widen when narrowed, else narrow to the subtree at point |
 | `w`             | `widen`: show the whole buffer                                                               |
-| `TAB`           | `org-cycle`: cycle the heading or list item at point, as Org does                            |
+| `TAB`           | `org-cycle`: cycle the heading or list item at point, or fold the block or drawer            |
 | `S-TAB`         | `org-shifttab`: cycle the whole buffer, overview, contents, show all                         |
 | `RET`           | `toggle-fold`: toggle the fold of the heading at point                                       |
 | `Left`, `Right` | Fold and unfold the heading at point                                                         |
@@ -340,9 +340,19 @@ sub-items, each folded, and SUBTREE shows it all; an item of one line says
 EMPTY ENTRY. Point stays on the item. A search match inside a folded item
 opens it, and SUBTREE on a heading, `S-TAB`'s SHOW ALL and `f 0` open the
 items below too, as in Org. In other text `TAB` moves point to the heading above,
-as in a read-only Org buffer. Blocks and drawers do not fold one by one yet,
-so on those `TAB` says so and changes nothing (`d` shows or hides every
-drawer). The echo area names the state reached.
+as in a read-only Org buffer. The echo area names the state reached.
+
+On a block's `#+begin_` line (source, example, quote and the rest, and a
+Markdown fenced code block), or on a drawer's `:NAME:` line while drawers
+show, `TAB` folds or opens that element alone, as Org does: folded, only its
+first line shows, a block's top border or the drawer's name, with ` ⤷` after
+it, and its other lines through its end line are hidden. Point stays on it
+(FOLDED or UNFOLDED in the echo area). Cycling a heading or an item leaves
+these folds as they are; `S-TAB`'s SHOW ALL opens folded blocks and keeps
+folded drawers, as in Org, and `f 0` opens both. A search match inside a
+folded block or drawer opens it. `d` stays the switch for every drawer: with
+drawers shown it hides them all, with drawers hidden it shows them all, and
+either way no drawer stays folded.
 
 `S-TAB` (`org-shifttab`) cycles the whole buffer as Org's `org-global-cycle`
 does: OVERVIEW (the top-level headings), CONTENTS (every heading, no text),

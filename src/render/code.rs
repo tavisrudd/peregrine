@@ -408,6 +408,27 @@ impl CodeHighlightCache {
         }
     }
 
+    /// This cache for `span`, a block of a new render of the same text at
+    /// `render_width`, when it highlights the same block at the same width;
+    /// `None` drops it. Its rows depend on the block's bytes, indent and
+    /// width, not on the row the block starts at, so a fold elsewhere, or
+    /// of another block, keeps them.
+    pub(crate) fn moved(mut self, span: CodeBlockSpan, render_width: usize) -> Option<Self> {
+        let same = self.span.start_byte == span.start_byte
+            && self.span.end_byte == span.end_byte
+            && self.span.indent == span.indent
+            && self.render_width == render_width.saturating_sub(span.indent);
+        same.then(|| {
+            self.span = span;
+            self
+        })
+    }
+
+    /// The byte where the block's `#+begin_` line starts.
+    pub(crate) fn start_byte(&self) -> usize {
+        self.span.start_byte
+    }
+
     pub(crate) fn line(&mut self, source: &str, row: usize) -> Option<&str> {
         if self.result.is_none() && !self.finished && row >= self.rows.len() {
             let (tx, rx) = mpsc::channel();

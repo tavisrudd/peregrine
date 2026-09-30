@@ -596,9 +596,9 @@ pub(crate) fn entry_shows_text(entry: &str, show_drawers: bool) -> bool {
 
 /// The element at the line starting at byte `line` of `section`, text
 /// from a heading line (or the start of the buffer) to the next heading,
-/// by the scanner's rules: a heading line, a block line (any line of a
-/// closed block), a drawer's opening line, a plain list item's first line,
-/// or text. See [`crate::mode::Elements`].
+/// by the scanner's rules: a heading line, a closed block's `#+begin_`
+/// line, a drawer's opening line, a plain list item's first line, or text.
+/// See [`crate::mode::Elements`].
 pub(crate) fn element_at(section: &str, line: usize) -> crate::mode::Element {
     use crate::mode::Element;
     let Some(found) = structure(section).find(|scanned| scanned.offset >= line) else {
@@ -610,14 +610,63 @@ pub(crate) fn element_at(section: &str, line: usize) -> crate::mode::Element {
     let rest = &section[(found.offset + found.text.len()).min(section.len())..];
     match found.kind {
         LineKind::Heading(_) => Element::Heading,
-        LineKind::BlockBegin { .. } | LineKind::BlockLine { .. } | LineKind::BlockEnd { .. } => {
-            Element::Block
-        }
+        LineKind::BlockBegin { .. } => Element::Block,
         LineKind::DrawerBegin => Element::Drawer,
         LineKind::Text if opens_drawer(found.text, rest) => Element::Drawer,
         LineKind::Text if list_item_indent(found.text).is_some() => Element::Item,
         _ => Element::Text,
     }
+}
+
+/// What `fold` hides on the element whose first line starts at byte `line`
+/// of `text`: for [`Fold::Block`] the lines after a closed block's
+/// `#+begin_` line to its `#+end_` line, for [`Fold::Drawer`] the lines
+/// after a drawer's `:NAME:` line to its `:END:` line, both end lines
+/// included, as Org folds them; for an outline fold on a plain list item
+/// the rest of the item ([`ListItem::hidden`]). `None` when the line starts
+/// no such element (a heading's fold, which the parse hides) or it has
+/// nothing to hide. The renderer hides these ranges, and search reveals a
+/// match inside one by opening the element.
+pub(crate) fn fold_hides(text: &str, line: usize, fold: Fold) -> Option<std::ops::Range<usize>> {
+    let rest = text.get(line..)?;
+    if line > 0 && !text[..line].ends_with('\n') {
+        return None;
+    }
+    let line_end = |offset: usize| {
+        text[offset..]
+            .find('\n')
+            .map_or(text.len(), |newline| offset + newline + 1)
+    };
+    let hidden = match fold {
+        Fold::Block | Fold::Drawer => {
+            let mut scanned = structure(rest);
+            let first = scanned.next()?;
+            let opens = match (fold, first.kind) {
+                (Fold::Block, LineKind::BlockBegin { .. }) => true,
+                (Fold::Drawer, LineKind::DrawerBegin) => true,
+                (Fold::Drawer, LineKind::Text) => {
+                    opens_drawer(first.text, &rest[first.text.len().min(rest.len())..])
+                }
+                _ => false,
+            };
+            if !opens {
+                return None;
+            }
+            // The scanner reads a property drawer's lines itself; any other
+            // drawer ends at its first `:END:` line. A heading ends both.
+            let end = scanned
+                .take_while(|next| !matches!(next.kind, LineKind::Heading(_)))
+                .find(|next| match (fold, next.kind) {
+                    (Fold::Block, LineKind::BlockEnd { .. }) => true,
+                    (Fold::Drawer, LineKind::DrawerEnd) => true,
+                    (Fold::Drawer, LineKind::Text) => trimmed_is(next.text, ":end:"),
+                    _ => false,
+                })?;
+            line_end(line)..line_end(line + end.offset)
+        }
+        _ => list_items(text, line).first()?.hidden(text),
+    };
+    (!hidden.is_empty()).then_some(hidden)
 }
 
 /// Byte ranges of `#+begin_` .. `#+end_` blocks, end line included. Like
@@ -644,8 +693,8 @@ pub(crate) fn block_ranges(source: &str) -> Vec<(usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::{
-        element_at, entry_shows_text, lines, list_items, startup_visibility, Heading, LineKind,
-        ListItem,
+        element_at, entry_shows_text, fold_hides, lines, list_items, startup_visibility, Heading,
+        LineKind, ListItem,
     };
     use crate::folds::Fold;
     use crate::mode::Element;
@@ -873,14 +922,54 @@ mod tests {
         assert_eq!(at("- item"), Element::Item);
         assert_eq!(at("  more"), Element::Text);
         assert_eq!(at("  - sub"), Element::Item);
-        for line in ["#+begin_src", "echo", "#+end_src"] {
-            assert_eq!(at(line), Element::Block, "{line}");
+        // A block is its `#+begin_` line; `org-cycle` folds it there.
+        assert_eq!(at("#+begin_src"), Element::Block);
+        for line in ["echo", "#+end_src"] {
+            assert_eq!(at(line), Element::Text, "{line}");
         }
         assert_eq!(at(":LOGBOOK:"), Element::Drawer);
         // A table is text: its fields are read-only here.
         assert_eq!(at("| a"), Element::Text);
         // A block with no end is text.
         assert_eq!(at("#+begin_unclosed"), Element::Text);
+    }
+
+    #[test]
+    fn fold_hides_the_rest_of_a_block_drawer_or_item() {
+        let text = "* Top\n:PROPERTIES:\n:ID: x\n:END:\n- item\n  more\n\
+                    #+begin_src sh\n:END:\necho\n#+end_src\nafter\n\
+                    :LOGBOOK:\n#+begin_example\n#+end_example\n- note\n:END:\n\
+                    :OPEN:\n* Next\n:END:\n";
+        let at = |needle: &str| text.find(needle).unwrap();
+        let through = |needle: &str| at(needle) + needle.len() + 1;
+        let hides = |needle: &str, fold| fold_hides(text, at(needle), fold);
+        assert_eq!(
+            hides(":PROPERTIES:", Fold::Drawer),
+            Some(at(":ID:")..at("- item"))
+        );
+        // A block hides through its end line; an `:END:` inside it is text.
+        assert_eq!(
+            hides("#+begin_src", Fold::Block),
+            Some(at(":END:\necho")..through("#+end_src"))
+        );
+        // A drawer ends at its own `:END:`, past a block's end line.
+        assert_eq!(
+            hides(":LOGBOOK:", Fold::Drawer),
+            Some(at("#+begin_example")..at(":OPEN:"))
+        );
+        assert_eq!(
+            hides("- item", Fold::Subtree),
+            Some(at("  more")..at("#+begin_src"))
+        );
+        // A drawer whose `:END:` is past the next heading does not close,
+        // a fold of the wrong kind hides nothing, and neither does a
+        // heading's fold, which the parse hides.
+        assert_eq!(hides(":OPEN:", Fold::Drawer), None);
+        assert_eq!(hides("#+begin_src", Fold::Drawer), None);
+        assert_eq!(hides(":LOGBOOK:", Fold::Block), None);
+        assert_eq!(hides("* Top", Fold::Subtree), None);
+        // Not at a line start.
+        assert_eq!(fold_hides(text, at(":PROPERTIES:") + 1, Fold::Drawer), None);
     }
 
     #[test]

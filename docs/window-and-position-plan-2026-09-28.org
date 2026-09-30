@@ -365,15 +365,16 @@ Zoom is per window, including when two windows display the same buffer.
   cycling as =org-global-cycle=: OVERVIEW (top-level headings) → CONTENTS
   (every heading, no body text) → SHOW ALL. The old =TAB= and =S-TAB=
   heading motion is dropped, not moved to other keys (the user did not
-  use it). Status: done in cards C181 (headings, global cycling) and
-  C189 (list items). The
+  use it). Status: done in cards C181 (headings, global cycling),
+  C189 (list items) and C190 (blocks and drawers). The
   mode answers what element is at point (=Elements=); in other text =TAB=
   moves point to the heading above, as Org does in a read-only buffer.
   For list items =Folds= keys an item's fold by
   its first line's offset, the mode answers the item's extent and
   sub-items (=Elements::list_items=), and the same =Folds::cycle= runs
-  over them. Blocks and drawers do not fold one by one yet, so =TAB=
-  says so on them.
+  over them. A block or drawer fold (=Fold::Block=, =Fold::Drawer=) is
+  keyed the same way and hides what =org_scan::fold_hides= reads: its lines
+  after the first, end line included.
 - <<decision-narrow-toggle>> =z= is =outline-narrow-to-subtree-toggle=
   in every outline window, both trees included: narrowed, it widens;
   otherwise it narrows to the subtree at point, or the tree's selected
@@ -389,7 +390,9 @@ Zoom is per window, including when two windows display the same buffer.
   =#+begin_= line folds or opens that block. =d= stays the buffer-wide
   switch and resets every per-drawer toggle: with drawers shown it hides
   them all, with drawers hidden it shows them all (decided 2026-09-29,
-  card C190).
+  card C190). As in Org, outline cycling leaves these folds, S-TAB's SHOW
+  ALL opens blocks but not drawers, and =f 0= opens both. Status: done in
+  card C190.
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
   movement, cannot scroll, and leaves the header showing the outline of the

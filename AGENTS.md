@@ -98,10 +98,11 @@ performance, and the workflow rules every session follows.
   and `element_at` and `list_items`, the element on a line and a plain list item's
   extent and sub-items, which Org and Markdown answer through the `Elements`
   capability for `TAB` (`org-cycle`); the renderer hides folded items by `list_items`.
-- `src/folds.rs`: `Folds`, a buffer's fold state, keyed by the offset of a heading's or
-  a plain list item's first line: per heading a subtree fold or a body fold (heading
-  and child headings shown, its own text hidden), per item a subtree fold, which the
-  renderer, the fold keys and search reveal all read; `Folds::cycle` (headings and
+- `src/folds.rs`: `Folds`, a buffer's fold state, keyed by the offset of an element's
+  first line: per heading a subtree fold or a body fold (heading and child headings
+  shown, its own text hidden), per item a subtree fold, per block or drawer a block or
+  drawer fold (first line shown), which the renderer, the fold keys and search reveal
+  all read; `org_scan::fold_hides` is what an item, block or drawer fold hides; `Folds::cycle` (headings and
   items alike) and `Folds::global_cycle` are `TAB` and `S-TAB`, reading the state from
   the folds.
 - `src/paths.rs`: display paths and input resolution, including the `rg` Org ID lookup.
