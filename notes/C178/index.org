@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C178
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: f 3 should show all content not below level 3; f <left> folds more, f <right> less
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f098-843b-7b3a-b973-0cf688bfd8dd
+:ADDED:    [2026-09-29 Tue 21:35]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 21:35]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
+#+title: C178 — Fold depth shows contents
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f098-8442-7a37-b618-997b59950889
+:ADDED:    [2026-09-29 Tue 21:35]
+:END:
+
+User 2026-09-29, after C168 landed: "=f 3= should show all content not
+below level 3", and "it means contents should be visible, not just
+headings". C168 made =f <n>= follow =#+STARTUP: shownlevels= (bodies
+hidden above level =n=, level =n= headings subtree-folded), which shows
+only headings. The user's rule instead:
+
+- =f <n>= (1 to 5) shows every heading of levels 1 to =n= with its own
+  body text; headings deeper than =n= and their text are hidden.
+- =f 0=, or a digit deeper than the deepest heading, shows everything.
+- =f <left>= folds more (one level less), =f <right>= folds less (one
+  level more); one more than the deepest level shows everything.
+
+The existing =Fold= kinds are a subtree fold (heading row only) and a body
+fold (heading and child headings shown, its own text hidden). A level =n=
+heading that shows its text but hides its child headings needs a third
+kind (Emacs's =outline-hide-subtree= plus =outline-show-entry=: entry
+shown, children hidden). =#+STARTUP: showNlevels= keeps Org's meaning
+(headings only), so the startup rule and the depth commands differ; they
+still share one depth computation with the difference as an option.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f098-8446-77ab-8286-4a955e06a184
+:ADDED:    [2026-09-29 Tue 21:35]
+:END:
+
+- Allowed paths: =src/folds.rs=, the renderer's fold handling in
+  =src/render.rs=, the fold depth commands in =src/tui.rs=,
+  =src/org_scan.rs= (startup), =src/tui/keymap.rs= doc strings,
+  =README.md=, the window plan's =decision-fold-levels=, tests.
+- Gate: =f 3= shows levels 1 to 3 with their text and nothing deeper;
+  arrows step as above; startup =showNlevels= unchanged; every place that
+  reads =Folds= (renderer, fold keys, search reveal, the tree, the header,
+  staged large-file changes) handles the new kind; tests; tmux check at
+  100 and 54 columns; no render regression in =bench_ab.py=.
+
+* TODO Depth shows each level's text
+:PROPERTIES:
+:ID:       org:01a0f098-844b-7ef2-9f93-6b9db514bce9
+:ADDED:    [2026-09-29 Tue 21:35]
+:END:
+
+Add the children-hidden fold and make the depth commands use it.
