@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C154
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-09-29 (screenshot): README.md's Use section renders as a wall of text; fix the source so it is readable
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0eff2-9abf-75b1-889d-054bd9831052
+:ADDED:    [2026-09-29 Tue 18:34]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 18:34]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
+#+title: C154 — Readable README
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0eff2-9ac6-7be4-9610-43020eb45cbc
+:ADDED:    [2026-09-29 Tue 18:34]
+:END:
+
+User request 2026-09-29, with a screenshot of =README.md= in the viewer:
+the Use section is unreadable. It is one =## Use= heading over about 350
+lines, and one paragraph of about 15,800 characters runs through =*help*=,
+heading movement, search, marks, =g m=, folds, startup visibility and key
+modifiers without a break. Each card that changed behaviour appended a
+sentence to it.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0eff2-9acb-7a8f-9ce8-a50c59a69a88
+:ADDED:    [2026-09-29 Tue 18:34]
+:END:
+
+- Allowed paths: =README.md= only.
+- Gate: Use is split into =###= subsections by area (the same areas as
+  =*help*=: movement, search, outline and folds, links, buffers and files,
+  marks, pickers and the minibuffer, other), with key tables where a
+  paragraph lists keys and short paragraphs elsewhere; no fact lost or
+  changed (a before/after check of every key, flag and command name); no
+  paragraph longer than a screen at 100 columns; renders well in the viewer
+  at 100 and 54 columns and on GitHub; the AGENTS.md rule that README lists
+  the keys =*help*= generates still holds.
+
+* TODO Restructure the Use section
+:PROPERTIES:
+:ID:       org:01a0eff2-9acf-7dd6-a0f3-9d1748ae61ae
+:ADDED:    [2026-09-29 Tue 18:34]
+:END:
+
+Split Use into subsections, tables and short paragraphs without losing a
+fact.
