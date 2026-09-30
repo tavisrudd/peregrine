@@ -349,7 +349,12 @@ diagnostic figures, not a terminal frame-latency claim.
   lookup, merge or allocation per row or frame. The theme generation is a
   cache key: the shown document compares it once per loop pass and renders
   again only after a swap, as do the header line, the mark picker rows and
-  the file information canvas on their next draw.
+  the file information canvas on their next draw. The theme picker swaps
+  on every selection move, so each move costs one synchronous render of the
+  shown document: about 16 ms for the 365 KB review report and 270 to
+  340 ms for the 4.7 MB source-heavy synthetic file (release,
+  =theme_swap_harness=). Once a theme is chosen a frame costs what it does
+  with a fixed theme.
 - =x i= collects complete metadata and recent Git records in a deadline-bound
   worker. Its render cache is a retained canvas, keyed by screen size, skin
   and theme generation, that each frame copies. Echo-only updates reuse that cache; SIGWINCH

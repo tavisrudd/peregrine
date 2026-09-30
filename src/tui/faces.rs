@@ -22,7 +22,11 @@
 //! bounded by the number of distinct stacks.
 //!
 //! The user's faces file (`faces.toml`, see [`load_user_faces`]) is read
-//! once at start-up, before the first frame.
+//! once at start-up, before the first frame. A [`ThemeStack`] names the
+//! active themes (a base and overlays); [`activate_stack`] makes one
+//! active, as the theme picker does on every selection, and
+//! [`save_stack`] keeps the chosen one in a state file beside the faces
+//! file ([`state_path`]) for the next start.
 
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
@@ -621,16 +625,199 @@ pub(crate) struct FacesFile {
     pub faces: Theme,
 }
 
-impl FacesFile {
-    /// The overlays of the start-up stack: the active themes in order,
-    /// then the file's own faces.
-    pub(crate) fn stack(&self) -> Vec<&Theme> {
-        self.active
+/// The active themes by name: a base theme (`None` is the built-in
+/// default) and overlays above it, lowest first. `M-x load-theme` replaces
+/// the base and keeps the overlays; `enable-theme` and `disable-theme` add
+/// and remove overlays. The faces file's own `[faces]` always sit on top.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct ThemeStack {
+    pub base: Option<String>,
+    pub overlays: Vec<String>,
+}
+
+impl ThemeStack {
+    /// This stack on another base; an overlay of the same theme leaves.
+    pub(crate) fn with_base(&self, base: Option<&str>) -> Self {
+        Self {
+            base: base.map(str::to_owned),
+            overlays: self
+                .overlays
+                .iter()
+                .filter(|overlay| Some(overlay.as_str()) != base)
+                .cloned()
+                .collect(),
+        }
+    }
+
+    /// This stack with `name` on top of its overlays.
+    pub(crate) fn enabled(&self, name: &str) -> Self {
+        let mut stack = self.disabled(name);
+        stack.overlays.push(name.to_owned());
+        stack
+    }
+
+    /// This stack without the overlay `name`.
+    pub(crate) fn disabled(&self, name: &str) -> Self {
+        Self {
+            base: self.base.clone(),
+            overlays: self
+                .overlays
+                .iter()
+                .filter(|overlay| *overlay != name)
+                .cloned()
+                .collect(),
+        }
+    }
+
+    /// Whether `name` is the base or one of the overlays.
+    pub(crate) fn contains(&self, name: &str) -> bool {
+        self.base.as_deref() == Some(name) || self.overlays.iter().any(|overlay| overlay == name)
+    }
+
+    /// The layers to composite: the base, the overlays in order, then the
+    /// file's own faces. Names the file does not define are skipped.
+    fn layers<'a>(&self, file: &'a FacesFile) -> Vec<&'a Theme> {
+        self.base
             .iter()
-            .filter_map(|name| self.themes.get(name))
-            .chain(std::iter::once(&self.faces))
+            .chain(&self.overlays)
+            .filter_map(|name| file.themes.get(name))
+            .chain(std::iter::once(&file.faces))
             .collect()
     }
+
+    /// The stack as the state file stores it.
+    fn to_toml(&self) -> String {
+        let mut table = toml::Table::new();
+        if let Some(base) = &self.base {
+            table.insert("base".to_owned(), toml::Value::String(base.clone()));
+        }
+        table.insert(
+            "overlays".to_owned(),
+            toml::Value::Array(
+                self.overlays
+                    .iter()
+                    .map(|name| toml::Value::String(name.clone()))
+                    .collect(),
+            ),
+        );
+        format!("{STATE_HEADER}{table}")
+    }
+}
+
+/// The comment at the top of the state file.
+const STATE_HEADER: &str = "\
+# The themes org-view last chose with M-x load-theme, enable-theme and
+# disable-theme. It replaces `active` in the faces file beside it; delete
+# this file to start from `active` again. org-view rewrites it.
+";
+
+/// Parses a state file against the faces file's themes. A name the faces
+/// file no longer defines is dropped and reported.
+pub(crate) fn parse_state(text: &str, file: &FacesFile) -> (ThemeStack, Vec<String>) {
+    let mut stack = ThemeStack::default();
+    let mut problems = Vec::new();
+    let table = match text.parse::<toml::Table>() {
+        Ok(table) => table,
+        Err(error) => {
+            problems.push(format!("not valid TOML: {}", error.message()));
+            return (stack, problems);
+        }
+    };
+    let known = |name: &toml::Value, field: &str, problems: &mut Vec<String>| match name.as_str() {
+        Some(name) if file.themes.contains_key(name) => Some(name.to_owned()),
+        Some(name) => {
+            problems.push(format!("{field}: no theme named {name}"));
+            None
+        }
+        None => {
+            problems.push(format!("{field}: {name} is not a theme name"));
+            None
+        }
+    };
+    for (key, value) in &table {
+        match (key.as_str(), value) {
+            ("base", name) => stack.base = known(name, "base", &mut problems),
+            ("overlays", toml::Value::Array(names)) => {
+                for name in names {
+                    if let Some(name) = known(name, "overlays", &mut problems) {
+                        stack = stack.enabled(&name);
+                    }
+                }
+            }
+            _ => problems.push(format!("{key}: unknown key (expected base or overlays)")),
+        }
+    }
+    (stack.with_base(stack.base.clone().as_deref()), problems)
+}
+
+/// Where the chosen stack persists: beside the faces file, named after it
+/// (`faces.toml` keeps `faces.state.toml`). A separate file, so the
+/// user's faces file (its comments and layout, or a read-only link to it)
+/// is never rewritten, and theme names stay with the file defining them.
+pub(crate) fn state_path(faces: &Path) -> PathBuf {
+    let stem = faces
+        .file_stem()
+        .map_or_else(|| "faces".into(), |stem| stem.to_string_lossy());
+    faces.with_file_name(format!("{stem}.state.toml"))
+}
+
+/// Writes `stack` to the state file at `path`, through a temporary file
+/// renamed into place.
+pub(crate) fn write_state(path: &Path, stack: &ThemeStack) -> std::io::Result<()> {
+    let temporary = path.with_extension(format!("tmp.{}", std::process::id()));
+    std::fs::write(&temporary, stack.to_toml())?;
+    std::fs::rename(&temporary, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&temporary);
+    })
+}
+
+#[cfg(not(test))]
+static STACK: Mutex<ThemeStack> = Mutex::new(ThemeStack {
+    base: None,
+    overlays: Vec::new(),
+});
+
+#[cfg(test)]
+thread_local! {
+    /// Each test thread's own stack, as with `TEST_THEME`.
+    static TEST_STACK: std::cell::RefCell<ThemeStack> =
+        const { std::cell::RefCell::new(ThemeStack { base: None, overlays: Vec::new() }) };
+}
+
+/// The active stack.
+pub(crate) fn stack() -> ThemeStack {
+    #[cfg(not(test))]
+    return STACK.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    #[cfg(test)]
+    TEST_STACK.with(|stack| stack.borrow().clone())
+}
+
+/// Makes `stack` over `file` the active theme and returns its generation.
+/// A stack activated before reuses its table: no work beyond the lookup.
+pub(crate) fn activate_stack(file: &FacesFile, stack: &ThemeStack) -> u64 {
+    #[cfg(not(test))]
+    {
+        *STACK.lock().unwrap_or_else(PoisonError::into_inner) = stack.clone();
+    }
+    #[cfg(test)]
+    TEST_STACK.with(|current| *current.borrow_mut() = stack.clone());
+    activate(&stack.layers(file))
+}
+
+/// Keeps `stack` for the next start, in the state file beside the faces
+/// file. Returns where, or why not.
+pub(crate) fn save_stack(stack: &ThemeStack) -> Result<PathBuf, String> {
+    let path = LOADED_FROM
+        .get()
+        .map(|faces| state_path(faces))
+        .ok_or("no faces file to keep the themes beside")?;
+    write_state(&path, stack).map_err(|error| {
+        format!(
+            "could not write {}: {error}",
+            crate::paths::display_home_path(&path)
+        )
+    })?;
+    Ok(path)
 }
 
 /// Parses a faces file. Each problem is one line naming the face and
@@ -783,6 +970,8 @@ pub(crate) fn faces_file_path() -> Option<(PathBuf, bool)> {
 
 /// The faces file read at start-up, for choosing themes later.
 static LOADED: OnceLock<FacesFile> = OnceLock::new();
+/// Where it was read from, which places the state file.
+static LOADED_FROM: OnceLock<PathBuf> = OnceLock::new();
 /// Problems found while loading, until the viewer shows them.
 static PROBLEMS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -804,8 +993,28 @@ pub(crate) fn load_user_faces() {
     };
     let (file, problems) = parse_faces_file(&text);
     report(&path, problems);
-    activate(&file.stack());
-    let _ = LOADED.set(file);
+    let file = LOADED.get_or_init(|| file);
+    let _ = LOADED_FROM.set(path.clone());
+    // The stack chosen last time, else the file's `active` over the
+    // built-in default.
+    let state = state_path(&path);
+    let stack = match std::fs::read_to_string(&state) {
+        Ok(text) => {
+            let (stack, problems) = parse_state(&text, file);
+            report(&state, problems);
+            stack
+        }
+        Err(error) => {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                report(&state, vec![format!("could not read: {error}")]);
+            }
+            ThemeStack {
+                base: None,
+                overlays: file.active.clone(),
+            }
+        }
+    };
+    activate_stack(file, &stack);
 }
 
 fn report(path: &Path, problems: Vec<String>) {
@@ -820,12 +1029,18 @@ fn report(path: &Path, problems: Vec<String>) {
         );
 }
 
-/// The faces file read at start-up, if any.
-// The theme picker (C157) lists and stacks the file's themes; nothing
-// reads them after start-up yet.
-#[allow(dead_code)]
-pub(crate) fn faces_file() -> Option<&'static FacesFile> {
-    LOADED.get()
+/// The faces file read at start-up, or an empty one: the themes the theme
+/// picker offers besides the built-in default.
+pub(crate) fn faces_file() -> &'static FacesFile {
+    static EMPTY: FacesFile = FacesFile {
+        themes: std::collections::BTreeMap::new(),
+        active: Vec::new(),
+        faces: Theme {
+            name: String::new(),
+            faces: Vec::new(),
+        },
+    };
+    LOADED.get().unwrap_or(&EMPTY)
 }
 
 /// Takes the faces file's problems, each once.
@@ -998,7 +1213,11 @@ org-level-8 = { bg = "default", italic = true }
 "##;
         let (file, problems) = parse_faces_file(text);
         assert_eq!(file.active, ["pastel"]);
-        let stack = file.stack();
+        let stack = ThemeStack {
+            base: None,
+            overlays: file.active.clone(),
+        }
+        .layers(&file);
         assert_eq!(stack.len(), 2);
         let styles = composite(&stack);
         assert_eq!(

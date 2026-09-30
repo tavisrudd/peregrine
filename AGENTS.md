@@ -183,7 +183,14 @@ performance, and the workflow rules every session follows.
   `OV_FACES` file) is composited once into a flat `ResolvedTheme` that every
   render and draw path reads by `FaceId` index. `activate` swaps it; caches of
   styled output compare its generation (`App::restyle`). Syntax colours are
-  bat's theme.
+  bat's theme. `ThemeStack` names the stack (a base theme and overlays),
+  `activate_stack` makes one active, and the chosen stack persists in a state
+  file beside the faces file.
+- `src/tui/theme_picker.rs`: `ThemePicker`, the minibuffer menu of
+  `M-x load-theme`, `enable-theme` and `disable-theme`. Moving the selection
+  activates the stack it would give (the UI and the shown buffer recolour on
+  the next frame); Esc/`C-g` activates the opening stack again, RET keeps and
+  saves the shown one.
 - Design: `docs/adr-0001-render-system.org`, `docs/window-and-position-plan-2026-09-28.org`,
   `docs/architecture-review-2026-09-26.org`. Backlog: `docs/backlog.org`.
 

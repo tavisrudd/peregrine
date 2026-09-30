@@ -56,6 +56,7 @@ mod preview;
 mod resize_events;
 mod search_ui;
 mod source_view;
+mod theme_picker;
 mod wake;
 #[cfg(test)]
 mod window_model_spike;
@@ -97,6 +98,7 @@ use search_ui::{
     PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
 use source_view::{SourceMark, SourceView};
+use theme_picker::Action as ThemeAction;
 use xref::{Action as XrefAction, XrefPicker};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -8179,7 +8181,10 @@ fn run_core(
         }
         if !matches!(
             overlay,
-            Overlay::FilePicker(_) | Overlay::MarkPicker(_) | Overlay::CommandPalette(_)
+            Overlay::FilePicker(_)
+                | Overlay::MarkPicker(_)
+                | Overlay::CommandPalette(_)
+                | Overlay::ThemePicker(_)
         ) {
             let active = file_location(
                 &nav.app,
@@ -8318,7 +8323,7 @@ fn run_core(
                     Overlay::FilePicker(picker) => picker.echo(),
                     Overlay::Xref(picker) => picker.error_message(),
                     Overlay::MarkPicker(picker) => picker.preview.error.as_deref(),
-                    Overlay::CommandPalette(_) => None,
+                    Overlay::CommandPalette(_) | Overlay::ThemePicker(_) => None,
                     Overlay::None | Overlay::FileInfo(_) => echo_notice
                         .as_ref()
                         .map(|(message, _)| message.as_str())
@@ -8944,6 +8949,7 @@ fn run_core(
                     | KeyMode::BufferSearch
                     | KeyMode::CommandPalette
                     | KeyMode::Xref
+                    | KeyMode::ThemePicker
             ) {
                 vec![KeyMode::Minibuffer, mode]
             } else {
@@ -8967,7 +8973,10 @@ fn run_core(
                     KeyResolution::Command(
                         command @ (ViewCommand::OpenProjectFile
                         | ViewCommand::OpenMarkedBuffer
-                        | ViewCommand::FileInfo),
+                        | ViewCommand::FileInfo
+                        | ViewCommand::LoadTheme
+                        | ViewCommand::EnableTheme
+                        | ViewCommand::DisableTheme),
                     ) => {
                         if let Some(opened) = command_overlay(
                             command,
@@ -9234,7 +9243,10 @@ fn run_core(
         if nav.source_view.is_some()
             && !matches!(
                 overlay,
-                Overlay::MarkPicker(_) | Overlay::FilePicker(_) | Overlay::CommandPalette(_)
+                Overlay::MarkPicker(_)
+                    | Overlay::FilePicker(_)
+                    | Overlay::CommandPalette(_)
+                    | Overlay::ThemePicker(_)
             )
         {
             if let Event::Key(key) = input {
@@ -9407,6 +9419,25 @@ fn run_core(
                         deferred_event = palette_event(command);
                     }
                 }
+            }
+            redraw = true;
+            continue;
+        }
+        if let Some(mut picker) = overlay.take_theme_picker() {
+            match picker.handle(input, &mut nav.app, &mut nav.source_view, screen.height) {
+                ThemeAction::Keep => overlay = Overlay::ThemePicker(picker),
+                ThemeAction::Cancel => {}
+                ThemeAction::Accept(stack) => match faces::save_stack(&stack) {
+                    Ok(_) => nav.echo(format!("Theme: {}", theme_picker::stack_label(&stack))),
+                    Err(problem) => {
+                        let warning = format!(
+                            "Theme {} not kept for the next start: {problem}",
+                            theme_picker::stack_label(&stack)
+                        );
+                        messages.push_warning(warning.clone());
+                        nav.echo(warning);
+                    }
+                },
             }
             redraw = true;
             continue;

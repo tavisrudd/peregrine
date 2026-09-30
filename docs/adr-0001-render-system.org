@@ -125,7 +125,10 @@ user's faces file (=faces.toml=: =[themes.NAME]= overlays, the =active=
 stack and the user's own =[faces]= on top) is read once at start-up.
 Syntax colours still come from bat's theme and are outside the face table;
 the canvas does not use =PaintPlan= or =ThemePalette= (see the render
-status below). The theme picker that swaps stacks at runtime is C157.
+status below). =M-x load-theme= (the base), =enable-theme= and
+=disable-theme= (overlays) swap stacks at runtime through
+=faces::activate_stack=, previewing each selection live; the chosen
+stack persists in a state file beside the faces file (C157).
 
 Buffer-global annotations, such as parsed links, are shared. Window-local
 annotations, such as search, selection, hover, and pulses, belong to a
