@@ -41,10 +41,15 @@ Alt-arrow is not decoded.
     and no child process groups left after =kill -HUP= and =kill -TERM=, and
     shows =ESC ESC [C= moving as Alt-right.
 
-* TODO Child groups left after a fatal signal
+* DONE Child groups left after a fatal signal
 :PROPERTIES:
 :ID:       org:01a0ed1c-8470-7407-9864-ecbfa8d5fdda
 :ADDED:    [2026-09-29 Tue 05:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 11:23] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 
 A viewer killed by a signal, for example when its terminal closes

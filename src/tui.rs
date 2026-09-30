@@ -41,6 +41,7 @@ mod confirm;
 mod current_line;
 mod external;
 pub(crate) mod faces;
+mod fatal_signal;
 mod file_info;
 mod file_picker;
 mod frame_timing;
@@ -8574,6 +8575,7 @@ fn run_interactive(
     launch_from_directory: bool,
     duplicate: Option<&crate::paths::DuplicateId>,
 ) -> io::Result<()> {
+    let _fatal = fatal_signal::FatalSignals::register();
     let result = panic_report::run_capturing(|| {
         run_core(
             source,
@@ -8588,6 +8590,8 @@ fn run_interactive(
     // Workers may still wait on children (a project scan, git, delta);
     // they must not outlive the viewer, whether it quit or panicked.
     async_open::kill_child_groups();
+    // A fatal signal ended the loop as a quit; now end as the signal would.
+    fatal_signal::die();
     result
 }
 
@@ -8826,6 +8830,11 @@ fn run_core(
     // measured from launch.
     let mut frame_timer = FrameTimer::at_launch(Instant::now());
     loop {
+        // SIGHUP or SIGTERM: return like a quit, which drops every job and
+        // restores the terminal; `run_interactive` then kills the children.
+        if fatal_signal::received().is_some() {
+            return Ok(());
+        }
         if deferred_event.is_none() {
             let (ran, key) = run_waiting_command(&mut nav, source, target.as_ref(), screen);
             deferred_event = key;

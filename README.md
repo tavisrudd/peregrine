@@ -254,6 +254,9 @@ one and does nothing in the document view unless it is bound, and `C-d` or
 `C-q` is not `d` or `q`. Key releases and bare modifier presses from terminals
 with the kitty keyboard protocol are ignored.
 
+When the terminal closes (`SIGHUP`) or the viewer gets `SIGTERM`, it restores
+the terminal, kills the child processes it started, and exits by that signal.
+
 ### Movement
 
 | Key                    | Action                                                                 |

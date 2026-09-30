@@ -142,6 +142,9 @@ performance, and the workflow rules every session follows.
 - `src/tui/presenter.rs`: `ScreenPresenter`, the only terminal writer: stages the
   canvas in `ov_render::FrameComposer`, encodes changed cells, synchronized update,
   pointer shape, `TerminalGuard`.
+- `src/tui/fatal_signal.rs`: `SIGHUP` and `SIGTERM` handlers that record the
+  signal and wake the loop, which returns like a quit (terminal restored, child
+  groups killed) before the process exits by the signal.
 - `src/tui/input_pace.rs`: `InputPace`, the window's one input pace tracker: motions
   (kind, direction, time) that frame pacing (including a previewing picker's
   30 frames a second during a fast run), resize coalescing, the page and
