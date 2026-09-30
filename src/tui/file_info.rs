@@ -36,7 +36,11 @@ pub(super) struct FileInfo {
 
 impl FileInfo {
     pub(super) fn open(path: PathBuf, selected_id: Option<String>) -> Self {
-        let label = display_home_path(&path);
+        let label = if crate::paths::is_stdin_buffer(&path) {
+            crate::mode::STDIN_NAME.to_owned()
+        } else {
+            display_home_path(&path)
+        };
         let job = WorkerJob::spawn("File info", move |permit| {
             fetch::load(permit, &path, selected_id)
         });

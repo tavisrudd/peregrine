@@ -62,9 +62,14 @@ editor handoff and file information must say so rather than fail.
   MIME type is an error naming the known ones; a tmux check that pipes a
   document into the viewer, follows a relative link, and quits cleanly.
 
-* TODO Standard input as a buffer
+* DONE Standard input as a buffer
 :PROPERTIES:
 :ID:       org:01a0f3d9-9e5d-72f5-a5c0-255347ddfcf6
 :ADDED:    [2026-09-30 Wed 12:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 13:05] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 Add =-=, =--cwd= and =--mime=; map MIME types in the mode loader; give the buffer a virtual name and a base directory.

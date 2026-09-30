@@ -1108,6 +1108,83 @@ pub(crate) fn mode_for(path: &Path) -> &'static MajorMode {
         .map_or(&FUNDAMENTAL_MODE, |(_, mode)| *mode)
 }
 
+/// The display name of the buffer standard input fills.
+pub(crate) const STDIN_NAME: &str = "*stdin*";
+
+/// MIME types the loader knows, each with the major mode a document of that
+/// type starts in. The stem of a file name is never consulted: a type picks
+/// the mode, and [`stdin_path`] names the buffer so that the file type rules
+/// give that same mode back.
+static MIME_TYPES: &[(&str, &MajorMode)] = &[
+    ("text/x-org", &ORG_MODE),
+    ("text/org", &ORG_MODE),
+    ("application/x-org", &ORG_MODE),
+    ("text/markdown", &MARKDOWN_MODE),
+    ("text/x-markdown", &MARKDOWN_MODE),
+    ("text/plain", &TEXT_MODE),
+    ("text/x-rust", &RUST_MODE),
+    ("text/rust", &RUST_MODE),
+    ("text/x-python", &PYTHON_MODE),
+    ("text/python", &PYTHON_MODE),
+    ("application/x-python", &PYTHON_MODE),
+    ("text/javascript", &JS_MODE),
+    ("application/javascript", &JS_MODE),
+    ("text/x-javascript", &JS_MODE),
+    ("text/typescript", &TYPESCRIPT_MODE),
+    ("application/typescript", &TYPESCRIPT_MODE),
+    ("text/x-typescript", &TYPESCRIPT_MODE),
+    ("text/x-go", &GO_MODE),
+    ("text/go", &GO_MODE),
+    ("application/json", &JSON_MODE),
+    ("text/json", &JSON_MODE),
+    ("application/toml", &TOML_MODE),
+    ("text/x-toml", &TOML_MODE),
+    ("text/x-emacs-lisp", &EMACS_LISP_MODE),
+    ("text/x-elisp", &EMACS_LISP_MODE),
+    ("application/x-elisp", &EMACS_LISP_MODE),
+];
+
+/// A MIME type the loader has no mode for.
+#[derive(Debug)]
+pub(crate) struct UnknownMime(String);
+
+impl std::fmt::Display for UnknownMime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "unknown MIME type {:?}; known types: ", self.0)?;
+        for (index, (mime, _)) in MIME_TYPES.iter().enumerate() {
+            if index > 0 {
+                f.write_str(", ")?;
+            }
+            f.write_str(mime)?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for UnknownMime {}
+
+/// The virtual path of the buffer standard input fills, in `directory`, which
+/// links and other relative paths resolve against. The file name carries the
+/// extension of a file type rule for the mode `mime` names (parameters such
+/// as `; charset=utf-8` and case are ignored), so [`mode_for`] gives the
+/// buffer that mode like any file's.
+pub(crate) fn stdin_path(directory: &Path, mime: &str) -> Result<PathBuf, UnknownMime> {
+    let essence = mime.split(';').next().unwrap_or("").trim();
+    let mode = MIME_TYPES
+        .iter()
+        .find(|(known, _)| known.eq_ignore_ascii_case(essence))
+        .map(|(_, mode)| *mode)
+        .ok_or_else(|| UnknownMime(mime.to_owned()))?;
+    let extension = RULES.iter().find_map(|(pattern, rule_mode)| match pattern {
+        Pattern::Extension(extension) if *rule_mode == mode => Some(*extension),
+        _ => None,
+    });
+    Ok(directory.join(match extension {
+        Some(extension) => format!("{STDIN_NAME}.{extension}"),
+        None => STDIN_NAME.to_owned(),
+    }))
+}
+
 /// Extensions of files the viewer cannot show, matched case-insensitively.
 /// `svg` is text and stays.
 const BINARY_EXTENSIONS: &[&str] = &[
@@ -1207,6 +1284,21 @@ mod tests {
         ] {
             assert_eq!(mode_for(Path::new(path)), mode, "{path}");
         }
+    }
+
+    #[test]
+    fn mime_types_give_the_mode_a_file_name_would() {
+        let dir = Path::new("/work");
+        for (mime, mode) in MIME_TYPES {
+            let path = stdin_path(dir, mime).unwrap();
+            assert_eq!(path.parent(), Some(dir), "{mime}");
+            assert_eq!(mode_for(&path), *mode, "{mime}");
+        }
+        let path = stdin_path(dir, "Text/Markdown; charset=utf-8").unwrap();
+        assert_eq!(mode_for(&path), &MARKDOWN_MODE);
+        let error = stdin_path(dir, "image/png").unwrap_err().to_string();
+        assert!(error.contains("image/png"), "{error}");
+        assert!(error.contains("text/markdown") && error.contains("text/x-org"));
     }
 
     #[test]

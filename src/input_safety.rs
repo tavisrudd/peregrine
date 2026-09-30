@@ -55,7 +55,15 @@ pub(crate) fn looks_binary(bytes: &[u8]) -> bool {
 }
 
 pub(crate) fn read_text_bytes(path: &Path) -> io::Result<Vec<u8>> {
-    let mut file = File::open(path)?;
+    if let Some(bytes) = crate::paths::stdin_bytes(path) {
+        return Ok(bytes);
+    }
+    read_text(File::open(path)?)
+}
+
+/// All the text `reader` holds, refusing binary content and replacing
+/// invalid UTF-8 (see [`replace_invalid_utf8`]).
+pub(crate) fn read_text(mut file: impl Read) -> io::Result<Vec<u8>> {
     let mut sample = [0_u8; TEXT_SAMPLE_BYTES];
     let sampled = file.read(&mut sample)?;
     if looks_binary(&sample[..sampled]) {

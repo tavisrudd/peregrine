@@ -13,6 +13,9 @@ use std::time::{Duration, Instant};
 use std::{env, fs};
 
 pub(crate) fn display_path(path: &Path) -> String {
+    if is_stdin_buffer(path) {
+        return crate::mode::STDIN_NAME.to_owned();
+    }
     let absolute = path.canonicalize().unwrap_or_else(|_| {
         env::current_dir()
             .unwrap_or_else(|_| PathBuf::from("."))
@@ -27,6 +30,31 @@ pub(crate) fn display_path(path: &Path) -> String {
         }
     }
     display_home_path(&absolute)
+}
+
+/// The text standard input held and the virtual path of the buffer it fills
+/// (see [`crate::mode::stdin_path`]). Standard input is read once, so the
+/// process holds at most one; every file read goes through
+/// [`input_safety::read_text_bytes`], which answers that path from here, so
+/// a stdin buffer is opened, buried and visited again like a file.
+static STDIN_BUFFER: std::sync::OnceLock<(PathBuf, Vec<u8>)> = std::sync::OnceLock::new();
+
+/// Keep `bytes` as the text of the buffer at `path`.
+pub(crate) fn install_stdin_buffer(path: PathBuf, bytes: Vec<u8>) {
+    let _ = STDIN_BUFFER.set((path, bytes));
+}
+
+/// The text of the stdin buffer at `path`; `None` for any other path.
+pub(crate) fn stdin_bytes(path: &Path) -> Option<Vec<u8>> {
+    STDIN_BUFFER
+        .get()
+        .filter(|(buffer, _)| buffer == path)
+        .map(|(_, bytes)| bytes.clone())
+}
+
+/// Whether `path` is the buffer standard input fills, which has no file.
+pub(crate) fn is_stdin_buffer(path: &Path) -> bool {
+    STDIN_BUFFER.get().is_some_and(|(buffer, _)| buffer == path)
 }
 
 /// Abbreviate only absolute paths. This is for display; keep the original

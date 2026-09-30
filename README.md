@@ -82,6 +82,28 @@ table rows carry no `↳` sigil, source, example, quote and other blocks keep th
 tables use `|`, `-` and `+` as Org does, with no box-drawing characters. Prose
 still wraps at the width. `--plain` also applies to `--zoom --print`.
 
+#### Standard input
+
+`-` as the file reads standard input as a buffer with no file, named `*stdin*`:
+
+```sh
+some-command | ov - --cwd ~/notes --mime text/markdown
+some-command | ov - --plain
+```
+
+`--cwd DIR` is the directory relative links and the file pickers start from (the
+current directory when absent), and `--mime TYPE` picks the document type
+(`text/x-org` when absent). The types, each mapped by the mode loader to the
+major mode a file of that kind gets: `text/x-org`, `text/org`, `text/markdown`,
+`text/x-markdown`, `text/plain`, and the source types `text/x-rust`,
+`text/x-python`, `text/javascript`, `text/typescript`, `text/x-go`,
+`application/json`, `application/toml` and `text/x-emacs-lisp`, with a few
+aliases; parameters such as `; charset=utf-8` are ignored. An unknown type is an
+error that lists the known ones. `--cwd` and `--mime` need `-`. `--print`,
+`--plain`, `--tree` and the viewer all take it; in the viewer keys come from
+`/dev/tty`. `q` returns to the stdin buffer like any buffer, but `M-RET` (editor)
+and `x i` (file information) say there is no file.
+
 #### Jump targets
 
 `--jump` accepts a raw source line, `line:`, `id:`, an `org:...` ID, `heading:`,

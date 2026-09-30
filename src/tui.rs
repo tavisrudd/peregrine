@@ -8612,6 +8612,13 @@ pub(super) fn run(
     run_interactive(source, path, target, zoom, None, false, duplicate)
 }
 
+/// Make the controlling terminal the viewer's standard input, after
+/// standard input was read as the document: keys, the terminal checks and
+/// the hangup watcher all use descriptor 0.
+pub(super) fn take_terminal_input() -> io::Result<()> {
+    key_input::use_controlling_terminal()
+}
+
 pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
     let launcher = directory.join(crate::mode::LAUNCHER_NAME);
     let empty = OutlineDocument::from_source(mode_for(&launcher), "", &launcher);
@@ -9925,7 +9932,12 @@ fn run_core(
                             || nav.app.editor_position(location.mark.source_line),
                             |view| (location.mark.source_line, view.editor_column()),
                         );
-                        let launch = if location.path.is_file() {
+                        let launch = if crate::paths::is_stdin_buffer(&location.path) {
+                            Err(io::Error::new(
+                                io::ErrorKind::NotFound,
+                                "standard input has no file to edit",
+                            ))
+                        } else if location.path.is_file() {
                             external::editor_launch(
                                 |name| std::env::var(name).ok(),
                                 &location.path,
@@ -11016,6 +11028,37 @@ mod tests {
             super::link_directory(Path::new("../x.org")).unwrap(),
             cwd.parent().unwrap_or(&cwd)
         );
+    }
+
+    #[test]
+    fn a_stdin_buffer_resolves_relative_links_against_its_directory() {
+        let dir = std::env::temp_dir().join(format!("ov-stdin-link-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("sub/other.org"), "* Other\n").unwrap();
+        let path = crate::mode::stdin_path(&dir, "text/markdown").unwrap();
+        crate::paths::install_stdin_buffer(path.clone(), b"# Start\n".to_vec());
+        assert!(crate::paths::is_stdin_buffer(&path));
+        assert_eq!(crate::paths::display_path(&path), "*stdin*");
+        assert_eq!(
+            crate::input_safety::read_text_bytes(&path).unwrap(),
+            b"# Start\n"
+        );
+        assert_eq!(
+            super::resolve_link_path(&path, "sub/other.org", None),
+            Some(dir.join("sub/other.org"))
+        );
+        let mut info = super::file_info::FileInfo::open(path.clone(), None);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while info.error().is_none() && std::time::Instant::now() < deadline {
+            info.poll();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let error = info.error().expect("file info fails").to_owned();
+        assert!(
+            error.contains("*stdin*") && error.contains("no file"),
+            "{error}"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

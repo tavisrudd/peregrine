@@ -97,6 +97,28 @@ struct Terminal;
 /// Set by the watcher thread when the terminal on standard input hung up.
 static HUNG_UP: AtomicBool = AtomicBool::new(false);
 
+/// Make `/dev/tty` standard input, for a viewer whose standard input was a
+/// pipe that has been read. Call it before [`watch_for_hangup`] and any
+/// terminal use, so that crossterm's reader and the watcher see the terminal
+/// and not the closed pipe.
+pub(super) fn use_controlling_terminal() -> io::Result<()> {
+    let tty = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/tty")
+        .map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!("no terminal to read keys from: {error}"),
+            )
+        })?;
+    // SAFETY: both descriptors are open; `dup2` replaces standard input.
+    if unsafe { libc::dup2(std::os::fd::AsRawFd::as_raw_fd(&tty), 0) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 /// Watch the terminal on standard input for a hangup (tmux killed, an SSH
 /// connection dropped) and make the input functions here report it.
 ///

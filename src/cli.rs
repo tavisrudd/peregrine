@@ -4,7 +4,7 @@
 use crate::document;
 use crate::input_safety;
 use crate::mode;
-use crate::paths::{display_home_path, resolve_input_path};
+use crate::paths::{display_home_path, resolve_input_path, Resolved};
 use crate::render::{install_worker_panic_hook, render, Decorations, FillColumns, FILL_COLUMNS};
 use crate::source_outline;
 use crate::tui;
@@ -33,9 +33,15 @@ fn is_view_alias(program: &str) -> bool {
     about = "Read-only Org and Markdown preview and outline explorer"
 )]
 struct Cli {
-    /// Org, Markdown, or source file to open
+    /// Org, Markdown, or source file to open; `-` reads standard input
     #[arg(value_name = "FILE")]
     file: Option<PathBuf>,
+    /// Directory that relative links resolve against for `-` (default: the current directory)
+    #[arg(long, value_name = "DIR")]
+    cwd: Option<PathBuf>,
+    /// Document type of `-`, such as text/markdown (default: text/x-org)
+    #[arg(long, value_name = "TYPE")]
+    mime: Option<String>,
     /// Render to stdout instead of opening the interactive explorer
     #[arg(long, conflicts_with = "tui")]
     print: bool,
@@ -93,6 +99,36 @@ fn parse_fill_column(value: &str) -> Result<usize, String> {
         .then_some(column)
         .ok_or_else(|| "fill column must be at least 20".to_owned())
 }
+
+/// Read standard input as a buffer with no file: its virtual path is in the
+/// directory links resolve against (`cwd`, or the current directory), named
+/// for the mode `mime` picks (Org when absent).
+fn read_stdin_buffer(cwd: Option<&Path>, mime: Option<&str>) -> Result<Resolved, String> {
+    let directory = match cwd {
+        Some(directory) => std::path::absolute(directory)
+            .map_err(|error| format!("{}: {error}", display_home_path(directory)))?,
+        None => env::current_dir()
+            .map_err(|error| format!("could not read current directory: {error}"))?,
+    };
+    if !directory.is_dir() {
+        return Err(format!(
+            "--cwd {}: not a directory",
+            display_home_path(&directory)
+        ));
+    }
+    let path = mode::stdin_path(&directory, mime.unwrap_or(DEFAULT_MIME))
+        .map_err(|error| error.to_string())?;
+    let bytes = input_safety::read_text(io::stdin().lock())
+        .map_err(|error| format!("standard input: {error}"))?;
+    crate::paths::install_stdin_buffer(path.clone(), bytes);
+    Ok(Resolved {
+        path,
+        duplicate: None,
+    })
+}
+
+/// The document type of standard input when `--mime` is absent.
+const DEFAULT_MIME: &str = "text/x-org";
 
 pub(crate) fn run() {
     install_worker_panic_hook();
@@ -164,11 +200,27 @@ pub(crate) fn run() {
             eprintln!("org-view: {problem}");
         }
     }
-    let resolved =
+    let resolved = if input_file == Path::new("-") {
+        read_stdin_buffer(args.cwd.as_deref(), args.mime.as_deref()).unwrap_or_else(|error| {
+            eprintln!("org-view: {error}");
+            process::exit(2);
+        })
+    } else if args.cwd.is_some() || args.mime.is_some() {
+        eprintln!("org-view: --cwd and --mime need - (standard input) as the FILE");
+        process::exit(2);
+    } else {
         resolve_input_path(input_file, initial_target.as_ref()).unwrap_or_else(|error| {
             eprintln!("org-view: {error}");
             process::exit(2);
-        });
+        })
+    };
+    if interactive && input_file == Path::new("-") {
+        // Standard input was the document; keys come from the terminal.
+        if let Err(error) = tui::take_terminal_input() {
+            eprintln!("org-view: {error}");
+            process::exit(1);
+        }
+    }
     let file = resolved.path;
     let mode = mode::mode_for(&file);
     // The document viewer shows the warning itself, where stderr would stay
