@@ -2069,8 +2069,17 @@
       "last": 241,
       "purpose": "Isearch leaves non-matching headings unfolded",
       "sequence": 230
+    },
+    {
+      "count": 1,
+      "first": 242,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 242,
+      "purpose": "Plain keeps Markdown escapes",
+      "sequence": 231
     }
   ],
-  "next_id": 242,
+  "next_id": 243,
   "schema": "codex-task-id-allocations-v1"
 }
