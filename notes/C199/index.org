@@ -30,8 +30,9 @@ glyphs live like colours.
 Candidates, named after their Emacs counterparts where one exists:
 
 - Heading bullets per level (=org-superstar-headline-bullets-list=;
-  today =heading_bullet= in =src/render.rs=: =◉ ● ○ ◦ ·=), the TODO and
-  DONE bullets (=⌖=, =✔=), and plain list bullets
+  today =heading_bullet= in =src/render.rs=: =● ● ○ ◦ ·=, level 1 bold),
+  the keyword markers and level numbers from C201 (runtime toggles now),
+  and plain list bullets
   (=org-superstar-item-bullet-alist=; =prettify_list_bullet=).
 - Leading stars shown or hidden (=org-hide-leading-stars=,
   =org-superstar-leading-bullet=).

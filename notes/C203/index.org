@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C203
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Coordinator check 2026-09-30: x f over README.md at 90x26 shows document text after each result row (README.mdld the CLI without Nix); intermittent across builds (1316 and 1330+ bad, 1325 good)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f151-62bd-7387-90d1-28c5c076767e
+:ADDED:    [2026-09-30 Wed 00:57]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 00:57]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
+#+title: C203 — Picker panel shows the document through its rows
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f151-62c5-768b-8892-189180f2359d
+:ADDED:    [2026-09-30 Wed 00:57]
+:END:
+
+Found by the coordinator 2026-09-30 while checking the transparent picker
+background: in =x f= over =README.md= at 90x26, each result row shows
+the document's text after the file name, for example
+
+#+begin_example
+1/355        Find file ~/src/org-view:                         │
+»  README.mdld the CLI without Nix                             │
+   .gitignoreld --release                                      │
+   AGENTS.md───────────────────────────────────────────────────╯
+#+end_example
+
+The rows past the file name keep the cells drawn beneath (a source
+block's text and frame). It shows on the deployed builds 1316 (8b373a2),
+1330 (8a85587) and 1335, and not on 1325 (718d887), each checked 0.8 s
+after =x f=, so it may depend on timing (the preview loading, a frame
+hold) rather than one commit. A result row must own its whole width:
+clear it before drawing, whatever its face's background (since the
+"Picker and minibuffer rows use the terminal's background" commit,
+=search-result= has no background by default, so the old background fill
+no longer hides anything).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f151-62ca-7099-a37e-e831860202a8
+:ADDED:    [2026-09-30 Wed 00:57]
+:END:
+
+- Allowed paths: =src/tui/search_ui.rs= (result and prompt rows), the
+  panel placement in the frame, =src/tui/canvas.rs=, tests.
+- Gate: every picker's prompt and result rows clear their full width
+  (text, background and attributes) before drawing, in =x f=, =x b=,
+  =r=, =g m=, =M-x=, xref and isearch; a canvas test with a document
+  drawn beneath; the frame checker or a tmux capture over README.md and a
+  source file at 100 and 54 columns shows no text from beneath.
+
+* TODO Rows own their width
+:PROPERTIES:
+:ID:       org:01a0f151-62cf-70cc-a461-026554209216
+:ADDED:    [2026-09-30 Wed 00:57]
+:END:
+
+Find why the rows keep the cells beneath, clear them, and pin it with a test.
