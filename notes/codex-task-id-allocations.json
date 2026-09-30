@@ -2096,8 +2096,17 @@
       "last": 244,
       "purpose": "More standard input options",
       "sequence": 233
+    },
+    {
+      "count": 1,
+      "first": 245,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 245,
+      "purpose": "Escaped pipe in Markdown table cells",
+      "sequence": 234
     }
   ],
-  "next_id": 245,
+  "next_id": 246,
   "schema": "codex-task-id-allocations-v1"
 }
