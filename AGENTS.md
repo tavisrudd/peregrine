@@ -65,7 +65,8 @@ performance, and the workflow rules every session follows.
   outside a keymap. Minor modes have kebab-case `…-mode` names, and a
   command bound only in a minor mode's map is named `<mode>-<cmd>`. New
   behaviour arrives as a new command in the right map, so `M-x` and
-  `*help*` list it.
+  `*help*` list it. The point: a mode's related commands are then easy to
+  find, customize (rebind) and document together.
 - Custom, per-view implementations are a last resort and need the user's
   explicit OK first: extend the shared interface or add an option instead.
   If neither works, stop, ask with the reason, and record the answer on the
