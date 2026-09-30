@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C36
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   QA pass 2026-09-29: findings that predate the merged fixes
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 21:50]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+- Card state STARTED → DONE [2026-09-29 Tue 22:08]
+  Note: 5d09f39, 7685b71, 70763f0
   Agent: opus-5.5-medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
