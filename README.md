@@ -64,7 +64,7 @@ An Org file opens interactively. These flags change what `ov` does:
 |---------------------------------------------------|--------------------------------------------------------------|
 | `--print`                                         | Writes a preview, colored on a terminal and plain when piped |
 | `--plain`                                         | Prints a preview as plain Org text, for agents (see below)   |
-| `--tree`                                          | Prints the outline with IDs and exits                        |
+| `--tree`                                          | Prints the outline as Org stars with IDs, plain, and exits   |
 | `--jump`                                          | Opens at a target (see Jump targets)                         |
 | `--zoom --print`                                  | Renders only the matching subtree                            |
 | `--tree --zoom --jump TARGET`                     | Prints only the target's subtree                             |
@@ -80,6 +80,13 @@ costs fewer bytes to read: headings show Org stars (`*`, `**`, `***`), wrapped
 table rows carry no `↳` sigil, source, example, quote and other blocks keep their
 `#+begin_` and `#+end_` lines around their own unwrapped lines with no frame, and
 tables use `|`, `-` and `+` as Org does, with no box-drawing characters.
+
+`--plain` keeps list bullets as typed (`-`, `+`, `*`, `1.`, `1)`) where the
+terminal view draws `–`, `➤` and `•`.
+
+`--tree` is always plain: one line per heading with Org stars for its depth
+(`*`, `**`, `***`) and no bullet glyphs, then the heading's ID in brackets; for a
+source file, each symbol's line number, stars for its depth and its label.
 
 `--plain` never wraps or re-flows: each source line is one output line, however
 long, so `--width` and the fill columns do not change it. Text is not indented to

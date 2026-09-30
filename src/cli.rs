@@ -241,13 +241,7 @@ pub(crate) fn run() {
             let symbols = source_outline::parse(mode, &bytes);
             let mut output = io::stdout().lock();
             for symbol in symbols {
-                if let Err(error) = writeln!(
-                    output,
-                    "{:>5} {}{}",
-                    symbol.line,
-                    "  ".repeat(symbol.depth.min(20)),
-                    symbol.label
-                ) {
+                if let Err(error) = writeln!(output, "{}", symbol.tree_row()) {
                     if error.kind() != io::ErrorKind::BrokenPipe {
                         eprintln!("org-view: {error}");
                         process::exit(1);
