@@ -1286,8 +1286,17 @@
       "last": 154,
       "purpose": "Readable README",
       "sequence": 143
+    },
+    {
+      "count": 1,
+      "first": 155,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 155,
+      "purpose": "Movement decisions",
+      "sequence": 144
     }
   ],
-  "next_id": 155,
+  "next_id": 156,
   "schema": "codex-task-id-allocations-v1"
 }
