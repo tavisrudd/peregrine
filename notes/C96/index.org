@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C96
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User direction 2026-09-29: hl-line and similar shared behaviour have a single implementation
 :CREATED_BY: Claude Code
@@ -16,6 +16,10 @@
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 - Card state STARTED → WAITING [2026-09-29 Tue 17:48]
   Note: Merged; gate needs the user's C60 face decision (one line in src/tui/current_line.rs)
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state WAITING → DONE [2026-09-29 Tue 19:30]
+  Note: One highlight 943ebf1; C60 applied 0fe757d
   Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
