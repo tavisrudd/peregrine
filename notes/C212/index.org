@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C212
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C210 spike 2026-09-30: the reference renderer is quadratic on broken inline markup
 :CREATED_BY: opus-5.5-medium
@@ -14,6 +14,11 @@
 - Card state TODO → STARTED [2026-09-30 Wed 10:22]
   Agent: opus-5.5-medium
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+- Card state STARTED → WAITING [2026-09-30 Wed 11:14]
+  Note: Deep nesting and unclosed [[ still quadratic inside orgize; patch orgize, cap, or wait for the fused render? Pre-mask costs 2-4% on Org renders.
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
 :END:
 #+title: C212 — Quadratic time on unclosed emphasis
 #+date: 2026-09-30
@@ -121,6 +126,10 @@ took 5 s at the control and 0.02 s now. Regression test:
 =org_line_of_many_backtick_spans_renders_in_linear_time=.
 
 ** Results: pre-masking unclosed markers
+:PROPERTIES:
+:ID:       org:01a0f386-2d15-7480-8fe2-b4c5e25ebe90
+:ADDED:    [2026-09-30 Wed 11:14]
+:END:
 
 =mask_unclosed_markers= runs once per Org document before the first parse
 and replaces with =x= each emphasis marker orgize cannot close: it follows
