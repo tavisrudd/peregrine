@@ -476,7 +476,7 @@ fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
         _ => match level {
             // One shape family that loses weight with depth.
             1 => "●",
-            2 => "•",
+            2 => "●",
             3 => "○",
             4 => "◦",
             _ => "·",
@@ -3556,7 +3556,7 @@ mod tests {
         let preview = render(source, 40, false);
         assert!(preview.contains("●₁ Parent\n  Parent body"));
         assert!(preview.contains("  – [ ] Parent task"));
-        assert!(preview.contains("*•₂ Child\n   Child body"));
+        assert!(preview.contains("*●₂ Child\n   Child body"));
         assert!(preview.contains("   │ echo child"));
         assert!(preview.contains("●₁ Sibling\n  Sibling body."));
     }
@@ -3569,7 +3569,7 @@ mod tests {
         assert!(preview.contains("\x1b[2;38;2;0;95;255mTODO"));
         assert!(preview.contains("\x1b[1;4;38;2;81;175;239mA link"));
         assert!(preview.contains(
-            "\x1b[38;2;36;39;48m*\x1b[0m\x1b[1;38;2;124;200;180m✔\x1b[0m\x1b[2;38;2;52;55;60m₂\x1b[0m\x1b[38;2;153;153;153m "
+            "\x1b[38;2;36;39;48m*\x1b[0m\x1b[38;2;124;200;180m✔\x1b[0m\x1b[2;38;2;52;55;60m₂\x1b[0m\x1b[38;2;153;153;153m "
         ));
         assert!(preview.contains("\x1b[2;38;2;34;139;34mDONE"));
     }
@@ -4966,7 +4966,7 @@ mod tests {
                 "⌖₁ TODO [#A] Alpha bravo charlie delta echo foxtrot",
                 "             golf hotel :one:two:",
                 "  body",
-                "*•₂ Next",
+                "*●₂ Next",
             ]
             .map(String::from),
             "{rows:?}"

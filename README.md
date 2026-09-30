@@ -186,8 +186,8 @@ in-app navigation. A Markdown link or backticked path made only of dots (`.`,
 #### Headings
 
 Headings show their TODO keyword, `[#A]` priority and `:tags:`. Each level has
-a bullet that loses weight with depth (`● • ○ ◦ ·`), followed by the level
-number in faint subscript digits (`●₁`, `•₂`). A heading wider
+a bullet that loses weight with depth (`● ● ○ ◦ ·`, level 1 bold), followed by the level
+number in faint subscript digits (`●₁`, `●₂`). A heading wider
 than the window wraps with a hanging indent under its title (at most a third of
 the width), the tags stay after the title text, and a word wider than a row,
 such as a long file path, breaks at the row edge (in a list item too).
@@ -841,7 +841,7 @@ bat installed on your system may be another version than the one built into
 | Face                            | Default                 | Used for                                                              |
 |---------------------------------|-------------------------|-----------------------------------------------------------------------|
 | `org-level-1`                   | #a2d5ab bold            | Level 1 headings.                                                     |
-| `org-level-2`                   | #7cc8b4 bold            | Level 2 headings.                                                     |
+| `org-level-2`                   | #7cc8b4                 | Level 2 headings.                                                     |
 | `org-level-3`                   | #39aea9                 | Level 3 headings.                                                     |
 | `org-level-4`                   | #4a9ea0                 | Level 4 headings.                                                     |
 | `org-level-5`                   | #5b8f95                 | Level 5 headings.                                                     |

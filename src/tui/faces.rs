@@ -232,7 +232,7 @@ faces! {
     /// Level 1 headings.
     ORG_LEVEL_1 "org-level-1" = fg(162, 213, 171).bold();
     /// Level 2 headings.
-    ORG_LEVEL_2 "org-level-2" = fg(124, 200, 180).bold();
+    ORG_LEVEL_2 "org-level-2" = fg(124, 200, 180);
     /// Level 3 headings.
     ORG_LEVEL_3 "org-level-3" = fg(57, 174, 169);
     /// Level 4 headings.
@@ -1258,7 +1258,7 @@ mod tests {
         let theme = default_theme();
         let ansi = |face: FaceId| theme.specs[face.0 as usize].ansi;
         assert_eq!(ansi(ORG_LEVEL_1), "\x1b[1;38;2;162;213;171m");
-        assert_eq!(ansi(ORG_LEVEL_2), "\x1b[1;38;2;124;200;180m");
+        assert_eq!(ansi(ORG_LEVEL_2), "\x1b[38;2;124;200;180m");
         assert_eq!(ansi(LINK), "\x1b[1;4;38;2;81;175;239m");
         assert_eq!(theme.link_continuation, "\x1b[4;1;38;2;81;175;239m");
         assert_eq!(ansi(BOLD), "\x1b[1m");
