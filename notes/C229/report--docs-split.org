@@ -1,0 +1,303 @@
+#+title: Proposal: global rules and routed context docs
+
+* Approach
+:PROPERTIES:
+:ID:       org:01a0f3bb-99df-710e-be43-d77e43cba96a
+:ADDED:    [2026-09-30 Wed 12:12]
+:END:
+
+Both files keep only what every task must obey. Everything that describes how one
+area works (a module map entry, a per-feature implementation note, a tool recipe)
+moves to one context doc under =docs/context/=, and each of the two files ends with
+a routing table that says which doc to read and when. Text moves verbatim except for
+the trims named below; a diff check (every moved line found in exactly one new file)
+is the gate. Context docs are Org files, so the viewer and the docs rules apply to
+them; none gets a =#+startup= line.
+
+The line numbers below are those of the current files on main.
+
+* 1. What stays in AGENTS.md
+:PROPERTIES:
+:ID:       org:01a0f3bb-99e5-796c-9433-6def318c0f95
+:ADDED:    [2026-09-30 Wed 12:12]
+:END:
+
+| Section (current lines)                               | Decision                                                             |
+|-------------------------------------------------------+----------------------------------------------------------------------|
+| Opening paragraph and Product direction (1-26)        | Stays whole.                                                         |
+| Architecture principles (29-79): one implementation   | Stays whole: these are the rules every change is judged by.          |
+| per behaviour, traits, major mode, dispatch, mode     |                                                                      |
+| APIs, named commands and namespaces, custom per-view  |                                                                      |
+| last resort                                           |                                                                      |
+| Module map (80-245, one bullet per file)              | Moves out (see section 3). Replaced by a five-line paragraph naming |
+|                                                       | the top-level layout (=src/main.rs=, =cli.rs=, =mode.rs=, =tui/=,    |
+|                                                       | =render/=, =crates/ov-render=, =docs/=, =notes/=) and the routing    |
+|                                                       | table.                                                               |
+| Performance rules (246-269)                           | Stays, trimmed to: read performance.org before touching input,       |
+|                                                       | drawing, caches or background work; the WorkerJob/permit rules; the  |
+|                                                       | review-every-larger-change rule with a pointer to the measurement    |
+|                                                       | doc for the recipe; the picker regression rule moves to the          |
+|                                                       | pickers doc.                                                         |
+| 1. Starting a session: go (272-303)                   | Stays whole.                                                         |
+| 2. Cards and the lane (304-356)                       | Stays, but the two emacs command blocks and the stamp command move   |
+|                                                       | to =docs/context/cards.org=; the rules (one lane, one card per task, |
+|                                                       | c set, never edit a TODO keyword by hand, provenance) stay.          |
+| 3. Commits and code checks (357-403, 507-509)         | Stays: the three checks, guarded-cargo, OOM rules, commit rules,     |
+|                                                       | edition, widths, tests, scratch rule.                                |
+| 3. Checking interactive behaviour (404-506)           | Moves to =docs/context/ui-testing.org= except a six-line rule that   |
+|                                                       | stays: every UI-visible fix is checked in a real terminal on a       |
+|                                                       | private tmux server (=-L=), by text and by screenshot, at desktop    |
+|                                                       | and phone width; never the user's own tmux server; read the doc for  |
+|                                                       | the recipe.                                                          |
+| 4. Keeping docs current (510-547)                     | Stays, with the change in section 5.                                 |
+| 5. Writing Org (548-604)                              | Prose, headline and diagram rules stay. The link-form table and its  |
+|                                                       | SHA rules move to =docs/context/org-links.org=, routed "when you     |
+|                                                       | write or edit an Org file in notes/ or docs/"; one line keeps the   |
+|                                                       | rule "use only file-rev: and id: forms".                             |
+
+* 2. What stays in performance.org
+:PROPERTIES:
+:ID:       org:01a0f3bb-99ea-775c-8cc6-390a892fa1dc
+:ADDED:    [2026-09-30 Wed 12:12]
+:END:
+
+| Section (current lines)                               | Decision                                                             |
+|-------------------------------------------------------+----------------------------------------------------------------------|
+| Mandate (3-18)                                        | Stays.                                                               |
+| Frame and input invariants (20-72)                    | Stays whole: all seven apply to any change near the frame.           |
+| Data layout and cache ownership (74-98)               | Stays whole.                                                         |
+| Measurement and acceptance rules 1-15 (100-180)       | Stays. Rule 8 loses its pointer to "Current implementation and      |
+|                                                       | debt" (the syntect noise is stated in the measurement doc); the      |
+|                                                       | =input-path-layout= anchor in rule 9 stays, since the debt bullets   |
+|                                                       | and the harness text link to it.                                     |
+| Retained controls, Comparison harness, Allocation     | Move to =docs/context/measurement.org= (tool recipes and recorded    |
+| regressions, Source scroll harness (182-328)          | null ranges). One paragraph each stays only if it is a rule; none is |
+|                                                       | (the allocation-regression rule is already invariant 5).             |
+| Current implementation and debt (330-604)             | Moves out entirely, bullet by bullet, into the area docs of section  |
+|                                                       | 3. A three-line stub keeps the standing debt rule: a path brought    |
+|                                                       | under an allocation regression asserts zero, or its count as a      |
+|                                                       | ceiling recorded as debt in the area doc; never raise a ceiling.     |
+
+* 3. Context docs
+:PROPERTIES:
+:ID:       org:01a0f3bb-99ef-7ee0-a317-d5eba8518801
+:ADDED:    [2026-09-30 Wed 12:12]
+:END:
+
+Each doc opens with one sentence saying what it covers and ends with "Invariants
+this area leans on" linking the performance.org invariant numbers. "AGENTS.md
+bullets" are module-map bullets, named by their first words.
+
+| Doc                                   | Holds                                                                                         | Read when                                                                                   |
+|---------------------------------------+-----------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------------------|
+| docs/context/render.org               | AGENTS.md bullets: =src/render.rs=, =src/render/code.rs= and =table.rs=, =src/document.rs=,   | Any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_scan.rs=,    |
+|                                       | =src/org_node.rs=, =src/org_scan.rs=, =src/folds.rs=, =src/commit_outline.rs= (fold state).   | =src/folds.rs=, or to what a document renders.                                              |
+|                                       | Debt bullets: "Paragraph and heading reflow", "Org renders through the fused pass", "The      |                                                                                             |
+|                                       | viewer's own hash maps", "Documents with highlighted code blocks still vary", "The general    |                                                                                             |
+|                                       | document presenter" (the last also in drawing).                                               |                                                                                             |
+| docs/context/drawing-and-input.org    | AGENTS.md bullets: =src/tui/canvas.rs=, =presenter.rs=, =input_pace.rs=, =header_line.rs=,    | Any change to the canvas, presenter, event loop, frame pacing, resize, faces or themes,     |
+|                                       | =current_line.rs=, =motion.rs=, =narrowing.rs=, =frame_timing.rs=, =faces.rs=,                | the header, the modeline, movement or narrowing; any change that adds a per-row or          |
+|                                       | =theme_picker.rs=, =crates/ov-render=, =src/tui/keymap.rs=, =help.rs=, =src/tui.rs=.          | per-frame loop.                                                                             |
+|                                       | Debt bullets: "Every frame is timed", "Faces resolve once", "Every row is cells", "=run_core= |                                                                                             |
+|                                       | paces terminal frames", "The terminal's size, not the loop's cached =screen="," "The          |                                                                                             |
+|                                       | general document presenter", "The allocation regressions in =src/tui/alloc_regression.rs=",   |                                                                                             |
+|                                       | "Test executables from C15 onward".                                                           |                                                                                             |
+| docs/context/background-work.org      | AGENTS.md bullets: =src/tui/async_open.rs=, the WorkerJob rules of "Performance rules".       | Any change that spawns a thread or child process, adds a worker, or makes a frame wait      |
+|                                       | Debt bullets: "Background jobs (=WorkerJob=", "A document stage", "An Org or Markdown         | for a result (stages, styling holds, typeahead).                                            |
+|                                       | document highlights each code block".                                                         |                                                                                             |
+| docs/context/source-view.org          | AGENTS.md bullets: =src/tui/source_view.rs= and =source_outline.rs=, =highlight.rs=.          | Any change under =src/tui/source_view*= or =src/source_outline.rs=, or to tree-sitter       |
+|                                       | Debt bullet: "Each source view has one highlight worker". Section "Source scroll harness"     | outlines and source highlighting.                                                           |
+|                                       | stays in measurement.org and is linked.                                                       |                                                                                             |
+| docs/context/navigation-and-pickers.org | AGENTS.md bullets: =src/tui/navigation.rs=, =mark_picker.rs=, =preview.rs= and =buffer.rs=, | Any change to a picker, the preview pipeline, history, marks, buffer switching, the         |
+|                                       | =orderless.rs=, =overlay.rs=, =confirm.rs=, =message_log.rs=, =paths.rs=, =mode.rs=.          | overlay, or how a file picks its mode. Also holds the picker regression rule from           |
+|                                       | Debt bullet: "Every picker that previews a buffer". Picker/preview testing rule from          | "Performance rules" (typing, Esc, cursor stability on a large listing).                     |
+|                                       | "Performance rules".                                                                          |                                                                                             |
+| docs/context/file-info-and-external.org | AGENTS.md bullets: =src/tui/external.rs=, =src/cli.rs=. Debt bullet: "=x i= collects         | Any change to =x i=, the editor handoff, suspend, URL opening or CLI output modes.          |
+|                                       | complete metadata".                                                                           |                                                                                             |
+| docs/context/measurement.org          | performance.org sections Retained controls, Comparison harness, Allocation regressions,       | Any change that needs a control/candidate comparison (anything under drawing, render,       |
+|                                       | Source scroll harness; debt bullets "The release profile", "Documents with highlighted code", | caches, input or workers), or a change to =scripts/bench*=, =retain-bin.sh=. AGENTS.md      |
+|                                       | "With address randomization off", "=~/.cache/org-view/bin/control-86ffdd8=", "Prior          | bullets: =scripts/retain-bin.sh=, =bench_ab.py=, =frame_check.py=, =alloc_count.rs=,        |
+|                                       | measurements and corpora", "The Elisp scroll".                                                | =test_fixtures.rs=.                                                                         |
+| docs/context/ui-testing.org           | AGENTS.md 3. "Checking interactive behaviour" in full, with the click and wait_for helpers,   | Any UI-visible change, before calling it done; any bug report about what the screen shows.  |
+|                                       | logging stubs, raw mouse bytes, screenshots; bullet =scripts/pane-shot=.                      |                                                                                             |
+| docs/context/cards.org                | The emacs blocks of section 2 (mark DONE by ID, stamp headings); bullet for the =Makefile=.   | When you create a card, change a finding or task state, or edit a card or lane file.        |
+| docs/context/org-links.org            | The link-form table and its SHA and anchor rules from section 5; =src/paths.rs= link ID       | When you write or edit an Org file in =notes/= or =docs/=, or change link resolution.       |
+|                                       | lookup note.                                                                                  |                                                                                             |
+
+There is no links-specific performance material in either file today: link pulse
+frames and link restarts sit inside the source highlight bullet, so they go to
+source-view.org. If the user wants a links doc for link resolution and hover, it
+would start empty; the proposal does not create it.
+
+The module map bullets not named above (=src/main.rs=, =scripts/guarded-cargo=,
+=Makefile=, design-doc pointers) go to the doc of their area; the design-doc
+pointers (line 243) stay in AGENTS.md inside the routing table as a last row.
+
+* 4. Routing tables
+:PROPERTIES:
+:ID:       org:01a0f3bb-99f4-73e7-ac22-835f8fcee8b3
+:ADDED:    [2026-09-30 Wed 12:12]
+:END:
+
+** End of AGENTS.md
+:PROPERTIES:
+:ID:       org:01a0f3bb-99f9-7b1a-954d-96e16d3eead1
+:ADDED:    [2026-09-30 Wed 12:12]
+:END:
+
+#+begin_example
+## Context docs
+
+Read the doc for your area before you change it, in addition to this file.
+A change that spans areas reads each one. Update the doc when the change makes
+a line in it untrue.
+
+| Area you change                                   | Read                                      |
+|---------------------------------------------------+-------------------------------------------|
+| Renderer, documents, folds, Org scan, projections | docs/context/render.org                   |
+| Canvas, presenter, event loop, pacing, faces,     | docs/context/drawing-and-input.org        |
+| header, modeline, movement, narrowing, keymap     |                                           |
+| Threads, child processes, worker holds, stages    | docs/context/background-work.org          |
+| Source views, tree-sitter outlines, highlighting  | docs/context/source-view.org              |
+| Pickers, preview, history, marks, overlays, modes | docs/context/navigation-and-pickers.org   |
+| File information, editor handoff, CLI output      | docs/context/file-info-and-external.org   |
+| A performance claim or comparison, bench scripts  | docs/context/measurement.org              |
+| Any UI-visible change (before done)               | docs/context/ui-testing.org               |
+| Cards, findings, lane files                       | docs/context/cards.org                    |
+| Writing or editing Org in notes/ or docs/         | docs/context/org-links.org                |
+| Design intent and user decisions                  | docs/window-and-position-plan-2026-09-28.org, |
+|                                                   | docs/adr-0001-render-system.org           |
+#+end_example
+
+** End of performance.org
+:PROPERTIES:
+:ID:       org:01a0f3bb-99fe-77ea-8be3-3bffb3a15258
+:ADDED:    [2026-09-30 Wed 12:12]
+:END:
+
+#+begin_example
+* Context docs
+:PROPERTIES:
+:ID:       org:01a0f3bb-9a03-74d2-a29f-cc4a2410f196
+:ADDED:    [2026-09-30 Wed 12:12]
+:END:
+
+The rules above apply to every change. How each area meets them today, its
+measured figures and its recorded debt are in the doc for the area.
+
+| Area you change                              | Read                                   | Invariants it leans on |
+|----------------------------------------------+----------------------------------------+------------------------|
+| Renderer, reflow, fused pass                 | docs/context/render.org                | 5, 6                   |
+| Canvas, presenter, loop, pacing, faces       | docs/context/drawing-and-input.org     | 1, 2, 3, 5             |
+| Workers, holds, stages, child processes      | docs/context/background-work.org       | 2, 4                   |
+| Source view highlighting                     | docs/context/source-view.org           | 2, 4                   |
+| Pickers and preview                          | docs/context/navigation-and-pickers.org| 1, 2                   |
+| Startup, first frame, =x i=, CLI             | docs/context/file-info-and-external.org| 7                      |
+| Any comparison or new benchmark              | docs/context/measurement.org           | all                    |
+#+end_example
+
+The two tables use the same doc names, so a doc is renamed in both or neither.
+
+* 5. Change to AGENTS.md section 4
+:PROPERTIES:
+:ID:       org:01a0f3bb-9a09-7e57-96a7-85960e0a20a4
+:ADDED:    [2026-09-30 Wed 12:12]
+:END:
+
+Replace the two bullets for AGENTS.md and performance.org with:
+
+#+begin_example
+- =AGENTS.md= and =performance.org=: rules that apply to every task, and the
+  routing tables. A paragraph belongs in one of them only if an agent working
+  in an unrelated area would break it by not knowing it. Everything else is
+  task-specific.
+- =docs/context/<area>.org=: how an area works now, its module map entries,
+  its implementation notes, figures and recorded debt. A change that moves a
+  module, adds one, or changes an area's current behaviour or debt updates the
+  area doc (and the routing table if a new area appears). Put a new
+  per-feature note in the area's doc, never in AGENTS.md or performance.org.
+#+end_example
+
+The docs check gains one line: run the =rg= over =docs/context= as well, and when a
+task touches an area with no doc, add the row to the routing tables in the same commit.
+
+* 6. Live references to update
+:PROPERTIES:
+:ID:       org:01a0f3bb-9a0d-7c9a-a829-432939371dc2
+:ADDED:    [2026-09-30 Wed 12:12]
+:END:
+
+Cards in =notes/org-view/active= (C228, C229, C43, C44) and =next= only; done cards
+and dated reports are history and stay.
+
+| File:line                                   | Mentions                                   | Change                                        |
+|---------------------------------------------+--------------------------------------------+-----------------------------------------------|
+| notes/C43/index.org:42                      | performance.org "current implementation    | point to the area doc (drawing-and-input or   |
+|                                             | and debt"                                  | background-work)                              |
+| notes/C44/index.org:40-41                   | same                                       | source-view.org                               |
+| notes/C43/index.org:48, C44:48, C32:62,     | "Measurement and acceptance" (rules)       | unchanged; the rules stay                     |
+| C34:59, C73:34                              |                                            | (C73:34 also names the harness: measurement)  |
+| notes/C84/index.org:40                      | performance.org "Retained controls"        | measurement.org                               |
+| notes/C34/index.org:42,52,78-80             | large-Rust scroll recipe in performance.org| measurement.org                               |
+| notes/C18..C25 (C18:47, C19:47, C20:48,     | id link to Measurement and acceptance,     | unchanged; the ID stays in performance.org    |
+| C21:31,49, C22:47, C23:48, C24:59, C25:67)  | pinned at 4172609                          |                                               |
+| notes/C13:35                                | "update performance.org's ..."             | check the target; likely the area doc         |
+| notes/C102:35, C165:38, C197:52, C209:46,   | "performance.org" as an allowed path       | add the area doc to the allowed paths         |
+| C219:37, C59:44, C62:35, C82:37             |                                            |                                               |
+| notes/C56:40, C61:36-37                     | "the tmux recipe" in AGENTS.md             | ui-testing.org                                |
+| notes/C111:47,180,395, C49:53               | links to performance.org / AGENTS.md       | pinned file-rev links still resolve; leave   |
+| src/tui/alloc_regression.rs:6-7             | "recorded as debt in performance.org under | change to the area doc name                   |
+|                                             | Current implementation and debt"           |                                               |
+| scripts/bench_ab.py:4                       | "performance.org, Measurement and          | unchanged (rules stay)                        |
+|                                             | acceptance"                                |                                               |
+| scripts/guarded-cargo:8                     | AGENTS.md "Builds and memory"              | unchanged (stays)                             |
+| src/tui/{frame_timing.rs:14,16,81,          | performance.org invariant numbers          | unchanged (invariants keep their numbers)     |
+| preview.rs:13, buffer.rs:26,                |                                            |                                               |
+| source_view.rs:1227}                        |                                            |                                               |
+| docs/adr-0001-render-system.org:53,360      | performance.org (file-rev c132d5e)         | unchanged; pinned                             |
+| src/render.rs:5993-5994, bench_ab.py:72-73, | AGENTS.md and performance.org used as      | see open question 2                           |
+| highlight.rs:457                            | test fixtures and bench corpus             |                                               |
+| src/paths.rs:23, src/tui.rs:7798, Makefile:2| AGENTS.md as repo-root marker / pointer    | unchanged                                     |
+
+README.md has no reference to either file, so it needs no change. The two C1 review
+and plan docs under =docs/= mention performance.org only by pinned link.
+
+The "Current implementation and debt" heading has an Org ID
+(=org:0a031d1f-...=); no live card links to it by ID. Move it with the stub.
+
+* 7. Size
+:PROPERTIES:
+:ID:       org:01a0f3bb-9a12-7845-af43-8563b00e6a98
+:ADDED:    [2026-09-30 Wed 12:12]
+:END:
+
+| File            | Now (lines / bytes) | After (estimate)   |
+|-----------------+---------------------+--------------------|
+| AGENTS.md       | 604 / 37 KB         | about 300 / 18 KB  |
+| performance.org | 604 / 38 KB         | about 200 / 15 KB  |
+| docs/context/*  | none                | about 700 / 45 KB  |
+
+The context docs total is larger than the removed text only by headings, one-line
+openers, and the routing rows.
+
+* 8. Open questions
+:PROPERTIES:
+:ID:       org:01a0f3bb-9a17-7e4f-8c82-9ec58e58adc5
+:ADDED:    [2026-09-30 Wed 12:12]
+:END:
+
+1. Should the go loop's card rules (section 2) stay whole in AGENTS.md? The proposal
+   keeps the rules and moves only the emacs command blocks, because every =go=
+   session follows them.
+2. =AGENTS.md= and =performance.org= are benchmark and test corpora (=render.rs=,
+   =bench_ab.py=, =highlight.rs=). Shrinking them changes the corpus hash and the
+   instruction baselines of the Markdown and Org documents in every future
+   comparison. Accept that, with one note in measurement.org recording the change
+   date, or pin the corpora to a fixture copy under =tests/= first?
+3. Is one doc per area at this granularity right, or should drawing-and-input and
+   navigation-and-pickers each split further (motion and keymap would be the first
+   cut)? The proposal keeps them whole until one passes about 250 lines.
+4. Doc format: Org (proposed, so the viewer shows them with its own features) or
+   Markdown?
+5. Should the routing table rows be enforced, for example by a test that every
+   =src/**/*.rs= path is covered by one row, as the mode loader guard scans =SOURCES=?
