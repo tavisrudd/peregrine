@@ -1763,8 +1763,17 @@
       "last": 207,
       "purpose": "One binary-file rule for the rg listing",
       "sequence": 196
+    },
+    {
+      "count": 1,
+      "first": 208,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 208,
+      "purpose": "Markdown code span colouring cost",
+      "sequence": 197
     }
   ],
-  "next_id": 208,
+  "next_id": 209,
   "schema": "codex-task-id-allocations-v1"
 }
