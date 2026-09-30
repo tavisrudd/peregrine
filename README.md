@@ -237,6 +237,13 @@ with the kitty keyboard protocol are ignored.
 | `g s`, `g e`           | Jump to the start and end                                              |
 | `C-l`                  | Cycle the current line through the center, top and bottom, and repaint |
 
+A jump to a heading or symbol (a followed link, `M-t`, a mark from `r` or
+`g m`, a match of the tree's search) places it the same way in every view:
+in the middle of the window when the heading and everything under it fit,
+raised only as far as the end of that subtree needs to show; otherwise one
+fifth of the way down, so its start fills the window. Wrapped lines count as
+the rows they take.
+
 `C-l` repaints the whole screen, which also refreshes every tmux client showing
 the pane; in a minibuffer or picker it keeps that menu's meaning. `C-l`, focus
 returning to the terminal and any input after a size-change signal also ask the

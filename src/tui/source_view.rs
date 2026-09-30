@@ -876,6 +876,10 @@ pub(super) struct SourceView {
     link_landing: Option<SourceMark>,
     link_flash: Option<super::LinkPulse>,
     landing_target: Option<String>,
+    /// Point's line and the top row after a jump placed before the outline
+    /// arrived: the jump is placed again, by its symbol's rows, once it
+    /// does, unless point or the top has moved since.
+    jump_awaiting_outline: Option<(usize, usize)>,
     external_picker_rows: Option<usize>,
     /// Source, incremental search or the symbol tree: one mode at a time.
     mode: SourceMode,
@@ -1254,8 +1258,6 @@ impl SourceView {
             1
         }
         .clamp(1, total.max(1));
-        let viewport = height.saturating_sub(2);
-        let top = point.saturating_sub(1).saturating_sub(viewport / 2);
         let path = link.path.clone();
         let path_label = super::buffer_label(major_mode, &path, link.revision.as_deref());
         let modified = fs::metadata(&path)
@@ -1299,7 +1301,7 @@ impl SourceView {
             modified,
             revision: link.revision.clone(),
             total,
-            top,
+            top: 0,
             point,
             current_line_highlight: CurrentLineHighlight::new(CurrentLineOptions::SOURCE),
             point_column: None,
@@ -1312,6 +1314,7 @@ impl SourceView {
             link_landing: None,
             link_flash: None,
             landing_target: link.search.clone(),
+            jump_awaiting_outline: None,
             external_picker_rows: None,
             mode: SourceMode::Source,
             cache: HashMap::new(),
@@ -1349,6 +1352,9 @@ impl SourceView {
             pending_link: None,
             echo_message: notice,
         };
+        if link.line.is_some() || link.search.is_some() {
+            view.place_source_jump();
+        }
         view.request_visible();
         Ok(view)
     }
@@ -1503,7 +1509,7 @@ impl SourceView {
     /// symbol has nothing nested in it.
     fn set_child_folds(&mut self, fold: bool) -> bool {
         let index = self.current_symbol_index();
-        let subtree = index.map(|index| (index, self.symbol_subtree_end(index)));
+        let subtree = index.map(|index| (index, self.outline.subtree_end(index)));
         let (root, range) = match subtree {
             Some((index, end)) if end > index + 1 => (Some(index), index + 1..end),
             Some((index, _)) if self.outline.parent(index, 0..index).is_some() => return false,
@@ -1569,15 +1575,6 @@ impl SourceView {
         SymbolTree(self)
     }
 
-    /// The index after the last symbol inside `index`'s subtree.
-    fn symbol_subtree_end(&self, index: usize) -> usize {
-        let depth = self.outline[index].depth;
-        self.outline[index + 1..]
-            .iter()
-            .position(|symbol| symbol.depth <= depth)
-            .map_or(self.outline.len(), |count| index + 1 + count)
-    }
-
     fn select_current_symbol(&mut self) {
         // The innermost symbol enclosing point, as the header shows it; the
         // last symbol starting above point only when none encloses it.
@@ -1641,7 +1638,7 @@ impl SourceView {
         search.matches = matches;
         search.selected = selected;
         if let Some(&index) = search.matches.get(selected) {
-            self.symbol_tree().point_to_row(index);
+            self.select_tree_match(index);
         }
     }
 
@@ -1649,9 +1646,15 @@ impl SourceView {
         if let Some(search) = self.tree_search_mut() {
             if search.step(amount, wrap) {
                 let index = search.matches[search.selected];
-                self.symbol_tree().point_to_row(index);
+                self.select_tree_match(index);
             }
         }
+    }
+
+    /// A tree search's match: selected, and placed as a jump places it.
+    fn select_tree_match(&mut self, index: usize) {
+        self.tree_selected = index;
+        self.symbol_tree().place_jump();
     }
 
     /// The header's breadcrumb as it would be drawn now.
@@ -2028,7 +2031,8 @@ impl SourceView {
             .and_then(|search| search.matches.get(search.selected))
             .copied()
         {
-            self.go_to(line);
+            self.show_line(line);
+            self.center_point(false);
         } else {
             self.request_visible();
         }
@@ -2207,19 +2211,27 @@ impl SourceView {
         Ok(())
     }
 
+    /// The symbols the background parse found, in place.
+    fn install_outline(&mut self, outline: PreparedOutline) {
+        self.outline = outline.symbols;
+        self.outline_parents = outline.parents;
+        self.outline_at_line = outline.at_line;
+        self.outline_ready = true;
+        self.rebuild_visibility(self.visible_row().saturating_sub(self.top));
+        if self.jump_awaiting_outline.take() == Some((self.point, self.top)) {
+            self.place_jump();
+        }
+        self.refresh_picker();
+        if self.tree_only() {
+            self.select_current_symbol();
+            self.refresh_tree_search();
+        }
+    }
+
     pub(super) fn poll(&mut self) -> bool {
         let mut changed = false;
         if let Ok(outline) = self.outline_result.try_recv() {
-            self.outline = outline.symbols;
-            self.outline_parents = outline.parents;
-            self.outline_at_line = outline.at_line;
-            self.outline_ready = true;
-            self.rebuild_visibility(self.visible_row().saturating_sub(self.top));
-            self.refresh_picker();
-            if self.tree_only() {
-                self.select_current_symbol();
-                self.refresh_tree_search();
-            }
+            self.install_outline(outline);
             changed = true;
         }
         // Take a bounded number of worker results per poll, so no producer
@@ -2814,10 +2826,23 @@ impl SourceView {
         self.go_to(line);
     }
 
+    /// Point to `line`, shown, with the window placed as a jump places it.
     pub(super) fn go_to(&mut self, line: usize) {
+        self.show_line(line);
+        self.place_source_jump();
+    }
+
+    /// [`OutlineMotion::place_jump`], placed again once the outline
+    /// arrives if it has not yet.
+    fn place_source_jump(&mut self) {
+        self.place_jump();
+        self.jump_awaiting_outline = (!self.outline_ready).then_some((self.point, self.top));
+    }
+
+    /// Point to `line`, unfolding and widening as far as it needs.
+    fn show_line(&mut self, line: usize) {
         self.point = line.clamp(1, self.total.max(1));
         self.reveal_line(self.point);
-        self.center_point(false);
     }
 
     pub(super) fn draw(&mut self, canvas: &mut Canvas) -> io::Result<()> {
@@ -3253,10 +3278,21 @@ impl OutlineMotion for SourceView {
         self.point == self.outline[entry].line
     }
 
+    fn entry_row(&self, entry: usize) -> Option<usize> {
+        self.visible.row_of(self.outline.get(entry)?.line)
+    }
+
+    /// A symbol ends on its own last line, before any text between it and
+    /// the next symbol.
+    fn subtree_end_row(&self, entry: usize) -> Option<usize> {
+        let last = self.visible.nearest(self.outline.get(entry)?.end_line)?;
+        Some(self.visible.row_of(last)? + 1)
+    }
+
     /// The zoomed symbol's subtree while zoomed.
     fn entry_range(&self) -> std::ops::Range<usize> {
         match self.zoom {
-            Some(zoom) => zoom..self.symbol_subtree_end(zoom),
+            Some(zoom) => zoom..self.outline.subtree_end(zoom),
             None => 0..self.outline.len(),
         }
     }
@@ -3318,6 +3354,10 @@ impl OutlineMotion for SymbolTree<'_> {
 
     fn point_on_entry(&self, _entry: usize) -> bool {
         true
+    }
+
+    fn entry_row(&self, entry: usize) -> Option<usize> {
+        Some(entry)
     }
 
     fn go_to_entry(&mut self, entry: usize) {
@@ -3383,6 +3423,7 @@ impl buffer::Fit for SourceView {
 impl buffer::LandOnMark for SourceView {
     fn land_on_mark(&mut self, mark: &FileMark) -> bool {
         self.restore_external_mark(mark.source_mark());
+        self.place_source_jump();
         true
     }
 }
@@ -4415,6 +4456,151 @@ mod tests {
 
     fn key(view: &mut SourceView, code: KeyCode, modifiers: KeyModifiers) {
         view.handle(Event::Key(KeyEvent::new(code, modifiers)));
+    }
+
+    /// Rust with a short function (`short`, two lines) and a long one
+    /// (`long`, taller than any window) between filler, and in the symbol
+    /// tree a function (`leaf`) and a module (`many`) whose methods fill
+    /// more than the tree's window, both away from its ends.
+    fn jump_source() -> String {
+        let filler = |name: &str| format!("fn {name}() {{\n{}}}\n", "    let x = 1;\n".repeat(40));
+        let many: String = (0..40)
+            .map(|index| format!("    fn method{index}() {{}}\n"))
+            .collect();
+        format!(
+            "{}{}fn short() {{\n}}\nfn long() {{\n{}}}\nfn leaf() {{}}\n{}mod many {{\n{many}}}\n{}",
+            (0..20)
+                .map(|index| format!("fn top{index}() {{}}\n"))
+                .collect::<String>(),
+            filler("before"),
+            "    let y = 2;\n".repeat(60),
+            filler("middle"),
+            filler("after"),
+        )
+    }
+
+    /// The line of the first source line starting with `prefix`.
+    fn line_starting(source: &str, prefix: &str) -> usize {
+        source
+            .lines()
+            .position(|line| line.starts_with(prefix))
+            .unwrap()
+            + 1
+    }
+
+    /// Where the placement rule puts a symbol: centred when it fits
+    /// (`fits`), else one fifth down, in a window `rows` tall.
+    fn placed_row(rows: usize, fits: bool) -> usize {
+        if fits {
+            rows / 2
+        } else {
+            rows / 5
+        }
+    }
+
+    fn assert_placed(view: &SourceView, line: usize, fits: bool) {
+        assert_eq!(view.point, line);
+        assert_eq!(
+            view.visible_row() - view.top,
+            placed_row(view.viewport(), fits),
+            "line {line}"
+        );
+    }
+
+    #[test]
+    fn a_source_link_centres_a_short_symbol_and_puts_a_long_one_one_fifth_down() {
+        let source = jump_source();
+        let (mut view, path) = open_ready("jump-link", "rs", &source, None);
+        for (prefix, fits) in [("fn short", true), ("fn long", false)] {
+            let line = line_starting(&source, prefix);
+            view.land_on_link(line, None);
+            assert_placed(&view, line, fits);
+        }
+        // A line inside a symbol is centred.
+        view.land_on_link(line_starting(&source, "fn long") + 30, None);
+        assert_placed(&view, line_starting(&source, "fn long") + 30, true);
+        std::fs::remove_file(path).unwrap();
+        // A file opened at the symbol is placed by the same rule.
+        let line = line_starting(&source, "fn long");
+        let (view, path) = open_ready("jump-open", "rs", &source, Some(line));
+        assert_placed(&view, line, false);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_source_jump_before_the_outline_arrives_is_placed_again_when_it_does() {
+        let source = jump_source();
+        let line = line_starting(&source, "fn long");
+        let (mut view, path) = open_ready("jump-early", "rs", &source, None);
+        // The symbols as the background parse hands them over, taken back
+        // so the jump comes first.
+        let outline = PreparedOutline {
+            symbols: std::mem::take(&mut view.outline),
+            parents: std::mem::take(&mut view.outline_parents),
+            at_line: std::mem::take(&mut view.outline_at_line),
+        };
+        view.outline_ready = false;
+        view.land_on_link(line, None);
+        // With no symbols yet the line is one row: centred.
+        assert_placed(&view, line, true);
+        view.install_outline(outline);
+        assert_placed(&view, line, false);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_symbol_search_places_its_match_by_the_jump_rule() {
+        let source = jump_source();
+        for (query, prefix, fits) in [("short", "fn short", true), ("long", "fn long", false)] {
+            let (mut view, path) = open_ready("jump-mt", "rs", &source, Some(1));
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
+            for ch in query.chars() {
+                key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+            }
+            assert_placed(&view, line_starting(&source, prefix), fits);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn source_mark_landing_places_it_by_the_jump_rule() {
+        use super::super::buffer::LandOnMark;
+        let source = jump_source();
+        let (mut view, path) = open_ready("jump-mark", "rs", &source, None);
+        for (prefix, fits) in [("fn short", true), ("fn long", false)] {
+            let line = line_starting(&source, prefix);
+            let mark = FileMark::source(
+                &path,
+                None,
+                SourceMark {
+                    line,
+                    screen_offset: 0,
+                },
+            );
+            assert!(view.land_on_mark(&mark));
+            assert_placed(&view, line, fits);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn symbol_tree_search_places_its_match_by_the_jump_rule() {
+        let source = jump_source();
+        for (query, label, fits) in [("leaf", "fn leaf", true), ("many", "mod many", false)] {
+            let (mut view, path) = open_ready("jump-tree", "rs", &source, Some(1));
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
+            for ch in query.chars() {
+                key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+            }
+            assert_eq!(view.outline[view.tree_selected].label, label);
+            assert_eq!(
+                view.tree_selected - view.tree_top,
+                placed_row(view.tree_rows(), fits),
+                "{query}"
+            );
+            std::fs::remove_file(path).unwrap();
+        }
     }
 
     /// Rust and plain text source views draw point's row through the one

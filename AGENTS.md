@@ -145,11 +145,13 @@ performance, and the workflow rules every session follows.
   and whether a search is active through `CurrentLine`.
 - `src/tui/motion.rs`: the one set of movement primitives every window runs: point
   up and down, pages and half pages, the edges, the wheel, bursts of held keys and
-  wheel ticks, `C-l` recentring, and sibling and parent motion over an outline. A
+  wheel ticks, `C-l` recentring, sibling and parent motion over an outline, and
+  where a jump leaves the window (`OutlineMotion::place_jump`). A
   window answers its rows, point, top row and height through `PointMotion`
   (`MotionOptions`: text windows keep end padding, the trees end flush, the quick
   preview leaves point to the wheel); a mode's outline answers entry levels through
-  `OutlineLevels`, and `OutlineMotion` moves over it. Documents, `*log*`, `*help*`,
+  `OutlineLevels`, and `OutlineMotion` moves over it, asking the window which rows
+  an entry and its subtree take. Documents, `*log*`, `*help*`,
   source views, both trees and the quick preview implement them; pickers move their
   selection with `search_ui::SearchSelection` (step, wrap, page keys, wheel, click).
 - `src/tui/frame_timing.rs`: `FRAME_BUDGET`, `STARTUP_BUDGET` and `FrameTimer`, the

@@ -14,6 +14,7 @@ use super::{
     async_open::{spawn_named, WorkerJob, WorkerPermit},
     canvas::Canvas,
     file_link_bytes, load_buffer_text, modeline_file_label,
+    motion::OutlineMotion,
     navigation::{BufferKey, Navigation, Visit},
     preview::{Landing, Preview, PreviewOptions, Target},
     promote_mark, search_prompt,
@@ -484,7 +485,7 @@ pub(super) fn preview_mark(
         app.marks.push(saved.mark);
         app.pop_mark();
     }
-    app.center_cursor();
+    app.place_jump();
     app
 }
 

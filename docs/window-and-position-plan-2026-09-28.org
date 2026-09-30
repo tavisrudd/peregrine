@@ -329,7 +329,12 @@ Zoom is per window, including when two windows display the same buffer.
   =M-t=, marks, tree search, in documents and source views alike) centres
   it when the heading and its subtree fit in the viewport, and otherwise
   places the heading one fifth of the way down from the top (decided
-  2026-09-29, card C155).
+  2026-09-29, card C155). Status: implemented once, as
+  =OutlineMotion::place_jump= in =src/tui/motion.rs=; each view answers
+  only the rows an entry and its subtree take (wrapped rows count). A
+  heading whose subtree fits is centred but raised as far as the subtree's
+  last row needs to show, and the window's end rule holds near the end of
+  the buffer.
 - <<decision-fold-levels>> Fold depth is set by an =f= prefix: =f <n>=
   shows headline levels 1 to =n= exactly, =f <arrow>= one level more or
   less (decided 2026-09-29, card C168); =RET= stays a two-way toggle.

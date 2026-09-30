@@ -1327,7 +1327,7 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
         let mut view = SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
         view.set_picker(Some(*picker));
         if let Landing::Mark(mark) = &target.landing {
-            view.restore_external_mark(mark.source_mark());
+            super::buffer::LandOnMark::land_on_mark(&mut view, mark);
         }
         view.wait_for_first_viewport(permit)?;
         return Ok(Buffer::Source(Box::new(view)));
