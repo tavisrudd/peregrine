@@ -785,8 +785,10 @@ and `*log*`, and a background job that panics reports the same detail. `*log*`
 keeps the most recent 1000 entries.
 
 Each entry is its own Org heading: a level keyword (`INFO`, `WARN` for a partial
-project scan or a duplicate Org ID, `PERF` for a frame over the 8 ms budget or a
-start over 16 ms to the first frame, `ERROR`), the time to the millisecond, and
+project scan or a duplicate Org ID, `PERF` for a frame over the 8 ms budget, a
+start over 16 ms to the first frame, or a file the fast Org renderer does not cover
+yet, drawn by the slower reference renderer instead (once per file and construct,
+with the construct's line), `ERROR`), the time to the millisecond, and
 a one-line summary; details such as the files that share an Org ID or the rest
 of a multi-line error are the heading's body; a `PERF` entry lists the frame's
 phases (input, update, code hold, canvas, terminal write) and what was on

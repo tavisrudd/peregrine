@@ -66,6 +66,17 @@ pub(super) enum EntryKind {
     /// A link being followed or opened, and how that went. The target is
     /// kept as the link names it, sanitized for display.
     Link { target: String, event: LinkEvent },
+    /// A file the fused render refused, drawn by the reference renderer:
+    /// the construct it refused at and that line, and how many renders
+    /// fell back in the session so far.
+    RenderFallback {
+        path: PathBuf,
+        /// The buffer's name, for a generated buffer such as `*log*`.
+        name: Option<String>,
+        line: Option<usize>,
+        what: &'static str,
+        count: usize,
+    },
 }
 
 /// What happened to a link, for its `*log*` entry.
@@ -178,6 +189,8 @@ pub(crate) struct MessageLog {
     /// The last notice text, so an echo message that stays on screen for
     /// several passes of the event loop is recorded once.
     last_notice: String,
+    /// The files and constructs a render fallback was recorded for.
+    fallbacks: Vec<(PathBuf, &'static str)>,
 }
 
 impl MessageLog {
@@ -241,6 +254,36 @@ impl MessageLog {
     pub(super) fn push_link(&mut self, target: &str, event: LinkEvent) {
         let target = crate::input_safety::sanitize_label(target).into_owned();
         self.push_entry(event.level(), EntryKind::Link { target, event });
+    }
+
+    /// Records that the reference renderer drew `path`, shown in `mode`,
+    /// because the fused render refused `what` (at `line`), once per file
+    /// and construct.
+    pub(super) fn push_render_fallback(
+        &mut self,
+        path: &Path,
+        mode: &'static crate::mode::MajorMode,
+        line: Option<usize>,
+        what: &'static str,
+    ) {
+        if self
+            .fallbacks
+            .iter()
+            .any(|(seen, seen_what)| *seen_what == what && seen == path)
+        {
+            return;
+        }
+        self.fallbacks.push((path.to_owned(), what));
+        self.push_entry(
+            Level::Perf,
+            EntryKind::RenderFallback {
+                path: path.to_owned(),
+                name: mode.buffer_name(path),
+                line,
+                what,
+                count: crate::render::reference_renders(),
+            },
+        );
     }
 
     /// Records a frame over budget. It goes to the log only, never to the
@@ -347,6 +390,23 @@ impl From<&LogEntry> for OrgNode {
             EntryKind::Link { target, event } => {
                 node.title = format!("{stamp} {}", event.summary(target)).into();
             }
+            EntryKind::RenderFallback {
+                path,
+                name,
+                line,
+                what,
+                count,
+            } => {
+                node.title = OrgText::from(format!("{stamp} Reference render of "))
+                    .with(file_link(path, line.map(FileSpot::Line), name.as_deref()))
+                    .with(format!(": {what}"));
+                node.body.push(OrgBlock::Paragraph(vec![format!(
+                    "The fused render does not cover {what}{}, so the reference \
+                     renderer drew the file. Reference renders this session: {count}.",
+                    line.map_or_else(String::new, |line| format!(" (line {line})"))
+                )
+                .into()]));
+            }
         }
         node
     }
@@ -443,6 +503,47 @@ mod tests {
             out.push('\n');
         }
         out
+    }
+
+    #[test]
+    fn a_render_fallback_is_logged_once_per_file_and_construct() {
+        let mut log = MessageLog::default();
+        let plan = Path::new("/srv/notes/plan.org");
+        let org = crate::mode::mode_for(plan);
+        for _ in 0..3 {
+            log.push_render_fallback(plan, org, Some(12), "timestamp");
+        }
+        log.push_render_fallback(plan, org, None, "drawers shown");
+        log.push_render_fallback(Path::new("/srv/notes/b.org"), org, Some(1), "timestamp");
+        let text = untimed(&log);
+        assert_eq!(log.entry_count(), 3, "{text}");
+        assert!(
+            text.contains(
+                "* PERF T Reference render of [[file:/srv/notes/plan.org::line:12]\
+                 [/srv/notes/plan.org]]: timestamp\n"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("does not cover timestamp (line 12)"),
+            "{text}"
+        );
+        // `*log*` itself falls back (its free text is literal): recording
+        // that and showing the log again adds no second entry.
+        let mut log = MessageLog::default();
+        log.push("Opened a.org".to_owned());
+        for _ in 0..3 {
+            let app = log_app(&log, 80, 20);
+            let (what, line) = app.render_fallback().expect("literal spans refused");
+            assert_eq!(what, "literal spans");
+            log.push_render_fallback(&app.path, app.major_mode, line, what);
+        }
+        assert_eq!(log.entry_count(), 2);
+        assert!(
+            untimed(&log).contains("* PERF T Reference render of *log*: literal spans\n"),
+            "{}",
+            untimed(&log)
+        );
     }
 
     #[test]

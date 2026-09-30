@@ -745,6 +745,8 @@ struct App {
     title: Option<String>,
     folded: Folds,
     outline: Vec<OutlineItem>,
+    /// The window's renderer, whose arenas every relayout reuses.
+    renderer: crate::render::Renderer,
     view: RenderOutput,
     /// The theme generation `view` and everything drawn from it were
     /// styled with; a theme swap renders them again (see `restyle`).
@@ -828,6 +830,22 @@ fn hold_window_frame(
 }
 
 impl App {
+    /// What the fused render refused in the view on screen, which the
+    /// reference renderer drew instead: the construct, and its line in
+    /// the file when the buffer holds the whole file.
+    fn render_fallback(&self) -> Option<(&'static str, Option<usize>)> {
+        let refused = self.view.fallback?;
+        let line = refused
+            .offset
+            .filter(|_| self.source_byte_base == 0)
+            .map(|offset| {
+                self.source_line_offsets
+                    .partition_point(|start| *start <= offset)
+                    .max(1)
+            });
+        Some((refused.what, line))
+    }
+
     fn search(&self) -> Option<&Search> {
         match &self.mode {
             ViewMode::Search(search) => Some(search),
@@ -1344,22 +1362,11 @@ impl App {
             title: document_title(source),
             folded,
             outline,
-            view: RenderOutput {
-                text: String::new(),
-                headings: Vec::new(),
-                source_first_lines: Vec::new(),
-                source_lines: Vec::new(),
-                code_blocks: Vec::new(),
-            },
+            renderer: crate::render::Renderer::default(),
+            view: RenderOutput::default(),
             theme_generation: faces::generation(),
             highlighted_code: Vec::new(),
-            full_view: RenderOutput {
-                text: String::new(),
-                headings: Vec::new(),
-                source_first_lines: Vec::new(),
-                source_lines: Vec::new(),
-                code_blocks: Vec::new(),
-            },
+            full_view: RenderOutput::default(),
             full_plain_lines: Vec::new(),
             lines: Vec::new(),
             plain_lines: Vec::new(),
@@ -2738,15 +2745,18 @@ impl App {
         self.width = width;
         self.height = height;
         self.theme_generation = faces::generation();
-        self.view = render_view_with_source_highlighting(
-            &self.source,
-            render_width,
-            true,
-            &self.folded,
-            self.show_drawers,
-            false,
-            self.paragraph_layout,
-            self.literals.view(0..self.source.len()),
+        self.renderer.render(
+            &crate::render::RenderInput {
+                source: &self.source,
+                width: render_width,
+                color: true,
+                folded: &self.folded,
+                show_drawers: self.show_drawers,
+                highlight_source_blocks: false,
+                layout: self.paragraph_layout,
+                literals: self.literals.view(0..self.source.len()),
+            },
+            &mut self.view,
         );
         if let Some(row) = org_title_row(self, self.source_byte_base == 0, render_width) {
             prepend_org_title_row(&mut self.view, &row);
@@ -2878,13 +2888,7 @@ impl App {
                 .for_each(|cache| *cache = None);
         }
         self.full_plain_lines = Vec::new();
-        self.full_view = RenderOutput {
-            text: String::new(),
-            headings: Vec::new(),
-            source_first_lines: Vec::new(),
-            source_lines: Vec::new(),
-            code_blocks: Vec::new(),
-        };
+        self.full_view = RenderOutput::default();
     }
 
     fn waiting_for_code_highlighting(&self) -> bool {
@@ -8931,6 +8935,14 @@ fn run_core(
             messages.push_error(notice.clone());
             echo_notice = Some((notice, Some(Instant::now() + Duration::from_secs(5))));
             redraw = true;
+        }
+        // A document the fused render refused is noted in `*log*`, once
+        // per file and construct, when its whole text has rendered (not
+        // for an earlier stage of a large file, cut mid-element).
+        if nav.source_view.is_none() && !nav.staging() {
+            if let Some((what, line)) = nav.app.render_fallback() {
+                messages.push_render_fallback(&nav.app.path, nav.app.major_mode, line, what);
+            }
         }
         if echo_notice
             .as_ref()

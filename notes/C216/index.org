@@ -38,12 +38,34 @@ back to the reference renderer on =Unsupported=.
 - Gate: Output byte-identical to the reference renderer (text, row maps, heading rows, code block spans) over every repository Org file and the synthetic corpus at 100, 54 and 30 columns, coloured and plain; a =bench_ab.py= receipt. A warm re-render allocates nothing
   (=count_allocations=). The fallback is counted and logged, never silent.
 
-* TODO Pass behind the renderer
+* DONE Pass behind the renderer
 :PROPERTIES:
 :ID:       org:01a0f352-f0fb-7940-8a76-d541fc685f0e
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 11:12] \\
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
 Start from branch =c210=; replace the =--c210= harness with the real call path; keep the reference for =Unsupported=.
+
+Result: =Renderer= in =src/render.rs= is the one entry of every render
+(the =render_view*= functions and the document window's relayout, which
+keeps its arenas); it runs the pass and falls back to the reference on
+=Unsupported=, kept in =RenderOutput::fallback=, counted by
+=reference_renders= and logged to =*log*= (=PERF=, once per file and
+construct, not for an intermediate stage). The pass refuses up front what
+it does not render: Markdown, literal spans, drawers shown, item, block
+and drawer folds, and highlighted blocks (coloured =--print=); emphasis
+nested past its cap is now refused rather than read as text. The outline,
+drawn-link index and harness stay on branch =c210= for C217 and C218.
+Receipt, plain =--print=, instructions per copy against 033edd9:
+synthetic 3.46 MB 0.334 (cycles 0.23), window plan 0.52, =performance.org=
+0.61, README 1.00, the C1 report (refused a tenth of the way in) 1.006;
+coloured =--print= 1.001 to 1.007 before the up-front block refusal;
+scroll harness a wash (=~/.cache/org-view/ab/20260930T110453-c216-task1-plain/=
+and =20260930T110541-c216-task1-color/=).
 
 * TODO Fitting table cells taken whole
 :PROPERTIES:

@@ -4,10 +4,12 @@
 //! about terminals, input or the event loop.
 
 mod code;
+mod fused;
 mod table;
 
 use code::CodeBlock;
 pub(crate) use code::{install_worker_panic_hook, is_expected_worker_panic, CodeHighlightCache};
+pub(crate) use fused::Unsupported;
 use table::{render_table_row, table_layouts};
 
 use crate::document::{LiteralKind, LiteralSpan, LiteralView};
@@ -23,7 +25,7 @@ use orgize::{
     ParseConfig, SyntaxKind,
 };
 use std::borrow::Cow;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::OnceLock;
 use std::{
     collections::HashMap,
@@ -369,12 +371,16 @@ pub(crate) struct HeadingRow {
     pub(crate) title: String,
 }
 
+#[derive(Default)]
 pub(crate) struct RenderOutput {
     pub(crate) text: String,
     pub(crate) headings: Vec<HeadingRow>,
     pub(crate) source_first_lines: Vec<Option<usize>>,
     pub(crate) source_lines: Vec<Option<usize>>,
     pub(crate) code_blocks: Vec<CodeBlockSpan>,
+    /// Why the fused pass refused this text, when the reference renderer
+    /// drew it instead.
+    pub(crate) fallback: Option<Unsupported>,
 }
 
 impl RenderOutput {
@@ -2790,6 +2796,59 @@ const FRAME_COLOR: FaceId = faces::ORG_BLOCK_BORDER;
 const WRAP_SIGIL_COLOR: FaceId = faces::WRAP_SIGIL;
 const FRAME_BG: FaceId = faces::ORG_BLOCK;
 
+/// Renders the fused pass refused since the process started, each drawn by
+/// the reference renderer instead.
+static REFERENCE_RENDERS: AtomicUsize = AtomicUsize::new(0);
+
+/// How many renders the reference renderer drew because the fused pass
+/// refused their text.
+pub(crate) fn reference_renders() -> usize {
+    REFERENCE_RENDERS.load(Ordering::Relaxed)
+}
+
+/// Everything one render reads.
+#[derive(Clone, Copy)]
+pub(crate) struct RenderInput<'a> {
+    pub(crate) source: &'a str,
+    pub(crate) width: usize,
+    pub(crate) color: bool,
+    pub(crate) folded: &'a Folds,
+    pub(crate) show_drawers: bool,
+    /// Whether source blocks are highlighted as they render; otherwise
+    /// they are framed and their colour is left to the viewer's
+    /// background highlighter.
+    pub(crate) highlight_source_blocks: bool,
+    pub(crate) layout: ParagraphLayout,
+    /// The spans of `source` its projection marked literal.
+    pub(crate) literals: LiteralView<'a>,
+}
+
+/// The renderer: the fused single pass ([`fused`]) with its arenas, kept
+/// between renders so a warm render allocates nothing, and the reference
+/// renderer for text the pass refuses. Every render goes through here; a
+/// window keeps one, other callers use a fresh one through
+/// [`render_view_with_source_highlighting`].
+#[derive(Default)]
+pub(crate) struct Renderer {
+    fused: fused::Fused,
+}
+
+impl Renderer {
+    /// Renders `input` into `out`, reusing its buffers. When the fused pass
+    /// refuses the text, the reference renderer draws it, the refusal is
+    /// kept in `out.fallback` and counted in [`reference_renders`].
+    pub(crate) fn render(&mut self, input: &RenderInput<'_>, out: &mut RenderOutput) {
+        match self.fused.render(input) {
+            Ok(()) => self.fused.move_into(input.source, out),
+            Err(refused) => {
+                REFERENCE_RENDERS.fetch_add(1, Ordering::Relaxed);
+                *out = render_reference(input);
+                out.fallback = Some(refused);
+            }
+        }
+    }
+}
+
 pub(crate) fn render_view(
     source: &str,
     width: usize,
@@ -2855,6 +2914,7 @@ pub(crate) fn render_view_with_layout(
     )
 }
 
+/// Renders once, through a fresh [`Renderer`].
 #[allow(clippy::too_many_arguments)] // Each is one input of the rendered rows.
 pub(crate) fn render_view_with_source_highlighting(
     source: &str,
@@ -2866,6 +2926,37 @@ pub(crate) fn render_view_with_source_highlighting(
     layout: ParagraphLayout,
     literals: LiteralView<'_>,
 ) -> RenderOutput {
+    let mut out = RenderOutput::default();
+    Renderer::default().render(
+        &RenderInput {
+            source,
+            width,
+            color,
+            folded,
+            show_drawers,
+            highlight_source_blocks,
+            layout,
+            literals,
+        },
+        &mut out,
+    );
+    out
+}
+
+/// The reference renderer: orgize's parse, then the rows. It draws
+/// everything the fused pass refuses, and is what the pass is compared
+/// with.
+fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
+    let RenderInput {
+        source,
+        width,
+        color,
+        folded,
+        show_drawers,
+        highlight_source_blocks,
+        layout,
+        literals,
+    } = *input;
     let rules = layout.markup_rules();
     let structure = visible_source_with_rules(source, folded, show_drawers, rules, literals);
     let labels = custom_id_labels(source, &structure.headings);
@@ -3615,6 +3706,7 @@ pub(crate) fn render_view_with_source_highlighting(
         source_first_lines,
         source_lines,
         code_blocks,
+        fallback: None,
     }
 }
 
