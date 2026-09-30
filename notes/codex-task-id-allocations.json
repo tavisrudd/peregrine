@@ -1862,8 +1862,17 @@
       "last": 218,
       "purpose": "Outline from the pass",
       "sequence": 207
+    },
+    {
+      "count": 1,
+      "first": 219,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 219,
+      "purpose": "Revision cache",
+      "sequence": 208
     }
   ],
-  "next_id": 219,
+  "next_id": 220,
   "schema": "codex-task-id-allocations-v1"
 }
