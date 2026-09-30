@@ -15,6 +15,7 @@
 //!   first heading holds the file's own properties.
 
 use crate::render::{starts_ascii_ci, todo_keywords};
+use std::collections::HashSet;
 
 /// What one source line is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -248,6 +249,89 @@ impl<'a> Iterator for OrgLines<'a> {
     }
 }
 
+/// The heading offsets that start folded, from the file's `#+STARTUP:`
+/// keyword and each heading's `:VISIBILITY:` property, as Emacs's
+/// `org-set-startup-visibility` reads them:
+/// - `overview` and `fold` (the file's words) fold every heading;
+///   `showall`, `showeverything` and `nofold` fold none; the last such word
+///   wins;
+/// - `:VISIBILITY: folded` folds the heading, `all` opens it and every
+///   heading below it, `children` opens it and folds every heading below
+///   it, so only its direct children show. Properties apply in document
+///   order over the file's setting.
+///
+/// `content` (the file's word or a property value) shows every heading and
+/// no body text, which a fold, hiding a whole subtree, cannot express; it
+/// changes nothing.
+pub(crate) fn startup_folds(source: &str) -> HashSet<usize> {
+    #[derive(Clone, Copy)]
+    enum Visibility {
+        Folded,
+        Children,
+        All,
+    }
+    let mut fold_all = false;
+    // Offset, level and `:VISIBILITY:` of each heading.
+    let mut headings: Vec<(usize, usize, Option<Visibility>)> = Vec::new();
+    for line in structure(source) {
+        match line.kind {
+            LineKind::Heading(heading) => headings.push((line.offset, heading.level, None)),
+            LineKind::Text if headings.is_empty() => {
+                let rest = line.text.trim_start();
+                if starts_ascii_ci(rest, "#+startup:") {
+                    for word in rest["#+startup:".len()..].split_whitespace() {
+                        match word.to_ascii_lowercase().as_str() {
+                            "overview" | "fold" => fold_all = true,
+                            "showall" | "showeverything" | "nofold" => fold_all = false,
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            LineKind::Property { key, value } if key.eq_ignore_ascii_case("visibility") => {
+                if let Some(heading) = headings.last_mut() {
+                    heading.2 = match value.to_ascii_lowercase().as_str() {
+                        "folded" => Some(Visibility::Folded),
+                        "children" => Some(Visibility::Children),
+                        "all" => Some(Visibility::All),
+                        _ => None,
+                    };
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut folded: HashSet<usize> = if fold_all {
+        headings.iter().map(|heading| heading.0).collect()
+    } else {
+        HashSet::new()
+    };
+    for (index, &(offset, level, visibility)) in headings.iter().enumerate() {
+        let Some(visibility) = visibility else {
+            continue;
+        };
+        let below = headings[index + 1..]
+            .iter()
+            .take_while(|heading| heading.1 > level);
+        match visibility {
+            Visibility::Folded => {
+                folded.insert(offset);
+            }
+            Visibility::Children => {
+                folded.remove(&offset);
+                folded.extend(below.map(|heading| heading.0));
+            }
+            Visibility::All => {
+                folded.remove(&offset);
+                for heading in below {
+                    folded.remove(&heading.0);
+                }
+            }
+        }
+    }
+    folded
+}
+
 /// Byte ranges of `#+begin_` .. `#+end_` blocks, end line included. Like
 /// orgize, a block whose end line does not come before the next headline is
 /// not a block (see the rules above).
@@ -271,7 +355,7 @@ pub(crate) fn block_ranges(source: &str) -> Vec<(usize, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{lines, Heading, LineKind};
+    use super::{lines, startup_folds, Heading, LineKind};
 
     fn kinds(source: &str) -> Vec<LineKind<'_>> {
         lines(source).map(|line| line.kind).collect()
@@ -334,6 +418,59 @@ mod tests {
                 LineKind::DrawerEnd,
             ]
         );
+    }
+
+    fn folds(source: &str) -> Vec<usize> {
+        let mut folds: Vec<_> = startup_folds(source).into_iter().collect();
+        folds.sort_unstable();
+        folds
+    }
+
+    #[test]
+    fn startup_keyword_sets_the_files_folds() {
+        let body = "* A
+** A1
+* B
+";
+        assert_eq!(folds(body), Vec::<usize>::new());
+        assert_eq!(folds(&format!("#+STARTUP: overview\n{body}")), [20, 24, 30]);
+        assert_eq!(folds(&format!("#+startup: fold\n{body}")), [16, 20, 26]);
+        assert_eq!(
+            folds(&format!("#+STARTUP: showall\n{body}")),
+            Vec::<usize>::new()
+        );
+        assert_eq!(
+            folds(&format!("#+STARTUP: overview showeverything\n{body}")),
+            Vec::<usize>::new()
+        );
+        assert_eq!(
+            folds(&format!("#+STARTUP: nofold\n{body}")),
+            Vec::<usize>::new()
+        );
+        // `content` cannot be a fold; a keyword after the first heading
+        // is not a file keyword.
+        assert_eq!(
+            folds(&format!("#+STARTUP: content\n{body}")),
+            Vec::<usize>::new()
+        );
+        assert_eq!(folds("* A\n#+STARTUP: overview\n"), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn visibility_property_sets_a_headings_folds() {
+        let source = "* A\n:PROPERTIES:\n:VISIBILITY: folded\n:END:\n** A1\n* B\n:PROPERTIES:\n:visibility: children\n:END:\n** B1\n*** B2\n* C\n:PROPERTIES:\n:VISIBILITY: content\n:END:\n";
+        let at = |needle: &str| source.find(needle).unwrap();
+        assert_eq!(folds(source), [0, at("** B1"), at("*** B2")]);
+        let source = format!("#+STARTUP: overview\n{source}");
+        let at = |needle: &str| source.find(needle).unwrap();
+        // `children` opens B itself and keeps its descendants folded; the
+        // heading with an unsupported value keeps the file's setting.
+        assert_eq!(
+            folds(&source),
+            [at("* A"), at("** A1"), at("** B1"), at("*** B2"), at("* C")]
+        );
+        let all = "#+STARTUP: overview\n* A\n:PROPERTIES:\n:VISIBILITY: all\n:END:\n** A1\n* B\n";
+        assert_eq!(folds(all), [all.find("* B").unwrap()]);
     }
 
     #[test]

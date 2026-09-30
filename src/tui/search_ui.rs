@@ -297,7 +297,7 @@ pub(super) fn draw_result(
     matches: &[(usize, usize)],
 ) {
     let column = begin_result(canvas, row, selected);
-    canvas.text_mapped(row, column, text, width.saturating_sub(column));
+    canvas.text_mapped_elided(row, column, text, width.saturating_sub(column));
     canvas.patch_chars(row, matches, match_patch(selected));
     end_result(canvas, row, width, selected);
 }
@@ -370,6 +370,42 @@ mod tests {
         assert_eq!(initial_selection(&[3, 9, 15], 10, false), 2);
         assert_eq!(initial_selection(&[3, 9, 15], 2, true), 2);
         assert_eq!(first_visible_match(18, 12, 8), 8);
+    }
+
+    #[test]
+    fn cut_result_rows_end_with_an_ellipsis_and_keep_match_columns() {
+        // 54 columns, as on a phone: the row is the marker column, a space
+        // and 52 columns of text.
+        let doc = "Open a file from the list, remembering where it was opened";
+        let mut canvas = Canvas::new(54, 1);
+        draw_result(&mut canvas, 0, doc, 54, false, &[(0, 4), (48, 56)]);
+        let text = canvas.row_text(0);
+        assert_eq!(text.trim_end().chars().count(), 54);
+        assert!(
+            text.trim_end()
+                .ends_with("remembering where it was\u{2026}"),
+            "{text}"
+        );
+        let plain = |column: usize| canvas.row(0)[column].bg;
+        // The match on the first word is patched; the one that is cut off
+        // is clipped without touching the ellipsis.
+        assert_ne!(canvas.row(0)[2].bg, plain(20));
+        assert_eq!(canvas.row(0)[53].bg, plain(20));
+        // Wide characters give up their whole cell to the ellipsis.
+        let mut canvas = Canvas::new(8, 1);
+        draw_result(
+            &mut canvas,
+            0,
+            "\u{4e2d}\u{6587}\u{5b57}\u{7b26}\u{4e32}",
+            8,
+            false,
+            &[],
+        );
+        assert_eq!(canvas.row_text(0).trim_end(), "  \u{4e2d}\u{6587}\u{2026}");
+        // Text that fits is untouched.
+        let mut canvas = Canvas::new(12, 1);
+        draw_result(&mut canvas, 0, "0123456789", 12, false, &[]);
+        assert_eq!(canvas.row_text(0).trim_end(), "  0123456789");
     }
 
     #[test]
