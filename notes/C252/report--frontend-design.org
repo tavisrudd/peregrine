@@ -1,0 +1,337 @@
+#+title: C252 — Controller frontend design options
+#+date: 2026-09-30
+
+* Confirmed scope
+:PROPERTIES:
+:ID:       org:01a0f48b-f7df-73ed-9645-194b67818ebc
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+The user wants an explicit frontend mode in which the process that starts ov
+can serve virtual files and send interaction commands, while ov can request
+resources and send events back. Multiple buffers are required from the first
+working slice. A later phase may inject commands in a new namespace, with
+keybindings and M-x integration, implemented by a WASM module.
+
+This is a researched proposal, not an implemented protocol or an approved
+choice of transport, framing, lifecycle defaults or extension ABI.
+
+* What other applications do
+:PROPERTIES:
+:ID:       org:01a0f48b-f7e6-726b-b766-19d8b530abc2
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+** tmux: command requests and asynchronous events
+:PROPERTIES:
+:ID:       org:01a0f48b-f7eb-7151-be08-0ff97c260a8c
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+[[https://man.openbsd.org/tmux#CONTROL_MODE][tmux control mode]] receives newline-terminated commands and returns output
+blocks delimited by begin/end/error records. Notifications are separated from
+command output. Its [[https://github.com/tmux/tmux/wiki/Control-Mode][control-mode guide]] describes driving sessions and panes
+through this connection rather than sending terminal keys.
+
+Takeaway for ov: make semantic commands and unsolicited events distinguishable,
+correlate replies, and address objects by stable IDs. Screen bytes should stay
+on the terminal channel. tmux's command language is useful precedent, but a
+new text grammar would add quoting and parser work for structured resources.
+
+** Neovim: RPC, buffer APIs and a separate UI protocol
+:PROPERTIES:
+:ID:       org:01a0f48b-f7f1-7076-a6c6-820655920fe6
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+[[https://neovim.io/doc/user/api/#rpc][Neovim's API]] supports external calls and events over MessagePack-RPC, with
+separate APIs for buffers and windows. Its RPC ordering rules include a
+reverse-response constraint for nested requests; copying those rules would
+need explicit justification. The [[https://neovim.io/doc/user/api-ui-events/][remote UI protocol]] exports grids to external
+renderers, and discusses separating terminal input from an embedded RPC channel.
+
+Takeaway for ov: distinguish resource/buffer operations from window operations;
+keep the transport independent of both. ov already owns the terminal renderer,
+so exporting a grid is an optional later frontend, not required for a parent
+process to supply documents and control navigation.
+
+** Claude Code: persistent subprocess and duplex control
+:PROPERTIES:
+:ID:       org:01a0f48b-f7f6-7ed7-8af7-429a9159f2d9
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+The [[https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode][Agent SDK streaming guide]] distinguishes persistent sessions from one-shot
+input, with queued input, interruption and streamed output. The Python SDK's
+[[https://github.com/anthropics/claude-agent-sdk-python/blob/main/src/claude_agent_sdk/_internal/query.py][Query implementation]] routes control requests, responses and cancellation
+separately from ordinary messages, using request IDs and bounded buffering.
+This is implementation evidence, not a promise that the SDK's private wire
+schema is an external compatibility contract.
+
+Takeaway for ov: a long-lived parent/child connection needs independent readers,
+response correlation and cancellation. Do not close the channel when one
+buffer load finishes. Keep the pump reading while handling callbacks; waiting
+synchronously for a resource can otherwise deadlock a controller command.
+
+** VS Code: URI providers rather than fake local files
+:PROPERTIES:
+:ID:       org:01a0f48b-f7fc-70a4-81fb-d25985520d48
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+[[https://code.visualstudio.com/api/extension-guides/virtual-documents][TextDocumentContentProvider]] supplies read-only content for URI schemes,
+with cancellation and change notifications. [[https://code.visualstudio.com/api/extension-guides/virtual-workspaces][Virtual workspaces]] use filesystem
+providers and caution against assuming every resource is a local disk path.
+
+Takeaway for ov: stable URIs and a content provider are enough for generated
+cards. A read-only filesystem capability adds directories and listings when
+needed. A controller resource should not be silently materialized as a temp
+file whose path becomes its identity.
+
+** kitty: semantic remote commands and targeted objects
+:PROPERTIES:
+:ID:       org:01a0f48b-f801-7acc-a245-80f9be256233
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+[[https://sw.kovidgoyal.net/kitty/remote-control/][Kitty remote control]] can use a Unix socket; its listing exposes stable
+window/tab IDs and commands can select their targets. This is relevant to
+addressing existing frames and windows, rather than relying on whatever is
+currently focused. Its protocol and terminal-specific framing need not be
+adopted for ov's independent resource channel.
+
+** Zellij: a useful later extension lifecycle
+:PROPERTIES:
+:ID:       org:01a0f48b-f807-7507-8b5f-91ebe46b176c
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+[[https://zellij.dev/documentation/plugin-lifecycle][Zellij plugins]] have load, event-update and render callbacks; subscriptions
+select events and update reports whether a redraw is needed. Its documentation
+also warns that asynchronous events need dependency handling.
+
+Takeaway for the later WASM phase: define initialization, subscriptions,
+cancellation and host capabilities before selecting an ABI. ov's guest should
+supply commands and small mode capabilities; the shared renderer remains
+responsible for painting. Zellij's guest-painted pane contract is not the
+same requirement as ov's mode traits.
+
+* Transport and protocol options
+:PROPERTIES:
+:ID:       org:01a0f48b-f80d-7763-8718-6a832b809bcc
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+| Option | Advantage | Cost or constraint | Proposed disposition |
+| Stdin/stdout duplex JSON | Easy subprocess clients; CC-like | stdout then needs a separate terminal writer; also conflicts with one-shot stdin documents | Possible alternate transport |
+| Inherited Unix socket pair | One bidirectional FD, no socket path or listener; terminal streams stay usable | Launcher must pass an FD; Unix first | Recommended initial transport |
+| Named Unix socket | Attach/reconnect and independent controllers | Endpoint lifecycle, ownership, identity and multi-client arbitration | Add when attach is a requirement |
+| TCP | Other-machine controllers | Adds authentication, routing and reconnect concerns | No initial requirement |
+| Terminal escape control | Works through some terminal paths | Multiplexes protocol with display/input and requires escaping | Do not use for the initial resource channel |
+
+An inherited connection is naturally scoped to the parent that starts ov.
+Proposed entry point: =ov --frontend-fd N=. The launcher supplies a socket
+pair and a terminal; ov retains its terminal input and presenter. The FD is
+closed on spawned descendants unless deliberately transferred. A stdio
+transport could reuse the same session dispatcher later.
+
+| Message format | Strength | Tradeoff |
+| tmux-like command grammar | Human interactive use | New quoting, envelopes and structured resource grammar |
+| JSON-RPC 2.0 over JSONL | Standard request/response/error vocabulary; easy Python and Rust clients | Text copies, escaping and parsing of large contents |
+| MessagePack-RPC | Compact binary records, existing ecosystem | Binary inspection and extra client tooling; protocol scheduling must be explicit |
+| Length-prefixed JSON | Size known before body; simpler large-message bounds | More framing code and a less convenient shell transcript |
+
+Recommend JSON-RPC 2.0 over bounded JSONL for the first measured prototype.
+This is an ov wire choice: [[https://www.jsonrpc.org/specification][JSON-RPC]] defines the request/notification/error
+objects, not framing, filesystem semantics, cancellation or backpressure.
+Each side uses a disjoint string request-ID prefix, such as =ov:17= and
+=controller:9=. Either side may request and reply; independent responses can
+arrive out of order. Notifications carry no ID and receive no response.
+Do not use =rpc.*= method names, which JSON-RPC reserves.
+
+Benchmark serialization, allocations, copies and time to first viewport with
+large Org/source resources before accepting JSONL or choosing binary/chunked
+transport. A large read cannot monopolize the frame loop. Do not introduce a
+second bulk-data channel until measured latency shows it is needed.
+
+* Ownership and multiple buffers
+:PROPERTIES:
+:ID:       org:01a0f48b-f812-7649-b3be-7ade41c3f1f9
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+| Owner | State |
+| Controller/provider | Resource contents, canonical URI, opaque revision, MIME type, display name, link resolution and directory metadata |
+| ov session | Provider registry, URI-to-resource identity, loaded buffers, pending requests and connection epoch |
+| ov buffer | Major mode, parsed source/projection, point, marks, folds and applied source revision |
+| ov window/frame | Shown buffer, viewport, narrowing/zoom, preview and presentation |
+
+Resource URI, buffer ID, frame ID and window ID are different identities.
+Multiple buffers can refer to one resource, for example indirect buffers with
+independent folds. Repeated opens normally reuse the loaded buffer; an explicit
+indirect-buffer operation would create another buffer later. A content update
+must update every applicable buffer without making URI aliases or duplicate
+buffers accidentally share fold state.
+
+Use session-local typed IDs, never buffer names or vector positions. Every
+request/result for a specific view names its frame/window; every content or
+buffer operation names its resource/buffer and connection epoch. Generation
+checks protect against reuse after close/reopen or provider reconnect.
+
+Version one serves multiple URIs and buffers even though ov currently shows
+one contents window. Retain the existing buffer picker, buried-buffer restore,
+history and marks. Switching among controller resources, disk resources and
+generated buffers uses the same Navigation::switch_buffer path.
+
+* Read-only virtual filesystem and links
+:PROPERTIES:
+:ID:       org:01a0f48b-f817-76c1-aa3d-d6093dfd63c0
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+Propose a small provider interface with separate capabilities:
+
+- Required content read: URI + conditional revision -> UTF-8 text, revision,
+  MIME type and display name, or unchanged/not-found/cancelled/error.
+- Required link resolution: source URI + Org link target -> canonical URI
+  and semantic target (Org ID, heading, anchor or line). Resolution can return
+  a disk URI handled by the ordinary local provider.
+- Optional directory/list/stat for the existing file picker; advertise this
+  capability during initialization. Preserve the one binary-file filter.
+- Change notifications invalidate particular URIs, not the entire session.
+  Keep immutable cached snapshots and load only the needed revision.
+
+The parent claims its URI scope, for example =c://org-view/=, and resources
+such as =c://org-view/C208/index.org= and =c://org-view/C208/report.org=.
+Snapshot/revision identity must distinguish a pinned view from a live resource.
+Relative file links resolve against their source resource; Org IDs go through
+the provider rather than rg against nonexistent paths. A brief and a full card
+can be separate projections with distinct resource identities and shared
+canonical-source locators.
+
+Mode selection remains the one loader's job, using resource MIME/path rules.
+After loading, Org, Markdown and source buffers use their existing capabilities.
+Extend the source-loading abstraction; do not branch on controller ownership
+through rendering, movement, search or preview code.
+
+* Proposed duplex vocabulary
+:PROPERTIES:
+:ID:       org:01a0f48b-f81c-7158-a373-d5b2491cd041
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+Method names and fields below are illustrative and subject to review.
+
+| Direction | Method | Purpose |
+| Controller -> ov | session.initialize | Version, provider scopes/capabilities, limits and optional initial URI |
+| ov -> controller | fs.read | Request resource content and metadata |
+| ov -> controller | fs.resolve | Resolve a followed link from a particular resource |
+| ov -> controller | fs.list / fs.stat | Optional picker/navigation metadata |
+| Controller -> ov | fs.changed | Announce a new resource revision |
+| Controller -> ov | ui.open | Explicitly open a URI in a named existing window |
+| Controller -> ov | ui.execute | Execute an existing qualified core command in an explicit target |
+| Controller -> ov | ui.jump | Navigate to a semantic target without synthesizing keys |
+| Controller -> ov | session.snapshot / session.subscribe | Query objects or subscribe to selected state changes |
+| ov -> controller | buffer.opened / buffer.closed / window.changed | Lifecycle and interaction notifications |
+| Either direction | request.cancel / session.shutdown | Cancel outstanding work or terminate the connection |
+
+A command invocation reuses the named interactive-command dispatch and its
+normal confirmation behavior. No new controller command namespace is needed
+for this stage. Do not expose a second set of movement/key handlers. Do not
+advertise a fine-grained source cursor until the source-position model exists;
+initial targets can use Org IDs/headings/lines.
+
+#+begin_src json
+{"jsonrpc":"2.0","id":"controller:1","method":"ui.open","params":{"frame":"f1","window":"w1","uri":"c://org-view/C208/index.org"}}
+{"jsonrpc":"2.0","id":"ov:1","method":"fs.read","params":{"uri":"c://org-view/C208/index.org"}}
+{"jsonrpc":"2.0","id":"ov:1","result":{"uri":"c://org-view/C208/index.org","revision":"r7","mime":"text/x-org","name":"C208","text":"* Context\nExample.\n"}}
+{"jsonrpc":"2.0","id":"controller:1","result":{"buffer":"b1","revision":"r7","frame":"f1","window":"w1"}}
+#+end_src
+
+The ui.open result means the buffer was installed, not merely that loading
+started. If the user navigates elsewhere before it finishes, return a
+superseded/cancelled result; never install stale content into a new destination.
+A resource refresh is not an implicit navigation request.
+
+* Ordering, responsiveness and lifecycle
+:PROPERTIES:
+:ID:       org:01a0f48b-f821-7e56-95f3-02bacb108d1b
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+- Protocol I/O and decoding run off the UI thread, through WorkerJob. Awaiting
+  controller responses never blocks the event loop. The pump continues reading
+  while callbacks and resource loads are outstanding.
+- Typed ready events are applied at event boundaries with a per-pass budget.
+  UI commands preserve receive order; independent reads may complete out of
+  order and must pass request/generation/revision checks before installation.
+- Small control/response messages cannot wait behind unbounded queued document
+  updates. Bound record size, pending requests, bytes and worker queues. The
+  first prototype must demonstrate a negotiated large-document limit and an
+  explicit overflow policy; threshold values need measurements.
+- Each refresh tracks the cached base revision and its request generation.
+  Reject results superseded by another refresh or invalidation; opaque provider
+  revisions are compared for equality, not ordered lexically.
+  Coalesce queued invalidations for a URI, but do not drop acknowledged commands
+  or conflate completion replies with coalescible observational events.
+- Background refresh preserves focus and viewport. Restore point/folds only
+  where source positions or semantic anchors can still be mapped; specify what
+  happens when a heading disappears. Indirect buffers retain independent state.
+- On disconnect, fail pending reads promptly and release jobs. Proposed default:
+  keep loaded snapshots readable, mark the provider unavailable, and permit
+  ordinary quit. Whether a parent-owned frontend should exit automatically on
+  EOF is an explicit design choice still open.
+- Subscription masks prevent exporting every mouse movement or redraw. The
+  frontend protocol reports semantic changes, not per-cell frame traffic.
+- Startup follows performance.org: first frame must not await a controller
+  handshake, content fetch, config scan or WASM instantiation. Paint an empty
+  ready/loading frame and then install the first available viewport.
+
+* Current integration gaps
+:PROPERTIES:
+:ID:       org:01a0f48b-f826-7d9f-ad8a-def4c63a619f
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+- paths::StdinBuffer and its OnceLock hold one immutable input. They cannot be
+  the multi-buffer provider registry; preserve single-shot stdin as a client
+  of the generalized content-loading interface.
+- input_safety::read_text_bytes currently special-cases stdin before disk.
+  Provider dispatch belongs at the load boundary, with text sanitization once.
+- Navigation owns BufferList and buried states, but the full FrameId/WindowId/
+  BufferId model appears in window_model_spike rather than production types.
+  Establish stable production identities/adapters before publishing the wire
+  vocabulary; do not export spike indexes as permanent IDs.
+- Generated-buffer versioning and OpenJob generation/cancellation provide useful
+  existing mechanisms. Extend them instead of adding a controller-only refresh,
+  preview or navigation pipeline.
+
+* Delivery stages and acceptance
+:PROPERTIES:
+:ID:       org:01a0f48b-f82b-7276-b15a-16212a77a303
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+1. Review transport, identity, provider capabilities and disconnect behavior.
+   Resolve the production object-ID dependency without taking on all future
+   window operations. Record a version-one schema and trace fixtures.
+2. Build one inherited-channel session pump and two URI-backed buffers, with
+   ordinary user switching/history/marks and independent fold state. Exercise
+   controller opens and user-followed links in both directions.
+3. Add revision refresh, directory capability and selected semantic events;
+   support controller commands through the existing command dispatcher. Verify
+   delayed responses, cancellations, stale generations, lost resources,
+   disconnect, unknown methods and version/capability mismatches.
+4. Give c a persistent provider as the first controller: status, lists, cards,
+   findings and pinned reports load on demand and retain source locators.
+5. Later, separately: injected namespaced command descriptors and bindings,
+   M-x/help discovery, then WASM host ABI and guest lifecycle. Protocol callbacks
+   and guests must call the same host operations; no custom renderer per guest.
+
+Acceptance requires Org/Markdown/source switching and preview parity, two or
+more independent buffers, user-input precedence over late responses, bounded
+queue behavior under a flooded/stalled controller, and a responsive terminal
+while large files load. New warm loops need allocation regressions; rendering,
+input, caches and background changes need the retained control/candidate
+comparison required by performance.org. Measure startup and frame-tail latency,
+not only average protocol throughput.

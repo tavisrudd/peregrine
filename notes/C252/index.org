@@ -1,0 +1,92 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C252
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: ov as a duplex process frontend with multiple virtual buffers; dynamic command namespaces and WASM later. Design and card first.
+:CREATED_BY: gpt-6.1-sol-low
+:SESSION_ID: 01a0f2dc-8acc-7210-afa8-25cbc19ed649
+:ID:       org:01a0f485-54c3-7fcd-8735-ea6ee8a24dcb
+:ADDED:    [2026-09-30 Wed 15:52]
+:END:
+#+title: C252 — Duplex frontend with controller-backed virtual buffers
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f485-54cc-7c3f-b0ba-0568ffb1e42e
+:ADDED:    [2026-09-30 Wed 15:52]
+:END:
+
+The user requests a duplex controller/frontend mode, including multiple buffers
+from the outset. ov requests virtual resources and emits semantic events; the
+parent supplies contents and can drive existing interactions. Dynamic command
+namespaces and a WASM extension host are later work.
+
+The user chose design and a card first, before runtime implementation.
+See [[file:report--frontend-design.org][design options, primary-source research and the proposed protocol]].
+Existing constraints: [[file:../../performance.org][performance rules]] and the
+[[file:../../docs/window-and-position-plan-2026-09-28.org][session/frame/window/buffer plan]].
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f485-54d2-7ecc-bcee-63a4139884fc
+:ADDED:    [2026-09-30 Wed 15:52]
+:END:
+
+Current scope: this card and its research/design report, plus the design
+routing reference. No runtime code or protocol is implemented by this session.
+The card stays next until transport, object identities and lifecycle semantics
+have been reviewed. Stage-one implementation must serve multiple virtual
+buffers through the shared loading/navigation APIs. WASM and new command
+namespace registration have their own later gate.
+
+Implementation gate: two or more controller-served buffers retain independent
+state, links request resources over the duplex channel, controller commands
+use existing named dispatch, stale responses never steal focus, and stalled
+or flooded controllers cannot block input/drawing. Cite the required terminal,
+allocation and control/candidate performance evidence before landing.
+
+* TODO Review frontend protocol and implementation gate
+:PROPERTIES:
+:ID:       org:01a0f485-54d8-7f92-a8eb-131bbb1ba0b7
+:ADDED:    [2026-09-30 Wed 15:52]
+:END:
+
+Review the alternatives and open choices in the design: inherited socket-pair
+versus stdio, JSONL versus binary/length framing, content provider versus full
+filesystem capabilities, production frame/window/buffer identities, disconnect
+behavior and content-refresh position mapping. The report separates user
+requirements from recommendations; the protocol examples are illustrative.
+
+* TODO Implement the multi-buffer duplex slice
+:PROPERTIES:
+:ID:       org:01a0f48b-f6ac-7e10-8804-c15835bb91ce
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+After the review gate, implement stages 2–3 in the report. A controller serving
+two buffers must demonstrate opens, history, folds, link resolution, revision
+refresh and cancellation before any dynamic commands are added.
+
+* TODO Connect c as the first persistent controller
+:PROPERTIES:
+:ID:       org:01a0f48b-f6b3-742f-8bbf-b8ecbb5ed3e7
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+Serve card/status/list/finding resources on demand rather than sending a single
+static packet. Preserve short labels and canonical source links. Keep existing
+plain packet output available for agents.
+
+* TODO Design injected command namespaces and WASM host later
+:PROPERTIES:
+:ID:       org:01a0f48b-f6b9-71f8-84e8-df35b8e12285
+:ADDED:    [2026-09-30 Wed 16:00]
+:END:
+
+Separate later design: namespaced command registration, keymap/M-x/help discovery,
+module lifecycle, bounded host calls and the shared mode capability interface.
+Do not make WASM a dependency of the first controller/VFS slice.

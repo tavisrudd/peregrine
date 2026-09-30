@@ -108,6 +108,14 @@ Zoom is per window, including when two windows display the same buffer.
 :ID:       org:01a0ebaf-e0a2-794a-a40d-544bba2f314f
 :END:
 
+- <<decision-controller-frontend>> User request, 2026-09-30: ov can act as a
+  frontend for a parent process over a duplex channel. The parent supplies
+  virtual resources and sends interaction commands; ov requests resources and
+  reports interactions. Multiple buffers are required from the first slice.
+  Design and card first; injected command namespaces and WASM come later.
+  [[file:../notes/C252/index.org][C252]] owns the work and its
+  [[file:../notes/C252/report--frontend-design.org][research and design options]].
+  Transport and protocol recommendations there remain proposals.
 - <<decision-folds>> Folds are owned by the buffer, as in Emacs. Every window
   showing a buffer shows the same folds. A second, independent fold state
   comes from an indirect (virtual) buffer over the same source, as Emacs's
