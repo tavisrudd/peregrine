@@ -25,6 +25,10 @@
             src = self;
             cargoLock.lockFile = ./Cargo.lock;
             nativeBuildInputs = [ pkgs.makeWrapper ];
+            # build.rs embeds these (the source has no .git here); the
+            # on-disk log records them.
+            OV_BUILD_REV = self.shortRev or self.dirtyShortRev or "unknown";
+            OV_BUILD_DIRTY = if self ? shortRev then "0" else "1";
             # The tests run git, rg and delta.
             nativeCheckInputs = [ pkgs.git pkgs.ripgrep pkgs.delta ];
             postInstall = ''

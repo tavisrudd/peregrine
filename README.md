@@ -814,6 +814,52 @@ point moves to each new one, as in Emacs's `*Messages*`. A file opened from a
 `*log*` link returns to `*log*` with `q`. Crash reports, with file, line and any
 backtrace, print after the terminal is restored.
 
+#### The log on disk
+
+`*log*` is gone when the viewer quits. To keep its errors and performance
+reports, create `config.toml` in the configuration directory (beside
+`faces.toml`: `$XDG_CONFIG_HOME/org-view` or `~/.config/org-view`) with
+
+```toml
+[log]
+enabled = true
+```
+
+The setting is off by default and nothing is written while it is off. When on,
+each `ERROR` and `PERF` entry (a frame or start over budget, a file drawn by the
+reference renderer, a failed link opener, any error message) is appended as one
+JSON record per line to `org-view.jsonl` in `$XDG_STATE_HOME/org-view` or
+`~/.local/state/org-view`, created on the first record. The file is moved to
+`org-view.jsonl.1`, replacing the older one, when it would pass 4 MiB, so two
+files hold the recent past; viewers running at once append to the same file. A
+background thread writes, so no frame waits on the disk; a full queue drops
+records and the next record written says how many. A write failure is reported
+once in `*log*` and the log then stays off for the session.
+
+A record has these fields:
+
+| Field      | Content                                                                    |
+|------------|----------------------------------------------------------------------------|
+| `time`     | RFC 3339 with milliseconds and the UTC offset                              |
+| `pid`      | the viewer's process ID                                                    |
+| `kind`     | `frame_over_budget`, `startup_over_budget`, `render_fallback`, `link_failed`, `error` or `dropped` |
+| `level`    | `PERF` or `ERROR`                                                          |
+| `build`    | `rev` (short git hash), `dirty`, `profile` and `version` of the executable |
+| `file`     | the file on screen, or the file the record is about                        |
+| `mode`     | the major mode of the buffer on screen                                     |
+| `terminal` | `width` and `height`                                                       |
+| `figures`  | the measurements: a frame's `total_us`, `budget_us`, `phases_us`, `rows_written`, `bytes_written`; a fallback's `construct` and `line` |
+| `message`  | the entry's one-line summary, as `*log*` shows it                          |
+
+```json
+{"time":"2026-09-30T13:01:02.123+10:00","pid":4242,"kind":"frame_over_budget","level":"PERF","build":{"rev":"97cf687a1b2c","dirty":false,"profile":"release","version":"0.1.0"},"file":"/n/a.org","mode":"core/org-mode","terminal":{"width":100,"height":30},"figures":{"trigger":"key j","budget_us":8000,"total_us":21000,"phases_us":{"input":0,"update":0,"code_hold":0,"canvas":15000,"present":6000,"paced":0},"view":"core/org-mode","rows_written":30,"bytes_written":4096,"held":null},"message":"21.0 ms over 8.0 ms: key j in core/org-mode a.org"}
+```
+
+The build identity comes from git when the executable is built in a checkout;
+a build without one (the Nix package) takes it from the `OV_BUILD_REV` and
+`OV_BUILD_DIRTY` (`1` or `0`) environment variables, which `flake.nix` sets,
+and records `unknown` when there is neither.
+
 ### Faces and colours
 
 Every colour the viewer draws is a named face, as in Emacs: `org-level-1`,

@@ -1194,11 +1194,17 @@ pub(crate) fn faces_file_path() -> Option<(PathBuf, bool)> {
     if let Some(path) = std::env::var_os("OV_FACES").filter(|path| !path.is_empty()) {
         return Some((PathBuf::from(path), true));
     }
+    Some((config_dir()?.join("faces.toml"), false))
+}
+
+/// The configuration directory: `$XDG_CONFIG_HOME/org-view` or
+/// `~/.config/org-view`. `config.toml` is read from here too.
+pub(crate) fn config_dir() -> Option<PathBuf> {
     let config = std::env::var_os("XDG_CONFIG_HOME")
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".config")))?;
-    Some((config.join("org-view").join("faces.toml"), false))
+    Some(config.join("org-view"))
 }
 
 /// The faces file read at start-up, for choosing themes later.

@@ -38,6 +38,7 @@ mod canvas;
 mod command_palette;
 mod confirm;
 mod current_line;
+mod disk_log;
 mod external;
 pub(crate) mod faces;
 mod fatal_signal;
@@ -8854,6 +8855,13 @@ fn run_core(
     };
     let mut keymap = Keymap::document_defaults();
     let mut messages = MessageLog::default();
+    let disk_setting = disk_log::load_setting();
+    if let Some(dir) = disk_setting.dir {
+        messages.enable_disk_log(disk_log::DiskLog::start(dir));
+    }
+    for problem in disk_setting.problems {
+        messages.push_warning(format!("Config: {problem}"));
+    }
     if launch_from_directory {
         messages.push(format!(
             "Choose a file in {}",
@@ -8996,6 +9004,15 @@ fn run_core(
             messages.push_error(notice.clone());
             echo_notice = Some((notice, Some(Instant::now() + Duration::from_secs(5))));
             redraw = true;
+        }
+        if messages.disk.is_some() {
+            // The disk log's records say where the viewer was.
+            messages.set_disk_context(
+                &nav.current_path,
+                nav.major_mode(),
+                (screen.width, screen.height),
+            );
+            messages.poll_disk_log();
         }
         // A document the fused render refused is noted in `*log*`, once
         // per file and construct, when its whole text has rendered (not

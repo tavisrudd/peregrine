@@ -43,7 +43,7 @@ impl Trigger {
         }
     }
 
-    fn label(self) -> String {
+    pub(super) fn label(self) -> String {
         match self {
             Self::Startup => "startup".to_owned(),
             Self::Key(key) => format!("key {}", super::keymap::key_label(key)),

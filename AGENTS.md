@@ -133,6 +133,7 @@ performance, and the workflow rules every session follows.
 - `src/tui/help.rs`: `*help*` (`?`), a generated Org buffer listing every key binding
   from the keymap with each command's doc string (`Command::doc` in `keymap.rs`), the
   keys of the buffer it was opened from first, then a heading per area.
+- `src/tui/disk_log.rs`: the optional JSON Lines log of `*log*`'s error and `PERF` entries (`config.toml` `[log]`), fed from `MessageLog`, written by a named thread.
 - `src/tui/message_log.rs`: `MessageLog`, the `*log*` ring buffer of typed entries, and
   its Org rendering (one heading per entry).
 - `src/tui/overlay.rs`: `Overlay`, the frame's one menu or panel, and the commands that
