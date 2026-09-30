@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C242
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C240 open item; user 2026-09-30: yes, keep the backslash
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f43d-0c42-74ee-a1dd-418e00c9746b
+:ADDED:    [2026-09-30 Wed 14:33]
+:END:
+#+title: C242 — Plain keeps Markdown escapes
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f43d-0c49-75dc-aa37-4e5b94592357
+:ADDED:    [2026-09-30 Wed 14:33]
+:END:
+
+In =--plain=, a Markdown backslash escape such as =\*lit\*= prints as
+=*lit*=: the Markdown to Org projection (=src/document.rs=, =Literals=,
+=LITERAL_ESCAPED=) drops the backslash before the renderer sees it, so the
+output reads like bold. [[file-rev:5a28c91:notes/C240/index.org][C240]] made plain keep emphasis markers as
+typed; the user wants escapes kept the same way (2026-09-30): plain prints
+=\*lit\*= as typed.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f43d-0c4e-70ab-a5a8-c0705b7b9976
+:ADDED:    [2026-09-30 Wed 14:33]
+:END:
+
+- Allowed paths: =src/document.rs= (the escape spans keep the backslash's
+  position), the plain path in =src/render.rs= and =src/render/fused.rs=,
+  their tests.
+- Gate: in plain mode each Markdown escape prints with its backslash; the
+  viewer and coloured =--print= unchanged (hashes); the fused pass and the
+  reference agree.
+
+* TODO Escapes as typed in plain
+:PROPERTIES:
+:ID:       org:01a0f43d-0dae-79d2-8530-927d88be7a02
+:ADDED:    [2026-09-30 Wed 14:33]
+:END:
+Carry the escape's backslash through the projection so plain mode can print it.
