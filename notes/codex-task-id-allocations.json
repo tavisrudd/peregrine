@@ -1475,8 +1475,17 @@
       "last": 175,
       "purpose": "pane-shot draws emoji rows too wide",
       "sequence": 164
+    },
+    {
+      "count": 1,
+      "first": 176,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 176,
+      "purpose": "Fold depth in source views",
+      "sequence": 165
     }
   ],
-  "next_id": 176,
+  "next_id": 177,
   "schema": "codex-task-id-allocations-v1"
 }
