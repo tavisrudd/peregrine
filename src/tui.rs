@@ -10313,6 +10313,29 @@ mod tests {
     }
 
     #[test]
+    fn sibling_and_parent_motion_in_a_document_place_by_the_jump_rule() {
+        let mut app = App::new(&jump_document(), Path::new("x.org"), 80, 24);
+        let press =
+            |app: &mut App, ch| app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        let rows = app.viewport_height();
+        press(&mut app, 'l');
+        assert_ne!(heading_row(&app, "Before"), heading_row(&app, "Short"));
+        assert_eq!(app.cursor, heading_row(&app, "Short"));
+        assert_eq!(point_screen_row(&app), placed_row(rows, true));
+        press(&mut app, 'l');
+        assert_eq!(app.cursor, heading_row(&app, "Long"));
+        assert_eq!(point_screen_row(&app), placed_row(rows, false));
+        press(&mut app, 'h');
+        assert_eq!(app.cursor, heading_row(&app, "Short"));
+        assert_eq!(point_screen_row(&app), placed_row(rows, true));
+        // From inside a section, `u` goes to its own heading, placed too.
+        app.move_point(1);
+        press(&mut app, 'u');
+        assert_eq!(app.cursor, heading_row(&app, "Short"));
+        assert_eq!(point_screen_row(&app), placed_row(rows, true));
+    }
+
+    #[test]
     fn jump_placement_measures_wrapped_rows() {
         // Three source lines under the heading: they fit at a wide width,
         // but wrap past the window's height at a narrow one.

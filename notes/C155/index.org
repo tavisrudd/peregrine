@@ -48,8 +48,8 @@ User decisions 2026-09-29 (window plan =decision-jump-placement=):
   it when the heading and its subtree fit in the viewport; otherwise place
   the heading one fifth of the way down from the top.
 - Tree search (Org tree and symbol tree): the same rule.
-- Still open: the page-key step per picker (whole list for =x f=, half for
-  =r=, xref and isearch, none for =M-x=).
+- Page keys: every picker moves half a page of its list, =M-x= included;
+  sibling motion in documents uses the jump rule.
 
 * Scope and gate
 :PROPERTIES:
@@ -78,10 +78,15 @@ Apply =decision-jump-placement= once, in the shared movement code: links,
 rule, in documents and source views alike; each view answers only the rows
 an entry and its subtree take.
 
-* TODO Page-key step per picker
+* DONE Page-key step per picker
 :PROPERTIES:
 :ID:       org:01a0effd-2e38-7b9b-adea-2a3a4315c3a8
 :ADDED:    [2026-09-29 Tue 18:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 21:49] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 User decisions 2026-09-29 (window plan =decision-picker-page-step= and

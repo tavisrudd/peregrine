@@ -20,7 +20,7 @@ use super::{
     promote_mark, search_prompt,
     search_ui::{
         self, draw_prompt, draw_result, first_visible_match, fixed_panel_rows, selection_counter,
-        PageStep, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+        PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
     source_line_offsets, source_view, strip_ansi, wheel_direction, zoom_source_section, App,
     FileLink, FileMark, InitialTarget, JumpTarget, Orderless, ScreenSize,
@@ -883,7 +883,7 @@ pub(super) fn mark_picker_page_step(
     height: usize,
 ) -> Option<isize> {
     if let Some(pages) = search_ui::page_key_direction(key) {
-        return Some(pages * PageStep::Half.rows(picker.rows(height)) as isize);
+        return Some(pages * super::half_page(picker.rows(height)) as isize);
     }
     match (key.modifiers, key.code) {
         (KeyModifiers::NONE, KeyCode::Tab) => Some(1),

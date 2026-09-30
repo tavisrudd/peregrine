@@ -390,7 +390,7 @@ impl XrefPicker {
                     return Action::Keep;
                 }
                 if let Some(pages) = search_ui::page_key_direction(key) {
-                    self.page(pages, self.rows(height), search_ui::PageStep::Half);
+                    self.page(pages, self.rows(height));
                     return Action::Keep;
                 }
                 // The shared minibuffer editing keys, as in every menu.

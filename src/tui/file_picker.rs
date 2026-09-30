@@ -193,7 +193,7 @@ impl FilePicker {
                 }
                 if let Some(pages) = search_ui::page_key_direction(key) {
                     let rows = self.visible_candidate_rows(screen.height);
-                    self.page(pages, rows, search_ui::PageStep::Whole);
+                    self.page(pages, rows);
                     changed = true;
                 } else if let Some(direction) = search_ui::selection_key_direction(key) {
                     self.step(direction, search_ui::selection_key_wrap(key));
@@ -936,7 +936,7 @@ mod tests {
         let app = App::new("* Origin\n", &origin, 80, 24);
         let mut nav = Navigation::new(app, None, false, origin.clone());
         let mut picker = FilePicker::marked_buffers(&origin, &files, test_origin());
-        let page = picker.visible_candidate_rows(screen.height);
+        let page = crate::tui::half_page(picker.visible_candidate_rows(screen.height));
         let last = picker.match_count() - 1;
         assert!(page > 1 && page * 2 < last, "page {page}, last {last}");
         let start = picker.selected;
