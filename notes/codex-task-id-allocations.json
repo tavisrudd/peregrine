@@ -2006,8 +2006,17 @@
       "last": 234,
       "purpose": "Render from standard input",
       "sequence": 223
+    },
+    {
+      "count": 1,
+      "first": 235,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 235,
+      "purpose": "Leaner --plain: no wrapping or depth indent",
+      "sequence": 224
     }
   ],
-  "next_id": 235,
+  "next_id": 236,
   "schema": "codex-task-id-allocations-v1"
 }
