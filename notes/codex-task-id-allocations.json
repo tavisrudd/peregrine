@@ -1412,8 +1412,17 @@
       "last": 168,
       "purpose": "Three-step org-cycle",
       "sequence": 157
+    },
+    {
+      "count": 1,
+      "first": 169,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 169,
+      "purpose": "One fold state for source views",
+      "sequence": 158
     }
   ],
-  "next_id": 169,
+  "next_id": 170,
   "schema": "codex-task-id-allocations-v1"
 }
