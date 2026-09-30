@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C184
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C47 agent and coordinator check 2026-09-29: ? in README.md shows 'Buffers:' with *help* listed
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 22:23]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+- Card state STARTED → DONE [2026-09-29 Tue 22:35]
+  Note: 7549689 (a6e6fa2 superseded)
   Agent: opus-5.5-medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
@@ -42,7 +46,7 @@ generated buffer.
 
 - Allowed paths: the help and generated-buffer opening in =src/tui.rs=
   and =src/tui/navigation.rs=, tests.
-- Gate: =?= and =M-x help= show =*help*= directly from Org, Markdown and
+- Gate: =?= and =M-x describe-bindings= show =*help*= directly from Org, Markdown and
   source buffers; a test on the event path, not just the keymap; tmux
   check.
 
