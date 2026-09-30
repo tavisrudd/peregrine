@@ -166,15 +166,10 @@ Zoom is per window, including when two windows display the same buffer.
 - <<decision-commands>> Extensions add commands the Emacs way: a named
   function with a docstring and an interactive spec, which appears in =M-x=
   with completion and help, and can be bound to keys. =M-:= evaluates an
-  expression in the sandbox. Every extension must declare a namespace
-  (user, 2026-09-29): its commands live there, never in the implicit global
-  namespace, which holds only built-ins, so they render as
-  =<ns>/<mode>-<cmd>= and cannot collide with built-ins or with each other
-  (=decision-mode-names=). The namespace is a separate field. An
-  extension's mode name symbol and its description need not include it;
-  its command names in =M-x= and =*help*= show the =<ns>/= prefix by
-  default, added by the one rendering function, and a user option can drop
-  the prefix from the display (completion still matches it).
+  expression in the sandbox. Every extension must name its namespace
+  explicitly (user, 2026-09-29); its modes, commands and variables are
+  qualified by it as built-ins are by =core=, and =M-x= shows its prefix
+  (=decision-mode-names=).
 - <<decision-immutable>> Prefer immutable data in the Clojure style
   (persistent values, one owner that swaps in new state), without a JVM.
   Extensions receive read-only snapshots and return effects instead of
@@ -297,14 +292,16 @@ Zoom is per window, including when two windows display the same buffer.
   keymap to a named command with a doc string, so =M-x= and =*help*= list
   it, and related commands are easy to find, customize and document
   together; no view reacts to raw input outside a keymap. Naming, decided
-  after discussion the same day: minor modes have kebab-case =…-mode= names;
-  a command's identity is data (namespace, mode, short name); every
-  built-in command is in one implicit global namespace that is not
-  displayed, so
-  names read =<mode>-<cmd>= (=find-file-toggle-root=) and global-map
-  commands keep plain names (=next-line=); the code supports further
-  namespaces for commands that are not built in (such as an extension's),
-  which one function renders as =<ns>/<mode>-<cmd>=. Groups (user, same day) are a separate, orthogonal
+  after discussion the same day and revised the same evening for
+  consistency: every name is qualified by a namespace, as data. Built-ins
+  live in the =core= namespace: major modes (=core/org-mode=), minor modes
+  (=core/find-file-mode=), commands (=core/find-file-toggle-root=,
+  =core/next-line=), and values that name them (=major-mode= is
+  ='core/org-mode=). A command bound in one mode's map is named
+  =<ns>/<mode>-<cmd>=; a global one =<ns>/<cmd>=. There is no implicit
+  namespace. The one exception, for now: =M-x= drops the =core/= prefix
+  from what it displays (completion still matches it). One function
+  renders names. Groups (user, same day) are a separate, orthogonal
   tag: collections of commands that never change a name, many to many,
   used by =*help*= to lay out its sections (card C160). Status: cards C159 (names), C141 (keys and mouse input the views
   still read directly).
